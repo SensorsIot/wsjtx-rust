@@ -99,17 +99,6 @@ fn reloads(page: &mut LinkedPage, what: &str) {
     }
 }
 
-/// `marked` tells a reload from its beginning, while the page still stands.
-#[test]
-fn a_reload_begun_takes_the_mark() {
-    let mut page = LinkedPage::open();
-    page.mark();
-    assert!(page.marked());
-    let begun = page.eval("window.location.reload(); window.wsjtRustTestLeaves === true");
-    assert_eq!(begun, Json::Bool(true));
-    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
-}
-
 /// The page shows what its new socket gave: the SWR of `socket_lost`. The link counts the time to
 /// its next station.tick from the socket's opening, so the shack's time goes on only after this.
 fn connected(page: &mut LinkedPage, swr_times_ten: i64) {

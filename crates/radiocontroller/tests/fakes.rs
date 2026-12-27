@@ -3,12 +3,14 @@
 
 mod common;
 
+use std::f64::consts::TAU;
+
 use common::flex::{FakeFlex, FlexDoes};
 use common::radio::{
     rig, set_radio_mode, set_second_vfo_radio_mode, Does, FakeRadio, COM4, LSB, OWN_WIDTH_HZ,
     USB_DATA, X,
 };
-use common::sound::{same, scale, FakeOutput, Opens};
+use common::sound::{only_silence_written, peak_of, same, scale, FakeOutput, Opens};
 use common::{waveform_of, Clock, Events, OUT};
 use wsjt_rust_radiocontroller::{
     output_limits, AudioOutputSeam, AudioOutputState, ExchangeFailure, ExchangeTimes, FlexCommand,
@@ -245,4 +247,30 @@ fn an_output_refuses_its_opening_when_told() {
     output.opens(OUT, Opens::Refused);
     let mut stream = output.open(OUT, output_limits::SAMPLE_RATE_HZ);
     assert_eq!(stream.state(), AudioOutputState::Refused);
+}
+
+#[test]
+fn the_measure_finds_the_peak_of_a_tone() {
+    let tone = |n: usize| 0.3 * (n as f64 * 700.0 / 12_000.0 * TAU + 1.0).sin();
+    let samples: Vec<f64> = (0..9600).map(tone).collect();
+    assert!((peak_of(&samples, 700.0) - 0.3).abs() < 1e-9);
+    assert!(peak_of(&samples, 900.0) < 1e-3);
+}
+
+#[test]
+fn every_sample_of_the_test_waveform_sounds() {
+    assert!(waveform_of(100).iter().all(|s| *s > 0.0));
+}
+
+#[test]
+fn only_silence_written_sees_a_sample_not_yet_played() {
+    let mut output = FakeOutput::new(Events::new(Clock::new()));
+    let mut stream = output.open(OUT, output_limits::SAMPLE_RATE_HZ);
+    stream.write(&[0; 8 * 10]);
+    output.plays(1);
+    assert!(only_silence_written(&output));
+    let mut frame = 0.5_f32.to_le_bytes().to_vec();
+    frame.extend(0.0_f32.to_le_bytes());
+    stream.write(&frame);
+    assert!(!only_silence_written(&output), "a sample not yet played");
 }

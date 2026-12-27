@@ -40,7 +40,7 @@ fn runs_of(column: &[Rgb], colour: Rgb) -> Vec<usize> {
 /// The order of these colours in a column from the top down, each run once, whatever its height:
 /// a gap row is one row high, at the base speed less than two pixels, so `bands` would drop it.
 /// Pixels of any other colour (the thin line of a period, an edge between rows) are passed over.
-fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
+pub fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
     let mut out: Vec<Rgb> = Vec::new();
     for (colour, _) in runs(column) {
         if colours.contains(&colour) && out.last() != Some(&colour) {
@@ -48,15 +48,6 @@ fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
         }
     }
     out
-}
-
-/// The self-test of `order_of`: a one-pixel run counts, other colours are passed over.
-#[test]
-fn order_of_keeps_one_pixel_runs_of_its_colours() {
-    let (n, g, o, line) = ([1, 1, 1], [2, 2, 2], [3, 3, 3], [9, 9, 9]);
-    let column = [n, n, line, n, g, n, n, o, o, line];
-    assert_eq!(order_of(&column, &[n, g, o]), [n, g, n, o]);
-    assert_eq!(bands(&column), [n, o], "bands drops the gap");
 }
 
 /// The base: the setting detailed, rows in their time, the same source, free slots, a normal level,

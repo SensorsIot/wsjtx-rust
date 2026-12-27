@@ -11,6 +11,7 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+pub mod core_audio;
 pub mod files;
 pub mod json;
 
@@ -363,7 +364,6 @@ pub struct Bench {
     pub out: Rc<RefCell<Outbox>>,
     pub storage: Rc<RefCell<StorageState>>,
     pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
-    pub random: Rc<RefCell<Vec<u32>>>,
     /// Over real files: the dataDirectory and the ends of the product's own keepings.
     files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
@@ -454,7 +454,7 @@ impl Bench {
             country_file: Box::new(FakeCountryFiles(out.clone())),
             storage: Box::new(FakeStorage(storage.clone())),
             timer: Box::new(FakeTimer(timers.clone())),
-            random: Box::new(FakeRandom(random.clone())),
+            random: Box::new(FakeRandom(random)),
         };
         fill(&mut seams);
         let settings = ShackSettings::new(seams);
@@ -466,7 +466,6 @@ impl Bench {
             out,
             storage,
             timers,
-            random,
             files,
         };
         if let Some(endpoints) = setup.start_endpoints {
@@ -636,10 +635,6 @@ impl Bench {
     }
 
     // --- timers
-
-    pub fn timers(&self) -> Vec<(TimerId, i64)> {
-        self.timers.borrow().clone()
-    }
 
     pub fn last_timer(&self) -> (TimerId, i64) {
         *self.timers.borrow().last().expect("a timer was started")

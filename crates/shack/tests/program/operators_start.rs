@@ -1,7 +1,6 @@
-//! DetailTests of the assembled program: what the QSO and the manual selector tell the operator of
-//! a start that begins nothing, and of a Hound's limit, comes to the UIs. When each of them comes
-//! is proven at the QSO (TC-111-002, TC-111-016) and at the manual selector (TC-010-020), so no
-//! test here has a TestTag.
+//! TC-010-028 on the assembled program: what the QSO and the manual selector tell the operator of a
+//! start that begins nothing, and of a Hound's limit, comes to the UIs. When each of them comes is
+//! proven at the QSO (TC-111-002, TC-111-016) and at the manual selector (TC-010-020).
 
 use wsjt_rust_manualselector::{HeldStartRefused, WaitingStart};
 use wsjt_rust_qso::hound_limits::REPLY_PERIODS;
@@ -72,6 +71,8 @@ fn held_start_refused(program: &TestProgram) -> Option<HeldStartRefused> {
 }
 
 /// Each answer goes to its own act alone: the next one, which starts a CQ, is answered as taken.
+// Factor: told=startRefusedAtOnce
+// Proves: TC-010-028-N
 #[test]
 fn a_start_that_begins_nothing_answers_the_operators_act_with_its_reason() {
     let folder = TestFolder::new();
@@ -95,6 +96,8 @@ fn a_start_that_begins_nothing_answers_the_operators_act_with_its_reason() {
 
 /// The Hound starts at the Fox's report, whom OTHER plays, and hears no RR73. A CQ held during its
 /// QSO is refused at the end of it, since a Hound calls none.
+// Factor: told=houndLimitAndHeldCQ
+// Proves: TC-010-028-P
 #[test]
 fn the_controls_are_given_the_hounds_limit_and_the_held_start_refused() {
     let folder = TestFolder::new();

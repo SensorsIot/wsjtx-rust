@@ -53,6 +53,8 @@ pub const CONTEST_NAME: &str = "Test contest";
 pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 /// The moment the test contest was selected, as the station writes it.
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
+/// A background no list ships.
+pub const OTHER: &str = "#12345a";
 
 // ---------------------------------------------------------------------------------------------
 // The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
@@ -1572,4 +1574,12 @@ pub fn miles(km_raw: f64) -> u32 {
 pub fn position(name: &str) -> (f64, f64) {
     let e = entity(name);
     (e.latitude_deg, e.longitude_deg)
+}
+
+/// The list with OTHER as every highlight.
+pub fn with_other_highlights(mut list: RankedList) -> RankedList {
+    for ranked in &mut list.ranked_messages {
+        ranked.highlight = Some(OTHER.into());
+    }
+    list
 }

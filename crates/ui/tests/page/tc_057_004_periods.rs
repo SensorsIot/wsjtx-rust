@@ -662,7 +662,9 @@ fn a_page_opened_after_an_empty_list_given_again_begins_with_the_rows() {
 }
 
 /// The period of a later source waits for its RankedList while one of an earlier source with the same
-/// start is shown. The empty RankedList is of the one that waits, which so comes. A DetailTest.
+/// start is shown. The empty RankedList is of the one that waits, which so comes.
+// Factor: base; from the requirement: an empty list of a new source
+// Proves: TC-057-004-E
 #[test]
 fn an_empty_list_of_a_source_whose_message_has_come_is_a_new_period() {
     let of_later_source = |item: SourcedItem| SourcedItem {

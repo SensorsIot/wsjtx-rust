@@ -16,10 +16,10 @@ HELPER_ARG = "$HARNESS_PATH/core/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {"sysml-documentation", "sysml-checkout-tests", "sysml-history-tests",
+WITH_FORM = {"sysml-documentation", "sysml-checkout-tests",
              "settings-tests", "settings-live", "bandpicture-simulator", "shacklog-simulator", "hamlib-simulator",
              "hamlib-ic7300", "shack-simulator", "shack-ic7300", "install-simulator", "source-model-traces"}
-WITHOUT_FORM = {"sysml-equivalence", "product-knows-no-test", "product-ontology", "model-drawing"}
+WITHOUT_FORM = {"product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 
 
@@ -140,15 +140,15 @@ class Registry(unittest.TestCase):
         self.assertNotEqual(set_findings(rows, self.texts), [])
 
     def test_a_suite_without_a_form_and_without_its_reason_fails_the_check(self):
-        texts = {name: text.replace("  # No filter form: the run is a model check with no tests to select.\n", "")
+        texts = {name: text.replace("  # No filter form: the run is one check with no tests to select.\n", "")
                  for name, text in self.texts.items()}
         self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_a_reason_in_another_suite_file_does_not_count(self):
-        texts, reason = dict(self.texts), "  # No filter form: the run is a model check with no tests to select.\n"
-        self.assertIn(reason, texts["sysml-equivalence"])
-        texts["sysml-checkout-tests"] = texts["sysml-checkout-tests"] + texts["sysml-equivalence"]
-        texts["sysml-equivalence"] = texts["sysml-equivalence"].replace(reason, "")
+        texts, reason = dict(self.texts), "  # No filter form: the run is one check with no tests to select.\n"
+        self.assertIn(reason, texts["model-drawing"])
+        texts["sysml-checkout-tests"] = texts["sysml-checkout-tests"] + texts["model-drawing"]
+        texts["model-drawing"] = texts["model-drawing"].replace(reason, "")
         self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_each_form_runs_exactly_the_steps_of_its_run(self):

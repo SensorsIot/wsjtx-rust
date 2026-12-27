@@ -344,6 +344,11 @@ class Command(OnThePC):
         self.assertIn("the folder of the live run cannot be made", err)
         self.assert_left_alone()
 
+    def test_a_program_without_the_view_of_a_waiting_start_gives_the_radio_free(self):
+        self.set_up()
+        self.pc.unknown.add("waiting_start")
+        self.assertEqual((self.run_command()[0], len(self.commands)), (0, 1))
+
     def test_a_program_that_did_not_run_is_not_started(self):
         for code in (0, tool.INCONCLUSIVE, FAILED):
             with self.subTest(code):
@@ -375,6 +380,7 @@ class Forbidden(OnThePC):
             "another station": second_station,
             "closing": lambda: self.pc.programs[0].values.update(shack_closing=True),
             "no answer": lambda: setattr(self.pc.behaviours[OLD], "answers", False),
+            "a view that is missing": lambda: self.pc.unknown.add("other_callsign"),
             "another wsjt-rust": lambda: self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe")),
             **{f"{view} cannot be read": lambda view=view: self.pc.unreadable.add(view) for view in (
                 "shack_closing", "station_letter", "on_air", "tune_on", "message_to_send", "other_callsign", "waiting_start")}}
@@ -636,7 +642,7 @@ class FolderWindows(Windows):
 
 
 places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust", start_menu=folder / "menu.lnk",
-                former=local / "WstxRust", work=folder / "work", local=local)
+                work=folder / "work", local=local)
 tool.ports = lambda: {"COM3"}
 sys.exit(tool.main(["--config", str(folder / "config.yaml"), "--", *sys.argv[3:]],
                    station=tool.Station(places, FolderWindows(), install.Clock())))
@@ -668,7 +674,7 @@ class InTheJobObject(unittest.TestCase):
         self.addCleanup(remove_folder, self.folder)
         local = self.folder / "Local"
         self.places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
-                             start_menu=self.folder / "menu.lnk", former=local / "WstxRust", work=self.folder / "work",
+                             start_menu=self.folder / "menu.lnk", work=self.folder / "work",
                              local=local)
         self.places.program_folder.mkdir(parents=True)
         self.places.data.mkdir()

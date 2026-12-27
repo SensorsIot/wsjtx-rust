@@ -61,7 +61,8 @@ fn com_number(name: &str) -> Option<i64> {
     digits.parse().ok().filter(|n| (1..=256).contains(n))
 }
 
-/// The list of the PC's serial ports. Reading it opens no port. No operation waits.
+/// The list of the PC's serial ports, CatLink::serialPorts of the connection cat. Reading it opens
+/// no port. No operation waits.
 pub trait SerialPortsSeam {
     /// Begins a reading. The radio controller begins one only when the one before has ended.
     fn begin_reading(&mut self);

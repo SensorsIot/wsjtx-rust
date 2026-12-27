@@ -56,8 +56,8 @@ pub trait ShackTimeSeam {
 pub struct PassedTimeMs(pub i64);
 
 /// The passed time of the heartbeat's pulse, the decode hold, the wait for a locked log file and
-/// TQSL's time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). OperatingSystemPassedTime
-/// fills it.
+/// TQSL's time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). The SysmlModel has no
+/// port or part for it. OperatingSystemPassedTime fills it.
 pub trait PassedTimeSeam {
     /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
     fn read(&self) -> PassedTimeMs;
@@ -97,8 +97,9 @@ pub enum ShackLogFile {
     WithoutCallsign,
 }
 
-/// The log files, which the shack log keeps from one run to the next ('CL-010-23'). The product
-/// fills it with a LogFolder.
+/// The log files (LogFile) in ShackSettings::runDirectory, which the shack log keeps from one run to
+/// the next ('CL-010-23'). The SysmlModel has no port or part for them. The product fills it with a
+/// LogFolder.
 ///
 /// No call waits: for a file another program has locked it answers StoreError::Locked at once,
 /// and the shack log waits, by asking again. No call creates a directory. A write is made in one
@@ -243,9 +244,9 @@ pub enum TqslProgram {
     SearchPath,
 }
 
-/// The files of an upload to LoTW: the ADIF file of each run of TQSL, which TQSL reads, and the
-/// signed file, which it writes. Where they stand is the filler's. The product fills it with an
-/// UploadFolder.
+/// The files of the connection lotwUpload (LoTWUploadLink): the ADIF file of each run of TQSL
+/// (LoTWUploadFile), which TQSL reads, and the signed file (TQSL::signedFile), which it writes.
+/// Where they stand is the filler's. The product fills it with an UploadFolder.
 pub trait UploadFileSeam {
     /// Writes `text` as UTF-8 into a new file and gives its path. It has an extension, and no file
     /// stands at the path with `.tq8` in its place, that of the signed file.
@@ -276,8 +277,8 @@ pub struct FileNotWritten {
 }
 
 /// The PC's random source, from which the shack log draws the 'app_wsjtrust_contact_id' of a
-/// record added by a log import ('CL-010-18'). The product fills it with
-/// wsjt_rust_settings::OperatingSystemRandom.
+/// record added by a log import ('CL-010-18'). The SysmlModel has no port or part for it. The
+/// product fills it with wsjt_rust_settings::OperatingSystemRandom.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u32(&mut self) -> u32;

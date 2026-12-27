@@ -113,14 +113,15 @@ pub struct PassedTimeMs(pub i64);
 
 /// The passed time of the stall times, the receive level, cqOnly, the window of the estimate and
 /// the moment a period takes the dial frequency ('CL-007-05', 'CL-006-09', 'CL-010-26',
-/// 'CL-043-02', 'CL-007-01'). OperatingSystemPassedTime fills it.
+/// 'CL-043-02', 'CL-007-01'). The SysmlModel has no port or part for it. OperatingSystemPassedTime
+/// fills it.
 pub trait PassedTimeSeam {
     /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
     fn read(&self) -> PassedTimeMs;
 }
 
-/// The pace at which the PC lets the decoder go on. OperatingSystemDecoderPace fills it, which
-/// never holds it.
+/// The pace at which the PC lets the decoder go on. The SysmlModel has no port or part for it.
+/// OperatingSystemDecoderPace fills it, which never holds it.
 pub trait DecoderPaceSeam: Send + Sync {
     /// The decoder is at `step` and goes on when the call returns. It comes on the decoder's
     /// thread, and Receive waits for it in no operation: while it holds before EndGiven, the

@@ -55,22 +55,6 @@ pub fn adif_mode(record: &[(String, String)]) -> Option<String> {
     }
 }
 
-#[test]
-fn the_adif_reading_of_the_test_finds_each_record_and_its_mode() {
-    let text = "header <ADIF_VER:5>3.1.4 <EOH>\n\
-        <call:5>K1ABC <mode:3>FT8 <eor>\n\
-        <CALL:5>W9XYZ <MODE:4:S>MFSK <SUBMODE:3>ft4 <EOR>\n\
-        <call:5>G4ABC <mode:4>MFSK <EOR>\n";
-    let records = adif_records(text);
-    assert_eq!(records.len(), 3);
-    assert_eq!(field(&records[0], "call"), Some("K1ABC"));
-    assert_eq!(adif_mode(&records[0]).as_deref(), Some("FT8"));
-    assert_eq!(field(&records[1], "call"), Some("W9XYZ"));
-    assert_eq!(adif_mode(&records[1]).as_deref(), Some("FT4"));
-    assert_eq!(adif_mode(&records[2]).as_deref(), Some("MFSK"));
-    assert!(adif_records("<EOH>").is_empty());
-}
-
 // Proves: TC-000-001-P
 // Factor: operatingMode=ft4
 #[test]

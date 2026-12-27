@@ -135,7 +135,8 @@ pub trait FoxVerificationSeam {
 }
 
 /// The PC's random source, from which the QSO draws a Hound's Tx offset ('CL-024-04') and the
-/// random bits of the UUID that is its identity ('CL-085-02'). OperatingSystemRandom fills it.
+/// random bits of the UUID that is its identity ('CL-085-02'). The SysmlModel has no port or part
+/// for it. OperatingSystemRandom fills it.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u64(&mut self) -> u64;

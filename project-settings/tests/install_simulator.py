@@ -6,7 +6,7 @@ The test target `install` of crates/shack runs it, inside ic7300_simulator.py an
 a FOLDER whose dataDirectory holds the settings, and the serial PORT of the IC-7300 simulator, which it has
 judged and which the programs open alone. The install tool is the real one: its procedure, its start of
 a program and its MCP session. The program is the test target `installed_program`, built twice with another
-commit. Stand-ins: the Start menu, "Installed apps", the scheduled task, and a process list that holds only
+commit. Stand-ins: the Start menu, "Installed apps", and a process list that holds only
 the programs of FOLDER, since an installed wsjt-rust may run on this PC. Each program joins the band's sound
 at the address band_simulator.py gives.
 
@@ -45,7 +45,7 @@ sys.exit(ended)
 
 
 class TestWindows(Windows):
-    """Windows with the programs of the folder alone, and without its entries and tasks."""
+    """Windows with the programs of the folder alone, and without its entries."""
 
     def __init__(self, folder):
         self.folder, self.forced = folder, []
@@ -62,9 +62,6 @@ class TestWindows(Windows):
 
     def remove_entries(self, places):
         pass
-
-    def task(self, name):
-        return None
 
 
 class TestBuilder(builder.Builder):
@@ -146,7 +143,7 @@ def wait_for(holds, what, seconds):
 def main(folder, port):
     local = folder / "Local"
     places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
-                    start_menu=folder / "menu.lnk", former=local / "WstxRust", work=folder / "work", local=local)
+                    start_menu=folder / "menu.lnk", work=folder / "work", local=local)
     places.program_folder.parent.mkdir(parents=True)
     (places.program_folder.parent / "test-program.txt").write_text(
         f"{places.data}\n{folder / 'shack.lock'}\n{os.environ['WSJT_RUST_TEST_BAND_SOUND']}\n{port}\n", encoding="utf-8")
@@ -172,6 +169,7 @@ def main(folder, port):
         assert old != new and windows.forced == [], "the old version ended in order"
         assert places.version(places.previous)["commit"] == OLD
         assert install.run("startup", NEW, places, windows, building, clock, print) == 0
+        assert link().switch_auto_on("A") and link().with_auto() == (["A"], None), "Auto goes on again"
         print(f"the old version decoded {len(building.decoded)} periods during the build", flush=True)
     finally:
         if windows.processes("wsjt-rust.exe"):

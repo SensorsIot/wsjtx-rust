@@ -153,7 +153,8 @@ pub enum FlexReport {
     Closed,
 }
 
-/// One FlexRadio. One search, attempt or session is in work at a time, and no operation waits.
+/// One FlexRadio at RadioController::catPort (~CatPort) and at SliceTwin::audioPacketPort
+/// (~AudioPacketPort). One search, attempt or session is in work at a time, and no operation waits.
 pub trait FlexSessionSeam {
     /// Searches for the radio. It ends with `RadioFound` or `Ended`, opens no slice and leaves
     /// nothing open.

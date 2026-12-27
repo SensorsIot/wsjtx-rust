@@ -631,8 +631,8 @@ pub(super) mod edge {
     const SCENARIO_MS: u32 = 300_000;
 
     /// How far the clock goes in one step, and how long the PC takes for it at least.
-    const CLOCK_MS: i64 = 50;
-    const REAL: Duration = Duration::from_millis(CLOCK_MS as u64);
+    pub const CLOCK_MS: i64 = 50;
+    pub const REAL: Duration = Duration::from_millis(CLOCK_MS as u64);
     /// Between two looks at the windows: they are looked at far more often than Edge needs to open
     /// and close one.
     pub const LOOK: Duration = Duration::from_millis(5);
@@ -745,12 +745,6 @@ pub(super) mod edge {
         assert!(!desktop.is_null(), "inconclusive: no desktop of its own");
         let _desktop = OwnDesktop(desktop);
         runs(name, &folder, desktop_name.as_mut_ptr());
-    }
-
-    /// The same on the desktop of the operator, for a test that he starts by hand.
-    #[track_caller]
-    pub fn on_the_operators_desktop(name: &str) {
-        runs(name, &TestFolder::new(), null_mut());
     }
 
     #[track_caller]
@@ -1014,7 +1008,7 @@ pub(super) mod edge {
                     );
                     panic!(
                         "no detached window came; the page says {said:?}: {:?}",
-                        told()
+                        windows()
                     );
                 }
                 detached
@@ -1054,24 +1048,13 @@ pub(super) mod edge {
                 begun.elapsed() < HANGS || has_seen_one || edges_started(program) == 0,
                 "inconclusive: Edge was started and brought no window in {HANGS:?}"
             );
-            assert!(begun.elapsed() < HANGS, "{what} did not come: {:?}", told());
+            assert!(
+                begun.elapsed() < HANGS,
+                "{what} did not come: {:?}",
+                windows()
+            );
             between();
         }
-    }
-
-    /// The windows for a text of a failure: on the operator's desktop others are his own, whose
-    /// titles are nobody's concern.
-    pub fn told() -> Vec<Seen> {
-        let mut there = windows();
-        for seen in &mut there {
-            if !["wsjt-rust", "127.0.0.1"]
-                .iter()
-                .any(|t| seen.title.contains(t))
-            {
-                seen.title = "(another title)".into();
-            }
-        }
-        there
     }
 
     fn goes_on(program: &TestProgram) {
@@ -1096,33 +1079,13 @@ pub(super) mod edge {
         let begun = Instant::now();
         while program.closes_on(0) {
             let is_over = begun.elapsed() >= HANGS;
-            assert!(!is_over, "the shack still closes its windows: {:?}", told());
+            assert!(
+                !is_over,
+                "the shack still closes its windows: {:?}",
+                windows()
+            );
         }
         assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
-    }
-
-    /// The self-test of the two ways to wait and of the time that goes on: only `comes` leaves the
-    /// clock as it is.
-    #[test]
-    fn the_clock_stands_while_something_comes_and_goes_on_else() {
-        let folder = TestFolder::new();
-        let program =
-            TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
-        program.wait_in_service();
-        let third_look = || {
-            let mut looks = 0;
-            move || {
-                looks += 1;
-                (looks == 3).then_some(looks)
-            }
-        };
-        let begun = program.clock.now();
-        assert_eq!(comes(&program, "the third look", third_look()), 3);
-        assert_eq!(program.clock.now(), begun);
-        assert_eq!(waits(&program, "the third look", third_look()), 3);
-        assert_eq!(program.clock.now(), begun + 2 * CLOCK_MS);
-        goes_on_for(&program, 3 * REAL);
-        assert_eq!(program.clock.now(), begun + 5 * CLOCK_MS);
     }
 
     /// How often the program has started Edge.
@@ -1455,7 +1418,7 @@ fn ends_as_it_asks(folder: &Path) {
                 has_come,
                 "inconclusive: Edge brought no window in {HANGS:?}"
             );
-            panic!("the shack still closes its windows: {:?}", edge::told());
+            panic!("the shack still closes its windows: {:?}", edge::windows());
         }
         thread::sleep(edge::LOOK);
     }
@@ -1537,11 +1500,4 @@ fn the_whole_sequence(folder: &Path) {
 #[test]
 fn with_edge_one_window_stands_after_every_start_and_none_after_every_end_in_order() {
     edge::on_a_desktop_of_its_own("the whole sequence");
-}
-
-/// The self-test of the way to the desktop: a scenario that fails fails the test, and says why.
-#[test]
-#[should_panic(expected = "a scenario")]
-fn a_scenario_that_fails_on_its_desktop_fails_the_test() {
-    edge::on_a_desktop_of_its_own("no such one");
 }

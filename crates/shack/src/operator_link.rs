@@ -130,7 +130,8 @@ pub trait UisSeam: Send + Sync {
     }
 }
 
-/// The shack time, read from the link's threads.
+/// ShackTime::currentTimeMs, read from the link's threads for the station.tick (SocketProtocol) and
+/// the link byte log (LinkTrafficLog). The SysmlModel has no port of the operator link for it.
 pub trait ShackTimeSeam: Send {
     /// currentTimeMs, read now.
     fn current_time(&self) -> CurrentTimeMs;
@@ -162,7 +163,7 @@ pub trait TrafficLogSeam: Send {
 }
 
 /// The app windows on the desktop of the Windows user who runs the program ('CL-103-01',
-/// 'CL-103-02'). No call waits for a window.
+/// 'CL-103-02'). The SysmlModel has no port or part for them. No call waits for a window.
 pub trait AppWindowSeam {
     /// What stands there now of the shack's origin.
     fn look(&mut self, origin: &str) -> AppWindowsThere;
@@ -229,7 +230,8 @@ pub struct WindowPlace {
     pub maximised: bool,
 }
 
-/// The programs of the PC, as OperatingSystemAppWindow starts them.
+/// The programs of the PC, as OperatingSystemAppWindow starts them. The SysmlModel has no port or
+/// part for them.
 pub trait StartProgramSeam {
     /// Starts the program of that name and returns without waiting for its end; an error where the
     /// PC has no such program or cannot start it.

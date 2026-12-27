@@ -15,13 +15,19 @@
 mod convert;
 #[path = "../../../bandpicture/tests/common/ipfix.rs"]
 pub mod ipfix;
+#[allow(
+    clippy::duplicate_mod,
+    reason = "a test of the shack log compiles this shack beside its own real settings"
+)]
+#[path = "../../../shacklog/tests/support/real.rs"]
+mod real;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,6 +40,7 @@ use wsjt_rust_shacktime as sh;
 
 use crate::common::{Bench, Event, World, SHACK, T0};
 use convert::To;
+use real::{RealSettings, SharedMs};
 
 pub const GRID: &str = "JN37";
 pub const BAND: &str = "20m";
@@ -72,187 +79,12 @@ struct Station {
 // ---------------------------------------------------------------------------------------------
 // Settings.
 
-/// The files of the settings: only the operating strategies are kept, with none of the operator's,
-/// so every value is that of new settings; and each keeping ends Kept.
-#[derive(Clone, Default)]
-struct Files(Queue<st::KeepingId>);
-
-impl st::StorageSeam for Files {
-    fn named_directory(&self) -> st::NamedDirectory {
-        st::NamedDirectory::NoneNamed
-    }
-    fn holds_settings(&self, _: Option<&str>) -> bool {
-        true
-    }
-    fn absolute_path(&self, directory: Option<&str>) -> String {
-        directory.unwrap_or("D:/data").to_owned()
-    }
-    fn read(&self, _: Option<&str>, part: st::KeptPartKind) -> st::KeptRead {
-        match part {
-            st::KeptPartKind::OperatingStrategies => {
-                st::KeptRead::Read(st::KeptPart::OperatingStrategies {
-                    strategies: Vec::new(),
-                    strategies_revision: 0,
-                })
-            }
-            _ => st::KeptRead::Absent,
-        }
-    }
-    fn keep(&mut self, keeping: st::KeepingId, _: st::KeepStep) {
-        self.0.borrow_mut().push_back(keeping);
-    }
-}
-
-struct SettingsClock(Clock);
-
-impl st::ShackTimeSeam for SettingsClock {
-    fn current_time_ms(&self) -> i64 {
-        (self.0)()
-    }
-}
-
-/// The shack as the settings see it: nothing runs at its station.
-struct ShackOfSettings;
-
-impl st::ShackSeam for ShackOfSettings {
-    fn auto_on_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-    fn qso_active_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-    fn on_air_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-    fn tune_on_at_stations(&self) -> Vec<bool> {
-        vec![false]
-    }
-    fn slices_offered(&self) -> i64 {
-        1
-    }
-    fn hamlib_rigs(&self) -> Vec<st::HamlibRig> {
-        Vec::new()
-    }
-    fn radio_place(&self) -> Option<st::RadioPlace> {
-        None
-    }
-    fn selected_strategies(&self) -> Vec<st::OperatingStrategy> {
-        Vec::new()
-    }
-}
-
-/// The settings' answers, their reads of the PC's audio, and what they ask of outside things.
-#[derive(Clone, Default)]
-struct Outside {
-    answers: Rc<RefCell<Vec<st::SettingsAnswer>>>,
-    reads: Queue<st::ReadId>,
-}
-
-impl st::SettingsPortSeam for Outside {
-    fn answer(&mut self, _: st::SettingsConnection, answer: st::SettingsAnswer) {
-        self.answers.borrow_mut().push(answer);
-    }
-}
-
-impl st::PcAudioSeam for Outside {
-    fn read_audio_endpoints(&mut self, read: st::ReadAudioEndpoints) {
-        self.reads.borrow_mut().push_back(read.read);
-    }
-}
-
-impl st::MostWantedListSeam for Outside {
-    fn most_wanted_query(&mut self, _: st::MostWantedQuery) {
-        panic!("no test asks for the list");
-    }
-}
-
-impl st::CountryFileSeam for Outside {
-    fn country_file_query(&mut self, _: st::CountryFileQuery) {
-        panic!("no test asks for the file");
-    }
-}
-
-impl st::TimerSeam for Outside {
-    fn start_timer(&mut self, _: st::TimerId, _: i64) {}
-}
-
-impl st::RandomSeam for Outside {
-    fn random_u32(&mut self) -> u32 {
-        0x0123_4567
-    }
-}
-
-/// The real settings, and the operator at them.
-struct Settings {
-    part: RefCell<st::ShackSettings>,
-    files: Files,
-    outside: Outside,
-}
-
-impl Settings {
-    /// A start of the shack with the values of new settings; then the operator gives his values.
-    fn start(clock: Clock, values: Vec<st::SettingChange>) -> Rc<Settings> {
-        let (files, outside) = (Files::default(), Outside::default());
-        let part = st::ShackSettings::new(st::SettingsSeams {
-            settings_port: Box::new(outside.clone()),
-            shack: Box::new(ShackOfSettings),
-            shack_time: Box::new(SettingsClock(clock)),
-            pc_audio: Box::new(outside.clone()),
-            most_wanted_list: Box::new(outside.clone()),
-            country_file: Box::new(outside.clone()),
-            storage: Box::new(files.clone()),
-            timer: Box::new(outside.clone()),
-            random: Box::new(outside.clone()),
-        });
-        let settings = Rc::new(Settings {
-            part: RefCell::new(part),
-            files,
-            outside,
-        });
-        let read = settings.outside.reads.borrow_mut().pop_front();
-        let mut part = settings.part.borrow_mut();
-        part.audio_endpoints_reading(st::AudioEndpointsReading {
-            read: read.expect("the read at the start"),
-            endpoints: Vec::new(),
-            failed: false,
-        });
-        drop(part);
-        settings.save(values);
-        settings
-    }
-
-    /// The operator's SaveShack in the ShackUI, which the settings take.
-    fn save(&self, changes: Vec<st::SettingChange>) {
-        let expected_revision = Some(self.values(|v| v.revision));
-        let request = st::SettingsRequest::SaveShack(st::SaveShack {
-            expected_revision,
-            changes,
-        });
-        let mut part = self.part.borrow_mut();
-        part.request(st::SettingsConnection::ShackSettingsUI, request);
-        loop {
-            let keeping = self.files.0.borrow_mut().pop_front();
-            let Some(keeping) = keeping else { break };
-            part.kept(keeping, st::KeepOutcome::Kept);
-        }
-        let answer = self.outside.answers.borrow_mut().pop();
-        assert!(
-            matches!(answer, Some(st::SettingsAnswer::Taken(_))),
-            "{answer:?}"
-        );
-    }
-
-    fn values<T>(&self, of: impl FnOnce(&st::SettingsValues) -> T) -> T {
-        of(self.part.borrow().values())
-    }
-}
-
 /// The settings as each part reads them. No test changes the country file.
 #[derive(Clone)]
-struct SettingsPort(Rc<Settings>, Arc<rk::settings::CountryFile>);
+struct SettingsPort(Rc<RealSettings>, Arc<rk::settings::CountryFile>);
 
 impl SettingsPort {
-    fn new(settings: Rc<Settings>) -> SettingsPort {
+    fn new(settings: Rc<RealSettings>) -> SettingsPort {
         let country_file = settings.values(|v| v.country_file_in_use.clone()).to();
         SettingsPort(settings, Arc::new(country_file))
     }
@@ -345,31 +177,19 @@ impl rk::SettingsSeam for SettingsPort {
 // ---------------------------------------------------------------------------------------------
 // ShackTime.
 
-/// The PC clock's time of day, as ShackTimeInWorld sets it.
-struct PcClock(Arc<AtomicI64>);
-
-impl sh::PcTimeSeam for PcClock {
-    fn time_of_day(&self) -> sh::TimeOfDayMs {
-        sh::TimeOfDayMs(self.0.load(SeqCst))
-    }
-}
-
 /// The real ShackTime, whose PC clock is that of `World` at each call.
 #[derive(Clone)]
 struct ShackTimeInWorld {
     part: Rc<RefCell<sh::ShackTime>>,
-    pc_clock: Arc<AtomicI64>,
+    pc_clock: SharedMs,
     world: Rc<RefCell<World>>,
 }
 
 impl ShackTimeInWorld {
     fn new(world: &Rc<RefCell<World>>) -> ShackTimeInWorld {
-        let pc_clock = Arc::new(AtomicI64::new(0));
-        let part = sh::ShackTime::new(sh::ShackTimeSeams {
-            pc_time: Box::new(PcClock(pc_clock.clone())),
-        });
+        let pc_clock = SharedMs::new(0);
         ShackTimeInWorld {
-            part: Rc::new(RefCell::new(part)),
+            part: real::shack_time(pc_clock.clone()),
             pc_clock,
             world: world.clone(),
         }
@@ -377,7 +197,7 @@ impl ShackTimeInWorld {
 
     fn at<T>(&self, call: impl FnOnce(&mut sh::ShackTime) -> T) -> T {
         let pc_ms = self.world.borrow().pc_ms.floor() as i64;
-        self.pc_clock.store(pc_ms, SeqCst);
+        self.pc_clock.set(pc_ms);
         call(&mut self.part.borrow_mut())
     }
 }
@@ -712,7 +532,7 @@ impl rk::StationSeam for StationOfRanking {
 
 /// What receive works with: the real parts but ShackTime, which the clock reads.
 pub struct Parts {
-    settings: Rc<Settings>,
+    settings: Rc<RealSettings>,
     station: Rc<RefCell<Station>>,
     pub band_picture: Rc<RefCell<bp::BandPicture>>,
     ranking: RefCell<rk::Ranking>,
@@ -732,7 +552,7 @@ impl Parts {
             st::SettingChange::PskSpotsRead(false),
             st::SettingChange::ReceptionReportsSent(reports_sent),
         ];
-        let settings = Settings::start(clock.clone(), values);
+        let settings = RealSettings::start(clock.clone(), Path::new("D:/data"), values);
         let port = SettingsPort::new(settings.clone());
         let station = Rc::new(RefCell::new(Station {
             band: Some(BAND.into()),
@@ -977,4 +797,31 @@ impl Shack {
             (part.read_time_condition().time_condition, correction.0)
         })
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// What the tests read of the RankedLists and of the ReceptionReports.
+
+/// The contents of the messages of the ranked stations, by their rank.
+pub fn ranked(list: &rk::RankedList) -> Vec<String> {
+    let mut ranked: Vec<_> = list
+        .ranked_messages
+        .iter()
+        .filter_map(|m| Some((m.rank?, m.decoded_message.content.clone())))
+        .collect();
+    ranked.sort();
+    let ranks: Vec<u32> = ranked.iter().map(|(rank, _)| *rank).collect();
+    assert_eq!(ranks, (0..ranked.len() as u32).collect::<Vec<_>>());
+    ranked.into_iter().map(|(_, content)| content).collect()
+}
+
+/// The callsigns and grid locators reported, sorted.
+pub fn reported(report: &ipfix::Report) -> Vec<(String, String)> {
+    let mut stations: Vec<_> = report
+        .senders
+        .iter()
+        .map(|r| (r.callsign.clone(), r.grid.clone()))
+        .collect();
+    stations.sort();
+    stations
 }

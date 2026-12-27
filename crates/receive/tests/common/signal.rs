@@ -448,14 +448,6 @@ pub fn symbol_samples(mode: OperatingMode) -> usize {
     }
 }
 
-/// Samples of a transmission, in FT4 with its two ramp symbols.
-pub fn transmission_samples(mode: OperatingMode) -> usize {
-    match mode {
-        Ft8 => 79 * 1920,
-        Ft4 => 105 * 576,
-    }
-}
-
 /// The samples from the nominal start of a transmission at DT 0 back to its first sample: in FT4
 /// the nominal start is that of the first sync symbol, after the ramp.
 fn lead_samples(mode: OperatingMode) -> i64 {

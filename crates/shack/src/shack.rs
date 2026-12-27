@@ -95,7 +95,7 @@ pub trait ShackLogSeam {
 }
 
 /// The one shack that holds the PC, under whichever user and from whichever directory
-/// ('CL-005-22').
+/// ('CL-005-22'). The SysmlModel has no port or part for it.
 pub trait OtherShackSeam {
     /// Claims the PC for this shack until the process ends, however it ends; false: another shack
     /// has it. Each run of the shack claims it on the same seam, and one that has it keeps it.
@@ -107,7 +107,8 @@ pub trait OtherShackSeam {
     fn give_origin(&mut self, origin: Option<&str>);
 }
 
-/// The PC's session: the user logs off or the PC shuts down, which counts as a confirmed closing.
+/// The PC's session: the user logs off or the PC shuts down, which counts as a confirmed closing
+/// (Shack::life). The SysmlModel has no port or part for it.
 pub trait PcSessionSeam {
     /// Whether the PC has asked the program to end.
     fn ends(&self) -> bool;
@@ -116,7 +117,7 @@ pub trait PcSessionSeam {
 }
 
 /// Where the operator at the PC is told what failed at the start: no BrowserPage is there to show
-/// it ('CL-005-09').
+/// it ('CL-005-09'). The SysmlModel has no port or part for it.
 pub trait StartErrorSeam {
     /// Shows him the text and returns without waiting until he closes it.
     fn tell(&mut self, text: &str);
@@ -126,7 +127,8 @@ pub trait StartErrorSeam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
 
-/// The passed time of ShackEndLimits and of SocketProtocol.
+/// The passed time of ShackEndLimits, of AppWindowLimits and of SocketProtocol. The SysmlModel has no
+/// port or part for it.
 pub trait PassedTimeSeam: Send + Sync {
     /// The passed time, read now.
     fn read(&self) -> PassedTimeMs;

@@ -95,7 +95,8 @@ pub enum ShackThread {
     Log,
 }
 
-/// The pace at which the PC lets the shack's threads go on. The product's filler never holds one.
+/// The pace at which the PC lets the shack's threads go on. The SysmlModel has no port or part for
+/// it. The product's filler never holds one.
 pub trait ThreadPaceSeam: Send + Sync {
     /// The thread is about to take the events that wait for it, and takes them when the call
     /// returns. It comes on that thread, each time before it looks for events, the first time

@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use common::*;
 use wsjt_rust_ranking::settings::{Continent, HighlightClass, WantedWorked};
-use wsjt_rust_ranking::{SettingsSeam, StationSeam, WorkedBeforeSeam};
+use wsjt_rust_ranking::{RankedList, SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
 fn grid_centre_is_the_middle_of_the_four_character_square() {
@@ -176,4 +176,23 @@ fn message_builders_write_the_text_as_wsjtx_shows_it() {
         dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12).content,
         "K1ABC RR73; HB9BLA <KH1/KH7Z> -12"
     );
+}
+
+/// The self-test of the separate reading of the ports in `common`.
+#[test]
+fn a_list_of_band_activity_alone_is_read_once_and_leaves_those_of_both_ports() {
+    let mut bench = Bench::start(Setup::default());
+    let both = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    let alone = with_other_highlights(both.clone());
+    let record = |list: &RankedList| {
+        bench
+            .out
+            .borrow_mut()
+            .band_activity_lists
+            .push(list.clone())
+    };
+    record(&alone);
+    assert_eq!(bench.given_to_band_activity_alone(), [alone]);
+    assert_eq!(bench.given_to_band_activity_alone(), []);
+    assert_eq!(bench.lists(), [both]);
 }
