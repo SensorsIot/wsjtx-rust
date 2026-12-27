@@ -3,6 +3,8 @@
 //! Each row is one act, value or item: its name, then its type. The name is its feature's in snake
 //! case, and nothing else writes it: the routes of the operator link, the names on the socket and
 //! the enumerations of the agent link's tools come from `ALL` and `as_str` of these lists.
+//! `tests/link_names.rs` holds the lists against the ports of the SysmlModel, and the names the
+//! page uses against the lists.
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
