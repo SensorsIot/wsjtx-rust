@@ -25,7 +25,6 @@ mod ranked;
 mod seams;
 
 pub use limits::move_off_limits;
-pub use message::{goes_to, plain, sender};
 pub use part::{Auto, AutoSeams};
 pub use periods::Transmissions;
 pub use port::{LeaveCount, LeaveReason, Leaving, WaitReason};

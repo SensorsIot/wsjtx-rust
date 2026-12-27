@@ -2,8 +2,7 @@
 //! it takes.
 
 use wsjt_rust_auto::{
-    goes_to, plain, AtList, LeaveCount, LeaveReason, Leaving, PskCase, QsoWork, Transmissions,
-    Verdict,
+    AtList, LeaveCount, LeaveReason, Leaving, PskCase, QsoWork, Transmissions, Verdict,
 };
 use wsjt_rust_qso::{Activity, HaltQSO, QSOEnded, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_ranking::receive::PeriodDecoded;
@@ -190,12 +189,12 @@ impl ManualSelector {
         if refused.is_some() {
             return refused;
         }
-        let on_to_shack = goes_to(&ranked.decoded_message, &self.seams.settings.callsign());
         let period_start_ms = ranked.decoded_message.period_start_ms;
         // An answer to a repeat after a logged QSO is no QSO in progress ('CL-010-42').
         let qso = self.other_callsign().map(|other| {
             let message_to_send = self.seams.qso.message_to_send();
-            QsoWork::called(other, ranked, on_to_shack, message_to_send)
+            let shack_callsign = self.seams.settings.callsign();
+            QsoWork::called(&other, ranked, &shack_callsign, message_to_send)
         });
         self.begin(qso.map(Work::Qso));
         self.renew_leave_count(period_start_ms);
@@ -303,9 +302,9 @@ impl ManualSelector {
             self.leave_count = None;
             return;
         }
-        match (self.other_callsign(), &self.work) {
+        match (self.other_callsign().as_deref(), &self.work) {
             (None, Some(Work::Cq { .. })) => {}
-            (Some(other), Some(Work::Qso(qso))) if qso.other() == other => {}
+            (Some(other), Some(Work::Qso(qso))) if qso.is_with(other) => {}
             (other, _) => {
                 self.leave_count = None;
                 self.work = Some(match other {
@@ -319,8 +318,7 @@ impl ManualSelector {
     /// The other station of the QSO in progress.
     fn other_callsign(&self) -> Option<String> {
         let qso = &self.seams.qso;
-        let other = qso.other_callsign().filter(|_| qso.qso_active())?;
-        Some(plain(&other))
+        qso.other_callsign().filter(|_| qso.qso_active())
     }
 
     fn note_transmission(&mut self) {

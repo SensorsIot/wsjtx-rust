@@ -475,7 +475,7 @@ impl QSO {
         let now_ms = self.now_ms();
         let class = said.and_then(|said| said.class(self.activity));
         let mut alike = said.and_then(|_| self.alike_now(callsign, &own.callsign));
-        let is_repeat = class.is_some_and(Class::follows_report)
+        let is_repeat = class.is_some_and(follows_report)
             && alike
                 .as_ref()
                 .is_some_and(|alike| self.answerable(alike, now_ms).is_some());
@@ -764,7 +764,7 @@ impl QSO {
     /// what he sends after a signal report says that he does ('CL-010-34').
     fn continued_by(&mut self, class: Class, now_ms: i64) -> Option<Active> {
         let active = self.active.as_ref()?;
-        if !active.has_counted_none() || !class.follows_report() {
+        if !active.has_counted_none() || !follows_report(class) {
             return None;
         }
         let alike = self.alike_now(&active.other.as_ref()?.callsign, &active.own.callsign)?;
@@ -992,6 +992,11 @@ fn opposite(parity: PeriodParity) -> PeriodParity {
         PeriodParity::Even => PeriodParity::Odd,
         PeriodParity::Odd => PeriodParity::Even,
     }
+}
+
+/// Whether the other station sends it only after a signal report of the shack.
+fn follows_report(class: Class) -> bool {
+    matches!(class, Class::RogerReport | Class::Rogers | Class::Signoff)
 }
 
 /// Whether a message is another Hound's R and signal report.

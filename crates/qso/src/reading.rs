@@ -66,13 +66,6 @@ pub enum Class {
     Other,
 }
 
-impl Class {
-    /// Whether he sends it only after a signal report of the shack.
-    pub fn follows_report(self) -> bool {
-        matches!(self, Self::RogerReport | Self::Rogers | Self::Signoff)
-    }
-}
-
 /// A message taken apart.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {

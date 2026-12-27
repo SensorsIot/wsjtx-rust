@@ -10,7 +10,7 @@ use wsjt_rust_ranking::band_picture::{
 mod tests;
 
 /// The callsign of the station that sends a message, as ranking names it ('CL-039-02').
-pub fn sender(message: &DecodedMessage) -> Option<String> {
+pub(crate) fn sender(message: &DecodedMessage) -> Option<String> {
     match message.fields.as_ref()? {
         PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => None,
         PayloadFields::Standard(f) => field_callsign(&f.from_callsign),
@@ -23,7 +23,7 @@ pub fn sender(message: &DecodedMessage) -> Option<String> {
 }
 
 /// Whether a message goes to a callsign; a DXpedition message goes to two.
-pub fn goes_to(message: &DecodedMessage, callsign: &str) -> bool {
+pub(crate) fn goes_to(message: &DecodedMessage, callsign: &str) -> bool {
     let callsign = plain(callsign);
     let is = |field: &CallsignField| field_callsign(field).is_some_and(|to| to == callsign);
     match &message.fields {
@@ -63,7 +63,7 @@ pub(crate) fn completes(message: &DecodedMessage, callsign: &str, activity: Acti
 }
 
 /// A callsign without the angle brackets of a hashed one, in capitals.
-pub fn plain(callsign: &str) -> String {
+pub(crate) fn plain(callsign: &str) -> String {
     callsign
         .trim()
         .trim_start_matches('<')

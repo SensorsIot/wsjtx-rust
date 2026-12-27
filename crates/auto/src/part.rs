@@ -14,7 +14,7 @@ use wsjt_rust_receive::FreeSlotStatus;
 use wsjt_rust_settings::{AutoKeys, OperatingMode};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
-use crate::message::{completes, goes_to, is_standard_callsign, plain, sender};
+use crate::message::{completes, is_standard_callsign, sender};
 use crate::periods::{parity, Transmissions};
 use crate::port::{LeaveCount, LeaveReason, Leaving, WaitReason};
 use crate::qso_work::{AtList, PskCase, QsoWork, Verdict};
@@ -299,10 +299,9 @@ impl Auto {
             (None, Some(Work::Cq { .. })) => {}
             (None, _) => self.work = Some(Work::Cq { unanswered: 0 }),
             (Some(other), work) => {
-                let other = plain(&other);
-                if !matches!(work, Some(Work::Qso { qso, .. }) if qso.other() == other) {
+                if !matches!(work, Some(Work::Qso { qso, .. }) if qso.is_with(&other)) {
                     self.work = Some(Work::Qso {
-                        qso: QsoWork::found(other),
+                        qso: QsoWork::found(&other),
                         signals_hz: Vec::new(),
                     });
                 }
@@ -422,11 +421,11 @@ impl Auto {
             };
         }
         // A CQ that goes on after a refused CallStation has no other station.
-        let Some(other) = self.seams.qso.other_callsign().map(|other| plain(&other)) else {
+        let Some(other) = self.seams.qso.other_callsign() else {
             return Begun::Nothing;
         };
-        let on_to_shack = goes_to(&ranked.decoded_message, &self.seams.settings.callsign());
-        let qso = QsoWork::called(other, ranked.clone(), on_to_shack, message_to_send);
+        let shack_callsign = self.seams.settings.callsign();
+        let qso = QsoWork::called(&other, ranked.clone(), &shack_callsign, message_to_send);
         self.memory.cq_wait = 0;
         self.memory.cq_due = false;
         self.memory.cq_pause_left = None;

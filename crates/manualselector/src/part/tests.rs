@@ -51,9 +51,8 @@ impl QsoSeam for Fake {
             return Some(StartRefused { reason });
         }
         world.active = !world.answers_only;
-        world.other = world
-            .active
-            .then(|| wsjt_rust_auto::plain(received_message.content.trim_start_matches("CQ ")));
+        let caller = received_message.content.trim_start_matches("CQ ");
+        world.other = world.active.then(|| caller.to_owned());
         world.message = Some("Tx1".to_owned());
         None
     }

@@ -6,7 +6,7 @@ use wsjt_rust_qso::PeriodParity;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 
-use crate::message::{plain, sender};
+use crate::message::{goes_to, plain, sender};
 use crate::periods::parity;
 use crate::port::{LeaveCount, LeaveReason};
 use crate::ranked::{contest_order, messages_of};
@@ -90,10 +90,10 @@ pub struct QsoWork {
 }
 
 impl QsoWork {
-    /// A QSO that was in progress before.
-    pub fn found(other: String) -> Self {
+    /// A QSO that was in progress before; `other`: StartPort::otherCallsign.
+    pub fn found(other: &str) -> Self {
         Self {
-            other,
+            other: plain(other),
             called_on: None,
             message_to_send: None,
             newest_ms: None,
@@ -107,21 +107,21 @@ impl QsoWork {
         }
     }
 
-    /// The QSO of a station called on a RankedMessage; `on_to_shack`: that message goes to the
-    /// shack's callsign; `message_to_send`: as the CallStation left it.
+    /// The QSO of a station called on a RankedMessage; `other` and `message_to_send`: as the
+    /// CallStation left them at StartPort.
     pub fn called(
-        other: String,
+        other: &str,
         on: RankedMessage,
-        on_to_shack: bool,
+        shack_callsign: &str,
         message_to_send: Option<String>,
     ) -> Self {
         let period_start_ms = Some(on.decoded_message.period_start_ms);
         Self {
+            answered: goes_to(&on.decoded_message, shack_callsign),
             called_on: Some(Box::new(on)),
             message_to_send,
             newest_ms: period_start_ms,
             progress_ms: period_start_ms,
-            answered: on_to_shack,
             ..Self::found(other)
         }
     }
@@ -129,6 +129,11 @@ impl QsoWork {
     /// StartPort::otherCallsign, in capitals and without angle brackets.
     pub fn other(&self) -> &str {
         &self.other
+    }
+
+    /// Whether it is the QSO with this StartPort::otherCallsign.
+    pub fn is_with(&self, other: &str) -> bool {
+        self.other == plain(other)
     }
 
     /// Whether he has answered.
