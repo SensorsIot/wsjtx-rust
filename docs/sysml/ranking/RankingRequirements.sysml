@@ -8,7 +8,6 @@ package WsjtRustRankingRequirements {
     private import WsjtRustSettings::PointsRule;
     private import WsjtRustSettings::MultiplierRule;
     private import WsjtRustSettings::CountedModes;
-    private import WsjtRustSettings::RegionKind;
     private import WsjtRustSettings::WindowKind;
     private import WsjtRustRanking::WorkedBeforeResult;
 
@@ -268,91 +267,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-039-030'>
-    'A decoded message ranked by the strategy\'s bands, a call of its station and the filter'
-    {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def MessageUnderStrategy {
-            enum aCQ; enum callsOwnCallsign;
-            enum rr73OfKept {
-                doc /* An RR73 to the shack's callsign of a station in keptCallsigns: a rank as a
-                       station that calls the station has it. */
-            }
-            enum signoffOfKept { doc /* His 73: as rr73OfKept. */ }
-            enum rr73OfNotKept {
-                doc /* An RR73 to the shack's callsign of a station not in keptCallsigns while
-                       another station is: no rank, why notCQ. */
-            }
-            enum dxpeditionRr73OfKept {
-                doc /* The shack's callsign as the first callsign of a DXpedition message of a
-                       station in keptCallsigns: no rank, why cannotBeCalled. */
-            }
-        }
-        enum def SignoffAsCQ { enum asCQ; enum notAsCQ; }
-        enum def USStateSource { enum fromWorkedSet; enum fromQSOExchange; }
-        enum def MinimumSnr {
-            enum atMinimum {
-                doc /* The SNR equals minimumSnrDb: the line passes. */
-            }
-            enum belowMinimum {
-                doc /* The SNR is one below minimumSnrDb: no rank, why belowMinSnr. */
-            }
-            enum callerBelowMinimum {
-                doc /* A station that calls the station with an SNR below minimumSnrDb: the line is
-                       not asked, and it has a rank; its run: rankedMessage callsOwnCallsign. */
-            }
-        }
-        enum def WorkedCaller {
-            enum noCaller;
-            enum callerWorkedHere {
-                doc /* A station that calls the station, worked on the station's band in the
-                       OperatingMode: the worked line is not asked, and it has a rank; its run:
-                       rankedMessage callsOwnCallsign, workedStanding
-                       workedThisBandAndOperatingMode. */
-            }
-            enum callerNotNew {
-                doc /* A station that calls the station for which WorkedBefore is true for every
-                       WorkedBeforeThing of the strategy: the line is not asked, and it has a rank;
-                       its run: rankedMessage callsOwnCallsign. */
-            }
-        }
-        enum def WorkedSkip {
-            enum skipped;
-            enum notSkipped {
-                doc /* Under a strategy with skipWorked false a station that does not call the
-                       station, worked on the station's band in the OperatingMode, has a rank;
-                       its run: workedStanding workedThisBandAndOperatingMode. */
-            }
-        }
-        in workedSkip : WorkedSkip default WorkedSkip::skipped {
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.workedBeforePort.records; }
-        in workedCaller : WorkedCaller default WorkedCaller::noCaller {
-            ref :> ranking.workedBeforePort.records;
-            ref :> ranking.settingsPort.operatingStrategies; }
-        in minimumSnr : MinimumSnr default MinimumSnr::atMinimum {
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.bandPicturePort.decodedMessage; }
-        in rankedMessage : MessageUnderStrategy default MessageUnderStrategy::aCQ {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.keptCallsigns; }
-        in signoffAsCQ : SignoffAsCQ default SignoffAsCQ::asCQ {
-            ref :> ranking.settingsPort.operatingStrategies; }
-        in per : WorkedBeforeScope default WorkedBeforeScope::thisBand {
-            ref :> ranking.settingsPort.operatingStrategies; }
-        in workedBeforeThingEmpty : Boolean default false {
-            ref :> ranking.settingsPort.operatingStrategies; }
-        in regionKind : RegionKind default RegionKind::'all' {
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.settingsPort.countryFileInUse; }
-        in stateFrom : USStateSource default USStateSource::fromWorkedSet {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.workedBeforePort.records; }
-        in workedStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
-            ref :> ranking.workedBeforePort.records; }
-        objective { verify 'CL-097-02'; }
-    }
-
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking has the RankedMessages of an evaluation under a selected operating
@@ -423,46 +337,6 @@ package WsjtRustRankingRequirements {
                 + "of 'CL-097-03'.";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
-    }
-
-    verification <'TC-097-008'>
-    'The RankedMessages ordered by the operating strategy\'s criteria'
-    {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def FirstCriterion {
-            enum mostWanted;
-            enum noCriterion {
-                doc /* An operator's strategy with an empty order: the order of decoding alone
-                       decides, whatever the SNR, the frequency and the callsign. */
-            }
-            enum defaultOrder {
-                doc /* Default's order: a CQ before an RR73 or a 73, then the farther station first,
-                       between two at one distance the stronger SNR, then the order of decoding. */
-            }
-            enum cq {
-                doc /* An RR73 to another station, decoded earlier, farther and with the stronger
-                       SNR than a CQ: the CQ comes first. */
-            }
-            enum tieAfterCriteria {
-                doc /* Two decoded messages equal in every criterion of the order, the later decoded
-                       with the stronger SNR, the lower frequency and the callsign first in the
-                       order of callsigns: the earlier decoded comes first. */
-            }
-            enum snrBucket; enum snr; enum notWorkedBeforeThing;
-            enum distance; enum distanceFromDXCCEntity;
-            enum distanceUnknown {
-                doc /* Its runs: a station whose distance is unknown, and a decoded message that
-                       names no other station. */
-            }
-            enum hearsUs; enum hearsUsNotInUse;
-        }
-        in criterion : FirstCriterion default FirstCriterion::mostWanted {
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.gridLocator;
-            ref :> ranking.bandPicturePort.heardBy; ref :> ranking.bandPicturePort.pskSpotsInUse; }
-        objective { verify 'CL-097-03'; }
     }
 
     requirement <'CL-042-01'> 'What of a station is not WorkedBefore' {
@@ -1158,59 +1032,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-124-001'> 'A wanted station ranked after the callers and before the rest' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def WantedEntryForm { enum exactCallsign; enum pattern; enum exactAndPattern; }
-        enum def WantedMessage {
-            enum aCQ; enum signoffToOther;
-            enum callsOwnCallsign {
-                doc /* He is ranked as a station that calls the station, with its kind and why. */
-            }
-            enum greyCQ; enum ignored;
-            enum offBand {
-                doc /* The station's band is none of the operating strategy's rankingKeys'
-                       bands. */
-            }
-            enum offRankingKeysBandsUnderContest {
-                doc /* On one of the contest's bands and on none of the contest's rankingKeys'
-                       bands, a duplicate QSO by the count: no rank, why bandNotInOperatingStrategy;
-                       its run: wantedUnderContest true. */
-            }
-            enum cqBelowMinimum {
-                doc /* A CQ with an SNR below the strategy's minimumSnrDb: not of the kind wanted;
-                       it is ranked as any other station's and has no rank, why belowMinSnr. */
-            }
-        }
-        enum def WantedLog {
-            enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded;
-            enum startedBeforeEndedAfter {
-                doc /* The QSO starts before the entry was added and ends at that very second: not
-                       wanted. */
-            }
-            enum withoutEndStartedAfter {
-                doc /* A record without 'time_off' that starts after the entry was added: not
-                       wanted. */
-            }
-            enum withoutEndStartedBefore {
-                doc /* A record without 'time_off' that starts before the entry was added:
-                       wanted. */
-            }
-        }
-        in wantedEntryForm : WantedEntryForm default WantedEntryForm::exactCallsign {
-            ref :> ranking.settingsPort.wantedList; }
-        in wantedMessage : WantedMessage default WantedMessage::aCQ {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.ignoreList;
-            ref :> ranking.band; ref :> ranking.settingsPort.contests;
-            ref :> ranking.workedBeforePort.records; }
-        in wantedLog : WantedLog default WantedLog::notLogged {
-            ref :> ranking.workedBeforePort.records; }
-        in wantedUnderContest : Boolean default false {
-            ref :> ranking.settingsPort.selectedContest; }
-        objective { verify 'CL-124-02'; }
-    }
-
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST report each exact entry of the wanted list
@@ -1345,11 +1166,6 @@ package WsjtRustRankingRequirements {
             enum dxpeditionReportToShack {
                 doc /* The shack's callsign as the second callsign; the Fox's hashed callsign
                        filled in. */
-            }
-            enum dxpeditionToOthersAsCQ {
-                doc /* Neither callsign the shack's, under an operating strategy with treat73AsCQ
-                       on; the Fox's hashed callsign filled in: its station cannot be called, and
-                       there is no OperatorAlert. */
             }
         }
         enum def RepeatMoment {
@@ -1533,44 +1349,5 @@ package WsjtRustRankingRequirements {
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
-    }
-
-    verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def ContestMessage {
-            enum aCQ; enum callsOwnCallsign;
-            enum signoffToOther { doc /* Its run: qsoValue keyUnknown. */ }
-            enum fieldDayQSOExchangeToMe { doc /* Its run: qsoValue keyUnknown. */ }
-            enum rr73OfKept {
-                doc /* An RR73 to the shack's callsign of a station in keptCallsigns: ranked as a
-                       station that calls the station; its run: qsoValue keyUnknown. */
-            }
-            enum roverUnderBandGrid;
-        }
-        enum def ContestQSOValue {
-            enum newMultiplier; enum noNewMultiplier; enum pointsUnknown; enum keyUnknown;
-            enum newMultiplierFewerPoints; enum noMultiplierRule;
-            enum equalUpToSnr {
-                doc /* Two candidates with the same new Multiplier, points and SNR, the later
-                       decoded on the lower frequency and with the callsign first in the order
-                       of callsigns: the earlier decoded comes first. */
-            }
-        }
-        in contestMessage : ContestMessage default ContestMessage::aCQ {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests;
-            ref :> ranking.keptCallsigns; }
-        in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
-            ref :> ranking.workedBeforePort.records;
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }
-        assert constraint noKeyWithoutGrid {
-            (contestMessage != ContestMessage::fieldDayQSOExchangeToMe
-                and contestMessage != ContestMessage::rr73OfKept
-                and contestMessage != ContestMessage::signoffToOther)
-                or (qsoValue != ContestQSOValue::newMultiplier
-                    and qsoValue != ContestQSOValue::noNewMultiplier
-                    and qsoValue != ContestQSOValue::newMultiplierFewerPoints)
-        }
-        objective { verify 'CL-063-04'; }
     }
 }

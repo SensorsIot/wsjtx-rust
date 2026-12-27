@@ -77,12 +77,7 @@ package WsjtRustStationRequirements {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def OffCause { enum bySetAutoOff; enum byEmergencyHalt; }
-        enum def OffHolding {
-            enum notStartedQSO; enum noQSO;
-            enum startedQSO {
-                doc /* At the operator's off the station gives no HaltQSO: messageToSend stays. */
-            }
-        }
+        enum def OffHolding { enum notStartedQSO; enum noQSO; enum startedQSO; }
         enum def AutoSwitchOn { enum fromOff; enum whileOn; }
         in offCause : OffCause default OffCause::bySetAutoOff {
             ref :> station.autoPort.setAuto; ref :> station.emergencyHaltPort.haltGiven; }

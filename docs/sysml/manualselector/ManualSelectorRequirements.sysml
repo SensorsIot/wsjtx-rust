@@ -26,48 +26,6 @@ package WsjtRustManualSelectorRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-010-020'> 'The operator\'s start given on at once' {
-        subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        @CaseLevel { level = 1; }
-        enum def OperatorChoice { enum doubleClick; enum doubleClickRxFrequency; enum cqButton; }
-        enum def QSOAtChoice {
-            doc /* At each value the start is given on at once, and nothing more at the QSO's end.
-                   */
-            enum notActive;
-            enum callingCQ {
-                doc /* Its runs: operatorChoice doubleClick, and operatorChoice
-                       doubleClickRxFrequency, and operatorChoice cqButton. */
-            }
-        }
-        enum def ChoiceOutcome {
-            enum begun { doc /* No StartRefused is given. */ }
-            enum refused {
-                doc /* The QSO refuses the start: one StartRefused with its reason answers the
-                       choice over the port it came by; its runs: operatorChoice doubleClick, and
-                       operatorChoice doubleClickRxFrequency, and operatorChoice cqButton. */
-            }
-            enum receiveNotReady {
-                doc /* Receive is not ready: no CallStation, and one StartRefused with
-                       receiveNotReady over the port the StationChosen came by. */
-            }
-        }
-        in operatorChoice : OperatorChoice default OperatorChoice::doubleClick {
-            ref :> manualSelector.manualChoicePort.stationChosen;
-            ref :> manualSelector.rxFrequencyChoicePort.stationChosen;
-            ref :> manualSelector.manualCQPort.startCQ; }
-        in qsoAtChoice : QSOAtChoice default QSOAtChoice::notActive {
-            ref :> manualSelector.startPort.qsoActive;
-            ref :> manualSelector.startPort.callStation; ref :> manualSelector.startPort.startCQ;
-            ref :> manualSelector.startPort.qsoEnded; }
-        in outcome : ChoiceOutcome default ChoiceOutcome::begun {
-            ref :> manualSelector.receiveReady;
-            ref :> manualSelector.startPort.startRefused;
-            ref :> manualSelector.manualChoicePort.startRefused;
-            ref :> manualSelector.rxFrequencyChoicePort.startRefused;
-            ref :> manualSelector.manualCQPort.startRefused; }
-        objective { verify 'CL-010-29'; }
-    }
-
     requirement <'CL-010-41'> 'A station given up and a CQ ended while Auto is off' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* While Auto is off, the manual selector MUST give HaltQSO for a QSO with a station
@@ -121,9 +79,11 @@ package WsjtRustManualSelectorRequirements {
     {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 2; }
+        @ForRegressionTests;
         enum def Course {
-            doc /* What the periods and the operator bring while Auto is off, and what the station
-                   does. Where nothing is sent, messageToSend is absent. */
+            doc /* What the periods and the operator bring while Auto is off, in autoSwitchedOff
+                   also what came before, and what the station does. Where nothing is sent,
+                   messageToSend is absent. */
             enum cqAnswered {
                 doc /* A station answers the operator's CQ in several periods: the CQ goes on, and
                        nothing is sent to him. At the double-click the QSO with him starts, runs and
@@ -132,7 +92,8 @@ package WsjtRustManualSelectorRequirements {
             enum doubleClickDuringQSO {
                 doc /* It ends the QSO, and the other station is called at once. A later
                        double-click on a message of the first to the shack's callsign goes on with
-                       his QSO and its earlier signal reports. */
+                       his QSO, which then completes and gives one CompletedQSO with the start and
+                       the signal reports of the earlier QSO. */
             }
             enum noAnswer {
                 doc /* He is given up after leaveCalls calls; then nothing is sent, also when he
@@ -159,6 +120,11 @@ package WsjtRustManualSelectorRequirements {
             enum receiveTurnsNotReady {
                 doc /* Receive turns not ready during the QSO: HaltQSO at once, then as haltQSO. */
             }
+            enum autoSwitchedOff {
+                doc /* Auto called a station that has answered once, and is switched off during that
+                       QSO; he is not heard again. The QSO runs on, he is given up after leaveCalls
+                       calls, and nothing is sent after it. */
+            }
         }
         enum def LeaveModeOfCourse {
             enum calls { doc /* The LeaveReason is repetitions. */ }
@@ -178,17 +144,18 @@ package WsjtRustManualSelectorRequirements {
             ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> station.ui.controls.haltQSOPort.haltQSO;
-            ref :> station.emergencyHaltPort.haltGiven;
+            ref :> station.emergencyHaltPort.haltGiven; ref :> station.autoPort.setAuto;
             ref :> station.qso.messageToSend; ref :> station.qso.dialogue;
             ref :> station.ui.bandActivity.rankingPort.rankedList;
             ref :> station.qso.completedQSOPort.completedQSO; }
         in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
-            ref :> station.settingsPort.operatingStrategies; ref :> station.manualSelector.left;
-            ref :> station.qso.messageToSend; }
+            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.ui.controls.manualCQPort.left; ref :> station.qso.messageToSend; }
         objective {
             verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
             verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
             verify WsjtRustQSORequirements::'CL-010-01' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }

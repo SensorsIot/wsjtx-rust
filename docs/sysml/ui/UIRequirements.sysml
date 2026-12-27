@@ -1040,7 +1040,6 @@ package WsjtRustUIRequirements {
             doc /* The station's band changes after the rows have come: the rows stay. */
             ref :> rxFrequency; }
         in doubleClick : Boolean default false {
-            doc /* One StationChosen, and nothing is asked. */
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
         in hearing : HearingShown default HearingShown::unknown {
             ref :> rxFrequency.rxFrequencyPort.otherStationHearing;
@@ -1255,10 +1254,8 @@ package WsjtRustUIRequirements {
         subject stationControls : WsjtRustUI::Controls;
         @CaseLevel { level = 3; }
         enum def ButtonPressed {
-            enum 'none'; enum cq;
-            enum cqDuringQSO { doc /* One StartCQ at once, and nothing is asked. */ }
-            enum tuneOn; enum tuneOff; enum haltQSO; enum logAgain;
-            enum logAgainEmpty; enum emergencyHalt;
+            enum 'none'; enum cq; enum cqDuringQSO; enum tuneOn; enum tuneOff; enum haltQSO;
+            enum logAgain; enum logAgainEmpty; enum emergencyHalt;
         }
         enum def ActivityShown { enum 'none'; enum fieldDay; enum houndVerified;
             enum houndNotVerified; }

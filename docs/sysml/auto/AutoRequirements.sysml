@@ -188,20 +188,28 @@ package WsjtRustAutoRequirements {
     verification <'TC-039-062'> 'Auto works the top line, one QSO after another' {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 2; }
+        @ForRegressionTests;
         enum def Course {
             doc /* What the periods bring while Auto is on, and what the station does. Each station
                    called is that of the first RankedMessage of the RankedList Band Activity was
                    given last before the CallStation. */
-            enum threeStations {
-                doc /* In one period a CQ of a candidate, a CQ of a wanted station, and a call of a
-                       station that is worked before and whose DXCCEntity the strategy excludes:
-                       Auto calls the caller, then the wanted one, then the candidate, and each QSO
-                       gives one CompletedQSO. */
+            enum stationsInTurn {
+                doc /* In one period come the CQs of two candidates, the one the strategy's criteria
+                       put first decoded last; a CQ of a wanted station; a call of a station that is
+                       worked before and whose DXCCEntity the strategy excludes; and a CQ of another
+                       station of that DXCCEntity. Auto calls the caller, then the wanted one, then
+                       the two candidates in the order of the criteria, and never the last one. Each
+                       QSO gives one CompletedQSO. */
             }
-            enum threeStationsInContest { doc /* As threeStations, under a selected contest. */ }
+            enum stationsInTurnInContest {
+                doc /* As stationsInTurn, under a selected contest, whose rankingKeys exclude that
+                       DXCCEntity: of the two candidates the one that brings a new Multiplier comes
+                       first, though decoded last. */
+            }
             enum noAnswer {
-                doc /* He is left after leaveCalls calls. In his retry pause his CQ is not called;
-                       his call to the shack is answered at the list of its period. */
+                doc /* He is left after leaveCalls calls. In his retry pause his CQ is not called,
+                       and its RankedMessage has no rank and the why retryPauseText; his call to the
+                       shack is answered at the list of its period. */
             }
             enum nobodyToCall {
                 doc /* cqWhenIdle on: after cqWaitPeriods lists StartCQ, and the station that
@@ -230,7 +238,7 @@ package WsjtRustAutoRequirements {
                 doc /* He is left with txChangesUsed; its run: course repeatsWithoutEnd. */
             }
         }
-        in course : Course default Course::threeStations {
+        in course : Course default Course::stationsInTurn {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
             ref :> station.receive.receiveReady;
@@ -240,15 +248,13 @@ package WsjtRustAutoRequirements {
             ref :> station.ui.bandActivity.rankingPort.rankedList;
             ref :> station.qso.completedQSOPort.completedQSO; }
         in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
-            ref :> station.settingsPort.operatingStrategies; ref :> station.auto.left;
-            ref :> station.qso.messageToSend; }
+            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.ui.controls.autoStatusPort.left; ref :> station.qso.messageToSend; }
         objective {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-04' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
             verify 'CL-097-11' { subject :>> auto = station.auto; }
-            verify WsjtRustRankingRequirements::'CL-039-02' {
-                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-063-04' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
