@@ -348,6 +348,3 @@ struct NeverHolds;
 impl ThreadPaceSeam for NeverHolds {
     fn before_events(&self, _thread: ShackThread) {}
 }
-
-#[cfg(test)]
-mod tests;

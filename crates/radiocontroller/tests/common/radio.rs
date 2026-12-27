@@ -94,26 +94,6 @@ pub fn applies(on: X, exchange: &HamlibExchange) -> bool {
     }
 }
 
-/// The width of a RadioMode set, of the slice or of the second VFO: none for an exchange that is no
-/// RadioMode set, Some(None) for one without a width.
-pub fn width_of(exchange: &HamlibExchange) -> Option<Option<i64>> {
-    match exchange {
-        HamlibExchange::SetRadioMode { passband_hz, .. }
-        | HamlibExchange::SetSecondVfoRadioMode { passband_hz, .. } => Some(*passband_hz),
-        _ => None,
-    }
-}
-
-/// A RadioMode set of the slice.
-pub fn set_radio_mode(mode: RadioMode, passband_hz: Option<i64>) -> HamlibExchange {
-    HamlibExchange::SetRadioMode { mode, passband_hz }
-}
-
-/// A RadioMode set of the second VFO.
-pub fn set_second_vfo_radio_mode(mode: RadioMode, passband_hz: Option<i64>) -> HamlibExchange {
-    HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz }
-}
-
 /// What the radio does with an exchange in place of answering it at once.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Does {
@@ -294,11 +274,6 @@ impl FakeRadio {
         self.set(|r| r.scripts.push(Script { on, does, times }));
     }
 
-    /// The radio answers every exchange from now on.
-    pub fn cure(&self) {
-        self.set(|r| r.scripts.clear());
-    }
-
     /// The call of Hamlib that hangs returns.
     pub fn call_returns(&self) {
         let mut radio = self.state.borrow_mut();
@@ -316,11 +291,6 @@ impl FakeRadio {
 
     pub fn transmitting(&self) -> bool {
         self.state.borrow().transmitting
-    }
-
-    /// The serial port and the rate at which it is open.
-    pub fn open_at(&self) -> Option<(String, i64)> {
-        self.state.borrow().open.clone()
     }
 }
 

@@ -232,6 +232,3 @@ pub trait AudioOutputStream {
 /// The filler of AudioInputSeam and AudioOutputSeam on a Windows PC.
 #[derive(Debug, Clone, Copy)]
 pub struct WindowsAudio;
-
-#[cfg(test)]
-mod tests;

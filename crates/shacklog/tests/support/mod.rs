@@ -47,9 +47,6 @@ pub const ALL_MESSAGES: [UDPMessage; 7] = [
     UDPMessage::Close,
 ];
 
-/// A port of the tests' UDPTargets: never 2237, and the UDP TestFake reaches no network anyway.
-pub const TARGET_PORT: i64 = 52_001;
-
 /// LogLimits::fileWaitSeconds in ms.
 pub const FILE_WAIT_MS: i64 = log_limits::FILE_WAIT_SECONDS * 1000;
 
@@ -354,11 +351,6 @@ pub enum UdpEvent {
 /// A UDPTarget as the UDP TestFake tells them apart: its address and its port.
 pub type Endpoint = (String, i64);
 
-/// The endpoint of a UDPTarget.
-pub fn endpoint(address: &str, port: i64) -> Endpoint {
-    (address.to_string(), port)
-}
-
 fn endpoint_of(opening: &LinkOpening) -> Endpoint {
     (opening.address.clone(), i64::from(opening.port))
 }
@@ -489,99 +481,6 @@ impl UdpLink for TakenLink {
         let datagrams = self.0.received();
         self.1.set(self.1.get() + datagrams.len());
         datagrams
-    }
-}
-
-impl Udp {
-    pub fn events(&self) -> Vec<UdpEvent> {
-        self.0.borrow().events.clone()
-    }
-
-    /// The links opened, each with what it opened with.
-    pub fn openings(&self) -> Vec<LinkOpening> {
-        let events = self.events();
-        events
-            .into_iter()
-            .filter_map(|e| match e {
-                UdpEvent::Opened(_, o) => Some(o),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Every datagram sent, with its link, read.
-    pub fn datagrams(&self) -> Vec<(usize, wire::Datagram)> {
-        let events = self.events();
-        events
-            .into_iter()
-            .filter_map(|e| match e {
-                UdpEvent::Sent(link, bytes) => Some((link, wire::read_sent(&bytes))),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The datagrams sent on one link, read.
-    pub fn on_link(&self, link: usize) -> Vec<wire::Datagram> {
-        let all = self.datagrams();
-        all.into_iter()
-            .filter(|(l, _)| *l == link)
-            .map(|(_, d)| d)
-            .collect()
-    }
-
-    /// The kinds and Ids of the datagrams sent on one link.
-    pub fn kinds_on(&self, link: usize) -> Vec<(String, String)> {
-        let on = self.on_link(link);
-        on.iter()
-            .map(|d| (d.kind().to_string(), d.id.clone()))
-            .collect()
-    }
-
-    /// Forgets what was recorded until now.
-    pub fn clear(&self) {
-        self.0.borrow_mut().events.clear();
-    }
-
-    /// The links open now: opened and not closed.
-    pub fn open_links(&self) -> Vec<usize> {
-        let mut open = Vec::new();
-        for e in self.events() {
-            match e {
-                UdpEvent::Opened(n, _) => open.push(n),
-                UdpEvent::Closed(n) => open.retain(|o| *o != n),
-                UdpEvent::Sent(..) => {}
-            }
-        }
-        open
-    }
-
-    /// A datagram arrives on a link.
-    pub fn arrive(&self, link: usize, bytes: Vec<u8>) {
-        let mut s = self.0.borrow_mut();
-        s.incoming.entry(link).or_default().push(bytes);
-    }
-
-    /// Ends the openings to this endpoint at the next time they are asked.
-    pub fn resolve(&self, at: &Endpoint) {
-        self.0.borrow_mut().pending.retain(|p| p != at);
-    }
-
-    /// The openings begun.
-    pub fn begun(&self) -> Vec<LinkOpening> {
-        self.0.borrow().begun.clone()
-    }
-}
-
-/// A UDPTarget at a unicast address of the tests.
-pub fn target(address: &str, messages: &[UDPMessage]) -> UDPTarget {
-    UDPTarget {
-        address: address.into(),
-        port: TARGET_PORT,
-        enabled: true,
-        messages: messages.to_vec(),
-        multicast_ttl: 1,
-        multicast_interface: None,
     }
 }
 
@@ -854,14 +753,6 @@ impl UploadFile {
         let stands = !s.removed.iter().any(|p| p == path);
         let at = s.written.iter().find(|(p, _)| p == path && stands);
         at.map(|(_, text)| text.clone())
-    }
-    pub fn texts(&self) -> Vec<String> {
-        self.0
-            .borrow()
-            .written
-            .iter()
-            .map(|(_, t)| t.clone())
-            .collect()
     }
 }
 
@@ -1350,52 +1241,6 @@ impl Bench {
         self.run();
     }
 
-    /// The stations of the shack, one Status each, with Auto off.
-    pub fn stations(&mut self, letters: &[&str]) {
-        *self.reports.0.borrow_mut() = letters.iter().map(|l| status(l)).collect();
-    }
-
-    /// A change of a station's Status, told as the entry point tells it.
-    pub fn change_status(&mut self, letter: &str, change: impl FnOnce(&mut bp::StationStatus)) {
-        {
-            let mut reports = self.reports.0.borrow_mut();
-            let s = reports
-                .iter_mut()
-                .find(|s| s.station_letter == letter)
-                .expect("a station of the shack");
-            change(s);
-        }
-        self.log().station_status_changed();
-    }
-
-    /// A station's band picture gives a decoded message.
-    pub fn decode(&mut self, letter: &str, mode: bp::OperatingMode, message: bp::DecodedMessage) {
-        bp::ShackLogSeam::station_decode(
-            self.log(),
-            bp::StationDecode {
-                station_letter: letter.into(),
-                operating_mode: mode,
-                decoded_message: message,
-            },
-        );
-    }
-
-    /// A station's band picture gives DecodesCleared.
-    pub fn cleared(&mut self, letter: &str) {
-        bp::ShackLogSeam::decodes_cleared(
-            self.log(),
-            bp::DecodesCleared {
-                station_letter: letter.into(),
-            },
-        );
-    }
-
-    /// The UDPTargets change, as the settings give them.
-    pub fn targets(&mut self, targets: Vec<UDPTarget>) {
-        self.settings.0.borrow_mut().udp_targets = targets;
-        self.log().udp_targets_changed();
-    }
-
     /// The shack's contest is selected at this moment, or its selection ends.
     pub fn select(&mut self, selection: Option<(Contest, i64)>) {
         {
@@ -1409,23 +1254,6 @@ impl Bench {
     /// A message that carries this contest serial is on the air for the first time.
     pub fn serial_sent(&mut self, serial: i64) {
         self.log().contest_serial_sent(ContestSerialSent { serial });
-    }
-}
-
-/// A decoded message of a period that starts at `period_start_ms`.
-pub fn decoded(content: &str, period_start_ms: i64) -> bp::DecodedMessage {
-    bp::DecodedMessage {
-        content: content.into(),
-        frequency_hz: 1234.0,
-        period_start_ms,
-        snr_db: -7,
-        dt_s: 0.3,
-        a_priori: None,
-        low_confidence: false,
-        family: None,
-        fields: None,
-        message_number: 0,
-        for_rx_frequency: false,
     }
 }
 

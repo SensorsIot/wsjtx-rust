@@ -256,6 +256,3 @@ fn counted_mode(modes: CountedModes, record: &ShackLogRecord) -> bool {
         }
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

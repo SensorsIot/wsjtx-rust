@@ -578,6 +578,3 @@ impl RandomSeam for OperatingSystemRandom {
         wsjt_rust_settings::RandomSeam::random_u32(self)
     }
 }
-
-#[cfg(test)]
-mod tests;

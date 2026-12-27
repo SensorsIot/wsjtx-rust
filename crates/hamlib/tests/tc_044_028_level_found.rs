@@ -21,7 +21,7 @@
 //! reached, and ends where the ALC passes the limit first: one step below, alcBeforeTarget, the
 //! level set and powerNotReached shown. Neither the simulator (its output power stays at about
 //! half) nor the real radio at RF POWER `0003` reaches the power target, so the end levelSet is
-//! proven on the fake radio by TC-044-026 alone.
+//! not met here.
 
 mod common;
 

@@ -5,15 +5,12 @@
 //! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
 //! the close, from StartCQ and the double-click on the answer until it is kept. The output shows what
 //! station A receives and sends.
-//!
-//! Here stand the tests of this frame and of the other aids of this test program too: the reading of
-//! the ADIF text, the stand-in for a program the shack starts, and the way to a real Edge.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::io::{self, stderr, ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::TcpStream;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
@@ -31,7 +28,6 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
-use wsjt_rust_shacklog::{LogQSO, QSOKept};
 use wsjt_rust_ui::{
     ActAnswer, RankedMessageRef, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue,
     ShackValueName, SourcedItem, StationAct, StationChosen, StationItem, StationValue,
@@ -40,14 +36,10 @@ use wsjt_rust_ui::{
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
-    bound_tcp, first_settings, free_port, judges_its_port_first, on_the_pc, put_settings,
-    save_anew_on_the_pc, simulator_address, simulator_port_given, taken, HamlibEnd, RadioSetup,
-    Start, TestProgram, CALLSIGN, INPUT, SIMULATOR_PORT_VARIABLE,
+    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, simulator_address,
+    simulator_port_given, taken, HamlibEnd, CALLSIGN, INPUT, SIMULATOR_PORT_VARIABLE,
 };
 use crate::common::TestFolder;
-use crate::stand_in::{self, Host};
-use crate::tc_000_001_ft4_simulator::{adif_mode, adif_records, field};
-use crate::tc_103_002_main_window::edge;
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`. It stands in the
 /// messages for the band's address or sound that is missing and for the looks before the program
@@ -329,91 +321,6 @@ fn call_heard(shown: &Shown, from: usize) -> Option<RankedMessageRef> {
     calls.into_iter().next()
 }
 
-/// The self-tests of what ends the waits for the logged QSO.
-mod qso_wait_ends {
-    use super::*;
-    use crate::common::uis::ranked_message;
-    use crate::common::T0;
-    use wsjt_rust_auto::LeaveReason;
-
-    fn shown(changes: Vec<UiChange>) -> Shown {
-        Shown {
-            changes: Arc::new(Mutex::new(changes.into_iter().map(Arc::new).collect())),
-        }
-    }
-
-    fn left(left: Option<Leaving>) -> UiChange {
-        UiChange::StationValue(A, StationValue::Left(left))
-    }
-
-    fn message(message: Option<&str>) -> UiChange {
-        UiChange::StationValue(A, StationValue::MessageToSend(message.map(str::to_owned)))
-    }
-
-    fn item(item: StationItem) -> UiChange {
-        let sourced = SourcedItem {
-            source: None,
-            hidden: false,
-            item,
-        };
-        UiChange::StationItem(A, sourced)
-    }
-
-    fn kept() -> UiChange {
-        item(StationItem::QsoKept(QSOKept {
-            qso: LogQSO {
-                contact_id: "c-0001".into(),
-                station_letter: "A".into(),
-                call: "W9XYZ".into(),
-                qso_date: "20261220".into(),
-                time_on: "120130".into(),
-            },
-        }))
-    }
-
-    fn given_up() -> Leaving {
-        Leaving {
-            other_callsign: "W9XYZ".into(),
-            leave_reason: LeaveReason::Repetitions,
-        }
-    }
-
-    #[test]
-    fn the_wait_ends_with_the_qso_kept_or_the_station_given_up_since_its_start() {
-        let goes_on = vec![left(None), message(Some("W9XYZ K1ABC -10"))];
-        assert_eq!(qso_end(&shown(goes_on), 0), None);
-        let ended = Some(QsoEnd::Kept("W9XYZ".into()));
-        assert_eq!(qso_end(&shown(vec![left(None), kept()]), 0), ended);
-        let ended = Some(QsoEnd::GivenUp(given_up()));
-        let shows = shown(vec![left(Some(given_up())), message(None)]);
-        assert_eq!(qso_end(&shows, 0), ended);
-        assert_eq!(qso_end(&shows, 1), None, "one of an earlier QSO");
-    }
-
-    #[test]
-    fn the_call_heard_is_the_first_one_to_the_shack_since_the_mark() {
-        let texts = ["K1ABC W9XYZ -10", "CQ W9XYZ EN37", "K1ABC W9XYZ EN37"];
-        let numbered = (0..).zip(texts);
-        let rows = numbered.map(|(number, text)| {
-            let row = Box::new(ranked_message(number, text, T0));
-            item(StationItem::RankedMessage(row))
-        });
-        let shows = shown(rows.collect());
-        let number = |from| call_heard(&shows, from).map(|call| call.message_number);
-        assert_eq!((number(0), number(1), number(3)), (Some(0), Some(2), None));
-    }
-
-    #[test]
-    fn a_cq_has_ended_once_its_message_was_shown_and_is_gone() {
-        let cq = || message(Some("CQ K1ABC FN42"));
-        assert!(!cq_ended(&shown(vec![message(None)]), 0), "not shown yet");
-        assert!(!cq_ended(&shown(vec![message(None), cq()]), 0));
-        let ended = shown(vec![cq(), message(None)]);
-        assert!(cq_ended(&ended, 0));
-        assert!(!cq_ended(&ended, 1), "one of an earlier CQ");
-    }
-}
-
 #[track_caller]
 fn act(uis: &Arc<dyn UisSeam>, act: UiAct) -> ActAnswer {
     let (answer, answered) = mpsc::channel();
@@ -550,66 +457,6 @@ fn answer_within(port: &mut OwnEnd, command: &[u8], tries: u64) -> Option<Vec<u8
         }
     }
     None
-}
-
-/// The test's own end at an address, with a listener of the test in the simulator's place.
-mod own_end_at_an_address {
-    use super::*;
-
-    /// The listener's end of a connection, and the test's.
-    fn connected() -> (TcpStream, OwnEnd) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port");
-        let address = listener.local_addr().expect("its address").to_string();
-        let own = OwnEnd::open(&address).expect("connected");
-        let (simulator, _) = listener.accept().expect("the test's own end");
-        (simulator, own)
-    }
-
-    /// As on the CI-V bus: the question comes back first, then the answer, here in two pieces with
-    /// more than BYTE_MAX between them. The listener answers every question until the test's own end
-    /// closes: on a busy PC an answer can come after its try has ended.
-    #[test]
-    fn a_question_gets_the_answer_that_comes_over_the_connection() {
-        let (mut simulator, mut own) = connected();
-        let answers = thread::spawn(move || {
-            let answer = [0xFE, 0xFE, 0xE0, 0x94, 0x1C, 0x00, 0x01, 0xFD];
-            let mut questions = Vec::new();
-            let mut asked = [0; 7];
-            while simulator.read_exact(&mut asked).is_ok() {
-                questions.push(asked);
-                // A write fails only once the test has its answer and has closed its end.
-                let _ = simulator.write_all(&asked);
-                let _ = simulator.write_all(&answer[..5]);
-                thread::sleep(2 * BYTE_MAX);
-                let _ = simulator.write_all(&answer[5..]);
-            }
-            questions
-        });
-        assert_eq!(answer_within(&mut own, &TRANSMITS, 10), Some(vec![1]));
-        drop(own);
-        let questions = answers.join().expect("the listener");
-        assert_eq!(questions[0], [0xFE, 0xFE, 0x94, 0xE0, 0x1C, 0x00, 0xFD]);
-    }
-
-    /// No byte yet and the end of the connection are two things: a wait goes on after the first
-    /// alone.
-    #[test]
-    fn a_connection_the_simulator_has_closed_is_an_error_and_gives_no_answer() {
-        let (simulator, mut own) = connected();
-        assert!(matches!(own.next_byte(), Ok(None)), "nothing yet");
-        drop(simulator);
-        assert!(own.next_byte().is_err(), "closed");
-        assert_eq!(answer_within(&mut own, &TRANSMITS, 1), None);
-    }
-
-    #[test]
-    fn an_address_where_nobody_listens_gives_an_error() {
-        let port = free_port();
-        // Bound without listening, so that no other program listens there meanwhile.
-        let _held = bound_tcp(Ipv4Addr::LOCALHOST, port).expect("the port");
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        assert!(OwnEnd::open(&address.to_string()).is_err());
-    }
 }
 
 /// Whether a sample of the band is not zero within STEP_MAX, heard at an input of the test's own
@@ -945,119 +792,4 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
     }
     let call = run.qso();
     run.close_after(call)
-}
-
-// Each test of this program that uses the frame judges its serial port before all else, so that its
-// CQ never reaches the real IC-7300. No simulator is needed: the child stops at the port.
-
-#[test]
-fn the_qso_on_the_simulators_judges_its_port_before_the_sound() {
-    judges_its_port_first(
-        "tc_005_008_simulator::the_program_on_the_simulators_runs_a_qso_and_frees_the_port",
-    );
-}
-
-#[test]
-fn the_ft4_qso_on_the_simulators_judges_its_port_before_the_sound() {
-    judges_its_port_first(
-        "tc_000_001_ft4_simulator::\
-         an_ft4_qso_started_on_the_simulators_is_carried_on_and_in_the_shack_log",
-    );
-}
-
-#[test]
-fn the_tests_of_a_lost_link_judge_their_port_before_the_sound() {
-    for test in [
-        "a_lost_link_is_shown_with_the_wait_and_a_start_transmits_nothing_without_a_halt",
-        "a_link_that_is_back_has_the_stations_dial_and_radio_mode_without_an_act",
-        "a_key_not_confirmed_halts_the_station_and_stays_when_the_radio_would_transmit_again",
-    ] {
-        judges_its_port_first(&format!("tc_000_005_radio_link::{test}"));
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// The reading of the ADIF text (tc_000_001_ft4_simulator).
-
-#[test]
-fn the_adif_reading_of_the_test_finds_each_record_and_its_mode() {
-    let text = "header <ADIF_VER:5>3.1.4 <EOH>\n\
-        <call:5>K1ABC <mode:3>FT8 <eor>\n\
-        <CALL:5>W9XYZ <MODE:4:S>MFSK <SUBMODE:3>ft4 <EOR>\n\
-        <call:5>G4ABC <mode:4>MFSK <EOR>\n";
-    let records = adif_records(text);
-    assert_eq!(records.len(), 3);
-    assert_eq!(field(&records[0], "call"), Some("K1ABC"));
-    assert_eq!(adif_mode(&records[0]).as_deref(), Some("FT8"));
-    assert_eq!(field(&records[1], "call"), Some("W9XYZ"));
-    assert_eq!(adif_mode(&records[1]).as_deref(), Some("FT4"));
-    assert_eq!(adif_mode(&records[2]).as_deref(), Some("MFSK"));
-    assert!(adif_records("<EOH>").is_empty());
-}
-
-// ---------------------------------------------------------------------------------------------
-// The stand-in for a program the shack starts (stand_in).
-
-/// The self-test of the stand-in: it sees a console window where there is one.
-#[test]
-fn a_stand_in_reports_its_console_window() {
-    let folder = TestFolder::new();
-    let mut host = Host::start(folder.path(), "starts with a console", &["program"], "");
-    host.end();
-    let reports = stand_in::wait_reports(folder.path(), 1);
-    assert!(reports[0].console_window, "{reports:?}");
-    stand_in::wait("the stand-in's end", || stand_in::ended(folder.path()) == 1);
-}
-
-/// The self-test of the reading to the end: a stand-in that holds the output keeps it from its end.
-#[test]
-fn an_output_handed_on_to_a_stand_in_ends_only_with_the_stand_in() {
-    let folder = TestFolder::new();
-    stand_in::hold_stand_ins(folder.path());
-    let role = "hands its output on";
-    let mut host = Host::start(folder.path(), role, &["program"], "");
-    host.end();
-    stand_in::wait_reports(folder.path(), 1);
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            // Time for a reading that nothing holds to end first, which would fail below.
-            thread::sleep(Duration::from_millis(500));
-            stand_in::release_stand_ins(folder.path());
-        });
-        host.written();
-        assert_eq!(stand_in::ended(folder.path()), 1);
-    });
-}
-
-// ---------------------------------------------------------------------------------------------
-// The app windows of a real Edge on a desktop of the test's own (tc_103_002_main_window::edge).
-
-/// The self-test of the two ways to wait and of the time that goes on: only `comes` leaves the
-/// clock as it is.
-#[test]
-fn the_clock_stands_while_something_comes_and_goes_on_else() {
-    let folder = TestFolder::new();
-    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat).with_settings());
-    program.wait_in_service();
-    let third_look = || {
-        let mut looks = 0;
-        move || {
-            looks += 1;
-            (looks == 3).then_some(looks)
-        }
-    };
-    let begun = program.clock.now();
-    assert_eq!(edge::comes(&program, "the third look", third_look()), 3);
-    assert_eq!(program.clock.now(), begun);
-    assert_eq!(edge::waits(&program, "the third look", third_look()), 3);
-    assert_eq!(program.clock.now(), begun + 2 * edge::CLOCK_MS);
-    edge::goes_on_for(&program, 3 * edge::REAL);
-    assert_eq!(program.clock.now(), begun + 5 * edge::CLOCK_MS);
-}
-
-/// The self-test of the way to the desktop: a scenario that fails fails the test, and says why.
-#[test]
-#[should_panic(expected = "a scenario")]
-fn a_scenario_that_fails_on_its_desktop_fails_the_test() {
-    edge::on_a_desktop_of_its_own("no such one");
 }

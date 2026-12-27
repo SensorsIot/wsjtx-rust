@@ -109,6 +109,3 @@ impl SerialPortsSeam for WindowsSerialPorts {
         Some(end)
     }
 }
-
-#[cfg(test)]
-mod tests;

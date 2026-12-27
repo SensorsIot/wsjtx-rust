@@ -17,25 +17,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use wsjt_rust_ranking::band_picture::{
-    CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FieldDayFields,
-    FreeTextFields, MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields,
-    StandardFields, TelemetryFields,
+    CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
+    MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
 };
 use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
-    LeaveMode, MostWantedList, MostWantedRow, MultiplierRule, OperatingMode, OperatingStrategy,
+    LeaveMode, MostWantedList, MultiplierRule, OperatingMode, OperatingStrategy,
     OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry,
     WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
     WorkedBeforeThing, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{
-    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, QSOValueOrder, RankedList,
-    RankedMessage, Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam,
-    StationAttribute, StationSeam, WorkedBeforeSeam,
+    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RankedList, RankedMessage,
+    Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute,
+    StationSeam, WorkedBeforeSeam,
 };
 
 /// 2026-12-14T12:00:00Z in ms of UTC: the start of the first period of a test.
@@ -44,7 +43,6 @@ pub const T0: i64 = 1_797_249_600_000;
 pub const T0_DATE: &str = "20261214";
 /// The length of an FT8 period, a value of the test.
 pub const PERIOD_MS: i64 = 15_000;
-pub const MINUTE_MS: i64 = 60_000;
 pub const SHACK_CALL: &str = "HB9BLA";
 pub const SHACK_GRID: &str = "JN47";
 pub const STRATEGY_NAME: &str = "Test strategy";
@@ -53,8 +51,6 @@ pub const CONTEST_NAME: &str = "Test contest";
 pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 /// The moment the test contest was selected, as the station writes it.
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
-/// A background no list ships.
-pub const OTHER: &str = "#12345a";
 
 // ---------------------------------------------------------------------------------------------
 // The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
@@ -62,39 +58,6 @@ pub const OTHER: &str = "#12345a";
 // (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
 
 pub const NO_OTHER_STATION: &str = "names no other station";
-pub const NEW_TEXT: &str = "new ";
-pub const THING_SEPARATOR: &str = ", ";
-pub const ON_TEXT: &str = " on ";
-
-/// WorkedBeforeThingNames, in its order of declaration.
-pub const WORKED_BEFORE_THING_NAMES: [(WorkedBeforeThing, &str); 7] = [
-    (WorkedBeforeThing::Dxcc, "DXCC"),
-    (WorkedBeforeThing::CallsignKey, "call"),
-    (WorkedBeforeThing::GridKey, "grid"),
-    (WorkedBeforeThing::CqZone, "CQ zone"),
-    (WorkedBeforeThing::ItuZone, "ITU zone"),
-    (WorkedBeforeThing::Continent, "continent"),
-    (WorkedBeforeThing::Prefix, "prefix"),
-];
-
-/// OperatingModeNames.
-pub fn operating_mode_name(mode: OperatingMode) -> &'static str {
-    match mode {
-        OperatingMode::Ft8 => "FT8",
-        OperatingMode::Ft4 => "FT4",
-    }
-}
-
-/// The names of these WorkedBeforeThings in a candidate's why: in the order of declaration of
-/// WorkedBeforeThingNames, joined by thingSeparator, after newText ('CL-097-02').
-pub fn new_things(things: &[WorkedBeforeThing]) -> String {
-    let names: Vec<&str> = WORKED_BEFORE_THING_NAMES
-        .iter()
-        .filter(|(t, _)| things.contains(t))
-        .map(|(_, n)| *n)
-        .collect();
-    format!("{NEW_TEXT}{}", names.join(THING_SEPARATOR))
-}
 
 // ---------------------------------------------------------------------------------------------
 // The TestFakes.
@@ -535,11 +498,6 @@ impl Bench {
         self.end_period()
     }
 
-    /// Moves the next period to the given start, leaving periods out.
-    pub fn skip_to(&mut self, period_start: i64) {
-        self.period_start = period_start;
-    }
-
     /// Gives a NewSource; the new source numbers its messages from 0 ('CL-007-01').
     pub fn new_source(&mut self) {
         self.ranking.new_source(NewSource);
@@ -571,24 +529,6 @@ impl Bench {
         self.ranking.band_picture_changed(changed);
     }
 
-    /// The RankedLists only Band Activity got, after those both ports got, as after a change of the
-    /// highlights alone ('CL-055-02'). It takes them out of the record, so that `lists` holds for
-    /// every other occasion before and after them.
-    pub fn given_to_band_activity_alone(&self) -> Vec<RankedList> {
-        let mut out = self.out.borrow_mut();
-        let both = out.auto_lists.len();
-        assert!(
-            out.band_activity_lists.len() >= both,
-            "Auto gets no RankedList that Band Activity does not get"
-        );
-        let alone = out.band_activity_lists.split_off(both);
-        assert_eq!(
-            out.auto_lists, out.band_activity_lists,
-            "the RankedLists before are the same at both ports"
-        );
-        alone
-    }
-
     /// The RankedLists Band Activity got, after asserting that Auto got the same ones.
     pub fn lists(&self) -> Vec<RankedList> {
         let out = self.out.borrow();
@@ -604,21 +544,6 @@ impl Bench {
             .last()
             .cloned()
             .expect("a RankedList was given")
-    }
-
-    /// The RankedMessages given to Band Activity on their own, after asserting that Rx
-    /// Frequency got the same ones.
-    pub fn direct(&self) -> Vec<RankedMessage> {
-        let out = self.out.borrow();
-        assert_eq!(
-            out.band_activity_messages, out.rx_frequency_messages,
-            "Band Activity and Rx Frequency get the same RankedMessages"
-        );
-        out.band_activity_messages.clone()
-    }
-
-    pub fn wanted_worked(&self) -> Vec<WantedWorked> {
-        self.settings.borrow().wanted_worked.clone()
     }
 }
 
@@ -641,14 +566,6 @@ pub fn ranked<'a>(list: &'a RankedList, content: &str) -> &'a RankedMessage {
         "one RankedMessage of {content:?} in {list:#?}"
     );
     found[0]
-}
-
-/// The contents of the list in its order, each with its rank.
-pub fn order(list: &RankedList) -> Vec<(String, Option<u32>)> {
-    list.ranked_messages
-        .iter()
-        .map(|r| (r.decoded_message.content.clone(), r.rank))
-        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -853,20 +770,6 @@ fn model_highlights(owner: &str, list: &str) -> Vec<HighlightEntry> {
         .collect()
 }
 
-/// The entry of this class.
-pub fn entry_of(highlights: &mut [HighlightEntry], class: HighlightClass) -> &mut HighlightEntry {
-    highlights
-        .iter_mut()
-        .find(|e| e.highlight_class == class)
-        .unwrap_or_else(|| panic!("no {class:?} in the highlights"))
-}
-
-/// The highlight a message has when the entry of this class decides.
-pub fn background(highlights: &[HighlightEntry], class: HighlightClass) -> Option<String> {
-    let entry = highlights.iter().find(|e| e.highlight_class == class);
-    Some(entry.expect("the class in the list").background.clone())
-}
-
 pub fn display_settings(miles: bool) -> DisplaySettings {
     DisplaySettings {
         theme: Theme::Day,
@@ -882,26 +785,6 @@ pub fn display_settings(miles: bool) -> DisplaySettings {
         alert_notification: false,
         tx_messages_to_rx_frequency: false,
         show_fox_codes: false,
-    }
-}
-
-pub fn most_wanted(rows: &[(u32, u32)]) -> MostWantedList {
-    MostWantedList {
-        date: "2026-11-01".into(),
-        rows: rows
-            .iter()
-            .map(|&(rank, adif)| MostWantedRow {
-                most_wanted_rank: rank,
-                adif_number: adif,
-            })
-            .collect(),
-    }
-}
-
-pub fn wanted(pattern: &str, added_utc_ms: i64) -> WantedEntry {
-    WantedEntry {
-        pattern: pattern.into(),
-        added_utc_ms,
     }
 }
 
@@ -1182,27 +1065,10 @@ pub fn exch_report(db: i32) -> QSOExchange {
     }
 }
 
-/// RRR, RR73 or 73.
-pub fn exch_roger(word: &str) -> QSOExchange {
-    QSOExchange {
-        exchange_kind: QSOExchangeKind::RogerOr73,
-        text_value: Some(word.into()),
-        numeric_value: None,
-    }
-}
-
 pub fn exch_blank() -> QSOExchange {
     QSOExchange {
         exchange_kind: QSOExchangeKind::Blank,
         text_value: None,
-        numeric_value: None,
-    }
-}
-
-pub fn exch_state(state: &str) -> QSOExchange {
-    QSOExchange {
-        exchange_kind: QSOExchangeKind::StateOrProvince,
-        text_value: Some(state.into()),
         numeric_value: None,
     }
 }
@@ -1262,57 +1128,12 @@ pub fn std_fields(to: CallsignField, from: CallsignField, exchange: QSOExchange)
     )
 }
 
-/// A standard message from one callsign to another.
-pub fn std_msg(to: &str, from: &str, exchange: QSOExchange) -> DecodedMessage {
-    std_fields(call(to), call(from), exchange)
-}
-
 /// "CQ <from> [grid]".
 pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
     std_fields(
         token("CQ"),
         call(from),
         grid.map(exch_grid).unwrap_or_else(exch_blank),
-    )
-}
-
-/// "CQ <word> <from> [grid]": a CQ with a CQ directive.
-pub fn cq_word(word: &str, from: &str, grid: Option<&str>) -> DecodedMessage {
-    std_fields(
-        token(&format!("CQ {word}")),
-        call(from),
-        grid.map(exch_grid).unwrap_or_else(exch_blank),
-    )
-}
-
-/// An RTTY Roundup message with a state as its QSO exchange.
-pub fn rtty_roundup(to: &str, from: &str, state: &str) -> DecodedMessage {
-    decoded(
-        &format!("{to} {from} 579 {state}"),
-        Some(MessageFamily::RttyRoundup),
-        Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
-            tu: false,
-            to_callsign: call(to),
-            from_callsign: call(from),
-            ack: false,
-            rst: 579,
-            exchange: exch_state(state),
-        })),
-    )
-}
-
-pub fn field_day(to: &str, from: &str, class: &str, section: &str) -> DecodedMessage {
-    decoded(
-        &format!("{to} {from} 1{class} {section}"),
-        Some(MessageFamily::FieldDay),
-        Some(PayloadFields::FieldDay(FieldDayFields {
-            to_callsign: call(to),
-            from_callsign: call(from),
-            ack: false,
-            transmitters: 1,
-            class: class.into(),
-            section: section.into(),
-        })),
     )
 }
 
@@ -1373,16 +1194,11 @@ pub fn wspr(text: &str) -> DecodedMessage {
 
 pub trait MessageExt {
     fn snr(self, db: i32) -> Self;
-    fn hz(self, hz: f64) -> Self;
 }
 
 impl MessageExt for DecodedMessage {
     fn snr(mut self, db: i32) -> Self {
         self.snr_db = db;
-        self
-    }
-    fn hz(mut self, hz: f64) -> Self {
-        self.frequency_hz = hz;
         self
     }
 }
@@ -1445,12 +1261,6 @@ pub trait RecordExt {
     fn mode(self, mode: &str, submode: Option<&str>) -> Self;
     /// An FT4 QSO: ADIF mode MFSK, submode FT4.
     fn ft4(self) -> Self;
-    fn state(self, s: &str) -> Self;
-    /// Logged under the test contest's Contest ID.
-    fn in_contest(self) -> Self;
-    fn contest_id(self, id: &str) -> Self;
-    /// The QSO ended at this date and time of UTC, as ADIF writes them.
-    fn ended(self, qso_date_off: &str, time_off: &str) -> Self;
 }
 
 impl RecordExt for ShackLogRecord {
@@ -1470,121 +1280,4 @@ impl RecordExt for ShackLogRecord {
     fn ft4(self) -> Self {
         self.mode("MFSK", Some("FT4"))
     }
-    fn state(mut self, s: &str) -> Self {
-        self.state = Some(s.into());
-        self
-    }
-    fn in_contest(self) -> Self {
-        self.contest_id(CONTEST_ADIF_ID)
-    }
-    fn contest_id(mut self, id: &str) -> Self {
-        self.contest_id = Some(id.into());
-        self
-    }
-    fn ended(mut self, qso_date_off: &str, time_off: &str) -> Self {
-        self.qso_date_off = Some(qso_date_off.into());
-        self.time_off = Some(time_off.into());
-        self
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// The reference of the distances: a sphere of QSOValueOrder::earthRadiusKm between the centres
-// of four-character squares ('CL-097-03', 'CL-055-02', 'CL-063-09'), computed here independently
-// of ranking by the haversine formula.
-
-/// The centre of the four-character square of a grid locator: (latitude, longitude east).
-pub fn grid_centre(grid: &str) -> (f64, f64) {
-    let b = grid.as_bytes();
-    let lon = (b[0] - b'A') as f64 * 20.0 - 180.0 + (b[2] - b'0') as f64 * 2.0 + 1.0;
-    let lat = (b[1] - b'A') as f64 * 10.0 - 90.0 + (b[3] - b'0') as f64 + 0.5;
-    (lat, lon)
-}
-
-/// The centre of a grid locator of four or six characters: of its square, or of its subsquare
-/// (2/24 degree of longitude by 1/24 degree of latitude).
-pub fn locator_centre(grid: &str) -> (f64, f64) {
-    let (lat, lon) = grid_centre(grid);
-    let b = grid.as_bytes();
-    if b.len() < 6 {
-        return (lat, lon);
-    }
-    let sub_lon = (b[4].to_ascii_uppercase() - b'A') as f64;
-    let sub_lat = (b[5].to_ascii_uppercase() - b'A') as f64;
-    (
-        lat - 0.5 + sub_lat / 24.0 + 1.0 / 48.0,
-        lon - 1.0 + sub_lon / 12.0 + 1.0 / 24.0,
-    )
-}
-
-/// The ms of UTC of a civil date and time, by counting the days of every year and month since
-/// 1970-01-01: a reference independent of ranking's conversion of dates.
-pub fn utc_ms(year: i64, month: usize, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
-    let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let mut days: i64 = (1970..year).map(|y| if leap(y) { 366 } else { 365 }).sum();
-    let month_days = [
-        31,
-        if leap(year) { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ];
-    days += month_days[..month - 1].iter().sum::<i64>();
-    days += day - 1;
-    (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000
-}
-
-/// The great-circle angle in radians.
-pub fn angle_rad(a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (la1, lo1) = (a.0.to_radians(), a.1.to_radians());
-    let (la2, lo2) = (b.0.to_radians(), b.1.to_radians());
-    let h = ((la2 - la1) / 2.0).sin().powi(2)
-        + la1.cos() * la2.cos() * ((lo2 - lo1) / 2.0).sin().powi(2);
-    2.0 * h.sqrt().asin()
-}
-
-/// The distance in km, not rounded.
-pub fn km_raw(a: (f64, f64), b: (f64, f64)) -> f64 {
-    angle_rad(a, b) * QSOValueOrder::EARTH_RADIUS_KM as f64
-}
-
-/// Rounded to the nearest, a half up.
-pub fn round_half_up(x: f64) -> u32 {
-    (x + 0.5).floor() as u32
-}
-
-/// The initial bearing from a to b in whole degrees, 0 to 359.
-pub fn azimuth_deg(a: (f64, f64), b: (f64, f64)) -> u32 {
-    let (la1, lo1) = (a.0.to_radians(), a.1.to_radians());
-    let (la2, lo2) = (b.0.to_radians(), b.1.to_radians());
-    let y = (lo2 - lo1).sin() * la2.cos();
-    let x = la1.cos() * la2.sin() - la1.sin() * la2.cos() * (lo2 - lo1).cos();
-    let deg = (y.atan2(x).to_degrees() + 360.0) % 360.0;
-    round_half_up(deg) % 360
-}
-
-/// The miles of a distance in km before it is rounded ('CL-055-02').
-pub fn miles(km_raw: f64) -> u32 {
-    round_half_up(km_raw / 1.609344)
-}
-
-/// The position of a DXCCEntity of the test CountryFile.
-pub fn position(name: &str) -> (f64, f64) {
-    let e = entity(name);
-    (e.latitude_deg, e.longitude_deg)
-}
-
-/// The list with OTHER as every highlight.
-pub fn with_other_highlights(mut list: RankedList) -> RankedList {
-    for ranked in &mut list.ranked_messages {
-        ranked.highlight = Some(OTHER.into());
-    }
-    list
 }

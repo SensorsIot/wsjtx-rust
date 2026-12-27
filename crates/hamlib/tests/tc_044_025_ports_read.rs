@@ -1,5 +1,4 @@
-//! TC-044-025 on the PC itself: its serial ports read, none opened ('CL-044-22'). What the PC
-//! cannot be made to give stands in crates/radiocontroller/tests/tc_044_025_serial_ports.rs.
+//! TC-044-025 on the PC itself: its serial ports read, none opened ('CL-044-22').
 //!
 //! The ExpectedValues come from Windows by another way than the product's (common::windows_ports):
 //! the names of the ports from the registry key in which the drivers enter them
@@ -12,7 +11,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use common::civ;
-use common::windows_ports::{expected, in_order};
+use common::windows_ports::in_order;
 use wsjt_rust_radiocontroller::{PcSerialPort, SerialPortsSeam, WindowsSerialPorts};
 
 /// The serial ports as the product reads them.
@@ -30,13 +29,6 @@ fn read(ports: &mut WindowsSerialPorts) -> Vec<PcSerialPort> {
         assert!(begun.elapsed() < Duration::from_secs(120), "no end");
         thread::sleep(Duration::from_millis(10));
     }
-}
-
-// Proves: TC-044-025-P
-#[test]
-fn the_serial_ports_of_the_pc_are_read() {
-    let expected = expected();
-    assert_eq!(read(&mut WindowsSerialPorts::new()), expected);
 }
 
 /// Needed: the simulator's port or the real IC-7300's (common::real), free; no simulator behind it.

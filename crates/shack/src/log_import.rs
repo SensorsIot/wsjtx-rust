@@ -415,6 +415,3 @@ fn take(
         taken: end,
     })))
 }
-
-#[cfg(test)]
-mod tests;

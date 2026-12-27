@@ -255,11 +255,6 @@ impl RealSettings {
         self.select(Some(id.into()));
     }
 
-    /// The operator ends the selection of the contest, which the settings take.
-    pub fn end_contest(&self) {
-        self.select(None);
-    }
-
     fn select(&self, contest_id: Option<String>) {
         let request = st::SettingsRequest::SelectContest(st::SelectContest { contest_id });
         self.ask(

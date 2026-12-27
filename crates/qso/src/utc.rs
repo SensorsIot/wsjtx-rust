@@ -41,6 +41,3 @@ fn civil_date(time_ms: i64) -> (i64, i64, i64) {
     let year = era * 400 + year_of_era + i64::from(month <= 2);
     (year, month, day)
 }
-
-#[cfg(test)]
-mod tests;

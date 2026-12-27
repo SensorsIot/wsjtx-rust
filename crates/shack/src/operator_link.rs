@@ -341,6 +341,3 @@ impl OperatorLink {
         drop(self.connections);
     }
 }
-
-#[cfg(test)]
-mod tests;

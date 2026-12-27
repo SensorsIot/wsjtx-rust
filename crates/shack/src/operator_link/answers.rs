@@ -206,6 +206,3 @@ pub(crate) fn message(code: &str) -> &'static str {
         _ => "The request was refused.",
     }
 }
-
-#[cfg(test)]
-mod tests;

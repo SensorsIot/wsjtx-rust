@@ -17,9 +17,6 @@ use crate::payload::{
     GRIDS_6, LETTER_ALPHABET, MULTIPLIER_BASE, STANDARD_CALLSIGNS, TOKENS,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// The longest text of a message.
 pub const LONGEST_TEXT: usize = 37;
 

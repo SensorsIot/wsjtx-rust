@@ -80,9 +80,7 @@ pub mod slice_mode {
 pub mod capture_stream {
     pub const RATE_HZ: u32 = 12_000;
     pub const PASSBAND_HIGH_HZ: i64 = 3500;
-    pub const PASSBAND_RIPPLE_DB: f64 = 0.1;
     pub const STOPBAND_LOW_HZ: i64 = 5500;
-    pub const STOPBAND_DB: i64 = 60;
     pub const QUEUE_MS: i64 = 500;
     pub const GLITCH_TOLERANCE_MS: i64 = 2;
     pub const BLOCK_SAMPLES_MAX: usize = 240;

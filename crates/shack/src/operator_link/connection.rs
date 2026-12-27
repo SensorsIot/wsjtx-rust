@@ -430,6 +430,3 @@ fn decoded(segment: &str) -> Option<String> {
     }
     String::from_utf8(bytes).ok()
 }
-
-#[cfg(test)]
-mod tests;

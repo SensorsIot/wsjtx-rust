@@ -14,9 +14,6 @@ use crate::shack_clock::{opposite, parity, period_ms, period_start_ms, SampleTim
 use crate::soft_bits::floor_under;
 use crate::transmitted::TransmitPeriods;
 
-#[cfg(test)]
-mod tests;
-
 /// The distance of the bins of a detailed spectrum row.
 const BIN_HZ: f64 = 12_000.0 / 4096.0;
 /// The passband to which the floor is fitted, its upper end excluded.

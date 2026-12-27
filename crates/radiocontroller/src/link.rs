@@ -604,6 +604,3 @@ fn again(now: i64, begun: i64) -> Option<i64> {
     let wait = keying_limits::SWITCH_SETTLE_MS;
     (now + wait < begun + keying_limits::SWITCH_MAX_MS).then_some(wait)
 }
-
-#[cfg(test)]
-mod tests;

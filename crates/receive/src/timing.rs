@@ -11,9 +11,6 @@ use crate::neighbours::{ClockCorrectionMs, OperatingMode, TimingEvidence};
 use crate::seams::PassedTimeMs;
 use crate::shack_clock::period_ms;
 
-#[cfg(test)]
-mod tests;
-
 /// The stations heard and the last period ends.
 #[derive(Debug, Default)]
 pub struct Timing {

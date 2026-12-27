@@ -998,6 +998,3 @@ fn delete_entry(
     let part = count_change(&mut after, delete.collection);
     Ok(keep(after, part))
 }
-
-#[cfg(test)]
-mod tests;

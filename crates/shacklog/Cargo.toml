@@ -47,9 +47,4 @@ doc = false
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
-test_inputs = [
-    "docs/sysml/receive/Receive.sysml",
-    "docs/sysml/settings/Settings.sysml",
-    "fixtures/decoder/",
-    "fixtures/transmit/",
-]
+test_inputs = ["fixtures/decoder/", "fixtures/transmit/"]

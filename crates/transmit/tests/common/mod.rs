@@ -3,7 +3,7 @@
 //!
 //! TestFakes stand at the PC clock, at the passed time, and at the parts that stand above: the
 //! transmitter twin, the QSO and Rx Frequency. They write to one record, so the order of all calls
-//! is visible; a test plays the transmitter twin's answers itself. real_qso.rs joins the real QSO.
+//! is visible; a test plays the transmitter twin's answers itself.
 
 #![allow(
     dead_code,
@@ -12,7 +12,6 @@
 
 mod around_receive;
 pub mod audio;
-pub mod real_qso;
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -32,12 +31,10 @@ pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;
-pub const HOUR_MS: i64 = 3_600_000;
 pub const OWN: &str = "HB9BLA";
 pub const HIS: &str = "K1ABC";
 /// The message to send of a QSO, and the next one.
 pub const TEXT: &str = "K1ABC HB9BLA JN47";
-pub const NEXT_TEXT: &str = "K1ABC HB9BLA R-11";
 /// The Tx offset the station's StationRecord keeps.
 pub const STORED_HZ: i64 = 1234;
 /// The samples of one ms of a waveform, which is sampled at 48 kHz.
@@ -217,12 +214,6 @@ pub fn waveform_ms(mode: OperatingMode) -> i64 {
     }
 }
 
-/// The passed time from the period start to the release deadline of a transmission whose audio
-/// starts on time.
-pub fn deadline_ms(mode: OperatingMode) -> i64 {
-    audio_delay_ms(mode) + waveform_ms(mode) + release_limits::RELEASE_MARGIN_MS
-}
-
 /// A request for a transmission at this Tx offset.
 pub fn request(tx_offset_hz: f64) -> Call {
     request_for(tx_offset_hz, TransmitterUse::ForMessage)
@@ -236,7 +227,6 @@ pub fn request_for(tx_offset_hz: f64, transmitter_use: TransmitterUse) -> Call {
 }
 
 pub const RELEASE: Call = Call::Release { at_halt: false };
-pub const HALT_RELEASE: Call = Call::Release { at_halt: true };
 
 /// Transmit with its neighbours. Times are ms after T0.
 pub struct Bench {
@@ -358,12 +348,6 @@ impl Bench {
         self.passed.0.set(self.passed.0.get() + ms);
     }
 
-    /// The PC clock is set back by an hour; the time that has passed stays.
-    pub fn set_pc_clock_back(&mut self) {
-        self.pc_clock.fetch_sub(HOUR_MS, SeqCst);
-        self.only(Transmit::run);
-    }
-
     /// The decoded signals show that the shack time is off: it is unsynchronized.
     pub fn unsynchronize(&mut self) {
         let mut shack_time = self.shack_time.0.borrow_mut();
@@ -384,46 +368,9 @@ impl Bench {
         self.tell(|t| t.message_to_send_changed(Some(text.into()), Some(HIS.into())));
     }
 
-    /// The QSO takes its message away.
-    pub fn no_message(&mut self) {
-        self.tell(|t| t.message_to_send_changed(None, None));
-    }
-
     /// The transmitter twin approves.
     pub fn approve(&mut self, shift_hz: i64) {
         self.tell(|t| t.approval_changed(true, shift_hz));
-    }
-
-    /// The transmitter twin refuses or takes its approval back.
-    pub fn refuse(&mut self, reason: TransmitterRefusal) {
-        self.tell(|t| t.transmitter_refused(TransmitterRefused { reason }));
-    }
-
-    /// The audio has ended; the transmitter twin then has the release it waits for.
-    pub fn end_audio(&mut self) {
-        self.tell(|t| t.audio_ended(AudioEnded));
-    }
-
-    /// The operator's Tune on, at this offset, or off.
-    pub fn tune(&mut self, enabled: bool, tx_offset_hz: Option<f64>) {
-        self.tell(|t| {
-            t.set_tune(SetTune {
-                enabled,
-                tx_offset_hz,
-            })
-        });
-    }
-
-    /// Transmit in a Tune tone that plays since now.
-    pub fn tone_plays(&mut self) {
-        self.tune(true, None);
-        self.approve(0);
-        let hz = tune_tone::TONE_HZ as f64;
-        assert!(
-            self.take().contains(&Call::Tone { hz }),
-            "the test's tone is given"
-        );
-        self.tell(|t| t.audio_started(AudioStarted));
     }
 
     /// The calls since the last take.
@@ -438,11 +385,6 @@ impl Bench {
         calls
     }
 
-    /// The TransmissionStarted items not yet given to the QSO.
-    pub fn take_started(&self) -> Vec<TransmissionStarted> {
-        self.record.started.borrow_mut().drain(..).collect()
-    }
-
     /// Every Waveform given since the start.
     pub fn waveforms(&self) -> Vec<Waveform> {
         self.record.waveforms.borrow().clone()
@@ -451,15 +393,5 @@ impl Bench {
     /// The table of hashed callsigns that the real Receive has.
     pub fn table(&self) -> rx::HashedCallsignTable {
         self.receive.hashed_callsign_table()
-    }
-}
-
-/// The Message of a transmission in the period that starts `period_start` ms after T0.
-pub fn sent(content: &str, frequency_hz: f64, period_start: i64) -> Message {
-    Message {
-        content: content.into(),
-        frequency_hz,
-        period_start_ms: T0 + period_start,
-        snr_db: None,
     }
 }

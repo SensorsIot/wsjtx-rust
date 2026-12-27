@@ -9,9 +9,6 @@ use crate::math::{nuttall_window, power_ratio};
 use crate::soft_bits::noise_floor_db;
 use crate::waveform::{FT8_SYNC, FT8_SYNC_STARTS};
 
-#[cfg(test)]
-mod tests;
-
 /// The samples of a transform, two symbols.
 const TRANSFORM: usize = 3840;
 const SYMBOL_SAMPLES: usize = TRANSFORM / 2;

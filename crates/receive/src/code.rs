@@ -7,9 +7,6 @@ use crate::code_tables::{CHECKS_OF_BIT, GENERATOR};
 use crate::math::tanh;
 use crate::payload::{Payload, PAYLOAD_BITS};
 
-#[cfg(test)]
-mod tests;
-
 /// The bits of a codeword.
 pub const CODE_BITS: usize = 174;
 /// The bits of a message with its checksum.

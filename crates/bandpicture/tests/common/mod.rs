@@ -24,17 +24,15 @@
 )]
 
 pub mod broker;
-pub mod ipfix;
 pub mod receive;
 
 use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashMap;
 use std::io;
-use std::net::{SocketAddr, UdpSocket};
+use std::net::SocketAddr;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use receive::{schedule, DecoderRun};
 use wsjt_rust_bandpicture::*;
@@ -46,10 +44,6 @@ pub const T0: i64 = 1_797_249_600_000;
 pub const MONO0: i64 = 7_000_000;
 /// The dial frequency of the bench on 20m.
 pub const DIAL: f64 = 14_074_000.0;
-/// Another dial frequency on 20m.
-pub const DIAL_2: f64 = 14_090_000.0;
-/// A third one.
-pub const DIAL_3: f64 = 14_095_000.0;
 pub const SHACK: &str = "HB9BLA";
 pub const OTHER: &str = "K1ABC";
 pub const SHACK_ID: &str = "0a1b2c3";
@@ -57,8 +51,6 @@ pub const PROGRAM_VERSION: &str = "0.0.1-test";
 pub const OBSERVATION_DOMAIN: u32 = 0xDEAD_BEEF;
 /// The longest a test waits for the network or a thread: a protection against hanging.
 pub const HANGS: Duration = Duration::from_secs(20);
-/// The real time in which something that must not happen is given the chance to happen.
-const QUIET: Duration = Duration::from_millis(40);
 
 // ---------------------------------------------------------------------------------------------
 // The TestFakes' states.
@@ -429,18 +421,6 @@ impl Names {
     pub fn set(&self, host: &str, answer: Resolved) {
         self.answers.lock().unwrap().insert(host.into(), answer);
     }
-    /// The hosts and ports asked for, in order.
-    pub fn asked(&self) -> Vec<(String, u16)> {
-        self.asked.lock().unwrap().clone()
-    }
-    /// Every resolution from now on waits until `release`.
-    pub fn hold(&self) {
-        *self.held.lock().unwrap() = true;
-    }
-    pub fn release(&self) {
-        *self.held.lock().unwrap() = false;
-        self.released.notify_all();
-    }
 }
 
 impl NameResolutionSeam for Names {
@@ -619,11 +599,6 @@ impl Bench {
         self.clock.get().monotonic.0 - MONO0
     }
 
-    /// The PC sleeps: both clocks go on by `ms`, and the band picture runs once, after it.
-    pub fn sleep(&mut self, ms: i64) {
-        self.step(ms);
-    }
-
     fn step(&mut self, ms: i64) {
         let now = self.clock.get();
         self.clock.set(ShackTimeReading {
@@ -638,11 +613,6 @@ impl Bench {
         self.advance_with(ms, || ());
     }
 
-    /// As `advance`, at a pace at which a peer on the network keeps up.
-    pub fn advance_live(&mut self, ms: i64) {
-        self.advance_with(ms, || thread::sleep(Duration::from_millis(1)));
-    }
-
     fn advance_with(&mut self, ms: i64, pause: impl Fn()) {
         let interval = BandPicture::RUN_INTERVAL_MS as i64;
         let mut left = ms;
@@ -654,86 +624,11 @@ impl Bench {
         }
     }
 
-    /// Goes on to this monotonic time since the shack's start.
-    pub fn at(&mut self, since_start_ms: i64) {
-        let ms = since_start_ms - self.since_start();
-        assert!(ms >= 0, "{since_start_ms} ms has passed");
-        self.advance(ms);
-    }
-
-    /// The shack time alone leaps, as after a clock correction.
-    pub fn leap_shack_time(&mut self, ms: i64) {
-        let now = self.clock.get();
-        self.clock.set(ShackTimeReading {
-            current_time: CurrentTimeMs(now.current_time.0 + ms),
-            monotonic: now.monotonic,
-        });
-        self.run();
-    }
-
-    /// Runs, the clocks standing still, until `done`.
-    #[track_caller]
-    pub fn until(&mut self, what: &str, mut done: impl FnMut(&Bench) -> bool) {
-        let begun = Instant::now();
-        loop {
-            self.run();
-            if done(self) {
-                return;
-            }
-            assert!(begun.elapsed() < HANGS, "never came: {what}");
-            thread::sleep(Duration::from_millis(1));
-        }
-    }
-
-    /// Runs, the clocks standing still, long enough for what must not happen to be seen.
-    pub fn quiet(&mut self) {
-        let begun = Instant::now();
-        while begun.elapsed() < QUIET {
-            self.run();
-            thread::sleep(Duration::from_millis(1));
-        }
-    }
-
     // --- The settings and the station.
-
-    pub fn set(&mut self, changed: SettingsAttribute, f: impl FnOnce(&mut SettingsState)) {
-        f(&mut self.settings.borrow_mut());
-        self.bp.settings_changed(changed);
-    }
-
-    pub fn callsign(&mut self, callsign: &str) {
-        self.set(SettingsAttribute::Callsign, |s| {
-            s.callsign = callsign.into()
-        });
-    }
-
-    pub fn spots_read(&mut self, on: bool) {
-        self.set(SettingsAttribute::PskSpotsRead, |s| s.psk_spots_read = on);
-    }
-
-    pub fn spots_used(&mut self, on: bool) {
-        self.set(SettingsAttribute::PskSpotsUsed, |s| s.psk_spots_used = on);
-    }
-
-    pub fn reports_sent(&mut self, on: bool) {
-        self.set(SettingsAttribute::ReceptionReportsSent, |s| {
-            s.reception_reports_sent = on
-        });
-    }
 
     fn tell(&mut self, changed: StationAttribute, f: impl FnOnce(&mut StationState)) {
         f(&mut self.station.borrow_mut());
         self.bp.station_changed(changed);
-    }
-
-    pub fn band(&mut self, band: Option<&str>) {
-        self.tell(StationAttribute::Band, |s| s.band = band.map(String::from));
-    }
-
-    pub fn other_station(&mut self, callsign: Option<&str>) {
-        self.tell(StationAttribute::OtherCallsign, |s| {
-            s.other_callsign = callsign.map(String::from)
-        });
     }
 
     pub fn dial(&mut self, hz: Option<f64>) {
@@ -756,30 +651,6 @@ impl Bench {
             self.dial(Some(hz));
         }
         self.receive_starts();
-    }
-
-    /// The slice is gone: receive halts, the dial frequency goes; the band stays.
-    pub fn deactivate(&mut self) {
-        self.receive_halts();
-        let dial = self.slice_dial;
-        if dial.is_some() {
-            self.dial(None);
-        }
-        self.slice_dial = dial;
-        self.tell(StationAttribute::SliceLive, |s| s.slice_live = false);
-    }
-
-    /// The station has this OperatingMode from now on; receive begins a new source when it is
-    /// another one.
-    pub fn operating_mode(&mut self, mode: OperatingMode) {
-        if mode == self.mode() {
-            return;
-        }
-        self.places_passed();
-        self.station.borrow_mut().operating_mode = mode;
-        if self.ready.get() {
-            self.new_source();
-        }
     }
 
     // --- Receive.
@@ -840,23 +711,6 @@ impl Bench {
         self.new_source();
     }
 
-    /// A new start of the slice audio while receive is ready.
-    pub fn slice_audio_starts_anew(&mut self) {
-        assert!(self.ready.get());
-        self.new_source();
-    }
-
-    /// The slice audio is lost: receive halts being ready and withdraws the run in work.
-    pub fn receive_halts(&mut self) {
-        self.places_passed();
-        if let Some(run) = &mut self.run_in_work {
-            run.of_source = false;
-        }
-        self.has_source = false;
-        self.ready.set(false);
-        self.bp.receive_ready_changed();
-    }
-
     fn mode(&self) -> OperatingMode {
         self.station.borrow().operating_mode
     }
@@ -869,167 +723,7 @@ impl Bench {
         })
     }
 
-    /// The places, in ms since the shack's start, of the decoder runs to come that decode messages,
-    /// in the period this time lies in, the one before and the one after. The second decoder run of
-    /// FT8 decodes none (Protocol.md 3.5.1).
-    fn places_around(&self, since_start_ms: i64) -> Vec<i64> {
-        let shack_start = self.shack_time() - self.since_start();
-        let mode = self.mode();
-        let start = schedule().period_start(mode, shack_start + since_start_ms);
-        let length = schedule().period_ms(mode);
-        let mut places = Vec::new();
-        for start in [start - length, start, start + length] {
-            for (run, place) in schedule().runs(mode) {
-                if run != DecoderRun::Second && self.is_to_come(start, run) {
-                    places.push(start + place - shack_start);
-                }
-            }
-        }
-        places.retain(|place| *place >= self.since_start());
-        places
-    }
-
-    /// Goes on to the first place of a decoder run that decodes messages at or after this time
-    /// since the shack's start.
-    pub fn at_decoder_run(&mut self, since_start_ms: i64) {
-        let from = since_start_ms.max(self.since_start());
-        let places = self.places_around(from);
-        let place = places.into_iter().find(|place| *place >= from);
-        self.at(place.expect("a decoder run in the next period"));
-    }
-
-    /// Goes on to the last place of a decoder run that decodes messages at or before this time
-    /// since the shack's start.
-    pub fn at_decoder_run_before(&mut self, since_start_ms: i64) {
-        let places = self.places_around(since_start_ms);
-        let place = places
-            .into_iter()
-            .rev()
-            .find(|place| *place <= since_start_ms);
-        self.at(place.expect("a decoder run in the period before"));
-    }
-
-    /// Receive makes the decoder run whose place the shack time is at.
-    pub fn make_run(&mut self) {
-        assert!(self.has_source, "a decoder run belongs to a source");
-        assert!(self.run_in_work.is_none(), "one decoder run at a time");
-        let (period_start_ms, run) = schedule()
-            .run_at(self.mode(), self.shack_time())
-            .expect("a decoder run is made at its place in the period");
-        assert!(
-            self.is_to_come(period_start_ms, run),
-            "each decoder run of a period is made once"
-        );
-        self.places_passed();
-        self.made(period_start_ms, run);
-        self.run_in_work = Some(RunInWork {
-            period_start_ms,
-            run,
-            progress_ms: self.since_start(),
-            of_source: true,
-        });
-        self.tell(StationAttribute::Decoding, |s| s.decoding = true);
-    }
-
-    /// The decoder run in work finds a message; it comes back with its number.
-    pub fn decode(&mut self, message: DecodedMessage) -> DecodedMessage {
-        let (now, since_start) = (self.shack_time(), self.since_start());
-        let one_ended = self.one_ended;
-        let run = self.run_in_work.as_mut().expect("a decoder run in work");
-        assert!(run.of_source, "a message of an old source is dropped");
-        if let Some(limit) = schedule().limit(run.run) {
-            assert!(
-                now < run.period_start_ms + limit,
-                "receive has ended the decoder run at its time limit"
-            );
-        }
-        assert!(
-            since_start - run.progress_ms < schedule().stall(run.run, one_ended),
-            "receive has withdrawn the decoder run for lack of progress"
-        );
-        run.progress_ms = since_start;
-        let message = DecodedMessage {
-            period_start_ms: run.period_start_ms,
-            message_number: self.next_number,
-            ..message
-        };
-        self.next_number += 1;
-        self.bp.decoded_message(message.clone());
-        message
-    }
-
-    /// The decoder run in work goes to its end, or, where its source has gone, its withdrawal comes
-    /// to its end. The end of the last decoder run of a period gives its PeriodDecoded.
-    pub fn end_run(&mut self) -> Option<PeriodDecoded> {
-        self.end(true)
-    }
-
-    /// Receive withdraws the decoder run in work for lack of progress and restarts its decoder.
-    pub fn stall_run(&mut self) -> Option<PeriodDecoded> {
-        let run = self.run_in_work.as_ref().expect("a decoder run in work");
-        let stall = schedule().stall(run.run, self.one_ended);
-        let left = run.progress_ms + stall - self.since_start();
-        self.advance(left);
-        self.end(false)
-    }
-
-    fn end(&mut self, complete: bool) -> Option<PeriodDecoded> {
-        let run = self.run_in_work.take().expect("a decoder run in work");
-        if !complete {
-            self.one_ended = false;
-        } else if run.of_source {
-            self.one_ended = true;
-        }
-        self.waiting_since = self.since_start();
-        self.tell(StationAttribute::Decoding, |s| s.decoding = false);
-        if !(run.of_source && run.run.is_last_of_its_period()) {
-            return None;
-        }
-        let period = self.period.as_ref().expect("the period of the run");
-        let decoded = PeriodDecoded {
-            period_start_ms: run.period_start_ms,
-            first_number: period.first_number,
-            next_number: self.next_number,
-            complete,
-            transmit_period: false,
-            decoded_late: !complete,
-        };
-        self.bp.period_decoded(decoded);
-        Some(decoded)
-    }
-
-    /// The next decoder run that decodes messages finds these.
-    pub fn hear(&mut self, messages: Vec<DecodedMessage>) -> Vec<DecodedMessage> {
-        self.at_decoder_run(self.since_start());
-        self.make_run();
-        let heard = messages.into_iter().map(|m| self.decode(m)).collect();
-        self.end_run();
-        heard
-    }
-
-    pub fn take_given(&self) -> Vec<Given> {
-        std::mem::take(&mut self.given.borrow_mut())
-    }
-
     // --- The TestFake of the pskSpots connection.
-
-    /// The broker sends these spots; they come with the run that follows.
-    pub fn spots(&mut self, spots: Vec<PSKSpot>) {
-        self.feed.borrow_mut().sent = spots;
-        self.run();
-    }
-
-    /// The broker ends the session for good.
-    pub fn feed_ends(&mut self) {
-        self.feed.borrow_mut().ended = true;
-        self.run();
-    }
-
-    /// BandPicture::spotsWanted as the pskSpots connection got it last.
-    pub fn spots_wanted(&self) -> FeedSpotsWanted {
-        let feed = self.feed.borrow();
-        feed.inputs.as_ref().expect("a run").spots_wanted.clone()
-    }
 
     /// BandPicture::heardBy; heardByCount is its number, and with none it is 0 only where a spot of
     /// the shack's callsign could have come and counted, else absent (CL-039-20).
@@ -1045,22 +739,6 @@ impl Bench {
         assert_eq!(self.bp.heard_by_count(), count, "heardByCount");
         heard_by
     }
-
-    pub fn sending(&self) -> Vec<String> {
-        sorted(self.bp.sending_psk_spots())
-    }
-
-    /// The HearingCondition of otherStationHearing, which names the QSO's other station.
-    #[track_caller]
-    pub fn hearing(&self) -> HearingCondition {
-        let hearing = self.bp.other_station_hearing().expect("an other station");
-        assert_eq!(
-            Some(hearing.callsign),
-            self.station.borrow().other_callsign,
-            "otherStationHearing names the QSO's other station"
-        );
-        hearing.condition
-    }
 }
 
 pub fn sorted(mut callsigns: Vec<String>) -> Vec<String> {
@@ -1070,156 +748,4 @@ pub fn sorted(mut callsigns: Vec<String>) -> Vec<String> {
 
 pub fn names(callsigns: &[&str]) -> Vec<String> {
     sorted(callsigns.iter().map(|c| c.to_string()).collect())
-}
-
-// ---------------------------------------------------------------------------------------------
-// Decoded messages.
-
-pub fn field(kind: CallsignFieldKind, text: Option<&str>) -> CallsignField {
-    CallsignField {
-        callsign_kind: kind,
-        text: text.map(String::from),
-        hash_bits: None,
-        hash_value: None,
-    }
-}
-
-pub fn callsign_field(callsign: &str) -> CallsignField {
-    field(CallsignFieldKind::IsCallsign, Some(callsign))
-}
-
-pub fn message(content: &str, family: MessageFamily, fields: PayloadFields) -> DecodedMessage {
-    DecodedMessage {
-        content: content.into(),
-        frequency_hz: 1500.0,
-        period_start_ms: 0,
-        snr_db: -10,
-        dt_s: 0.2,
-        a_priori: None,
-        low_confidence: false,
-        family: Some(family),
-        fields: Some(fields),
-        message_number: 0,
-        for_rx_frequency: false,
-    }
-}
-
-pub fn exchange(kind: QSOExchangeKind, text: Option<&str>, number: Option<i32>) -> QSOExchange {
-    QSOExchange {
-        exchange_kind: kind,
-        text_value: text.map(String::from),
-        numeric_value: number,
-    }
-}
-
-pub fn standard(to: CallsignField, from: CallsignField, with: QSOExchange) -> DecodedMessage {
-    let word = match with.exchange_kind {
-        QSOExchangeKind::Report => format!("{:+03}", with.numeric_value.expect("a report")),
-        _ => with.text_value.clone().unwrap_or_default(),
-    };
-    let text = |f: &CallsignField| f.text.clone().unwrap_or_else(|| "<...>".into());
-    let content = format!("{} {} {word}", text(&to), text(&from));
-    message(
-        content.trim_end(),
-        MessageFamily::Standard,
-        PayloadFields::Standard(StandardFields {
-            to_callsign: to,
-            from_callsign: from,
-            ack: false,
-            exchange: with,
-        }),
-    )
-}
-
-/// `<to> <from> <grid>`.
-pub fn with_grid(to: &str, from: &str, grid: &str) -> DecodedMessage {
-    standard(
-        callsign_field(to),
-        callsign_field(from),
-        exchange(QSOExchangeKind::Grid, Some(grid), None),
-    )
-}
-
-/// `CQ <from> <grid>`, or without a grid locator.
-pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
-    standard(
-        field(CallsignFieldKind::IsToken, Some("CQ")),
-        callsign_field(from),
-        match grid {
-            Some(grid) => exchange(QSOExchangeKind::Grid, Some(grid), None),
-            None => exchange(QSOExchangeKind::Blank, None, None),
-        },
-    )
-}
-
-/// `<to> <from> <signal report>`: neither a grid locator nor a CQ.
-pub fn with_report(to: &str, from: &str) -> DecodedMessage {
-    standard(
-        callsign_field(to),
-        callsign_field(from),
-        exchange(QSOExchangeKind::Report, None, Some(-7)),
-    )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Spots.
-
-/// A spot on 20m in FT8, sent `age_s` before T0 with an SNR of -12 dB.
-pub fn spot(heard: &str, receiver: &str, age_s: i64) -> PSKSpot {
-    PSKSpot {
-        heard_callsign: heard.into(),
-        receiver: receiver.into(),
-        operating_mode: Some(OperatingMode::Ft8),
-        band: Some("20m".into()),
-        sent_seconds: T0 / 1000 - age_s,
-        snr_db: Some(-12),
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// The collector's end of the receptionReports connection.
-
-/// A datagram with the address and port it came from.
-type Datagram = (SocketAddr, Vec<u8>);
-
-/// A UDP socket on a free port of 127.0.0.1 that keeps every datagram it gets, in order. What waits
-/// to be read must fit the socket's buffer, 64 KiB on Windows, which drops the rest unseen: a test
-/// that sends more waits in between for what it sent.
-pub struct Collector {
-    pub address: SocketAddr,
-    got: Arc<Mutex<Vec<Datagram>>>,
-}
-
-impl Default for Collector {
-    fn default() -> Self {
-        Self::start()
-    }
-}
-
-impl Collector {
-    pub fn start() -> Self {
-        let socket = UdpSocket::bind("127.0.0.1:0").expect("a free port");
-        let address = socket.local_addr().expect("its address");
-        let got = Arc::new(Mutex::new(Vec::new()));
-        let log = got.clone();
-        // It ends with the test's process.
-        thread::spawn(move || {
-            let mut buffer = [0u8; 65_536];
-            while let Ok((length, from)) = socket.recv_from(&mut buffer) {
-                log.lock().unwrap().push((from, buffer[..length].to_vec()));
-            }
-        });
-        Collector { address, got }
-    }
-
-    pub fn datagrams(&self) -> Vec<Vec<u8>> {
-        let got = self.got.lock().unwrap();
-        got.iter().map(|(_, datagram)| datagram.clone()).collect()
-    }
-
-    /// Where each datagram came from.
-    pub fn origins(&self) -> Vec<SocketAddr> {
-        let got = self.got.lock().unwrap();
-        got.iter().map(|(from, _)| *from).collect()
-    }
 }

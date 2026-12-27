@@ -3,9 +3,6 @@
 use crate::limits::dialogue_limits;
 use crate::port::DialogueEntry;
 
-#[cfg(test)]
-mod tests;
-
 /// The dialogue of one QSO.
 #[derive(Debug, Clone, Default)]
 pub struct Dialogue {

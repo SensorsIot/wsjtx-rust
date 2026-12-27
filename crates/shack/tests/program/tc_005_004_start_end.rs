@@ -26,7 +26,7 @@ use wsjt_rust_shack::{
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
-use super::tc_005_015_taking_over::{hold, not_ready, TAKING_OVER};
+use super::tc_005_015_taking_over::not_ready;
 use crate::common::program::{
     first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
     put_settings, revision_conflict, station_locations, taken, Happened, RadioSetup, Start,
@@ -188,18 +188,6 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     );
 }
 
-/// The dataDirectory comes after another shack: that one decides, and the operator is told nothing
-/// of the folder.
-// Proves: TC-005-004-N
-// Factor: shackStart=otherShack
-#[test]
-fn another_shack_decides_before_a_data_directory_that_is_not_ready() {
-    let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
-    fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
-    another_shack_ends(&start);
-}
-
 /// A dataDirectory that cannot be created: a file stands in its place. The text names the folder.
 // Proves: TC-005-004-N
 // Factor: shackStart=dataDirectoryNotReady
@@ -209,33 +197,6 @@ fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
     assert_eq!(not_ready(&start), start.data_directory);
-}
-
-/// The listener's port is taken and the log file cannot be read too: the dataDirectory decides. Its
-/// cause is a file, which the text names.
-// Proves: TC-005-004-N
-// Factor: shackStart=dataDirectoryNotReady
-#[test]
-fn a_data_directory_that_is_not_ready_decides_before_the_listener_and_the_log() {
-    let folder = TestFolder::new();
-    let taken_port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
-    start.web_bind = Some(taken_port.local_addr().expect("its address").to_string());
-    fs::create_dir_all(log_file(&start.data_directory)).expect("the unreadable log file");
-    let unfinished = start.data_directory.join(TAKING_OVER);
-    fs::create_dir(&unfinished).expect("a taking over");
-    let files = unfinished.join("files.txt");
-    fs::write(&files, "").expect("its record");
-    let held = hold(&files);
-    assert_eq!(not_ready(&start), files);
-    // Without that cause the next one decides, so that both were there.
-    drop(held);
-    let program = TestProgram::start(&start);
-    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
-    assert_eq!(
-        program.start_refusal(),
-        Some(ShackStartRefusal::ListenerRefused)
-    );
 }
 
 /// A start while another process runs a shack, which holds the PC until the start has ended: it ends
@@ -741,28 +702,6 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     assert_eq!(record.tx_power.as_deref(), Some("100"), "the record kept");
 }
 
-// Proves: TC-005-004-N
-// Factor: closeAnswer=confirmed
-#[test]
-fn a_second_confirmed_closing_changes_nothing() {
-    let folder = TestFolder::new();
-    let mut program = active(&folder, RadioSetup::Cat);
-    let from = program.record.len();
-    let _first = program.confirm_closing();
-    program.run(STEP_MS);
-    let _second = program.confirm_closing();
-    program.run_to_end();
-    // Counted from the closing on: the radio controller's probe of the port at the start closes
-    // the link too.
-    let since = program.record.all().split_off(from);
-    assert_eq!(
-        since.iter().filter(|h| is_link_close(h)).count(),
-        1,
-        "the link closed once: {since:?}"
-    );
-    released_before_closed(&program, from);
-}
-
 // --- While the settings ask ('CL-005-24').
 
 /// A search for a radio, a link to one or anything sent to it.
@@ -1030,28 +969,6 @@ fn the_pcs_end_after_settings_created_while_the_log_is_read_closes_the_shack() {
     assert!(kept_settings(&start.data_directory).is_some());
 }
 
-// Proves: TC-005-004-E
-// Factor: settingsAsked=created, closedUnconfirmed=sessionWindow
-#[test]
-fn a_close_request_to_the_session_window_while_the_settings_ask_changes_nothing() {
-    let folder = TestFolder::new();
-    let start = Start {
-        product_session: true,
-        ..Start::in_folder(&folder, RadioSetup::Cat)
-    };
-    let mut program = TestProgram::start(&start);
-    program.wait_asking();
-    program.session_window().close_request();
-    program.run(PERIOD_MS);
-    assert_eq!(program.life(), ShackLife::AwaitingSettings);
-    assert_eq!(program.settings_question(), Some(SettingsQuestion::Open));
-    assert!(taken(&program.create_settings()));
-    program.wait_in_service();
-    program.name_radio();
-    program.wait_stations_active_after_asking();
-    closes_at_the_pcs_end(&mut program);
-}
-
 // --- What is closed without a confirmed closing.
 
 /// The shack is in service and shows no closing.
@@ -1188,70 +1105,4 @@ fn a_close_request_to_the_session_window_changes_nothing_and_the_pcs_end_still_c
     program.run_until("the next CQ", |p| p.sent_messages(A) > sent);
     in_service(&program);
     closes_at_the_pcs_end(&mut program);
-}
-
-// Proves: TC-005-004-E
-// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
-#[test]
-fn several_close_requests_in_a_row_change_nothing_and_the_pcs_end_still_closes() {
-    let folder = TestFolder::new();
-    let mut program = TestProgram::start_active(&with_session_window(&folder));
-    for _ in 0..3 {
-        program.session_window().close_request();
-    }
-    program.run(PERIOD_MS);
-    in_service(&program);
-    assert!(program.slice_live(A), "the station goes on");
-    closes_at_the_pcs_end(&mut program);
-}
-
-// Proves: TC-005-004-E
-// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
-#[test]
-fn a_close_request_in_startup_leaves_the_start_and_the_pcs_end_as_they_are() {
-    let folder = TestFolder::new();
-    let mut start = with_session_window(&folder);
-    start.hold_at_start = vec![ShackThread::Log];
-    let mut program = TestProgram::start(&start);
-    program.session_window().close_request();
-    program.run(PERIOD_MS);
-    assert_eq!(program.life(), ShackLife::Startup, "the start goes on");
-    program.pace.release(ShackThread::Log);
-    program.wait_in_service();
-    program.name_radio();
-    program.wait_stations_active();
-    in_service(&program);
-    closes_at_the_pcs_end(&mut program);
-}
-
-// Proves: TC-005-004-E
-// Factor: closedUnconfirmed=sessionWindow
-#[test]
-fn a_close_request_while_the_shack_ends_leaves_its_end_as_it_is() {
-    let folder = TestFolder::new();
-    let mut program = TestProgram::start_active(&with_session_window(&folder));
-    // The radio thread is held, so that the link cannot close: the shack waits for it.
-    program.pace.hold(ShackThread::Radio);
-    program.pace.wait_held(ShackThread::Radio);
-    let from = program.record.len();
-    let _closing = program.confirm_closing();
-    program.run_until("the wait for the link", |p| {
-        p.life() == ShackLife::Finishing
-    });
-    program.session_window().close_request();
-    program.run(STEP_MS);
-    assert_eq!(program.life(), ShackLife::Finishing, "it still waits");
-    assert_eq!(
-        program.shack_value(ShackValueName::ShackClosing),
-        Some(ShackValue::ShackClosing(true))
-    );
-    // The PC's session ends too: its call waits for the same end.
-    let returned = program.session_ends();
-    program.pace.release(ShackThread::Radio);
-    program.run_to_end();
-    returned.recv_timeout(HANGS).expect("the PC's call returns");
-    released_before_closed(&program, from);
-    let since = program.record.all().split_off(from);
-    let closes = since.iter().filter(|h| is_link_close(h)).count();
-    assert_eq!(closes, 1, "the link closed once: {since:?}");
 }

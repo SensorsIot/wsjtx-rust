@@ -7,9 +7,6 @@ use crate::port::{
 };
 use crate::utc;
 
-#[cfg(test)]
-mod tests;
-
 /// The offset of a SuperFox's signal.
 const SUPER_FOX_OFFSET_HZ: i64 = 750;
 

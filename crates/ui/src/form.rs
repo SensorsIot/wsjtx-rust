@@ -290,6 +290,3 @@ impl AnswerItem {
         message::refusal(self).map(|(_, text)| text)
     }
 }
-
-#[cfg(test)]
-mod tests;

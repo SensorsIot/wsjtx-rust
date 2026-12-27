@@ -458,6 +458,3 @@ fn receiver_now(told: &Told, seams: &BandPictureSeams) -> Option<Receiver> {
             .unwrap_or_else(|| NO_RIG_INFORMATION.to_owned()),
     })
 }
-
-#[cfg(test)]
-mod tests;

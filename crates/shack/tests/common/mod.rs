@@ -1,15 +1,9 @@
-//! What the tests of the VerificationCases of WsjtRustShack share. fakes.rs tests every helper and
-//! TestFake of it.
+//! What the tests of the VerificationCases of WsjtRustShack share.
 //!
 //! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
 //! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
-//! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
-//! - `link`: an operator link that listens, over `uis`.
-//! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
-//! - `relay`: the network between a browser and the link, which a test can cut.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
-//! - `values`: a value for every name the ShackUI is given, by the tab it is given with.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
 #![allow(
@@ -23,23 +17,17 @@ pub mod gzip;
 /// the record of an unfinished change of the settings, as those tests write it.
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
-pub mod link;
-pub mod mcp;
 pub mod program;
-pub mod relay;
 /// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
 #[path = "../../../receive/tests/common/signal.rs"]
 pub mod signal;
-pub mod uis;
-pub mod values;
 pub mod web;
 
-use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-use std::thread::{self, ThreadId};
+use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
@@ -51,25 +39,6 @@ pub const HANGS: Duration = Duration::from_secs(60);
 
 /// Noon UTC, the start of an even FT8 and FT4 period, in ms since the Unix epoch.
 pub const T0: i64 = 1_797_249_600_000;
-
-/// The base64 text of the bytes (RFC 4648 section 4), with its padding.
-pub fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::new();
-    for three in bytes.chunks(3) {
-        let at = |i: usize| u32::from(*three.get(i).unwrap_or(&0));
-        let word = at(0) << 16 | at(1) << 8 | at(2);
-        for place in 0..4 {
-            if place <= three.len() {
-                let digit = (word >> (18 - 6 * place)) & 63;
-                text.push(char::from(DIGITS[digit as usize]));
-            } else {
-                text.push('=');
-            }
-        }
-    }
-    text
-}
 
 /// Waits until `look` gives something.
 #[track_caller]
@@ -90,68 +59,29 @@ pub fn wait_until(what: &str, mut holds: impl FnMut() -> bool) {
     wait_for(what, || holds().then_some(()));
 }
 
-/// The one clock of a test: the time of day of the PC and the passed time, stepped together. It
-/// keeps which threads read the passed time and how often, so that a test can wait until a thread
-/// of the shack has seen a step.
+/// The one clock of a test: the time of day of the PC and the passed time, stepped together.
 #[derive(Clone)]
-pub struct TestClock(Arc<ClockState>);
-
-struct ClockState {
-    now: AtomicI64,
-    /// The time each thread read last, and how often in a row it read that time.
-    readers: Mutex<HashMap<ThreadId, (i64, u64)>>,
-}
+pub struct TestClock(Arc<AtomicI64>);
 
 impl TestClock {
     pub fn at(time_of_day_ms: i64) -> Self {
-        TestClock(Arc::new(ClockState {
-            now: AtomicI64::new(time_of_day_ms),
-            readers: Mutex::default(),
-        }))
+        TestClock(Arc::new(AtomicI64::new(time_of_day_ms)))
     }
 
     pub fn now(&self) -> i64 {
-        self.0.now.load(Ordering::SeqCst)
+        self.0.load(Ordering::SeqCst)
     }
 
     /// Goes on by this many ms.
     pub fn step(&self, ms: i64) {
         assert!(ms >= 0, "time never goes back");
-        self.0.now.fetch_add(ms, Ordering::SeqCst);
-    }
-
-    /// The threads that have read the passed time so far.
-    pub fn readers(&self) -> HashSet<ThreadId> {
-        let readers = self.0.readers.lock().expect("the readers");
-        readers.keys().copied().collect()
-    }
-
-    /// How often the thread has read the passed time as it is now.
-    pub fn reads_now(&self, thread: ThreadId) -> u64 {
-        let readers = self.0.readers.lock().expect("the readers");
-        match readers.get(&thread) {
-            Some((at, reads)) if *at == self.now() => *reads,
-            _ => 0,
-        }
-    }
-
-    /// Goes on to this time of day.
-    pub fn step_to(&self, time_of_day_ms: i64) {
-        self.step(time_of_day_ms - self.now());
+        self.0.fetch_add(ms, Ordering::SeqCst);
     }
 }
 
 impl PassedTimeSeam for TestClock {
     fn read(&self) -> PassedTimeMs {
-        let mut readers = self.0.readers.lock().expect("the readers");
-        let now = self.now();
-        let thread = thread::current().id();
-        let (at, reads) = readers.entry(thread).or_insert((now, 0));
-        if *at != now {
-            (*at, *reads) = (now, 0);
-        }
-        *reads += 1;
-        PassedTimeMs(now - T0)
+        PassedTimeMs(self.now() - T0)
     }
 }
 
@@ -200,17 +130,6 @@ impl TestFolder {
     /// A path in the folder.
     pub fn join(&self, name: &str) -> PathBuf {
         self.0.join(name)
-    }
-
-    /// The names of what the folder holds, in order.
-    pub fn names(&self) -> Vec<String> {
-        let entries = fs::read_dir(&self.0).expect("the test's folder");
-        let mut names: Vec<String> = entries
-            .map(|entry| entry.expect("an entry").file_name())
-            .map(|name| name.into_string().expect("a name"))
-            .collect();
-        names.sort();
-        names
     }
 }
 

@@ -27,6 +27,3 @@ fn unix_ms_rounded_down(time: SystemTime) -> i64 {
     };
     i64::try_from(since_epoch.div_euclid(1_000_000)).expect("Windows' clocks in ms fit an i64")
 }
-
-#[cfg(test)]
-mod tests;

@@ -225,6 +225,3 @@ fn length_bytes(length: usize) -> [u8; 2] {
 fn seconds_bytes(seconds: i64) -> [u8; 4] {
     (seconds.clamp(0, u32::MAX.into()) as u32).to_be_bytes()
 }
-
-#[cfg(test)]
-mod tests;

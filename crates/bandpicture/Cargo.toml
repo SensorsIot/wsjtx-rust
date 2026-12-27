@@ -16,14 +16,11 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 # The JSON payload of a spot.
 serde_json = "1"
 
-# The broker of the tests: TLS with certificates made for each run, and Mozilla's list of root
-# certificates as the reference of the built-in roots.
+# The TLS front of the PSK Reporter simulator, with certificates made for each run.
 [dev-dependencies]
-# The certificates of a broker on this PC.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 # One provider in the whole build, the product's: with two, rustls has no process default.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-webpki-roots = "1"
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]

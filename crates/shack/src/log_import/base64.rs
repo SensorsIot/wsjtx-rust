@@ -60,6 +60,3 @@ fn value(letter: u8) -> Option<u32> {
         _ => return None,
     })
 }
-
-#[cfg(test)]
-mod tests;

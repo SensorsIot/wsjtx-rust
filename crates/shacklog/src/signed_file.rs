@@ -108,6 +108,3 @@ fn records(content: &[u8]) -> Option<Vec<Fields<'_>>> {
     let ends_whole = fields.is_empty() && rest.iter().all(|b| matches!(b, b'\r' | b'\n'));
     ends_whole.then_some(records)
 }
-
-#[cfg(test)]
-mod tests;

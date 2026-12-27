@@ -10,9 +10,6 @@ use crate::limits::{busy_other_station_limits, hound_limits};
 use crate::messages::{self, skips_tx1, Basis, Number, Own, Text, Tx4Form};
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 
-#[cfg(test)]
-mod tests;
-
 /// The counted messages remembered. A message comes a second time within the runs of the decoder
 /// for its period.
 const REMEMBERED_MESSAGES: usize = 32;

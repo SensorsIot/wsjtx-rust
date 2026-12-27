@@ -14,9 +14,6 @@ use crate::port::FT8DecoderRun;
 use crate::unpack::Unpacked;
 use crate::waveform::ft8_tones;
 
-#[cfg(test)]
-mod tests;
-
 /// The a-priori type of these messages.
 const A_PRIORI: u8 = 7;
 

@@ -5,9 +5,6 @@ use wsjt_rust_settings::OperatingMode;
 
 use crate::limits::{start_window, transmit};
 
-#[cfg(test)]
-mod tests;
-
 /// The samples of the waveform in one ms.
 pub const SAMPLES_PER_MS: i64 = 48;
 

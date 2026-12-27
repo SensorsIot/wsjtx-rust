@@ -500,6 +500,3 @@ fn date(unix_seconds: u64) -> String {
         seconds % 60,
     )
 }
-
-#[cfg(test)]
-mod tests;

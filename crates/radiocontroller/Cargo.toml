@@ -23,7 +23,3 @@ wsjt-rust-transmit = { path = "../transmit" }
 [dev-dependencies]
 # The tests drive the real Transmit, whose operations take its types.
 wsjt-rust-qso = { path = "../qso" }
-
-# What the code (inputs) and the tests read beside the crates this one depends on.
-[package.metadata.harness]
-test_inputs = ["docs/sysml/settings/Settings.sysml"]

@@ -11,8 +11,8 @@ use wsjt_rust_receive::AudioBlock;
 use crate::audio::AudioPacket;
 use crate::limits::{capture_clock, capture_stream};
 
-/// The attenuation the filter is made for, in dB: enough below STOPBAND_DB, and with it a ripple
-/// far below PASSBAND_RIPPLE_DB.
+/// The attenuation the filter is made for, in dB: enough below the stopbandDb of the
+/// captureStream, and with it a ripple far below its passbandRippleDb.
 const FILTER_DB: f64 = 80.0;
 
 /// The slice audio of one stream of packets.
@@ -292,6 +292,3 @@ fn bessel_i0(x: f64) -> f64 {
     }
     sum
 }
-
-#[cfg(test)]
-mod tests;

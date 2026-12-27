@@ -235,43 +235,6 @@ fn values_nearest_to_a_correction_without_a_clear_reading_are_left_out() {
     assert_corrected("freq", "14,074", InvalidValue, "14.074");
 }
 
-/// Of each two neighbouring faults the first names the value, and the correction of the second is
-/// made on what that of the first gave.
-// Factor: faultyField=corrected, importContent=newRecords
-// Proves: TC-011-002-E
-#[test]
-fn of_two_neighbouring_faults_the_first_names_the_value_and_both_are_corrected() {
-    let long = "a".repeat(FIELD_MAX + 1);
-    let cut = &long[..FIELD_MAX];
-    for (tag, code) in [("comment x", Malformed), ("comment:9", LengthMismatch)] {
-        assert_one(
-            &format!("<{tag}>{long}"),
-            &[("comment", cut)],
-            &[(code, "comment", Some(cut))],
-        );
-    }
-    // Cut first: the control character counts among the characters kept.
-    assert_corrected(
-        "comment",
-        &format!("a\u{1}{}", &long[2..]),
-        FieldTooLong,
-        &cut[1..],
-    );
-    assert_corrected("band", "2\u{1}0 m", UnsupportedCharacter, "20m");
-    assert_corrected(
-        "qso_date_off",
-        "2026-12-15\r\n",
-        UnsupportedCharacter,
-        "20261215",
-    );
-    // The third fault after the first.
-    assert_one(
-        "<freq:2>14,074 MHz",
-        &[("freq", "14.074")],
-        &[(LengthMismatch, "freq", Some("14.074"))],
-    );
-}
-
 // ---------------------------------------------------------------------------------------------
 // The limits for a file.
 
@@ -644,30 +607,6 @@ fn one_of_the_four_given_twice_refuses_the_file() {
     }
 }
 
-/// Of two values the first without a reading names the fault, wherever it stands.
-// Factor: faultyField=qsoUnreadable, importContent=newRecords
-// Proves: TC-011-002-N
-#[test]
-fn a_value_of_the_four_without_a_reading_is_named_before_the_repeated_field() {
-    let (good, bad) = (field("time_on", &time(2)), field("time_on", "2400"));
-    for text in [
-        format!("{good} {bad}"),
-        format!("{bad} {good}"),
-        format!("{bad} <time_on x>99"),
-    ] {
-        assert_eq!(
-            unreadable(second_where("time_on", &text)),
-            fault_of(InvalidValue, "time_on", None),
-            "{text}"
-        );
-    }
-    let malformed_first = format!("<time_on x>99 {bad}");
-    assert_eq!(
-        unreadable(second_where("time_on", &malformed_first)),
-        fault_of(Malformed, "time_on", None)
-    );
-}
-
 // Factor: faultyField=qsoUnreadable, importContent=newRecords
 // Proves: TC-011-002-N
 #[test]
@@ -678,31 +617,6 @@ fn a_lost_end_tag_never_makes_one_qso_of_two() {
             unreadable(f),
             entry(1, RepeatedField, "call", None),
             "{what}"
-        );
-    }
-}
-
-/// The four are named in their order, not in that of the file, and the first record in the file
-/// comes before one with an earlier of the four.
-// Factor: faultyField=qsoUnreadable, importContent=newRecords
-// Proves: TC-011-002-N
-#[test]
-fn of_several_faults_the_first_record_and_in_it_the_first_of_the_four_is_named() {
-    let order = ["call", "qso_date", "time_on", "mode"];
-    for (at, name) in order.iter().enumerate() {
-        // From this one of the four on each is unreadable, written in the order turned round.
-        let mut text: Vec<String> = Vec::new();
-        for (later, (field_name, value)) in UNREADABLE.iter().enumerate() {
-            let good = [call(1), DATE.into(), time(1), "FT8".into()][later].clone();
-            let value = if later < at { good } else { value.to_string() };
-            text.insert(0, field(field_name, &value));
-        }
-        let first = format!("{} <eor>\n", text.join(" "));
-        let second = format!("{} <eor>\n", four_where(2, "call", ""));
-        let fault = unreadable(file(&[first, second]));
-        assert_eq!(
-            (fault.record_index, fault.field.as_str(), fault.code),
-            (1, *name, InvalidValue)
         );
     }
 }

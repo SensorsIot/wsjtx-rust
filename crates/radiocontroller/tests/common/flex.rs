@@ -128,52 +128,6 @@ impl FakeFlex {
         change(&mut self.state.borrow_mut());
     }
 
-    /// The next command that matches goes so.
-    pub fn once(&self, on: Matcher, does: FlexDoes) {
-        self.set(|f| f.scripts.push((on, does, Some(1))));
-    }
-
-    /// Every command that matches goes so.
-    pub fn always(&self, on: Matcher, does: FlexDoes) {
-        self.set(|f| f.scripts.push((on, does, None)));
-    }
-
-    /// The session ends by itself.
-    pub fn ends(&self, end: SessionEnd) {
-        let now = self.clock.passed_ms();
-        self.set(|f| {
-            assert_eq!(f.work, Work::Session, "a session");
-            f.command = false;
-            f.work = Work::Nothing;
-            f.slices.values_mut().for_each(|s| s.stream = false);
-            f.reports.push_back((now, FlexReport::Ended(end)));
-        });
-    }
-
-    /// The slice is closed at the radio, from outside the shack.
-    pub fn slice_goes(&self, letter: char) {
-        let now = self.clock.passed_ms();
-        self.set(|f| {
-            f.slices.remove(&letter).expect("the slice");
-            f.ours.remove(&letter);
-            if f.transmitter == Some(letter) {
-                f.transmitter = None;
-                let report = FlexReport::TransmitterSlice(None);
-                f.reports.push_back((now, report));
-            }
-            f.reports.push_back((now, FlexReport::SliceGone(letter)));
-        });
-    }
-
-    /// Another client opens a slice.
-    pub fn slice_comes(&self, letter: char) {
-        let now = self.clock.passed_ms();
-        self.set(|f| {
-            f.slices.insert(letter, f.new_slice);
-            f.reports.push_back((now, FlexReport::SliceThere(letter)));
-        });
-    }
-
     pub fn slice(&self, letter: char) -> Option<Slice> {
         self.state.borrow().slices.get(&letter).copied()
     }

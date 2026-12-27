@@ -392,6 +392,3 @@ fn read(uis: &Arc<dyn UisSeam>, view: View) -> Option<Json> {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

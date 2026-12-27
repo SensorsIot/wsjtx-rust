@@ -15,9 +15,6 @@ use crate::waveform::{
     FT4_SYMBOLS, FT4_SYNC, FT4_SYNC_STARTS, FT8_SYMBOLS, FT8_SYNC, FT8_SYNC_STARTS,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// The middle of the DTs at which the transmissions start, DecodeQuality::levelDTS.
 const MIDDLE_DT_MS: i64 = 50;
 /// The spectra of each symbol length.

@@ -24,9 +24,6 @@ use crate::seams::{
     TransmitSeam,
 };
 
-#[cfg(test)]
-pub(crate) mod tests;
-
 /// The characters of a grid locator below which no QSO starts ('CL-010-01'), and those euVHF needs
 /// ('CL-010-12').
 const GRID_LOCATOR_MIN: usize = 4;

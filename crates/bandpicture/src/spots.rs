@@ -142,6 +142,3 @@ pub(crate) fn may_be_asked_for(callsign: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'/')
 }
-
-#[cfg(test)]
-mod tests;

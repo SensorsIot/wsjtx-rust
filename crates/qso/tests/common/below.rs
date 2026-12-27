@@ -64,16 +64,8 @@ pub fn receive(
 // ---------------------------------------------------------------------------------------------
 // The shack log.
 
-/// What the shack log says of the QSOs it was given.
-#[derive(Default)]
-pub struct Said {
-    /// The contact ids of its QSOKepts.
-    pub kept: RefCell<Vec<String>>,
-}
-
 #[derive(Clone)]
 struct AroundLog {
-    said: Rc<Said>,
     passed: Rc<Cell<i64>>,
 }
 
@@ -91,10 +83,7 @@ impl sl::PassedTimeSeam for AroundLog {
 
 impl sl::ControlsSeam for AroundLog {
     fn log_again_answer(&mut self, _: sl::LogAgainAnswer) {}
-    fn qso_kept(&mut self, qso_kept: sl::QSOKept) {
-        let mut kept = self.said.kept.borrow_mut();
-        kept.push(qso_kept.qso.contact_id);
-    }
+    fn qso_kept(&mut self, _: sl::QSOKept) {}
 }
 
 impl sl::ShackUISeam for AroundLog {
@@ -144,10 +133,8 @@ pub fn shack_log(
     shack_time: &Rc<RefCell<sh::ShackTime>>,
     settings: &Rc<RealSettings>,
     folder: &TestFolder,
-    said: &Rc<Said>,
 ) -> sl::ShackLog {
     let around = AroundLog {
-        said: said.clone(),
         passed: Rc::new(Cell::new(1_000_000)),
     };
     sl::ShackLog::new(sl::ShackLogSeams {

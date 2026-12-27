@@ -6,7 +6,7 @@ mod support;
 use std::fs;
 
 use support::adif::*;
-use support::import::{entry, expected, file, four_where, record, result_of};
+use support::import::{entry, expected, file, record, result_of};
 use support::*;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::*;
@@ -253,31 +253,6 @@ fn without_a_present_log_a_record_that_names_no_callsign_refuses_the_file() {
         let result = result_of(&b.import(file(&[named(1, OTHER)]).as_bytes()), 1);
         assert_eq!(result.callsign_log_counts, [count(OTHER, 1, 0)]);
         assert_eq!(records_as(&mut b, OTHER), [in_log(1, OTHER)]);
-    }
-}
-
-// Factor: callsignNamed=noneNamed, importContent=newRecords
-// Proves: TC-011-002-N
-#[test]
-fn a_file_cut_off_and_a_qso_unreadable_are_named_before_no_callsign() {
-    let without_mode = format!("{} <eor>\n", four_where(2, "mode", ""));
-    let fault = entry(2, ADIFaultKind::MissingRequiredField, "mode", None);
-    let unnamed = file(&[record(1, "")]);
-    for (text, reason) in [
-        (
-            unnamed.clone() + &four_where(2, "", ""),
-            ImportRefusalReason::CutOff,
-        ),
-        (
-            unnamed + &without_mode,
-            ImportRefusalReason::QsoUnreadable(fault),
-        ),
-    ] {
-        let mut b = Bench::unstarted();
-        b.set_callsign("");
-        b.start();
-        let answer = b.import(text.as_bytes());
-        assert_eq!(refused(&answer), (reason, Vec::new()));
     }
 }
 

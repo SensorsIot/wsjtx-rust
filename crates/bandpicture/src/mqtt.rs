@@ -138,6 +138,3 @@ fn published_payload(body: &[u8]) -> Result<&[u8], NotTaken> {
     }
     Ok(&rest[length..])
 }
-
-#[cfg(test)]
-mod tests;

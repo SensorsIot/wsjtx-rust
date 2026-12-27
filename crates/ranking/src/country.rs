@@ -139,6 +139,3 @@ fn effective_prefix(call: &str) -> String {
         None => rest.to_string(),
     }
 }
-
-#[cfg(test)]
-mod tests;

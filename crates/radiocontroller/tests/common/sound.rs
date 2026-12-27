@@ -7,9 +7,9 @@ use std::mem;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
-    audio_drive, capture_stream, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream,
-    AudioOutputSeam, AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort,
-    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable,
+    audio_drive, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    AudioOutputState, AudioOutputStream, NativeFormat, PcSerialPort, SampleEncoding,
+    SerialPortsSeam, SerialPortsUnreadable,
 };
 
 use super::{Event, Events};
@@ -59,38 +59,6 @@ impl FakeInput {
             events,
         }
     }
-
-    pub fn opens(&self, id: &str, opens: Opens) {
-        self.state.borrow_mut().opens.insert(id.into(), opens);
-    }
-
-    /// An event of the last opening, also when it was dropped since.
-    pub fn gives(&self, event: AudioInputEvent) {
-        let last = self.openings().len() - 1;
-        self.gives_at(last, event);
-    }
-
-    /// An event of the opening with this number, counted from 0.
-    pub fn gives_at(&self, opening: usize, event: AudioInputEvent) {
-        self.state.borrow_mut().streams[opening].events.push(event);
-    }
-
-    pub fn buffer(&self, buffer: NativeBuffer) {
-        self.gives(AudioInputEvent::Buffer(buffer));
-    }
-
-    /// The id of each opening so far.
-    pub fn openings(&self) -> Vec<String> {
-        let state = self.state.borrow();
-        state.streams.iter().map(|s| s.id.clone()).collect()
-    }
-
-    /// The ids of the streams not dropped.
-    pub fn held(&self) -> Vec<String> {
-        let state = self.state.borrow();
-        let held = state.streams.iter().filter(|s| !s.dropped);
-        held.map(|s| s.id.clone()).collect()
-    }
 }
 
 impl AudioInputSeam for FakeInput {
@@ -132,33 +100,6 @@ impl Drop for InputHandle {
         if let Ok(mut state) = self.input.state.try_borrow_mut() {
             state.streams[self.at].dropped = true;
         }
-    }
-}
-
-/// `frames` frames of a steady tone of `hz` on full scale `peak`, from `first_frame` on, the same
-/// on every channel, as the bytes of a Float32 AudioEndpoint.
-pub fn tone_buffer(
-    format: NativeFormat,
-    first_frame: u64,
-    frames: usize,
-    hz: f64,
-    peak: f64,
-) -> NativeBuffer {
-    let mut data = Vec::new();
-    for frame in 0..frames as u64 {
-        let turns = (first_frame + frame) as f64 * hz / f64::from(format.rate_hz);
-        let sample = (peak * (turns * std::f64::consts::TAU).sin()) as f32;
-        for _ in 0..format.channels {
-            data.extend(sample.to_le_bytes());
-        }
-    }
-    NativeBuffer {
-        data,
-        frames,
-        first_frame,
-        age_ms: Some(0.0),
-        silent: false,
-        discontinuity: false,
     }
 }
 
@@ -246,10 +187,6 @@ impl FakeOutput {
         }
     }
 
-    pub fn opens(&self, id: &str, opens: Opens) {
-        self.state.borrow_mut().opens.insert(id.into(), opens);
-    }
-
     /// The last opening, also when it was dropped since.
     pub fn last<T>(&self, of: impl FnOnce(&mut OutputStream) -> T) -> T {
         let mut state = self.state.borrow_mut();
@@ -258,27 +195,6 @@ impl FakeOutput {
 
     pub fn at<T>(&self, opening: usize, of: impl FnOnce(&mut OutputStream) -> T) -> T {
         of(&mut self.state.borrow_mut().streams[opening])
-    }
-
-    /// What an opening, counted from 0, played on a channel but its silence. No sample of
-    /// super::waveform_of is 0.
-    pub fn sound(&self, opening: usize, channel: usize) -> Vec<f32> {
-        let mut heard = self.at(opening, |s| s.heard(channel));
-        heard.retain(|s| *s != 0.0);
-        heard
-    }
-
-    /// The id of each opening so far.
-    pub fn openings(&self) -> Vec<String> {
-        let state = self.state.borrow();
-        state.streams.iter().map(|s| s.id.clone()).collect()
-    }
-
-    /// The ids of the streams not dropped.
-    pub fn held(&self) -> Vec<String> {
-        let state = self.state.borrow();
-        let held = state.streams.iter().filter(|s| !s.dropped);
-        held.map(|s| s.id.clone()).collect()
     }
 
     /// The time goes on: every open AudioEndpoint plays what it has.
@@ -372,45 +288,6 @@ pub fn scale(drive_db: i64) -> f32 {
     (audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
 }
 
-/// Every sample was heard once, in its order and at this scale.
-#[track_caller]
-pub fn same(heard: &[f32], samples: &[f32], scale: f32) {
-    assert_eq!(heard.len(), samples.len());
-    for (n, (heard, sample)) in heard.iter().zip(samples).enumerate() {
-        let off = (heard - sample * scale).abs();
-        assert!(off < 1e-6, "sample {n}: {heard}, not {}", sample * scale);
-    }
-}
-
-/// The peak of the tone of `hz` in the samples, by least squares.
-pub fn peak_of(samples: &[f64], hz: f64) -> f64 {
-    let (mut ss, mut sc, mut cc, mut xs, mut xc) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for (n, x) in samples.iter().enumerate() {
-        let turn = n as f64 * hz / f64::from(capture_stream::RATE_HZ) * std::f64::consts::TAU;
-        let (s, c) = turn.sin_cos();
-        ss += s * s;
-        sc += s * c;
-        cc += c * c;
-        xs += x * s;
-        xc += x * c;
-    }
-    let of = ss * cc - sc * sc;
-    let a = (xs * cc - xc * sc) / of;
-    let b = (xc * ss - xs * sc) / of;
-    a.hypot(b)
-}
-
-/// Every frame written to the last opening, played or not, is silence on both channels.
-pub fn only_silence_written(output: &FakeOutput) -> bool {
-    output.last(|s| {
-        let played = s.played;
-        s.played = s.frames();
-        let silent = [0, 1].iter().all(|c| s.heard(*c).iter().all(|x| *x == 0.0));
-        s.played = played;
-        silent
-    })
-}
-
 // ---------------------------------------------------------------------------------------------
 // The serial ports.
 
@@ -429,10 +306,6 @@ impl FakePorts {
             reading: false,
             events,
         }
-    }
-
-    pub fn are(&self, names: &[&str]) {
-        *self.list.borrow_mut() = Ok(ports(names));
     }
 }
 

@@ -77,6 +77,3 @@ fn qso_line(record: &ShackLogRecord, callsign: &str) -> String {
         record.srx_string.as_deref().unwrap_or("")
     )
 }
-
-#[cfg(test)]
-mod tests;

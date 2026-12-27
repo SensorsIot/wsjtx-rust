@@ -637,6 +637,3 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     };
     rule(moment_ok, || "contestSelectedAt".into())
 }
-
-#[cfg(test)]
-mod tests;

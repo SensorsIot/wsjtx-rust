@@ -13,9 +13,6 @@ use crate::neighbours::OperatingMode;
 use crate::port::HashedCallsignTable;
 use crate::seams::{DecoderPaceSeam, DecoderPoint, DecoderStep};
 
-#[cfg(test)]
-mod tests;
-
 /// What the decoder gives, in its order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Given {

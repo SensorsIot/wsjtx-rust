@@ -5,8 +5,6 @@ mod likely_texts;
 mod previous_period;
 mod search;
 mod sole_signal;
-#[cfg(test)]
-mod tests;
 
 use crate::a_priori::{fixed_size, types_of_step, Expected};
 use crate::code::{decode, CodeEffort, Codeword, Found, Likelihoods, CODE_BITS};

@@ -4,7 +4,7 @@
 //!
 //! TestFakes stand at the PC clock, the PC's random source, the Fox verifier, and at the parts
 //! that stand above the QSO: the station and its selector. Transmit is a recorder too: this crate
-//! does not depend on it; tests of Transmit join the real QSO. The free slots are given by the
+//! does not depend on it. The free slots are given by the
 //! test, since no audio makes the real Receive give the values of a run. All write to one record,
 //! so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
 //! period's PeriodDecoded after that period's decoded messages, also of a period without one.
@@ -48,7 +48,6 @@ pub use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, and of a minute, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;
-pub const MINUTE_MS: i64 = 60_000;
 pub const OWN: &str = "HB9BLA";
 pub const OWN_GRID: &str = "JN47PN";
 pub const HIS: &str = "K1ABC";
@@ -77,8 +76,6 @@ pub enum Call {
 pub fn message_call(text: &str, to: Option<&str>) -> Call {
     Call::Message(Some(text.into()), to.map(String::from))
 }
-
-pub const NO_MESSAGE: Call = Call::Message(None, None);
 
 /// What the station, the radio and transmit give the QSO.
 #[derive(Debug, Clone)]
@@ -331,7 +328,6 @@ pub struct Bench {
     context: Rc<RefCell<rx::APrioriContext>>,
     context_told: Rc<Cell<bool>>,
     pub log: Rc<RefCell<ShackLog>>,
-    pub said: Rc<below::Said>,
     /// The reason of each StartRefused given since the last `refused`.
     refused: Vec<StartRefusal>,
     /// The latest messageToSend and otherCallsign transmit was given.
@@ -416,8 +412,7 @@ impl Bench {
             qso_active: false,
         }));
         let receive = below::receive(&shack_time, &settings, &values, &context, &passed);
-        let said = Rc::new(below::Said::default());
-        let log = below::shack_log(&shack_time, &settings, &folder, &said);
+        let log = below::shack_log(&shack_time, &settings, &folder);
         let around = Around {
             calls: Rc::default(),
             values: values.clone(),
@@ -452,7 +447,6 @@ impl Bench {
             context,
             context_told: around.context_told,
             log: around.log,
-            said,
             refused: Vec::new(),
             given: (None, None),
             clock,
@@ -559,11 +553,6 @@ impl Bench {
         answer
     }
 
-    /// The reason of each StartRefused given since the last time.
-    pub fn refused(&mut self) -> Vec<StartRefusal> {
-        std::mem::take(&mut self.refused)
-    }
-
     /// A station's QSO of the shack has sent this contest serial.
     pub fn serial_sent(&self, serial: i64) {
         let mut log = self.log.borrow_mut();
@@ -577,13 +566,6 @@ impl Bench {
 
     pub fn halt(&mut self) {
         self.tell(|q| q.halt_qso(HaltQSO));
-    }
-
-    /// The operator presses Free; the QSO's answer.
-    pub fn press_free(&mut self) -> Result<(), NoFreeSlot> {
-        let mut answer = None;
-        self.tell(|q| answer = Some(q.move_to_free_slot(MoveToFreeSlot)));
-        answer.expect("the QSO's answer")
     }
 
     /// A CallStation with this message, which the station decoded in the next even period.
@@ -743,18 +725,6 @@ impl Bench {
         }
     }
 
-    /// The same in one step, for a QSO at rest: nothing runs meanwhile.
-    #[track_caller]
-    pub fn at_rest_to(&mut self, ms: i64) {
-        assert!(!self.active(), "inconclusive: the QSO is at rest");
-        let step = ms - self.now();
-        assert!(step >= 0, "inconclusive: time does not go back");
-        self.clock.set(self.clock.get() + step);
-        self.passed.set(self.passed.get() + step);
-        self.periods_ended();
-        self.run();
-    }
-
     pub fn period_ms(&self) -> i64 {
         match self.values.borrow().mode {
             Ft8 => rx::operating_mode_figures::FT8_PERIOD_MS,
@@ -800,10 +770,6 @@ impl Bench {
         self.qso.a_priori_context().other_callsign
     }
 
-    pub fn rx_offset_hz(&self) -> i64 {
-        self.receive.borrow().rx_offset_hz()
-    }
-
     /// houndLimitReached as the QSO gives it the controls.
     pub fn hound_limit_reached(&self) -> bool {
         self.qso.hound_limit_reached()
@@ -833,79 +799,6 @@ fn each_setting_once(given: Vec<SettingChange>) -> Vec<SettingChange> {
     once
 }
 
-/// A free slot status of FT8 whose grid offsets from `low` to `high` are free of decoded stations,
-/// each at LOUD_DB but these at their own level.
-pub fn free_slots(low: i64, high: i64, quieter: &[(i64, i32)]) -> rx::FreeSlotStatus {
-    let offsets = (low..=high).step_by(rx::free_slot_limits::STEP_HZ as usize);
-    let grid_offsets = offsets.map(|hz| {
-        let own = quieter.iter().find(|(at, _)| *at == hz);
-        rx::FreeSlotGridOffset {
-            tx_offset_hz: hz,
-            level_db: Some(own.map_or(LOUD_DB, |(_, level)| *level)),
-            decoded: false,
-        }
-    });
-    rx::FreeSlotStatus {
-        slots: Vec::new(),
-        grid_offsets: grid_offsets.collect(),
-    }
-}
-
-/// The free slot status of FT8 without a counted period: every grid offset without a level and
-/// without a decoded station.
-pub fn uncounted_slots() -> rx::FreeSlotStatus {
-    let range = rx::free_slot_range::FT8_LOW_HZ..=rx::free_slot_range::FT8_HIGH_HZ;
-    let mut free = free_slots(*range.start(), *range.end(), &[]);
-    for offset in &mut free.grid_offsets {
-        offset.level_db = None;
-    }
-    free
-}
-
-/// The free slot status of a build in this mode, judged by the rule of 'CL-065-01' from the level
-/// of each grid offset and the frequencies of the decoded stations: an offset is free with a level
-/// of at most highestFreeLevelDb and its signal on no station's, and the slots are the union of the
-/// free signals, overlapping ones joined and touching ones apart.
-pub fn judged_slots(
-    mode: OperatingMode,
-    level_db: impl Fn(i64) -> i32,
-    stations_hz: &[i64],
-) -> rx::FreeSlotStatus {
-    use rx::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, HIGHEST_FREE_LEVEL_DB, STEP_HZ};
-    use rx::free_slot_range::{FT4_HIGH_HZ, FT4_LOW_HZ, FT8_HIGH_HZ, FT8_LOW_HZ};
-    let (low, high, width) = match mode {
-        Ft8 => (FT8_LOW_HZ, FT8_HIGH_HZ, FT8_SIGNAL_HZ),
-        Ft4 => (FT4_LOW_HZ, FT4_HIGH_HZ, FT4_SIGNAL_HZ),
-    };
-    let mut status = rx::FreeSlotStatus {
-        slots: Vec::new(),
-        grid_offsets: Vec::new(),
-    };
-    for hz in (low..=high).step_by(STEP_HZ as usize) {
-        let decoded = stations_hz.iter().any(|at| (at - hz).abs() < width);
-        let level = level_db(hz);
-        status.grid_offsets.push(rx::FreeSlotGridOffset {
-            tx_offset_hz: hz,
-            level_db: Some(level),
-            decoded,
-        });
-        if decoded || level > HIGHEST_FREE_LEVEL_DB {
-            continue;
-        }
-        match status.slots.last_mut() {
-            Some(slot) if hz < slot.hi_hz => slot.hi_hz = hz + width,
-            _ => status.slots.push(rx::FreeSlot {
-                lo_hz: hz,
-                hi_hz: hz + width,
-            }),
-        }
-    }
-    status
-}
-
-/// The level of every offset of `free_slots` that the test does not name.
-pub const LOUD_DB: i32 = 20;
-
 /// The CompletedQSOs among these calls.
 pub fn completed(calls: &[Call]) -> Vec<CompletedQSO> {
     let each = calls.iter().filter_map(|c| match c {
@@ -919,24 +812,6 @@ pub fn completed(calls: &[Call]) -> Vec<CompletedQSO> {
 pub fn ended(calls: &[Call]) -> Vec<bool> {
     let each = calls.iter().filter_map(|c| match c {
         Call::Ended { was_logged } => Some(*was_logged),
-        _ => None,
-    });
-    each.collect()
-}
-
-/// The frequencies of the SetTxOffset among these calls.
-pub fn tx_offsets(calls: &[Call]) -> Vec<f64> {
-    let each = calls.iter().filter_map(|c| match c {
-        Call::SetTxOffset(hz) => Some(*hz),
-        _ => None,
-    });
-    each.collect()
-}
-
-/// The frequencies of the SetRxOffset among these calls.
-pub fn rx_offsets(calls: &[Call]) -> Vec<f64> {
-    let each = calls.iter().filter_map(|c| match c {
-        Call::SetRxOffset(hz) => Some(*hz),
         _ => None,
     });
     each.collect()

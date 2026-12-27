@@ -24,9 +24,6 @@ use crate::seams::{
 use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
 use crate::unlogged::{Alike, Logged, LoggedQSOs, UnloggedQSOs};
 
-#[cfg(test)]
-mod tests;
-
 /// The ports of WsjtRustQSO::QSO, filled by the entry point.
 pub struct QSOSeams {
     /// QSO::settingsPort.

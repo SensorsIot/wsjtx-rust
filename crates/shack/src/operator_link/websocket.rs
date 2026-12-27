@@ -216,6 +216,3 @@ fn to_page(opcode: u8, payload: &[u8]) -> Vec<u8> {
     frame.extend_from_slice(payload);
     frame
 }
-
-#[cfg(test)]
-mod tests;

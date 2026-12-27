@@ -6,9 +6,6 @@ use wsjt_rust_settings::{Activity, OperatingMode};
 use crate::active::Active;
 use crate::limits::unlogged_qso_limits;
 
-#[cfg(test)]
-mod tests;
-
 const MS_PER_MINUTE: i64 = 60_000;
 
 /// What a start must have alike with a kept QSO for it to go on.

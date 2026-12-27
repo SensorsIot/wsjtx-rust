@@ -22,7 +22,6 @@ wsjt-rust-shacktime = { path = "../shacktime" }
 test_inputs = [
     "crates/shacklog/tests/support/real.rs",
     "docs/sysml/receive/Receive.sysml",
-    "docs/sysml/settings/Settings.sysml",
     "fixtures/decoder/",
     "fixtures/transmit/",
 ]

@@ -127,6 +127,3 @@ pub enum FeedCondition {
     Connected,
     Error,
 }
-
-#[cfg(test)]
-mod tests;

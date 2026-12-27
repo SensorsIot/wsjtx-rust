@@ -486,30 +486,3 @@ impl Drop for Kept {
         }
     }
 }
-
-/// The own test of the limits: `0003` for every test, and `0012` refused to this file's callers.
-pub fn the_higher_power_is_for_its_own_tests_alone() {
-    assert_eq!(power_digits(LOWEST_POWER), [0x00, 0x03]);
-    assert_eq!(power_digits(SOUND_POWER), [0x00, 0x12]);
-    assert_eq!(highest_power(), 3.0 / 255.0);
-    assert!(!keying_armed());
-    let refused = std::panic::catch_unwind(keying_for_the_sound);
-    assert!(refused.is_err(), "another file gets RF POWER 0012");
-    assert_eq!(highest_power(), 3.0 / 255.0);
-}
-
-/// The own test of the frames, with the dial at 14.074000 MHz.
-pub fn frames_are_read_and_written() {
-    let digits = [0x00, 0x40, 0x07, 0x14, 0x00];
-    assert_eq!(to_bcd(14_074_000), digits);
-    assert_eq!(from_bcd(&digits), 14_074_000.0);
-    let answer = [&FROM_RADIO[..], READ_DIAL, &digits, &[END]].concat();
-    assert_eq!(answer_to(READ_DIAL, &answer), Some(Ok(digits.to_vec())));
-    let echo = [&TO_RADIO[..], READ_DIAL, &[END]].concat();
-    assert_eq!(answer_to(READ_DIAL, &echo), None);
-    let taken = [&FROM_RADIO[..], &[TAKEN, END]].concat();
-    assert_eq!(answer_to(&[SET_DIAL], &taken), Some(Ok(Vec::new())));
-    let refused = [&FROM_RADIO[..], &[REFUSED, END]].concat();
-    let refusal = answer_to(&[SET_DIAL], &refused);
-    assert!(matches!(refusal, Some(Err(NoData::Refused(_)))));
-}

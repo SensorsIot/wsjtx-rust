@@ -61,41 +61,6 @@ pub fn parse_jt9(output: &str) -> Vec<Expected> {
     messages
 }
 
-/// The decode events of wsjt-codec --stream: one object on each line. It shows no a-priori type.
-pub fn parse_codec(output: &str) -> Vec<Expected> {
-    assert!(
-        output.contains("\"t\":\"decode_finished\""),
-        "wsjt-codec ended the decoding of the period"
-    );
-    assert!(!output.contains("\"t\":\"error\""), "{output}");
-    let decodes = output
-        .lines()
-        .filter(|l| l.contains("\"t\":\"decode\","))
-        .map(|line| {
-            let value = |name: &str| {
-                let (_, rest) = line
-                    .split_once(&format!("\"{name}\":"))
-                    .unwrap_or_else(|| panic!("{name} in {line}"));
-                match rest.strip_prefix('"') {
-                    Some(text) => text.split('"').next().unwrap(),
-                    None => rest.split([',', '}']).next().unwrap(),
-                }
-            };
-            // The `?` stands in the last of the text's 37 places.
-            let text = value("message");
-            let without = text.strip_suffix(" ?");
-            Expected {
-                text: without.unwrap_or(text).trim_end().into(),
-                snr_db: value("snr").parse().unwrap(),
-                dt_s: value("dt").parse().unwrap(),
-                hz: value("freq").parse().unwrap(),
-                a_priori: None,
-                low_confidence: without.is_some(),
-            }
-        });
-    decodes.collect()
-}
-
 /// The folder of the reference outputs.
 pub fn references() -> PathBuf {
     repository_file("fixtures/decoder/reference")
@@ -113,37 +78,6 @@ fn output(path: &Path) -> String {
 
 pub fn jt9(name: &str) -> Vec<Expected> {
     parse_jt9(&output(&references().join(name)))
-}
-
-/// Of a run over several files what jt9 gave for the one of this time.
-pub fn jt9_at(name: &str, time: &str) -> Vec<Expected> {
-    let output = output(&references().join(name));
-    let lines = output
-        .lines()
-        .filter(|l| l.starts_with(time) || l.starts_with('<'));
-    parse_jt9(&lines.collect::<Vec<_>>().join("\n"))
-}
-
-pub fn codec(name: &str) -> Vec<Expected> {
-    parse_codec(&output(&references().join(name)))
-}
-
-/// The lines of a stream's output that tell of the period of this time, and its errors.
-pub fn of_period(output: &str, time: &str) -> String {
-    let events = [
-        format!("\"time\":\"{time}\""),
-        format!("\"period_end\":\"{time}\""),
-        "\"t\":\"error\"".into(),
-    ];
-    let lines = output
-        .lines()
-        .filter(|l| events.iter().any(|e| l.contains(e)));
-    lines.collect::<Vec<_>>().join("\n")
-}
-
-/// Of a stream of several periods what wsjt-codec gave for the one of this time.
-pub fn codec_at(name: &str, time: &str) -> Vec<Expected> {
-    parse_codec(&of_period(&output(&references().join(name)), time))
 }
 
 /// The names of the recordings of DecodeQuality with a reference in this folder, without their

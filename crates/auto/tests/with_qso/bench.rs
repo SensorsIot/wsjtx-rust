@@ -26,9 +26,8 @@ pub mod shack;
 
 use crate::of_ranking::of_ranking;
 
-pub use shack::{free_slots, standard, HIS, HZ, LOUD_DB, OTHER, OWN, T0};
+pub use shack::{standard, HIS, OTHER, OWN, T0};
 pub use wsjt_rust_receive::PeriodParity::{Even, Odd};
-pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
 /// A station beside HIS and OTHER.
 pub const THIRD: &str = "G4ABC";
@@ -80,10 +79,6 @@ impl Heard {
         self.ranked = false;
         self
     }
-    pub fn at(mut self, hz: f64) -> Heard {
-        self.message.frequency_hz = hz;
-        self
-    }
 }
 
 /// The keys of the tests: left after 3 unanswered calls, 5 while he hears the station, and for a
@@ -111,20 +106,6 @@ pub fn keys() -> AutoKeys {
 pub fn cq_keys() -> AutoKeys {
     AutoKeys {
         cq_when_idle: true,
-        ..keys()
-    }
-}
-
-/// The keys of a contest: left at the third change point, one at every second unanswered call.
-pub fn contest_keys() -> AutoKeys {
-    AutoKeys {
-        leave_mode: LeaveMode::Contest,
-        leave_calls: None,
-        leave_calls_heard: None,
-        tx_changes: Some(2),
-        move_every_heard: 2,
-        move_every_not_heard: 2,
-        move_every_no_reports: 2,
         ..keys()
     }
 }
@@ -386,12 +367,6 @@ impl Bench {
         b
     }
 
-    /// Auto is switched off, and on again at once.
-    pub fn off_and_on(&mut self) {
-        self.auto = switched_on(&self.around);
-        self.hand_on();
-    }
-
     // -----------------------------------------------------------------------------------------
     // Periods.
 
@@ -436,13 +411,6 @@ impl Bench {
         let shack = self.shack.borrow();
         let own = shack.values.borrow().own_parity;
         shack.next_period(if own == Even { Odd } else { Even })
-    }
-
-    /// The next whole period of the own parity ends with this list.
-    pub fn own_list(&mut self, heard: Vec<Heard>) {
-        let own = self.shack.borrow().values.borrow().own_parity;
-        let start = self.shack.borrow().next_period(own);
-        self.list_of(start, heard, AS_EVER);
     }
 
     /// The period that starts at `start` ends with this list, in this order.
@@ -546,34 +514,10 @@ impl Bench {
         self.hand_on();
     }
 
-    /// The strategy selected has these keys from now on; Auto is told nothing.
-    pub fn change_keys(&mut self, auto_keys: AutoKeys) {
-        self.values.borrow_mut().strategy.auto_keys = auto_keys;
-    }
-
     pub fn set_activity(&mut self, activity: Activity) {
         self.shack.borrow_mut().set_activity(activity);
         self.auto.station_changed(StationAttribute::ActivityInForce);
         self.hand_on();
-    }
-
-    pub fn set_qso_exchange(&mut self, qso_exchange: Option<&str>) {
-        self.shack.borrow_mut().set_qso_exchange(qso_exchange);
-        self.auto.station_changed(StationAttribute::QsoExchange);
-        self.hand_on();
-    }
-
-    pub fn set_free_slots(&mut self, free: FreeSlotStatus) {
-        let shack = self.shack.borrow();
-        shack.values.borrow_mut().free_slots = Some(free);
-    }
-
-    /// He hears the station by PSK Reporter's spots, or does not and sends spots.
-    pub fn psk(&mut self, hears: bool) {
-        let mut values = self.values.borrow_mut();
-        values.psk_spots_in_use = true;
-        values.heard_by = if hears { vec![HIS.into()] } else { vec![] };
-        values.sending_psk_spots = vec![HIS.into()];
     }
 
     // -----------------------------------------------------------------------------------------
@@ -596,10 +540,6 @@ impl Bench {
 
     pub fn active(&self) -> bool {
         self.shack.borrow().active()
-    }
-
-    pub fn tx_offset(&self) -> i64 {
-        self.shack.borrow().values.borrow().tx_offset_hz as i64
     }
 
     /// remaining of the leave count.

@@ -6,9 +6,6 @@ use wsjt_rust_settings::OperatingMode;
 
 use crate::limits::free_slot_choice_limits;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChoicePurpose {
     ForCall,

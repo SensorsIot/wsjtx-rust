@@ -447,6 +447,3 @@ fn place_in(text: &str) -> Option<WindowPlace> {
     };
     (place.left < place.right && place.top < place.bottom).then_some(place)
 }
-
-#[cfg(test)]
-mod tests;

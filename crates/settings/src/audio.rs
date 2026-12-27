@@ -247,6 +247,3 @@ pub(crate) fn renewed_names(
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

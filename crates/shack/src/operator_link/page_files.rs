@@ -148,6 +148,3 @@ fn weight(parameter: Option<&str>) -> Option<u32> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests;

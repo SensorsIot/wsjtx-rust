@@ -63,29 +63,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# The BrowserPage's end of TLS in the tests, with certificates made for each run.
 [dev-dependencies]
-# The certificates and keys of the listener.
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
-# One provider in the whole build, the product's: with two, rustls has no process default.
-rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 # A bind that does not listen, which std does not have, to find a free port.
 socket2 = "0.6"
 
-# The UI's browser of the page tests starts in a Job Object (ui/tests/page/browser.rs), and so do the
-# tests with the app windows of a real Edge, on a Windows desktop of their own.
-[target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = [
-    "Win32_Foundation",
-    "Win32_Security",
-    "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_JobObjects",
-    "Win32_System_StationsAndDesktops",
-    "Win32_System_SystemInformation",
-    "Win32_System_Threading",
-    "Win32_UI_Input_KeyboardAndMouse",
-] }
-
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
-test_inputs = ["docs/sysml/", "fixtures/decoder/", "fixtures/transmit/"]
+test_inputs = ["fixtures/decoder/", "fixtures/transmit/"]

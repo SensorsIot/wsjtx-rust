@@ -7,9 +7,6 @@ use crate::limits::transmit_periods::KEPT_PERIODS;
 use crate::neighbours::OperatingMode;
 use crate::shack_clock::{period_ms, period_start_ms};
 
-#[cfg(test)]
-mod tests;
-
 /// The transmit periods, as the FT4 periods that hold a moment of a transmission: an FT8 period
 /// is made of two of them, so that the memory holds through a change of the OperatingMode.
 #[derive(Debug, Default)]

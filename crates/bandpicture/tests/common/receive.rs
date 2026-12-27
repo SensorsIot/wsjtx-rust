@@ -20,12 +20,6 @@ pub enum DecoderRun {
     Ft4,
 }
 
-impl DecoderRun {
-    pub fn is_last_of_its_period(self) -> bool {
-        matches!(self, DecoderRun::Final | DecoderRun::Ft4)
-    }
-}
-
 /// The figures of the schedule, in ms.
 #[derive(Debug)]
 pub struct Schedule {
@@ -104,34 +98,6 @@ impl Schedule {
                 (DecoderRun::Final, self.ft8_final),
             ],
             OperatingMode::Ft4 => vec![(DecoderRun::Ft4, self.ft4)],
-        }
-    }
-
-    /// The decoder run whose place is this shack time, with the start of its period.
-    pub fn run_at(&self, mode: OperatingMode, shack_time_ms: i64) -> Option<(i64, DecoderRun)> {
-        let start = self.period_start(mode, shack_time_ms);
-        self.runs(mode)
-            .into_iter()
-            .find(|(_, place)| start + place == shack_time_ms)
-            .map(|(run, _)| (start, run))
-    }
-
-    /// The ms from the period start at which receive ends this decoder run, if it does.
-    pub fn limit(&self, run: DecoderRun) -> Option<i64> {
-        match run {
-            DecoderRun::First => Some(self.ft8_first_limit),
-            DecoderRun::Second => Some(self.ft8_second_limit),
-            DecoderRun::Final | DecoderRun::Ft4 => None,
-        }
-    }
-
-    /// The ms without progress after which receive withdraws this decoder run; `one_ended`: a
-    /// decoder run has gone to its end since the shack's start or the last restart.
-    pub fn stall(&self, run: DecoderRun, one_ended: bool) -> i64 {
-        match run {
-            _ if !one_ended => self.first_stall,
-            DecoderRun::Ft4 => self.ft4_stall,
-            _ => self.ft8_stall,
         }
     }
 }

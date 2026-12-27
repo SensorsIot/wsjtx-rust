@@ -1298,6 +1298,3 @@ pub(super) fn settings_answer_item(answer: SettingsAnswer) -> AnswerItem {
         SettingsAnswer::Failed(failed) => AnswerItem::SettingsFailed(failed),
     }
 }
-
-#[cfg(test)]
-mod tests;

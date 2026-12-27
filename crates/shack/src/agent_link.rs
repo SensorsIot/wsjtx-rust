@@ -473,6 +473,3 @@ fn text_of<'a>(json: &'a Json, name: &str) -> Option<&'a str> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests;

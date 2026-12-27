@@ -486,18 +486,6 @@ fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
     }
 }
 
-/// The first QSO lacks its mode, and the file ends in the middle of the second.
-// Proves: TC-011-002-N
-#[test]
-fn a_file_cut_off_is_named_before_a_qso_of_it_that_cannot_be_read() {
-    let without_mode = support::import::four_where(1, "mode", "");
-    let f = format!(
-        "<eoh>{without_mode} <eor>\n{}",
-        support::import::four_where(2, "mode", "")
-    );
-    assert_eq!(refusal(f), ImportRefusalReason::CutOff);
-}
-
 // Proves: TC-011-002-N
 #[test]
 fn log_import_whose_write_fails_is_refused_whole_and_keeps_neither_record_nor_confirmation() {

@@ -9,9 +9,6 @@ use crate::payload::{
     is_standard_callsign, number_of, Payload, CQ_LETTERS, GRIDS, LETTER_ALPHABET,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// WSJT-X's napwid: how far from an offset the types of the other station are tried.
 const WINDOW_HZ: f64 = 50.0;
 

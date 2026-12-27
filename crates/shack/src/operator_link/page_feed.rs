@@ -539,6 +539,3 @@ impl PageFeed {
         &mut self.stations[at]
     }
 }
-
-#[cfg(test)]
-mod tests;

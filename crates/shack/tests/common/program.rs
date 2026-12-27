@@ -14,9 +14,7 @@
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier never
-//!   answers, and a download gives the file the test gives it ('FileToFetch'), else no connection.
-//!   Only the ReceptionReports have a way out, to a collector of the test on the loopback, where
-//!   the test gives one ('Start::reports_to').
+//!   answers, and a download has no connection.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it and for the decoder runs at work to end. It
 //!   stands while the settings' files are being written, which takes the PC's own time.
@@ -27,7 +25,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
@@ -41,7 +39,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
-use wsjt_rust_bandpicture::{reception_report_link, NameResolutionSeam};
+use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
 };
@@ -51,29 +49,26 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
-    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
+    SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
-    Activity, Contest, CreateEntry, CreateSettings, OperatingStrategy, SelectContest,
-    SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused,
+    AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
+    CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
+    KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation, MostWantedDownload,
+    MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer,
+    PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack,
+    SettingChange, ShackSettings, StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_settings::{
-    AnswerBody, AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload,
-    CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep,
-    KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation,
-    MostWantedDownload, MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode,
-    OperatingSystemTimer, PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint,
-    ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings, StationLetter, StationRecord,
-    StorageSeam, WorkingFrequency,
+    Contest, CreateSettings, OperatingStrategy, SettingsQuestion, SettingsRefusal, SettingsRefused,
 };
 use wsjt_rust_shack::{
     socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
-    OperatingSystemAppWindow, OperatingSystemFileMove, OperatingSystemOtherShack,
-    OperatingSystemPcSession, OperatingSystemStartProgram, OtherShackSeam, PageOpening,
-    PcSessionSeam, ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal, ShackThread,
-    StartErrorSeam, StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
+    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession, OtherShackSeam,
+    PageOpening, PcSessionSeam, ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal,
+    ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam,
@@ -82,12 +77,12 @@ use wsjt_rust_shacklog::{
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{
-    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
-    SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
-    ShackValueName, StationAct, StationChosen, StationItem, StationValue, StationValueName,
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
+    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationChosen, StationItem,
+    StationValue, StationValueName,
 };
 
-use super::band_sound::{BandSound, ADDRESS_VARIABLE};
+use super::band_sound::BandSound;
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
@@ -102,9 +97,7 @@ pub const COM4: &str = "COM4";
 pub const INPUT: &str = "{test-input}";
 pub const OUTPUT: &str = "{test-output}";
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
-pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
-pub const DIAL_40M_FT4: f64 = 7_047_500.0;
 pub const PERIOD_MS: i64 = 15_000;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;
@@ -164,10 +157,6 @@ pub enum Happened {
     WindowToFront(AppWindowId),
     WindowToClose(AppWindowId),
     WindowPlaced(AppWindowId, WindowPlace),
-    /// A program of the PC started, with its arguments.
-    ProgramStarted(String, Vec<String>),
-    /// The default browser of the PC opened this origin.
-    DefaultBrowser(String),
     TqslStarted,
     TqslEnded,
 }
@@ -511,11 +500,6 @@ pub struct Band {
 }
 
 impl Band {
-    /// The starts of the periods that bring audio, in order.
-    pub fn periods(&self) -> Vec<i64> {
-        lock(&self.periods).keys().copied().collect()
-    }
-
     /// The period is still again.
     fn take_off(&self, period_start_ms: i64) {
         lock(&self.periods).remove(&period_start_ms);
@@ -625,8 +609,6 @@ pub struct TestAudio {
     record: Record,
     /// The input is gone, as after its cable is pulled.
     pub input_missing: Arc<AtomicBool>,
-    /// The output refuses the format when it opens.
-    pub output_refuses: Arc<AtomicBool>,
     /// The frames written to an output, in all.
     written: Arc<Mutex<u64>>,
     /// What an output has played since `listen`, of its first channel; none while nobody listens.
@@ -640,22 +622,9 @@ impl TestAudio {
             band,
             record,
             input_missing: Arc::default(),
-            output_refuses: Arc::default(),
             written: Arc::default(),
             heard: Arc::default(),
         }
-    }
-
-    /// Listens to the output from now on.
-    pub fn listen(&self) {
-        *lock(&self.heard) = Some(Vec::new());
-    }
-
-    /// What the output has played since `listen`, which ends here: the samples of its first
-    /// channel, at 48000 Hz. What was written and dropped before it played is not among them.
-    #[track_caller]
-    pub fn heard(&self) -> Vec<f32> {
-        lock(&self.heard).take().expect("listened before")
     }
 }
 
@@ -742,8 +711,6 @@ impl AudioOutputSeam for TestAudio {
             .push(Happened::OutputOpened(audio_endpoint.into()));
         let state = if audio_endpoint != OUTPUT {
             AudioOutputState::Missing
-        } else if self.output_refuses.load(Ordering::SeqCst) {
-            AudioOutputState::Refused
         } else {
             AudioOutputState::Open(FLOAT_STEREO)
         };
@@ -922,30 +889,6 @@ impl FlexStandIn {
             f.streams.remove(&letter);
             f.reports.push(FlexReport::SliceGone(letter));
         });
-    }
-
-    /// The dial of the slice is changed at the radio, which reports it by itself, and the slice
-    /// keeps it whatever the shack tunes it to.
-    pub fn dial_kept(&self, letter: char, dial_frequency_hz: f64) {
-        self.set(|f| {
-            f.dial_kept.insert(letter, dial_frequency_hz);
-            if let Some(slice) = f.slices.get_mut(&letter) {
-                slice.0 = dial_frequency_hz;
-            }
-            f.reports.push(FlexReport::DialFrequency {
-                letter,
-                dial_frequency_hz,
-            });
-        });
-    }
-
-    pub fn slices(&self) -> Vec<char> {
-        lock(&self.state).slices.keys().copied().collect()
-    }
-
-    /// The dial of the slice now; none while there is no such slice.
-    pub fn dial_hz(&self, letter: char) -> Option<f64> {
-        lock(&self.state).slices.get(&letter).map(|slice| slice.0)
     }
 
     /// The FlexRadio on the network is now the model of `flex_model(slices)`.
@@ -1149,10 +1092,6 @@ pub struct TestPace {
     /// The decoder runs at work, each by its decoder's thread. Nobody waits while holding it, so
     /// that a decoder never waits for a step of the clock.
     decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
-    /// The decoder runs begun so far.
-    decoder_runs: AtomicUsize,
-    /// What each decoder run takes in real time beside its work ('slow_decoder').
-    decoder_delay: Mutex<Duration>,
 }
 
 /// The rounds of the threads, by their names.
@@ -1294,16 +1233,6 @@ impl TestPace {
         ends.collect()
     }
 
-    /// The decoder runs begun so far.
-    pub fn decoder_runs(&self) -> usize {
-        self.decoder_runs.load(Ordering::SeqCst)
-    }
-
-    /// From now on each decoder run takes this much longer in real time, as on a busy PC.
-    pub fn slow_decoder(&self, delay: Duration) {
-        *lock(&self.decoder_delay) = delay;
-    }
-
     /// The thread waits before its next events until `release`.
     pub fn hold(&self, thread: ShackThread) {
         lock(&self.held).insert(thread_name(thread));
@@ -1390,9 +1319,6 @@ impl DecoderPaceSeam for TestPace {
         match step.point {
             DecoderPoint::Begun => {
                 lock(&self.decoding).insert(thread, step);
-                self.decoder_runs.fetch_add(1, Ordering::SeqCst);
-                let delay = *lock(&self.decoder_delay);
-                thread::sleep(delay);
             }
             DecoderPoint::BeforeEnd => {
                 lock(&self.decoding).remove(&thread);
@@ -1598,12 +1524,7 @@ impl FileMoveSeam for TestFileMove {
 /// What an app window of a TestDesktop shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
-    Main {
-        connected: bool,
-    },
-    Detached,
-    /// Its page has not loaded.
-    Unloaded,
+    Main { connected: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1625,8 +1546,6 @@ pub struct TestWindow {
 enum PageLink {
     /// It shows at once that the link has ended.
     Follows,
-    /// It goes on showing itself connected after the end of the link.
-    ShowsNoEnd,
     /// It has lost the link and connects again once its origin is served.
     Lost,
 }
@@ -1646,11 +1565,6 @@ struct Desktop {
     seams_made: u32,
     /// Which seam says that a main window is asked for.
     asks: Option<u32>,
-    /// A window opened stands only at `TestDesktop::one_stands`.
-    opens_later: bool,
-    /// The origins of the windows opened that do not stand yet, the oldest first.
-    awaited: VecDeque<String>,
-    refuses_front: bool,
 }
 
 /// The desktop of one Windows user, on which the programs of the test that are given it find each
@@ -1701,23 +1615,6 @@ impl TestDesktop {
         id
     }
 
-    /// From now on a window opened stands only once the test says so.
-    pub fn opens_later(&self) {
-        lock(&self.0).opens_later = true;
-    }
-
-    /// How many windows opened do not stand yet.
-    pub fn awaited(&self) -> usize {
-        lock(&self.0).awaited.len()
-    }
-
-    /// The oldest window opened that does not stand yet comes to stand.
-    #[track_caller]
-    pub fn one_stands(&self, kind: WindowKind) -> AppWindowId {
-        let origin = lock(&self.0).awaited.pop_front();
-        self.stands(&origin.expect("a window that was opened"), kind)
-    }
-
     #[track_caller]
     fn change(&self, id: AppWindowId, change: impl FnOnce(&mut TestWindow)) {
         let mut desktop = lock(&self.0);
@@ -1725,30 +1622,12 @@ impl TestDesktop {
         change(window.expect("the window stands"));
     }
 
-    #[track_caller]
-    pub fn connects(&self, id: AppWindowId) {
-        self.change(id, |w| w.kind = WindowKind::Main { connected: true });
-    }
-
-    /// From now on the page goes on showing itself connected when the link ends, until
-    /// `loses_the_link`.
-    #[track_caller]
-    pub fn shows_no_end_of_the_link(&self, id: AppWindowId) {
-        self.change(id, |w| w.link = PageLink::ShowsNoEnd);
-    }
-
-    /// The page shows that it has lost the link.
-    #[track_caller]
-    pub fn loses_the_link(&self, id: AppWindowId) {
-        self.change(id, TestWindow::loses_the_link);
-    }
-
     /// The shack that serves the origin has stopped listening.
     fn link_ends(&self, origin: &str) {
         let connected = WindowKind::Main { connected: true };
         for window in &mut lock(&self.0).windows {
             let is_of_it = window.origin == origin && window.kind == connected;
-            if is_of_it && window.link != PageLink::ShowsNoEnd {
+            if is_of_it {
                 window.loses_the_link();
             }
         }
@@ -1762,16 +1641,6 @@ impl TestDesktop {
                 window.link = PageLink::Follows;
             }
         }
-    }
-
-    #[track_caller]
-    pub fn moves(&self, id: AppWindowId, place: WindowPlace) {
-        self.change(id, |window| window.place = place);
-    }
-
-    #[track_caller]
-    pub fn minimises(&self, id: AppWindowId) {
-        self.change(id, |window| window.minimised = true);
     }
 
     /// From now on the window does not close when it is asked to.
@@ -1788,11 +1657,6 @@ impl TestDesktop {
         desktop.windows.remove(at.expect("the window stands"));
     }
 
-    /// From now on Windows brings no window to the front.
-    pub fn refuses_front(&self) {
-        lock(&self.0).refuses_front = true;
-    }
-
     /// Every window that stands, the foremost first.
     pub fn windows(&self) -> Vec<TestWindow> {
         lock(&self.0).windows.clone()
@@ -1800,13 +1664,6 @@ impl TestDesktop {
 
     pub fn ids(&self) -> Vec<AppWindowId> {
         self.windows().iter().map(|window| window.id).collect()
-    }
-
-    #[track_caller]
-    pub fn window(&self, id: AppWindowId) -> TestWindow {
-        let mut windows = self.windows().into_iter();
-        let found = windows.find(|window| window.id == id);
-        found.expect("the window stands")
     }
 }
 
@@ -1868,8 +1725,6 @@ impl AppWindowSeam for TestAppWindow {
             let id = window.id;
             match window.kind {
                 WindowKind::Main { connected } => there.main.push(MainWindow { id, connected }),
-                WindowKind::Detached => there.detached.push(id),
-                WindowKind::Unloaded => there.unloaded.push(id),
             }
         }
         there
@@ -1893,22 +1748,14 @@ impl AppWindowSeam for TestAppWindow {
 
     fn open(&mut self, origin: &str) -> PageOpening {
         self.record.push(Happened::AppWindow(origin.into()));
-        let opens_later = lock(&self.desktop.0).opens_later;
-        if opens_later {
-            lock(&self.desktop.0).awaited.push_back(origin.into());
-        } else {
-            let connected = WindowKind::Main { connected: true };
-            self.desktop.stands(origin, connected);
-        }
+        let connected = WindowKind::Main { connected: true };
+        self.desktop.stands(origin, connected);
         PageOpening::AppWindow
     }
 
     fn bring_to_front(&mut self, window: AppWindowId) {
         self.record.push(Happened::WindowToFront(window));
         let mut desktop = lock(&self.desktop.0);
-        if desktop.refuses_front {
-            return;
-        }
         if let Some(at) = desktop.windows.iter().position(|w| w.id == window) {
             let mut window = desktop.windows.remove(at);
             window.minimised = false;
@@ -1944,65 +1791,6 @@ impl Drop for TestAppWindow {
     fn drop(&mut self) {
         self.ask_over();
     }
-}
-
-/// The product's own start of the PC's programs, for an Edge of the test: with a profile of its own,
-/// so that it is no Edge of the operator, and a DevTools port that Edge names in that profile.
-///
-/// While its gate is held the start is recorded and returns at once all the same, as in the product,
-/// and Edge itself starts when the gate is released.
-pub struct EdgeOfTheTest {
-    pub profile: PathBuf,
-    pub record: Record,
-    pub gate: Arc<Gate>,
-    /// Starts Edge itself; OperatingSystemStartProgram but in the self-test.
-    pub pc: Arc<Mutex<Box<dyn StartProgramSeam + Send>>>,
-}
-
-impl StartProgramSeam for EdgeOfTheTest {
-    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
-        let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
-        self.record.push(started);
-        let arguments = [arguments, &own_edge_arguments(&self.profile)].concat();
-        if !self.gate.is_held() {
-            return lock(&self.pc).start(program, &arguments);
-        }
-        let (gate, pc) = (Arc::clone(&self.gate), Arc::clone(&self.pc));
-        let program = program.to_owned();
-        thread::spawn(move || {
-            gate.pass();
-            let started = lock(&pc).start(&program, &arguments);
-            started.expect("Edge, started once its gate is released");
-        });
-        Ok(())
-    }
-
-    /// Never the operator's own browser.
-    fn open_in_default_browser(&mut self, _origin: &str) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::NotFound, "none in the test"))
-    }
-}
-
-/// What keeps an Edge of the test apart from every other and from downloads of its own, and its page
-/// at work on a desktop that nobody sees, where Edge takes a window for covered.
-pub fn own_edge_arguments(profile: &Path) -> Vec<String> {
-    let mut arguments = [
-        "--disable-features=CalculateNativeWinOcclusion",
-        "--disable-backgrounding-occluded-windows",
-        "--disable-background-timer-throttling",
-        "--disable-renderer-backgrounding",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--disable-extensions",
-        "--disable-sync",
-        "--disable-component-update",
-        "--disable-background-networking",
-        "--remote-debugging-port=0",
-    ]
-    .map(String::from)
-    .to_vec();
-    arguments.push(format!("--user-data-dir={}", profile.display()));
-    arguments
 }
 
 /// The standard output or error, kept as text.
@@ -2049,73 +1837,37 @@ impl PcAudioSeam for PcAudio {
     }
 }
 
-/// The file a download gives, where the test gives one; else there is no connection.
-#[derive(Clone, Default)]
-pub struct FileToFetch(Arc<Mutex<Option<Vec<u8>>>>);
-
-impl FileToFetch {
-    /// From now on the download gives this text.
-    pub fn is(&self, text: &str) {
-        *lock(&self.0) = Some(text.as_bytes().to_vec());
-    }
-
-    /// The status and the body of an answer now.
-    fn answer(&self) -> (Option<i64>, Option<AnswerBody>) {
-        match lock(&self.0).clone() {
-            Some(bytes) => (Some(200), Some(AnswerBody { bytes })),
-            None => (None, None),
-        }
-    }
-}
-
-/// Club Log and country-files.com, never reached: the test's file, else no connection.
-pub struct TestDownload<A> {
-    answers: Sender<A>,
-    file: FileToFetch,
-}
-
-impl<A> TestDownload<A> {
-    pub fn new(answers: Sender<A>, file: FileToFetch) -> Self {
-        TestDownload { answers, file }
-    }
-}
+/// Club Log and country-files.com, never reached: there is no connection.
+pub struct TestDownload<A>(Sender<A>);
 
 impl MostWantedListSeam for TestDownload<MostWantedDownload> {
     fn most_wanted_query(&mut self, query: MostWantedQuery) {
-        let (status, body) = self.file.answer();
         let download = MostWantedDownload {
             query: query.query,
-            status,
-            body,
+            status: None,
+            body: None,
         };
-        let _ = self.answers.send(download);
+        let _ = self.0.send(download);
     }
 }
 
 impl CountryFileSeam for TestDownload<CountryFileDownload> {
     fn country_file_query(&mut self, query: CountryFileQuery) {
-        let (status, body) = self.file.answer();
         let download = CountryFileDownload {
             query: query.query,
-            status,
-            body,
+            status: None,
+            body: None,
         };
-        let _ = self.answers.send(download);
+        let _ = self.0.send(download);
     }
 }
 
-/// The names of the network: none resolves, but that of the collector of the ReceptionReports where
-/// the test gives its own address for it ('Start::reports_to').
-struct TestNames {
-    collector: Option<SocketAddr>,
-}
+/// The names of the network: none resolves.
+struct TestNames;
 
 impl NameResolutionSeam for TestNames {
     fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
-        match self.collector {
-            Some(collector) if host == reception_report_link::COLLECTOR_HOST => Ok(vec![collector]),
-            _ => Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned())),
-        }
+        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
     }
 }
 
@@ -2434,11 +2186,6 @@ impl Keepings {
         self.begun.load(Ordering::SeqCst) > given && !is_held
     }
 
-    /// Whether the settings files were neither read nor asked to keep anything so far.
-    pub fn untouched(&self) -> bool {
-        self.begun.load(Ordering::SeqCst) == 0 && self.read.load(Ordering::SeqCst) == 0
-    }
-
     /// What `read` gives of the files where no keeping ran from its beginning to its end; none
     /// where one did.
     pub fn read_between<T>(&self, read: impl FnOnce() -> T) -> Option<T> {
@@ -2580,65 +2327,6 @@ pub enum RadioSetup {
     Flex(i64),
 }
 
-/// By what the PC of the test opens a page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Browser {
-    /// The TestFake at AppWindowSeam, on the desktop of the start ('TestDesktop').
-    #[default]
-    AppWindow,
-    /// The product's OperatingSystemAppWindow with the PC's Edge, on the desktop of this process and
-    /// with the profile of the start ('Start::edge_profile').
-    RealEdge,
-    /// The product's OperatingSystemAppWindow on a PC with Edge.
-    Edge,
-    /// The same on a PC without Edge, which has a default browser.
-    NoEdge,
-    /// The same on a PC where neither can be started.
-    Neither,
-}
-
-/// A stop of the shack at one place of its way, passed anew by each of its runs.
-#[derive(Default)]
-pub struct Gate {
-    held: AtomicBool,
-    reached: AtomicBool,
-    waiting: AtomicBool,
-}
-
-impl Gate {
-    /// Waits here while the gate is held.
-    pub fn pass(&self) {
-        self.reached.store(true, Ordering::SeqCst);
-        while self.held.load(Ordering::SeqCst) {
-            self.waiting.store(true, Ordering::SeqCst);
-            thread::sleep(Duration::from_millis(5));
-        }
-        self.waiting.store(false, Ordering::SeqCst);
-    }
-
-    /// Whether a shack stands at it now, held.
-    pub fn is_waiting(&self) -> bool {
-        self.waiting.load(Ordering::SeqCst)
-    }
-
-    pub fn hold(&self) {
-        self.held.store(true, Ordering::SeqCst);
-    }
-
-    pub fn is_held(&self) -> bool {
-        self.held.load(Ordering::SeqCst)
-    }
-
-    pub fn release(&self) {
-        self.held.store(false, Ordering::SeqCst);
-    }
-
-    /// Whether a shack has come to it, in any of its runs.
-    pub fn is_reached(&self) -> bool {
-        self.reached.load(Ordering::SeqCst)
-    }
-}
-
 /// What a test starts the program with; the folder and the lock file outlive a start, so that a
 /// second start meets the first's files.
 pub struct Start {
@@ -2657,26 +2345,11 @@ pub struct Start {
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
     pub web_bind: Option<String>,
-    /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY as the environment gives them.
-    pub tls: Option<(OsString, OsString)>,
-    pub browser: Browser,
     /// The desktop of the Windows user who starts the program. Starts of one `Start` are of one user.
     pub desktop: TestDesktop,
-    /// The folder of the profile of 'Browser::RealEdge', the test's own.
-    pub edge_profile: PathBuf,
-    /// The shack waits at 'TestProgram::listen_gate' until the test releases it.
-    pub hold_before_listening: bool,
-    /// The Edge of 'Browser::RealEdge' starts only once the test releases 'TestProgram::edge_gate'.
-    pub hold_edge: bool,
-    /// The lines go to the standard output and error of this process, in place of a Text.
-    pub process_output: bool,
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
-    /// The test's own collector of the ReceptionReports, at an address of the loopback: the
-    /// collector's name resolves to it, and the settings put there once it is given
-    /// ('settings_there') allow the reports.
-    pub reports_to: Option<SocketAddr>,
 }
 
 impl Start {
@@ -2698,15 +2371,8 @@ impl Start {
             first_callsign: CALLSIGN.into(),
             hold_at_start: Vec::new(),
             web_bind: None,
-            tls: None,
-            browser: Browser::AppWindow,
             desktop: TestDesktop::default(),
-            edge_profile: folder.join("edge"),
-            hold_before_listening: false,
-            hold_edge: false,
-            process_output: false,
             product_session: false,
-            reports_to: None,
         }
     }
 
@@ -2717,45 +2383,17 @@ impl Start {
         self
     }
 
-    /// Puts the settings of `first_settings` where the directory holds none yet. They allow the
-    /// ReceptionReports only where the test gives its own collector.
+    /// Puts the settings of `first_settings` where the directory holds none yet. They allow no
+    /// ReceptionReports.
     fn settings_there(&self) {
         let (ends, _) = mpsc::channel();
         let files = FileStorage::new(self.data_directory.clone(), ends);
         if !files.holds_settings(None) {
             // The listener's address is the test's at each read ('TestStorage').
             let mut first = first_settings("127.0.0.1:8080".into());
-            first.reception_reports_sent = self.reports_to.is_some();
+            first.reception_reports_sent = false;
             put_settings(&self.data_directory, first);
         }
-    }
-}
-
-/// The programs of the PC as OperatingSystemAppWindow starts them: each that starts is recorded.
-pub struct TestStartProgram {
-    /// Edge can be started.
-    pub edge: bool,
-    /// The default browser can be started.
-    pub default_browser: bool,
-    pub record: Record,
-}
-
-impl StartProgramSeam for TestStartProgram {
-    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
-        if !self.edge && program == "msedge" {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "no Edge"));
-        }
-        let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
-        self.record.push(started);
-        Ok(())
-    }
-
-    fn open_in_default_browser(&mut self, origin: &str) -> io::Result<()> {
-        if !self.default_browser {
-            return Err(io::Error::new(io::ErrorKind::NotFound, "no browser"));
-        }
-        self.record.push(Happened::DefaultBrowser(origin.into()));
-        Ok(())
     }
 }
 
@@ -2784,19 +2422,7 @@ pub struct TestProgram {
     pub storage_hold: Arc<AtomicBool>,
     /// The ends of keepings that waited for `storage_hold`, so far.
     pub storage_ends_held: Arc<AtomicUsize>,
-    /// What the download of the MostWantedList gives, and that of the CountryFile.
-    pub most_wanted_file: FileToFetch,
-    pub country_file: FileToFetch,
     pub keepings: Arc<Keepings>,
-    /// Where the shack holds the PC and has its dataDirectory ready, before it reads its settings and
-    /// listens.
-    pub listen_gate: Arc<Gate>,
-    /// Between two runs: the run before has ended with its threads, and nothing of the new one has
-    /// begun. The first start passes it before the test can hold it.
-    pub restart_gate: Arc<Gate>,
-    /// Before Edge itself starts ('EdgeOfTheTest'). No thread of the shack stands at it, and a
-    /// program that is dropped leaves it held, so that no Edge starts after a test that failed.
-    pub edge_gate: Arc<Gate>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub data_directory: PathBuf,
@@ -2883,23 +2509,9 @@ impl TestProgram {
         let storage_hold: Arc<AtomicBool> = Arc::default();
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
-        let most_wanted_file = FileToFetch::default();
-        let country_file = FileToFetch::default();
-        let listen_gate: Arc<Gate> = Arc::default();
-        let restart_gate: Arc<Gate> = Arc::default();
-        let edge_gate: Arc<Gate> = Arc::default();
-        if start.hold_before_listening {
-            listen_gate.hold();
-        }
-        if start.hold_edge {
-            edge_gate.hold();
-        }
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.data_directory.clone();
-        if let Some(collector) = start.reports_to {
-            assert!(collector.ip().is_loopback(), "a collector of the test");
-        }
         let program_directory = start.program_directory.clone();
         let file_move = TestFileMove::new(start.file_moves, record.clone());
         // One for every start of the shack in this program, which listens there again.
@@ -2919,38 +2531,19 @@ impl TestProgram {
             let pc_time = clock.clone();
             let storage_directory = directory.clone();
             let first_callsign = start.first_callsign.clone();
-            let (tls_cert, tls_key) = match start.tls.clone() {
-                Some((cert, key)) => (Some(cert), Some(key)),
-                None => (None, None),
-            };
-            let (most_wanted, country) = (most_wanted_file.clone(), country_file.clone());
-            let (browser, desktop) = (start.browser, start.desktop.clone());
+            let desktop = start.desktop.clone();
             let linked_desktop = start.desktop.clone();
-            let (edge_profile, window_clock) = (start.edge_profile.clone(), clock.clone());
-            let (gate, between_runs) = (listen_gate.clone(), restart_gate.clone());
-            let before_edge = edge_gate.clone();
+            let window_clock = clock.clone();
             let (product_session, made) = (start.product_session, window.clone());
-            let (output, error): (Box<dyn Write + Send>, Box<dyn Write + Send>) =
-                match start.process_output {
-                    true => (Box::new(io::stdout()), Box::new(io::stderr())),
-                    false => (
-                        Box::new(standard_output.clone()),
-                        Box::new(standard_error.clone()),
-                    ),
-                };
             ProgramSeams {
                 data_directory: directory.clone(),
                 program_directory,
                 file_move: Arc::new(move || Box::new(file_move.clone())),
-                tls_cert,
-                tls_key,
-                standard_output: output,
-                standard_error: error,
-                // The first that a new run is made of.
-                pc_time: Arc::new(move || {
-                    between_runs.pass();
-                    Box::new(pc_time.clone())
-                }),
+                tls_cert: None,
+                tls_key: None,
+                standard_output: Box::new(standard_output.clone()),
+                standard_error: Box::new(standard_error.clone()),
+                pc_time: Arc::new(move || Box::new(pc_time.clone())),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
                 decoder_pace: pace.clone(),
@@ -2969,28 +2562,9 @@ impl TestProgram {
                     Box::new(ProductSession { product, test })
                 }),
                 start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
-                app_window: Arc::new(move || -> Box<dyn AppWindowSeam> {
-                    if browser == Browser::AppWindow {
-                        return desktop.seam(r2.clone(), window_clock.clone());
-                    }
-                    if browser == Browser::RealEdge {
-                        return Box::new(OperatingSystemAppWindow::new(Box::new(EdgeOfTheTest {
-                            profile: edge_profile.clone(),
-                            record: r2.clone(),
-                            gate: before_edge.clone(),
-                            pc: Arc::new(Mutex::new(Box::new(OperatingSystemStartProgram))),
-                        })));
-                    }
-                    let programs = TestStartProgram {
-                        edge: browser == Browser::Edge,
-                        default_browser: browser != Browser::Neither,
-                        record: r2.clone(),
-                    };
-                    Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
-                }),
+                app_window: Arc::new(move || desktop.seam(r2.clone(), window_clock.clone())),
                 settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Arc::new(move |ends| {
-                    gate.pass();
                     let mut storage = TestStorage::new(
                         storage_directory.clone(),
                         ends,
@@ -3003,20 +2577,14 @@ impl TestProgram {
                     Box::new(storage)
                 }),
                 pc_audio: Arc::new(|answers| Box::new(PcAudio(answers))),
-                most_wanted_list: Arc::new(move |answers| {
-                    Box::new(TestDownload::new(answers, most_wanted.clone()))
-                }),
-                country_file: Arc::new(move |answers| {
-                    Box::new(TestDownload::new(answers, country.clone()))
-                }),
+                most_wanted_list: Arc::new(|answers| Box::new(TestDownload(answers))),
+                country_file: Arc::new(|answers| Box::new(TestDownload(answers))),
                 hamlib: Arc::new(move || Box::new(cat.linked_anew())),
                 serial_ports: Arc::new(move || Box::new(OnlyPort::new(COM4, r3.clone()))),
                 flex_session: Arc::new(move || Box::new(flex.linked_anew())),
                 audio_input: Arc::new(move || Box::new(audio_in.clone())),
                 audio_output: Arc::new(move || Box::new(audio_out.clone())),
-                name_resolution: Arc::new(TestNames {
-                    collector: start.reports_to,
-                }),
+                name_resolution: Arc::new(TestNames),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
                 udp: Arc::new(|| Box::new(NoUdp)),
                 tqsl: Arc::new(move || Box::new(tqsl.clone())),
@@ -3041,11 +2609,6 @@ impl TestProgram {
             storage_hold,
             storage_ends_held,
             keepings,
-            most_wanted_file,
-            country_file,
-            listen_gate,
-            restart_gate,
-            edge_gate,
             standard_output,
             standard_error,
             data_directory: directory,
@@ -3118,27 +2681,6 @@ impl TestProgram {
             _ => None,
         })
         .collect()
-    }
-
-    /// Waits until this second start has looked at the shack that holds the PC, the clock as it is
-    /// now, and waits on ('CL-005-22').
-    #[track_caller]
-    pub fn waits_for_the_pc(&self) {
-        let before = self.pace.rounds(ShackThread::Shack);
-        // A round begins before its look: the second one says that the look of the first is over.
-        wait_until("another look of the second start", || {
-            assert_eq!(self.life(), ShackLife::Startup, "{:?}", self.record.all());
-            self.pace.rounds(ShackThread::Shack) >= before + 2
-        });
-        assert_eq!(self.life(), ShackLife::Startup);
-    }
-
-    /// Waits until the start has ended, the clock standing still; then waits for the program's
-    /// threads.
-    #[track_caller]
-    pub fn ends_at_once(&mut self) -> ExitCode {
-        wait_until("the start ended", || self.life() == ShackLife::Ended);
-        self.run_to_end()
     }
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
@@ -3215,12 +2757,6 @@ impl TestProgram {
         self.clock.now().div_euclid(PERIOD_MS) * PERIOD_MS
     }
 
-    /// The clock goes on to the start of the next period.
-    pub fn to_next_period(&self) {
-        let next = self.period_start() + PERIOD_MS;
-        self.run(next - self.clock.now());
-    }
-
     // --- What the UIs show.
 
     pub fn shown(&self) -> Vec<Arc<UiChange>> {
@@ -3265,24 +2801,6 @@ impl TestProgram {
         })
     }
 
-    /// Every value of the name the station showed, in order.
-    pub fn station_values(
-        &self,
-        letter: StationLetter,
-        name: StationValueName,
-    ) -> Vec<StationValue> {
-        let shown = self.seen();
-        shown
-            .iter()
-            .filter_map(|change| match &**change {
-                UiChange::StationValue(at, value) if *at == letter && value.name() == name => {
-                    Some(value.clone())
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The stations of the shack, as the UIs show them now.
     pub fn stations(&self) -> Vec<StationLetter> {
         LETTERS
@@ -3312,22 +2830,6 @@ impl TestProgram {
         match self.station_value(letter, StationValueName::MessageToSend) {
             Some(StationValue::MessageToSend(message)) => message,
             _ => None,
-        }
-    }
-
-    /// The other station's own callsign, as the QSO gives it the controls.
-    pub fn other_callsign(&self, letter: StationLetter) -> Option<String> {
-        match self.station_value(letter, StationValueName::OtherCallsign) {
-            Some(StationValue::OtherCallsign(callsign)) => callsign,
-            other => panic!("otherCallsign given: {other:?}"),
-        }
-    }
-
-    /// Whom the other station works.
-    pub fn busy_with(&self, letter: StationLetter) -> Option<String> {
-        match self.station_value(letter, StationValueName::BusyWith) {
-            Some(StationValue::BusyWith(callsign)) => callsign,
-            other => panic!("busyWith given: {other:?}"),
         }
     }
 
@@ -3862,14 +3364,6 @@ impl TestProgram {
         kept.collect()
     }
 
-    /// What the ShackUI shows as radioNotReady.
-    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
-        match self.shack_value(ShackValueName::RadioNotReady) {
-            Some(ShackValue::RadioNotReady(reasons)) => reasons,
-            other => panic!("radioNotReady given: {other:?}"),
-        }
-    }
-
     /// The station's Tune is switched on or off.
     pub fn tune(&self, letter: StationLetter, enabled: bool) -> ActAnswer {
         let set_tune = SetTune {
@@ -3902,26 +3396,6 @@ impl TestProgram {
         })
     }
 
-    /// A contest is selected for the shack from the station's UI; none ends the selection.
-    pub fn select_contest(&self, letter: StationLetter, contest_id: Option<String>) -> ActAnswer {
-        let select = SelectContest { contest_id };
-        self.station_act(letter, StationAct::SelectContest(select))
-    }
-
-    pub fn selected_contest(&self) -> Option<Contest> {
-        match self.shack_value(ShackValueName::SelectedContest) {
-            Some(ShackValue::SelectedContest(contest)) => *contest,
-            _ => None,
-        }
-    }
-
-    pub fn contest_selected_at(&self) -> Option<String> {
-        match self.shack_value(ShackValueName::ContestSelectedAt) {
-            Some(ShackValue::ContestSelectedAt(at)) => at,
-            _ => None,
-        }
-    }
-
     /// The operating strategies the settings hold, once they are shown.
     pub fn strategies(&self) -> Vec<OperatingStrategy> {
         let shown = || match self.shack_value(ShackValueName::OperatingStrategies) {
@@ -3931,83 +3405,11 @@ impl TestProgram {
         wait_for("the operating strategies", shown)
     }
 
-    /// The name of the station's selected strategy.
-    pub fn selected_strategy(&self, letter: StationLetter) -> Option<String> {
-        match self.station_value(letter, StationValueName::SelectedStrategy) {
-            Some(StationValue::SelectedStrategy(strategy)) => Some(strategy.name),
-            _ => None,
-        }
-    }
-
-    pub fn select_strategy(&self, letter: StationLetter, name: &str) -> ActAnswer {
-        let set = SetOperatingStrategy { name: name.into() };
-        self.station_act(letter, StationAct::SetOperatingStrategy(set))
-    }
-
-    /// A strategy of the operator's own, a copy of the first held under another name.
-    pub fn create_strategy(&self, name: &str) {
-        let mut strategy = self.strategies().remove(0);
-        strategy.name = name.into();
-        let create = CreateEntry {
-            collection: SettingsCollection::OperatingStrategies,
-            expected_revision: self.strategies_revision(),
-            operating_strategy: Some(strategy),
-            wanted: None,
-            frequency: None,
-        };
-        let answer = self.shack_act(ShackAct::CreateEntry(Box::new(create)));
-        assert!(taken(&answer), "the strategy created: {answer:?}");
-        self.run_until("the strategy held", |p| {
-            p.strategies().iter().any(|s| s.name == name)
-        });
-    }
-
-    pub fn strategies_revision(&self) -> Option<i64> {
-        match self.shack_value(ShackValueName::StrategiesRevision) {
-            Some(ShackValue::StrategiesRevision(revision)) => Some(revision),
-            _ => None,
-        }
-    }
-
     pub fn wanted_list_revision(&self) -> Option<i64> {
         match self.shack_value(ShackValueName::WantedListRevision) {
             Some(ShackValue::WantedListRevision(revision)) => Some(revision),
             _ => None,
         }
-    }
-
-    pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
-        match self.station_value(letter, StationValueName::ActivityInForce) {
-            Some(StationValue::ActivityInForce(activity)) => Some(activity),
-            _ => None,
-        }
-    }
-
-    pub fn special_activity(&self, letter: StationLetter) -> Option<Activity> {
-        match self.station_value(letter, StationValueName::SpecialActivity) {
-            Some(StationValue::SpecialActivity(activity)) => Some(activity),
-            _ => None,
-        }
-    }
-
-    pub fn qso_exchange(&self, letter: StationLetter) -> Option<String> {
-        match self.station_value(letter, StationValueName::QsoExchange) {
-            Some(StationValue::QsoExchange(exchange)) => exchange,
-            _ => None,
-        }
-    }
-
-    pub fn set_special_activity(
-        &self,
-        letter: StationLetter,
-        special_activity: Activity,
-        qso_exchange: Option<&str>,
-    ) -> ActAnswer {
-        let set = SetSpecialActivity {
-            special_activity,
-            qso_exchange: qso_exchange.map(str::to_owned),
-        };
-        self.station_act(letter, StationAct::SetSpecialActivity(set))
     }
 
     /// The operator closes the program, and it starts again on the same directory a minute later,
@@ -4140,19 +3542,6 @@ impl TestProgram {
         self.runs_again();
     }
 
-    /// Another callsign is kept, and the shack stands between its two runs until `restart_gate` is
-    /// released.
-    #[track_caller]
-    pub fn stops_between_two_runs(&self, callsign: &str) {
-        self.restart_gate.hold();
-        let answer = self.save(vec![SettingChange::Callsign(callsign.into())]);
-        assert!(taken(&answer), "the callsign {callsign:?}: {answer:?}");
-        self.run_until("the end of the run before", |p| p.run_ended());
-        wait_until("the shack between its runs", || {
-            self.restart_gate.is_waiting()
-        });
-    }
-
     /// The callsign the UIs show.
     pub fn callsign(&self) -> Option<String> {
         match self.shack_value(ShackValueName::Callsign) {
@@ -4171,8 +3560,6 @@ impl TestProgram {
     /// the clock until `ended` has its end, for a minute on the clock at most.
     fn end_what_runs(&self, ended: &Receiver<ExitCode>) {
         self.pace.release_all();
-        self.listen_gate.release();
-        self.restart_gate.release();
         self.session.ends.store(true, Ordering::SeqCst);
         self.tqsl.ends.store(true, Ordering::SeqCst);
         self.storage_hold.store(false, Ordering::SeqCst);
@@ -4277,8 +3664,6 @@ impl Drop for TestProgram {
         // its folder can go. Each step lets the threads see the time go on. A thread the test held
         // when it failed goes on, else the program could not end.
         self.pace.release_all();
-        self.listen_gate.release();
-        self.restart_gate.release();
         if let Some(program) = self.program.take() {
             self.end_what_runs(&waited_for(program));
         }
@@ -4406,33 +3791,6 @@ pub fn simulator_port_given() -> String {
     simulator_port(simulator.as_deref(), radio.as_deref()).unwrap_or_else(|why| panic!("{why}"))
 }
 
-/// That a test on the simulators judges its serial port before it joins the band's sound, opens a
-/// port or starts a program or a driver. Runs the ignored test of this name in a child of this test
-/// program, with the real radio's port named, and neither the simulator's nor the band's sound. It
-/// must fail for the port: a test that joined the sound first would fail for the sound.
-#[track_caller]
-pub fn judges_its_port_first(test: &str) {
-    // The names project-settings/tools/ gives the ports in, and a port that exists on no PC.
-    const SIMULATOR: &str = "WSJT_RUST_TEST_SIMULATOR_PORT";
-    const RADIO: &str = "WSJT_RUST_TEST_RADIO_PORT";
-    const NO_PORT: &str = "COM-OF-NO-PC";
-    let me = std::env::current_exe().expect("this test program");
-    let run = Command::new(me)
-        .args(["--exact", test, "--ignored", "--test-threads=1"])
-        .env(RADIO, NO_PORT)
-        .env_remove(SIMULATOR)
-        .env_remove(ADDRESS_VARIABLE)
-        .output()
-        .expect("the child");
-    let said = [run.stdout, run.stderr].concat();
-    let said = String::from_utf8_lossy(&said);
-    assert!(said.contains("0 passed; 1 failed"), "{test}: {said}");
-    let why = said.lines().find(|line| line.starts_with("inconclusive:"));
-    let why = why.unwrap_or_else(|| panic!("{test} is not inconclusive: {said}"));
-    assert!(why.contains(SIMULATOR) && why.contains(RADIO), "{why}");
-    assert!(!said.contains(ADDRESS_VARIABLE), "the sound first: {said}");
-}
-
 /// The seams of `on_the_pc_at` at the simulator's port or address, with the band simulator's
 /// `sound` in place of the PC's audio: its two AudioEndpoints are INPUT and OUTPUT, and no sound
 /// device is opened.
@@ -4501,12 +3859,8 @@ pub fn on_the_pc_at(
         pc_audio: Arc::new(|answers| {
             Box::new(wsjt_rust_settings::OperatingSystemPcAudio::new(answers))
         }),
-        most_wanted_list: Arc::new(|answers| {
-            Box::new(TestDownload::new(answers, FileToFetch::default()))
-        }),
-        country_file: Arc::new(|answers| {
-            Box::new(TestDownload::new(answers, FileToFetch::default()))
-        }),
+        most_wanted_list: Arc::new(|answers| Box::new(TestDownload(answers))),
+        country_file: Arc::new(|answers| Box::new(TestDownload(answers))),
         hamlib: Arc::new(move || {
             Box::new(WrittenDown::new(&hamlib_port, hamlib(), Arc::clone(&ends)))
         }),
@@ -4518,7 +3872,7 @@ pub fn on_the_pc_at(
         }),
         audio_input: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        name_resolution: Arc::new(TestNames { collector: None }),
+        name_resolution: Arc::new(TestNames),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Arc::new(|| Box::new(NoUdp)),
         tqsl: Arc::new(move || Box::new(tqsl.clone())),

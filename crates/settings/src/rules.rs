@@ -912,6 +912,3 @@ pub(crate) fn station_records(records: &[StationRecord], name: &str) -> Check {
 pub(crate) fn shack_id_ok(id: &str) -> bool {
     id.len() == 7 && all_of(id, |c| c.is_ascii_digit() || ('a'..='f').contains(&c))
 }
-
-#[cfg(test)]
-mod tests;

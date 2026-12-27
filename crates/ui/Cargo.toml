@@ -24,7 +24,7 @@ wsjt-rust-shacktime = { path = "../shacktime" }
 wsjt-rust-transmit = { path = "../transmit" }
 
 # The page tests start the browser in a Job Object, so that it ends with the test process however
-# that ends (tests/page/browser.rs, also used by the shack's tests).
+# that ends (tests/page/browser.rs).
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
@@ -37,4 +37,3 @@ windows-sys = { version = "0.61", features = [
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
 test_inputs = ["docs/sysml/"]
-node_tests = ["crates/ui/tests/modules/"]

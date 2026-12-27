@@ -193,9 +193,6 @@ fn text(chars: &mut Input) -> Option<String> {
 pub const OPEN_RECORD: &str = "settings_step.open.json";
 /// The record of the files of unfinished changes that could not be put back yet.
 pub const LEFT_RECORD: &str = "settings_step.left.json";
-/// The name the open record gets as the last act of a change: a directory of this name fails each
-/// change there after its files are written.
-pub const ENDED_RECORD: &str = "settings_step.ended.json";
 
 /// The change of one file.
 #[derive(Debug, Clone, Default)]

@@ -778,6 +778,3 @@ fn names_directory_alone(request: &SettingsRequest) -> bool {
     matches!(request, SettingsRequest::SaveShack(save)
         if matches!(save.changes.as_slice(), [SettingChange::SettingsDirectory(_)]))
 }
-
-#[cfg(test)]
-mod tests;

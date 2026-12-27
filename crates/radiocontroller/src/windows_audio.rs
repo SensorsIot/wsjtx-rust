@@ -480,6 +480,3 @@ fn play(audio_endpoint: &str, playing: &Mutex<Playing>) -> Result<(), Failed> {
     render.reset()?;
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

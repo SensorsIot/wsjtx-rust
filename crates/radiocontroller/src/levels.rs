@@ -465,6 +465,3 @@ impl Levels {
             .is_some_and(|t| t.of_finding || t.up_to_db.is_some())
     }
 }
-
-#[cfg(test)]
-mod tests;

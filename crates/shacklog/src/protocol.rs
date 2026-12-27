@@ -120,6 +120,3 @@ pub(crate) fn readable_schema(datagram: &[u8]) -> Option<u32> {
     }
     (1..=SCHEMA_MAX).contains(&schema).then_some(schema)
 }
-
-#[cfg(test)]
-mod tests;

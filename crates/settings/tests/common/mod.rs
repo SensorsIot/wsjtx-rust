@@ -11,20 +11,16 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
-pub mod core_audio;
 pub mod files;
 pub mod json;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver};
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -34,7 +30,6 @@ use wsjt_rust_settings::*;
 pub const T0: i64 = 1_797_249_600_000;
 /// The UTC date of T0, as the MostWantedList writes it.
 pub const T0_DATE: &str = "2026-12-14";
-pub const DAY_MS: i64 = 86_400_000;
 
 // ---------------------------------------------------------------------------------------------
 // The TestFakes.
@@ -308,14 +303,11 @@ impl StorageSeam for FakeStorage {
     }
 }
 
-/// The TwinPart of the clock for the settings' timers: every timer started, never elapsing by
-/// itself; a test lets one elapse.
-pub struct FakeTimer(pub Rc<RefCell<Vec<(TimerId, i64)>>>);
+/// The TwinPart of the clock for the settings' timers: none elapses.
+pub struct FakeTimer;
 
 impl TimerSeam for FakeTimer {
-    fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
-        self.0.borrow_mut().push((timer, after_seconds));
-    }
+    fn start_timer(&mut self, _: TimerId, _: i64) {}
 }
 
 /// The PC's random source: the numbers scripted, then 0.
@@ -363,7 +355,6 @@ pub struct Bench {
     pub clock: Rc<RefCell<i64>>,
     pub out: Rc<RefCell<Outbox>>,
     pub storage: Rc<RefCell<StorageState>>,
-    pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
     /// Over real files: the dataDirectory and the ends of the product's own keepings.
     files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
@@ -376,11 +367,6 @@ impl Bench {
     /// ('StorageState::with_first_values').
     pub fn new() -> Self {
         Self::with(Setup::default())
-    }
-
-    /// The first start of the shack: nothing kept, and the settings ask ('CL-005-24').
-    pub fn asking() -> Self {
-        Self::start(Setup::default(), Rc::default())
     }
 
     pub fn with(setup: Setup) -> Self {
@@ -443,7 +429,6 @@ impl Bench {
         let shack = Rc::new(RefCell::new(setup.shack));
         let clock = Rc::new(RefCell::new(setup.time_ms));
         let out = Rc::new(RefCell::new(Outbox::default()));
-        let timers = Rc::new(RefCell::new(Vec::new()));
         let random = Rc::new(RefCell::new(setup.random));
         let mut seams = SettingsSeams {
             settings_port: Box::new(FakePort(port.clone())),
@@ -453,7 +438,7 @@ impl Bench {
             most_wanted_list: Box::new(FakeClubLog(out.clone())),
             country_file: Box::new(FakeCountryFiles(out.clone())),
             storage: Box::new(FakeStorage(storage.clone())),
-            timer: Box::new(FakeTimer(timers.clone())),
+            timer: Box::new(FakeTimer),
             random: Box::new(FakeRandom(random)),
         };
         fill(&mut seams);
@@ -465,7 +450,6 @@ impl Bench {
             clock,
             out,
             storage,
-            timers,
             files,
         };
         if let Some(endpoints) = setup.start_endpoints {
@@ -559,13 +543,6 @@ impl Bench {
         }
     }
 
-    /// Ends the oldest open keeping only.
-    pub fn finish_one_keeping(&mut self) -> KeepStep {
-        let (id, step) = self.storage.borrow_mut().pending.remove(0);
-        self.end_keeping(id, &step);
-        step
-    }
-
     fn end_keeping(&mut self, id: KeepingId, step: &KeepStep) {
         let outcome = self.storage.borrow().outcome.unwrap_or(KeepOutcome::Kept);
         if outcome == KeepOutcome::Kept {
@@ -595,15 +572,7 @@ impl Bench {
         self.settings.shack_changed(changed);
     }
 
-    pub fn set_time(&mut self, ms: i64) {
-        *self.clock.borrow_mut() = ms;
-    }
-
     // --- pcAudioPort
-
-    pub fn reads(&self) -> Vec<ReadAudioEndpoints> {
-        self.out.borrow().reads.clone()
-    }
 
     pub fn last_read(&self) -> ReadId {
         self.out
@@ -632,17 +601,6 @@ impl Bench {
         let read = self.last_read();
         self.reading(read, endpoints, false);
         self.answer_since(before, SettingsConnection::ShackSettingsUI, &request)
-    }
-
-    // --- timers
-
-    pub fn last_timer(&self) -> (TimerId, i64) {
-        *self.timers.borrow().last().expect("a timer was started")
-    }
-
-    pub fn elapse(&mut self, timer: TimerId) {
-        self.settings.timer_elapsed(timer);
-        self.finish_keepings();
     }
 
     // --- mostWantedListPort and countryFilePort
@@ -734,27 +692,9 @@ impl Bench {
         self.ask(op(), update_strategy(Some(rev), key, s))
     }
 
-    pub fn delete_strategy(&mut self, key: &str) -> SettingsAnswer {
-        let rev = self.values().strategies_revision;
-        self.ask(
-            op(),
-            delete(SettingsCollection::OperatingStrategies, Some(rev), key),
-        )
-    }
-
     pub fn create_wanted(&mut self, pattern: &str) -> SettingsAnswer {
         let rev = self.values().wanted_list_revision;
         self.ask(op(), create_wanted(Some(rev), pattern))
-    }
-
-    pub fn update_contest_keys(&mut self, id: &str, keys: ContestKeys) -> SettingsAnswer {
-        let rev = self.values().revision;
-        self.ask(op(), update_contest_keys(Some(rev), id, keys))
-    }
-
-    pub fn delete_contest_keys(&mut self, id: &str) -> SettingsAnswer {
-        let rev = self.values().revision;
-        self.ask(op(), delete(SettingsCollection::ContestKeys, Some(rev), id))
     }
 
     pub fn replace_contests(&mut self, contests: Vec<Contest>) -> SettingsAnswer {
@@ -887,16 +827,6 @@ pub fn create_wanted(rev: Option<i64>, pattern: &str) -> SettingsRequest {
     }))
 }
 
-pub fn create_frequency(rev: Option<i64>, f: WorkingFrequency) -> SettingsRequest {
-    SettingsRequest::CreateEntry(Box::new(CreateEntry {
-        collection: SettingsCollection::WorkingFrequencies,
-        expected_revision: rev,
-        operating_strategy: None,
-        wanted: None,
-        frequency: Some(f),
-    }))
-}
-
 pub fn update(collection: SettingsCollection, rev: Option<i64>, key: &str) -> UpdateEntry {
     UpdateEntry {
         collection,
@@ -915,50 +845,10 @@ pub fn update_strategy(rev: Option<i64>, key: &str, s: OperatingStrategy) -> Set
     SettingsRequest::UpdateEntry(Box::new(u))
 }
 
-pub fn update_frequency(rev: Option<i64>, key: &str, f: WorkingFrequency) -> SettingsRequest {
-    let mut u = update(SettingsCollection::WorkingFrequencies, rev, key);
-    u.frequency = Some(f);
-    SettingsRequest::UpdateEntry(Box::new(u))
-}
-
-pub fn update_record(rev: Option<i64>, key: &str, r: StationRecord) -> SettingsRequest {
-    let mut u = update(SettingsCollection::StationRecords, rev, key);
-    u.station_record = Some(r);
-    SettingsRequest::UpdateEntry(Box::new(u))
-}
-
-pub fn update_contest_keys(rev: Option<i64>, id: &str, keys: ContestKeys) -> SettingsRequest {
-    let mut u = update(SettingsCollection::ContestKeys, rev, id);
-    u.contest_keys = Some(keys);
-    SettingsRequest::UpdateEntry(Box::new(u))
-}
-
-pub fn delete(collection: SettingsCollection, rev: Option<i64>, key: &str) -> SettingsRequest {
-    SettingsRequest::DeleteEntry(DeleteEntry {
-        collection,
-        expected_revision: rev,
-        key: key.into(),
-    })
-}
-
 pub fn select_contest(id: Option<&str>) -> SettingsRequest {
     SettingsRequest::SelectContest(SelectContest {
         contest_id: id.map(String::from),
     })
-}
-
-pub fn wanted_worked(pattern: &str) -> SettingsRequest {
-    SettingsRequest::WantedWorked(WantedWorked {
-        pattern: pattern.into(),
-    })
-}
-
-pub fn station(letter: StationLetter) -> SettingsConnection {
-    SettingsConnection::StationSettings(letter)
-}
-
-pub fn ranking(letter: StationLetter) -> SettingsConnection {
-    SettingsConnection::RankingSettings(letter)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -971,32 +861,9 @@ pub fn own_strategy(name: &str) -> OperatingStrategy {
     s
 }
 
-pub fn builtin(name: &str) -> OperatingStrategy {
-    builtin_operating_strategies()
-        .into_iter()
-        .find(|s| s.name == name)
-        .unwrap_or_else(|| panic!("no built-in {name}"))
-}
-
 /// The name of the built-in at this place of BuiltinOperatingStrategies.
 pub fn builtin_name(i: usize) -> String {
     builtin_operating_strategies()[i].name.clone()
-}
-
-/// A built-in with changed values, within the rules of OperatingStrategy.
-pub fn changed(mut s: OperatingStrategy) -> OperatingStrategy {
-    s.ranking_keys.minimum_snr_db = Some(builtin_operating_strategies::MINIMUM_SNR_DB + 3);
-    s.operator_alert_sound = Some(OperatorAlertSound::Chime);
-    s.highlights = changed_highlights(s.highlights);
-    s
-}
-
-/// These highlights with the last entry first, off and of another background, within their rule.
-pub fn changed_highlights(mut highlights: Vec<HighlightEntry>) -> Vec<HighlightEntry> {
-    highlights.rotate_right(1);
-    highlights[0].on = !highlights[0].on;
-    highlights[0].background = "#0a1b2c".into();
-    highlights
 }
 
 /// A contest of the operator's file: the first shipped contest under another id and name.
@@ -1007,43 +874,9 @@ pub fn own_contest(id: &str, name: &str) -> Contest {
     c
 }
 
-/// The Band enumeration of ADIF 3.1.8, more names than strategyLimits::bandsMax.
-pub fn adif_bands() -> Vec<String> {
-    let names = "2190m 630m 560m 160m 80m 60m 40m 30m 20m 17m 15m 12m 10m 8m 6m 5m 4m 2m 1.25m \
-                 70cm 33cm 23cm 13cm 9cm 6cm 3cm 1.25cm 6mm 4mm 2.5mm 2mm 1mm submm";
-    let bands: Vec<String> = names.split_whitespace().map(String::from).collect();
-    assert!(bands.len() > strategy_limits::BANDS_MAX);
-    bands
-}
-
 /// n words of CQDirectiveList's form, each another.
 pub fn cq_words(n: usize) -> Vec<String> {
     (0..n).map(|i| format!("W{i}")).collect()
-}
-
-/// Changed keys of a contest, within the rules of Contest.
-pub fn changed_keys(c: &Contest) -> ContestKeys {
-    let mut keys = ContestKeys {
-        ranking_keys: c.ranking_keys.clone(),
-        auto_keys: c.auto_keys,
-        operator_alert_sound: Some(OperatorAlertSound::Bell),
-        highlights: changed_highlights(c.highlights.clone()),
-    };
-    keys.auto_keys.cq_calls = if c.auto_keys.cq_calls == 3 { 4 } else { 3 };
-    keys
-}
-
-pub fn keys_of(c: &Contest) -> ContestKeys {
-    ContestKeys {
-        ranking_keys: c.ranking_keys.clone(),
-        auto_keys: c.auto_keys,
-        operator_alert_sound: c.operator_alert_sound,
-        highlights: c.highlights.clone(),
-    }
-}
-
-pub fn contest_in<'a>(contests: &'a [Contest], id: &str) -> Option<&'a Contest> {
-    contests.iter().find(|c| c.id == id)
 }
 
 pub fn frequency(mode: OperatingMode, band: &str, hz: i64) -> WorkingFrequency {
@@ -1051,21 +884,6 @@ pub fn frequency(mode: OperatingMode, band: &str, hz: i64) -> WorkingFrequency {
         operating_mode: mode,
         band: band.into(),
         dial_frequency_hz: hz,
-    }
-}
-
-pub fn record(letter: &str) -> StationRecord {
-    StationRecord {
-        station_letter: letter.into(),
-        band: Some("20m".into()),
-        operating_mode: OperatingMode::Ft8,
-        selected_strategy_name: builtin_operating_strategies::DEFAULT_NAME.into(),
-        special_activity: Activity::None,
-        qso_exchange: None,
-        rx_offset_hz: Some(1500),
-        tx_offset_hz: Some(1500),
-        tx_power: None,
-        propagation_mode: None,
     }
 }
 
@@ -1150,140 +968,6 @@ pub fn model_file(name: &str) -> String {
 /// The attribute of Settings.sysml that holds the AutoKeys every built-in operating strategy has
 /// unless it states its own.
 pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
-/// The attribute of Settings.sysml that holds the AutoKeys of every contest of the table.
-pub const CONTEST_AUTO_KEYS: &str = "attribute contestAutoKeys : AutoKeys";
-
-/// The value Settings.sysml gives this member of AutoKeys in the attribute `owner`, as the model
-/// writes it ("4", "true", "()").
-pub fn shipped_auto_key(owner: &str, member: &str) -> String {
-    let text = model_file("Settings.sysml");
-    let from = text
-        .find(owner)
-        .unwrap_or_else(|| panic!("{owner} in Settings.sysml"));
-    // Its own AutoKeys: the first of a typed one and a redefined one after it.
-    let rest = &text[from..];
-    let autokeys = from
-        + [rest.find("AutoKeys"), rest.find(":>> autoKeys")]
-            .into_iter()
-            .flatten()
-            .min()
-            .expect("its AutoKeys");
-    let name = format!(":>> {member} ");
-    let at = autokeys
-        + text[autokeys..]
-            .find(&name)
-            .unwrap_or_else(|| panic!("{member} in {owner}"))
-        + name.len();
-    let end = at + text[at..].find(';').expect("the end of its value");
-    let value = text[at..end].trim();
-    let value = value.strip_prefix("default").unwrap_or(value).trim();
-    value.strip_prefix('=').unwrap_or(value).trim().to_string()
-}
-
-/// The attribute of Settings.sysml that holds Default's shipped values.
-pub const BUILTIN_DEFAULT: &str = "attribute defaultOperatingStrategy :> base";
-
-/// The value Settings.sysml gives this member of RankingKeys in the attribute `owner`, as the
-/// model writes it ("-15", "(QSOValueCriterion::cq, QSOValueCriterion::snr)"), on one line.
-pub fn shipped_ranking_key(owner: &str, member: &str) -> String {
-    let text = model_file("Settings.sysml");
-    let from = text
-        .find(owner)
-        .unwrap_or_else(|| panic!("{owner} in Settings.sysml"));
-    let keys = from
-        + text[from..]
-            .find(":>> rankingKeys")
-            .unwrap_or_else(|| panic!("the rankingKeys of {owner}"));
-    // Only inside this attribute: up to the next attribute of BuiltinOperatingStrategies.
-    let next = text[keys..]
-        .find("\n        attribute ")
-        .map_or(text.len(), |n| keys + n);
-    let name = format!(":>> {member} ");
-    let at = keys
-        + text[keys..next]
-            .find(&name)
-            .unwrap_or_else(|| panic!("{member} in the rankingKeys of {owner}"))
-        + name.len();
-    let end = at + text[at..].find(';').expect("the end of its value");
-    let value: String = text[at..end]
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    let value = value.strip_prefix("default").unwrap_or(&value).trim();
-    value.strip_prefix('=').unwrap_or(value).trim().to_string()
-}
-
-/// A QSOValueCriterion by the name Settings.sysml gives it.
-pub fn criterion_named(name: &str) -> QSOValueCriterion {
-    use QSOValueCriterion as C;
-    let all = [
-        ("mostWanted", C::MostWanted),
-        ("notWorkedBeforeDXCCEntity", C::NotWorkedBeforeDXCCEntity),
-        (
-            "notWorkedBeforeDXCCEntityBand",
-            C::NotWorkedBeforeDXCCEntityBand,
-        ),
-        (
-            "notWorkedBeforeDXCCEntityBandOperatingMode",
-            C::NotWorkedBeforeDXCCEntityBandOperatingMode,
-        ),
-        ("notWorkedBeforeCallsign", C::NotWorkedBeforeCallsign),
-        (
-            "notWorkedBeforeCallsignBand",
-            C::NotWorkedBeforeCallsignBand,
-        ),
-        ("notWorkedBeforeGrid", C::NotWorkedBeforeGrid),
-        ("notWorkedBeforeGridBand", C::NotWorkedBeforeGridBand),
-        ("notWorkedBeforeCQZone", C::NotWorkedBeforeCQZone),
-        ("notWorkedBeforeItuZone", C::NotWorkedBeforeItuZone),
-        ("notWorkedBeforeContinent", C::NotWorkedBeforeContinent),
-        ("notWorkedBeforePrefix", C::NotWorkedBeforePrefix),
-        ("snrBucket", C::SnrBucket),
-        ("snr", C::Snr),
-        ("distance", C::Distance),
-        ("hearsUs", C::HearsUs),
-        ("cq", C::Cq),
-    ];
-    all.into_iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, c)| c)
-        .unwrap_or_else(|| panic!("no QSOValueCriterion {name}"))
-}
-
-/// The order Settings.sysml ships in the attribute `owner`.
-pub fn shipped_order(owner: &str) -> Vec<QSOValueCriterion> {
-    let value = shipped_ranking_key(owner, "order");
-    let list = value
-        .strip_prefix('(')
-        .and_then(|v| v.strip_suffix(')'))
-        .unwrap_or_else(|| panic!("a list: {value}"));
-    list.split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| {
-            criterion_named(
-                s.strip_prefix("QSOValueCriterion::")
-                    .unwrap_or_else(|| panic!("a QSOValueCriterion: {s}")),
-            )
-        })
-        .collect()
-}
-
-/// The minimumSnrDb Settings.sysml ships in BuiltinOperatingStrategies::base.
-pub fn shipped_minimum_snr_db() -> i64 {
-    let value = shipped_ranking_key(BUILTIN_BASE, "minimumSnrDb");
-    value
-        .parse()
-        .unwrap_or_else(|_| panic!("minimumSnrDb: {value}"))
-}
-
-/// The skipWorked Settings.sysml ships in BuiltinOperatingStrategies::base.
-pub fn shipped_skip_worked() -> bool {
-    let value = shipped_ranking_key(BUILTIN_BASE, "skipWorked");
-    value
-        .parse()
-        .unwrap_or_else(|_| panic!("skipWorked: {value}"))
-}
 
 /// A HighlightClass by the name Settings.sysml gives it.
 pub fn highlight_class_named(name: &str) -> HighlightClass {
@@ -1424,51 +1108,6 @@ Guantanamo Bay:           08:  11:  NA:   20.00:    75.00:     5.0:  KG4:\r
 /// The version entry of CTY_TEXT.
 pub const CTY_VERSION: &str = "VER20261201";
 
-/// An entity line of AD1C's form.
-pub fn entity_line(
-    name: &str,
-    cq: &str,
-    itu: &str,
-    cont: &str,
-    lat: &str,
-    lon_west: &str,
-    prefix: &str,
-) -> String {
-    format!("{name}: {cq}: {itu}: {cont}: {lat}: {lon_west}: -1.0: {prefix}:\n")
-}
-
-/// A CountryFile of these entity lines, each with these entries.
-pub fn cty(entities: &[(String, &str)]) -> String {
-    entities
-        .iter()
-        .map(|(line, entries)| format!("{line}    {entries};\n"))
-        .collect()
-}
-
-pub fn entity_named<'a>(file: &'a CountryFile, name: &str) -> &'a DXCCEntity {
-    file.dxcc_entities
-        .iter()
-        .find(|e| e.name == name)
-        .unwrap_or_else(|| panic!("no entity {name}"))
-}
-
-/// The CountryFile in use after a start with this text kept.
-pub fn file_of(text: &str) -> CountryFile {
-    let storage = Rc::new(RefCell::new(StorageState::default()));
-    storage
-        .borrow_mut()
-        .put(None, KeptPart::CountryFile(text.into()));
-    let bench = Bench::start(Setup::default(), storage);
-    let values = bench.values();
-    assert_eq!(
-        values.country_file_status.source,
-        CountryFileSource::Fetched,
-        "the kept text reads as a CountryFile: {:?}",
-        values.unusable_saved
-    );
-    values.country_file_in_use
-}
-
 // ---------------------------------------------------------------------------------------------
 // Kept parts.
 
@@ -1541,9 +1180,6 @@ pub fn storage_with_shack(f: impl FnOnce(&mut KeptShackSettings)) -> Rc<RefCell<
         .put(None, KeptPart::ShackSettings(Box::new(kept)));
     storage
 }
-
-/// A download's status and body, and the detail of its failure.
-pub type DownloadRow = (Option<i64>, Option<&'static [u8]>, &'static str);
 
 /// A Most Wanted reply of Club Log: rank to ADIF number, each as text.
 pub fn most_wanted_json(rows: &[(i64, i64)]) -> String {
@@ -1641,133 +1277,4 @@ pub fn settings_files(directory: &Path) -> Files {
         .collect();
     files.sort();
     files
-}
-
-// ---------------------------------------------------------------------------------------------
-// A web server of the test, for the product's own fillers of mostWantedListPort and
-// countryFilePort.
-
-/// Starts a web server on a free port of 127.0.0.1 and returns its address. Each connection gets
-/// the bytes `answer` gives for the server's address and the path asked, and is then closed.
-pub fn serve(answer: impl Fn(&str, &str) -> Vec<u8> + Send + 'static) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-    let address = format!("http://{}", listener.local_addr().expect("its address"));
-    let own = address.clone();
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut stream = stream.expect("a connection");
-            // The whole head is read, so that nothing unread resets the connection.
-            let head: Vec<String> = BufReader::new(&stream)
-                .lines()
-                .map_while(Result::ok)
-                .take_while(|line| !line.is_empty())
-                .collect();
-            let Some(path) = head.first().and_then(|line| line.split(' ').nth(1)) else {
-                continue;
-            };
-            // A client that has gone needs no answer.
-            let _ = stream.write_all(&answer(&own, path));
-        }
-    });
-    address
-}
-
-/// How an HTTP answer of status 200 says where its body ends.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum BodyEnd {
-    ContentLength,
-    /// The connection closed.
-    Closed,
-    Chunked,
-    /// The connection closed, in an answer that is its body alone, without a status line.
-    ClosedWithoutStatusLine,
-}
-
-/// The bytes of an answer of status 200 with this body.
-pub fn answer_with(end: BodyEnd, body: &[u8]) -> Vec<u8> {
-    let head = |field: &str| format!("HTTP/1.1 200 OK\r\n{field}Connection: close\r\n\r\n");
-    let head = match end {
-        BodyEnd::ContentLength => head(&format!("Content-Length: {}\r\n", body.len())),
-        BodyEnd::Closed => head(""),
-        BodyEnd::Chunked => head("Transfer-Encoding: chunked\r\n"),
-        BodyEnd::ClosedWithoutStatusLine => String::new(),
-    };
-    let mut answer = head.into_bytes();
-    if end != BodyEnd::Chunked {
-        answer.extend_from_slice(body);
-        return answer;
-    }
-    for chunk in body.chunks(1 << 16) {
-        answer.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        answer.extend_from_slice(chunk);
-        answer.extend_from_slice(b"\r\n");
-    }
-    answer.extend_from_slice(b"0\r\n\r\n");
-    answer
-}
-
-/// The most bytes of the AnswerBody of an answer that ends so (Settings.sysml): the upper bound of
-/// the multiplicity of its bytes, and without a status line the number its text gives.
-pub fn answer_body_max_bytes(end: BodyEnd) -> usize {
-    let text = model_file("Settings.sysml");
-    let (_, body) = text
-        .split_once("attribute def AnswerBody {")
-        .expect("AnswerBody in Settings.sysml");
-    let bound = if end == BodyEnd::ClosedWithoutStatusLine {
-        let (before, _) = body
-            .split_once(" bytes) for one without")
-            .expect("the most bytes without a status line");
-        before.rsplit('(').next()
-    } else {
-        let (_, bound) = body
-            .split_once("attribute bytes : Integer[0..")
-            .expect("AnswerBody::bytes");
-        bound.split(']').next()
-    };
-    let bound = bound.expect("the most bytes");
-    bound.parse().expect("a number of bytes")
-}
-
-/// The body of a redirect of RedirectingServer.
-pub const REDIRECT_BODY: &str = "this page has moved";
-
-/// A web server on a free port of 127.0.0.1: the path /<status> answers with that status, the
-/// Location of the path /moved and REDIRECT_BODY; /moved answers 200 with `moved`. It records
-/// each path asked before it answers.
-pub struct RedirectingServer {
-    address: String,
-    asked: Arc<Mutex<Vec<String>>>,
-}
-
-impl RedirectingServer {
-    pub fn start(moved: &str) -> Self {
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let (log, moved) = (asked.clone(), moved.to_owned());
-        let address = serve(move |address, path| {
-            let (status, body) = match path {
-                "/moved" => ("200 OK".to_owned(), moved.as_str()),
-                other => (
-                    format!("{} Moved\r\nLocation: {address}/moved", &other[1..]),
-                    REDIRECT_BODY,
-                ),
-            };
-            log.lock().expect("the log").push(path.to_owned());
-            let length = body.len();
-            format!(
-                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
-            )
-            .into_bytes()
-        });
-        RedirectingServer { address, asked }
-    }
-
-    /// The address of a path of this server.
-    pub fn url(&self, path: &str) -> String {
-        format!("{}{path}", self.address)
-    }
-
-    /// The paths asked since the last call, in order.
-    pub fn take_asked(&self) -> Vec<String> {
-        std::mem::take(&mut *self.asked.lock().expect("the log"))
-    }
 }

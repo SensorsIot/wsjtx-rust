@@ -13,8 +13,6 @@
 )]
 
 mod convert;
-#[path = "../../../bandpicture/tests/common/ipfix.rs"]
-pub mod ipfix;
 #[allow(
     clippy::duplicate_mod,
     reason = "a test of the shack log compiles this shack beside its own real settings"
@@ -28,9 +26,8 @@ use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
 
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_ranking as rk;
@@ -44,10 +41,6 @@ use real::{RealSettings, SharedMs};
 
 pub const GRID: &str = "JN37";
 pub const BAND: &str = "20m";
-/// The longest a test waits for the network: a protection against hanging.
-const HANGS: Duration = Duration::from_secs(20);
-/// The real time in which something that must not happen is given the chance to happen.
-const QUIET: Duration = Duration::from_millis(40);
 
 /// The shack time now, for the parts that only read it.
 pub type Clock = Rc<dyn Fn() -> i64>;
@@ -438,26 +431,20 @@ impl bp::RandomSeam for FixedNumber {
 
 /// PSK Reporter's collector: a socket on 127.0.0.1, at which every name ends. So no test reaches
 /// PSK Reporter.
-#[derive(Clone)]
 pub struct Collector {
     address: SocketAddr,
-    got: Arc<Mutex<Vec<Vec<u8>>>>,
 }
 
 impl Collector {
     fn start() -> Collector {
         let socket = UdpSocket::bind("127.0.0.1:0").expect("a free port");
         let address = socket.local_addr().expect("its address");
-        let got = Arc::new(Mutex::new(Vec::new()));
-        let log = got.clone();
         // It ends with the test's process.
         thread::spawn(move || {
             let mut buffer = [0u8; 65_536];
-            while let Ok((length, _)) = socket.recv_from(&mut buffer) {
-                log.lock().unwrap().push(buffer[..length].to_vec());
-            }
+            while socket.recv_from(&mut buffer).is_ok() {}
         });
-        Collector { address, got }
+        Collector { address }
     }
 }
 
@@ -546,7 +533,6 @@ pub struct Parts {
     /// What receive gave the band picture and is not handed on.
     items: Queue<Event>,
     readers: Readers,
-    collector: Collector,
 }
 
 impl Parts {
@@ -571,7 +557,6 @@ impl Parts {
             log: Log::default(),
             to_ranking: Queue::default(),
         };
-        let collector = Collector::start();
         let of_band_picture = StationOfBandPicture {
             station: station.clone(),
             world: world.clone(),
@@ -589,7 +574,7 @@ impl Parts {
             rx_frequency: Box::new(readers.clone()),
             shack_log: Box::new(readers.clone()),
             psk_spots: Box::new(NoSpots),
-            name_resolution: Arc::new(collector.clone()),
+            name_resolution: Arc::new(Collector::start()),
             random: Box::new(FixedNumber),
             program_version: "0.0.1-test".into(),
         });
@@ -614,13 +599,7 @@ impl Parts {
             ranking: RefCell::new(ranking),
             items: Queue::default(),
             readers,
-            collector,
         }
-    }
-
-    /// What receive gives the band picture next.
-    pub fn give(&self, event: Event) {
-        self.items.borrow_mut().push_back(event);
     }
 
     /// Hands on what receive has given, and then the band picture does what the clocks brought.
@@ -680,14 +659,6 @@ impl Parts {
         self.ranking.borrow_mut().station_changed(changed);
     }
 
-    /// The operator switches the reception reports on or off.
-    pub fn send_reports(&self, on: bool) {
-        let change = st::SettingChange::ReceptionReportsSent(on);
-        self.settings.save(vec![change]);
-        let changed = bp::SettingsAttribute::ReceptionReportsSent;
-        self.at_band_picture(|b| b.settings_changed(changed));
-    }
-
     pub fn given(&self) -> Vec<Given> {
         self.readers.log.borrow().clone()
     }
@@ -722,36 +693,12 @@ impl Parts {
     pub fn decoded_messages(&self) -> Vec<bp::DecodedMessage> {
         self.band_picture.borrow().decoded_messages().to_vec()
     }
-
-    /// The ReceptionReports since the shack's start, once there are n; the clocks stand still.
-    #[track_caller]
-    pub fn reports(&self, n: usize) -> Vec<ipfix::Report> {
-        let begun = Instant::now();
-        let got = || self.collector.got.lock().unwrap().clone();
-        while got().len() < n {
-            assert!(begun.elapsed() < HANGS, "{} of {n} reports", got().len());
-            self.at_band_picture(bp::BandPicture::run);
-            thread::sleep(Duration::from_millis(1));
-        }
-        let quiet = Instant::now();
-        while quiet.elapsed() < QUIET {
-            self.at_band_picture(bp::BandPicture::run);
-            thread::sleep(Duration::from_millis(1));
-        }
-        let reports: Vec<ipfix::Report> = got()
-            .iter()
-            .map(|d| ipfix::read(d).unwrap_or_else(|e| panic!("{e}: {d:02X?}")))
-            .collect();
-        assert_eq!(reports.len(), n, "{reports:#?}");
-        reports
-    }
 }
 
 pub struct Shack {
     /// Receive with its slice audio, its clocks and its decoder's pace.
     pub b: Bench,
     pub parts: Rc<Parts>,
-    shack_time: ShackTimeInWorld,
 }
 
 impl Shack {
@@ -766,13 +713,13 @@ impl Shack {
                 let read = shack_time.clone();
                 let clock: Clock = Rc::new(move || read.at(|part| part.read_shack_time().0));
                 let parts = Rc::new(Parts::start(world, clock, reports_sent));
-                seams.shack_time = Box::new(ReceiveShackTime(shack_time.clone()));
+                seams.shack_time = Box::new(ReceiveShackTime(shack_time));
                 seams.settings = Box::new(SettingsPort::new(parts.settings.clone()));
                 seams.band_picture = Box::new(ToBandPicture {
                     world: world.clone(),
                     items: parts.items.clone(),
                 });
-                made = Some((shack_time, parts.clone()));
+                made = Some(parts.clone());
                 Box::new(move |receive| {
                     let rx_offset_hz = receive.rx_offset_hz() as f64;
                     parts.station.borrow().rx_offset_hz.set(rx_offset_hz);
@@ -781,12 +728,8 @@ impl Shack {
             },
         );
         b.start_audio_at(T0);
-        let (shack_time, parts) = made.expect("the seams are filled");
-        Shack {
-            b,
-            parts,
-            shack_time,
-        }
+        let parts = made.expect("the seams are filled");
+        Shack { b, parts }
     }
 
     /// The operator chooses another band, and the slice has its dial frequency.
@@ -796,39 +739,4 @@ impl Shack {
         let changed = bp::StationAttribute::DialFrequency;
         self.parts.station_changed(changed);
     }
-
-    /// The condition and the clock correction as the ShackUI shows them.
-    pub fn time_condition(&self) -> (sh::ShackTimeCondition, i64) {
-        self.shack_time.at(|part| {
-            let correction = part.read_receive_shack_time().clock_correction;
-            (part.read_time_condition().time_condition, correction.0)
-        })
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// What the tests read of the RankedLists and of the ReceptionReports.
-
-/// The contents of the messages of the ranked stations, by their rank.
-pub fn ranked(list: &rk::RankedList) -> Vec<String> {
-    let mut ranked: Vec<_> = list
-        .ranked_messages
-        .iter()
-        .filter_map(|m| Some((m.rank?, m.decoded_message.content.clone())))
-        .collect();
-    ranked.sort();
-    let ranks: Vec<u32> = ranked.iter().map(|(rank, _)| *rank).collect();
-    assert_eq!(ranks, (0..ranked.len() as u32).collect::<Vec<_>>());
-    ranked.into_iter().map(|(_, content)| content).collect()
-}
-
-/// The callsigns and grid locators reported, sorted.
-pub fn reported(report: &ipfix::Report) -> Vec<(String, String)> {
-    let mut stations: Vec<_> = report
-        .senders
-        .iter()
-        .map(|r| (r.callsign.clone(), r.grid.clone()))
-        .collect();
-    stations.sort();
-    stations
 }

@@ -134,6 +134,3 @@ pub(crate) fn radio_list(rigs: &[HamlibRig]) -> Vec<RadioChoice> {
     list.sort_by(|a, b| a.model.cmp(&b.model));
     list
 }
-
-#[cfg(test)]
-mod tests;

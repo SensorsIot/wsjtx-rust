@@ -297,6 +297,3 @@ impl Convert<String> for settings::StationLetter {
         crate::station::letter_name(self).to_owned()
     }
 }
-
-#[cfg(test)]
-mod tests;

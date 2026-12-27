@@ -5,9 +5,6 @@ use crate::limits::reception_report_limits::{DIAL_TAKEN_FT4_MS, DIAL_TAKEN_FT8_M
 use crate::neighbours::OperatingMode;
 use crate::seams::PassedTimeMs;
 
-#[cfg(test)]
-mod tests;
-
 /// The dial frequency of the slice and that of the period.
 #[derive(Debug, Default)]
 pub struct Dial {

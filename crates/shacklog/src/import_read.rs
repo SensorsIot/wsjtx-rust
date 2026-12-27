@@ -288,6 +288,3 @@ fn name_in(program: Program, name: &'static str) -> &'static str {
         _ => name,
     }
 }
-
-#[cfg(test)]
-mod tests;

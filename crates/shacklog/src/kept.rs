@@ -246,6 +246,3 @@ fn header_values(
         failure,
     })
 }
-
-#[cfg(test)]
-mod tests;

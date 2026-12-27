@@ -4,9 +4,6 @@
 
 use std::f64::consts::{FRAC_2_SQRT_PI, LN_10, LN_2, SQRT_2, TAU};
 
-#[cfg(test)]
-mod tests;
-
 /// The sine and the cosine of an angle in turns.
 pub fn sin_cos_turns(turns: f64) -> (f64, f64) {
     let quarters = (turns * 4.0).round();

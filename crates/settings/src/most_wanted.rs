@@ -134,9 +134,6 @@ pub(crate) fn utc_moment(ms: i64) -> String {
     format!("{}T{hour:02}:{minute:02}:{:02}Z", utc_date(ms), second % 60)
 }
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedDownload {
     pub query: MostWantedQueryId,

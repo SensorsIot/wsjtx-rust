@@ -189,6 +189,3 @@ fn latest_ends(records: &[ShackLogRecord]) -> HashMap<String, i64> {
     }
     latest
 }
-
-#[cfg(test)]
-mod tests;

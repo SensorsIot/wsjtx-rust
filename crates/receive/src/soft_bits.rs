@@ -4,9 +4,6 @@
 use crate::fft::Complex;
 use crate::math::{decibels, fit_polynomial, percentile, polynomial};
 
-#[cfg(test)]
-mod tests;
-
 /// WSJT-X's scale of the likelihoods.
 const SCALE: f32 = 2.83;
 

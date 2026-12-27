@@ -15,16 +15,10 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
-pub mod apriori;
-pub mod band;
-pub mod child;
 pub mod corpus;
-pub mod export;
-pub mod families;
 pub mod model;
 pub mod reference;
 pub mod signal;
-pub mod spectrum;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -53,21 +47,9 @@ const HANGS: Duration = Duration::from_secs(300);
 
 pub const SHACK: &str = "HB9BLA";
 pub const DIAL: f64 = 14_074_000.0;
-pub const DIAL_2: f64 = 14_090_000.0;
 
 pub fn samples_of_ms(ms: i64) -> usize {
     usize::try_from(ms * RATE as i64 / 1000).expect("a time forward")
-}
-
-pub fn ms_of_samples(samples: i64) -> i64 {
-    samples * 1000 / RATE as i64
-}
-
-pub fn period_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        Ft8 => figures::FT8_PERIOD_MS,
-        Ft4 => figures::FT4_PERIOD_MS,
-    }
 }
 
 /// The place of the last decoder run of a period.
@@ -394,29 +376,12 @@ impl Pace {
     pub fn is_held(&self) -> bool {
         self.state.lock().unwrap().held
     }
-    /// Waits without Receive running, so that nothing takes what the decoder gives.
-    #[track_caller]
-    pub fn wait_until_held(&self) {
-        let begun = Instant::now();
-        while !self.is_held() {
-            assert!(begun.elapsed() < HANGS, "the decoder never comes there");
-            thread::sleep(Duration::from_micros(200));
-        }
-    }
     pub fn release(&self) {
         self.state.lock().unwrap().held = false;
         self.changed.notify_all();
     }
     pub fn steps(&self) -> Vec<DecoderStep> {
         self.state.lock().unwrap().steps.clone()
-    }
-    /// The decoder runs made, each by its period start and its FT8DecoderRun.
-    pub fn runs(&self) -> Vec<(i64, Option<FT8DecoderRun>)> {
-        let steps = self.steps();
-        let begun = steps.iter().filter(|s| s.point == DecoderPoint::Begun);
-        begun
-            .map(|s| (s.period_start_ms, s.ft8_decoder_run))
-            .collect()
     }
     fn end(&self) {
         let mut state = self.state.lock().unwrap();
@@ -457,11 +422,6 @@ impl Drop for Bench {
 }
 
 impl Bench {
-    /// The shack's start 2 s before T0, the slice without audio.
-    pub fn new() -> Bench {
-        Bench::with(|_| ())
-    }
-
     pub fn with(set: impl FnOnce(&mut World)) -> Bench {
         Bench::stored(None, set)
     }
@@ -530,11 +490,6 @@ impl Bench {
 
     // --- The clocks.
 
-    pub fn shack_time_ms(&self) -> i64 {
-        let world = self.world.borrow();
-        world.pc_ms.floor() as i64 + world.clock_correction_ms
-    }
-
     /// Time passes for every clock.
     fn pass(&mut self, ms: f64) {
         assert!(ms >= 0.0, "time passes forward only: {ms}");
@@ -573,21 +528,10 @@ impl Bench {
         self.wait(whole as i64);
     }
 
-    /// The PC sleeps: the clocks go on and nothing runs meanwhile.
-    pub fn sleep(&mut self, ms: i64) {
-        self.pass(ms as f64);
-    }
-
     /// The PC clock is moved; the slice audio that runs on gives its times on the moved clock.
     pub fn move_pc_clock(&mut self, ms: i64) {
         self.world.borrow_mut().pc_ms += ms as f64;
         self.start_ms += ms as f64;
-        self.run();
-    }
-
-    /// Another station's request changed the clock correction.
-    pub fn set_clock_correction(&mut self, ms: i64) {
-        self.world.borrow_mut().clock_correction_ms = ms;
         self.run();
     }
 
@@ -615,17 +559,6 @@ impl Bench {
         self.receive
             .slice_audio_changed(SliceAudioAttribute::AudioReady);
         self.called();
-    }
-
-    /// The slice audio begins a new start without being lost.
-    pub fn begin_new_start(&mut self) {
-        self.new_start = true;
-    }
-
-    /// This many samples are missing, a gap of known length.
-    pub fn miss(&mut self, samples: usize) {
-        self.gap += samples as u64;
-        self.since_start += samples as u64;
     }
 
     /// The PC clock time of the next sample of the slice audio.
@@ -710,49 +643,10 @@ impl Bench {
         set(&mut self.world.borrow_mut());
     }
 
-    fn tell(&mut self, changed: StationAttribute, set: impl FnOnce(&mut World)) {
-        self.set(set);
-        self.receive.station_changed(changed);
-        self.called();
-    }
-
     pub fn dial(&mut self, hz: Option<f64>) {
         self.set(|w| w.dial = hz);
         self.receive
             .slice_audio_changed(SliceAudioAttribute::ActualDialFrequency);
-        self.called();
-    }
-
-    pub fn mode(&mut self, mode: OperatingMode) {
-        self.tell(StationAttribute::OperatingMode, |w| w.mode = mode);
-    }
-
-    pub fn transmit_allowed(&mut self, allowed: bool) {
-        self.tell(StationAttribute::TransmitAllowed, |w| {
-            w.transmit_allowed = allowed
-        });
-    }
-
-    pub fn own_parity(&mut self, parity: PeriodParity) {
-        self.tell(StationAttribute::OwnParity, |w| w.own_parity = parity);
-    }
-
-    pub fn on_air(&mut self, on_air: bool) {
-        self.tell(StationAttribute::OnAir, |w| w.on_air = on_air);
-    }
-
-    /// A transmission starts now: on the air, and the latest transmission's start is now.
-    pub fn transmit(&mut self) {
-        let now = self.shack_time_ms();
-        self.on_air(true);
-        self.tell(StationAttribute::LastTransmissionStartMs, |w| {
-            w.last_transmission_start_ms = Some(now)
-        });
-    }
-
-    pub fn context(&mut self, context: APrioriContext) {
-        self.set(|w| w.context = context);
-        self.receive.a_priori_context_changed();
         self.called();
     }
 
@@ -777,63 +671,6 @@ impl Bench {
 
     pub fn periods(&self) -> Vec<PeriodDecoded> {
         periods(&self.events())
-    }
-
-    pub fn sources(&self) -> usize {
-        let events = self.events();
-        events.iter().filter(|e| **e == Event::NewSource).count()
-    }
-
-    pub fn timings(&self) -> Vec<TimingEvidence> {
-        timings(&self.events())
-    }
-
-    pub fn requests(&self) -> Vec<i64> {
-        requests(&self.events())
-    }
-
-    pub fn detailed_rows(&self) -> Vec<DetailedSpectrumRow> {
-        let events = self.events().into_iter();
-        events
-            .filter_map(|e| match e {
-                Event::DetailedRow(row) => Some(row),
-                _ => None,
-            })
-            .collect()
-    }
-
-    pub fn rows(&self) -> Vec<SpectrumRow> {
-        let events = self.events().into_iter();
-        events
-            .filter_map(|e| match e {
-                Event::Row(row) => Some(row),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The callsign the table of hashed callsigns gives for this hash.
-    #[track_caller]
-    pub fn hashed(&self, bits: u32, value: u32) -> Option<String> {
-        let table = self.receive.hashed_callsign_table().hashed_callsigns;
-        let mut found = table
-            .into_iter()
-            .filter(|h| (h.hash_bits, h.hash_value) == (bits, value));
-        let callsign = found.next().map(|h| h.callsign);
-        assert_eq!(found.next(), None, "one entry for each hash");
-        callsign
-    }
-
-    /// The widths of the hashes at which the table knows this callsign.
-    pub fn learned(&self, callsign: &str) -> Vec<u32> {
-        let table = self.receive.hashed_callsign_table().hashed_callsigns;
-        let mut widths: Vec<u32> = table
-            .iter()
-            .filter(|h| h.callsign == callsign)
-            .map(|h| h.hash_bits)
-            .collect();
-        widths.sort_unstable();
-        widths
     }
 }
 
@@ -883,22 +720,6 @@ pub fn periods(events: &[Event]) -> Vec<PeriodDecoded> {
         _ => None,
     });
     periods.collect()
-}
-
-pub fn timings(events: &[Event]) -> Vec<TimingEvidence> {
-    let timings = events.iter().filter_map(|e| match e {
-        Event::Timing(t) => Some(*t),
-        _ => None,
-    });
-    timings.collect()
-}
-
-pub fn requests(events: &[Event]) -> Vec<i64> {
-    let requests = events.iter().filter_map(|e| match e {
-        Event::Request(r) => Some(*r),
-        _ => None,
-    });
-    requests.collect()
 }
 
 /// The PeriodDecoded of a period received whole and in time.
