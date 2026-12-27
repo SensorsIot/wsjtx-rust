@@ -116,8 +116,8 @@ package WsjtRustBandPictureRequirements {
              never no; while both are on pskSpotsInUse is true. otherStationHearing is absent also
              while the QSO has no other station.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
-             (rxFrequencyPort). Ranking and Auto are given pskSpotsInUse, heardBy and
-             sendingPSKSpots; Auto reads all three, ranking the first two. */
+             (rxFrequencyPort). Ranking, Auto and the manual selector are given pskSpotsInUse,
+             heardBy and sendingPSKSpots; ranking reads the first two, the others all three. */
         @LeftOpen {
             what = "which of two other stations with the same oldest time is given up when the "
                 + "band picture keeps heardMax of them";
@@ -126,7 +126,7 @@ package WsjtRustBandPictureRequirements {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-020'> 'Who hears the station, from PSK Reporter' {

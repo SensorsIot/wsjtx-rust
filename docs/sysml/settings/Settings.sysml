@@ -324,15 +324,12 @@ package WsjtRustSettings {
                     + "models/FrequencyList.cpp, its FT8 and FT4 rows";
             }
         }
-        attribute callFirst : Boolean default true;
         attribute holdTx : Boolean default false {
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp, "
                     + "HoldTxFreq saved with the settings and off at the first start";
             }
         }
-        attribute repetitionLimit : Integer default 6;
-        assert constraint limitRange { repetitionLimit >= 1 and repetitionLimit <= 99 }
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
             doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
                    WSJT-X's OTP URL. An absolute URL beginning with "http://" or "https://" and a
@@ -553,9 +550,7 @@ package WsjtRustSettings {
         bind settingsPort.contestSelectedAt = contestSelectedAt;
         bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
-        bind settingsPort.callFirst = callFirst;
         bind settingsPort.holdTx = holdTx;
-        bind settingsPort.repetitionLimit = repetitionLimit;
         bind settingsPort.foxVerificationURL = foxVerificationURL;
         bind settingsPort.enableAP = enableAP;
         bind settingsPort.decodeDepth = decodeDepth;
@@ -628,9 +623,7 @@ package WsjtRustSettings {
         out attribute contestSelectedAt : String[0..1];
         out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
-        out attribute callFirst : Boolean;
         out attribute holdTx : Boolean;
-        out attribute repetitionLimit : Integer;
         out attribute foxVerificationURL : String;
         out attribute enableAP : Boolean;
         out attribute decodeDepth : DecodeDepth;
@@ -821,11 +814,7 @@ package WsjtRustSettings {
     attribute def CabrilloHeaderChange :> SettingChange {
         attribute cabrilloHeader : CabrilloHeader;
     }
-    attribute def CallFirstChange :> SettingChange { attribute callFirst : Boolean; }
     attribute def HoldTxChange :> SettingChange { attribute holdTx : Boolean; }
-    attribute def RepetitionLimitChange :> SettingChange {
-        attribute repetitionLimit : Integer;
-    }
     attribute def FoxVerificationURLChange :> SettingChange {
         attribute foxVerificationURL : String;
     }
@@ -1137,9 +1126,12 @@ package WsjtRustSettings {
                A member the rules of a file's form do not name, as highlights in forms 1 to 4, a
                former name of an audio drive in forms 4 to 6, a present one in forms 1 to 3,
                lotw_station_location in forms 3 to 6, lotw_station_locations in forms 1 and 2,
-               selected_strategy in form 6 and selected_strategy_name in forms 1 to 5, is
-               passed over, whatever its value, in every object of every JSON file of the settings,
-               and is gone from the file once that file is next written.
+               selected_strategy in form 6, selected_strategy_name in forms 1 to 5, and
+               call_first, repetition_limit and calling_stations_first in every form, is passed
+               over, whatever its value, in every object of every JSON file of the settings, and is
+               gone from the file once that file is next written. A request whose text is of this
+               form ('CL-003-08') is taken with such a member, which is passed over in it too, and
+               every other value is as it is written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a
@@ -1537,8 +1529,8 @@ package WsjtRustSettings {
                    text, the empty one among them. */
         }
         attribute rankingKeys : RankingKeys {
-            doc /* Of a contest only bands, dxccEntities, states, cqDirectives and
-                   callingStationsFirst count; its other keys are absent and empty. */
+            doc /* Of a contest only bands, dxccEntities, states and cqDirectives count; its other
+                   keys are absent and empty. */
         }
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
@@ -1598,9 +1590,6 @@ package WsjtRustSettings {
         attribute cqDirectives : CQDirectiveList;
         attribute order : QSOValueCriterion[0..*] ordered {
             doc /* Each criterion once, at most strategyLimits::orderMax; the first decides. */
-        }
-        attribute callingStationsFirst : Boolean {
-            doc /* A station that calls the station is ranked, and before the candidates. */
         }
     }
 
@@ -1728,9 +1717,12 @@ package WsjtRustSettings {
     }
 
     attribute def AutoKeys {
-        doc /* The keys Auto works by under an operating strategy or a contest; of leaveCalls,
-               leaveCallsHeard, goneMinutes and txChanges only those of its leaveMode are
-               present. */
+        doc /* When a station is given up, when a CQ ends and what Auto does under an operating
+               strategy or a contest. leaveMode with its values and cqCalls hold with Auto on
+               ('CL-097-04', 'CL-097-08') and off ('CL-010-41'); retryMinutes is ranking's
+               ('CL-097-15'); the others are Auto's, and the moveEvery values count in manual as
+               'CL-010-41' says. Of leaveCalls, leaveCallsHeard, goneMinutes and txChanges only
+               those of its leaveMode are present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
             doc /* With calls: 1 to 20. */
@@ -1774,8 +1766,9 @@ package WsjtRustSettings {
     }
 
     enum def LeaveMode {
-        doc /* How Auto leaves a station that does not answer: after a number of calls; when he
-               is not decoded for a number of minutes; after a number of Tx offset changes. */
+        doc /* How Auto and the manual selector give up a station that does not answer: after a
+               number of calls; when he is not decoded for a number of minutes; after a number of
+               Tx offset changes. */
         enum calls;
         enum untilLogged;
         enum contest;
@@ -1901,7 +1894,6 @@ package WsjtRustSettings {
                 :>> dxccEntities { :>> included default (); :>> excluded default (); }
                 :>> states { :>> included default (); :>> excluded default (); }
                 :>> cqDirectives { :>> included default (); :>> excluded default (); }
-                :>> callingStationsFirst default true;
             }
             :>> autoKeys {
                 :>> leaveMode default LeaveMode::calls;
@@ -2079,7 +2071,6 @@ package WsjtRustSettings {
             :>> states { :>> included = (); :>> excluded = (); }
             :>> cqDirectives { :>> included = (); :>> excluded = (); }
             :>> order = ();
-            :>> callingStationsFirst = true;
         }
         attribute contestAutoKeys : AutoKeys {
             :>> leaveMode = LeaveMode::contest;

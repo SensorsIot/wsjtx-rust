@@ -39,9 +39,8 @@ package WsjtRustShackRequirements {
              A station in transmit is in receive from then; a station in startup or in receive
              stays there. Each gives its transmit transmitAllowed false, also when it was false
              already, so that a transmission and a Tune end at once ('CL-009-16'). Its Auto goes
-             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place, and
-             drops a start it holds ('CL-010-29'). Its QSO in progress ends as by a HaltQSO, not
-             logged ('CL-011-04').
+             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place. Its
+             QSO in progress ends as by a HaltQSO, not logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
              An act given to a station before an EmergencyHalt and not yet carried out is dropped

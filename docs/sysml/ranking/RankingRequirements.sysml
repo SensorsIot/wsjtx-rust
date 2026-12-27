@@ -47,9 +47,10 @@ package WsjtRustRankingRequirements {
              given since it, until a PeriodDecoded of their own comes, and drops all those messages
              with each NewSource and when receiveReady becomes false, as the band picture drops its
              own ('CL-008-03').
-             When a worked set changes (CL-010-13) ranking evaluates the latest
-             PeriodDecoded again, with what it reads then, and gives its RankedList again; after
-             such a drop that RankedList names the PeriodDecoded and holds no RankedMessage.
+             When a worked set changes (CL-010-13), and when a QSO with a station ends
+             (CL-097-15), ranking evaluates the latest PeriodDecoded again, with what it reads
+             then, and gives its RankedList again on both ports; after such a drop that RankedList
+             names the PeriodDecoded and holds no RankedMessage.
              Under an operating strategy the RankedMessages are found by CL-097-02 and
              ordered by CL-097-03; under a selected contest both by CL-063-04. The keys are the
              rankingKeys of the selection as the settings hold them
@@ -61,8 +62,9 @@ package WsjtRustRankingRequirements {
              operating strategy without bands is never off band, also while the band is unknown.
              Ranking evaluates with what it reads at that moment: the selection and its keys, the
              station's band and OperatingMode, the settings' lists, the worked sets of CL-010-13
-             and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), and as its
-             moment the start of the period (periodStartMs). */
+             and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), the
+             retry pauses of CL-097-15, and as its moment the start of the period
+             (periodStartMs). */
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
@@ -70,7 +72,8 @@ package WsjtRustRankingRequirements {
         require 'CL-055-02' { in :>> ranking = ranking; }
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        require 'CL-097-15' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata noOtherStationWhy : CoderChoice about 'CL-039-02',
@@ -82,7 +85,14 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         @ForRegressionTests;
-        enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
+        enum def EvaluationTrigger {
+            enum periodDecodedGiven; enum setsChanged;
+            enum qsoEnded {
+                doc /* The other callsign becomes absent after the PeriodDecoded, and in a second
+                       run another callsign: the RankedList of that period once more on both
+                       ports. */
+            }
+        }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
         enum def SpanKept {
             enum allKept;
@@ -121,7 +131,8 @@ package WsjtRustRankingRequirements {
             }
         }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
-            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
+            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records;
+            ref :> ranking.otherCallsign; }
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
             ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest; }
         in stationBand : StationBand default StationBand::onBands {
@@ -142,15 +153,15 @@ package WsjtRustRankingRequirements {
     }
 
     requirement <'CL-097-02'>
-    'Ranked only on the operating strategy\'s bands and through every line of its filter'
+    'Ranked only on the operating strategy\'s bands, a station that calls, then the filter'
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates a decoded message under a selected operating strategy, it
-             MUST give it a rank only on the strategy's bands, and there only when it can be
-             called as a wanted one, or when it passes every line asked of it, and else name in
-             its RankedMessage the line that fails. These tests are made in this
-             order, and the first that applies decides; the order counts. A decoded message that
-             none halts has a rank.
+             MUST give it a rank only on the strategy's bands and only while its station can be
+             called, there whenever that station calls the station, and else only to a wanted one
+             or one that passes every line asked of it, and name in its RankedMessage the line that
+             fails. These tests are made in this order, and the first that applies decides; the
+             order counts. A decoded message that none halts has a rank.
              The other station is ignored (CL-042-09): no rank.
              The decoded message is a CQ that CL-039-03 leaves to others: no rank, grey, with that
              requirement's why.
@@ -159,24 +170,27 @@ package WsjtRustRankingRequirements {
              The strategy has bands and the station's band is none of them: no rank, why
              bandNotInOperatingStrategy, while the station's band is unknown unknownBand. A
              strategy without bands ranks on every band.
-             The decoded message is of a wanted station and can be called, by the wanted list of
-             the settings at this evaluation (CL-124-02): a rank of the kind wanted, with the why
-             that requirement gives it.
+             The other station cannot be called: the QSO would answer a CallStation on this
+             decoded message under the activity in force (activityInForce) with
+             StartRefusal::stationNotCallable or callsignsNotSendable ('CL-010-01', 'CL-010-12',
+             'CL-111-02'), what the station itself lacks for a start left aside: no rank, why
+             cannotBeCalled. While that activity is hound this is not asked.
+             The other station calls the station: a rank of the kind callsOwnCallsign, why
+             callsOwnCallsignText. It calls the station with a decoded message that goes to the
+             shack's callsign and is no RR73 and no 73, or is an RR73 or a 73 of a station in
+             keptCallsigns, whose unlogged QSO it can go on with ('CL-010-34'). An RR73 of a
+             DXpedition message is no call. A decoded message of a station with whom the
+             station's QSO has ended is no call when its period starts no later than the newest
+             period at that end (CL-097-15).
+             The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
+             The decoded message is of a wanted station, by the wanted list of the settings at
+             this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
+             gives it.
              The strategy's skipWorked is on and the other station's callsign is worked on the
              station's band in the OperatingMode: the worked set of the strategy's workedSince
              gives it WorkedBeforeResult::workedThisBandAndOperatingMode: worked. With skipWorked
              off no decoded message fails this line. While the station's band is unknown no
              callsign is worked.
-             A decoded message of a station that calls the station is one whose message goes to
-             the shack's callsign and is no RR73 and no 73, or is an RR73 or a 73 of a station in
-             keptCallsigns, whose unlogged QSO it lets go on ('CL-010-34'); an RR73 of a
-             DXpedition message, which starts no QSO ('CL-010-01'), is none. A station that calls
-             the station is halted at the first line that fails for it, and its why is
-             callsOwnCallsignText, joiner and that one line; the ignore list, the grey CQ, the own
-             message and the two band lines are written without that prefix. The worked line, the
-             callsign guard, the CQ line, the minimum SNR, the WorkedBefore line and the CQ
-             directive list are not asked of a station that calls the station: it is answered also
-             when worked.
              The other station's callsign has fewer than three characters, no digit or no letter,
              or ends in /R: callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
              RR73 or 73 to another callsign than the shack's: notCQ.
@@ -203,13 +217,7 @@ package WsjtRustRankingRequirements {
              The CQ directive list fails for a CQ whose CQ directive is excluded, and, when the
              included list is not empty, for every decoded message but a CQ whose CQ directive is
              included: cqDirective.
-             A station that calls the station and passes has a rank while
-             RankingKeys::callingStationsFirst is on, with the why callsOwnCallsignText, and none
-             while it is off, why callsOwnCallsignText, joiner and notAnswered. The CQ directive
-             list and notAnswered cannot both apply, since the list is not asked of a station
-             that calls the station and notAnswered is only for one that does. Every other two
-             neighbouring tests can both apply, the wanted line and worked among them, and the
-             first decides.
+             Every two neighbouring tests can both apply, and the first decides.
              A candidate's why is newText and the names of the strategy's workedBeforeThing for
              which not WorkedBefore is true in the workedBeforeScope by the workedBeforeBasis,
              each as WorkedBeforeThingNames names it, in the order of declaration of
@@ -225,12 +233,8 @@ package WsjtRustRankingRequirements {
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: with the CQ response None it "
-                + "replies by itself to no station that calls it, which "
-                + "callingStationsFirst off follows";
-        }
-        @BuildStatus { build = BuildProgress::built; }
+        require 'CL-097-15' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -240,8 +244,34 @@ package WsjtRustRankingRequirements {
         what = "the words and separators of a candidate's why";
     }
 
+    requirement <'CL-097-15'> 'No rank in the retry pause after a QSO' {
+        subject ranking : WsjtRustRanking::Ranking;
+        doc /* After each end of a QSO with a station, ranking MUST give that station no rank for
+             AutoKeys::retryMinutes of the selection (CL-039-02) on the band and in the
+             OperatingMode of that QSO, unless he calls the station (CL-097-02).
+             A QSO with a station ends for ranking when otherCallsign, present until then, becomes
+             absent or another callsign, whatever ended it: its completion, a HaltQSO of whomever,
+             or a start in its place; with Auto on or off alike. A CQ has no other station, and its
+             end begins no pause.
+             The newest period at that end is the latest of which ranking had been given a
+             DecodedMessage or a PeriodDecoded (bandPicturePort). The pause lasts from its start
+             (periodStartMs) for retryMinutes as the selection has them at that end; an evaluation
+             of a period that starts before the end of the pause gives him no rank, one of a
+             period that starts at it or later does.
+             The band and the OperatingMode are those ranking read last while that QSO was active.
+             On another band and in another OperatingMode he is in no pause; one whose band was
+             unknown then is in his pause only while the band is unknown.
+             The pause ends only at its time and when a new QSO with him begins (otherCallsign
+             becomes his): not when Auto is switched on or off, and not at a change of the
+             selection or of its retryMinutes. Pauses of several stations run at the same time.
+             retryPauses holds the pauses that run; a pause goes from it at the first PeriodDecoded
+             whose period starts at its end or later. None is saved: at the start of ranking there
+             is none. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
     verification <'TC-039-030'>
-    'A decoded message ranked only on the operating strategy\'s bands and through every filter line'
+    'A decoded message ranked by the strategy\'s bands, a call of its station and the filter'
     {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
@@ -258,9 +288,93 @@ package WsjtRustRankingRequirements {
             }
             enum dxpeditionRr73OfKept {
                 doc /* The shack's callsign as the first callsign of a DXpedition message of a
-                       station in keptCallsigns: no rank, why notCQ. */
+                       station in keptCallsigns: no rank, why cannotBeCalled; and under hound, by
+                       which this is not asked, why notCQ; its runs: the base run, and callable
+                       askedNotUnderHound. */
             }
         }
+        enum def Callable {
+            enum canBeCalled;
+            enum cqCannotBeCalled {
+                doc /* The callsign of a CQ and the shack's are both nonstandard: no rank, why
+                       cannotBeCalled. */
+            }
+            enum callerCannotBeCalled {
+                doc /* The shack log's record does not allow the callsign of a station that calls
+                       the station: no rank, why cannotBeCalled; its run: rankedMessage
+                       callsOwnCallsign. */
+            }
+            enum wantedCannotBeCalled { doc /* As cqCannotBeCalled, of a wanted station. */ }
+            enum askedNotUnderHound {
+                doc /* As cqCannotBeCalled while hound is activityInForce: a rank. */
+            }
+        }
+        enum def LineOfCaller {
+            doc /* What a filter line says of a station that calls the station: at each value it
+                   has a rank, before every station that does not call, with the kind
+                   callsOwnCallsign and the why callsOwnCallsignText. */
+            enum none;
+            enum outsideRegion { doc /* Its run: rankedMessage callsOwnCallsign. */ }
+            enum excludedDXCCEntity { doc /* Its run: rankedMessage callsOwnCallsign. */ }
+            enum excludedUSState { doc /* Its run: rankedMessage callsOwnCallsign. */ }
+            enum byCallsignGuard {
+                doc /* A callsign that ends in /R; its run: rankedMessage callsOwnCallsign. */
+            }
+        }
+        enum def AfterQSO {
+            enum noQSOBefore;
+            enum inRetryPause {
+                doc /* The last period that starts before the end of the pause: a CQ of the other
+                       station of the QSO ended, here logged, has no rank, why retryPauseText. */
+            }
+            enum afterHaltQSO { doc /* As inRetryPause, the QSO ended by HaltQSO. */ }
+            enum afterStartWithAnother {
+                doc /* As inRetryPause, the QSO ended by a start with another station in its place.
+                       */
+            }
+            enum autoSwitchedInPause {
+                doc /* As inRetryPause, Auto switched on and off meanwhile. */
+            }
+            enum selectionChangedInPause {
+                doc /* As inRetryPause, by the retryMinutes of the selection at the end, another
+                       strategy with fewer selected meanwhile. */
+            }
+            enum wantedInRetryPause { doc /* As inRetryPause, he a wanted station. */ }
+            enum atEndOfPause { doc /* A period starts at the end of the pause: a rank. */ }
+            enum callsInRetryPause {
+                doc /* He calls the station in a later period during his pause: a rank; its run:
+                       rankedMessage callsOwnCallsign. */
+            }
+            enum messageOfTheEnd {
+                doc /* The newest period at the end holds his message to the shack's callsign: at
+                       the evaluation of that period no call and no rank, why retryPauseText; its
+                       run: rankedMessage callsOwnCallsign. */
+            }
+            enum onAnotherBand { doc /* The station's band is another one since: a rank. */ }
+            enum bandUnknownAtTheEnd {
+                doc /* The band is unknown at the end, and known at the evaluation: a rank. */
+            }
+            enum newQSOWithHim {
+                doc /* A new QSO with him begins during the pause: retryPauses holds none of him. */
+            }
+            enum afterCQ {
+                doc /* A CQ without an other station ends: retryPauses stays empty. */
+            }
+        }
+        in callable : Callable default Callable::canBeCalled {
+            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign;
+            ref :> ranking.settingsPort.wantedList; ref :> ranking.activityInForce; }
+        in lineOfCaller : LineOfCaller default LineOfCaller::none {
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.settingsPort.countryFileInUse;
+            ref :> ranking.workedBeforePort.records; }
+        in afterQSO : AfterQSO default AfterQSO::noQSOBefore {
+            ref :> ranking.otherCallsign; ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.band;
+            ref :> ranking.settingsPort.wantedList; ref :> ranking.retryPauses;
+            ref :> ranking.autoOn; ref :> ranking.selectedStrategy;
+            ref :> ranking.settingsPort.operatingStrategies; }
         enum def SignoffAsCQ { enum asCQ; enum notAsCQ; }
         enum def USStateSource { enum fromWorkedSet; enum fromQSOExchange; }
         enum def MinimumSnr {
@@ -322,7 +436,7 @@ package WsjtRustRankingRequirements {
             ref :> ranking.workedBeforePort.records; }
         in workedStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             ref :> ranking.workedBeforePort.records; }
-        objective { verify 'CL-097-02'; }
+        objective { verify 'CL-097-02'; verify 'CL-097-15'; }
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
@@ -332,9 +446,10 @@ package WsjtRustRankingRequirements {
              and then the others, each next key breaking a tie of the keys before, the order of
              decoding deciding only between decoded messages equal in every other key
              (qsoValueOrder).
-             The ranked results come first, by their rank from 0: those of the kind wanted
-             (CL-124-02) first, then with callingStationsFirst the stations that call the station,
-             then the candidates. The results without a rank follow, in one group.
+             The ranked results come first, by their rank from 0: the stations that call the
+             station (the kind callsOwnCallsign, CL-097-02) first, a wanted one among them as any
+             other, then those of the kind wanted (CL-124-02), then the candidates. The results
+             without a rank follow, in one group.
              Within a group the criteria of RankingKeys::order decide, in their order, each only
              where the ones before it are equal; then the order of decoding, the decoded
              message's messageNumber, the lower first. No other key orders a group. The order of
@@ -393,7 +508,7 @@ package WsjtRustRankingRequirements {
                 + "centre of the four-character square of the message's grid locator, the rule "
                 + "of 'CL-097-03'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-008'>
@@ -428,14 +543,25 @@ package WsjtRustRankingRequirements {
             }
             enum hearsUs; enum hearsUsNotInUse;
         }
-        enum def CallersFirst { enum callersRanked; enum callersNotRanked; }
+        enum def Groups {
+            enum candidatesAlone;
+            enum callerBeforeWanted {
+                doc /* A station that calls the station, a wanted one and a candidate, by the
+                       criterion in the opposite order: they stand in this order. */
+            }
+            enum twoCallersOneWanted {
+                doc /* Two stations that call the station, the second by the criterion a wanted one:
+                       the criterion decides, and the wanted one stands second. */
+            }
+        }
         in criterion : FirstCriterion default FirstCriterion::mostWanted {
             ref :> ranking.settingsPort.operatingStrategies;
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.settingsPort.gridLocator;
             ref :> ranking.bandPicturePort.heardBy; ref :> ranking.bandPicturePort.pskSpotsInUse; }
-        in callersFirst : CallersFirst default CallersFirst::callersRanked {
-            ref :> ranking.settingsPort.operatingStrategies; }
+        in groups : Groups default Groups::candidatesAlone {
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.settingsPort.wantedList; }
         objective { verify 'CL-097-03'; }
     }
 
@@ -508,9 +634,8 @@ package WsjtRustRankingRequirements {
              entity has none. A decoded message of an ignored station is not grey (CL-042-09).
              The station's continent is that of CL-039-33.
              The why of a grey RankedMessage is WhyText::cqPrefix, the CQ directive, notFor and the
-             station's continent, with thisStation in place of the continent while it is unknown.
-             The manual selector reads grey and this why in the RankedMessage the operator
-             double-clicks ('CL-010-29'). */
+             station's continent, with thisStation in place of the continent while it is
+             unknown. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -629,21 +754,22 @@ package WsjtRustRankingRequirements {
              (CL-039-02) change: by an edit or a Factory reset of them ('CL-216-01'), by another
              operating strategy selected, or by a contest selected or ended. A change after which
              the selection's highlights are the same is none of them.
-             When the band picture gives a PeriodDecoded and its evaluation (CL-039-02) gives a
-             decoded message another grey than its RankedMessage given last by itself, or, both
-             grey, another why, ranking gives that RankedMessage again by itself, over both ports,
-             before the RankedList: with the grey of that evaluation, the why where it is grey,
-             and its facts and its highlight as they are at that evaluation.
+             When the evaluation of a PeriodDecoded (CL-039-02), at its coming or at the end of a
+             QSO with a station, gives a decoded message another grey than its RankedMessage given
+             last by itself, or, both grey, another why, ranking gives that RankedMessage again by
+             itself, over both ports, before the RankedList: with the grey of that evaluation, the
+             why where it is grey, and its facts and its highlight as they are at that evaluation.
              When the highlights of the selection change and no worked set changes with them,
              ranking gives the RankedList of the latest PeriodDecoded again too, also when the
              station's band changes together with them: to Band Activity alone (rankingPort), not
-             to Auto (rankedListPort). In it each RankedMessage has its highlight anew, and all
-             else is as in the RankedList last given for that PeriodDecoded: the order, the rank,
-             the kind, grey, the why, the facts and the contest facts of each RankedMessage,
-             offBand and the tally. The period is not evaluated again for it. None is given while
-             there is no PeriodDecoded yet, nor once ranking has dropped the messages of that
-             PeriodDecoded (CL-039-02). At a change of a worked set the RankedList that CL-039-02
-             gives to both ports is the only one.
+             to Auto and the manual selector (rankedListPort). In it each RankedMessage has its
+             highlight anew, and all else is as in the RankedList last given for that
+             PeriodDecoded: the order, the rank, the kind, grey, the why, the facts and the contest
+             facts of each RankedMessage, offBand and the tally. The period is not evaluated again
+             for it. None is given while there is no PeriodDecoded yet, nor once ranking has
+             dropped the messages of that PeriodDecoded (CL-039-02). At a change of a worked set
+             and at the end of a QSO with a station the RankedList that CL-039-02 gives to both
+             ports is the only one.
              A RankedMessage given again by itself because the highlights changed, and
              no worked set and no band with them, has its highlight anew and is otherwise as
              ranking gave it last: it keeps its facts, and the grey, with the why of a grey one,
@@ -668,7 +794,7 @@ package WsjtRustRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -1103,12 +1229,12 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-042-09'; }
     }
 
-    requirement <'CL-124-02'> 'A wanted station ranked first' {
+    requirement <'CL-124-02'> 'A wanted station ranked before every other that does not call' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* In each evaluation it makes, ranking MUST give a wanted station whose decoded
-             message can be called, and under a contest is on the rankingKeys' bands while they
-             have bands, a rank before every station that is not wanted, under every operating
-             strategy and contest, so that Auto calls it first, until a QSO with it is logged.
+        doc /* In each evaluation it makes, ranking MUST give a wanted station on whose decoded
+             message it can be called a rank before every station that neither calls the station
+             nor is wanted, under every operating strategy and contest, so that Auto calls it
+             before them, until a QSO with it is logged.
              The wanted list is the settings' (settingsPort.wantedList) as ranking reads it for
              the evaluation. An entry matches a callsign as an entry of the ignore list matches it
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
@@ -1116,45 +1242,53 @@ package WsjtRustRankingRequirements {
              and 'time_off') lies at or after the entry's addedUTCMs, on any band and in any
              OperatingMode; of a record that lacks a field of its end the start counts
              ('qso_date' and 'time_on').
-             A decoded message of a wanted station can be called when the tests made before the
+             A decoded message of a wanted station has this rank when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
-             contest), and its callsign passes the callsign guard of CL-097-02 and it is a CQ, an
+             contest), its callsign passes the callsign guard of CL-097-02, and it is a CQ, an
              RR73, an RRR or a 73 to another callsign than the shack's, under an operating
              strategy with an SNR not below its minimumSnrDb, or a message to the shack's
-             callsign. Under a contest the rankingKeys' bands, asked after the wanted line, take
-             that rank as CL-063-04 says. Every other test, treat73AsCQ,
-             callingStationsFirst, the other lines of the filter, the contest's tests after the
-             wanted line and the contest's other rankingKeys lines, leaves it its rank. While it
-             has that rank, its RankedMessage is of the kind wanted (RankingResultKind::wanted),
-             and its why is WhyText::wantedText, the entry and close; of several entries that
-             match, the callsign itself is named before a pattern, and of several patterns the
-             first in the order of callsigns of CL-097-03.
+             callsign. So a wanted station that calls the station is ranked as one that calls,
+             with that kind and why, and one in its retry pause has no rank. No test after the
+             wanted line and no treat73AsCQ takes this rank. Its RankedMessage is of the kind
+             wanted (RankingResultKind::wanted), and its why is WhyText::wantedText, the entry and
+             close; of several entries that match, the callsign itself is named before a pattern,
+             and of several patterns the first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
+    verification <'TC-124-001'> 'A wanted station ranked after the callers and before the rest' {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def WantedEntryForm { enum exactCallsign; enum pattern; enum exactAndPattern; }
         enum def WantedMessage {
-            enum aCQ; enum signoffToOther; enum callsOwnCallsign; enum greyCQ; enum ignored;
+            enum aCQ; enum signoffToOther;
+            enum callsOwnCallsign {
+                doc /* He is ranked as a station that calls the station, with its kind and why. */
+            }
+            enum callerBeside {
+                doc /* A station that calls the station and is not wanted has a message in the same
+                       period: it stands before the wanted one, and he before the candidates; its
+                       runs: the base run, and wantedUnderContest true. */
+            }
+            enum greyCQ; enum ignored;
             enum offBand {
                 doc /* The station's band is none of the operating strategy's rankingKeys'
                        bands. */
             }
             enum offRankingKeysBandsUnderContest {
                 doc /* On one of the contest's bands and on none of the contest's rankingKeys'
-                       bands; its run: wantedUnderContest true, a duplicate QSO by the count. */
+                       bands, a duplicate QSO by the count: no rank, why bandNotInOperatingStrategy;
+                       its run: wantedUnderContest true. */
             }
             enum cqBelowMinimum {
                 doc /* A CQ with an SNR below the strategy's minimumSnrDb: not of the kind wanted;
                        it is ranked as any other station's and has no rank, why belowMinSnr. */
             }
-            enum callsOwnCallsignBelowMinimum {
-                doc /* A message to the shack's callsign with an SNR below minimumSnrDb: of the kind
-                       wanted. */
+            enum rr73BelowMinimum {
+                doc /* His RR73 to the shack's callsign, he not in keptCallsigns, with an SNR below
+                       minimumSnrDb: no call, and of the kind wanted. */
             }
         }
         enum def WantedLog {
@@ -1323,7 +1457,8 @@ package WsjtRustRankingRequirements {
             }
             enum dxpeditionToOthersAsCQ {
                 doc /* Neither callsign the shack's, under an operating strategy with treat73AsCQ
-                       on; the Fox's hashed callsign filled in. */
+                       on; the Fox's hashed callsign filled in: its station cannot be called, and
+                       there is no OperatorAlert. */
             }
         }
         enum def RepeatMoment {
@@ -1447,71 +1582,66 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates decoded messages under a selected contest, it MUST give a
-             rank only to a station that can be called in the contest and is no duplicate QSO, or
-             that can be called as a wanted one, and order those stations by whether a QSO with
-             each brings a new Multiplier, and then by its points.
-             These tests are made in this order, the first that applies deciding, each without a
-             rank: the other station is ignored (CL-042-09); the decoded message is a CQ that
-             CL-039-03 leaves to others: grey, with its why; the other station's callsign is the
-             shack's callsign: WhyText::ownMessage; the station's band is unknown: unknownBand;
-             the band is none of the contest's: bandNotInContest; the decoded message is of a
-             wanted station and can be called, by the wanted list of the settings at this
-             evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
-             gives it, which of the lines of the contest's rankingKeys below only its bands take
-             from it; a QSO with the station is a duplicate QSO by the count (CL-063-09), on the
-             station's band, in the class of modes digital and from the first four characters of
-             the grid locator in its message: duplicateQSOText, also for a station that calls the
-             station; the decoded message is not of a station that calls the station and its
-             callsign fails the callsign guard of CL-097-02, under DuplicateQSORule::perBandGrid
-             the callsign without an ending /R: callsignGuard; the decoded message is not of a
-             station that calls the station and neither a CQ nor an RR73 or 73 to another
-             callsign: notCQ. unknownBand and bandNotInContest cannot both apply, since an
-             unknown band is compared with no band. The ContestRankingResult of a duplicate QSO
-             has duplicateQSO true, newMultiplier false and no points. A decoded message halted
-             before the duplicate test, or by the callsign guard or the CQ line, has no
-             ContestRankingResult; a wanted one has the ContestRankingResult the count gives it.
-             One whose rank the rankingKeys then take keeps its ContestRankingResult. A QSO
-             exchange is no CQ, and one of Field Day or of the RTTY Roundup has no grid locator.
-             Every other decoded message is of a station that calls the station or a candidate
-             with a ContestRankingResult: newMultiplier when its key of the MultiplierRule is not
-             among the counted ones; newMultiplier is false for a decoded message whose key cannot
-             be known (a message without a grid locator under a grid or field Multiplier), and
-             under MultiplierRule::noMultiplier, which has no key; points by the PointsRule, absent
-             when they need a grid locator that is not known. Its why is these parts in this order,
-             joined by joiner: callsOwnCallsignText for a station that calls the station;
-             newMultiplierText when it is true; the points as a whole number followed by pointsText
-             when they are known. A candidate with no new Multiplier and unknown points has the
-             empty why "".
-             The contest's rankingKeys then take the rank from such a decoded message: while the
-             station is off their bands, with the why CL-097-02 gives for it, without a prefix;
-             when their DXCCEntity, US-state or CQ directive list fails as CL-097-02 says, with
-             that line's why; and from a station that calls the station while callingStationsFirst
-             is off, notAnswered. For a station that calls the station a list line and notAnswered
-             are written after callsOwnCallsignText and joiner. The CQ directive list is not asked
-             of a station that calls the station, so it and notAnswered cannot both apply. The order
-             of all these tests counts: every other two neighbouring ones can both apply, the wanted
-             line and duplicateQSOText among them, and the first decides.
-             The ranked decoded messages: those of the kind wanted first, then with
-             callingStationsFirst the stations that call the station, then the others; within
+             rank only on the bands of the contest and only while its station can be called, there
+             whenever that station calls the station, and else only to a wanted one or one that is
+             no duplicate QSO and passes every line asked of it, and order those stations by
+             whether a QSO with each brings a new Multiplier, and then by its points.
+             These tests are made in this order, the first that applies deciding, each but the
+             call and the wanted line without a rank: the other station is ignored (CL-042-09);
+             the decoded message is a CQ that CL-039-03 leaves to others: grey, with its why; the
+             other station's callsign is the shack's callsign: WhyText::ownMessage; the station's
+             band is unknown: unknownBand; the band is none of the contest's: bandNotInContest;
+             the contest's rankingKeys have bands and the band is none of them:
+             bandNotInOperatingStrategy; the other station cannot be called, as CL-097-02 judges
+             it: cannotBeCalled; the other station calls the station, as CL-097-02 judges it: a
+             rank of the kind callsOwnCallsign; the other station is in its retry pause
+             (CL-097-15): retryPauseText; the decoded message is of a wanted station, by the
+             wanted list of the settings at this evaluation (CL-124-02): a rank of the kind
+             wanted, with the why that requirement gives it; a QSO with the station is a duplicate
+             QSO by the count (CL-063-09), on the station's band, in the class of modes digital
+             and from the first four characters of the grid locator in its message:
+             duplicateQSOText; the callsign fails the callsign guard of CL-097-02, under
+             DuplicateQSORule::perBandGrid the callsign without an ending /R: callsignGuard; the
+             decoded message is neither a CQ nor an RR73 or 73 to another callsign: notCQ; the
+             DXCCEntity, the US-state or the CQ directive list of the contest's rankingKeys, in
+             this order, fails as CL-097-02 says: that line's why. unknownBand and
+             bandNotInContest cannot both apply, since an unknown band is compared with no band;
+             every other two neighbouring tests can, and the first decides. A QSO exchange is no
+             CQ, and one of Field Day or of the RTTY Roundup has no grid locator.
+             A decoded message halted by a test up to bandNotInContest, by cannotBeCalled, by the
+             callsign guard or by the CQ line has no ContestRankingResult; every other has one:
+             newMultiplier when its key of the MultiplierRule is not among the counted ones;
+             newMultiplier is false for a decoded message whose key cannot be known (a message
+             without a grid locator under a grid or field Multiplier), and under
+             MultiplierRule::noMultiplier, which has no key; points by the PointsRule, absent when
+             they need a grid locator that is not known. That of a duplicate QSO has duplicateQSO
+             true, newMultiplier false and no points.
+             The why of a station that calls the station and of a candidate is these parts in this
+             order, joined by joiner: callsOwnCallsignText for a station that calls the station;
+             newMultiplierText when newMultiplier is true; the points as a whole number followed
+             by pointsText when they are known; duplicateQSOText for a duplicate QSO. A candidate
+             with no new Multiplier and unknown points has the empty why "".
+             The ranked decoded messages: the stations that call the station first, a wanted one
+             among them as any other, then those of the kind wanted, then the others; within
              each group, each only where the keys before it are equal, a new Multiplier before
              none, whatever the points; the more points; the stronger SNR; the order of decoding,
              the decoded message's messageNumber, the lower first. The order of the keys counts:
              where two neighbouring keys both differ, the first decides, and every two neighbouring
              keys can both differ. The results without a rank follow by the same keys, without the
-             groups;
-             a decoded message among them that names no other station stands where CL-097-03
+             groups; a decoded message among them that names no other station stands where CL-097-03
              puts it. Unknown points count as 0, and a decoded message without a
              ContestRankingResult as no new Multiplier and 0 points. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
+        require 'CL-097-15' { in :>> ranking = ranking; }
         @DiffersFromSource {
             what = "WSJT-X replies to the first decoded station that calls; under a contest "
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {
@@ -1527,7 +1657,51 @@ package WsjtRustRankingRequirements {
             }
             enum roverUnderBandGrid;
         }
-        enum def CallersFirst { enum callersRanked; enum callersNotRanked; }
+        enum def LineUnderContest {
+            enum noLine;
+            enum callerDuplicateQSO {
+                doc /* A station that calls the station is a duplicate QSO by the count: a rank, why
+                       callsOwnCallsignText, joiner and duplicateQSOText, without points and a new
+                       Multiplier; its run: contestMessage callsOwnCallsign, qsoValue
+                       noNewMultiplier. */
+            }
+            enum callerExcludedDXCCEntity {
+                doc /* The DXCCEntity of a station that calls the station is excluded by the
+                       rankingKeys: a rank; its run: contestMessage callsOwnCallsign. */
+            }
+            enum callerExcludedUSState {
+                doc /* As callerExcludedDXCCEntity, his US state; its run: contestMessage
+                       callsOwnCallsign. */
+            }
+            enum callerByCallsignGuard {
+                doc /* A station that calls the station with a callsign that ends in /R, under
+                       another DuplicateQSORule than perBandGrid: a rank; its run: contestMessage
+                       callsOwnCallsign. */
+            }
+            enum cannotBeCalled {
+                doc /* The callsign of a CQ and the shack's are both nonstandard: no rank, why
+                       cannotBeCalled, and no ContestRankingResult. */
+            }
+            enum inRetryPause {
+                doc /* A CQ of a station in its retry pause: no rank, why retryPauseText, with a
+                       ContestRankingResult. */
+            }
+            enum callerInRetryPause {
+                doc /* He calls the station in a later period during his pause: a rank; its run:
+                       contestMessage callsOwnCallsign. */
+            }
+        }
+        enum def ContestGroups {
+            enum candidatesAlone;
+            enum callerWantedCandidate {
+                doc /* A candidate with a new Multiplier, a wanted station with fewer points and a
+                       duplicate QSO that calls the station: they stand in the opposite order. */
+            }
+            enum twoCallersOneWanted {
+                doc /* Two stations that call the station, the one with fewer points a wanted one:
+                       he stands second. */
+            }
+        }
         enum def ContestQSOValue {
             enum newMultiplier; enum noNewMultiplier; enum pointsUnknown; enum keyUnknown;
             enum newMultiplierFewerPoints; enum noMultiplierRule;
@@ -1540,8 +1714,13 @@ package WsjtRustRankingRequirements {
         in contestMessage : ContestMessage default ContestMessage::aCQ {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests;
             ref :> ranking.keptCallsigns; }
-        in callersFirst : CallersFirst default CallersFirst::callersRanked {
-            ref :> ranking.settingsPort.contests; }
+        in lineUnderContest : LineUnderContest default LineUnderContest::noLine {
+            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.contests;
+            ref :> ranking.settingsPort.callsign; ref :> ranking.otherCallsign;
+            ref :> ranking.retryPauses; }
+        in contestGroups : ContestGroups default ContestGroups::candidatesAlone {
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.settingsPort.wantedList; }
         in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
             ref :> ranking.workedBeforePort.records;
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }

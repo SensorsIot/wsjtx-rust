@@ -10,6 +10,7 @@ package WsjtRustRanking {
     private import WsjtRustBandPicture::BandPicturePort;
     private import WsjtRustBandPicture::DecodedMessage;
     private import WsjtRustReceive::PeriodDecoded;
+    private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustShackLog::WorkedBeforePort;
 
     part def Ranking {
@@ -33,8 +34,12 @@ package WsjtRustRanking {
         attribute selectedStrategy : OperatingStrategy;
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
+        attribute activityInForce : Activity;
         attribute autoOn : Boolean;
-        attribute otherCallsign : String[0..1];
+        attribute otherCallsign : String[0..1] {
+            doc /* The other station of the station's QSO, by which ranking knows the end of a QSO
+                   with him ('CL-097-15'). The QSO owns it. */
+        }
         attribute keptCallsigns : String[0..*] {
             doc /* The other stations whose unlogged QSO the QSO keeps to go on ('CL-010-34'): an
                    RR73 or a 73 of one of them calls the station ('CL-097-02'). */
@@ -43,6 +48,10 @@ package WsjtRustRanking {
         attribute ignoreList : String[0..*] ordered {
             doc /* The entries of the stations ranking gives no rank, in the order they were put
                    on, at most rankingLimits::ignoreListMax. Ranking owns it. */
+        }
+        attribute retryPauses : RetryPause[0..*] {
+            doc /* The retry pauses that run ('CL-097-15'). Ranking owns them; the controls show
+                   them. */
         }
         attribute ownContinent : Continent[0..1] {
             doc /* The station's continent; absent while unknown. Ranking owns it. */
@@ -62,8 +71,8 @@ package WsjtRustRanking {
     }
 
     port def RankedListPort {
-        doc /* Written from ranking's side: the RankedList of each period goes out. Auto uses the
-               conjugate. */
+        doc /* Written from ranking's side: the RankedList of each period goes out. Auto and the
+               manual selector use the conjugate. */
         out item rankedList : RankedList;
     }
 
@@ -114,9 +123,8 @@ package WsjtRustRanking {
             doc /* The place among the ranked, from 0; absent for one not ranked. */
         }
         attribute resultKind : RankingResultKind[0..1] {
-            doc /* Present exactly when rank is; so a station that calls the station and is not
-                   answered, a result whose rank the contest's rankingKeys take, and every result
-                   without a rank have none. */
+            doc /* Present exactly when rank is; so a result whose rank the contest's rankingKeys
+                   take, and every other result without a rank, have none. */
             @CoderChoice { what = "when a RankedMessage has a kind"; }
         }
         attribute grey : Boolean {
@@ -147,10 +155,21 @@ package WsjtRustRanking {
     }
 
     enum def RankingResultKind {
-        doc /* A wanted station, a station that calls the station, every other ranked one. */
-        enum wanted;
+        doc /* A station that calls the station, also a wanted one; a wanted station; every other
+               ranked one. */
         enum callsOwnCallsign;
+        enum wanted;
         enum candidate;
+    }
+
+    attribute def RetryPause {
+        doc /* A station that has no rank on a band and in an OperatingMode before the end, in ms
+               of UTC, unless he calls the station ('CL-097-15'); the band absent while it was
+               unknown. */
+        attribute otherCallsign : String;
+        attribute band : String[0..1];
+        attribute operatingMode : OperatingMode;
+        attribute endMs : Integer;
     }
 
     attribute def ContestRankingResult {
@@ -229,7 +248,8 @@ package WsjtRustRanking {
         attribute stateList : String = "state list";
         attribute cqDirective : String = "CQ target";
         attribute callsOwnCallsignText : String = "calls my call";
-        attribute notAnswered : String = "not answered";
+        attribute cannotBeCalled : String = "cannot be called";
+        attribute retryPauseText : String = "retry pause";
         attribute duplicateQSOText : String = "dupe";
         attribute newMultiplierText : String = "new multiplier";
         attribute wantedText : String = "wanted (";

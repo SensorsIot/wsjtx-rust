@@ -93,7 +93,7 @@ package WsjtRustUIRequirements {
              or goes changes the size of nothing. Only while a line shown needs more room than is
              kept for it, as a long result line or several 'Logged' lines can, the layout needs
              that room too, and in a window without it everything becomes smaller until that line
-             is whole as well. A question (CL-010-31, CL-010-32, CL-037-05, CL-010-40), every other
+             is whole as well. A question (CL-010-31, CL-010-32, CL-010-40), every other
              overlay and the second Emergency halt (CL-037-03) lie over the screen, may cover it
              and change the size of nothing.
              In a window with room for this everything has its full size, and nothing is ever
@@ -751,11 +751,9 @@ package WsjtRustUIRequirements {
              The first click of a double-click, or tap of a double tap, gives the DX call at once
              as every click does; the second gives only a StationChosen to the manual selector
              (manualChoicePort), of the RankedMessage of the row the first met, also when that row
-             has moved or is drawn again between the two, and whether a QSO is in progress or not;
-             the selector gives its start once that QSO has ended. A NotForStation that comes back
-             asks, in one line, the why of its RankedMessage and 'Answer anyway?', with Answer
-             anyway and Cancel; Answer anyway gives the StationChosen again with
-             cqDirectiveConfirmed true.
+             has moved or is drawn again between the two, whether a QSO is in progress or not, and
+             also of a row that is grey or has no rank. It counts at once ('CL-010-29'), and
+             nothing is asked.
              The other button on a row offers, while Auto is off, two choices, 'Ignore <callsign>',
              and 'Wanted <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that
              transmitted the row's message, and while Auto is on (autoOn) 'Wanted' or 'Not wanted'
@@ -789,11 +787,10 @@ package WsjtRustUIRequirements {
                 + "handleDecodeSelection with quick call";
         }
         @DiffersFromSource {
-            what = "WSJT-X's double-click calls at once and ends the QSO in progress, and its "
-                + "single click gives nothing; here a double-click waits for the QSO's end and "
-                + "every click gives the DX call, the rule of 'CL-037-05'.";
+            what = "WSJT-X's single click gives nothing; here every click gives the DX call, the "
+                + "rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
@@ -821,11 +818,14 @@ package WsjtRustUIRequirements {
                        they close, and nothing is given. */
             }
             enum redrawnBetweenClicks;
-            enum answerAnyway { doc /* its run: row cqNotForStation */ }
         }
         enum def RowKind {
             enum cq; enum qsoBetweenOthers;
-            enum cqNotForStation { doc /* its run: input doubleClick */ }
+            enum greyCQ {
+                doc /* A CQ not for the station: one StationChosen, and nothing is asked; its run:
+                       input doubleClick. */
+            }
+            enum withoutRank { doc /* One StationChosen; its run: input doubleClick. */ }
         }
         enum def WantedStanding {
             enum notListed {
@@ -849,8 +849,7 @@ package WsjtRustUIRequirements {
             ref :> bandActivity.wantedList; ref :> bandActivity.wantedListRevision; }
         in autoOn : Boolean default false { ref :> bandActivity.autoOn; }
         in row : RowKind default RowKind::cq {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.manualChoicePort.notForStation; }
+            ref :> bandActivity.rankingPort.rankedMessage; }
         in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
             doc /* In each a click gives the callsign of the row under the pointer. */
             ref :> bandActivity; }
@@ -985,10 +984,10 @@ package WsjtRustUIRequirements {
              as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
              its Tx offset and its message, in the colour of own transmissions.
              A double-click or a double tap on a received row gives the manual selector a
-             StationChosen of its RankedMessage (manualChoicePort) and takes NotForStation as
-             Band Activity does (CL-037-05); a row without a RankedMessage, an own transmission
-             and every other act on a row give nothing; while Auto is on no act gives anything
-             (CL-010-16).
+             StationChosen of its RankedMessage (manualChoicePort), which counts at once as one
+             in Band Activity does (CL-037-05); a row without a RankedMessage, an own
+             transmission and every other act on a row give nothing; while Auto is on no act
+             gives anything (CL-010-16).
              Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
              <n> heardByCount, or 'Heard by —' while it is absent, with the callsigns of heardBy on
              the pointer; and, while a QSO has an other station, from otherStationHearing: 'Hears
@@ -1006,7 +1005,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -1041,6 +1040,7 @@ package WsjtRustUIRequirements {
             doc /* The station's band changes after the rows have come: the rows stay. */
             ref :> rxFrequency; }
         in doubleClick : Boolean default false {
+            doc /* One StationChosen, and nothing is asked. */
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
         in hearing : HearingShown default HearingShown::unknown {
             ref :> rxFrequency.rxFrequencyPort.otherStationHearing;
@@ -1232,8 +1232,8 @@ package WsjtRustUIRequirements {
              Emergency halt gives the shack the EmergencyHaltRequest at once (haltRequestPort),
              asks nothing and halts every station ('CL-037-03'); it stands in the row while the
              StationUI is a tab and while it is detached.
-             CQ gives the manual selector a StartCQ (manualCQPort), also during a QSO in
-             progress, after whose end it is given. Auto as CL-039-31 says. Tune gives transmit a
+             CQ gives the manual selector a StartCQ (manualCQPort), which counts at once, also
+             during a QSO in progress ('CL-010-29'). Auto as CL-039-31 says. Tune gives transmit a
              SetTune on, and off while tunePort::tuneOn; while on it shows
              tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
              below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
@@ -1248,15 +1248,17 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
         subject stationControls : WsjtRustUI::Controls;
         @CaseLevel { level = 3; }
         enum def ButtonPressed {
-            enum 'none'; enum cq; enum cqDuringQSO; enum tuneOn; enum tuneOff; enum haltQSO;
-            enum logAgain; enum logAgainEmpty; enum emergencyHalt;
+            enum 'none'; enum cq;
+            enum cqDuringQSO { doc /* One StartCQ at once, and nothing is asked. */ }
+            enum tuneOn; enum tuneOff; enum haltQSO; enum logAgain;
+            enum logAgainEmpty; enum emergencyHalt;
         }
         enum def ActivityShown { enum 'none'; enum fieldDay; enum houndVerified;
             enum houndNotVerified; }
@@ -1286,44 +1288,40 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show in one fixed area the QSO's message to send with how often it
-             has been transmitted and may be, or that the repetition limit or a Hound's limit has
-             halted the sending, whom the other station works instead, the start that waits or why
-             it began nothing, and each QSO of their station logged.
+        doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
+             Hound's limit has halted the sending, how far the QSO is from being given up and whom
+             the manual selector gave up last, whom the other station works instead, and each QSO
+             of their station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
-             on or off. While repetitionCount is present, ' · ' and '<transmissions> of <limit>'
-             follow it, as in 'K1ABC HB9BLA -12 · 3 of 6'; without it, as with Auto on, the
-             message stands alone.
-             While repetitionLimitReached is true, 'Repetition limit reached · not sending' stands
-             in the place of the message to send, so also while the last transmission allowed still
-             runs to its end ('CL-039-06'). While houndLimitReached is true, 'Hound limit reached ·
-             not sending' stands there, for either limit of the Hound ('CL-111-10'). While
+             on or off. While the manual selector gives a leaveCount (manualCQPort), which it does
+             only while Auto is off, ' · ' and that count follow the message, in the words Auto's
+             line has for its own (CL-039-31); without it the message stands alone.
+             While the manual selector gives left, a line of its own reads '<callsign> left ·
+             <reason in words>', in the words Auto's line has for the reason ('CL-010-41').
+             While houndLimitReached is true, 'Hound limit reached · not sending' stands in the
+             place of the message to send, for either limit of the Hound ('CL-111-10'). While
              messageToSend is absent for another reason, its place is empty.
              While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
              with Auto on or off and whatever stands in the message's place; the callsign he works
              shows as given, also '<...>' ('CL-010-28').
-             While the manual selector holds a start (waitingStart): 'After this QSO: call
-             <callsign>' where that start has an otherCallsign, else 'After this QSO: CQ'. While
-             heldStartRefused is present, never together with waitingStart ('CL-010-29'), the same
-             line reads 'Not started: call <callsign> · <reason in words>' where it has an
-             otherCallsign, else 'Not started: CQ · <reason in words>'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-050-005'> 'The lines of the controls' {
         subject stationControls : WsjtRustUI::Controls;
         @CaseLevel { level = 3; }
-        enum def StartWaiting {
-            enum 'none'; enum cq; enum call;
-            enum heldCallRefused {
-                doc /* heldStartRefused has a callsign: 'Not started: call' with the callsign and
-                       the reason. */
+        enum def GivingUpShown {
+            enum nothingGiven { doc /* The message to send stands alone. */ }
+            enum leaveCountGiven { doc /* The leave count follows the message to send. */ }
+            enum stationLeft {
+                doc /* The line names the station given up last and the reason; its run:
+                       messagePlace absent. */
             }
-            enum heldCQRefused {
-                doc /* heldStartRefused has no callsign: 'Not started: CQ' with the reason. */
+            enum stationLeftGone {
+                doc /* left was present and is absent: its line is gone. */
             }
         }
         enum def LogShown {
@@ -1335,20 +1333,13 @@ package WsjtRustUIRequirements {
             enum absent {
                 doc /* Absent for another reason than a limit: the place is empty. */
             }
-            enum limitReached {
-                doc /* The repetition limit has halted the sending: its line stands in the place. */
-            }
             enum houndLimitReached {
                 doc /* A Hound's limit has halted the sending: its line stands in the place. */
             }
             enum nextAfterLimit {
-                doc /* After the repetition limit has halted the sending a message to send is
-                       present again: it stands in the place, and the line of the limit is gone. */
+                doc /* After a Hound's limit has halted the sending a message to send is present
+                       again: it stands in the place, and the line of the limit is gone. */
             }
-        }
-        enum def CountGiven {
-            enum whileAutoOff { doc /* A message to send has its repetitionCount. */ }
-            enum whileAutoOn { doc /* It has none and stands alone. */ }
         }
         enum def OtherStationBusy {
             enum notBusy; enum busy;
@@ -1356,16 +1347,13 @@ package WsjtRustUIRequirements {
         }
         in messagePlace : MessagePlace default MessagePlace::present {
             ref :> stationControls.haltQSOPort.messageToSend;
-            ref :> stationControls.haltQSOPort.repetitionLimitReached;
             ref :> stationControls.haltQSOPort.houndLimitReached; }
-        in countGiven : CountGiven default CountGiven::whileAutoOff {
-            ref :> stationControls.haltQSOPort.repetitionCount; }
         in otherStationBusy : OtherStationBusy default OtherStationBusy::notBusy {
             ref :> stationControls.haltQSOPort.busyWith;
             ref :> stationControls.haltQSOPort.otherCallsign; }
-        in waiting : StartWaiting default StartWaiting::'none' {
-            ref :> stationControls.manualCQPort.waitingStart;
-            ref :> stationControls.manualCQPort.heldStartRefused; }
+        in givingUp : GivingUpShown default GivingUpShown::nothingGiven {
+            ref :> stationControls.manualCQPort.leaveCount;
+            ref :> stationControls.manualCQPort.left; }
         in log : LogShown default LogShown::'none' {
             ref :> stationControls.logAgainPort.qsoKept; }
         objective { verify 'CL-050-05'; }
@@ -1378,10 +1366,10 @@ package WsjtRustUIRequirements {
              Auto off lets a QSO already started run to its end. Nothing asks first.
              Auto's line shows, from Auto's status: on; waiting with its reason in words
              (callsignOrGridUnusable: 'callsign or grid locator not usable'); 'off · <offReason
-             in words>' after it was on; the station it last left and why; each retry pause with
-             its end; the CQ pause with its periods left; the leave count; its choice of the Tx
-             offset. */
-        @BuildStatus { build = BuildProgress::built; }
+             in words>' after it was on; the station it last left and why; the CQ pause with its
+             periods left; the leave count; its choice of the Tx offset. While Auto is on it shows
+             each retry pause of ranking (retryPauses, 'CL-097-15') with its end too. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
@@ -1389,13 +1377,15 @@ package WsjtRustUIRequirements {
         @CaseLevel { level = 3; }
         enum def AutoSwitch { enum on; enum off; }
         enum def AutoLine {
-            enum waitingWithReason; enum offWithReason; enum retryPause; enum cqPause;
-            enum stationLeft; enum leaveCount; enum txChoice;
+            enum waitingWithReason; enum offWithReason; enum retryPause;
+            enum retryPauseWhileOff { doc /* Not shown; its run: autoSwitch off. */ }
+            enum cqPause; enum stationLeft; enum leaveCount; enum txChoice;
         }
         in autoSwitch : AutoSwitch default AutoSwitch::on {
             ref :> stationControls.autoPort.setAuto; }
         in autoLine : AutoLine default AutoLine::waitingWithReason {
-            ref :> stationControls.autoStatusPort; ref :> stationControls.autoPort.offReason; }
+            ref :> stationControls.autoStatusPort; ref :> stationControls.retryPauses;
+            ref :> stationControls.autoPort.offReason; }
         objective { verify 'CL-039-31'; }
     }
 
@@ -1590,7 +1580,7 @@ package WsjtRustUIRequirements {
             what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
                 + "long as it says that the shack does not know which of them is the reason";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def ShackSettingsSection {
@@ -1622,10 +1612,10 @@ package WsjtRustUIRequirements {
                  finding and result. */
         }
         enum operating {
-            doc /* Call 1st, Hold Tx Freq, the repetition limit; Enable AP and
-                 Decode depth, as WSJT-X's Decode menu; F Tol; OTP URL and Show OTP messages.
-                 Given with it: callFirst, holdTx, repetitionLimit, enableAP, decodeDepth,
-                 superFoxTolerance, foxVerificationURL. */
+            doc /* Hold Tx Freq; Enable AP and Decode depth, as WSJT-X's Decode menu; F Tol; OTP
+                 URL and Show OTP messages.
+                 Given with it: holdTx, enableAP, decodeDepth, superFoxTolerance,
+                 foxVerificationURL. */
         }
         enum wantedAndContests {
             doc /* The wanted list; the most-wanted list with its date and Update; the contest
@@ -1688,7 +1678,10 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         @CaseLevel { level = 3; }
         enum def SectionTried {
-            enum shack; enum radio; enum operating;
+            enum shack; enum radio;
+            enum operating {
+                doc /* It shows the settings its section names and no other. */
+            }
             enum wantedAndContests { doc /* its run: change createMember */ }
             enum files; enum pskReporter;
             enum strategies {
@@ -2241,9 +2234,10 @@ package WsjtRustUIRequirements {
              before its answer comes shows 'No answer from the server' where a refusal in its
              answer would show; whether it was taken shows in the values its owner gives.
              When the operator types a value in a field, an offset too (CL-050-01), or chooses one,
-             the switch of a setting such as Call 1st or a Retain included, while an earlier change
-             of the same value from that UI waits for its answer, the UI gives the later one once
-             the earlier has been answered or its link has failed, so that the later one holds.
+             the switch of a setting such as Hold Tx Freq or a Retain included, while an earlier
+             change of the same value from that UI waits for its answer, the UI gives the later one
+             once the earlier has been answered or its link has failed, so that the later one
+             holds.
              A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
              several changes of one field that come while the earlier waits, the UI gives only the
              last. An earlier one that was answered never makes the owner refuse the later one, as
