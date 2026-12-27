@@ -2827,10 +2827,9 @@ package WsjtRustRadioControllerRequirements {
         }
         enum def FailedReadings {
             enum singleExchange { doc /* One exchange, which ends as ending says. */ }
-            enum two { doc /* The link stays; its run: owner poll, ending timeout. */ }
             enum three {
-                doc /* The link goes missing, and no fault begins; its run: owner poll, ending
-                       timeout. */
+                doc /* After the first and the second failed reading the link is there, at the third
+                       it goes missing, and no fault begins; its run: owner poll, ending timeout. */
             }
             enum answeredBetween {
                 doc /* Two readings of the poll fail, the next is answered, and two more fail: the
@@ -2922,13 +2921,12 @@ package WsjtRustRadioControllerRequirements {
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {
         subject link : WsjtRustRadioController::CatLink;
-        doc /* An exchange with the radio ends with timeout, one with rejected, one with protocol
-               and one by a serial port that fails: the radio link log has one line for each, with
-               its time of day, what was asked and how it ended. An exchange that is answered, one
-               that is unavailable and one that is cancelled have no line. The file reaches
-               rotateBytes: it moves in the place of the older one, and no line is lost. A line
-               cannot be written: it is lost, and the exchanges go on as with a file that is
-               written. */
+        doc /* Each kind of exchange with the radio (the opening, each reading, each setting, a key,
+               a release, a meter reading, the close) is refused once: the radio link log has one
+               line for it, with its time of day, what was asked and how it ended. Exchanges that
+               are all answered have no line. Two readings of a poll get no answer, and the first
+               line brings the file to rotateBytes: the file moves in the place of the older one,
+               and no line is lost. */
         objective { verify 'CL-008-21'; }
     }
 
