@@ -224,6 +224,11 @@ package WsjtRustAutoRequirements {
                        LeaveMode, and nothing is sent to him in his retry pause though he goes on.
                        */
             }
+            enum repeatsAfterLogged {
+                doc /* In FT4: the shack's RR73 has logged the QSO, and he sends his R and signal
+                       report again in a later period. His RankedMessage stands first, of the kind
+                       callsOwnCallsign, and Auto answers him with RR73 again. */
+            }
             enum receiveTurnsNotReady {
                 doc /* During the QSO: HaltQSO at once, and nothing is sent. */
             }
@@ -241,7 +246,7 @@ package WsjtRustAutoRequirements {
         in course : Course default Course::stationsInTurn {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.receive.receiveReady;
+            ref :> station.receive.receiveReady; ref :> station.operatingMode;
             ref :> station.settingsPort.operatingStrategies;
             ref :> station.settingsPort.selectedContest; ref :> station.settingsPort.wantedList;
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
@@ -621,7 +626,7 @@ package WsjtRustAutoRequirements {
              Under LeaveMode::contest the moves come at the change points of CL-097-04 instead.
              The move is the Tx offset choice's (CL-039-09).
              After the QSO's first progress no move of the PSK case is made, in every LeaveMode;
- under contest the change points still count, and txChanges still leaves.
+             under contest the change points still count, and txChanges still leaves.
              An unanswered call while the other station is busy counts nothing and moves nothing:
              it is a paused call (CL-097-06).
              The count goes back to 0 when a move of the PSK case changes the Tx offset; under

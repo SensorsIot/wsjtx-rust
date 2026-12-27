@@ -159,6 +159,7 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
+            verify WsjtRustStationRequirements::'CL-081-01';
         }
     }
 }

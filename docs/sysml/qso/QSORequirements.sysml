@@ -1131,8 +1131,10 @@ package WsjtRustQSORequirements {
             }
             enum startRefusedAtOnce {
                 doc /* The operator's StationChosen in Band Activity and his StartCQ in the controls
-                       each begin nothing: one StartRefused with its reason answers each, at the
-                       place it came from alone. The next start that begins gets none. */
+                       each begin nothing: one StartRefused answers each, at the place it came from
+                       alone. The StationChosen comes while receive is not ready and is answered
+                       with receiveNotReady, the StartCQ with the reason the QSO gives. The next
+                       start that begins gets none. */
             }
         }
         in told : ToldToStationUI default ToldToStationUI::otherStation {
@@ -1141,6 +1143,7 @@ package WsjtRustQSORequirements {
             ref :> station.ui.controls.haltQSOPort.houndLimitReached;
             ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.controls.manualCQPort.startRefused;
+            ref :> station.receive.receiveReady;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> station.ui.bandActivity.manualChoicePort.startRefused; }
         objective {

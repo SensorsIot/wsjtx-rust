@@ -172,13 +172,17 @@ package WsjtRustRankingRequirements {
              keptCallsigns, whose unlogged QSO it can go on with ('CL-010-34'). An RR73 of a
              DXpedition message is no call. A decoded message of a station with whom the
              station's QSO has ended is no call when its period starts no later than the newest
-             period at that end (CL-097-15). During his retry pause it is no call either when it is
-             of the same kind as his newest decoded message to the shack's callsign of that QSO: of
-             the newest period at its beginning, when otherCallsign became his, or a later one, up
-             to its end. One of another kind is a call, and so is each where he had sent the shack
-             none of those. The kinds are those of the classing of 'CL-010-02': grid locator,
-             signal report, R and signal report, RRR or RR73, 73; a message of none of them counts
-             as the grid locator.
+             period at that end (CL-097-15). Where that QSO ended unlogged, it is no call either,
+             during his retry pause, when it is of the same kind as his newest decoded message to
+             the shack's callsign of that QSO: of the newest period at its beginning, when
+             otherCallsign became his, or a later one, up to its end. One of another kind is a
+             call, and so is each where he had sent the shack none of those. The kinds are those of
+             the classing of 'CL-010-02': grid locator, signal report, R and signal report, RRR or
+             RR73, 73; a message of none of them counts as the grid locator. After a logged QSO
+             every later message of his to the shack's callsign that is no RR73 and no 73 is a
+             call, also when it repeats his last one. The QSO ended unlogged when keptCallsigns, as
+             ranking reads it at that end, holds his callsign, else it counts as logged; this is
+             judged once, at that end, and stays for that pause.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at
              this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
