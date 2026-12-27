@@ -40,7 +40,7 @@
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
 //                                       shack_close, slice_lost with data-station, answer_anyway,
-//                                       row_choices (those on a row), factory_reset, leave_edited,
+//                                       row_choices (those on a row), factory_reset,
 //                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
 //                                       StationSettingsSection); of the ShackUI's that of the tab
@@ -50,7 +50,9 @@
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
-//                                       order the settings give the rows)
+//                                       order the settings give the rows); in the editor
+//                                       ranking_keys.worked_since holds .kind, .first_date and
+//                                       .last_date, each with its own
 //   data-highlight-class="<name>"       the line of a HighlightClass in the editor, inside
 //                                       data-setting="highlights"; its controls are highlight_on,
 //                                       highlight_background, highlight_up and highlight_down

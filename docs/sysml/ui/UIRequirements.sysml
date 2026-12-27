@@ -37,19 +37,20 @@ package WsjtRustUIRequirements {
              period bar stays as given (CL-010-14).
              The third is the UI's own check whether a typed text or a chosen file has the form its
              request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
-             nothing.
+             nothing. Beside these, the strategies' editor of the ShackUI shows a value the
+             operator has changed before the settings give it (CL-097-12).
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
              (CL-039-04), or in the question for new settings (CL-010-40), while that is open and
-             until the next request given in it; one its owner gives as a value shows only where
-             the rule on that value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's
-             as said below; every other, and one that comes with the act that closes its place,
-             after that or while another tab is open, shows in the result line until the next
-             request. In each of these places the outcome of a change shows as CL-073-01 says where
-             a change has waited or was changed again. A request taken shows nothing more there.
-             Each UI on a page has its own result line, and only a request given in that UI counts
-             for it.
+             until the next request given in it, but at a value of the strategies' editor as long
+             as CL-097-12 says; one its owner gives as a value shows only where the rule on that
+             value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's as said below;
+             every other, and one that comes with the act that closes its place, after that or while
+             another tab is open, shows in the result line until the next request. In each of these
+             places the outcome of a change shows as CL-073-01 says where a change has waited or was
+             changed again. A request taken shows nothing more there. Each UI on a page has its own
+             result line, and only a request given in that UI counts for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
              the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
              StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
@@ -337,10 +338,11 @@ package WsjtRustUIRequirements {
              in the ShackUI's Settings (CL-227-01).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
              press the control that has the focus; Enter in the field of a setting gives its text
-             (CL-227-01); the arrow keys step an offset field that has the focus (CL-050-01); Esc
-             closes the open question, else the open overlay, and does nothing else; it closes
-             neither the question for new settings nor anything behind it (CL-010-40). Every other
-             key does what the browser does with it; no key gives a request of its own.
+             (CL-227-01), but in one of several lines (CL-097-12); the arrow keys step an offset
+             field that has the focus (CL-050-01); Esc closes the open question, else the open
+             overlay, and does nothing else; it closes neither the question for new settings nor
+             anything behind it (CL-010-40). Every other key does what the browser does with it;
+             no key gives a request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
              long press, a Shift-click, a drag of the divider, the wheel) stand with the part
@@ -1441,11 +1443,14 @@ package WsjtRustUIRequirements {
              no request for it.
              The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
              opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
-             closes, in whichever way, it closes the tab there. A value that is not known takes no
-             change, and a collection that is not known no new member. Until the answer with the
-             tab's values ('CL-003-08') has come, a value given with the tab (ShackSettingsSection)
-             shows as not known where the BrowserPage has none, and stale where it has one; a value
-             given at the opening shows as everywhere else ('CL-003-04').
+             closes, in whichever way, it closes the tab there. But while a change waits in the
+             editor of CL-097-12, the tab strategies stays open there, on a new socket too; the
+             BrowserPage closes it or asks for another tab once none waits. A value that is not
+             known takes no change, and a collection that is not known no new member. Until the
+             answer with the tab's values ('CL-003-08') has come, a value given with the tab
+             (ShackSettingsSection) shows as not known where the BrowserPage has none, and stale
+             where it has one; a value given at the opening shows as everywhere else
+             ('CL-003-04').
              Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
              radio named and takes no change; where the list could not be read, the field says so.
              An open drawer stays open, at the tab shown, while the shack closes
@@ -1463,41 +1468,44 @@ package WsjtRustUIRequirements {
              stays in its field through all of this, whether or not the field has the focus:
              neither the closing nor a loss of the focus or another tab opened meanwhile nor the
              new start gives it. After the new start the operator finishes the change, also without
-             typing anything more, and only then is it given. There are two exceptions. One is a
-             typed audio drive when levelMode comes as automatic after the new start: the field is
-             disabled and shows the one in use, and the typed text goes and does not count as a
-             typed change not given. The other is the question for new settings, which drops every
-             typed change (CL-010-40).
-             A change of the ShackUI that still waits (CL-073-01) when shackClosing turns true is
-             not given, neither during the closing nor by itself after the new start, whatever
-             becomes of the earlier change. A text typed in the field of a setting, but for an
-             audio drive or an output power, goes back into its field as a typed change not yet
-             given. Every other one is dropped and counts as refused, with the reason that the
-             server stops (CL-010-31), which stays as any refusal's does (CL-010-16), also over the
-             new socket and the new start. In both cases a tab asked for before does not open; the
-             next click opens it.
+             typing anything more, and only then is it given. There are three exceptions. The
+             first is a typed audio drive when levelMode comes as automatic after the new start:
+             the field is disabled and shows the one in use, and the typed text goes and does not
+             count as a typed change not given. The second is the question for new settings, which
+             drops every typed change (CL-010-40). The third is a change that waits in the editor
+             of CL-097-12: what becomes of it is said there. A value that this editor keeps after a
+             refusal, a failure or no answer stays over the closing, a new socket and the new start
+             as long as CL-097-12 says.
+             A change of the ShackUI, but one of that editor, that still waits (CL-073-01) when
+             shackClosing turns true is not given, neither during the closing nor by itself after
+             the new start, whatever becomes of the earlier change. A text typed in the field of a
+             setting, but for an audio drive or an output power, goes back into its field as a
+             typed change not yet given. Every other one is dropped and counts as refused, with the
+             reason that the server stops (CL-010-31), which stays as any refusal's does
+             (CL-010-16), also over the new socket and the new start. In both cases a tab asked for
+             before does not open; the next click opens it.
              A change of a value gives the settings one SaveShack with only that value changed, a
              display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request; a new one is created with its Add, and leaving
              the field for it gives nothing.
              A text changed in the field of a setting is given once: with Enter or, where Enter was
-             not pressed on it, when the operator leaves the field; in the editor of CL-097-12
-             neither gives anything, and the field keeps its text. Another tab asked for, by a click
-             or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last one
-             asked for opens once every change of a value or a member not answered yet, one that
+             not pressed on it, when the operator leaves the field. Another tab asked for, by a
+             click or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last
+             one asked for opens once every change of a value or a member not answered yet, one that
              still waits to be given (CL-073-01) too, has been answered without a refusal or a
              failure, an audio drive or an output power also where the transmitter twin did not
              take it ('CL-044-12'). A refusal, a failure or a missing answer that does not show, as
              CL-073-01 says, holds back no tab, nor does an Update, the Reset of the working
              frequencies, a Refresh or a file chosen. After every other refusal, the field's own
-             among them, failure or missing answer the tab shown stays; a setting's field left,
-             not one of that editor, shows its owner's value again, so the next click opens the
-             other tab.
+             among them, failure or missing answer the tab shown stays, and the next click opens
+             the other tab; a setting's field left shows its owner's value again, but in the editor
+             of CL-097-12 it keeps the text as said there.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
-             runs ('CL-119-09') says what runs. A value shows as changed once the settings give it.
+             runs ('CL-119-09') says what runs. A value shows as changed once the settings give it,
+             in the editor of CL-097-12 at once.
              A field that takes a number gives nothing for a text that is no number, nor for an
              empty text where the value cannot be absent, and its refusal says '<label> must be a
              number', <label> the field's; the fields of a working frequency, an audio drive and an
@@ -1533,10 +1541,12 @@ package WsjtRustUIRequirements {
                 + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
         }
         @CoderChoice {
-            what = "a typed change not given is a text typed in the field of a setting, an edit "
-                + "in the editor of CL-097-12 that is not saved, and the path typed in the "
-                + "question of CL-010-40 and not yet given; the text in the box for a new "
-                + "member, which its Add alone gives, is none";
+            what = "a typed change not given is a text typed in the field of a setting, a change "
+                + "of the editor of CL-097-12 that still waits for the one before it, and the "
+                + "path typed in the question of CL-010-40 and not yet given; the text in the box "
+                + "for a new member, which its Add alone gives, is none, and neither is a value "
+                + "refused, failed or left without an answer, nor a text its field has refused "
+                + "once the field is left";
         }
         @CoderChoice {
             what = "while a log import of a BrowserPage runs, that page's control for the import "
@@ -1551,18 +1561,17 @@ package WsjtRustUIRequirements {
                 + "text brings no question whether to leave the page";
         }
         @CoderChoice {
-            what = "a question of the operating strategies' editor ('CL-097-12') that is open when "
-                + "shackClosing turns true stays open: its answer that gives a request or drops "
-                + "the unsaved changes is disabled and its help says why, as for the drawer's "
-                + "controls, and its Cancel stays usable; once shackClosing is given as false, "
-                + "every answer can be used again";
+            what = "the question of Factory reset ('CL-097-12') that is open when shackClosing "
+                + "turns true stays open: its answer Factory reset is disabled and its help says "
+                + "why, as for the drawer's controls, and its Cancel stays usable; once "
+                + "shackClosing is given as false, both can be used again";
         }
         @CoderChoice {
             what = "after the new start the operator finishes a typed change kept over it by Enter "
-                + "in its field, or by leaving the field after he has been in it again; the "
-                + "browser's window losing the focus finishes nothing; a text with a button of its "
-                + "own (Add beside it, Save in the operating strategies' editor) is given by that "
-                + "button, as at any other time";
+                + "in its field, or by leaving the field after he has been in it again, in a field "
+                + "of several lines by leaving it alone; the browser's window losing the focus "
+                + "finishes nothing; a text with a button of its own (Add beside it) is given by "
+                + "that button, as at any other time";
         }
         @CoderChoice {
             what = "a text that waits when shackClosing turns true and whose field went when the "
@@ -1683,7 +1692,7 @@ package WsjtRustUIRequirements {
             enum wantedAndContests { doc /* its run: change createMember */ }
             enum files; enum pskReporter;
             enum strategies {
-                doc /* An operating strategy is edited and saved; its run: change updateMember */
+                doc /* A value of an operating strategy is changed; its run: change updateMember */
             }
             enum display;
         }
@@ -2225,12 +2234,12 @@ package WsjtRustUIRequirements {
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST give each request of the operator once, the changes of one value that
-             wait together as one, take its owner's answer as its outcome, and never give a
-             request again by itself, but for the upload of a log file.
-             A value the request changes shows as changed only once its owner gives it; a refusal
-             shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
-             answer from the server' where a refusal in its answer would show; whether it was taken
-             shows in the values its owner gives.
+             wait together as one (but in the editor of CL-097-12), take its owner's answer as its
+             outcome, and never give a request again by itself, but for the upload of a log file.
+             A value the request changes shows as changed only once its owner gives it, but in the
+             editor of CL-097-12; a refusal shows as CL-010-16 says. A request whose link fails
+             before its answer comes shows 'No answer from the server' where a refusal in its
+             answer would show; whether it was taken shows in the values its owner gives.
              When the operator types a value in a field, an offset too (CL-050-01), or chooses one,
              the switch of a setting such as Call 1st or a Retain included, while an earlier change
              of the same value from that UI waits for its answer, the UI gives the later one once
@@ -2258,6 +2267,10 @@ package WsjtRustUIRequirements {
              of all. When such an act sets the same value, as a step, Free, Tx=Rx, Rx=Tx or such a
              click sets an offset, the change of that value that still waits is dropped, so that
              the last act holds.
+             The editor of CL-097-12 differs: it gives its requests one after the other, whatever
+             value they are of, each of them and in order, those of its Copy, Delete and Factory
+             reset among them. What each carries, what stays at its control after a refusal, and
+             what becomes of one that still waits when the shack closes, is as CL-097-12 says.
              A change that waits is not given yet: it holds the load of a new build ('CL-051-02'),
              and one made in Settings or in a station's Settings is dropped with what was typed
              there when the question for new settings shows (CL-010-40). That question is the
@@ -2324,13 +2337,17 @@ package WsjtRustUIRequirements {
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys, whose save selects nothing.
+             the contests' keys, whose changes select nothing.
              It is the content of its section of the shack's Settings (CL-227-01,
              ShackSettingsSection::strategies); the stations keep running. It lists
              the operating strategies, Default first, the built-ins and then the operator's own,
              and after them the contests of the file in use (settingsPort::contests).
-             A new operating strategy is made only as a copy of another, '<name> copy'. A
-             built-in is changed in place: its name is not edited, and it has no Delete;
+             A new operating strategy is made only by Copy, which gives one CreateEntry at once: of
+             the strategy as the settings hold it, its highlights among it, under the name '<name>
+             copy'. Once it is taken, the copy stands in the list and is the entry the editor
+             shows, its name a field like the others. A refused copy shows its reason at the list
+             and leaves the entry shown as it was.
+             A built-in is changed in place: its name is not edited, and it has no Delete;
              'Factory reset' asks first, in one line: 'Set <name> back to the values it ships
              with? Your changes to it are lost.', with Factory reset and Cancel; Factory reset
              gives the settings its request, which they take without effect for an unchanged
@@ -2341,19 +2358,118 @@ package WsjtRustUIRequirements {
              (Contest::rankingKeys); its name is not edited, it has no Delete and is not copied.
              An operating strategy shows its decisions in their order, the OperatorAlert among
              them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
-             answer'. A refused value shows at its control with its reason.
+             answer'.
              Beside the other keys an operating strategy and a contest show their highlights, one
              line for each entry in the order of the list, a contest's with newMultiplier. Each line
              shows its HighlightClass by its name as its row will look, on its background with the
              text of CL-010-16, also while it is off, and lets the operator set it on or off, choose
              its background and move it one place up or down; the first line cannot go up and the
-             last cannot go down. No text colour is offered. A line shows each change at once; the
-             settings get the highlights only with Save, the whole list in the one request with the
-             other keys. A copy of an operating strategy carries its highlights, and Factory reset
-             sets them back with the other keys.
-             Save gives the settings one request and selects nothing; Delete, of the operator's
-             own only, gives its request; the settings refuse to delete or rename a strategy a
-             station has selected ('CL-119-09'), and the editor shows the refusal. */
+             last cannot go down. No text colour is offered. Factory reset sets the highlights back
+             with the other keys.
+             Each changed value gives the settings one UpdateEntry; there is no Save. A typed one, a
+             date among them, is given as CL-227-01 says of the field of a setting; but in a field
+             of several lines Enter begins a new line, and only leaving it gives the text. A choice,
+             a switch, a highlight set on or off and one moved are given at once, a highlight's
+             background once the choice of the colour is finished, not at the colours passed over
+             on the way. The change shows at once at its control or in the highlight's line.
+             The request carries the whole strategy or all of the contest's keys: the values the
+             settings give, with the value changed now and, of the values that stand refused,
+             failed or without an answer, only those of its group. The groups are region with
+             regionContinents; leaveMode with leaveCalls, leaveCallsHeard, goneMinutes and
+             txChanges; and workedSince with its kind and dates. Every other value, the name and
+             the whole list of the highlights among them, is a group of its own. So values that are
+             valid only together are refused until the last of them is there and are then taken
+             together, and a refused value holds back no change of another group.
+             Another leaveMode, region or kind of workedSince chosen takes away the values of its
+             group that it does not have (AutoKeys, RankingKeys::regionContinents, WorkedSince),
+             with every reason at their fields: these are empty, and a request that carries the
+             choice leaves them out. A value it has is carried as it stands; one taken away before
+             shows again, and is carried, as the settings give it. A value typed afterwards that
+             the choice does not have is given and refused as any other.
+             A value refused, failed or left without an answer stays at its control until it is
+             changed or taken, or until the operator chooses another entry of the list, opens
+             another tab or closes Settings, a confirmed Factory reset is given, or the question
+             for new settings shows (CL-010-40): then the settings' value shows again.
+             Its reason shows where CL-227-01 says: for region selected without a continent at the
+             continents, for leaveMode untilLogged without its number at goneMinutes, for
+             workedSince fromTo without dates at firstDate. A group shows one such reason, as long
+             as the values it is of stay and until the next request of the group has its outcome:
+             taken, it clears the reason; else its own reason shows instead.
+             A text the field itself refuses, as no number where one is needed or no list in the
+             form of the DXCC entities, gives nothing and stays as long as a refused value, its
+             reason at that field, whatever is answered for the rest of its group; a request for
+             another change carries the settings' value of that key.
+             The editor gives one request at a time: a change made while the one before waits for
+             its answer, or before the settings' values after that answer have come, is given after
+             it, in order and with the revision they then have, also when Settings has been closed
+             meanwhile; so a change of the editor that was answered refuses none after it with
+             revisionConflict.
+             While the socket alone is lost, a change waits until the settings' values come again.
+             What still waits when shackClosing turns true is given neither then nor after the new
+             start: a change counts as one without an answer and stays at its control with that
+             reason (CL-073-01); where Settings is closed, the reason shows in the result line.
+             Another entry chosen in the list leaves the field, and opens once every change of the
+             editor still waiting has been answered without a refusal or a failure. After one, the
+             field's own among them, or without an answer, the entry shown stays with the reason,
+             and the next choice opens the other. The same holds for Copy. After a rename is taken
+             the editor goes on with the strategy under its new name.
+             Delete, of the operator's own only, and a confirmed Factory reset give their request
+             after the changes still waiting, whatever became of these, Delete under the name the
+             settings then have. The settings refuse to delete or rename a strategy a station has
+             selected ('CL-119-09'), and the editor shows the refusal. */
+        @CoderChoice {
+            what = "each opening of Settings begins the editor at Default; but while a request of "
+                + "the editor still waits for its answer or to be given, at the entry that request "
+                + "belongs to";
+        }
+        @CoderChoice {
+            what = "a value refused, failed or left without an answer after Settings has been "
+                + "closed is kept while a request of the editor still waits, and a waiting change "
+                + "of its group carries it; once none waits and Settings is still closed, it is "
+                + "dropped. Its reason stands in the result line: a change that waited already "
+                + "when the reason came is no next request there (CL-010-16), but the reason goes "
+                + "once the next request of its group is taken";
+        }
+        @CoderChoice {
+            what = "a Copy, a Delete or a confirmed Factory reset that still waits when "
+                + "shackClosing turns true, and so is not given, shows 'No answer from the "
+                + "server' at the list, with Settings closed in the result line";
+        }
+        @CoderChoice {
+            what = "a rename left without an answer and taken all the same: once the settings "
+                + "give a strategy under the new name and none under the old one, the editor goes "
+                + "on with it under the new name, and the reason goes";
+        }
+        @CoderChoice {
+            what = "a value refused, failed or left without an answer that the operator has "
+                + "meanwhile changed again, or taken away by a choice, shows no reason, neither "
+                + "in the editor nor in the result line; what comes of the later change shows. "
+                + "Another entry chosen, or Copy, is held back by it as by any other refusal; "
+                + "another tab asked for is not (CL-227-01)";
+        }
+        @CoderChoice {
+            what = "a change made of a strategy while its Delete waits is not given once the "
+                + "Delete is taken; where the Delete is not taken, it is given after it";
+        }
+        @CoderChoice {
+            what = "once a Delete is taken the editor shows Default, or the entry the operator has "
+                + "chosen meanwhile";
+        }
+        @CoderChoice {
+            what = "a value given before the question for new settings shows ('CL-010-40'), and "
+                + "refused, failed or left without an answer after it, shows its reason in the "
+                + "result line, since its control shows the settings' value again";
+        }
+        @CoderChoice {
+            what = "a text typed in a field of the editor, kept over a new start (CL-227-01) and "
+                + "not yet finished, goes when another entry opens or Settings is closed, and "
+                + "nothing is given of it";
+        }
+        @CoderChoice {
+            what = "while the background of a highlight is being chosen, the name in its line "
+                + "shows on each colour passed over; where the choice is left without one, the "
+                + "line shows the background as before";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -2361,20 +2477,74 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         @CaseLevel { level = 3; }
         enum def EditorAction {
-            enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
-            enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
-            enum contestKeysEdited; enum contestKeysReset;
+            enum copied {
+                doc /* Copy gives one CreateEntry of '<name> copy' with the highlights; once the
+                       settings give it, it stands in the list and is shown. */
+            }
+            enum copyRefused {
+                doc /* The reason shows at the list, and the entry shown stays. */
+            }
+            enum typedValueEdited {
+                doc /* Of an own strategy a typed value is given by leaving its field and one by
+                       Enter, each by one UpdateEntry; there is no button Save. In a field of
+                       several lines Enter begins a new line and gives nothing, and leaving it gives
+                       the text by one UpdateEntry. The name is typed and taken: the editor shows
+                       the strategy under its new name, and a value changed then gives one
+                       UpdateEntry under that name. */
+            }
+            enum choiceMade { doc /* A choice and a switch give one UpdateEntry each, at once. */ }
+            enum deleted {
+                doc /* Also with a typed value just left and refused: it does not hold back
+                       Delete. */
+            }
+            enum selectedDeleted; enum operatorAlertChosen;
+            enum builtinEdited {
+                doc /* A typed value, a choice or a switch, and a highlight are changed, and
+                       Settings is closed without anything else: each was given, and the next
+                       opening shows them as the settings give them. */
+            }
+            enum factoryReset;
+            enum refusedValue {
+                doc /* The value stays at its control with its reason; a value of another group
+                       changed then gives one request without it, and the refused one and its reason
+                       stay; another entry chosen then opens, and back at the first one the
+                       settings' value shows. */
+            }
+            enum keysValidTogether {
+                doc /* Region selected is refused and stays at its control, and the reason shows at
+                       the continents; a continent set then gives one request with both, and once it
+                       is taken the reason is gone. LeaveMode untilLogged chosen in the place of
+                       calls gives one request without the numbers of calls, whose fields are empty;
+                       it is refused and stays, and the reason shows at goneMinutes; goneMinutes
+                       typed then gives one request with both, and once it is taken the reason is
+                       gone. */
+            }
+            enum changedWhileAwaited {
+                doc /* A second change made while the first waits for its answer goes only after
+                       it, with the new revision, and carries both. */
+            }
+            enum closedWhileAwaited {
+                doc /* As changedWhileAwaited, but Settings is closed before the answer: the second
+                       is still given. */
+            }
+            enum closingWhileAwaited {
+                doc /* As changedWhileAwaited, but shackClosing turns true before the answer: the
+                       second is given neither then nor after the new start, and stays at its
+                       control with 'No answer from the server'. */
+            }
+            enum contestKeysEdited { doc /* As builtinEdited, of a contest. */ }
+            enum contestKeysReset;
             enum highlightsEdited {
                 doc /* Of an operating strategy one HighlightClass set off, one given a background
-                       that asks for white text and one moved up: its line shows each at once and no
-                       request goes; the first cannot go up, the last cannot go down; Save gives one
-                       request with the whole list. */
+                       that asks for white text and one moved up: its line shows each at once, and
+                       each gives one request with the whole list; the first cannot go up, the last
+                       cannot go down. */
             }
             enum contestHighlightsEdited {
                 doc /* As highlightsEdited, of a contest, whose list has newMultiplier. */
             }
         }
-        in edit : EditorAction default EditorAction::copySaved {
+        in edit : EditorAction default EditorAction::copied {
             ref :> shackUI.settingsPort; }
         objective { verify 'CL-097-12'; }
     }

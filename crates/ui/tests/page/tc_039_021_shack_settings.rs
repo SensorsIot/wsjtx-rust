@@ -932,23 +932,55 @@ fn a_typed_change_not_given_brings_no_question_while_the_shack_closes() {
     assert!(asks_before_leaving(&mut page), "it goes on");
 }
 
-/// An edit in the editor is a typed change until it is saved, also while another tab shows.
+const RETRY: &str = "auto_keys.retry_minutes";
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// In the editor of the strategies: a text typed in a field, and a change that waits for the one
+/// before it; the change given is none.
 // Proves: TC-039-021-P
 // Factor: section=strategies, change=typedNotGiven
 #[test]
-fn an_edit_not_saved_brings_the_question_before_leaving() {
-    let mut page = editor::opened();
-    editor::choose_entry(&mut page, editor::OWN);
-    assert!(!asks_before_leaving(&mut page), "nothing edited yet");
-    page.fill(&setting("name"), "My DX hunt");
-    assert!(asks_before_leaving(&mut page));
-    page.click(&tab("display"));
-    assert!(asks_before_leaving(&mut page), "the edit stays");
-    page.click(&tab("strategies"));
-    page.click(&editor::editor_control("save"));
-    page.one_post();
-    page.settle();
-    assert!(!asks_before_leaving(&mut page), "saved");
+fn a_change_of_the_editor_that_waits_brings_the_question_before_leaving() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = settings.open_at_own();
+    assert!(!asks_before_leaving(&mut page), "nothing changed yet");
+    page.fill(&setting(RETRY), "12");
+    assert!(asks_before_leaving(&mut page), "typed");
+    hold_with(&mut page, "update_entry", &editor::taken());
+    page.key(Key::Enter, 0);
+    editor::given(&mut page, 1);
+    assert!(!asks_before_leaving(&mut page), "given");
+
+    editor::enter(&mut page, CQ_CALLS, "7");
+    assert!(asks_before_leaving(&mut page), "it waits for the first");
+    settings.keep(editor::given(&mut page, 1).shack_act());
+    release(&mut page);
+    settings.give(&mut page);
+    settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+    assert!(!asks_before_leaving(&mut page), "both given");
+}
+
+/// The value stands at its control and counts as given; a text the field refused itself does so once
+/// the field is left.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=typedNotGiven; a value not taken, from the requirement
+#[test]
+fn a_value_the_editor_keeps_after_a_refusal_brings_no_question_before_leaving() {
+    for (answer, reason) in editor::not_taken(editor::refused_at("autoKeys.retryMinutes")) {
+        let mut page = editor::Settings::with_own().open_at_own();
+        editor::answer_so(&mut page, "update_entry", answer.as_ref());
+        editor::enter(&mut page, RETRY, "0");
+        editor::given(&mut page, 1);
+        assert_eq!(editor::reason_at(&mut page, RETRY), reason);
+        assert!(!asks_before_leaving(&mut page), "{reason}");
+    }
+    let mut page = editor::Settings::with_own().open_at_own();
+    editor::enter(&mut page, RETRY, "1x");
+    assert!(asks_before_leaving(&mut page), "still in the field");
+    page.key(Key::Tab, 0);
+    editor::assert_shows(&mut page, RETRY, "1x");
+    assert!(!asks_before_leaving(&mut page), "left");
+    page.assert_no_post();
 }
 
 /// A text the field refused itself is not given while it stands in the field.
@@ -2400,40 +2432,14 @@ fn the_psk_reporter_section_changes_listen_to_spots() {
 // Proves: TC-039-021-P
 // Factor: section=strategies, change=updateMember
 #[test]
-fn a_strategy_edited_and_saved_in_the_strategies_section_gives_one_update_entry() {
+fn a_strategy_changed_in_the_strategies_section_gives_one_update_entry() {
     let mut page = editor::opened();
     assert_eq!(tab_shown(&mut page), "strategies");
     editor::choose_entry(&mut page, editor::OWN);
     page.fill(&setting("name"), "My DX hunt");
-    page.click(&editor::editor_control("save"));
-    match page.one_post().shack_act() {
-        ShackAct::UpdateEntry(entry) => {
-            assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
-            assert_eq!(entry.key, editor::OWN);
-            let name = entry.operating_strategy.map(|strategy| strategy.name);
-            assert_eq!(name.as_deref(), Some("My DX hunt"));
-        }
-        other => panic!("an UpdateEntry: {other:?}"),
-    }
-}
-
-/// In the editor neither Enter nor leaving the field gives anything, and the field keeps its text.
-// Proves: TC-039-021-N
-// Factor: section=strategies, change=updateMember
-#[test]
-fn a_text_in_the_editor_is_not_given_and_stays_over_another_tab() {
-    let mut page = editor::opened();
-    editor::choose_entry(&mut page, editor::OWN);
-    page.fill(&setting("name"), "My DX hunt");
     page.key(Key::Enter, 0);
-    page.click(&tab("display"));
-    assert_eq!(tab_shown(&mut page), "display");
-    page.click(&tab("strategies"));
-    assert_eq!(
-        control_value(&mut page, &setting("name")).as_deref(),
-        Some("My DX hunt")
-    );
-    page.assert_no_post();
+    let strategy = editor::updated(page.one_post().shack_act(), editor::OWN);
+    assert_eq!(strategy.name, "My DX hunt");
 }
 
 // Proves: TC-039-021-P

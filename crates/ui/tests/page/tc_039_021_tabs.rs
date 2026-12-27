@@ -7,8 +7,8 @@ use crate::tc_010_023_radio::{give_radio_list, ic705};
 use crate::tc_010_027_new_settings as new_settings;
 use crate::tc_039_021_shack_settings::{
     asks_before_leaving, first_dial, new_wanted, not_signed_counts, not_signed_lines,
-    not_signed_place, not_signed_qso, opened, refusal, save, section, setting, shack_with, type_in,
-    wanted, working_frequencies,
+    not_signed_place, not_signed_qso, opened, refusal, save, section, setting, shack_with,
+    two_locations, type_in, wanted, working_frequencies,
 };
 use crate::tc_073_001_request::{fail_held, given, hold, station_settings, tx_power};
 use crate::tc_097_020_editor as editor;
@@ -16,8 +16,9 @@ use wsjt_rust_radiocontroller::{LevelMode, SetAudioDrive, SetTxPower};
 use wsjt_rust_settings::{
     BandLevel, BandPower, ListAudioEndpoints, ResetFrequencies, SaveShack, SettingChange,
     SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused, SettingsRequest,
-    SettingsTaken, UpdateCountryFile, UpdateMostWanted,
+    SettingsTaken, UDPMessage, UDPTarget, UpdateCountryFile, UpdateMostWanted,
 };
+use wsjt_rust_shacklog::LogWithoutStationLocation;
 use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The change of the callsign the tests wait for.
@@ -597,7 +598,8 @@ fn the_question_for_new_settings_drops_a_change_that_waits() {
 pub type Change = fn(&mut Page);
 
 /// The changes other than a text: a choice, a switch, a member created and deleted, and in the
-/// editor Save and Factory reset; each with its tab, the name of its request, and how it is done.
+/// editor a switch, Copy and Factory reset; each with its tab, the name of its request, and how it is
+/// done.
 const CHANGES: &[(&str, &str, Change)] = &[
     ("shack", "save_shack", |page| {
         page.choose(&setting("shack_continent"), "na");
@@ -619,7 +621,11 @@ const CHANGES: &[(&str, &str, Change)] = &[
     }),
     ("strategies", "update_entry", |page| {
         editor::choose_entry(page, "Default");
-        page.click(&editor::editor_control("save"));
+        page.click(&setting("auto_keys.cq_when_idle"));
+    }),
+    ("strategies", "create_entry", |page| {
+        editor::choose_entry(page, "Default");
+        page.click(&editor::editor_control("copy"));
     }),
     ("strategies", "delete_entry", |page| {
         editor::choose_entry(page, "Default");
@@ -647,6 +653,300 @@ fn a_tab_waits_for_every_kind_of_change() {
         release(&mut page);
         assert_eq!(tab_shown(&mut page), "display", "{name} of {of}");
         assert_eq!(page.posts().len(), 1);
+    }
+}
+
+// --- The editor of the strategies --------------------------------------------------------------------
+
+const RETRY: &str = "auto_keys.retry_minutes";
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// The page at the own strategy with one change given and held as taken, and another that waits for
+/// it.
+fn editor_waiting(settings: &editor::Settings) -> Page {
+    let mut page = settings.open_at_own();
+    hold_with(&mut page, "update_entry", &taken());
+    editor::enter(&mut page, RETRY, "12");
+    editor::enter(&mut page, CQ_CALLS, "7");
+    editor::given(&mut page, 1);
+    page
+}
+
+/// The first change is kept and answered; its values are not given yet.
+fn first_taken(page: &mut Page, settings: &mut editor::Settings) {
+    settings.keep(editor::given(page, 1).shack_act());
+    release(page);
+    editor::given(page, 1);
+}
+
+/// The tabs asked for at the socket until the editor shows.
+const TO_THE_EDITOR: [&str; 2] = ["settings.shack", "settings.strategies"];
+
+/// The tab opens with the answer to the last change, and is asked for at the socket only then.
+// Proves: TC-039-021-P
+// Factor: section=strategies, course=openedWhenAnswered
+#[test]
+fn another_tab_opens_once_every_change_of_the_editor_is_taken() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = editor_waiting(&settings);
+    hold_with(&mut page, "update_entry", &taken());
+    page.click(&tab("operating"));
+    assert_eq!(waiting(&mut page), ["operating"]);
+    first_taken(&mut page, &mut settings);
+    settings.give(&mut page);
+    let second = editor::given(&mut page, 2).shack_act();
+    assert_eq!(tab_shown(&mut page), "strategies", "the second waits");
+    assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+    settings.keep(second);
+    release(&mut page);
+    assert_eq!(tab_shown(&mut page), "operating");
+    let asked = [&TO_THE_EDITOR[..], &["settings.operating"]].concat();
+    assert_eq!(page.tabs_asked(), asked);
+    editor::given(&mut page, 2);
+}
+
+/// The value is changed again before the first change of it has its outcome, which then shows nowhere:
+/// the tab asked for meanwhile opens by itself once the second is taken.
+// Proves: TC-039-021-P
+// Factor: section=strategies, change=refused, course=openedWhenAnswered; an outcome that does not show, from the requirement
+#[test]
+fn an_outcome_of_the_editor_that_does_not_show_holds_back_no_tab() {
+    for (answer, reason) in editor::not_taken(editor::refused_at("autoKeys.retryMinutes")) {
+        let mut settings = editor::Settings::with_own();
+        let mut page = settings.open_at_own();
+        hold_with(
+            &mut page,
+            "update_entry",
+            answer.as_ref().unwrap_or(&taken()),
+        );
+        hold_with(&mut page, "update_entry", &taken());
+        editor::enter(&mut page, RETRY, "0");
+        editor::enter(&mut page, RETRY, "12");
+        page.click(&tab("operating"));
+        editor::given(&mut page, 1);
+        assert_eq!(waiting(&mut page), ["operating"]);
+
+        if answer.is_some() {
+            release(&mut page);
+        } else {
+            fail_held(&mut page);
+        }
+        let second = settings.assert_asked(&mut page, 2, &editor::own(), |k| {
+            k.auto_keys.retry_minutes = 12;
+        });
+        assert_eq!(tab_shown(&mut page), "strategies", "{reason}: the second");
+        assert_eq!(waiting(&mut page), ["operating"], "{reason}");
+        assert_eq!(editor::reason_at(&mut page, RETRY), "", "{reason}");
+        assert_eq!(result(&mut page), "", "{reason}");
+
+        settings.keep(second);
+        release(&mut page);
+        settings.give(&mut page);
+        assert_eq!(tab_shown(&mut page), "operating", "{reason}");
+        assert_eq!(result(&mut page), "", "{reason}");
+        editor::given(&mut page, 2);
+    }
+}
+
+/// Unlike the field of a setting, the editor's keeps the text that was not taken; it goes, with its
+/// reason, as the other tab opens.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=refused, course=keptByRefusal
+#[test]
+fn a_change_of_the_editor_not_taken_keeps_the_tab_and_stays_in_its_field() {
+    let mut cases: Vec<_> = editor::not_taken(editor::refused_at("autoKeys.retryMinutes"))
+        .into_iter()
+        .map(|(answer, reason)| ("0", 1, answer, reason))
+        .collect();
+    let of_the_field = "Retry after minutes must be a number".to_owned();
+    cases.push(("1x", 0, None, of_the_field));
+    for (text, posts, answer, reason) in cases {
+        let mut page = editor::Settings::with_own().open_at_own();
+        let own = control_value(&mut page, &setting(RETRY)).expect("a value");
+        if posts == 1 {
+            editor::answer_so(&mut page, "update_entry", answer.as_ref());
+        }
+        page.fill(&setting(RETRY), text);
+        page.click(&tab("display"));
+        page.settle();
+        assert_eq!(page.posts().len(), posts, "{reason}");
+        assert_eq!(tab_shown(&mut page), "strategies", "{reason}");
+        assert_eq!(waiting(&mut page), Vec::<String>::new());
+        editor::assert_shows(&mut page, RETRY, text);
+        assert_eq!(page.shown_text(&refusal(RETRY)), reason);
+        assert_eq!(result(&mut page), "", "at the field alone");
+
+        page.click(&tab("display"));
+        assert_eq!(tab_shown(&mut page), "display", "{reason}");
+        page.click(&tab("strategies"));
+        editor::choose_entry(&mut page, editor::OWN);
+        editor::assert_shows(&mut page, RETRY, &own);
+        assert_eq!(page.shown_text(&refusal(RETRY)), "");
+        assert_eq!(page.posts().len(), posts, "nothing more is given");
+    }
+}
+
+/// The tab strategies stays open at the socket while a change waits, on a new one too, since its
+/// values are what the change waits for.
+// Proves: TC-039-021-P
+// Factor: section=strategies, course=closed
+#[test]
+fn the_tab_strategies_is_closed_at_the_socket_once_no_change_of_the_editor_waits() {
+    for is_on_a_new_socket in [false, true] {
+        let mut settings = editor::Settings::with_own();
+        let mut page = editor_waiting(&settings);
+        editor::close_settings(&mut page);
+        assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+        first_taken(&mut page, &mut settings);
+        assert_eq!(page.tabs_asked(), TO_THE_EDITOR, "the second waits");
+        let mut asked = TO_THE_EDITOR.to_vec();
+        if is_on_a_new_socket {
+            page.eval("__wsjtRust.lose()");
+            settings.give_on_a_new_socket(&mut page);
+            asked.push("settings.strategies");
+        } else {
+            settings.give(&mut page);
+        }
+        settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+        asked.push("settings.off");
+        assert_eq!(page.tabs_asked(), asked);
+        assert!(!page.exists(&drawer()));
+    }
+}
+
+/// Settings is opened again, at the tab shack, before the change was given: that tab is asked for at
+/// the socket once none waits.
+// Proves: TC-039-021-E
+// Factor: section=strategies, course=closed; opened again while a change waits, from the requirement
+#[test]
+fn a_tab_opened_while_a_change_of_the_editor_waits_is_asked_for_once_none_does() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = editor_waiting(&settings);
+    editor::close_settings(&mut page);
+    page.click(&shack_at(&control("settings")));
+    assert_eq!(tab_shown(&mut page), "shack");
+    assert_eq!(page.tabs_asked(), TO_THE_EDITOR);
+    first_taken(&mut page, &mut settings);
+    settings.give(&mut page);
+    settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+    assert_eq!(
+        page.tabs_asked(),
+        [&TO_THE_EDITOR[..], &["settings.shack"]].concat()
+    );
+    assert!(!is_unknown(&mut page, &setting("callsign")), "it has come");
+}
+
+/// The settings' revision before the other page's change.
+const REVISION: i64 = 7;
+
+/// An own strategy and two external logs, the second at this address, at `REVISION`, with the problem
+/// entry that opens Settings at files.
+fn shack_with_logs(settings: &editor::Settings, second: &str) -> Vec<ShackValue> {
+    let shack = settings.in_shack(shack_with(vec![
+        ShackValue::LotwStationLocations(two_locations()),
+        ShackValue::LogsWithoutStationLocation(vec![LogWithoutStationLocation {
+            callsign: "DL/HB9BLA".into(),
+            not_sent: 1,
+        }]),
+        external_logs(second),
+    ]));
+    with_shack(shack, ShackValue::Revision(REVISION))
+}
+
+/// Two external logs, the second at this address.
+fn external_logs(second: &str) -> ShackValue {
+    let log = |address: &str| UDPTarget {
+        address: address.into(),
+        port: 2237,
+        enabled: true,
+        messages: vec![UDPMessage::QsoLogged],
+        multicast_ttl: 1,
+        multicast_interface: None,
+    };
+    ShackValue::UdpTargets(vec![log("10.0.0.1"), log(second)])
+}
+
+/// The revision the SaveShack expects, and the addresses of the external logs it gives, its one
+/// change.
+#[track_caller]
+fn logs_saved(post: &Post) -> (Option<i64>, Vec<String>) {
+    let ShackAct::SaveShack(save) = post.shack_act() else {
+        panic!("a SaveShack: {post:?}");
+    };
+    let [SettingChange::UdpTargets(logs)] = save.changes.as_slice() else {
+        panic!("one change of udpTargets: {:?}", save.changes);
+    };
+    let addresses = logs.iter().map(|log| log.address.clone()).collect();
+    (save.expected_revision, addresses)
+}
+
+/// While a change of the editor waits, the tab files opened again shows the external logs it had, and
+/// only the revision tells that another page has changed them. A change made then goes with the
+/// revision of the list it was made from, so that the settings refuse it, or with the new list.
+// Proves: TC-073-001-N
+// Factor: secondChange=firstRefused; another page changes the external logs while the editor keeps the tab files from being asked for, from the requirement
+#[test]
+fn a_change_of_an_external_log_shown_from_before_overwrites_no_change_of_another_page() {
+    let address = |at: usize| setting(&format!("udp_targets[{at}].address"));
+    let mut settings = editor::Settings::with_own();
+    let mut page = opened("files", shack_with_logs(&settings, "10.0.0.2"));
+    page.click(&tab("strategies"));
+    editor::choose_entry(&mut page, editor::OWN);
+    hold_with(&mut page, "update_entry", &taken());
+    editor::enter(&mut page, RETRY, "12");
+    editor::enter(&mut page, CQ_CALLS, "7");
+    let first = editor::given(&mut page, 1).shack_act();
+    page.key(Key::Escape, 0);
+    assert!(!page.exists(&drawer()), "Settings is closed");
+    page.shack(vec![
+        external_logs("10.0.0.9"),
+        ShackValue::Revision(REVISION + 1),
+    ]);
+    page.settle();
+    page.click(&shack_at(&entry("lotw_station_location_missing")));
+    assert_eq!(tab_shown(&mut page), "files");
+    let asked = page.tabs_asked();
+    assert_eq!(
+        asked.last().map(String::as_str),
+        Some("settings.strategies"),
+        "inconclusive: the tab files is asked for already"
+    );
+    let shown = control_value(&mut page, &address(2));
+    assert_eq!(shown.as_deref(), Some("10.0.0.2"), "from before");
+
+    type_in(&mut page, &address(1), "10.0.0.7");
+    settings.keep(first);
+    release(&mut page);
+    // The other page's change counts in the revision, which this TestFake does not know.
+    let mut values = settings.values();
+    values.retain(|value| !matches!(value, ShackValue::Revision(_)));
+    page.shack(values);
+    page.settle();
+    let posts = page.posts();
+    let saves: Vec<&Post> = posts.iter().filter(|p| p.name == "save_shack").collect();
+    assert_eq!(saves.len(), 1, "given once: {posts:?}");
+    let (revision, given_logs) = logs_saved(saves[0]);
+    match revision {
+        Some(REVISION) => assert_eq!(given_logs, ["10.0.0.7", "10.0.0.2"], "refused"),
+        Some(revision) => {
+            assert_eq!(revision, REVISION + 1);
+            assert_eq!(given_logs, ["10.0.0.7", "10.0.0.9"], "the new list");
+        }
+        None => panic!("no revision, with {given_logs:?}"),
+    }
+}
+
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=notANumber, course=closed
+#[test]
+fn a_text_the_editor_refuses_when_settings_closes_shows_in_the_result_line() {
+    for (way, close) in CLOSINGS {
+        let mut page = editor::Settings::with_own().open_at_own();
+        page.fill(&setting(RETRY), "1x");
+        close(&mut page);
+        assert!(!page.exists(&drawer()), "{way} closes");
+        assert_eq!(result(&mut page), "Retry after minutes must be a number");
+        page.assert_no_post();
     }
 }
 
