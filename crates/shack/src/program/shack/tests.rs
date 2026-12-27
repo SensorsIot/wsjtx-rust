@@ -42,7 +42,7 @@ fn every_way_to_an_emergency_halt_overtakes_what_waits() {
 #[test]
 fn an_audio_endpoint_is_named_by_a_save_shack_that_was_taken() {
     let input = save(vec![
-        SettingChange::CallFirst(true),
+        SettingChange::EnableAp(true),
         SettingChange::InputAudioEndpoint(Some("the same id".to_owned())),
     ]);
     let output = save(vec![SettingChange::OutputAudioEndpoint(None)]);

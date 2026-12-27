@@ -628,9 +628,7 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
-    call_first,
     hold_tx,
-    repetition_limit,
     fox_verification_url,
     enable_ap,
     decode_depth,
@@ -815,7 +813,6 @@ record!(RankingKeys {
     states,
     cq_directives,
     order,
-    calling_stations_first,
 });
 record!(AutoKeys {
     leave_mode,

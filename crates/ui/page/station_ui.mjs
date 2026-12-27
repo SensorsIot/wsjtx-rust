@@ -1,7 +1,7 @@
 // WsjtRustUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
 // waterfall.mjs.
 
-import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
@@ -30,7 +30,6 @@ import {
   HOUND_LIMIT_TEXT,
   megahertz,
   MESSAGE_LINES,
-  REPETITION_LIMIT_TEXT,
   TX_LINE,
   utc,
   words,
@@ -188,11 +187,11 @@ export function buildStationUI(place, letter, act, now) {
   bandPlace.append(strategyLine);
   const bandActivity = buildBandActivity(bandPlace, {
     giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
-    call: (met) => choose(met, false),
+    call: choose,
     offerChoices: (callsign, event) => offerChoices(callsign, event),
   });
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
-  const rxFrequency = buildRxFrequency(rxPlace, (met) => choose(met, false));
+  const rxFrequency = buildRxFrequency(rxPlace, choose);
   const periodBar = el("progress", { class: "period-bar", "data-value": "period_gone_pct", max: "100", value: "0" });
   setHelp(periodBar, "The part of the current period gone by, on the shack time; red while this station transmits.");
   const lists = el("div", { class: "lists" }, bandPlace, periodBar, rxPlace);
@@ -269,7 +268,7 @@ export function buildStationUI(place, letter, act, now) {
   const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
 
   const press = (label, help, attributes, pressed) => button(document, label, help, attributes, pressed);
-  const cq = press("CQ", "Calls CQ; during a QSO the CQ starts once it has ended.", { "data-act": "start_cq" }, () =>
+  const cq = press("CQ", "Calls CQ at once; a QSO in progress ends and is not logged.", { "data-act": "start_cq" }, () =>
     give("start_cq", {}),
   );
   const auto = press(
@@ -325,7 +324,7 @@ export function buildStationUI(place, letter, act, now) {
   const autoLine = el("div", { class: "auto-line", "data-text": "auto" });
   const messageLine = el("div", { class: "line mono", "data-text": "message_to_send" });
   const busyLine = el("div", { class: "line mono", "data-text": "busy_with" });
-  const afterLine = el("div", { class: "line", "data-text": "after_this_qso" });
+  const leftLine = el("div", { class: "line", "data-text": "left" });
   const loggedLine = el("div", { class: "line", "data-text": "logged" });
   const problems = buildProblems(document);
 
@@ -345,32 +344,18 @@ export function buildStationUI(place, letter, act, now) {
     el("div", { class: "row buttons" }, cq, auto, tune, haltQso, logAgain, erase, halt, settings, help),
     txLine,
     autoLine,
-    el("div", { class: "lines" }, messageLine, busyLine, afterLine, loggedLine, asking.line),
+    el("div", { class: "lines" }, messageLine, busyLine, leftLine, loggedLine, asking.line),
     problems.element,
   );
 
   ui.append(waterfallPlace, lists, controls);
 
   // --- What the controls give --------------------------------------------------------------------
-  async function choose(met, confirmed) {
+  function choose(met) {
     if (isAuto() || !met?.ranked) return;
     const ranked = { source: met.message.source, message_number: met.message.message_number };
     if (met.ranked.dxpedition_addressee) ranked.dxpedition_addressee = met.ranked.dxpedition_addressee;
-    const features = { ranked_message: ranked, cq_directive_confirmed: confirmed };
-    const answer = await give("station_chosen", features, (text, refused) => {
-      if (refused.code !== "notForStation") asking.say(text);
-    });
-    if (answer.taken || answer.code !== "notForStation") return;
-    const why = met.ranked.why ? `${met.ranked.why} · ` : "";
-    openQuestion(layer, {
-      name: "answer_anyway",
-      text: `${why}Answer anyway?`,
-      halt: haltButton(document, give),
-      answers: [
-        { control: "yes", label: "Answer anyway", help: "Calls this station all the same.", press: () => choose(met, true) },
-        { control: "cancel", label: "Cancel", help: "Calls nobody." },
-      ],
-    });
+    give("station_chosen", { ranked_message: ranked });
   }
 
   /** The choices on a row while they are open; they stay as they were opened, and only those opened
@@ -610,7 +595,7 @@ export function buildStationUI(place, letter, act, now) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends and is not logged; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
@@ -798,6 +783,8 @@ export function buildStationUI(place, letter, act, now) {
     setText(txLine, text);
   }
 
+  const leaveCountText = (count) => `leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`;
+
   function showAutoLine() {
     const on = value("auto_on");
     const parts = [];
@@ -809,16 +796,17 @@ export function buildStationUI(place, letter, act, now) {
       const reason = value("off_reason");
       parts.push(reason ? `Auto off · ${words("off_reason", reason)}` : "Auto off");
     }
-    const left = value("left");
+    // While Auto is off `left` and `leave_count` are the manual selector's (showLines).
+    const left = on ? value("left") : null;
     if (left) parts.push(`left ${left.other_callsign}: ${words("left", left.leave_reason)}`);
-    for (const pause of value("retry_pauses") ?? []) {
+    for (const pause of (on && value("retry_pauses")) || []) {
       const where = [pause.band, words("operating_mode", pause.operating_mode)].filter(Boolean).join(" ");
       parts.push(`no call to ${pause.other_callsign} on ${where} before ${utc(pause.end_ms)}`);
     }
     const cqLeft = value("cq_pause_left");
     if (Number.isFinite(cqLeft)) parts.push(`CQ pause · ${cqLeft} periods left`);
-    const count = value("leave_count");
-    if (count) parts.push(`leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`);
+    const count = on ? value("leave_count") : null;
+    if (count) parts.push(leaveCountText(count));
     const choice = value("tx_choice");
     if (choice) {
       const level = Number.isFinite(choice.level_db) ? ` at ${choice.level_db} dB` : "";
@@ -830,22 +818,17 @@ export function buildStationUI(place, letter, act, now) {
   function showLines() {
     // The values of one event can come one after the other: a limit goes before the message, and
     // the busy line needs both callsigns.
-    const count = value("repetition_count");
+    const isManual = value("auto_on") === false;
+    const count = isManual ? value("leave_count") : null;
     let message = value("message_to_send") ?? "";
-    if (value("repetition_limit_reached") === true) message = REPETITION_LIMIT_TEXT;
-    else if (value("hound_limit_reached") === true) message = HOUND_LIMIT_TEXT;
-    else if (message && count) message += ` · ${count.transmissions} of ${count.limit}`;
+    if (value("hound_limit_reached") === true) message = HOUND_LIMIT_TEXT;
+    else if (message && count) message += ` · ${leaveCountText(count)}`;
     setText(messageLine, message);
     const other = value("other_callsign");
     const busyWith = value("busy_with");
     setText(busyLine, other && busyWith ? `${other} works ${busyWith}` : "");
-    const waiting = value("waiting_start");
-    const refused = value("held_start_refused");
-    const startText = ({ other_callsign: callsign }) => (callsign ? `call ${callsign}` : "CQ");
-    let after = "";
-    if (waiting) after = `After this QSO: ${startText(waiting)}`;
-    else if (refused) after = `Not started: ${startText(refused)} · ${words("held_start_refused", refused.reason)}`;
-    setText(afterLine, after);
+    const left = isManual ? value("left") : null;
+    setText(leftLine, left ? `${left.other_callsign} left · ${words("left", left.leave_reason)}` : "");
     setText(loggedLine, logged.map((one) => `✓ Logged ${one.call}`).join(" · "));
   }
 

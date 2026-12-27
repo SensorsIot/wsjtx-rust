@@ -370,10 +370,6 @@ pub(crate) fn signal_height_ok(px: Option<i64>) -> bool {
     px.is_none_or(|h| h >= 1)
 }
 
-pub(crate) fn repetition_limit_ok(limit: i64) -> bool {
-    (1..=99).contains(&limit)
-}
-
 pub(crate) fn super_fox_tolerance_ok(tolerance: i64) -> bool {
     (1..=100).contains(&tolerance)
 }

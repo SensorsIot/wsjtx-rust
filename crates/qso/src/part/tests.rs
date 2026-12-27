@@ -35,13 +35,11 @@ struct State {
     last_transmission_start_ms: Option<i64>,
     previous_rr73_ms: Option<i64>,
     fox_verified_minute_ms: Option<i64>,
-    repetition_limit: i64,
     tx_offset_hz: f64,
     free_slot_status: Option<FreeSlotStatus>,
     contest_serial: i64,
     qso_exchange: Option<String>,
     answers: Vec<FoxVerificationAnswer>,
-    call_first: bool,
     /// The selected contest and the moment of its selection.
     contest: Option<(Contest, String)>,
 }
@@ -77,14 +75,8 @@ impl SettingsSeam for World {
     fn qso_comment(&self) -> Option<String> {
         None
     }
-    fn call_first(&self) -> bool {
-        self.0.borrow().call_first
-    }
     fn hold_tx(&self) -> bool {
         false
-    }
-    fn repetition_limit(&self) -> i64 {
-        self.0.borrow().repetition_limit
     }
     fn fox_verification_url(&self) -> String {
         String::new()
@@ -229,13 +221,11 @@ fn qso(activity: Activity) -> (QSO, World) {
         last_transmission_start_ms: None,
         previous_rr73_ms: None,
         fox_verified_minute_ms: None,
-        repetition_limit: 3,
         tx_offset_hz: 1500.0,
         free_slot_status: None,
         contest_serial: 7,
         qso_exchange: None,
         answers: Vec::new(),
-        call_first: true,
         contest: None,
     })));
     let qso = QSO::new(QSOSeams {
@@ -325,6 +315,11 @@ fn transmit(qso: &mut QSO, world: &World, content: &str, period_start_ms: i64) {
             snr_db: None,
         },
     });
+}
+
+fn kept(qso: &QSO) -> Vec<String> {
+    let kept = qso.kept_callsigns().into_iter();
+    kept.map(|kept| kept.callsign).collect()
 }
 
 fn completed(out: &[Out]) -> Vec<&CompletedQSO> {
@@ -439,20 +434,6 @@ fn a_message_decoded_twice_counts_once() {
 }
 
 #[test]
-fn a_halted_sending_begins_again_only_where_the_state_changes() {
-    let (mut qso, world) = qso(Activity::None);
-    world.set().repetition_limit = 1;
-    call(&mut qso, "HB9BLA K1ABC -12", 0);
-    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
-    assert_eq!(qso.message_to_send(), None);
-    qso.decoded_message(standard("HB9BLA K1ABC -12", 30_000));
-    qso.run();
-    assert_eq!(qso.message_to_send(), None);
-    qso.decoded_message(standard("HB9BLA K1ABC RRR", 60_000));
-    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
-}
-
-#[test]
 fn the_contest_serial_stays_with_the_qso_once_it_is_sent() {
     let (mut qso, world) = qso(Activity::Rtty);
     world.set().qso_exchange = Some("DX".to_string());
@@ -499,8 +480,73 @@ fn a_halted_qso_goes_on_at_his_rr73_and_is_logged_whole() {
 
     // Logged, it goes on no more.
     call(&mut qso, "HB9BLA K1ABC RR73", 630_000);
-    assert_eq!(qso.dialogue().len(), 1);
-    assert_eq!(qso.qso_exchange_rcvd(), None);
+    assert!(!qso.qso_in_progress());
+}
+
+/// A QSO with K1ABC that has just been logged.
+fn logged_qso() -> (QSO, World) {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    qso.decoded_message(standard("HB9BLA K1ABC RR73", 30_000));
+    transmit(&mut qso, &world, "K1ABC HB9BLA 73", 45_000);
+    assert_eq!(completed(&world.taken()).len(), 1);
+    (qso, world)
+}
+
+#[test]
+fn a_waiting_answer_ends_by_its_own_transmission_another_start_or_a_halt() {
+    let answers = |qso: &QSO| qso.kept_callsigns()[0].answers;
+    let (mut qso, world) = logged_qso();
+    call(&mut qso, "HB9BLA K1ABC RR73", 60_000);
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    assert!(qso.a_priori_context().qso_active);
+
+    // A start that begins nothing and another transmission leave it waiting.
+    let his_73 = CallStation {
+        received_message: standard("HB9BLA K1ABC 73", 60_000),
+    };
+    let refused = qso.call_station(his_73).map(|refused| refused.reason);
+    assert_eq!(refused, Some(StartRefusal::AlreadyLogged));
+    transmit(&mut qso, &world, "CQ HB9BLA JN47", 75_000);
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    assert_eq!(answers(&qso), Some(0));
+
+    transmit(&mut qso, &world, "K1ABC HB9BLA 73", 75_000);
+    assert_eq!((qso.message_to_send(), answers(&qso)), (None, Some(1)));
+
+    call(&mut qso, "HB9BLA K1ABC RR73", 90_000);
+    qso.halt_qso(HaltQSO);
+    assert_eq!((qso.message_to_send(), answers(&qso)), (None, Some(1)));
+
+    call(&mut qso, "HB9BLA K1ABC RR73", 90_000);
+    call(&mut qso, "CQ W1AW FN31", 90_000);
+    assert_eq!(qso.message_to_send(), Some("W1AW HB9BLA JN47"));
+    qso.halt_qso(HaltQSO);
+    assert_eq!(qso.message_to_send(), None);
+    let ended = |out: &Out| matches!(out, Out::Completed(_) | Out::Ended { .. });
+    let ends: Vec<_> = world.taken().into_iter().filter(ended).collect();
+    assert_eq!(ends, [Out::Ended { was_logged: false }], "that with W1AW");
+}
+
+#[test]
+fn a_start_during_a_qso_keeps_it_and_one_refused_leaves_it() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    world.taken();
+    let own_message = CallStation {
+        received_message: standard("CQ HB9BLA JN47", 30_000),
+    };
+    assert!(qso.call_station(own_message).is_some());
+    assert_eq!(qso.dialogue().len(), 2);
+    assert!(qso.kept_callsigns().is_empty());
+    assert_eq!(world.taken(), []);
+
+    call(&mut qso, "CQ W1AW FN31", 30_000);
+    assert_eq!(kept(&qso), ["K1ABC"]);
+    let ended = |out: &Out| matches!(out, Out::Ended { .. });
+    assert!(!world.taken().iter().any(ended));
 }
 
 #[test]
@@ -512,13 +558,12 @@ fn a_message_counted_before_the_halt_enters_nothing_again() {
     call(&mut qso, "HB9BLA K1ABC -12", 0);
     let counts = |qso: &QSO| qso.dialogue().iter().map(|e| e.count).collect::<Vec<_>>();
     assert_eq!(counts(&qso), [1, 1]);
-    // The start is a new count of the message sent before.
     transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 45_000);
-    assert_eq!(counts(&qso), [1, 1, 1]);
+    assert_eq!(counts(&qso), [1, 2]);
 }
 
 #[test]
-fn a_halted_qso_goes_on_at_call_first_without_the_cq() {
+fn a_halted_qso_goes_on_without_the_cq_between() {
     let (mut qso, world) = qso(Activity::None);
     call(&mut qso, "HB9BLA K1ABC -12", 0);
     transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
@@ -526,7 +571,7 @@ fn a_halted_qso_goes_on_at_call_first_without_the_cq() {
     qso.start_cq(StartCQ);
     let cq = qso.message_to_send().unwrap().to_string();
     transmit(&mut qso, &world, &cq, 45_000);
-    qso.decoded_message(standard("HB9BLA K1ABC -10", 60_000));
+    call(&mut qso, "HB9BLA K1ABC -10", 60_000);
     assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA R-05"));
     let texts: Vec<_> = qso.dialogue().iter().map(|e| e.text.as_str()).collect();
     assert_eq!(
@@ -587,16 +632,15 @@ const GOING_ON: [(&str, &str); 4] = [
 ];
 
 #[test]
-fn call_first_takes_a_halted_qso_up_at_every_message_that_goes_on_with_it() {
+fn a_start_from_the_cq_takes_a_halted_qso_up_at_every_message_that_goes_on_with_it() {
     for (his, sent) in GOING_ON {
         let (mut qso, world) = halted_qso(Activity::None);
         qso.start_cq(StartCQ);
         let cq = qso.message_to_send().unwrap().to_string();
         transmit(&mut qso, &world, &cq, 45_000);
-        // Of a station without a halted QSO the same message changes nothing.
-        qso.decoded_message(standard(&his.replace("K1ABC", "W1AW"), 60_000));
-        assert_eq!(qso.message_to_send(), Some(cq.as_str()), "{his}");
         qso.decoded_message(standard(his, 60_000));
+        assert_eq!(qso.message_to_send(), Some(cq.as_str()), "{his}");
+        call(&mut qso, his, 60_000);
         assert_eq!(qso.message_to_send(), Some(sent), "{his}");
         let texts: Vec<_> = qso.dialogue().iter().map(|e| e.text.as_str()).collect();
         assert_eq!(texts, ["HB9BLA K1ABC -12", "K1ABC HB9BLA R-05", his]);
@@ -605,33 +649,12 @@ fn call_first_takes_a_halted_qso_up_at_every_message_that_goes_on_with_it() {
 }
 
 #[test]
-fn call_first_takes_a_hashed_callsign_only_of_a_halted_qso() {
-    let hashed = || {
-        let mut message = standard("HB9BLA K1ABC RR73", 60_000);
-        let Some(PayloadFields::Standard(fields)) = &mut message.fields else {
-            panic!("a standard message");
-        };
-        fields.from_callsign.callsign_kind = CallsignFieldKind::IsHash;
-        fields.from_callsign.text = Some("<K1ABC>".to_string());
-        message
-    };
-    let (mut kept, _world) = halted_qso(Activity::None);
-    let (mut none_kept, _world) = qso(Activity::None);
-    for qso in [&mut kept, &mut none_kept] {
-        qso.start_cq(StartCQ);
-        qso.decoded_message(hashed());
-    }
-    assert_eq!(kept.message_to_send(), Some("K1ABC HB9BLA 73"));
-    assert_eq!(none_kept.a_priori_context().other_callsign, None);
-}
-
-#[test]
 fn a_new_qso_on_his_cq_becomes_the_halted_one_when_he_goes_on_with_it() {
     for (his, sent) in GOING_ON {
         let (mut qso, world) = halted_qso(Activity::None);
         call(&mut qso, "CQ K1ABC FN42", 60_000);
         transmit(&mut qso, &world, "K1ABC HB9BLA JN47", 75_000);
-        assert_eq!(qso.kept_callsigns(), ["K1ABC"]);
+        assert_eq!(kept(&qso), ["K1ABC"]);
         qso.decoded_message(standard(his, 90_000));
         assert_eq!(qso.message_to_send(), Some(sent), "{his}");
         let texts: Vec<_> = qso.dialogue().iter().map(|e| e.text.as_str()).collect();
@@ -701,43 +724,6 @@ fn a_halted_qso_goes_on_with_auto_on_and_off() {
 }
 
 #[test]
-fn after_the_limit_each_step_goes_on_by_itself() {
-    let steps = [
-        ("CQ K1ABC FN42", "HB9BLA K1ABC FN42", "K1ABC HB9BLA -05"),
-        ("CQ K1ABC FN42", "HB9BLA K1ABC -12", "K1ABC HB9BLA R-05"),
-        ("HB9BLA K1ABC FN42", "HB9BLA K1ABC R-12", "K1ABC HB9BLA RRR"),
-        ("HB9BLA K1ABC -12", "HB9BLA K1ABC RRR", "K1ABC HB9BLA 73"),
-        ("HB9BLA K1ABC -12", "HB9BLA K1ABC RR73", "K1ABC HB9BLA 73"),
-        ("HB9BLA K1ABC -12", "HB9BLA K1ABC 73", "K1ABC HB9BLA 73"),
-    ];
-    for call_first in [true, false] {
-        for (start, his, sent) in steps {
-            let (mut qso, world) = qso(Activity::None);
-            world.set().call_first = call_first;
-            world.set().repetition_limit = 1;
-            call(&mut qso, start, 0);
-            let first = qso.message_to_send().unwrap().to_string();
-            transmit(&mut qso, &world, &first, 15_000);
-            assert_eq!(qso.message_to_send(), None, "{start}");
-            assert!(qso.a_priori_context().qso_active);
-            qso.decoded_message(standard(his, 30_000));
-            assert_eq!(qso.message_to_send(), Some(sent), "{start}, {his}");
-        }
-    }
-}
-
-#[test]
-fn his_73_after_the_limit_of_the_rrr_logs_the_qso() {
-    let (mut qso, world) = qso(Activity::None);
-    world.set().repetition_limit = 1;
-    call(&mut qso, "HB9BLA K1ABC R-12", 0);
-    transmit(&mut qso, &world, "K1ABC HB9BLA RRR", 15_000);
-    assert_eq!(qso.message_to_send(), None);
-    qso.decoded_message(standard("HB9BLA K1ABC 73", 30_000));
-    assert_eq!(completed(&world.taken()).len(), 1);
-}
-
-#[test]
 fn a_halted_qso_does_not_go_on_after_another_contest_was_selected() {
     let selected = |place: usize, at: &str| Some((contest_table().remove(place), at.to_string()));
     let (first, again) = ("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z");
@@ -765,13 +751,13 @@ fn a_halted_qso_does_not_go_on_after_another_contest_was_selected() {
 fn the_kept_callsigns_follow_the_time_and_the_station() {
     let (qso, world) = halted_qso(Activity::None);
     let ended_ms = world.set().now_ms;
-    assert_eq!(qso.kept_callsigns(), ["K1ABC"]);
+    assert_eq!(kept(&qso), ["K1ABC"]);
     world.set().mode = OperatingMode::Ft4;
     assert!(qso.kept_callsigns().is_empty());
     world.set().mode = OperatingMode::Ft8;
     let kept_ms = crate::limits::unlogged_qso_limits::KEPT_MINUTES * MINUTE_MS;
     world.set().now_ms = ended_ms + kept_ms;
-    assert_eq!(qso.kept_callsigns(), ["K1ABC"]);
+    assert_eq!(kept(&qso), ["K1ABC"]);
     world.set().now_ms += 1;
     assert!(qso.kept_callsigns().is_empty());
 }

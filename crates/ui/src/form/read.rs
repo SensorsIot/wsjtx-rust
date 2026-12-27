@@ -13,7 +13,7 @@ use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::{
     CreateEntry, CreateSettings, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
     ListAudioEndpoints, ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest,
-    SettingChange, SettingsCollection, StationLetter, ToJson, UpdateCountryFile, UpdateEntry,
+    SettingChange, SettingsCollection, StationLetter, UpdateCountryFile, UpdateEntry,
     UpdateMostWanted, UseShippedContests,
 };
 use wsjt_rust_shacklog::{DXCallGiven, ExportCabrillo, ExportLog, LogAgain};
@@ -64,14 +64,14 @@ impl Body {
     }
 
     /// A feature that must be there.
-    fn must<T: FromJson + ToJson>(&mut self, name: &str) -> Read<T> {
-        self.with(name, value)
+    fn must<T: FromJson>(&mut self, name: &str) -> Read<T> {
+        self.with(name, T::from_json)
     }
 
     /// A feature that may be absent.
-    fn may<T: FromJson + ToJson>(&mut self, name: &str) -> Read<Option<T>> {
+    fn may<T: FromJson>(&mut self, name: &str) -> Read<Option<T>> {
         match self.json(name) {
-            Some(json) => value(json)
+            Some(json) => T::from_json(json)
                 .map(Some)
                 .map_err(|faulty| faulty.in_member(name)),
             None => Ok(None),
@@ -79,53 +79,24 @@ impl Body {
     }
 }
 
-/// A value in the form of the settings' files, without a member the form does not name: a file's
-/// reader passes over one, a request with one is refused.
-fn value<T: FromJson + ToJson>(json: Json) -> Read<T> {
-    let value = T::from_json(json.clone())?;
-    match unnamed(&json, &value.to_json()) {
-        Some(faulty) => Err(faulty),
-        None => Ok(value),
-    }
-}
-
-/// The first member of `given` that the same value as it is written has not.
-fn unnamed(given: &Json, written: &Json) -> Option<FaultyField> {
-    match (given, written) {
-        (Json::Object(given), Json::Object(written)) => given.iter().find_map(|(name, value)| {
-            let within = match written.iter().find(|(known, _)| known == name) {
-                Some((_, written)) => unnamed(value, written)?,
-                None => FaultyField::default(),
-            };
-            Some(within.in_member(name))
-        }),
-        (Json::Array(given), Json::Array(written)) => given
-            .iter()
-            .zip(written)
-            .enumerate()
-            .find_map(|(at, (given, written))| Some(unnamed(given, written)?.in_list(at))),
-        _ => None,
-    }
-}
-
 /// A value that may be set to absent, which `null` says.
-fn may_be_absent<T: FromJson + ToJson>(json: Json) -> Read<Option<T>> {
+fn may_be_absent<T: FromJson>(json: Json) -> Read<Option<T>> {
     match json {
         Json::Null => Ok(None),
-        json => value(json).map(Some),
+        json => T::from_json(json).map(Some),
     }
 }
 
 /// A frequency or an offset: a whole number of Hz, as SettingsFiles writes one.
 fn hz(json: Json) -> Read<f64> {
-    let whole: i64 = value(json)?;
+    let whole = i64::from_json(json)?;
     // Every whole number of Hz a radio or an offset can have is one an f64 holds exactly.
     Ok(whole as f64)
 }
 
 /// One of the literals, by its name on the link.
 fn literal<T: Copy>(json: Json, literals: &[(&str, T)]) -> Read<T> {
-    let name: String = value(json)?;
+    let name = String::from_json(json)?;
     let found = literals.iter().find(|(literal, _)| *literal == name);
     found
         .map(|(_, literal)| *literal)
@@ -284,10 +255,9 @@ pub(super) fn station_act(
             StationAct::ClearOperatorAlerts(ClearOperatorAlerts)
         }
         StationActName::StationChosen => {
-            let mut body = Body::of(given, &["ranked_message", "cq_directive_confirmed"])?;
+            let mut body = Body::of(given, &["ranked_message"])?;
             StationAct::StationChosen(StationChosen {
                 ranked_message: body.with("ranked_message", ranked_message)?,
-                cq_directive_confirmed: body.must("cq_directive_confirmed")?,
             })
         }
         StationActName::DxCallGiven => {
@@ -424,7 +394,7 @@ fn ranked_message(json: Json) -> Read<RankedMessageRef> {
         &["source", "message_number", "dxpedition_addressee?"],
     )?;
     fn count<T: TryFrom<i64>>(json: Json) -> Read<T> {
-        T::try_from(value(json)?).map_err(|_| FaultyField::default())
+        T::try_from(i64::from_json(json)?).map_err(|_| FaultyField::default())
     }
     let source = body.with("source", count)?;
     let message_number = body.with("message_number", count)?;
@@ -520,6 +490,9 @@ fn changes(json: Json) -> Read<Vec<SettingChange>> {
 /// One change, by the name of its value. A name no kind of SettingChange carries is the settings' to
 /// refuse ('CL-005-02').
 fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
+    fn value<T: FromJson>(json: Json) -> Read<T> {
+        T::from_json(json)
+    }
     use DisplaySettingChange as D;
     use SettingChange as C;
     if let Some(display) = name.strip_prefix("display_settings.") {
@@ -562,9 +535,7 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "shack_continent" => C::ShackContinent(may_be_absent(json)?),
         "cq_words" => C::CqWords(value(json)?),
         "cabrillo_header" => C::CabrilloHeader(Box::new(value(json)?)),
-        "call_first" => C::CallFirst(value(json)?),
         "hold_tx" => C::HoldTx(value(json)?),
-        "repetition_limit" => C::RepetitionLimit(value(json)?),
         "fox_verification_url" => C::FoxVerificationUrl(value(json)?),
         "enable_ap" => C::EnableAp(value(json)?),
         "decode_depth" => C::DecodeDepth(value(json)?),

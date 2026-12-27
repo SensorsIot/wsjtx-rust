@@ -26,21 +26,15 @@ fn keys(included: &[&str], excluded: &[&str]) -> RankingKeys {
             excluded: excluded.iter().map(|s| s.to_string()).collect(),
         },
         order: Vec::new(),
-        calling_stations_first: true,
     }
 }
 
 fn view(cq: bool, directive: Option<&str>) -> View {
     View {
-        addressee: None,
         other: Some("K1ABC".to_string()),
-        first: None,
-        named: Vec::new(),
         cq,
         cq_directive: directive.map(str::to_string),
-        signoff: None,
-        grid: None,
-        state: None,
+        ..View::default()
     }
 }
 

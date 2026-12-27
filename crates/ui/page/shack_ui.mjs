@@ -127,7 +127,6 @@ const RANKING_KEYS = Object.freeze([
   { key: "states", label: "States", kind: "inout", contest: true },
   { key: "cq_directives", label: "CQ directives", kind: "inout", contest: true },
   { key: "order", label: "Order", kind: "list" },
-  { key: "calling_stations_first", label: "Calling stations first", kind: "check", contest: true },
 ]);
 const AUTO_KEYS = Object.freeze([
   { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "until_logged", "contest"] },
@@ -1298,9 +1297,7 @@ export function buildShackUI(place, act, now) {
         ],
         radio: radioContent,
         operating: () => [
-          setting("call_first", "Call 1st", "check"),
           setting("hold_tx", "Hold Tx Freq", "check"),
-          setting("repetition_limit", "Repetition limit", "number"),
           setting("enable_ap", "Enable AP", "check"),
           setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
           setting("super_fox_tolerance", "F Tol", "number"),

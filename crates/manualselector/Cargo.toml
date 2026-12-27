@@ -9,24 +9,9 @@ publish = false
 workspace = true
 
 [dependencies]
-# The neighbours whose types cross the manual selector's ports: StartCQ and QSOEnded;
-# RankedMessage; HaltCause.
+# The neighbours whose types cross the manual selector's ports: LeaveCount and Leaving, with the
+# counts behind them; StartCQ and QSOEnded; RankedList; OperatingStrategy and Contest.
+wsjt-rust-auto = { path = "../auto" }
 wsjt-rust-qso = { path = "../qso" }
-wsjt-rust-radiocontroller = { path = "../radiocontroller" }
 wsjt-rust-ranking = { path = "../ranking" }
-
-# The neighbours of the real QSO, over which the tests run the manual selector.
-[dev-dependencies]
-wsjt-rust-bandpicture = { path = "../bandpicture" }
-wsjt-rust-receive = { path = "../receive" }
 wsjt-rust-settings = { path = "../settings" }
-wsjt-rust-shacklog = { path = "../shacklog" }
-wsjt-rust-shacktime = { path = "../shacktime" }
-
-[[test]]
-name = "with_qso"
-path = "tests/with_qso/main_manual.rs"
-
-# What the code (inputs) and the tests read beside the crates this one depends on.
-[package.metadata.harness]
-test_inputs = ["crates/auto/"]

@@ -23,7 +23,7 @@
 //                                       late, header and divider (of a period) in Band Activity;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
-//                                       busy_with, after_this_qso, logged in the controls; result, the result
+//                                       busy_with, left, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
@@ -39,7 +39,7 @@
 //                                       ERROR_ENTRIES
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
-//                                       shack_close, slice_lost with data-station, answer_anyway,
+//                                       shack_close, slice_lost with data-station,
 //                                       row_choices (those on a row), factory_reset,
 //                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,

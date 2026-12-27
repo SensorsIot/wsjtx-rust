@@ -44,7 +44,6 @@ struct World {
     asked_hz: Option<f64>,
     last_transmission_start_ms: Option<i64>,
     heard_by: Vec<String>,
-    kept_callsigns: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -137,9 +136,6 @@ impl StationSeam for Fake {
     fn operating_mode(&self) -> OperatingMode {
         OperatingMode::Ft8
     }
-    fn band(&self) -> Option<String> {
-        Some("20m".to_owned())
-    }
     fn activity_in_force(&self) -> Activity {
         Activity::None
     }
@@ -160,9 +156,6 @@ impl StationSeam for Fake {
     }
     fn sending_psk_spots(&self) -> Vec<String> {
         Vec::new()
-    }
-    fn kept_callsigns(&self) -> Vec<String> {
-        self.0.borrow().kept_callsigns.clone()
     }
 }
 
@@ -221,7 +214,6 @@ impl Bench {
             asked_hz: None,
             last_transmission_start_ms: None,
             heard_by: Vec::new(),
-            kept_callsigns: Vec::new(),
         };
         world(&mut start);
         let world = Rc::new(RefCell::new(start));
@@ -347,8 +339,8 @@ fn unranked(decoded_message: DecodedMessage) -> RankedMessage {
     }
 }
 
-#[test]
-fn the_station_left_at_a_list_is_followed_by_the_next_of_that_list() {
+/// `before`: ranking's list comes again before the QSOEnded.
+fn next_after_leaving(before: bool) {
     let mut bench = Bench::new(|s| s.auto_keys.leave_calls = Some(1));
     bench.list(0, vec![ranked(cq("K1ABC", 0, 800.0), 0)]);
     bench.transmit(1);
@@ -362,43 +354,35 @@ fn the_station_left_at_a_list_is_followed_by_the_next_of_that_list() {
     assert_eq!(bench.given(), ["call K1ABC", "halt"]);
     let left = bench.auto.left().expect("a station is left");
     assert_eq!(left.leave_reason, LeaveReason::Repetitions);
-    bench.ended(false);
-    assert_eq!(bench.given(), ["call W9XYZ"]);
-    assert_eq!(bench.auto.retry_pauses().len(), 1);
-}
-
-/// "HB9BLA <from> RR73".
-fn rr73(from: &str, period: i64) -> DecodedMessage {
-    let mut message = standard("HB9BLA", from, "RR73", period, 800.0);
-    let Some(PayloadFields::Standard(fields)) = &mut message.fields else {
-        panic!("a standard message");
+    // Ranking gives the list again once he is in his retry pause, before or after the QSOEnded.
+    let again = || {
+        vec![
+            ranked(cq("W9XYZ", 2, 900.0), 0),
+            unranked(cq("K1ABC", 2, 800.0)),
+        ]
     };
-    fields.exchange.exchange_kind = QSOExchangeKind::RogerOr73;
-    fields.exchange.text_value = Some("RR73".to_owned());
-    message
+    if before {
+        bench.list(2, again());
+    }
+    assert!(bench.given().is_empty());
+    bench.ended(false);
+    if !before {
+        assert!(bench.given().is_empty());
+        bench.list(2, again());
+    }
+    assert_eq!(bench.given(), ["call W9XYZ"]);
 }
 
 #[test]
-fn the_rr73_of_a_kept_station_is_answered_in_his_retry_pause() {
-    for kept in [false, true] {
-        let mut bench = Bench::new(|s| s.auto_keys.leave_calls = Some(1));
-        bench.list(0, vec![ranked(cq("K1ABC", 0, 800.0), 0)]);
-        bench.transmit(1);
-        bench.list(2, Vec::new());
-        assert_eq!(bench.given(), ["call K1ABC", "halt"]);
-        bench.ended(false);
-        if kept {
-            bench.world.borrow_mut().kept_callsigns = vec!["K1ABC".to_owned()];
-        }
-        bench.list(4, vec![ranked(rr73("K1ABC", 4), 0)]);
-        let expected: &[&str] = if kept { &["call K1ABC"] } else { &[] };
-        assert_eq!(bench.given(), expected);
+fn the_station_left_at_a_list_is_followed_by_the_first_of_that_list_given_again() {
+    for before in [true, false] {
+        next_after_leaving(before);
     }
 }
 
 #[test]
-fn a_silent_station_is_left_for_the_rr73_of_a_kept_one() {
-    for kept in [false, true] {
+fn an_unanswered_station_is_left_for_one_that_calls() {
+    for calls in [false, true] {
         let mut bench = Bench::new(|s| {
             s.auto_keys.leave_calls = Some(9);
             s.auto_keys.leave_for_calling_stations = true;
@@ -406,11 +390,12 @@ fn a_silent_station_is_left_for_the_rr73_of_a_kept_one() {
         bench.list(0, vec![ranked(cq("W9XYZ", 0, 900.0), 0)]);
         bench.transmit(1);
         bench.given();
-        if kept {
-            bench.world.borrow_mut().kept_callsigns = vec!["K1ABC".to_owned()];
+        let mut another = ranked(cq("K1ABC", 2, 800.0), 0);
+        if calls {
+            another.result_kind = Some(RankingResultKind::CallsOwnCallsign);
         }
-        bench.list(2, vec![ranked(rr73("K1ABC", 2), 0)]);
-        let expected: &[&str] = if kept { &["halt"] } else { &[] };
+        bench.list(2, vec![another]);
+        let expected: &[&str] = if calls { &["halt"] } else { &[] };
         assert_eq!(bench.given(), expected);
     }
 }
@@ -459,6 +444,7 @@ fn the_list_of_the_completing_message_is_taken_at_the_qso_ended() {
     list_before_the_end.list(2, completing());
     list_before_the_end.world.borrow_mut().end();
     list_before_the_end.ended(true);
+    list_before_the_end.list(2, completing());
     assert_eq!(list_before_the_end.given(), ["call W9XYZ"]);
 
     let mut list_between_the_end_and_its_item = in_qso();
@@ -476,6 +462,7 @@ fn the_list_of_the_completing_message_is_taken_at_the_qso_ended() {
         world.end();
     }
     completed_by_a_transmission.ended(true);
+    completed_by_a_transmission.list(2, completing());
     assert!(completed_by_a_transmission.given().is_empty());
 }
 
@@ -486,16 +473,19 @@ fn an_offset_asked_for_counts_before_transmit_has_published_it() {
         |world| {
             world.tx_offset_hz = 700.0;
             world.starts_nothing = vec!["K1ABC".to_owned()];
+            // A CQ in progress, which goes on when the call starts nothing.
+            world.active = true;
+            world.message = Some("Tx6".to_owned());
         },
     );
     bench.list(
         0,
         vec![
             ranked(cq("K1ABC", 0, 800.0), 0),
-            ranked(cq("W9XYZ", 0, 900.0), 1),
+            unranked(cq("W9XYZ", 0, CALL_HZ)),
         ],
     );
-    assert_eq!(bench.given(), ["offset 1500", "call K1ABC", "call W9XYZ"]);
+    assert_eq!(bench.given(), ["offset 1500", "call K1ABC", "offset 1700"]);
 }
 
 #[test]

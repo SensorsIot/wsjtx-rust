@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use wsjt_rust_bandpicture::{DecodedMessage, QSOExchange};
 use wsjt_rust_settings::{Activity, OperatingMode};
 
-use crate::dialogue::{is_same_message, Dialogue};
+use crate::dialogue::Dialogue;
 use crate::limits::{busy_other_station_limits, hound_limits};
 use crate::messages::{self, skips_tx1, Basis, Number, Own, Text, Tx4Form};
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
@@ -41,7 +41,8 @@ impl Step {
         }
     }
 
-    fn message(self) -> Number {
+    /// The message of the state.
+    pub fn message(self) -> Number {
         match self {
             Self::Calling => Number::Tx6,
             Self::Replying => Number::Tx1,
@@ -165,17 +166,8 @@ fn valid_grid(said: &Said) -> Option<String> {
     is_valid.then(|| grid.to_string())
 }
 
-/// What halts the sending of a QSO that stays active.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SendingLimit {
-    /// The repetition limit ('CL-039-06').
-    Repetition,
-    /// One of the Hound's limits ('CL-111-10').
-    Hound,
-}
-
 /// The active QSO.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Active {
     pub step: Step,
     pub own: Own,
@@ -186,8 +178,8 @@ pub struct Active {
     texts: Vec<Text>,
     /// The messages before the last change: transmit may have one under way.
     older_texts: Vec<Text>,
-    /// The limit that has halted its sending; None while it sends.
-    pub halted_by: Option<SendingLimit>,
+    /// One of the Hound's limits has halted its sending ('CL-111-10').
+    pub hound_limit_reached: bool,
     /// The contest serial that has gone on the air.
     pub serial_sent: Option<i64>,
     /// The signal report it sends.
@@ -229,7 +221,7 @@ impl Active {
             basis,
             texts,
             older_texts: Vec::new(),
-            halted_by: None,
+            hound_limit_reached: false,
             serial_sent: None,
             counted: VecDeque::new(),
             dialogue: Dialogue::default(),
@@ -270,14 +262,6 @@ impl Active {
         self.first_tx3_ms = earlier.first_tx3_ms.or(self.first_tx3_ms);
     }
 
-    /// Drops what it has of the CQ that ran before a station called: the CQ is no part of an
-    /// earlier QSO that goes on.
-    pub fn forget_cq(&mut self) {
-        self.dialogue = Dialogue::default();
-        self.first_sent_ms = None;
-        self.older_texts.clear();
-    }
-
     /// Whether it has counted no message yet.
     pub fn has_counted_none(&self) -> bool {
         self.counted.is_empty()
@@ -290,7 +274,7 @@ impl Active {
     }
 
     pub fn message_to_send(&self) -> Option<&str> {
-        if self.halted_by.is_some() {
+        if self.hound_limit_reached {
             return None;
         }
         self.text().map(|text| text.to_send.as_str())
@@ -333,15 +317,6 @@ impl Active {
         }
     }
 
-    /// Goes to the state of the answer to a station that calls, with the messages to him.
-    pub fn answer(&mut self, step: Step, other: OtherStation, basis: Basis, texts: Vec<Text>) {
-        self.step = step;
-        self.report_db = basis.report_db;
-        self.other = Some(other);
-        self.basis = basis;
-        self.older_texts = std::mem::replace(&mut self.texts, texts);
-    }
-
     /// Takes a message of the other station to the shack's callsign into what the QSO has counted;
     /// one an earlier QSO that goes on has counted enters nothing again.
     pub fn take(&mut self, message: &DecodedMessage, said: &Said, activity: Activity, now_ms: i64) {
@@ -381,9 +356,7 @@ impl Active {
         const SHIFT_HZ: i64 = 300;
         self.report_db = within_report_range(message.snr_db);
         self.step = Step::RogerSignalReport;
-        if self.halted_by.take().is_some() {
-            self.dialogue.close_own();
-        }
+        self.hound_limit_reached = false;
         let fox_hz = message.frequency_hz.round() as i64;
         let off_fox = self.off_fox == Some(false);
         self.off_fox = Some(off_fox);
@@ -519,9 +492,7 @@ impl Active {
             .into_iter()
             .chain(&self.texts)
             .chain(&self.older_texts)
-            .find(|text| {
-                is_same_message(&text.on_air, content) || is_same_message(&text.to_send, content)
-            })
+            .find(|text| text.is_sent_as(content))
     }
 
     /// Takes a transmission on the air. True: it completes the QSO.
@@ -547,12 +518,6 @@ impl Active {
             Step::Rogers => text.number == Number::Tx4 && text.to_send.ends_with(" RR73"),
             _ => false,
         }
-    }
-
-    /// The count of the message of its state.
-    pub fn count(&self) -> u32 {
-        self.text()
-            .map_or(0, |text| self.dialogue.count_of(&text.on_air))
     }
 
     /// Whether a limit of the Hound has ended ('CL-111-10').

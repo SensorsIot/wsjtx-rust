@@ -5,6 +5,7 @@
 //! crates does not compile.
 
 use wsjt_rust_bandpicture as band_picture;
+use wsjt_rust_qso as qso;
 use wsjt_rust_receive as receive;
 use wsjt_rust_settings as settings;
 use wsjt_rust_shacktime as shack_time;
@@ -187,6 +188,8 @@ convert_period!(receive => band_picture, band_picture => ranking);
 
 convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 
+convert_struct!(qso::KeptCallsign => ranking { callsign, was_logged, answers });
+
 // What ranking reads of the settings.
 convert_struct!(settings::OperatingStrategy => ranking {
     name, ranking_keys, auto_keys, operator_alert_sound, highlights,
@@ -207,7 +210,7 @@ convert_enum!(settings::HighlightClass => ranking {
 convert_struct!(settings::RankingKeys => ranking {
     bands, skip_worked, worked_before_thing, worked_before_scope, worked_before_basis, region,
     region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities, states,
-    cq_directives, order, calling_stations_first,
+    cq_directives, order,
 });
 convert_enum!(settings::WorkedBeforeThing => ranking {
     Dxcc, CallsignKey, GridKey, CqZone, ItuZone, Continent, Prefix,

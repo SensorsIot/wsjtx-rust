@@ -35,9 +35,17 @@ pub enum DXpeditionAddressee {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RankingResultKind {
-    Wanted,
     CallsOwnCallsign,
+    Wanted,
     Candidate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RetryPause {
+    pub other_callsign: String,
+    pub band: Option<String>,
+    pub operating_mode: OperatingMode,
+    pub end_ms: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,7 +114,8 @@ impl WhyText {
     pub const STATE_LIST: &str = "state list";
     pub const CQ_DIRECTIVE: &str = "CQ target";
     pub const CALLS_OWN_CALLSIGN_TEXT: &str = "calls my call";
-    pub const NOT_ANSWERED: &str = "not answered";
+    pub const CANNOT_BE_CALLED: &str = "cannot be called";
+    pub const RETRY_PAUSE_TEXT: &str = "retry pause";
     pub const DUPLICATE_QSO_TEXT: &str = "dupe";
     pub const NEW_MULTIPLIER_TEXT: &str = "new multiplier";
     pub const WANTED_TEXT: &str = "wanted (";

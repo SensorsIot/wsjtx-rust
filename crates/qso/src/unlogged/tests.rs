@@ -105,6 +105,33 @@ fn the_last_one_is_kept_unless_only_the_earlier_has_a_message_of_his() {
 }
 
 #[test]
+fn a_logged_qso_is_found_whatever_the_activity_and_the_contest() {
+    let mut logged = LoggedQSOs::default();
+    logged.remember(with("K1ABC"), 0);
+    logged.count_answer(&with("K1ABC"));
+    let answers = |logged: &LoggedQSOs, alike: &Alike, now_ms| {
+        logged.find(alike, now_ms).map(|logged| logged.answers)
+    };
+    let in_contest = Alike {
+        activity: Activity::WwDigi,
+        contest: Some(("ww_digi".to_string(), None)),
+        ..with("K1ABC")
+    };
+    assert_eq!(answers(&logged, &in_contest, KEPT_MS), Some(1));
+    assert_eq!(answers(&logged, &in_contest, KEPT_MS + 1), None);
+    let on_40m = Alike {
+        band: "40m".to_string(),
+        ..with("K1ABC")
+    };
+    assert_eq!(answers(&logged, &on_40m, 0), None);
+
+    // The next one logged with him takes its place and has no answer yet.
+    logged.remember(in_contest, 10);
+    assert_eq!(answers(&logged, &with("K1ABC"), 10), Some(0));
+    assert_eq!(logged.other_callsigns().count(), 1);
+}
+
+#[test]
 fn an_earlier_one_past_its_time_gives_way() {
     let mut kept = UnloggedQSOs::default();
     kept.keep(with("K1ABC"), qso(1, true), 0);

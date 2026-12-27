@@ -21,7 +21,7 @@ use wsjt_rust_bandpicture::{
 };
 use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, StationChosen};
 use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
-use wsjt_rust_radiocontroller::{HaltCause, SliceAudioValues};
+use wsjt_rust_radiocontroller::SliceAudioValues;
 use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
 use wsjt_rust_receive::{
     APrioriContext, DecoderPaceSeam, HashedCallsign, PeriodParity, Receive, ReceiveSeams,
@@ -171,7 +171,6 @@ struct Own {
     activity_in_force: Activity,
     auto_on: bool,
     transmit_allowed: bool,
-    emergency_halt_cause: Option<HaltCause>,
     own_parity: PeriodParity,
     last_transmission_start_ms: Option<i64>,
     previous_rr73_ms: Option<i64>,
@@ -190,7 +189,6 @@ impl Own {
             activity_in_force: own.activity_in_force(),
             auto_on: own.auto_on(),
             transmit_allowed: own.transmit_allowed(),
-            emergency_halt_cause: own.emergency_halt_cause(),
             own_parity: own.own_parity(),
             last_transmission_start_ms: own.last_transmission_start_ms(),
             previous_rr73_ms: own.previous_rr73_ms(),
@@ -301,7 +299,7 @@ const NO_QSO: APrioriContext = APrioriContext {
 /// The end of QSO::startPort: none in shutdown.
 enum Selector {
     Auto(Box<Auto>),
-    Manual(ManualSelector),
+    Manual(Box<ManualSelector>),
     None,
 }
 
@@ -522,6 +520,7 @@ impl StationThread {
             }
             StationEvent::TransmissionStarted(transmission_started) => {
                 self.at_qso(|qso| qso.transmission_started(transmission_started));
+                self.at_manual_selector(ManualSelector::transmission_started);
             }
             StationEvent::PackedText(packed_text) => {
                 self.at_receive(|receive| receive.packed_text(packed_text));
@@ -706,6 +705,7 @@ impl StationThread {
     fn own_changed(&mut self, value: StationValue) {
         use wsjt_rust_auto::StationAttribute as ForAuto;
         use wsjt_rust_bandpicture::StationAttribute as ForBandPicture;
+        use wsjt_rust_manualselector::StationAttribute as ForManualSelector;
         use wsjt_rust_qso::StationAttribute as ForQso;
         use wsjt_rust_ranking::StationAttribute as ForRanking;
         use wsjt_rust_receive::StationAttribute as ForReceive;
@@ -724,6 +724,9 @@ impl StationThread {
             }
             StationValue::SelectedStrategy => {
                 self.at_ranking(|ranking| ranking.station_changed(ForRanking::SelectedStrategy));
+                self.at_manual_selector(|manual_selector| {
+                    manual_selector.station_changed(ForManualSelector::SelectedStrategy);
+                });
             }
             StationValue::QsoExchange => {
                 self.at_qso(|qso| qso.station_changed(ForQso::QsoExchange));
@@ -732,14 +735,11 @@ impl StationThread {
             StationValue::ActivityInForce => {
                 self.at_qso(|qso| qso.station_changed(ForQso::ActivityInForce));
                 self.at_auto(|auto| auto.station_changed(ForAuto::ActivityInForce));
-            }
-            StationValue::AutoOn => self.auto_changed(),
-            StationValue::EmergencyHaltCause => {
-                let halt_cause = self.ctx.own(|own| own.emergency_halt_cause);
                 self.at_manual_selector(|manual_selector| {
-                    manual_selector.emergency_halt_cause_changed(halt_cause);
+                    manual_selector.station_changed(ForManualSelector::ActivityInForce);
                 });
             }
+            StationValue::AutoOn => self.auto_changed(),
             StationValue::OwnParity => {
                 self.at_receive(|receive| receive.station_changed(ForReceive::OwnParity));
             }
@@ -752,6 +752,7 @@ impl StationThread {
             | StationValue::TxPower
             | StationValue::PropagationMode
             | StationValue::OffReason
+            | StationValue::EmergencyHaltCause
             | StationValue::TransmitCondition
             | StationValue::PreviousRr73Ms
             | StationValue::FoxVerifiedMinuteMs => {}
@@ -773,13 +774,11 @@ impl StationThread {
                     station: Ends::of(&self.ctx),
                 })))
             } else {
-                let mut manual_selector = new_manual_selector(&self.ctx);
-                manual_selector
-                    .emergency_halt_cause_changed(self.ctx.own(|own| own.emergency_halt_cause));
-                Selector::Manual(manual_selector)
+                manual_selector(&self.ctx)
             };
+            // Either can end the QSO as it is made.
+            self.follow_qso();
         }
-        self.at_qso(|qso| qso.station_changed(wsjt_rust_qso::StationAttribute::AutoOn));
         self.at_ranking(|ranking| {
             ranking.station_changed(wsjt_rust_ranking::StationAttribute::AutoOn);
         });
@@ -797,6 +796,10 @@ impl StationThread {
             ranking.band_picture_changed(wsjt_rust_ranking::BandPictureAttribute::ReceiveReady);
         });
         self.at_auto(Auto::receive_ready_changed);
+        self.at_manual_selector(|manual_selector| {
+            manual_selector
+                .station_changed(wsjt_rust_manualselector::StationAttribute::ReceiveReady);
+        });
         self.at_own(OwnStation::run);
     }
 
@@ -844,11 +847,6 @@ impl StationThread {
         self.at_own(OwnStation::settings_changed);
         let same_country_file = Arc::ptr_eq(&now.country_file, &before.country_file);
         let (now, before) = (&now.values, &before.values);
-        if now.repetition_limit != before.repetition_limit {
-            self.at_qso(|qso| {
-                qso.settings_changed(wsjt_rust_qso::SettingsAttribute::RepetitionLimit)
-            });
-        }
         let callsign = now.callsign != before.callsign;
         let grid_locator = now.grid_locator != before.grid_locator;
         let selected_contest = now.selected_contest != before.selected_contest;
@@ -915,6 +913,12 @@ impl StationThread {
             if changed {
                 self.at_auto(|auto| auto.settings_changed(attribute));
             }
+        }
+        if selected_contest {
+            self.at_manual_selector(|manual_selector| {
+                manual_selector
+                    .settings_changed(wsjt_rust_manualselector::SettingsAttribute::SelectedContest);
+            });
         }
     }
 
@@ -1076,10 +1080,7 @@ impl StationThread {
         let Some(ranked_message) = self.ui.ranked_message(named).filter(|_| kept).cloned() else {
             return ActAnswer::NotFound;
         };
-        let station_chosen = StationChosen {
-            ranked_message,
-            cq_directive_confirmed: chosen.cq_directive_confirmed,
-        };
+        let station_chosen = StationChosen { ranked_message };
         self.at_manual_selector(|manual_selector| manual_selector.station_chosen(station_chosen));
         match self.ctx.choice_answer.take() {
             Some(item) => ActAnswer::Item(Box::new(item)),
@@ -1212,8 +1213,6 @@ impl StationThread {
                 UiValue::MessageToSend(qso.message_to_send().map(str::to_owned)),
                 UiValue::OtherCallsign(qso.a_priori_context().other_callsign),
                 UiValue::BusyWith(qso.busy_with().map(str::to_owned)),
-                UiValue::RepetitionCount(qso.repetition_count()),
-                UiValue::RepetitionLimitReached(qso.repetition_limit_reached()),
                 UiValue::HoundLimitReached(qso.hound_limit_reached()),
                 UiValue::HoundVerified(qso.hound_verified()),
                 UiValue::FoxVerificationResult(qso.fox_verification_result().to_vec()),
@@ -1245,31 +1244,20 @@ impl StationThread {
                 UiValue::IgnoreList(ranking.ignore_list().to_vec()),
                 UiValue::OwnContinent(ranking.own_continent().convert()),
                 UiValue::OperatorAlertHistory(ranking.operator_alert_history().to_vec()),
+                UiValue::RetryPauses(ranking.retry_pauses()),
             ]);
         });
-        let auto = match &self.selector {
-            Selector::Auto(auto) => Some(&**auto),
-            Selector::Manual(_) | Selector::None => None,
-        };
-        let manual_selector = match &self.selector {
-            Selector::Manual(manual_selector) => Some(manual_selector),
-            Selector::Auto(_) | Selector::None => None,
+        let (auto, left, leave_count) = match &self.selector {
+            Selector::Auto(auto) => (Some(&**auto), auto.left(), auto.leave_count()),
+            Selector::Manual(manual_selector) => {
+                (None, manual_selector.left(), manual_selector.leave_count())
+            }
+            Selector::None => (None, None, None),
         };
         values.extend([
-            UiValue::WaitingStart(
-                manual_selector
-                    .and_then(ManualSelector::waiting_start)
-                    .cloned(),
-            ),
-            UiValue::HeldStartRefused(
-                manual_selector
-                    .and_then(ManualSelector::held_start_refused)
-                    .cloned(),
-            ),
             UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
-            UiValue::Left(auto.and_then(Auto::left).cloned()),
-            UiValue::RetryPauses(auto.map_or_else(Vec::new, |auto| auto.retry_pauses().to_vec())),
-            UiValue::LeaveCount(auto.and_then(Auto::leave_count)),
+            UiValue::Left(left.cloned()),
+            UiValue::LeaveCount(leave_count),
             UiValue::CqPauseLeft(auto.and_then(Auto::cq_pause_left)),
             UiValue::TxChoice(auto.and_then(Auto::tx_choice)),
         ]);
@@ -1277,17 +1265,15 @@ impl StationThread {
     }
 }
 
-fn new_manual_selector(ctx: &Rc<Context>) -> ManualSelector {
-    ManualSelector::new(ManualSelectorSeams {
+fn manual_selector(ctx: &Rc<Context>) -> Selector {
+    Selector::Manual(Box::new(ManualSelector::new(ManualSelectorSeams {
         qso: Ends::of(ctx),
         manual_choice: Ends::of(ctx),
         rx_frequency_choice: Ends::of(ctx),
         manual_cq: Ends::of(ctx),
-    })
-}
-
-fn manual_selector(ctx: &Rc<Context>) -> Selector {
-    Selector::Manual(new_manual_selector(ctx))
+        settings: Ends::of(ctx),
+        station: Ends::of(ctx),
+    })))
 }
 
 fn ranking_refused(answer: Result<(), RankingRefused>) -> Option<AnswerItem> {

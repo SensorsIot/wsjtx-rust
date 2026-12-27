@@ -5,6 +5,7 @@ use wsjt_rust_receive::{pack_text, HashedCallsignTable, MessageFamily};
 use wsjt_rust_settings::Activity;
 
 use crate::port::StartRefusal;
+use crate::record::allows_callsign;
 
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,9 @@ const RTTY_HIGHEST_SERIAL: i64 = 7999;
 /// messages are made only to learn whether they can be.
 const STAND_IN_CALLSIGN: &str = "K1A";
 const STAND_IN_GRID_LOCATOR: &str = "AA00";
+const STAND_IN_LONG_GRID_LOCATOR: &str = "AA00AA";
+const STAND_IN_FIELD_DAY_EXCHANGE: &str = "1A CT";
+const STAND_IN_STATE: &str = "CT";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tx4Form {
@@ -80,6 +84,20 @@ pub struct Text {
     pub carries_contest_serial: bool,
 }
 
+impl Text {
+    /// Whether a transmission of `content` sends it: the packer alone puts some callsigns in angle
+    /// brackets.
+    pub fn is_sent_as(&self, content: &str) -> bool {
+        [&self.on_air, &self.to_send]
+            .iter()
+            .any(|text| without_brackets(text) == without_brackets(content))
+    }
+}
+
+fn without_brackets(text: &str) -> String {
+    text.replace(['<', '>'], "")
+}
+
 /// Whether the first message of a start that would be Tx1 is Tx2.
 pub fn skips_tx1(activity: Activity) -> bool {
     match activity {
@@ -121,6 +139,32 @@ pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> 
         with_thanks: false,
     };
     with_station(&own, STAND_IN_CALLSIGN, &basis).is_some()
+}
+
+/// Whether a start with the station of callsign `other` fails neither with stationNotCallable nor
+/// with callsignsNotSendable for its callsign, whatever the station itself lacks for a start
+/// ('CL-097-02'). Both callsigns are in capitals.
+pub fn callsign_callable(activity: Activity, own_callsign: &str, other: &str) -> bool {
+    let mut own = Own {
+        callsign: own_callsign.to_string(),
+        grid_locator: STAND_IN_LONG_GRID_LOCATOR.to_string(),
+    };
+    if own.callsign.is_empty() || !own_usable(activity, &own) {
+        own.callsign = STAND_IN_CALLSIGN.to_string();
+    }
+    let qso_exchange = match activity {
+        Activity::FieldDay => STAND_IN_FIELD_DAY_EXCHANGE,
+        _ => STAND_IN_STATE,
+    };
+    let basis = Basis {
+        activity,
+        qso_exchange: Some(qso_exchange.to_string()),
+        contest_serial: 1,
+        report_db: 0,
+        tx4_form: Tx4Form::Rrr,
+        with_thanks: false,
+    };
+    allows_callsign(other) && with_station(&own, other, &basis).is_some()
 }
 
 /// Whether the shack's callsign and grid locator, each long enough for a message, are also what the
@@ -380,7 +424,6 @@ fn text(number: Number, to_send: String, sent: Option<&Sent>) -> Option<Text> {
         hashed_callsigns: Vec::new(),
     };
     let packed = pack_text(&to_send, &no_callsigns)?;
-    let without_brackets = |text: &str| text.replace(['<', '>'], "");
     if matches!(
         packed.family,
         MessageFamily::FreeText

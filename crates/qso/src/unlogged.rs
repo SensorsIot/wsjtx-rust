@@ -1,4 +1,5 @@
-//! The QSOs that ended unlogged and go on when their station calls again ('CL-010-34').
+//! The QSOs that ended and that a start on a message of their station still belongs to: an unlogged
+//! one goes on ('CL-010-34'), a logged one gets an answer to his repeat ('CL-010-42').
 
 use wsjt_rust_settings::{Activity, OperatingMode};
 
@@ -23,7 +24,21 @@ pub struct Alike {
     pub contest: Option<(String, Option<String>)>,
 }
 
-#[derive(Debug)]
+impl Alike {
+    /// Whether the four are the same by which a logged QSO is remembered.
+    fn is_same_as_logged(&self, logged: &Self) -> bool {
+        self.other_callsign == logged.other_callsign
+            && self.band == logged.band
+            && self.operating_mode == logged.operating_mode
+            && self.own_callsign == logged.own_callsign
+    }
+}
+
+fn is_kept_at(ended_ms: i64, now_ms: i64) -> bool {
+    now_ms - ended_ms <= unlogged_qso_limits::KEPT_MINUTES * MS_PER_MINUTE
+}
+
+#[derive(Debug, Clone)]
 struct Unlogged {
     alike: Alike,
     qso: Active,
@@ -31,14 +46,14 @@ struct Unlogged {
 }
 
 /// The QSOs kept, at most one of each `Alike`.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct UnloggedQSOs(Vec<Unlogged>);
 
 impl UnloggedQSOs {
     /// Keeps a QSO that ends unlogged. It takes the place of the one kept before it, unless only
     /// that one has a message of his.
     pub fn keep(&mut self, alike: Alike, qso: Active, now_ms: i64) {
-        self.0.retain(|kept| kept.is_kept_at(now_ms));
+        self.0.retain(|kept| is_kept_at(kept.ended_ms, now_ms));
         if let Some(place) = self.place_of(&alike) {
             if self.0[place].qso.dialogue.has_received() && !qso.dialogue.has_received() {
                 return;
@@ -52,26 +67,23 @@ impl UnloggedQSOs {
         });
     }
 
-    /// The QSO that can go on.
-    pub fn find(&self, alike: &Alike, now_ms: i64) -> Option<&Active> {
+    /// The QSO that can go on, with its end.
+    pub fn find(&self, alike: &Alike, now_ms: i64) -> Option<(&Active, i64)> {
         self.0
             .iter()
-            .find(|kept| kept.alike == *alike && kept.is_kept_at(now_ms))
-            .map(|kept| &kept.qso)
+            .find(|kept| kept.alike == *alike && is_kept_at(kept.ended_ms, now_ms))
+            .map(|kept| (&kept.qso, kept.ended_ms))
     }
 
-    /// What each QSO still kept must have alike with a start.
-    pub fn alikes(&self, now_ms: i64) -> impl Iterator<Item = &Alike> {
-        self.0
-            .iter()
-            .filter(move |kept| kept.is_kept_at(now_ms))
-            .map(|kept| &kept.alike)
+    /// The other station of each QSO, also of one that can go on no more.
+    pub fn other_callsigns(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|kept| kept.alike.other_callsign.as_str())
     }
 
     /// Gives the QSO that goes on, or drops the one a logged QSO leaves behind.
     pub fn take(&mut self, alike: &Alike, now_ms: i64) -> Option<Active> {
         let kept = self.0.remove(self.place_of(alike)?);
-        kept.is_kept_at(now_ms).then_some(kept.qso)
+        is_kept_at(kept.ended_ms, now_ms).then_some(kept.qso)
     }
 
     fn place_of(&self, alike: &Alike) -> Option<usize> {
@@ -79,8 +91,52 @@ impl UnloggedQSOs {
     }
 }
 
-impl Unlogged {
-    fn is_kept_at(&self, now_ms: i64) -> bool {
-        now_ms - self.ended_ms <= unlogged_qso_limits::KEPT_MINUTES * MS_PER_MINUTE
+/// A logged QSO that is remembered.
+#[derive(Debug)]
+pub struct Logged {
+    alike: Alike,
+    pub ended_ms: i64,
+    /// The number of answers sent for it.
+    pub answers: u32,
+}
+
+/// The logged QSOs remembered, the latest one of the same four.
+#[derive(Debug, Default)]
+pub struct LoggedQSOs(Vec<Logged>);
+
+impl LoggedQSOs {
+    pub fn remember(&mut self, alike: Alike, now_ms: i64) {
+        self.0.retain(|logged| {
+            is_kept_at(logged.ended_ms, now_ms) && !alike.is_same_as_logged(&logged.alike)
+        });
+        self.0.push(Logged {
+            alike,
+            ended_ms: now_ms,
+            answers: 0,
+        });
+    }
+
+    pub fn find(&self, alike: &Alike, now_ms: i64) -> Option<&Logged> {
+        self.0.iter().find(|logged| {
+            alike.is_same_as_logged(&logged.alike) && is_kept_at(logged.ended_ms, now_ms)
+        })
+    }
+
+    /// The other station of each QSO, also of one remembered no more.
+    pub fn other_callsigns(&self) -> impl Iterator<Item = &str> {
+        self.0
+            .iter()
+            .map(|logged| logged.alike.other_callsign.as_str())
+    }
+
+    /// An answer for the QSO has gone on the air.
+    pub fn count_answer(&mut self, alike: &Alike) {
+        let logged = self
+            .0
+            .iter_mut()
+            .find(|logged| alike.is_same_as_logged(&logged.alike));
+        if let Some(logged) = logged {
+            logged.answers += 1;
+        }
     }
 }
