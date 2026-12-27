@@ -2922,19 +2922,13 @@ package WsjtRustRadioControllerRequirements {
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {
         subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def LoggedEnd {
-            enum timeout; enum rejected; enum protocol; enum portFailed;
-            enum answered { doc /* No line is written. */ }
-            enum unavailable { doc /* No line is written. */ }
-            enum cancelled { doc /* No line is written. */ }
-        }
-        in exchangeEnd : LoggedEnd default LoggedEnd::timeout {
-            ref :> link.radio; ref :> radioController.life;
-            ref :> radioController.sliceTwins.sliceTwinTimePort.timeOfDayMs; }
-        in rotate : Boolean default false { ref :> link.radioLinkLog.rotateBytes; }
-        in lineNotWritten : Boolean default false { ref :> link.radioLinkLog.fileName; }
+        doc /* An exchange with the radio ends with timeout, one with rejected, one with protocol
+               and one by a serial port that fails: the radio link log has one line for each, with
+               its time of day, what was asked and how it ended. An exchange that is answered, one
+               that is unavailable and one that is cancelled have no line. The file reaches
+               rotateBytes: it moves in the place of the older one, and no line is lost. A line
+               cannot be written: it is lost, and the exchanges go on as with a file that is
+               written. */
         objective { verify 'CL-008-21'; }
     }
 
