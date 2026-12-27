@@ -648,7 +648,7 @@ package WsjtRustAutoRequirements {
             ref :> auto.pskSpotsInUse; ref :> auto.heardBy; ref :> auto.sendingPSKSpots; }
         in otherStationAnswered : OtherStationAnswered
             default OtherStationAnswered::notAnsweredYet {
-            ref :> auto.rankedListPort.rankedList; }
+            ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.messageToSend; }
         in otherStationBusy : Boolean default false { ref :> auto.startPort.busyWith; }
         in moveEvery : MoveEvery default MoveEvery::moveEveryPositive {
             ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
@@ -705,7 +705,8 @@ package WsjtRustAutoRequirements {
         in onTxOffset : OnTxOffset default OnTxOffset::anotherOnIt {
             ref :> auto.rankedListPort.rankedList; ref :> auto.txOffsetPort.txOffset; }
         in moveHeld : MoveHeld default MoveHeld::notHeld {
-            ref :> auto.startPort.qsoExchangeRcvd; ref :> auto.rankedListPort.rankedList; }
+            ref :> auto.startPort.qsoExchangeRcvd; ref :> auto.startPort.messageToSend;
+            ref :> auto.rankedListPort.rankedList; }
         in duringCQ : Boolean default false { ref :> auto.startPort.qsoActive; }
         objective { verify 'CL-097-13'; }
     }

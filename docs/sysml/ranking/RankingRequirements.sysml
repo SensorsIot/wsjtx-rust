@@ -174,9 +174,10 @@ package WsjtRustRankingRequirements {
              DXpedition message is no call. A decoded message of a station with whom the
              station's QSO has ended is no call when its period starts no later than the newest
              period at that end (CL-097-15). During his retry pause it is no call either when it is
-             of the same kind as his newest decoded message to the shack's callsign at that end;
-             one of another kind is a call, and so is each where he had sent the shack nothing
-             before that end. The kinds are those of the classing of 'CL-010-02': grid locator,
+             of the same kind as his newest decoded message to the shack's callsign of that QSO: of
+             the newest period at its beginning, when otherCallsign became his, or a later one, up
+             to its end. One of another kind is a call, and so is each where he had sent the shack
+             none of those. The kinds are those of the classing of 'CL-010-02': grid locator,
              signal report, R and signal report, RRR or RR73, 73; a message of none of them counts
              as the grid locator.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.

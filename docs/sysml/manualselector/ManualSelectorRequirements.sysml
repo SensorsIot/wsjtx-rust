@@ -84,12 +84,16 @@ package WsjtRustManualSelectorRequirements {
              the manual selector in Auto's place and the PSK cases and moveEvery values of
              'CL-097-05'. A QSO in progress when Auto goes off is worked as Auto works one in
              progress at its start. The counts start at 0 there, at each CallStation that begins,
-             also one for the station of the QSO in progress, and at a change of the selection.
+             also one for the station of the QSO in progress, at a change of the selection and when
+             the Hound ends, and with them the two times of untilLogged start anew: at a
+             CallStation from the decoded message he was called on, else from the first list taken
+             after it, as for a QSO in progress when Auto starts. A change of the selection and the
+             Hound's end leave whether he has answered as it was.
              What differs: no Tx offset is moved, and a change point counts all the same; no
              station is left for one that calls the station, whatever leaveForCallingStations is;
              a change of the selection ends nothing; while activityInForce is hound nothing is
              counted, nobody is given up and leaveCount is absent, since only the Hound's limits
-             hold then ('CL-111-10'), and when the Hound ends the counts start at 0.
+             hold then ('CL-111-10').
              At a giving up the manual selector gives HaltQSO (startPort), and left names the
              station and the LeaveReason. left stays until the next start that begins, and is
              absent at a new manual selector.
