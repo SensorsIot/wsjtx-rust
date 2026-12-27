@@ -1,5 +1,5 @@
 //! The values the crate does not hold: read from the SysmlModel, the definitions DecodeQuality,
-//! NoTransmissionCorpus, Repeatability and DecodeBudgets of docs/sysml/receive/Receive.sysml, and
+//! NoTransmissionCorpus and Repeatability of docs/sysml/receive/Receive.sysml, and
 //! OperatingModeFigures of docs/sysml/settings/Settings.sysml.
 
 use super::signal::{read_text, repository_file};

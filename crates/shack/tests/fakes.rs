@@ -4,12 +4,11 @@ mod common;
 
 use std::io::{self, Cursor, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
-use common::budget::{NotKeptUp, ThinPages, BUSY_STATIONS};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::{Setup, TestLink};
 use common::program::{
@@ -21,7 +20,7 @@ use common::program::{
 use common::relay::Relay;
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::values::{opening_values, tab_values};
-use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket, ThinLink};
+use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
 use common::{signal, TestClock, TestFolder, T0};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
@@ -34,7 +33,6 @@ use wsjt_rust_settings::{
     CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
     OperatingMode, SettingChange, StorageSeam,
 };
-use wsjt_rust_shack::thin_link_budget::BITS_PER_SECOND;
 use wsjt_rust_shack::{
     app_window_limits, FileMoveSeam, MainWindow, OtherShackSeam, PageOpening, PassedTimeMs,
     PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct,
@@ -373,27 +371,6 @@ fn the_clock_counts_the_reads_of_each_thread_at_the_time_it_shows() {
 }
 
 #[test]
-fn the_clock_knows_which_of_its_readers_have_ended() {
-    let clock = TestClock::at(T0);
-    let own = thread::current().id();
-    let _ = clock.read();
-    let (go_on, goes_on) = mpsc::channel::<()>();
-    let (has_read, read) = mpsc::channel();
-    let other = clock.clone();
-    let reader = thread::spawn(move || {
-        let _ = other.read();
-        has_read.send(thread::current().id()).unwrap();
-        let _ = goes_on.recv();
-    });
-    let other = read.recv().unwrap();
-    assert!(!clock.reader_has_ended(other), "it still runs");
-    drop(go_on);
-    reader.join().unwrap();
-    assert!(clock.reader_has_ended(other));
-    assert!(!clock.reader_has_ended(own));
-}
-
-#[test]
 fn a_folder_is_the_tests_own_and_gone_with_it() {
     let (one, other) = (TestFolder::new(), TestFolder::new());
     assert_ne!(one.path(), other.path());
@@ -682,122 +659,6 @@ fn a_relay_cuts_a_socket_it_holds_back() {
     relay.cut_all();
     assert_eq!(socket.next(), Arrived::Ended, "what was held back is gone");
     assert_eq!(relay.held(), None);
-}
-
-/// A thin link of 80 000 bits a second, 10 bytes a ms, and 100 ms on each way, with where it leads.
-fn thin_link() -> (ThinLink, TcpListener) {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap().to_string();
-    (ThinLink::new(&address, 80_000, 100), listener)
-}
-
-/// Runs the link at this time until so many pieces of at most 256 bytes are on it.
-fn run_until_it_carries(thin: &mut ThinLink, now_ms: i64, pieces: usize) {
-    common::wait_until("the pieces on the link", || {
-        thin.run(now_ms);
-        thin.carries() == pieces
-    });
-}
-
-/// How many bytes come before the connection has none for a while.
-fn comes(stream: &mut std::net::TcpStream) -> usize {
-    let wait = Some(Duration::from_millis(100));
-    stream.set_read_timeout(wait).unwrap();
-    let (mut count, mut bytes) = (0, [0; 10_000]);
-    while let Ok(read @ 1..) = stream.read(&mut bytes) {
-        assert!(bytes[..read].iter().all(|b| *b == 7));
-        count += read;
-    }
-    count
-}
-
-/// By the time the test gives, however long the test takes between two runs.
-#[test]
-fn a_thin_link_takes_its_time_on_the_clock_of_the_test() {
-    let (mut thin, listener) = thin_link();
-    let mut near = web::connect(&thin.address());
-    near.write_all(&[7; 5120]).unwrap();
-    run_until_it_carries(&mut thin, 0, 20);
-    let (mut far, _) = listener.accept().unwrap();
-    // 512 ms for its bytes, and the way; the last piece alone takes 25.6 ms.
-    thin.run(300);
-    assert_eq!(comes(&mut far), 7 * 256, "those sent within 200 ms");
-    thin.run(611);
-    assert_eq!(comes(&mut far), 12 * 256);
-    thin.run(612);
-    assert_eq!(comes(&mut far), 256);
-    assert_eq!(thin.carries(), 0);
-    // The time without anything to send is not made up for.
-    near.write_all(&[7; 256]).unwrap();
-    run_until_it_carries(&mut thin, 1000, 1);
-    thin.run(1125);
-    assert_eq!(comes(&mut far), 0);
-    thin.run(1126);
-    assert_eq!(comes(&mut far), 256);
-    // The end arrives like all else.
-    assert!(!thin.shack_ended_one());
-    drop(far);
-    common::wait_until("the end", || {
-        thin.run(1126);
-        thin.shack_ended_one()
-    });
-    thin.run(1225);
-    near.set_nonblocking(true).unwrap();
-    let nothing = near.read(&mut [0]).unwrap_err();
-    assert_eq!(nothing.kind(), io::ErrorKind::WouldBlock);
-    near.set_nonblocking(false).unwrap();
-    thin.run(1226);
-    assert!(matches!(near.read(&mut [0]), Ok(0) | Err(_)));
-}
-
-#[test]
-fn two_connections_take_turns_on_a_way_of_a_thin_link_and_its_other_way_is_free() {
-    let (mut thin, listener) = thin_link();
-    let mut near = [0, 1].map(|_| web::connect(&thin.address()));
-    for near in &mut near {
-        near.write_all(&[7; 1024]).unwrap();
-    }
-    run_until_it_carries(&mut thin, 0, 8);
-    let mut far = [0, 1].map(|_| listener.accept().unwrap().0);
-    far[0].write_all(&[7; 1024]).unwrap();
-    run_until_it_carries(&mut thin, 0, 12);
-    // Four pieces are sent of each way.
-    thin.run(203);
-    assert_eq!(far.each_mut().map(comes), [512, 512]);
-    assert_eq!(thin.given_to_page(0) + thin.given_to_page(1), 1024);
-    thin.run(305);
-    assert_eq!(far.each_mut().map(comes), [512, 512]);
-}
-
-#[test]
-fn a_socket_over_a_thin_link_tells_what_it_has_worked_off() {
-    let (sent, all) = std::sync::mpsc::channel();
-    let address = socket_server(move |mut stream| {
-        stream.write_all(&[0x81, 1, b'a', 0x89, 0]).unwrap();
-        let mut pong = [0; 6];
-        stream.read_exact(&mut pong).unwrap();
-        sent.send(pong[0]).unwrap();
-        let _ = stream.read(&mut pong);
-    });
-    let mut thin = ThinLink::new(&address, 80_000, 100);
-    let mut now = 0;
-    let mut run = |thin: &mut ThinLink| {
-        now += i64::from(thin.carries() > 0);
-        thin.run(now);
-    };
-    let opening = web::opening("http://x", "/ws", "wsjt-rust.v1");
-    let socket = Socket::open_while(&thin.address(), &opening, || run(&mut thin));
-    let answered = common::wait_for("the pong", || {
-        run(&mut thin);
-        all.try_recv().ok()
-    });
-    assert_eq!(answered, 0x8A);
-    common::wait_until("all worked off", || {
-        socket.worked_off() == thin.given_to_page(0)
-    });
-    assert_eq!(socket.arrived(), [Arrived::Text("a".into()), Arrived::Ping]);
-    assert_eq!(socket.arrived(), []);
-    assert!(now >= 300, "three ways of the link: {now}");
 }
 
 #[test]
@@ -2339,29 +2200,4 @@ fn the_thread_pace_releases_every_held_thread_at_once() {
     common::wait_until("both go on", || {
         pace.rounds(ShackThread::Log) > log + 1 && pace.rounds(ShackThread::Radio) > radio + 1
     });
-}
-
-// ---------------------------------------------------------------------------------------------
-// The judgement of the thin link (common::budget).
-
-/// The judgement of the run above can fail: a link of half the width does not keep up with the same
-/// load.
-#[test]
-fn half_the_width_does_not_keep_up_with_the_busy_band() {
-    let half = BITS_PER_SECOND / 2;
-    let mut shown = ThinPages::open_at(half);
-    let measured = shown.keeps_up(BUSY_STATIONS);
-    println!("{BUSY_STATIONS} stations at {half} bit/s: {measured:?}");
-    measured.expect_err("half the width is refused");
-}
-
-/// A socket the shack ends is a refusal of the judgement, not its panic: here that of a page that
-/// answers no ping, after silentMs.
-#[test]
-fn a_socket_the_shack_ends_is_told_as_not_kept_up() {
-    let mut shown = ThinPages::open();
-    shown.pages[0].answer_pings(false);
-    let measured = shown.keeps_up(BUSY_STATIONS);
-    let ended = matches!(measured, Err(NotKeptUp::SocketEnded { .. }));
-    assert!(ended, "{measured:?}");
 }

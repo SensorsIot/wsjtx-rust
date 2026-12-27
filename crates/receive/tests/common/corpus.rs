@@ -229,7 +229,7 @@ pub fn ft8_recordings() -> Vec<String> {
     names
 }
 
-/// The name of the recording of Repeatability and DecodeBudgets.
+/// The name of the recording of Repeatability.
 pub fn sample_recording(mode: OperatingMode) -> String {
     let path = text(
         "DecodeQuality",

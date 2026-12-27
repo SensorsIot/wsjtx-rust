@@ -17,8 +17,7 @@ use crate::socket::{ClientMessage, ClientRequest, ServerMessage};
 
 /// How long the socket waits for a change before it looks at its connection again.
 const LOOK_INTERVAL: Duration = Duration::from_millis(15);
-/// The send buffer of its connection, half a second of WsjtRustShack::ThinLinkBudget's link and
-/// more.
+/// The send buffer of its connection, small so that what waits for a slow link waits in the feed.
 const SEND_BUFFER_BYTES: usize = 16 * 1024;
 
 /// Runs the socket until it ends. `browser_page` is its number in this run; `to_tell` is let go once

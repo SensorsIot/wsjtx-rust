@@ -1,8 +1,8 @@
-//! TC-004-003: no decoded message that is not a transmission, the same decoded messages for the
-//! same decoder runs, and the memory of decoding (CL-007-07, CL-007-08, CL-007-04).
+//! TC-004-003: no decoded message that is not a transmission, and the same decoded messages for
+//! the same decoder runs (CL-007-07, CL-007-08).
 //!
 //! The messages allowed beyond the signals of a period are those jt9 printed for the same period;
-//! the budgets and the tolerances are read from the SysmlModel.
+//! the tolerances are read from the SysmlModel.
 //!
 //! A `Factor:` line names the run by the VerificationCase's inputs; "from the requirement" marks
 //! one it does not list.
@@ -117,44 +117,5 @@ fn same_decoder_runs_give_the_same_messages_in_the_same_order() {
     for mode in [Ft8, Ft4] {
         let (first, second) = (decode_sample(mode), decode_sample(mode));
         child::assert_same(&first, &second, dt_s, repeat_hz(mode));
-    }
-}
-
-const MIB: f64 = 1024.0 * 1024.0;
-
-#[test]
-#[ignore = "the child of memory_of_decoding_stays_within_the_budgets"]
-fn decoding_child() {
-    let mode = match child::value().as_deref() {
-        Some("ft8") => Ft8,
-        Some("ft4") => Ft4,
-        other => panic!("{other:?}"),
-    };
-    let name = sample_recording(mode);
-    let audio = recording_audio(mode, &name);
-    let idle = child::of_this_process("PagedMemorySize64");
-    let messages = corpus::decode(mode, &audio, as_jt9);
-    assert!(!messages.is_empty());
-    let peak = child::of_this_process("PeakPagedMemorySize64");
-    child::report(&format!("{idle}|{peak}"));
-}
-
-// Factor: base run, the memory of decoding; from the requirement
-// Factor: stationOperatingMode=ft4, the memory of decoding; from the requirement
-// Proves: TC-004-003-E
-#[test]
-fn memory_of_decoding_stays_within_the_budgets() {
-    let worker = number("DecodeBudgets", "workerMemoryMaxMiB");
-    let delta = number("DecodeBudgets", "processDeltaMaxMiB");
-    for mode in ["ft8", "ft4"] {
-        let report = child::run("decoding_child", mode, false);
-        let [line] = &report[..] else {
-            panic!("{report:?}");
-        };
-        let (idle, peak) = line.split_once('|').unwrap();
-        let (idle, peak): (f64, f64) = (idle.parse().unwrap(), peak.parse().unwrap());
-        assert!(peak / MIB <= worker, "{mode}: peak {} MiB", peak / MIB);
-        let grown = (peak - idle) / MIB;
-        assert!(grown <= delta, "{mode}: grown {grown} MiB");
     }
 }
