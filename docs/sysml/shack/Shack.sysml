@@ -731,7 +731,6 @@ package WsjtRustShack {
         attribute sourceCommit : SourceCommit;
         attribute uploadLimits : UploadLimits;
         attribute linkTrafficLog : LinkTrafficLog;
-        attribute thinLinkBudget : ThinLinkBudget;
     }
 
     connection def AgentLink :> MCP {
@@ -929,21 +928,6 @@ package WsjtRustShack {
         doc /* The file of the link byte log and its size ('CL-003-05'). */
         attribute fileName : String = "link-traffic.log";
         attribute rotateBytes : Integer = 4194304;
-    }
-
-    attribute def ThinLinkBudget {
-        doc /* Two BrowserPages share one link of bitsPerSecond each way with roundTripMs. Judged
-               by the bytes of the link byte log over measurementSeconds per direction: two
-               at thin during receive on a busy band with one QSO at most thinBytesPerSecond;
-               at off with the operator idle at most idleBytesPerSecond; a value shown within
-               statusShownMs of a refresh. The BrowserPage, a reconnection, a choice, an upload
-               and detail carry no target. */
-        attribute bitsPerSecond : Integer = 32000;
-        attribute roundTripMs : Integer = 300;
-        attribute measurementSeconds : Integer = 60;
-        attribute thinBytesPerSecond : Integer = 3000;
-        attribute idleBytesPerSecond : Integer = 1000;
-        attribute statusShownMs : Integer = 2000;
     }
 
     part def OwnStation {

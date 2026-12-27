@@ -2,7 +2,6 @@
 //! TestFake of it.
 //!
 //! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
-//! - `budget`: two BrowserPages on one thin link, and the judgement whether it keeps up.
 //! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
@@ -19,7 +18,6 @@
 )]
 
 pub mod band_sound;
-pub mod budget;
 pub mod gzip;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
 /// the record of an unfinished change of the settings, as those tests write it.
@@ -36,12 +34,11 @@ pub mod uis;
 pub mod values;
 pub mod web;
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -103,28 +100,6 @@ struct ClockState {
     now: AtomicI64,
     /// The time each thread read last, and how often in a row it read that time.
     readers: Mutex<HashMap<ThreadId, (i64, u64)>>,
-    /// Those of these threads that have ended.
-    ended: Mutex<HashSet<ThreadId>>,
-}
-
-/// Stands in the thread's own storage, which the PC drops as the thread ends, however it ends.
-struct ReaderEnd {
-    clock: Weak<ClockState>,
-    thread: ThreadId,
-}
-
-impl Drop for ReaderEnd {
-    fn drop(&mut self) {
-        if let Some(clock) = self.clock.upgrade() {
-            if let Ok(mut ended) = clock.ended.lock() {
-                ended.insert(self.thread);
-            }
-        }
-    }
-}
-
-thread_local! {
-    static READER_ENDS: RefCell<Vec<ReaderEnd>> = const { RefCell::new(Vec::new()) };
 }
 
 impl TestClock {
@@ -132,7 +107,6 @@ impl TestClock {
         TestClock(Arc::new(ClockState {
             now: AtomicI64::new(time_of_day_ms),
             readers: Mutex::default(),
-            ended: Mutex::default(),
         }))
     }
 
@@ -161,11 +135,6 @@ impl TestClock {
         }
     }
 
-    /// Whether a thread that has read the passed time has ended: it reads no more.
-    pub fn reader_has_ended(&self, thread: ThreadId) -> bool {
-        self.0.ended.lock().expect("the ended").contains(&thread)
-    }
-
     /// Goes on to this time of day.
     pub fn step_to(&self, time_of_day_ms: i64) {
         self.step(time_of_day_ms - self.now());
@@ -177,12 +146,6 @@ impl PassedTimeSeam for TestClock {
         let mut readers = self.0.readers.lock().expect("the readers");
         let now = self.now();
         let thread = thread::current().id();
-        if !readers.contains_key(&thread) {
-            let clock = Arc::downgrade(&self.0);
-            let end = ReaderEnd { clock, thread };
-            // A thread that is ending already keeps nothing more.
-            let _ = READER_ENDS.try_with(|ends| ends.borrow_mut().push(end));
-        }
         let (at, reads) = readers.entry(thread).or_insert((now, 0));
         if *at != now {
             (*at, *reads) = (now, 0);

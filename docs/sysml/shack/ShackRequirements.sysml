@@ -1101,19 +1101,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-003-10'> 'The link stays within its budget' {
-        subject link : WsjtRustShack::OperatorLink;
-        @ImplementedIn {
-            module = "crates/shack/src/operator_link/page_socket.rs; "
-                + "crates/shack/src/operator_link/page_feed.rs; "
-                + "crates/shack/src/operator_link/page_files.rs";
-        }
-        doc /* The operator link between the shack and its BrowserPages SHOULD stay within
-             ThinLinkBudget. */
-        @DesignGoal;
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {

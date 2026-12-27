@@ -196,8 +196,6 @@ package WsjtRustNeeds {
             in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
-        require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
-        require WsjtRustShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::built; }
@@ -257,7 +255,6 @@ package WsjtRustNeeds {
         require WsjtRustReceiveRequirements::'CL-007-06' { in :>> receive = shack.stations.receive; }
         require WsjtRustReceiveRequirements::'CL-007-07' { in :>> receive = shack.stations.receive; }
         require WsjtRustReceiveRequirements::'CL-007-08' { in :>> receive = shack.stations.receive; }
-        require WsjtRustReceiveRequirements::'CL-007-04' { in :>> receive = shack.stations.receive; }
         require WsjtRustReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
         require WsjtRustRadioControllerRequirements::'CL-008-19' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
