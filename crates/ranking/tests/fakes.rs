@@ -6,7 +6,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wsjt_rust_ranking::settings::{Continent, HighlightClass, WantedWorked};
+use wsjt_rust_ranking::qso::KeptCallsign;
+use wsjt_rust_ranking::settings::{Continent,HighlightClass, WantedWorked};
 use wsjt_rust_ranking::{RankedList, SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
@@ -95,17 +96,22 @@ fn fake_settings_gives_its_values_and_records_wanted_worked() {
 
 #[test]
 fn fake_station_and_log_give_their_values() {
+    let kept = KeptCallsign {
+        callsign: "K1ABC".into(),
+        was_logged: true,
+        answers: Some(1),
+    };
     let station = Rc::new(RefCell::new(StationState {
         selected_strategy: Setup::default().strategy(),
         band: Some("20m".into()),
         operating_mode: wsjt_rust_ranking::settings::OperatingMode::Ft8,
         auto_on: false,
         other_callsign: None,
-        kept_callsigns: vec!["K1ABC".into()],
+        kept_callsigns: vec![kept.clone()],
     }));
     let fake = FakeStation(station.clone());
     assert_eq!(fake.band().as_deref(), Some("20m"));
-    assert_eq!(fake.kept_callsigns(), ["K1ABC"]);
+    assert_eq!(fake.kept_callsigns(), [kept]);
     station.borrow_mut().auto_on = true;
     assert!(fake.auto_on());
 

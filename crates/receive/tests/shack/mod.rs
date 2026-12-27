@@ -521,9 +521,16 @@ impl rk::StationSeam for StationOfRanking {
     fn other_callsign(&self) -> Option<String> {
         self.world.borrow().context.other_callsign.clone()
     }
+    fn activity_in_force(&self) -> rk::qso::Activity {
+        self.world.borrow().activity.to()
+    }
     /// No QSO stands here, so none is kept.
-    fn kept_callsigns(&self) -> Vec<String> {
+    fn kept_callsigns(&self) -> Vec<rk::qso::KeptCallsign> {
         Vec::new()
+    }
+    /// The QSO can make its messages for every callsign the tests name.
+    fn callsign_callable(&self, _: &str) -> bool {
+        true
     }
 }
 

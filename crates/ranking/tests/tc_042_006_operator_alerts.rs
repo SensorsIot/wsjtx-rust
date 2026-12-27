@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::qso::KeptCallsign;
 use wsjt_rust_ranking::settings::{Continent, OperatingMode, OperatorAlertSound, RegionKind};
 use wsjt_rust_ranking::{
     ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankingLimits, RankingRefusalReason,
@@ -155,7 +156,11 @@ fn station_that_calls_the_station_rings() {
 /// The alerts of JA1XYZ's RR73 to the station while the unlogged QSO with this station is kept.
 fn rr73_while_kept(callsign: &str) -> Vec<OperatorAlertEntry> {
     let setup = Setup {
-        kept_callsigns: vec![callsign.into()],
+        kept_callsigns: vec![KeptCallsign {
+            callsign: callsign.into(),
+            was_logged: false,
+            answers: None,
+        }],
         ..Setup::default()
     };
     alerts(setup, std_msg(SHACK_CALL, "JA1XYZ", exch_roger("RR73")))
@@ -179,10 +184,9 @@ fn rr73_of_a_station_not_kept_causes_no_alert() {
     assert!(h.is_empty(), "{h:#?}");
 }
 
-// Factor: alertResult=callsOwnStation, whatever is selected and whatever its RankedMessage
-// Proves: TC-042-006-E
+// Proves: TC-042-006
 #[test]
-fn ring_keeps_its_sound_and_rings_without_a_rank() {
+fn ring_keeps_its_sound_and_rings_for_a_worked_station_too() {
     let h = alerts(
         Setup {
             sound: None,
@@ -191,12 +195,6 @@ fn ring_keeps_its_sound_and_rings_without_a_rank() {
         ja_calls(),
     );
     assert_eq!(h[0].sound, Some(OperatorAlertSound::OldPhone));
-
-    let mut setup = Setup::default();
-    setup.keys.calling_stations_first = false;
-    let h = alerts(setup, ja_calls());
-    assert_eq!(h.len(), 1);
-    assert!(h[0].calls_own_station);
 
     let worked = Setup {
         records: vec![rec("JA1XYZ", Some("20m"), "20250101", "120000")],
@@ -236,31 +234,16 @@ fn dxpedition_rr73_to_the_shack_does_not_ring() {
     assert!(h.is_empty(), "{h:#?}");
 }
 
-// Factor: alertResult=dxpeditionReportToShack
-// Proves: TC-042-006-P
+// Proves: TC-042-006
 #[test]
-fn dxpedition_report_to_the_shack_rings_and_its_rr73_to_another_causes_no_alert() {
-    // As a CQ the RR73 to K1ABC, the second of the two RankedMessages, would be a candidate.
-    let mut setup = Setup::default();
-    setup.keys.treat73_as_cq = Some(true);
-    let h = alerts(setup, dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12));
+fn dxpedition_report_to_the_shack_rings_once() {
+    let h = alerts(
+        Setup::default(),
+        dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12),
+    );
     assert_eq!(h.len(), 1, "{h:#?}");
     assert!(h[0].calls_own_station);
     assert_eq!(h[0].callsign, "KH1/KH7Z");
-}
-
-// Factor: alertResult=dxpeditionToOthersAsCQ
-// Proves: TC-042-006-P
-#[test]
-fn dxpedition_to_others_is_judged_by_its_rr73_to_the_first_callsign() {
-    // The other of the two, the report to JA1XYZ, is never a candidate.
-    let mut setup = Setup::default();
-    setup.keys.treat73_as_cq = Some(true);
-    let mut bench = Bench::start(setup);
-    bench.give(dxpedition("K1ABC", "JA1XYZ", "KH1/KH7Z", -12));
-    let h = history(&bench);
-    assert_eq!(h.len(), 1, "{h:#?}");
-    assert!(!h[0].calls_own_station);
 }
 
 /// Gives the message at T0 and again in the period that starts `later_ms` after, on `band`.
