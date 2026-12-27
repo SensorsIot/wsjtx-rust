@@ -1,5 +1,5 @@
 package WsjtRustStationRequirements {
-    doc /* The rules of a station and their test cases. */
+    doc /* The rules of a station. */
     private import WstxMarks::*;
 
     requirement <'CL-024-06'> 'The activity in force' {

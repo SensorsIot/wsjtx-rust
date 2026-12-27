@@ -1,5 +1,5 @@
 package WsjtRustShackTimeRequirements {
-    doc /* The rules of the shack time and their test cases. */
+    doc /* The rules of the shack time. */
     private import WstxMarks::*;
 
     requirement <'CL-043-01'> 'The shack time kept' {

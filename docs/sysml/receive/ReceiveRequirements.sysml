@@ -838,7 +838,7 @@ package WsjtRustReceiveRequirements {
              Each signal is the noise-free output of WSJT-X's ft8sim or ft4sim for its message,
              lowest tone and DT, with the SNR argument 99 and no fading, scaled to its level. The
              noise is white Gaussian noise at 12 kHz from a generator that is fixed, its seed
-             included, with the VerificationCase: the noise and the signals of this corpus and of
+             included: the noise and the signals of this corpus and of
              NoTransmissionCorpus are the same samples at every run. The SNR of a signal is its
              power over the power of the noise in 2500 Hz, as ft8sim and ft4sim reckon it.
              jt9, wsjt-codec and ft8sim are the behaviour baseline's own programs; ft4sim is that of
