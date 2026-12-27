@@ -6,7 +6,7 @@
 
 mod bench;
 mod of_ranking;
-mod tc_039_004_most_valuable;
+mod tc_039_004_top_line;
 mod tc_039_010_tx_offset_choice;
 mod tc_039_022_moves;
 mod tc_039_042_switched_on;

@@ -66,11 +66,7 @@ fn a_call_on_his_message_during_the_qso_with_him_keeps_that_qso() {
     assert_eq!(b.refused(), []);
     assert_eq!(b.other().as_deref(), Some(HIS));
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
-    let expected = [
-        ("HB9BLA K1ABC -12", 1),
-        (TX3, 1),
-        ("HB9BLA K1ABC RR73", 1),
-    ];
+    let expected = [("HB9BLA K1ABC -12", 1), (TX3, 1), ("HB9BLA K1ABC RR73", 1)];
     assert_eq!(dialogue(&b), expected);
     b.transmit();
     let record = the_record(&mut b);

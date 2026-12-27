@@ -8,7 +8,7 @@
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use wsjt_rust_auto::*;
@@ -26,16 +26,14 @@ pub mod shack;
 
 use crate::of_ranking::of_ranking;
 
-pub use shack::{fox, free_slots, standard, HIS, HZ, LOUD_DB, MINUTE_MS, OTHER, OWN, T0};
+pub use shack::{free_slots, standard, HIS, HZ, LOUD_DB, OTHER, OWN, T0};
 pub use wsjt_rust_receive::PeriodParity::{Even, Odd};
 pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
 /// A station beside HIS and OTHER.
 pub const THIRD: &str = "G4ABC";
-pub const BAND: &str = "20m";
 /// The Tx offset at the start; it is a candidate of the Tx offset choice.
 pub const TX: i64 = 1700;
-pub const MINUTES: i64 = MINUTE_MS;
 
 /// What Auto asked of its ports, in the order of all of it.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,14 +56,12 @@ pub struct Heard {
     pub message: bp::DecodedMessage,
     /// It has a rank.
     pub ranked: bool,
-    pub contest_result: Option<rk::ContestRankingResult>,
 }
 
 pub fn heard(message: bp::DecodedMessage) -> Heard {
     Heard {
         message,
         ranked: true,
-        contest_result: None,
     }
 }
 
@@ -86,14 +82,6 @@ impl Heard {
     }
     pub fn at(mut self, hz: f64) -> Heard {
         self.message.frequency_hz = hz;
-        self
-    }
-    pub fn worth(mut self, new_multiplier: bool, points: u32) -> Heard {
-        self.contest_result = Some(rk::ContestRankingResult {
-            duplicate_qso: false,
-            new_multiplier,
-            points: Some(points),
-        });
         self
     }
 }
@@ -167,7 +155,6 @@ pub struct Values {
     pub contest: Option<Contest>,
     pub callsign: String,
     pub grid_locator: String,
-    pub band: Option<String>,
     pub receive_ready: bool,
     pub psk_spots_in_use: bool,
     pub heard_by: Vec<String>,
@@ -181,7 +168,6 @@ struct Around {
     asked: Rc<RefCell<Vec<Asked>>>,
     /// Every decoded message given.
     heard: Rc<RefCell<Vec<bp::DecodedMessage>>>,
-    sends_no_more: Rc<Cell<bool>>,
 }
 
 impl Around {
@@ -214,19 +200,15 @@ impl QsoSeam for Around {
     }
     fn halt_qso(&mut self, halt_qso: HaltQSO) {
         self.ask(Asked::Halt);
-        self.sends_no_more.set(false);
         self.shack.borrow_mut().tell(|q| q.halt_qso(halt_qso));
     }
     fn qso_active(&self) -> bool {
-        self.of_qso(|q| q.a_priori_context().qso_active)
+        self.of_qso(|q| q.qso_in_progress())
     }
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
     }
     fn message_to_send(&self) -> Option<String> {
-        if self.sends_no_more.get() {
-            return None;
-        }
         self.of_qso(|q| q.message_to_send().map(String::from))
     }
     fn busy_with(&self) -> Option<String> {
@@ -291,9 +273,6 @@ impl StationSeam for Around {
     fn operating_mode(&self) -> OperatingMode {
         self.of_shack(|v| v.mode)
     }
-    fn band(&self) -> Option<String> {
-        self.values.borrow().band.clone()
-    }
     fn activity_in_force(&self) -> Activity {
         self.of_shack(|v| v.activity)
     }
@@ -314,9 +293,6 @@ impl StationSeam for Around {
     }
     fn sending_psk_spots(&self) -> Vec<String> {
         self.values.borrow().sending_psk_spots.clone()
-    }
-    fn kept_callsigns(&self) -> Vec<String> {
-        self.of_qso(|q| q.kept_callsigns())
     }
 }
 
@@ -342,6 +318,8 @@ pub struct Bench {
     pub values: Rc<RefCell<Values>>,
     around: Around,
     numbers: u32,
+    /// The list given last.
+    last: Option<rk::RankedList>,
     /// The QSOEnded handed on since the last `ends`, each by its wasLogged.
     ended: Vec<bool>,
 }
@@ -376,7 +354,6 @@ impl Bench {
             contest: None,
             callsign: OWN.into(),
             grid_locator: shack::OWN_GRID.into(),
-            band: Some(BAND.into()),
             receive_ready: true,
             psk_spots_in_use: false,
             heard_by: Vec::new(),
@@ -388,14 +365,13 @@ impl Bench {
             shack(s);
         });
         before(&mut bench);
-        bench.set_auto(true);
+        bench.values.borrow_mut().auto_on = true;
         bench.take();
         let around = Around {
             shack: Rc::new(RefCell::new(bench)),
             values: Rc::new(RefCell::new(station)),
             asked: Rc::default(),
             heard: Rc::default(),
-            sends_no_more: Rc::default(),
         };
         let mut b = Bench {
             auto: switched_on(&around),
@@ -403,6 +379,7 @@ impl Bench {
             values: around.values.clone(),
             around,
             numbers: 0,
+            last: None,
             ended: Vec::new(),
         };
         b.hand_on();
@@ -511,7 +488,24 @@ impl Bench {
         }
     }
 
+    /// Ranking gives the list of the last period again ('CL-039-02'): the same messages, in this
+    /// order and with these ranks.
+    pub fn list_again(&mut self, heard: Vec<Heard>) {
+        let mut list = self.last.clone().expect("a list given before");
+        let mut again = ranked(&heard);
+        assert_eq!(again.len(), list.ranked_messages.len(), "the same messages");
+        for each in &mut again {
+            let content = &each.decoded_message.content;
+            let mut before = list.ranked_messages.iter();
+            let same = before.find(|b| b.decoded_message.content == *content);
+            each.decoded_message = same.expect("a message of the list").decoded_message.clone();
+        }
+        list.ranked_messages = again;
+        self.give(list);
+    }
+
     fn give(&mut self, list: rk::RankedList) {
+        self.last = Some(list.clone());
         self.auto.ranked_list(list);
         self.hand_on();
     }
@@ -537,12 +531,6 @@ impl Bench {
     pub fn operator_halts(&mut self) {
         self.shack.borrow_mut().halt();
         self.hand_on();
-    }
-
-    /// The condition the real QSO cannot be made to show while Auto is on: its message to send is
-    /// absent until its end.
-    pub fn qso_sends_no_more(&mut self) {
-        self.around.sends_no_more.set(true);
     }
 
     pub fn set_receive_ready(&mut self, receive_ready: bool) {
@@ -652,7 +640,7 @@ fn ranked(heard: &[Heard]) -> Vec<rk::RankedMessage> {
             }),
             grey: false,
             why: None,
-            contest_result: each.contest_result,
+            contest_result: None,
             dxcc_entity: None,
             grid_distance: None,
             flags: Vec::new(),

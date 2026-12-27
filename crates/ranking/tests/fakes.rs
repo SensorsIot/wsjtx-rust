@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use common::*;
 use wsjt_rust_ranking::qso::KeptCallsign;
-use wsjt_rust_ranking::settings::{Continent,HighlightClass, WantedWorked};
+use wsjt_rust_ranking::settings::{Continent, HighlightClass, WantedWorked};
 use wsjt_rust_ranking::{RankedList, SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
