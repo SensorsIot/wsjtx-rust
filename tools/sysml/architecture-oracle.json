@@ -301,10 +301,9 @@
       ["messageToSendPort.ownParity", "ownParity"],
       ["qsoReceivePort.aPrioriContext", "aPrioriContext"],
       ["startPort.busyWith", "busyWith"],
-      ["startPort.endSentAgain", "endSentAgain"],
       ["startPort.messageToSend", "messageToSend"],
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
-      ["startPort.qsoActive", "aPrioriContext.qsoActive"],
+      ["startPort.qsoActive", "qsoInProgress"],
       ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"]
     ],
     "ShackEnvironment.shack.stations.ranking": [

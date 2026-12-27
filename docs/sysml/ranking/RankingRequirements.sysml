@@ -61,9 +61,9 @@ package WsjtRustRankingRequirements {
              operating strategy without bands is never off band, also while the band is unknown.
              Ranking evaluates with what it reads at that moment: the selection and its keys, the
              station's band and OperatingMode, the settings' lists, the worked sets of CL-010-13
-             and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), the
-             retry pauses of CL-097-15, and as its moment the start of the period
-             (periodStartMs). */
+             and the count of CL-063-09, who hears the station and who sends spots
+             (bandPicturePort), the retry pauses of CL-097-15, keptCallsigns, and as its moment the
+             start of the period (periodStartMs). */
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
@@ -169,22 +169,29 @@ package WsjtRustRankingRequirements {
              The other station calls the station: a rank of the kind callsOwnCallsign, why
              callsOwnCallsignText. It calls the station with a decoded message that goes to the
              shack's callsign and is no RR73 and no 73, or is an RR73 of a station in keptCallsigns,
-             or a 73 of one there whose QSO was not logged (wasLogged false): the unlogged QSO can
-             go on ('CL-010-34'), and the end of the logged one be sent again at the RR73
-             ('CL-010-42'). An RR73 of a DXpedition message is none either. A
-             decoded message of a station with whom the station's QSO has ended is no call when its
-             period starts no later than the newest period at that end (CL-097-15). Where that QSO
-             ended unlogged, it is no call either, during his retry pause, when it is of the same
-             kind as his newest decoded message to the shack's callsign of that QSO: of the newest
-             period at its beginning, when otherCallsign became his, or a later one, up to its end.
-             One of another kind is a call, and so is each where he had sent the shack none of
-             those. The kinds are those of the classing of 'CL-010-02': grid locator, signal report,
-             R and signal report, RRR or RR73, 73; a message of none of them counts as the grid
-             locator. After a logged QSO every later message of his to the shack's callsign that is
-             no 73, an RR73 while keptCallsigns holds him, is a call, also when it repeats his last
-             one. The QSO ended logged when his entry in keptCallsigns, as ranking reads it at that
-             end, has wasLogged true, else it counts as unlogged, as one does that was given up
-             while its end was sent again; this is judged once, at that end, and stays for that
+             or a 73 of one there whose QSO was not logged (wasLogged false), which can go on
+             ('CL-010-34'). An RR73 of a DXpedition message is none.
+             Of a station whose entry there has wasLogged true, the R and signal report, RRR or RR73
+             is a call, which gets one answer ('CL-010-42'), only while the answers of that entry
+             are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
+             stays the same: with calls leaveCalls, or leaveCallsHeard while he hears the station
+             ('CL-097-04'); with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4
+             in FT4; with contest txChanges and 1, times the moveEvery value of his PSK case
+             ('CL-097-05'), a value of 0 counting as 1. Once they are not fewer, none of them is a
+             call, in his retry pause and after it, while keptCallsigns holds that entry. A period
+             without a message of his changes nothing in it.
+             A decoded message of a station with whom the station's QSO has ended is no call when
+             its period starts no later than the newest period at that end (CL-097-15). Where that
+             QSO ended unlogged, it is no call either, during his retry pause, when it is of the
+             same kind as his newest decoded message to the shack's callsign of that QSO: of the
+             newest period at its beginning, when otherCallsign became his, or a later one, up to
+             its end. One of another kind is a call, and so is each where he had sent the shack none
+             of those. The kinds are those of the classing of 'CL-010-02': grid locator, signal
+             report, R and signal report, RRR or RR73, 73; a message of none of them counts as the
+             grid locator. After a logged QSO a later grid locator or signal report of his to the
+             shack's callsign is a call, also when it repeats his last one. The QSO ended logged
+             when his entry in keptCallsigns, as ranking reads it at that end, has wasLogged true,
+             else it counts as unlogged; this is judged once, at that end, and stays for that
              pause.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at

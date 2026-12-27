@@ -99,6 +99,8 @@ package WsjtRustAutoRequirements {
              with the decoded message of the first RankedMessage (startPort). Where that
              CallStation begins nothing ('CL-111-02'), as for a contest serial too high, Auto
              calls nobody at this list, which counts nothing for the CQ, and takes the next one.
+             One that gives an answer to a repeat after a logged QSO ('CL-010-42') begins no QSO in
+             progress: Auto stays waiting and takes the next list.
              At a list with nothing to call it follows CL-097-08. The StartRefused of a start
              (startPort) changes nothing else at Auto, here and in CL-097-08. Auto gives a start
              only while no QSO with a station is active, after the QSOEnded of the one before, and
@@ -121,9 +123,7 @@ package WsjtRustAutoRequirements {
              takes as waiting the list of the period that carried the other station's completing
              message: when that list comes after the QSOEnded, at its coming; when it came
              before, at the QSOEnded. A completion at the start of an own transmission (Tx5 or Tx4
-             RR73, 'CL-010-02') has no such list, and Auto takes the next list. Where the end of a
-             logged QSO was sent again (startPort.endSentAgain) and so ended, it is the list of the
-             period that brought no repeat of his ('CL-010-42').
+             RR73, 'CL-010-02') has no such list, and Auto takes the next list.
              At a leaving Auto ends the QSO with HaltQSO (CL-097-04) and takes the list of that
              same period, at which CL-097-04 left the station, as waiting.
              Where it so takes the list of a period whose list had come before the end, it takes
@@ -228,11 +228,12 @@ package WsjtRustAutoRequirements {
             }
             enum repeatsAfterLogged {
                 doc /* In FT4: the shack's RR73 has logged the QSO, and Auto has worked another
-                       station since. Then he sends his R and signal report again, in every period:
-                       his RankedMessage stands first, of the kind callsOwnCallsign; RR73 goes to
-                       him once for each, until he is left by the LeaveMode; then nothing is sent to
-                       him in his retry pause though he goes on. His QSO has given one CompletedQSO,
-                       with both signal reports. */
+                       station since. Then he sends his R and signal report again in every period
+                       but one that is not decoded: his RankedMessage stands first, of the kind
+                       callsOwnCallsign, and RR73 goes to him once for each, leaveCalls times in
+                       all, the missed period setting nothing back; then his RankedMessage has no
+                       rank and nothing is sent to him though he goes on. His QSO has given one
+                       CompletedQSO, with both signal reports. */
             }
             enum receiveTurnsNotReady {
                 doc /* During the QSO: HaltQSO at once, and nothing is sent. */
@@ -324,10 +325,9 @@ package WsjtRustAutoRequirements {
              is its otherCallsign.
              Progress is a change of the station's own message: at a list Auto takes, the QSO's
              message to send (startPort.messageToSend) has another text than at the last list it
-             took before, or at the first list than at the CallStation. An absent messageToSend is
-             no other text than the one before it, and the next is compared with that one. A
-             decoded message of his that leaves that message as it is, as a repeat does, is no
-             progress. Progress puts every count of the QSO back to 0.
+             took before, or at the first list than at the CallStation. A decoded message of his
+             that leaves that message as it is, as a repeat does, is no progress. Progress puts
+             every count of the QSO back to 0.
              He has answered once the QSO has had progress, or when Auto called him on a message to
              the shack's callsign (settingsPort.callsign).
              At the CallStation Auto gives for it the counts start at 0 and it has no progress,
@@ -374,9 +374,6 @@ package WsjtRustAutoRequirements {
              the LeaveMode leaves him at that list. One that has answered is never left for a
              station that calls the station. Under both values the paused calls (CL-097-06) and
              leaveCount stay as this requirement gives them.
-             While startPort.endSentAgain is true he is left, under every LeaveMode, only at a list
-             whose period brought a further repeat of his ('CL-010-42'); at one that brought none he
-             is not left, whether the list or the end of the QSO comes first.
              The LeaveMode and leaveForCallingStations alone decide how long a station is called.
              At a leaving Auto gives HaltQSO (startPort), which ends the QSO as 'CL-011-04' says;
              left names the station and the reason (LeaveReason: repetitions, gone, txChangesUsed,
@@ -386,8 +383,7 @@ package WsjtRustAutoRequirements {
              (freeSlotsPort.receiveReady false), at once, and at Auto's start for a QSO in
              progress while receive is not ready then; and for a QSO whose messageToSend is absent
              at a list Auto takes, whose sending a Hound's limit has halted ('CL-111-10'), and
-             Auto picks from the next list; not so while startPort.endSentAgain is true, where it is
-             absent between two transmissions ('CL-010-42'). It gives HaltQSO for no other
+             Auto picks from the next list. It gives HaltQSO for no other
              cause: not while the station's band is unknown, not for a more valuable station, and
              with leaveForCallingStations false not for a station that calls the station; they
              wait for the next pick.
@@ -452,9 +448,8 @@ package WsjtRustAutoRequirements {
              The count is 0 at Auto's start (CL-039-22) and whenever the QSO or the CQ in progress
              ends while Auto stays on; the first list Auto takes as waiting after the end counts
              as the first. The list of the period at which the end came counts as the first only
-             at a leaving (CL-097-04), at a completion by a message in it and at the end of a logged
-             QSO sent again that it brought no repeat for ('CL-010-42'), each as ranking gives it
-             again (CL-039-05); after every other end Auto makes, also of the CQ at
+             at a leaving (CL-097-04) and at a completion by a message in it, each as ranking
+             gives it again (CL-039-05); after every other end Auto makes, also of the CQ at
              cqCalls with cqQuietPeriods 0 (CL-097-11), the next list is the first.
              During the CQ, at each list of the parity opposite ownParity with something to call,
              Auto calls the station of the first RankedMessage, as CL-039-05 calls it, with the Tx
@@ -468,8 +463,11 @@ package WsjtRustAutoRequirements {
              takes during the CQ, whose period follows one in which a transmission of the station
              started (lastTransmissionStartMs), and at which Auto gives no CallStation that starts
              a QSO; a CallStation that starts one is the answer, and it ends the CQ: its QSO is
-             the QSO in progress (CL-097-04). The CQs without an answer are counted from 0 at the
-             StartCQ Auto gave, and for a CQ in progress at Auto's start from that start.
+             the QSO in progress (CL-097-04). One that gives an answer to a repeat after a logged
+             QSO ('CL-010-42') ends the CQ too, with no QSOEnded: Auto waits, and the next list is
+             the first of the CQ wait.
+             The CQs without an answer are counted from 0 at the StartCQ Auto gave, and for a CQ in
+             progress at Auto's start from that start.
              At the list at which the CQ has made AutoKeys::cqCalls CQs without an answer, Auto
              ends it with HaltQSO and waits; the CQ pause of CL-097-11 follows and takes the place
              of the CQ wait: after it StartCQ is given as at a count that has reached
@@ -499,11 +497,12 @@ package WsjtRustAutoRequirements {
              (CL-097-08): each list taken with nothing to call counts one, a list taken while a
              context reason applies counts nothing, and a list whose PeriodDecoded is not complete
              is not taken. During it Auto calls no CQ and still calls as CL-039-05 says; the QSO
-             such a call starts ends the pause, and the CQ wait
-             follows the QSO's end. After the last list of the pause Auto gives StartCQ at the
-             next list with nothing to call, as CL-097-08 does at a count that has reached
-             cqWaitPeriods: the pause takes the place of the CQ wait, and the two do not add. With
-             cqQuietPeriods 0 there is no pause, and the CQ wait follows.
+             such a call starts ends the pause, and the CQ wait follows the QSO's end; a call that
+             gives an answer to a repeat after a logged QSO ('CL-010-42') does not end it. After
+             the last list of the pause Auto gives StartCQ at the next list with nothing to call,
+             as CL-097-08 does at a count that has reached cqWaitPeriods: the pause takes the place
+             of the CQ wait, and the two do not add. With cqQuietPeriods 0 there is no pause, and
+             the CQ wait follows.
              cqPauseLeft gives the lists left of the pause, one less at each list that counts for
              it; the list at which the CQ ends does not count. It is absent once the last list of
              the pause is counted, and with cqQuietPeriods 0. */

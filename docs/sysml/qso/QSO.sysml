@@ -15,7 +15,6 @@ package WsjtRustQSO {
     private import WsjtRustReceive::QSOReceivePort;
     private import WsjtRustReceive::SetRxOffset;
     private import WsjtRustReceive::APrioriContext;
-    private import WsjtRustReceive::PeriodDecoded;
     private import WsjtRustReceive::FreeSlotStatus;
     private import WsjtRustTransmit::SetTxOffset;
     private import WsjtRustShackTime::ShackTimePort;
@@ -56,12 +55,15 @@ package WsjtRustQSO {
         attribute aPrioriContext : APrioriContext;
         bind qsoReceivePort.aPrioriContext = aPrioriContext;
         attribute autoOn : Boolean;
-        bind startPort.qsoActive = aPrioriContext.qsoActive;
+        attribute qsoInProgress : Boolean {
+            doc /* The QSO is in its state active: it calls CQ or works a station; false while only
+                   an answer waits ('CL-010-42'). The QSO owns it. */
+        }
+        bind startPort.qsoActive = qsoInProgress;
         bind startPort.otherCallsign = aPrioriContext.otherCallsign;
         bind startPort.messageToSend = messageToSend;
         bind startPort.busyWith = busyWith;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
-        bind startPort.endSentAgain = endSentAgain;
 
         ref part otherStation : OtherStation[0..1];
         attribute qsoExchangeSent : QSOExchange[0..1];
@@ -98,12 +100,8 @@ package WsjtRustQSO {
         attribute busyWith : String[0..1];
         attribute keptCallsigns : KeptCallsign[0..*] {
             doc /* The other stations whose kept unlogged QSO would go on at a start now
-                   ('CL-010-34'), or the end of whose logged QSO a start would send again now
+                   ('CL-010-34'), or whose repeat after a logged QSO a start would answer now
                    ('CL-010-42'). The QSO owns it; ranking is bound to it. */
-        }
-        attribute endSentAgain : Boolean {
-            doc /* What is active is no new QSO but the end of a logged one sent again
-                   ('CL-010-42'). The QSO owns it. */
         }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
@@ -204,8 +202,8 @@ package WsjtRustQSO {
         }
 
         attribute def UnloggedQSOLimits {
-            doc /* How long after its end a QSO that ended unlogged can go on ('CL-010-34'), and the
-                   end of a logged one can be sent again ('CL-010-42'). */
+            doc /* How long after its end a QSO that ended unlogged can go on ('CL-010-34'), and a
+                   repeat after a logged one is answered ('CL-010-42'). */
             attribute keptMinutes : Integer = 30;
         }
 
@@ -238,9 +236,9 @@ package WsjtRustQSO {
                    taken together, as 'CL-010-02' says. */
             entry; then starting;
             state starting {
-                doc /* No QSO is active; the next start begins one ('CL-111-02'), lets an earlier
-                       one go on ('CL-010-34') or sends the end of a logged one again
-                       ('CL-010-42'), with Auto on or off. */
+                doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
+                       one go on ('CL-010-34'), with Auto on or off. An answer to a repeat after a
+                       logged QSO waits here ('CL-010-42'). */
             }
             state active {
                 state calling;
@@ -296,6 +294,13 @@ package WsjtRustQSO {
                         or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signoff;
 
+            transition answerGiven first starting accept cs : CallStation via startPort
+                if GivesAnswer(cs)
+                do send new SetRxOffset() via qsoReceivePort then starting;
+            transition answerInPlace first active accept cs : CallStation via startPort
+                if GivesAnswer(cs)
+                do send new SetRxOffset() via qsoReceivePort then starting;
+
             transition cqInPlace first active accept cq : StartCQ via startPort
                 if StartBegins(cq) and notEmpty(otherStation) then active.calling;
             transition callInPlace first active accept cs : CallStation via startPort
@@ -337,14 +342,9 @@ package WsjtRustQSO {
             transition houndInSignalReport first active.signalReport
                 accept when activityInForce == Activity::hound then active.replying;
             transition houndInRogers first active.rogers
-                accept when activityInForce == Activity::hound
-                if not endSentAgain then active.replying;
+                accept when activityInForce == Activity::hound then active.replying;
             transition houndInSignoff first active.signoff
-                accept when activityInForce == Activity::hound
-                if not endSentAgain then active.replying;
-            transition endSentAgainEndedByHound first active
-                accept when activityInForce == Activity::hound
-                if endSentAgain then halted;
+                accept when activityInForce == Activity::hound then active.replying;
 
             transition gridInReplying first active.replying accept GridReceived
                 via decodedMessagePort
@@ -394,39 +394,33 @@ package WsjtRustQSO {
                 if activityInForce != Activity::hound then active.signoff;
 
             transition gridInRogers first active.rogers accept GridReceived via decodedMessagePort
-                if not endSentAgain then active.signalReport;
+                then active.signalReport;
             transition reportInRogers first active.rogers accept SignalReportReceived
-                via decodedMessagePort
-                if not endSentAgain then active.rogerSignalReport;
+                via decodedMessagePort then active.rogerSignalReport;
             transition rogersInRogers first active.rogers accept RogersReceived
                 via decodedMessagePort then active.signoff;
             transition loggedAtSignoffReceived first active.rogers accept SignoffReceived
                 via decodedMessagePort
-                if tx4Sent and not endSentAgain
+                if tx4Sent
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInRogers first active.rogers accept SignoffReceived
                 via decodedMessagePort
-                if not tx4Sent and not endSentAgain then active.signoff;
+                if not tx4Sent then active.signoff;
 
             transition gridInSignoff first active.signoff accept GridReceived via decodedMessagePort
-                if not endSentAgain then active.signalReport;
+                then active.signalReport;
             transition reportInSignoff first active.signoff accept SignalReportReceived
-                via decodedMessagePort
-                if not endSentAgain then active.rogerSignalReport;
+                via decodedMessagePort then active.rogerSignalReport;
             transition rogerReportInSignoff first active.signoff
                 accept RogerSignalReportReceived via decodedMessagePort then active.rogers;
 
             transition loggedAfterRogers first active.rogers accept TransmissionStarted
                 via messageToSendPort
-                if tx4Form == Tx4Form::rr73 and not endSentAgain
+                if tx4Form == Tx4Form::rr73
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition loggedAfterSignoff first active.signoff accept TransmissionStarted
                 via messageToSendPort
-                if not endSentAgain
                 do send new CompletedQSO() via completedQSOPort then logged;
-            transition endNoLongerAsked first active accept ended : PeriodDecoded
-                via decodedMessagePort
-                if endSentAgain and BringsNoRepeat(ended) then logged;
 
             transition qsoHalted first active accept HaltQSO via haltQSOPort then halted;
             transition haltedBySelector first active accept HaltQSO via startPort then halted;
@@ -434,21 +428,24 @@ package WsjtRustQSO {
     }
 
     attribute def KeptCallsign {
-        doc /* An other station with whom the QSO can still go on or send the end again, and which
-               of the two. */
+        doc /* Another station whose last QSO can still go on or get an answer, and which of the
+               two. */
         attribute callsign : String;
         attribute wasLogged : Boolean {
-            doc /* His QSO was logged, and its end can be sent again ('CL-010-42'); else it ended
+            doc /* His QSO was logged, and his repeat gets an answer ('CL-010-42'); else it ended
                    unlogged and can go on ('CL-010-34'). */
+        }
+        attribute answers : Integer[0..1] {
+            doc /* The number of answers sent for the logged QSO; absent while wasLogged is false.
+                   */
         }
     }
 
     port def StartPort {
         doc /* Written from the side of the selector, Auto or the manual selector: the start and
                its HaltQSO go out; whether the QSO is active, its other station, its message to
-               send, whom he is busy with, his QSO exchange, whether the end of a logged QSO is
-               being sent again, the refusal of a start and the QSO's end come back. The QSO uses
-               the conjugate. */
+               send, whom he is busy with, his QSO exchange, the refusal of a start and the QSO's
+               end come back. The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -459,7 +456,6 @@ package WsjtRustQSO {
         in attribute messageToSend : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
-        in attribute endSentAgain : Boolean;
         in item startRefused : StartRefused {
             doc /* The start just given began nothing. */
         }
@@ -506,8 +502,7 @@ package WsjtRustQSO {
         doc /* The QSO is logged or halted. A start in place of an active QSO gives none
                ('CL-111-02'). */
         attribute wasLogged : Boolean {
-            doc /* The QSO ended logged, or the end of a logged one sent again was over without a
-                   further repeat ('CL-010-42'); else halted. */
+            doc /* The QSO ended logged, else halted. */
         }
     }
 
@@ -561,10 +556,17 @@ package WsjtRustQSO {
 
     calc def StartBegins {
         doc /* Whether a start begins the CQ or the QSO it asks for; 'CL-111-02' says when it begins
-               nothing. */
+               nothing, and a CallStation that gives an answer begins no QSO (GivesAnswer). */
         in item startGiven {
             doc /* The StartCQ or the CallStation. */
         }
+        return : Boolean;
+    }
+
+    calc def GivesAnswer {
+        doc /* Whether a CallStation gives an answer to a repeat after a logged QSO
+               ('CL-010-42'). */
+        in item startGiven : CallStation;
         return : Boolean;
     }
 
@@ -572,14 +574,6 @@ package WsjtRustQSO {
         doc /* Whether a kept unlogged QSO with the station that sends the message goes on at it in
                a new QSO with him ('CL-010-34'). */
         in received : Message;
-        return : Boolean;
-    }
-
-    calc def BringsNoRepeat {
-        doc /* Whether the period is one of the other station's parity, later than that of his
-               newest message that asks for the end of the logged QSO again, and brought none
-               ('CL-010-42'). */
-        in ended : PeriodDecoded;
         return : Boolean;
     }
 

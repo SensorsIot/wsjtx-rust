@@ -1721,8 +1721,10 @@ package WsjtRustSettings {
                strategy or a contest. leaveMode with its values and cqCalls hold with Auto on
                ('CL-097-04', 'CL-097-08') and off ('CL-010-41'); retryMinutes is ranking's
                ('CL-097-15'); the others are Auto's, and the moveEvery values count in manual as
-               'CL-010-41' says. Of leaveCalls, leaveCallsHeard, goneMinutes and txChanges only
-               those of its leaveMode are present. */
+               'CL-010-41' says. By leaveMode, its values and the moveEvery values ranking also
+               limits the answers to a station that repeats after a logged QSO ('CL-097-02'). Of
+               leaveCalls, leaveCallsHeard, goneMinutes and txChanges only those of its leaveMode
+               are present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
             doc /* With calls: 1 to 20. */

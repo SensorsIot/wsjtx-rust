@@ -117,7 +117,7 @@ package WsjtRustBandPictureRequirements {
              while the QSO has no other station.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
              (rxFrequencyPort). Ranking, Auto and the manual selector are given pskSpotsInUse,
-             heardBy and sendingPSKSpots; ranking reads the first two, the others all three. */
+             heardBy and sendingPSKSpots, and read all three. */
         @LeftOpen {
             what = "which of two other stations with the same oldest time is given up when the "
                 + "band picture keeps heardMax of them";

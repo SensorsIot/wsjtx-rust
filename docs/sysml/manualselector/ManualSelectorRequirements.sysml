@@ -21,8 +21,9 @@ package WsjtRustManualSelectorRequirements {
              A StationChosen or a StartCQ that begins nothing is answered at once with one
              StartRefused over the port it came by: with receiveNotReady for a StationChosen it
              does not give on, else with the reason of the StartRefused the QSO gives for the
-             start ('CL-111-02'). No StartRefused answers a choice that begins a QSO or a CQ, or a
-             StartCQ that comes while the QSO calls CQ. */
+             start ('CL-111-02'). No StartRefused comes at a choice that begins a QSO, a CQ or an
+             answer to a repeat after a logged QSO ('CL-010-42'), or at a StartCQ that comes while
+             the QSO calls CQ. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -37,16 +38,16 @@ package WsjtRustManualSelectorRequirements {
              selector reads. A QSO with a station is in progress while startPort.qsoActive is
              true with an otherCallsign, the CQ while it is true without one.
              The rules of 'CL-097-04' for the unanswered call, the progress, whether he has
-             answered, each LeaveMode, the staying, the change points, the end of a logged QSO sent
-             again and leaveCount, and those of 'CL-097-06' for a busy station, hold for the QSO
-             with a station as for Auto's, with the manual selector in Auto's place and the PSK
-             cases and moveEvery values of 'CL-097-05'. A QSO in progress when Auto goes off is
-             worked as Auto works one in progress at its start. The counts start at 0 there, at each
-             CallStation that begins, also one for the station of the QSO in progress, at a change
-             of the selection and when the Hound ends, and with them the two times of untilLogged
-             start anew: at a CallStation from the decoded message he was called on, else from the
-             first list taken after it, as for a QSO in progress when Auto starts. A change of the
-             selection and the Hound's end leave whether he has answered as it was.
+             answered, each LeaveMode, the staying, the change points and leaveCount, and those of
+             'CL-097-06' for a busy station, hold for the QSO with a station as for Auto's, with
+             the manual selector in Auto's place and the PSK cases and moveEvery values of
+             'CL-097-05'. A QSO in progress when Auto goes off is worked as Auto works one in
+             progress at its start. The counts start at 0 there, at each CallStation that begins,
+             also one for the station of the QSO in progress, at a change of the selection and when
+             the Hound ends, and with them the two times of untilLogged start anew: at a
+             CallStation from the decoded message he was called on, else from the first list taken
+             after it, as for a QSO in progress when Auto starts. A change of the selection and the
+             Hound's end leave whether he has answered as it was.
              What differs: no Tx offset is moved, and a change point counts all the same; no
              station is left for one that calls the station, whatever leaveForCallingStations is;
              a change of the selection ends nothing; while activityInForce is hound nothing is
@@ -59,9 +60,8 @@ package WsjtRustManualSelectorRequirements {
              ready (receiveReady) and at the manual selector's start while it is not ready; and,
              only while activityInForce is not hound, at a list it takes while the QSO's
              messageToSend (startPort) is absent, whose sending a Hound's limit has halted
-             ('CL-111-10'), but not while startPort.endSentAgain is true ('CL-010-42'). That is no
-             giving up, and left stays as it is; the QSO is kept, and a later choice of a message of
-             its station lets it go on ('CL-010-34').
+             ('CL-111-10'). That is no giving up, and left stays as it is; the QSO is kept, and a
+             later choice of a message of its station lets it go on ('CL-010-34').
              The CQ: each transmission that starts (lastTransmissionStartMs) while the QSO calls
              CQ counts one, from 0 at the StartCQ that began it. At the start of the transmission
              at which the count reaches or passes AutoKeys::cqCalls the manual selector gives
@@ -112,9 +112,9 @@ package WsjtRustManualSelectorRequirements {
             enum repeatsAfterLogged {
                 doc /* In FT8: the shack's 73 has logged the QSO, and the operator has called CQ
                        since. He sends RRR again: nothing is sent to him until the double-click;
-                       then 73, once, and once more at his next RRR. He is silent: nothing more is
-                       sent. A double-click on his 73 begins nothing. His QSO has given one
-                       CompletedQSO, with both signal reports. */
+                       then 73, once. At his next RRR nothing is sent until the next double-click;
+                       then 73 once more. A double-click on his 73 begins nothing. His QSO has given
+                       one CompletedQSO, with both signal reports. */
             }
             enum haltQSO {
                 doc /* The operator's Halt QSO: nothing is sent after it, also when he calls, until

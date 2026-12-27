@@ -42,9 +42,9 @@ package WsjtRustRanking {
                    with him ('CL-097-15'). The QSO owns it. */
         }
         attribute keptCallsigns : KeptCallsign[0..*] {
-            doc /* The other stations whose unlogged QSO can go on ('CL-010-34') or the end of whose
-                   logged QSO can be sent again ('CL-010-42'). By them ranking knows whether an RR73
-                   or a 73 calls the station, and at the end of a QSO whether it ended logged
+            doc /* The other stations whose unlogged QSO can go on ('CL-010-34') or whose repeat
+                   after a logged QSO can be answered ('CL-010-42'). By them ranking knows whether
+                   such a message calls the station, and at the end of a QSO whether it ended logged
                    ('CL-097-02'). The QSO owns it. */
         }
 
