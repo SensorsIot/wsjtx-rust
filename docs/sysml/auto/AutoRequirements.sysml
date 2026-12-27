@@ -34,7 +34,7 @@ package WsjtRustAutoRequirements {
              took. */
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-08' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-042'> 'Auto goes on or starts anew' {
@@ -66,7 +66,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-059'> 'Auto\'s status at its start and at each change' {
@@ -137,7 +137,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -398,7 +398,7 @@ package WsjtRustAutoRequirements {
         @CoderChoice { what = "leaveCount from Auto's start to the first list"; }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-06'> 'No unanswered call counted while the station is busy' {
@@ -481,7 +481,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "a context reason at Auto's start ends the CQ in progress"; }
         @CoderChoice { what = "which list counts as the first of the CQ wait after an end"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-11'> 'The CQ pause' {
@@ -507,7 +507,7 @@ package WsjtRustAutoRequirements {
              it; the list at which the CQ ends does not count. It is absent once the last list of
              the pause is counted, and with cqQuietPeriods 0. */
         @CoderChoice { what = "the list that ends the CQ, and cqPauseLeft at the pause's end"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-09'> 'The Tx offset choice' {
@@ -653,7 +653,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-022'> 'Auto moves its Tx offset' {
@@ -717,7 +717,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-08' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-024'> 'Another station on the Tx offset moved off' {

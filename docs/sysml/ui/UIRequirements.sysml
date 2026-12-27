@@ -790,7 +790,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X's single click gives nothing; here every click gives the DX call, the "
                 + "rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
@@ -1005,7 +1005,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -1247,7 +1247,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
@@ -1304,7 +1304,7 @@ package WsjtRustUIRequirements {
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-005'> 'The lines of the controls' {
@@ -1363,7 +1363,7 @@ package WsjtRustUIRequirements {
              in words>' after it was on; the station it last left and why; the CQ pause with its
              periods left; the leave count; its choice of the Tx offset. While Auto is on it shows
              each retry pause of ranking (retryPauses, 'CL-097-15') with its end too. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
@@ -1573,7 +1573,7 @@ package WsjtRustUIRequirements {
             what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
                 + "long as it says that the shack does not know which of them is the reason";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {

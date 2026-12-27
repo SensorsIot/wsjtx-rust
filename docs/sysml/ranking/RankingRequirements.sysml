@@ -72,7 +72,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata noOtherStationWhy : CoderChoice about 'CL-039-02',
@@ -245,7 +245,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -278,7 +278,7 @@ package WsjtRustRankingRequirements {
              retryPauses holds the pauses that run; a pause goes from it at the first PeriodDecoded
              whose period starts at its end or later. None is saved: at the start of ranking there
              is none. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
@@ -350,7 +350,7 @@ package WsjtRustRankingRequirements {
                 + "centre of the four-character square of the message's grid locator, the rule "
                 + "of 'CL-097-03'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-01'> 'What of a station is not WorkedBefore' {
@@ -582,7 +582,7 @@ package WsjtRustRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -1043,7 +1043,7 @@ package WsjtRustRankingRequirements {
              and of several patterns the first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
@@ -1362,6 +1362,6 @@ package WsjtRustRankingRequirements {
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 }

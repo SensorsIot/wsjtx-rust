@@ -70,7 +70,7 @@ package WsjtRustStationRequirements {
              it ('CL-011-04').
              Auto changes no setting, so the off gives none back: Hold Tx is the shack's setting,
              and holds as written from the off on ('CL-010-11'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-033'> 'Every cause of Auto off, with what the QSO gets' {
@@ -110,7 +110,7 @@ package WsjtRustStationRequirements {
              key of it counts at once for ranking, Auto and the manual selector, which are bound to
              selectedStrategy and read the keys from the settings ('CL-039-02', 'CL-039-22',
              'CL-010-41'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-032'> 'An operating strategy selected, not selected and in force again' {

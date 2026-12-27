@@ -24,7 +24,7 @@ package WsjtRustManualSelectorRequirements {
              start ('CL-111-02'). No StartRefused comes at a choice that begins a QSO, a CQ or an
              answer to a repeat after a logged QSO ('CL-010-42'), or at a StartCQ that comes while
              the QSO calls CQ. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-41'> 'A station given up and a CQ ended while Auto is off' {
@@ -75,7 +75,7 @@ package WsjtRustManualSelectorRequirements {
         require 'CL-010-29' { in :>> manualSelector = manualSelector; }
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
         @ImplementedIn { module = "crates/manualselector/src/part.rs"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-030'>

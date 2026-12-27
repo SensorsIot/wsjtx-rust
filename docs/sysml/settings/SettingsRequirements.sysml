@@ -35,7 +35,7 @@ package WsjtRustSettingsRequirements {
              ('CL-063-10') selected; ranking, Auto and the manual selector read the new values
              over settingsPort at once.
              A strategy the operator created has no shipped values and no Factory reset. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {

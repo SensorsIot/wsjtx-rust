@@ -184,7 +184,7 @@ package WsjtRustQSORequirements {
                 + "(isDirectAutoRespondCandidate in AutoRespondPeriod.cpp); the QSO takes no "
                 + "station by itself: Auto or the operator calls it, the rule of 'CL-010-01'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-34'> 'An unlogged QSO goes on at a start on its station\'s message' {
@@ -273,7 +273,7 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "going on at a start during a CQ, without what the CQ sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
         @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-019'> 'What an unlogged QSO that goes on keeps' {
@@ -345,7 +345,7 @@ package WsjtRustQSORequirements {
              of CL-010-34; it changes with that number and with each of the conditions, the time
              among them. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -514,7 +514,7 @@ package WsjtRustQSORequirements {
              up; it keeps its first period and takes the latest SNR that is not absent. Only the
              newest dialogueLimits::maxEntries entries are kept; the oldest goes. The periods are
              those transmit sends in ('CL-009-03'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-006'> 'The dialogue' {
@@ -561,7 +561,7 @@ package WsjtRustQSORequirements {
              lastTransmissionStartMs and previousRr73Ms (CL-010-12), foxVerifiedMinuteMs
              ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
@@ -746,7 +746,7 @@ package WsjtRustQSORequirements {
              on, which gives such a QSO HaltQSO ('CL-097-04'). */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
@@ -804,7 +804,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-002'> 'A start that begins nothing' {
@@ -871,7 +871,7 @@ package WsjtRustQSORequirements {
                 + "his message is to the operator's callsign, and keeps it also on his signal; a "
                 + "start with a station takes the Tx offset clear of his signals ('CL-010-11').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-009'> 'Offsets and Hold Tx' {
@@ -1124,7 +1124,7 @@ package WsjtRustQSORequirements {
              limit itself halts a sending that was going on (messageToSend present). It stays true
              until messageToSend is present again or the QSO ends, so also when the Hound ends
              (CL-010-03), and it is false at the start of a QSO. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-016'> 'The Hound halted at a limit' {
