@@ -194,7 +194,7 @@ empty
   TestSuite has no file: its `Cargo.toml` names the SysmlModel's file as `test_inputs`.
 - No test uses a secret.
 - A test of a VerificationCase carries `Proves: <TC>` in a comment on a real test that exercises the promise, naming
-  VerificationCases only; the coder's own tests carry none. A letter `-P`, `-E` or `-N` behind it and a line `Factor:` on a
+  VerificationCases only. A letter `-P`, `-E` or `-N` behind it and a line `Factor:` on a
   present test say nothing and go when the test is altered.
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
