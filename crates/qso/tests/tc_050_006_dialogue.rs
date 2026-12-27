@@ -6,7 +6,6 @@ mod common;
 use common::*;
 use wsjt_rust_qso::dialogue_limits::MAX_ENTRIES;
 use wsjt_rust_qso::DialogueEntry;
-use wsjt_rust_settings::SettingChange;
 
 fn entry(transmitted: bool, text: &str, snr_db: Option<i32>, period: i64) -> DialogueEntry {
     DialogueEntry {
@@ -101,11 +100,10 @@ fn a_message_equal_to_an_older_entry_enters_anew() {
     assert_eq!(texts, expected);
 }
 
-// Factor: repeat=new; as many entries as are kept and one more, from the requirement
-// Proves: TC-050-006-E
+// Proves: TC-050-006
 #[test]
 fn the_oldest_entry_goes_when_one_more_comes_than_are_kept() {
-    let mut b = Bench::with(|s| s.settings.push(SettingChange::RepetitionLimit(99)));
+    let mut b = Bench::new();
     b.call(to_me("-01"));
     for n in 2..=MAX_ENTRIES {
         b.hear(to_me(&format!("-{n:02}")));

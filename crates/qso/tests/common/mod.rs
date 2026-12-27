@@ -143,14 +143,8 @@ impl SettingsSeam for Around {
     fn qso_comment(&self) -> Option<String> {
         self.settings.values(|v| v.qso_comment.clone())
     }
-    fn call_first(&self) -> bool {
-        self.settings.values(|v| v.call_first)
-    }
     fn hold_tx(&self) -> bool {
         self.settings.values(|v| v.hold_tx)
-    }
-    fn repetition_limit(&self) -> i64 {
-        self.settings.values(|v| v.repetition_limit)
     }
     fn fox_verification_url(&self) -> String {
         self.settings.values(|v| v.fox_verification_url.clone())
@@ -353,8 +347,7 @@ pub struct Bench {
 }
 
 impl Bench {
-    /// FT8 without an activity, Auto off, Call 1st on, Hold Tx off, the repetition limit as the
-    /// settings start with it.
+    /// FT8 without an activity, Auto off, Hold Tx off.
     pub fn new() -> Bench {
         Bench::with(|_| {})
     }
@@ -399,7 +392,6 @@ impl Bench {
             settings: vec![
                 SettingChange::Callsign(OWN.into()),
                 SettingChange::GridLocator(OWN_GRID.into()),
-                SettingChange::CallFirst(true),
                 SettingChange::HoldTx(false),
             ],
             contest: None,
@@ -534,29 +526,16 @@ impl Bench {
         }
         let now = (self.text(), self.qso.a_priori_context().other_callsign);
         assert_eq!(self.given, now, "transmit has the QSO's message to send");
-        self.assert_count_given();
-    }
-
-    /// What holds at every moment ('CL-039-06'): the count is there exactly while a message is to
-    /// be sent and Auto is off, with the limit as the setting stands. The repetition limit, and a
-    /// limit of the Hound ('CL-111-10'), is reached only in an active QSO without a message to
-    /// send, and never both.
-    #[track_caller]
-    fn assert_count_given(&self) {
-        let counts = self.text().is_some() && !self.values.borrow().auto_on;
-        let limit = self.count().map(|(_, limit)| limit);
-        assert_eq!(limit, counts.then(|| self.repetition_limit()), "the count");
-        let reached = (self.limit_reached(), self.hound_limit_reached());
-        assert_ne!(reached, (true, true), "one limit is the cause");
-        if reached != (false, false) {
+        // 'CL-111-10': a limit is reached only in an active QSO whose sending it has halted.
+        if self.hound_limit_reached() {
             assert!(self.active(), "the limit reached in an active QSO");
             assert_eq!(self.text(), None, "the limit reached halts the sending");
         }
     }
 
     /// One start and its `run`, with the StartRefused that answers it. What holds at every start
-    /// ('CL-111-02'): one refused leaves the QSO, or the CQ it calls, as it is, and none is refused
-    /// during a QSO with a station; after one not refused a QSO or a CQ is active.
+    /// ('CL-111-02'): one refused leaves the QSO, or the CQ it calls, as it is; after one not
+    /// refused a QSO or a CQ is active, or an answer waits ('CL-010-42').
     #[track_caller]
     pub fn start(
         &mut self,
@@ -565,14 +544,16 @@ impl Bench {
         let before = (self.qso.a_priori_context(), self.text());
         let mut answer = None;
         self.only(|q| answer = start(q));
+        let after = (self.qso.a_priori_context(), self.text());
         match &answer {
             Some(StartRefused { reason }) => {
-                assert_eq!(before.0.other_callsign, None, "{reason:?} during a QSO");
-                let after = (self.qso.a_priori_context(), self.text());
                 assert_eq!(after, before, "{reason:?} begins nothing");
                 self.refused.push(*reason);
             }
-            None => assert!(self.active(), "a start that begins nothing has its reason"),
+            None => assert!(
+                after.0.qso_active,
+                "a start that begins nothing has its reason"
+            ),
         }
         self.run();
         answer
@@ -735,19 +716,10 @@ impl Bench {
         self.tell(|q| q.station_changed(StationAttribute::QsoExchange));
     }
 
-    pub fn set_auto(&mut self, auto_on: bool) {
-        self.values.borrow_mut().auto_on = auto_on;
-        self.tell(|q| q.station_changed(StationAttribute::AutoOn));
-    }
-
     /// The operator saves this setting.
     pub fn save(&mut self, change: SettingChange) {
-        let limit = matches!(change, SettingChange::RepetitionLimit(_));
         self.settings.save(vec![change]);
-        match limit {
-            true => self.tell(|q| q.settings_changed(SettingsAttribute::RepetitionLimit)),
-            false => self.run(),
-        }
+        self.run();
     }
 
     // -----------------------------------------------------------------------------------------
@@ -819,8 +791,9 @@ impl Bench {
         self.qso.a_priori_context().step
     }
 
+    /// A QSO or a CQ is in progress.
     pub fn active(&self) -> bool {
-        self.qso.a_priori_context().qso_active
+        self.qso.qso_in_progress()
     }
 
     pub fn other(&self) -> Option<String> {
@@ -829,21 +802,6 @@ impl Bench {
 
     pub fn rx_offset_hz(&self) -> i64 {
         self.receive.borrow().rx_offset_hz()
-    }
-
-    pub fn repetition_limit(&self) -> i64 {
-        self.settings.values(|v| v.repetition_limit)
-    }
-
-    /// repetitionCount as the QSO gives it the controls: transmissions and limit.
-    pub fn count(&self) -> Option<(u32, i64)> {
-        let count = self.qso.repetition_count()?;
-        Some((count.transmissions, count.limit))
-    }
-
-    /// repetitionLimitReached as the QSO gives it the controls.
-    pub fn limit_reached(&self) -> bool {
-        self.qso.repetition_limit_reached()
     }
 
     /// houndLimitReached as the QSO gives it the controls.

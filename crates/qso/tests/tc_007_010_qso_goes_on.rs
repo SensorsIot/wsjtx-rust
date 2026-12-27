@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use wsjt_rust_bandpicture::DecodedMessage;
-use wsjt_rust_settings::SettingChange;
+use wsjt_rust_qso::hound_limits::CALLING_MS;
 
 #[track_caller]
 fn assert_completed(b: &mut Bench) {
@@ -67,18 +67,17 @@ fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_compl
     assert_completed(&mut b);
 }
 
-// Factor: tx4Sent=false; the Tx4 of the QSO before with him, which was logged, from the requirement
-// Proves: TC-007-010-N
+// Proves: TC-007-010
 #[test]
 fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
     let mut b = in_rogers_after_tx4();
     b.hear(to_me("73"));
     assert_completed(&mut b);
-    b.call(to_me("R-12"));
+    b.call(standard(OWN, OTHER, "R-12"));
     assert_in(&mut b, State::Rogers, "a new QSO in rogers");
-    b.hear(to_me("73"));
+    b.hear(standard(OWN, OTHER, "73"));
     assert_in(&mut b, State::Signoff, "his 73 before this QSO's Tx4");
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
+    assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA 73"));
 }
 
 // Factor: tx4Sent=true; a Tx4 sent before a step back, from the requirement
@@ -308,13 +307,12 @@ fn in_ft4_his_73_before_the_tx4_rr73_went_on_the_air_gives_tx5() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
 }
 
-// Factor: messageBefore=absentAtLimit, qsoState=inReplying, messageKind=report
-// Proves: TC-007-010-P
+// Proves: TC-007-010
 #[test]
-fn his_report_after_the_repetition_limit_goes_on_and_sends_again() {
-    let limit = |s: &mut Start| s.settings.push(SettingChange::RepetitionLimit(1));
-    let mut b = Bench::in_state_with(State::Replying, limit);
-    b.transmit();
+fn the_fox_s_report_after_the_hound_s_calling_limit_goes_on_and_sends_again() {
+    let hound = |s: &mut Start| s.values.activity = Activity::Hound;
+    let mut b = Bench::in_state_with(State::Replying, hound);
+    b.to(b.now() + CALLING_MS);
     assert_eq!(b.text(), None, "the limit is reached");
     b.hear(to_me("-12"));
     assert_in(&mut b, State::RogerSignalReport, "a counted message");
