@@ -344,11 +344,6 @@ class Command(OnThePC):
         self.assertIn("the folder of the live run cannot be made", err)
         self.assert_left_alone()
 
-    def test_a_program_without_the_view_of_a_waiting_start_gives_the_radio_free(self):
-        self.set_up()
-        self.pc.unknown.add("waiting_start")
-        self.assertEqual((self.run_command()[0], len(self.commands)), (0, 1))
-
     def test_a_program_that_did_not_run_is_not_started(self):
         for code in (0, tool.INCONCLUSIVE, FAILED):
             with self.subTest(code):
@@ -376,14 +371,14 @@ class Forbidden(OnThePC):
             self.pc.stations["B"] = {**self.pc.stations["A"], "station_letter": "B", "on_air": True}
         conditions = {
             "on air": station(on_air=True), "tuning": station(tune_on=True), "message": station(message_to_send="CQ N0CALL JN36"),
-            "QSO": station(other_callsign="DL1AAA"), "waiting": station(waiting_start={"callsign": "DL1AAA"}),
+            "QSO": station(other_callsign="DL1AAA"),
             "another station": second_station,
             "closing": lambda: self.pc.programs[0].values.update(shack_closing=True),
             "no answer": lambda: setattr(self.pc.behaviours[OLD], "answers", False),
             "a view that is missing": lambda: self.pc.unknown.add("other_callsign"),
             "another wsjt-rust": lambda: self.pc.run(NEXT, Path("elsewhere/wsjt-rust.exe")),
             **{f"{view} cannot be read": lambda view=view: self.pc.unreadable.add(view) for view in (
-                "shack_closing", "station_letter", "on_air", "tune_on", "message_to_send", "other_callsign", "waiting_start")}}
+                "shack_closing", "station_letter", "on_air", "tune_on", "message_to_send", "other_callsign")}}
         for name, happens in conditions.items():
             with self.subTest(name):
                 self.set_up()
@@ -391,7 +386,7 @@ class Forbidden(OnThePC):
                 self.assert_forbidden()
 
     def test_a_station_that_gets_busy_after_the_first_question_is_not_closed(self):
-        self.pc.at_question["waiting_start"] = [lambda: self.pc.stations["A"].update(on_air=True)]
+        self.pc.at_question["other_callsign"] = [lambda: self.pc.stations["A"].update(on_air=True)]
         self.assert_forbidden()
 
     def test_nothing_could_start_the_program_again(self):
@@ -596,7 +591,7 @@ fn main() {
             Some("station_letter") => Some("\"A\"".to_owned()),
             Some("on_air" | "tune_on") => Some("false".to_owned()),
             Some("receive_ready" | "auto_on") => Some("true".to_owned()),
-            Some("message_to_send" | "other_callsign" | "waiting_start") => Some("null".to_owned()),
+            Some("message_to_send" | "other_callsign") => Some("null".to_owned()),
             _ => None,
         };
         let status = if result.is_some() { 200 } else { 404 };

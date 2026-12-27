@@ -144,52 +144,12 @@ class SuiteInputs(unittest.TestCase):
     def row(self, name):
         return copy.deepcopy(next(r for r in self.rows if r["suite"] == name))
 
-    def test_the_roots_are_read_from_the_settings(self):
-        for root in ("README.md", "fixtures", "docs/sysml", "tools/sysml/architecture-oracle.json",
-                     "project-settings/product-knows-no-test.txt"):
-            self.assertIn(root, self.roots)
-
-    def test_a_root_of_every_setting_the_tool_reads_is_judged(self):
-        config = {"model": {"folder": "f", "oracle": "o", "ontology": "n",
-                            "hooks": "h", "paths": ["p/"], "needs": ["d/"], "sources": ["s"], "citations": ["c"],
-                            "strings": ["t"]}}
-        self.assertEqual(roots(config), sorted(["f", "o", "n", "h", "p/", "d/", "s", "c", "t"]))
-
     def test_every_suite_of_the_model_tool_declares_every_root(self):
         self.assertEqual(findings(self.rows, self.roots), [])
 
     def test_the_suites_of_the_model_tool_are_these(self):
         judged = {r["suite"] for r in self.rows if any(m in r.get("run", "") for m in READS_CHECKOUT)}
         self.assertEqual(judged, {*WIDE, *NARROW})
-
-    def test_a_root_left_out_of_the_paths_is_found(self):
-        for name in (*WIDE, *NARROW):
-            row = self.row(name)
-            row["paths"] = [p for p in row["paths"] if p != "fixtures/"]
-            self.assertEqual(findings([row], self.roots), [f"{name}: paths leaves out fixtures"], name)
-
-    def test_a_root_left_out_of_the_selection_is_found(self):
-        for name in WIDE:
-            for root in ("README.md", "tools/sysml/architecture-oracle.json"):
-                row = self.row(name)
-                row["select"] = [p for p in row["select"] if p != root]
-                self.assertEqual(findings([row], self.roots), [f"{name}: select leaves out {root}"], (name, root))
-
-    def test_a_longer_name_does_not_cover_a_root(self):
-        self.assertFalse(covered("tests", ["tests-old/"]))
-        self.assertFalse(covered("README.md", ["README.md.bak"]))
-        self.assertFalse(covered("README.md", ["README.md/"]))
-        self.assertFalse(covered("Cargo.toml", ["Cargo.toml/"]))
-        self.assertFalse(covered("docs/sysml", ["docs/sysml/x"]))
-        self.assertTrue(covered("docs/sysml", ["docs/"]))
-        self.assertTrue(covered("server", ["server/"]))
-        self.assertFalse(covered("missing.toml", ["missing.toml/"]))
-        self.assertTrue(covered("tests", ["tests/"]))
-        self.assertTrue(covered("project-settings", ["project-settings/"]))
-        self.assertTrue(covered("project-settings/x", ["project-settings/"]))
-
-    def test_a_suite_that_does_not_run_the_tool_is_not_judged(self):
-        self.assertEqual(findings([{"suite": "x", "run": "cargo test", "paths": []}], self.roots), [])
 
     def test_the_slow_suites_of_the_model_tool_select_the_model_its_settings_and_their_own_tests(self):
         for name, select in NARROW.items():

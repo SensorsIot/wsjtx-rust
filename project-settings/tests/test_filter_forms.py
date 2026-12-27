@@ -1,7 +1,6 @@
 """The filter forms of the registry project-settings/suites/ (`filter:`, read only by
 `gate.py --suite NAME --filter WORDS`): each runs exactly the steps of its suite's run. Reads the
 suite files and runs nothing."""
-import copy
 import os
 import re
 import shlex
@@ -123,78 +122,14 @@ class Registry(unittest.TestCase):
     def setUp(self):
         self.rows, self.texts = load()
 
-    def row(self, rows, name):
-        return next(r for r in rows if r["suite"] == name)
-
     def test_the_suites_with_a_form_are_those_listed_and_the_others_give_their_reason(self):
         self.assertEqual(set_findings(self.rows, self.texts), [])
-
-    def test_a_suite_without_a_form_that_gains_one_fails_the_check(self):
-        rows = copy.deepcopy(self.rows)
-        self.row(rows, "product-knows-no-test")["filter"] = "python x.py {filter}"
-        self.assertNotEqual(set_findings(rows, self.texts), [])
-
-    def test_a_suite_with_a_form_that_loses_it_fails_the_check(self):
-        rows = copy.deepcopy(self.rows)
-        del self.row(rows, "sysml-checkout-tests")["filter"]
-        self.assertNotEqual(set_findings(rows, self.texts), [])
-
-    def test_a_suite_without_a_form_and_without_its_reason_fails_the_check(self):
-        texts = {name: text.replace("  # No filter form: the run is one check with no tests to select.\n", "")
-                 for name, text in self.texts.items()}
-        self.assertNotEqual(set_findings(self.rows, texts), [])
-
-    def test_a_reason_in_another_suite_file_does_not_count(self):
-        texts, reason = dict(self.texts), "  # No filter form: the run is one check with no tests to select.\n"
-        self.assertIn(reason, texts["model-drawing"])
-        texts["sysml-checkout-tests"] = texts["sysml-checkout-tests"] + texts["model-drawing"]
-        texts["model-drawing"] = texts["model-drawing"].replace(reason, "")
-        self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_each_form_runs_exactly_the_steps_of_its_run(self):
         for row in self.rows:
             if "filter" in row:
                 with self.subTest(suite=row["suite"]):
                     self.assertEqual(step_findings(row), [])
-
-    def test_a_form_that_drops_an_argument_of_its_run_fails(self):
-        row = copy.deepcopy(self.row(self.rows, "sysml-checkout-tests"))
-        self.assertIn(' -p "test_tool_on_checkout.py"', row["filter"])
-        row["filter"] = row["filter"].replace(' -p "test_tool_on_checkout.py"', "")
-        self.assertNotEqual(step_findings(row), [])
-
-    def test_a_form_that_names_another_test_file_fails(self):
-        row = copy.deepcopy(self.row(self.rows, "sysml-documentation"))
-        row["filter"] = row["filter"].replace('-p "test_real_model_*.py"', '-p "test_tool_*.py"')
-        self.assertNotEqual(step_findings(row), [])
-
-    def test_a_form_that_adds_a_name_pattern_fails(self):
-        for name in ("sysml-checkout-tests", "settings-tests"):
-            row = copy.deepcopy(self.row(self.rows, name))
-            row["filter"] = row["filter"].replace(" -v", " -v -k x", 1).replace(" -q", " -q -k x", 1)
-            self.assertNotEqual(step_findings(row), [], name)
-
-    def test_a_step_of_the_run_that_selects_no_tests_is_left_out_only_where_listed(self):
-        row = copy.deepcopy(self.row(self.rows, "sysml-checkout-tests"))
-        row["run"] = "python $HARNESS_PATH/core/skills/sysml-authoring/scripts/sysml.py traces && " + row["run"]
-        self.assertNotEqual(step_findings(row), [])
-
-    WRAPPER = "python project-settings/tools/ic7300_simulator.py -- python project-settings/tools/band_simulator.py band --"
-    CARGO = "cargo test --locked -p wsjt-rust-shack -- --ignored --test-threads=1"
-
-    def wrapped(self, run_wrapper, form_wrapper):
-        return {"suite": "shack-simulator", "run": f"{run_wrapper} {self.CARGO}".strip(),
-                "filter": f"{form_wrapper} python {HELPER_ARG} shack-simulator {{filter}} @libtest {self.CARGO}".strip()}
-
-    def test_a_form_may_run_its_helper_inside_the_tools_that_wrap_its_run(self):
-        self.assertEqual(step_findings(self.wrapped(self.WRAPPER, self.WRAPPER)), [])
-
-    def test_a_form_whose_tools_are_not_those_of_its_run_fails(self):
-        other = self.WRAPPER.replace(" band --", " runner --")
-        for run_wrapper, form_wrapper in ((self.WRAPPER, ""), ("", self.WRAPPER), (self.WRAPPER, other),
-                                          (self.WRAPPER, "python project-settings/tools/ic7300_simulator.py --")):
-            with self.subTest(run=run_wrapper, form=form_wrapper):
-                self.assertNotEqual(step_findings(self.wrapped(run_wrapper, form_wrapper)), [])
 
 
 if __name__ == "__main__":

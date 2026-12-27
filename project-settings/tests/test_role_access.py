@@ -61,7 +61,7 @@ class RoleAccessTests(unittest.TestCase):
 
     def test_the_settings_name_every_test_of_a_tool(self):
         """The factory alters none of those `factory: tool_tests` names; the others test the settings and the suites."""
-        others = {"test_factory_folders.py", "test_filter_forms.py", "test_role_access.py", "test_suite_inputs.py"}
+        others = {"test_filter_forms.py", "test_role_access.py", "test_suite_inputs.py"}
         here = {f"project-settings/tests/{p.name}" for p in Path(__file__).parent.glob("*.py") if p.name not in others}
         named = self.project.get("factory")["tool_tests"]
         self.assertEqual({p for p in named if p.startswith("project-settings/tests/")}, here)

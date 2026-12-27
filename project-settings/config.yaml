@@ -87,9 +87,10 @@ parts:
   workspace: [Cargo.toml, Cargo.lock, deny.toml]
   repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
 # The simulators, each with the files of its own tests. These run where a ProductChangeRequest
-# alters it or them, and when the coordinator asks for them (handovers.py stand-ins).
+# alters them, and when the coordinator asks for them (handovers.py stand-ins).
+# tools.rs holds the values the install tool asks of the program: a change there shows whether an install still passes.
 stand_ins:
-  - {paths: [crates/shack/tests/installed_program.rs, project-settings/tools/install.py, project-settings/tools/installer/, project-settings/tests/install_simulator.py], tests: [crates/shack/tests/install.rs]}
+  - {paths: [crates/shack/tests/installed_program.rs, project-settings/tools/install.py, project-settings/tools/installer/, project-settings/tests/install_simulator.py, crates/shack/src/agent_link/tools.rs], tests: [crates/shack/tests/install.rs]}
   - {paths: [crates/shacklog/simulators/], tests: [crates/shacklog/tests/tqsl_simulator_tests.rs]}
   - {paths: [crates/shacklog/tests/external_log_simulator/], tests: [crates/shacklog/tests/external_log_simulator_tests.rs]}
 model:

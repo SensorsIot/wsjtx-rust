@@ -112,16 +112,7 @@ class ProgramLink:
             for view, words in (("message_to_send", "has a message to send"), ("other_callsign", "has a QSO")):
                 if self.read(view, letter) is not None:
                     found.append(f"station {letter} {words}")
-            if self._start_waits(letter):
-                found.append(f"station {letter} waits to start a QSO")
         return found
-
-    def _start_waits(self, letter):
-        """Whether a start waits; in a program without this view none does."""
-        try:
-            return self.read("waiting_start", letter) is not None
-        except UnknownView:
-            return False
 
     def with_auto(self):
         """(the stations that have Auto on, the contest that is selected): what Auto works by."""

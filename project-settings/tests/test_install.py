@@ -202,11 +202,10 @@ class NextVersion(Case):
         reasons = {
             "on air": station(on_air=True), "tune": station(tune_on=True),
             "message": station(message_to_send="CQ N0CALL JN36"), "QSO": station(other_callsign="DL1AAA"),
-            "start": station(waiting_start={"callsign": "DL1AAA"}), "another station": second_station,
+            "another station": second_station,
             "closing": lambda pc: pc.programs[0].values.update(shack_closing=True),
             "a state that cannot be read": lambda pc: pc.unreadable.add("on_air"),
             "a view that is missing": lambda pc: pc.unknown.add("other_callsign"),
-            "a waiting start that cannot be read": lambda pc: pc.unreadable.add("waiting_start"),
             "no answer": lambda pc: setattr(pc.behaviours[OLD], "answers", False),
             "another wsjt-rust": lambda pc: pc.run(NEXT, Path("elsewhere/wsjt-rust.exe"))}
         for name, happens in reasons.items():
@@ -216,14 +215,9 @@ class NextVersion(Case):
                 happens(self.pc)
                 self.assert_waits()
 
-    def test_a_program_without_the_view_of_a_waiting_start_is_installed_over(self):
-        self.pc.install_version()
-        self.pc.unknown.add("waiting_start")
-        self.assertEqual(self.pc.install(), 0, self.pc.said)
-
     def test_a_station_that_gets_busy_after_the_first_question_is_not_closed(self):
         self.pc.install_version()
-        self.pc.at_question["waiting_start"] = [lambda: self.pc.stations["A"].update(on_air=True)]
+        self.pc.at_question["other_callsign"] = [lambda: self.pc.stations["A"].update(on_air=True)]
         self.assert_waits()
 
     def test_auto_goes_on_again_where_it_was_on(self):

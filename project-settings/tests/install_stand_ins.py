@@ -270,7 +270,7 @@ class PC:
         self.clock, self.windows, self.builder = Clock(), Windows(self), Builder(self)
         self.behaviours = {commit: Behaviour() for commit in (OLD, NEW, NEXT)}
         self.stations = {"A": {"station_letter": "A", "auto_on": False, "on_air": False, "tune_on": False,
-                               "message_to_send": None, "other_callsign": None, "waiting_start": None,
+                               "message_to_send": None, "other_callsign": None,
                                "receive_ready": True}}
         self.programs, self.unreadable, self.unknown = [], set(), set()
         self.auto_given, self.refuses_auto = [], False
