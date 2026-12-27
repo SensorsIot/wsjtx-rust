@@ -12,10 +12,12 @@
 
 pub mod civ;
 pub mod heard;
+pub mod keying;
 pub mod real;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
 pub mod steps;
+pub mod windows_ports;
 
 use std::cell::RefCell;
 use std::rc::Rc;

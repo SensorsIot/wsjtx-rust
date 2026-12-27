@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use crate::qso::{Activity, KeptCallsign};
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
     OperatingStrategy, WantedEntry, WantedWorked,
@@ -75,11 +76,18 @@ pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     fn auto_on(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
-    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and is told of no change.
-    fn kept_callsigns(&self) -> Vec<String>;
+    /// Ranking::activityInForce. Ranking reads it when it evaluates and is told of no change.
+    fn activity_in_force(&self) -> Activity;
+    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and at the end of a QSO, and is
+    /// told of no change.
+    fn kept_callsigns(&self) -> Vec<KeptCallsign>;
+    /// Whether the QSO's messages can go to a station of this callsign, in capitals, under
+    /// activityInForce ('CL-097-02'). The rule is the QSO's, whose crate ranking cannot name.
+    fn callsign_callable(&self, other_callsign: &str) -> bool;
 }
 
-/// The attributes of StationSeam whose changes Ranking is told.
+/// The attributes of StationSeam whose changes Ranking is told. A change of otherCallsign is told
+/// once keptCallsigns has what the end of the QSO made of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
     SelectedStrategy,
@@ -89,7 +97,7 @@ pub enum StationAttribute {
     OtherCallsign,
 }
 
-/// Ranking::rankedListPort (RankedListPort), connection autoRanking.
+/// Ranking::rankedListPort (RankedListPort), to Auto or the manual selector.
 pub trait AutoSeam {
     fn ranked_list(&mut self, ranked_list: RankedList);
 }

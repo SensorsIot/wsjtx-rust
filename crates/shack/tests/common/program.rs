@@ -43,8 +43,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use wsjt_rust_bandpicture::{reception_report_link, NameResolutionSeam};
 use wsjt_rust_qso::{
-    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, RepetitionCount,
-    StartCQ,
+    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
 };
 use wsjt_rust_radiocontroller::ChooseBand;
 use wsjt_rust_radiocontroller::{
@@ -85,7 +84,7 @@ use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{
     ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
     SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
-    ShackValueName, StationAct, StationItem, StationValue, StationValueName,
+    ShackValueName, StationAct, StationChosen, StationItem, StationValue, StationValueName,
 };
 
 use super::band_sound::{BandSound, ADDRESS_VARIABLE};
@@ -624,6 +623,8 @@ pub struct TestAudio {
     clock: TestClock,
     band: Band,
     record: Record,
+    /// The input is gone, as after its cable is pulled.
+    pub input_missing: Arc<AtomicBool>,
     /// The output refuses the format when it opens.
     pub output_refuses: Arc<AtomicBool>,
     /// The frames written to an output, in all.
@@ -638,14 +639,11 @@ impl TestAudio {
             clock,
             band,
             record,
+            input_missing: Arc::default(),
             output_refuses: Arc::default(),
             written: Arc::default(),
             heard: Arc::default(),
         }
-    }
-
-    pub fn frames_written(&self) -> u64 {
-        *lock(&self.written)
     }
 
     /// Listens to the output from now on.
@@ -667,6 +665,7 @@ struct InputHandle {
     opened_ms: i64,
     given: u64,
     told_open: bool,
+    told_missing: bool,
 }
 
 impl AudioInputSeam for TestAudio {
@@ -679,17 +678,18 @@ impl AudioInputSeam for TestAudio {
             opened_ms: self.clock.now(),
             given: 0,
             told_open: false,
+            told_missing: false,
         })
     }
 }
 
 impl AudioInputStream for InputHandle {
     fn events(&mut self) -> Vec<AudioInputEvent> {
-        if self.id != INPUT {
-            if self.told_open {
-                return Vec::new();
-            }
-            self.told_open = true;
+        if self.told_missing {
+            return Vec::new();
+        }
+        if self.id != INPUT || self.audio.input_missing.load(Ordering::SeqCst) {
+            self.told_missing = true;
             return vec![AudioInputEvent::Missing];
         }
         let mut events = Vec::new();
@@ -936,18 +936,6 @@ impl FlexStandIn {
                 letter,
                 dial_frequency_hz,
             });
-        });
-    }
-
-    /// The session ends by itself; the radio controller makes it anew.
-    pub fn session_ends(&self) {
-        self.set(|f| {
-            if f.work == FlexWork::Session {
-                f.work = FlexWork::Nothing;
-                f.streams.clear();
-                let end = wsjt_rust_radiocontroller::SessionEnd::TransportLost;
-                f.reports.push(FlexReport::Ended(end));
-            }
         });
     }
 
@@ -2379,9 +2367,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
             frequency(OperatingMode::Ft8, "40m", 7_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
-        call_first: ShackSettings::CALL_FIRST,
         hold_tx: ShackSettings::HOLD_TX,
-        repetition_limit: ShackSettings::REPETITION_LIMIT,
         fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.into(),
         enable_ap: ShackSettings::ENABLE_AP,
         decode_depth: ShackSettings::DECODE_DEPTH,
@@ -3345,20 +3331,6 @@ impl TestProgram {
         }
     }
 
-    pub fn repetition_count(&self, letter: StationLetter) -> Option<RepetitionCount> {
-        match self.station_value(letter, StationValueName::RepetitionCount) {
-            Some(StationValue::RepetitionCount(count)) => count,
-            other => panic!("repetitionCount given: {other:?}"),
-        }
-    }
-
-    pub fn repetition_limit_reached(&self, letter: StationLetter) -> bool {
-        match self.station_value(letter, StationValueName::RepetitionLimitReached) {
-            Some(StationValue::RepetitionLimitReached(reached)) => reached,
-            other => panic!("repetitionLimitReached given: {other:?}"),
-        }
-    }
-
     pub fn halt_cause(&self, letter: StationLetter) -> Option<HaltCause> {
         match self.station_value(letter, StationValueName::EmergencyHaltCause) {
             Some(StationValue::EmergencyHaltCause(cause)) => cause,
@@ -3726,19 +3698,37 @@ impl TestProgram {
         );
     }
 
-    /// The station calls CQ and OTHER answers it: the QSO has started, with OTHER's report to
-    /// send.
+    /// The station calls CQ, OTHER answers it, and the operator double-clicks the answer: the QSO
+    /// has started, with OTHER's report to send.
     pub fn qso_started(&self, letter: StationLetter) {
         self.calls_cq_on_air(letter);
         let own = self.own_callsign();
         let reply = format!("{own} {OTHER} {OTHER_GRID}");
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        let reply = [signal::signal(&reply, 1200.0).snr(-5.0)];
+        let signals = [signal::signal(&reply, 1200.0).snr(-5.0)];
+        let earlier = self.ranked(letter, &reply);
+        let mut found = None;
+        self.called_until("OTHER's answer ranked", mode, &signals, |p, _| {
+            found = p.ranked(letter, &reply).filter(|r| Some(*r) != earlier);
+            found.is_some()
+        });
+        let answer = self.double_click(letter, found.expect("the ranked answer"));
+        assert!(taken(&answer), "the double-click: {answer:?}");
         let ours = format!("{OTHER} {own}");
-        self.called_until("the QSO started", mode, &reply, |p, _| {
+        self.run_until("the QSO started", |p| {
             p.message_to_send(letter)
                 .is_some_and(|m| m.starts_with(&ours))
         });
+    }
+
+    /// The operator double-clicks this message in Band Activity.
+    pub fn double_click(
+        &self,
+        letter: StationLetter,
+        ranked_message: RankedMessageRef,
+    ) -> ActAnswer {
+        let chosen = StationChosen { ranked_message };
+        self.station_act(letter, StationAct::StationChosen(chosen))
     }
 
     /// The clock goes on until a message that `is_it` is on the air. A reply decoded late finds
@@ -4586,9 +4576,4 @@ pub fn log_file(directory: &Path) -> PathBuf {
 /// The path of the file of this callsign's shack log in the directory.
 pub fn log_file_of(directory: &Path, callsign: &str) -> PathBuf {
     LogFolder::new(directory.to_owned()).path(&ShackLogFile::OfCallsign(callsign.into()))
-}
-
-/// A file name the test's OsString form of.
-pub fn os(text: &str) -> OsString {
-    OsString::from(text)
 }

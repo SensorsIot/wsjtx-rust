@@ -8,17 +8,17 @@ use wsjt_rust_qso::{
     QSOExchangeKind, SetTxOffset, StartCQ, TxChoice,
 };
 use wsjt_rust_ranking::receive::PeriodDecoded;
-use wsjt_rust_ranking::{calls_the_station, RankedList, RankedMessage};
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::FreeSlotStatus;
 use wsjt_rust_settings::{AutoKeys, OperatingMode};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
-use crate::message::{completes, goes_to, is_standard_callsign, plain, sender};
+use crate::message::{completes, is_standard_callsign, sender};
 use crate::periods::{parity, Transmissions};
-use crate::port::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
-use crate::qso_work::{Heard, PskCase, QsoWork, Verdict};
-use crate::ranked::{contest_order, first_of_each_callsign, messages_of, signals_of};
+use crate::port::{LeaveCount, LeaveReason, Leaving, WaitReason};
+use crate::qso_work::{AtList, PskCase, QsoWork, Verdict};
+use crate::ranked::{messages_of, signals_of};
 use crate::seams::{
     QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
     TransmitSeam,
@@ -27,7 +27,6 @@ use crate::seams::{
 #[cfg(test)]
 pub(crate) mod tests;
 
-const MS_PER_MINUTE: i64 = 60_000;
 /// The characters of a grid locator below which no QSO starts ('CL-010-01'), and those euVHF needs
 /// ('CL-010-12').
 const GRID_LOCATOR_MIN: usize = 4;
@@ -52,7 +51,6 @@ pub struct AutoSeams {
 pub struct Auto {
     seams: AutoSeams,
     choice: Choice,
-    selection: Selection,
     memory: Memory,
     off_band: bool,
     wait_reason: Option<WaitReason>,
@@ -61,12 +59,14 @@ pub struct Auto {
     work: Option<Work>,
     /// Auto has given a HaltQSO whose QSOEnded has not come. Until it comes Auto starts nothing
     /// ('CL-039-05').
-    end_awaited: bool,
-    /// The list to take as waiting at the QSOEnded.
+    end_awaited: Option<End>,
+    /// The list of a new period that came between an end and its QSOEnded.
     list_at_end: Option<Rc<RankedList>>,
-    /// Auto left a station for a station that calls the station: the list taken as waiting at the
-    /// QSOEnded calls such a station first ('CL-097-04').
-    answer_calling: bool,
+    /// The list ranking gave again between an end and its QSOEnded.
+    list_given_again: Option<Rc<RankedList>>,
+    /// The QSOEnded has come, and the list ranking gives again at that end is taken as waiting once
+    /// it comes.
+    takes_list_given_again: bool,
     /// The last list taken during the QSO in progress.
     list_in_qso: Option<ListInQso>,
     /// The PeriodDecoded of the last list taken. Ranking gives its list again when what it ranks
@@ -76,22 +76,28 @@ pub struct Auto {
     asked_offset: Option<AskedOffset>,
 }
 
+/// The first RankedMessage of a list, the station Auto calls, when it has a rank ('CL-039-05').
+fn to_call(list: &RankedList) -> Option<&RankedMessage> {
+    list.ranked_messages
+        .first()
+        .filter(|first| first.rank.is_some())
+}
+
+/// Whether another station than the QSO's calls the station in a list.
+fn another_calls(list: &RankedList, other: &str) -> bool {
+    list.ranked_messages.iter().any(|ranked| {
+        ranked.result_kind == Some(RankingResultKind::CallsOwnCallsign)
+            && sender(&ranked.decoded_message).as_deref() != Some(other)
+    })
+}
+
 /// WsjtRustQSO::TxOffsetChoice.
 type Choice =
     fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
 
-/// Whose autoKeys Auto works by ('CL-039-22').
-#[derive(Debug, PartialEq, Eq)]
-enum Selection {
-    Contest(String),
-    Strategy(String),
-}
-
 /// The memory of 'CL-039-22'; the count of the CQs without an answer stands with the CQ.
 #[derive(Debug, Default)]
 struct Memory {
-    retry_pauses: Vec<RetryPause>,
-    left_out: Option<String>,
     left: Option<Leaving>,
     cq_wait: i64,
     /// The CQ pause has taken the place of the CQ wait and is over.
@@ -100,8 +106,31 @@ struct Memory {
 }
 
 enum Work {
-    Cq { unanswered: i64 },
-    Qso(QsoWork),
+    Cq {
+        unanswered: i64,
+    },
+    Qso {
+        qso: QsoWork,
+        /// His signals Auto knows: those of his newest period in the newest list that has any of
+        /// his, first the message he was called on ('CL-039-09').
+        signals_hz: Vec<f64>,
+    },
+}
+
+/// Why Auto ended a QSO or a CQ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    Leaving,
+    Other,
+}
+
+/// What a CallStation of Auto began.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Begun {
+    Qso,
+    /// The answer to a repeat after a logged QSO ('CL-010-42').
+    Answer,
+    Nothing,
 }
 
 struct ListInQso {
@@ -123,7 +152,6 @@ impl Auto {
 
     fn with_choice(seams: AutoSeams, choice: Choice) -> Self {
         let mut auto = Self {
-            selection: selection(&seams),
             seams,
             choice,
             memory: Memory::default(),
@@ -132,9 +160,10 @@ impl Auto {
             leave_count: None,
             tx_choice: None,
             work: None,
-            end_awaited: false,
+            end_awaited: None,
             list_at_end: None,
-            answer_calling: false,
+            list_given_again: None,
+            takes_list_given_again: false,
             list_in_qso: None,
             last_taken: None,
             transmissions: Transmissions::default(),
@@ -149,27 +178,35 @@ impl Auto {
     pub fn ranked_list(&mut self, ranked_list: RankedList) {
         self.note_transmission();
         let period = ranked_list.period_decoded;
-        if !period.complete || self.last_taken == Some(period) {
+        if !period.complete {
+            return;
+        }
+        let list = Rc::new(ranked_list);
+        let ended =
+            self.end_awaited.is_some() || (self.work.is_some() && !self.seams.qso.qso_active());
+        if self.last_taken == Some(period) {
+            if ended {
+                self.list_given_again = Some(list);
+            } else if std::mem::take(&mut self.takes_list_given_again) {
+                self.take_after_end(&list);
+            }
             return;
         }
         self.last_taken = Some(period);
+        self.list_given_again = None;
+        self.takes_list_given_again = false;
         self.asked_offset = None;
-        self.off_band = ranked_list.off_band;
-        self.memory
-            .retry_pauses
-            .retain(|pause| pause.end_ms > period.period_start_ms);
+        self.off_band = list.off_band;
         self.renew_wait_reason();
-        let list = Rc::new(ranked_list);
-        let ended = self.work.is_some() && !self.seams.qso.qso_active();
-        if self.end_awaited || ended {
+        if ended || self.end_awaited.is_some() {
             self.list_at_end = Some(list);
             return;
         }
         self.find_work();
         match self.work.take() {
-            None => self.take_waiting(&list, false),
+            None => self.take_waiting(&list),
             Some(Work::Cq { unanswered }) => self.take_in_cq(&list, unanswered),
-            Some(Work::Qso(qso)) => self.take_in_qso(list, qso),
+            Some(Work::Qso { qso, signals_hz }) => self.take_in_qso(list, qso, signals_hz),
         }
     }
 
@@ -177,23 +214,30 @@ impl Auto {
         self.note_transmission();
         let work = self.work.take();
         let last = self.list_in_qso.take();
-        let mut list = self.list_at_end.take();
-        let answer_calling = std::mem::take(&mut self.answer_calling);
+        let given_again = self.list_given_again.take();
         self.leave_count = None;
         self.memory.cq_wait = 0;
         self.memory.cq_due = false;
-        if !std::mem::take(&mut self.end_awaited) {
-            if let Some(Work::Qso(qso)) = work {
-                if qso_ended.was_logged && list.is_none() {
-                    list = last
-                        .filter(|last| self.brought_completion(last, &qso.other))
-                        .map(|last| last.list);
-                }
-                self.memory.left_out = Some(qso.other);
+        let takes_again = match (self.end_awaited.take(), work, last) {
+            (Some(end), _, _) => end == End::Leaving,
+            (None, Some(Work::Qso { qso, .. }), Some(last)) => {
+                qso_ended.was_logged && self.brought_completion(&last, qso.other())
+            }
+            _ => false,
+        };
+        if let Some(list) = self.list_at_end.take() {
+            self.take_after_end(&list);
+        } else if takes_again {
+            match given_again {
+                Some(list) => self.take_after_end(&list),
+                None => self.takes_list_given_again = true,
             }
         }
-        if let Some(list) = list.filter(|_| !self.seams.qso.qso_active()) {
-            self.take_waiting(&list, answer_calling);
+    }
+
+    fn take_after_end(&mut self, list: &RankedList) {
+        if !self.seams.qso.qso_active() {
+            self.take_waiting(list);
         }
     }
 
@@ -224,10 +268,6 @@ impl Auto {
         self.memory.left.as_ref()
     }
 
-    pub fn retry_pauses(&self) -> &[RetryPause] {
-        &self.memory.retry_pauses
-    }
-
     pub fn leave_count(&self) -> Option<LeaveCount> {
         self.leave_count
     }
@@ -247,34 +287,7 @@ impl Auto {
 
     fn values_changed(&mut self) {
         self.note_transmission();
-        let selection = selection(&self.seams);
-        if selection != self.selection {
-            self.selection = selection;
-            self.start_anew();
-        }
         self.renew_wait_reason();
-    }
-
-    /// Another selection ('CL-039-22').
-    fn start_anew(&mut self) {
-        self.memory = Memory::default();
-        self.off_band = false;
-        self.leave_count = None;
-        self.list_at_end = None;
-        self.answer_calling = false;
-        self.find_work();
-        let goes_on = match &mut self.work {
-            Some(Work::Qso(qso)) if self.seams.qso.started() => {
-                qso.restart_counts();
-                // Auto did not call him under this selection ('CL-097-04').
-                qso.silent = false;
-                true
-            }
-            _ => false,
-        };
-        if !goes_on && self.seams.qso.qso_active() {
-            self.halt();
-        }
     }
 
     /// Takes up the QSO or the CQ in progress that Auto did not know of.
@@ -286,9 +299,11 @@ impl Auto {
             (None, Some(Work::Cq { .. })) => {}
             (None, _) => self.work = Some(Work::Cq { unanswered: 0 }),
             (Some(other), work) => {
-                let other = plain(&other);
-                if !matches!(work, Some(Work::Qso(qso)) if qso.other == other) {
-                    self.work = Some(Work::Qso(QsoWork::found(other)));
+                if !matches!(work, Some(Work::Qso { qso, .. }) if qso.is_with(&other)) {
+                    self.work = Some(Work::Qso {
+                        qso: QsoWork::found(&other),
+                        signals_hz: Vec::new(),
+                    });
                 }
             }
         }
@@ -303,14 +318,14 @@ impl Auto {
         };
         let in_cq = self.seams.qso.other_callsign().is_none();
         if self.seams.qso.qso_active() && (in_cq || reason == WaitReason::NoReceive) {
-            self.halt();
+            self.halt(End::Other);
         }
     }
 
     /// The first context reason that applies ('CL-039-05', 'CL-098-08').
     fn context_reason(&self) -> Option<WaitReason> {
         let activity = self.seams.station.activity_in_force();
-        let in_contest = matches!(self.selection, Selection::Contest(_));
+        let in_contest = self.seams.settings.selected_contest().is_some();
         let grid_characters = self.seams.settings.grid_locator().trim().chars().count();
         let grid_needed = if activity == Activity::EuVhf {
             GRID_LOCATOR_EU_VHF
@@ -344,23 +359,25 @@ impl Auto {
     }
 
     /// Ends what is in progress; its QSOEnded comes after this call.
-    fn halt(&mut self) {
+    fn halt(&mut self, end: End) {
         self.work = None;
         self.list_in_qso = None;
         self.leave_count = None;
-        if !self.end_awaited {
-            self.end_awaited = true;
+        if self.end_awaited.is_none() {
+            self.end_awaited = Some(end);
             self.list_at_end = None;
+            self.list_given_again = None;
             self.seams.qso.halt_qso(HaltQSO);
         }
     }
 
-    /// Takes a list while no QSO and no CQ is in progress; with `callers_first` the stations that
-    /// call the station are called before the others ('CL-097-04').
-    fn take_waiting(&mut self, list: &RankedList, callers_first: bool) {
-        if self.wait_reason.is_some()
-            || self.call_first(list, ChoicePurpose::ForCall, callers_first)
-        {
+    /// Takes a list while no QSO and no CQ is in progress.
+    fn take_waiting(&mut self, list: &RankedList) {
+        if self.wait_reason.is_some() {
+            return;
+        }
+        if let Some(first) = to_call(list) {
+            self.call(list, first, ChoicePurpose::ForCall);
             return;
         }
         let keys = self.keys();
@@ -388,112 +405,38 @@ impl Auto {
         }
     }
 
-    /// Calls the first station of a list that can be called and whose call starts a QSO; with
-    /// `callers_first` the stations that call the station come first, each group in the list's
-    /// order.
-    fn call_first(
-        &mut self,
-        list: &RankedList,
-        purpose: ChoicePurpose,
-        callers_first: bool,
-    ) -> bool {
-        let mut callable = self.callable(list);
-        if callers_first {
-            // A stable sort: the list's order stays within each group.
-            callable
-                .sort_by_key(|(place, _)| !self.calls_the_station(&list.ranked_messages[*place]));
-        }
-        self.memory.left_out = None;
-        callable
-            .into_iter()
-            .any(|(place, callsign)| self.call(list, place, callsign, purpose))
-    }
-
-    /// The RankedMessages of a list that can be called, in the list's order, with their callsigns
-    /// ('CL-039-05'). A retry pause keeps out only a station that does not call the station. A
-    /// RankedMessage whose sender is not known (a hash not resolved) can be called by its rank
-    /// alone: its CallStation says whether it starts a QSO.
-    fn callable(&self, list: &RankedList) -> Vec<(usize, Option<String>)> {
-        let band = self.seams.station.band();
-        let mode = self.seams.station.operating_mode();
-        let start_ms = list.period_decoded.period_start_ms;
-        let in_pause = |callsign: &str| {
-            self.memory.retry_pauses.iter().any(|pause| {
-                pause.other_callsign == callsign
-                    && pause.band == band
-                    && pause.operating_mode == mode
-                    && start_ms < pause.end_ms
-            })
-        };
-        let firsts = first_of_each_callsign(list);
-        list.ranked_messages
-            .iter()
-            .enumerate()
-            .filter(|(_, ranked)| ranked.rank.is_some())
-            .filter_map(|(place, ranked)| match sender(&ranked.decoded_message) {
-                None => Some((place, None)),
-                Some(callsign) => (firsts.iter().any(|(first, _)| *first == place)
-                    && self.memory.left_out.as_ref() != Some(&callsign)
-                    && (!in_pause(&callsign) || self.calls_the_station(ranked)))
-                .then_some((place, Some(callsign))),
-            })
-            .collect()
-    }
-
-    /// Whether a RankedMessage is of a station that calls the station ('CL-097-02').
-    fn calls_the_station(&self, ranked: &RankedMessage) -> bool {
-        calls_the_station(
-            ranked,
-            &self.seams.settings.callsign(),
-            &self.seams.station.kept_callsigns(),
-        )
-    }
-
-    /// Whether a station that calls the station, other than the QSO's, can be called in a list.
-    fn calling_station_callable(&self, list: &RankedList, other: &str) -> bool {
-        self.callable(list).into_iter().any(|(place, callsign)| {
-            callsign.as_deref() != Some(other)
-                && self.calls_the_station(&list.ranked_messages[place])
-        })
-    }
-
-    /// Calls a station, `None` one whose callsign is not known, and says whether a QSO with it is
-    /// active then.
-    fn call(
-        &mut self,
-        list: &RankedList,
-        place: usize,
-        callsign: Option<String>,
-        purpose: ChoicePurpose,
-    ) -> bool {
-        let ranked = &list.ranked_messages[place];
+    /// Calls the station of a RankedMessage of a list.
+    fn call(&mut self, list: &RankedList, ranked: &RankedMessage, purpose: ChoicePurpose) -> Begun {
+        let callsign = sender(&ranked.decoded_message);
         let signals_hz = callsign
             .as_deref()
             .map_or_else(Vec::new, |callsign| signals_of(list, callsign));
         self.choose_offset(purpose, &signals_hz);
         self.seams.qso.call_station(ranked.decoded_message.clone());
-        let other = self.seams.qso.other_callsign().map(|other| plain(&other));
-        let Some(callsign) = other.filter(|other| {
-            self.seams.qso.qso_active() && callsign.as_ref().is_none_or(|known| known == other)
-        }) else {
-            return false;
-        };
-        let on_to_shack = goes_to(&ranked.decoded_message, &self.seams.settings.callsign());
-        let mut qso = QsoWork::called(callsign, ranked.clone(), on_to_shack);
-        if !signals_hz.is_empty() {
-            qso.signals_hz = signals_hz;
+        let message_to_send = self.seams.qso.message_to_send();
+        if !self.seams.qso.qso_active() {
+            return match message_to_send {
+                Some(_) => Begun::Answer,
+                None => Begun::Nothing,
+            };
         }
+        // A CQ that goes on after a refused CallStation has no other station.
+        let Some(other) = self.seams.qso.other_callsign() else {
+            return Begun::Nothing;
+        };
+        let shack_callsign = self.seams.settings.callsign();
+        let qso = QsoWork::called(&other, ranked.clone(), &shack_callsign, message_to_send);
         self.memory.cq_wait = 0;
         self.memory.cq_due = false;
         self.memory.cq_pause_left = None;
         self.leave_count = Some(qso.leave_count(
             &self.keys(),
-            self.psk_case(&qso.other),
+            self.psk_case(qso.other()),
             list.period_decoded.period_start_ms,
         ));
         self.list_in_qso = None;
-        self.work = Some(Work::Qso(qso));
-        true
+        self.work = Some(Work::Qso { qso, signals_hz });
+        Begun::Qso
     }
 
     /// Whether a list is of the parity the station receives its QSO in.
@@ -513,20 +456,26 @@ impl Auto {
 
     /// Takes a list during the CQ ('CL-097-08').
     fn take_in_cq(&mut self, list: &RankedList, mut unanswered: i64) {
-        if self.seams.qso.message_to_send().is_none() {
-            self.halt();
-            return;
-        }
         if self.is_received_parity(list) {
-            if self.call_first(list, ChoicePurpose::ForCallFromCq, false) {
-                return;
+            let begun = to_call(list).map_or(Begun::Nothing, |first| {
+                self.call(list, first, ChoicePurpose::ForCallFromCq)
+            });
+            match begun {
+                Begun::Qso => return,
+                // It ends the CQ without a QSOEnded ('CL-097-08').
+                Begun::Answer => {
+                    self.memory.cq_wait = 0;
+                    self.memory.cq_due = false;
+                    return;
+                }
+                Begun::Nothing => {}
             }
             if self.transmitted_before(list) {
                 unanswered += 1;
             }
             let keys = self.keys();
             if unanswered >= keys.cq_calls {
-                self.halt();
+                self.halt(End::Other);
                 self.memory.cq_pause_left =
                     (keys.cq_quiet_periods > 0).then_some(keys.cq_quiet_periods);
                 return;
@@ -539,37 +488,45 @@ impl Auto {
     }
 
     /// Takes a list during a QSO ('CL-097-04', 'CL-097-05', 'CL-097-13').
-    fn take_in_qso(&mut self, list: Rc<RankedList>, mut qso: QsoWork) {
-        if self.seams.qso.message_to_send().is_none() {
-            self.halt();
+    fn take_in_qso(&mut self, list: Rc<RankedList>, mut qso: QsoWork, mut signals_hz: Vec<f64>) {
+        let Some(message_to_send) = self.seams.qso.message_to_send() else {
+            self.halt(End::Other);
             return;
-        }
+        };
         let keys = self.keys();
-        let heard = self.heard(&list, &qso);
-        let newest_hz = signals_of(&list, &qso.other);
+        let now = AtList {
+            keys: &keys,
+            operating_mode: self.seams.station.operating_mode(),
+            own_parity: self.seams.station.own_parity(),
+            transmitted_before: self.transmitted_before(&list),
+            message_to_send: &message_to_send,
+            busy: self.seams.qso.busy_with().is_some(),
+            psk_case: self.psk_case(qso.other()),
+            in_contest: self.seams.settings.selected_contest().is_some(),
+        };
+        let progress = qso.follow(&list, &now);
+        let newest_hz = signals_of(&list, qso.other());
         if !newest_hz.is_empty() {
-            qso.signals_hz = newest_hz.clone();
+            signals_hz = newest_hz.clone();
         }
         if keys.leave_for_calling_stations
-            && qso.silent
+            && !qso.answered()
             && self.wait_reason.is_none()
-            && !heard.progress
-            && self.calling_station_callable(&list, &qso.other)
+            && another_calls(&list, qso.other())
         {
-            self.leave(list, qso.other, LeaveReason::CallingStation, &keys);
-            self.answer_calling = true;
+            self.leave(qso.other(), LeaveReason::CallingStation);
             return;
         }
-        let verdict = qso.take(&heard, &keys);
+        let verdict = qso.judge(&list, &now, progress);
         if let Verdict::Leave(reason) = verdict {
-            self.leave(list, qso.other, reason, &keys);
+            self.leave(qso.other(), reason);
             return;
         }
         if verdict == Verdict::Move {
-            if self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz) {
+            if self.choose_offset(ChoicePurpose::ForMove, &signals_hz) {
                 qso.moved();
             }
-        } else if heard.his_parity {
+        } else if self.is_received_parity(&list) {
             // The clearance of the Tx offset choice ('CL-039-09'): lower edges less than
             // clearanceHz plus the signal's width apart.
             let clearance_hz = (CLEARANCE_HZ + self.signal_width_hz()) as f64;
@@ -577,104 +534,40 @@ impl Auto {
             let on_him = newest_hz
                 .iter()
                 .any(|hz| (hz - tx_offset_hz).abs() < clearance_hz);
-            let on_another = !heard.progress
+            let on_another = !progress
                 && !self.hears_clearly()
-                && self.another_on_offset(&list, Some(&qso.other));
+                && self.another_on_offset(&list, Some(qso.other()));
             if on_him || on_another {
-                self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz);
+                self.choose_offset(ChoicePurpose::ForMove, &signals_hz);
             }
         }
         self.leave_count =
-            Some(qso.leave_count(&keys, heard.psk_case, list.period_decoded.period_start_ms));
+            Some(qso.leave_count(&keys, now.psk_case, list.period_decoded.period_start_ms));
         self.list_in_qso = Some(ListInQso {
             list,
             last_transmission_start_ms: self.seams.station.last_transmission_start_ms(),
         });
-        self.work = Some(Work::Qso(qso));
-    }
-
-    /// What a list says of the QSO's other station.
-    fn heard(&self, list: &RankedList, qso: &QsoWork) -> Heard {
-        let my_callsign = self.seams.settings.callsign();
-        let start_ms = list.period_decoded.period_start_ms;
-        // The message he was called on tells, repeated, that he has not heard the call.
-        let called_on = qso
-            .called_on
-            .as_ref()
-            .map(|ranked| &ranked.decoded_message)
-            .filter(|message| goes_to(message, &my_callsign));
-        let progress = messages_of(list, &qso.other).any(|message| {
-            message.period_start_ms == start_ms
-                && goes_to(message, &my_callsign)
-                && called_on.is_none_or(|on| on.content != message.content)
-        });
-        Heard {
-            period_start_ms: start_ms,
-            his_parity: self.is_received_parity(list),
-            called: self.transmitted_before(list),
-            decoded: messages_of(list, &qso.other).next().is_some(),
-            progress,
-            busy: self.seams.qso.busy_with().is_some(),
-            psk_case: self.psk_case(&qso.other),
-            better_callable: self.better_callable(list, qso),
-        }
-    }
-
-    /// Whether a ranking result that can be called stands before the other station's own.
-    fn better_callable(&self, list: &RankedList, qso: &QsoWork) -> bool {
-        let Some((his_place, _)) = first_of_each_callsign(list)
-            .into_iter()
-            .find(|(_, callsign)| *callsign == qso.other)
-        else {
-            return false;
-        };
-        let in_contest = matches!(self.selection, Selection::Contest(_));
-        let stand_in = qso
-            .called_on
-            .as_ref()
-            .filter(|_| in_contest && list.ranked_messages[his_place].rank.is_none());
-        self.callable(list)
-            .into_iter()
-            .filter(|(_, callsign)| callsign.as_deref() != Some(qso.other.as_str()))
-            .any(|(place, _)| match stand_in {
-                Some(his) => contest_order(&list.ranked_messages[place], his).is_lt(),
-                None => place < his_place,
-            })
+        self.work = Some(Work::Qso { qso, signals_hz });
     }
 
     fn psk_case(&self, callsign: &str) -> PskCase {
-        let holds = |callsigns: Vec<String>| callsigns.iter().any(|known| plain(known) == callsign);
-        if !self.seams.station.psk_spots_in_use() {
-            PskCase::NoPskSpots
-        } else if holds(self.seams.station.heard_by()) {
-            PskCase::Heard
-        } else if holds(self.seams.station.sending_psk_spots()) {
-            PskCase::NotHeard
-        } else {
-            PskCase::NoPskSpots
-        }
+        let station = &self.seams.station;
+        PskCase::of(
+            callsign,
+            station.psk_spots_in_use(),
+            &station.heard_by(),
+            &station.sending_psk_spots(),
+        )
     }
 
-    /// Leaves the other station at a list, which Auto takes as waiting once the QSO has ended.
-    fn leave(&mut self, list: Rc<RankedList>, other: String, reason: LeaveReason, keys: &AutoKeys) {
-        let pause = RetryPause {
-            other_callsign: other.clone(),
-            band: self.seams.station.band(),
-            operating_mode: self.seams.station.operating_mode(),
-            end_ms: list.period_decoded.period_start_ms + keys.retry_minutes * MS_PER_MINUTE,
-        };
-        self.memory.retry_pauses.retain(|known| {
-            known.other_callsign != pause.other_callsign
-                || known.band != pause.band
-                || known.operating_mode != pause.operating_mode
-        });
-        self.memory.retry_pauses.push(pause);
+    /// Leaves the other station at a list, which Auto takes as waiting as ranking gives it again at
+    /// the end of the QSO.
+    fn leave(&mut self, other: &str, reason: LeaveReason) {
         self.memory.left = Some(Leaving {
-            other_callsign: other,
+            other_callsign: other.to_string(),
             leave_reason: reason,
         });
-        self.halt();
-        self.list_at_end = Some(list);
+        self.halt(End::Leaving);
     }
 
     /// Whether the last list taken during a logged QSO carried the message that completed it: no
@@ -753,12 +646,5 @@ impl Auto {
             .transmit
             .set_tx_offset(SetTxOffset { frequency_hz });
         true
-    }
-}
-
-fn selection(seams: &AutoSeams) -> Selection {
-    match seams.settings.selected_contest() {
-        Some(contest) => Selection::Contest(contest.id),
-        None => Selection::Strategy(seams.station.selected_strategy().name),
     }
 }

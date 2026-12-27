@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{has_entry_form, is_exact, named_entry, views};
+use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, MessageKind};
 use crate::evaluate::{first_of_two, Entry, Evaluation, Inputs, Selection};
 use crate::geo::locator_centre;
 use crate::receive::{NewSource, PeriodDecoded};
@@ -10,11 +10,13 @@ use crate::seams::{
     SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::sets::Sets;
-use crate::settings::{Continent, HighlightEntry, OperatorAlertSound, WantedWorked, WorkedSince};
+use crate::settings::{
+    Continent, HighlightEntry, OperatingMode, OperatorAlertSound, WantedWorked, WorkedSince,
+};
 use crate::types::{
     ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry,
     RankedList, RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
-    RankingResultKind,
+    RankingResultKind, RetryPause,
 };
 
 const MS_PER_MINUTE: i64 = 60_000;
@@ -56,6 +58,16 @@ struct SetsBasis {
     selected_at: Option<String>,
 }
 
+/// The station's QSO with a station, as long as it is active.
+struct ActiveQSO {
+    other_callsign: String,
+    /// The newest period at its beginning.
+    from_period_ms: Option<i64>,
+    /// The band and the OperatingMode read last while it is active.
+    band: Option<String>,
+    mode: OperatingMode,
+}
+
 pub struct Ranking {
     seams: RankingSeams,
     ignore_list: Vec<String>,
@@ -64,6 +76,13 @@ pub struct Ranking {
     last_alert_id: u64,
     /// Of each callsign and station band, the latest period start of an OperatorAlert.
     alerted: HashMap<(String, Option<String>), i64>,
+    active_qso: Option<ActiveQSO>,
+    /// The latest ended QSO of each station, band and OperatingMode, until its retry pause is over.
+    ended_qsos: Vec<EndedQSO>,
+    /// Of each callsign, the period and the kind of its newest message to the shack's callsign.
+    to_shack: HashMap<String, (i64, MessageKind)>,
+    /// The start of the newest period of a DecodedMessage or a PeriodDecoded.
+    newest_period_ms: Option<i64>,
     /// The latest PeriodDecoded, with the drops before it was given.
     latest_period: Option<(PeriodDecoded, u64)>,
     /// The RankedList last given.
@@ -91,6 +110,10 @@ impl Ranking {
             alert_history: Vec::new(),
             last_alert_id: 0,
             alerted: HashMap::new(),
+            active_qso: None,
+            ended_qsos: Vec::new(),
+            to_shack: HashMap::new(),
+            newest_period_ms: None,
             latest_period: None,
             latest_list: None,
             kept: Vec::new(),
@@ -110,19 +133,18 @@ impl Ranking {
 
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
-        self.renew_sets(&inputs, decoded_message.period_start_ms);
-        let evaluated =
-            Evaluation::new(&inputs, &self.sets).evaluate(std::slice::from_ref(&decoded_message));
+        self.follow_periods(decoded_message.period_start_ms);
+        self.follow_to_shack(&decoded_message, &inputs);
+        let entries = self.evaluate_alone(&inputs, &decoded_message);
         let first = first_of_two(&views(&decoded_message), &inputs.my_call);
-        let alert = evaluated
-            .entries
+        let alert = entries
             .iter()
             .find(|e| e.message.dxpedition_addressee == first)
             .and_then(|entry| self.judge(entry, &decoded_message, &inputs));
         if let Some(alert) = alert {
             self.record(alert);
         }
-        let latest = by_themselves(evaluated.entries, first);
+        let latest = by_themselves(entries, first);
         self.give_by_themselves(&latest);
         if self.seams.band_picture.receive_ready() {
             self.kept.push(Kept {
@@ -134,11 +156,12 @@ impl Ranking {
     }
 
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
+        let start_ms = period_decoded.period_start_ms;
+        self.follow_periods(start_ms);
+        self.ended_qsos
+            .retain(|ended| ended.pause.end_ms > start_ms);
         self.latest_period = Some((period_decoded, self.drops));
-        if let Some((list, greyed_otherwise)) = self.rank_latest_period() {
-            self.give_by_themselves(&greyed_otherwise);
-            self.give_ranked_list(list);
-        }
+        self.give_latest_period();
         self.kept
             .retain(|k| k.message.message_number >= period_decoded.first_number);
     }
@@ -197,11 +220,111 @@ impl Ranking {
     pub fn station_changed(&mut self, changed: StationAttribute) {
         match changed {
             StationAttribute::SelectedStrategy => self.selection_changed(),
-            StationAttribute::Band => self.give_facts_again(),
-            StationAttribute::OperatingMode
-            | StationAttribute::AutoOn
-            | StationAttribute::OtherCallsign => {}
+            StationAttribute::Band => {
+                self.follow_band_and_mode();
+                self.give_facts_again();
+            }
+            StationAttribute::OperatingMode => self.follow_band_and_mode(),
+            StationAttribute::OtherCallsign => self.follow_qso(),
+            StationAttribute::AutoOn => {}
         }
+    }
+
+    fn follow_periods(&mut self, period_start_ms: i64) {
+        self.newest_period_ms = self.newest_period_ms.max(Some(period_start_ms));
+    }
+
+    fn follow_to_shack(&mut self, message: &DecodedMessage, inputs: &Inputs) {
+        for view in views(message) {
+            if !view.to(&inputs.my_call) {
+                continue;
+            }
+            let kind = view.kind(inputs.activity);
+            let Some(other) = view.other else {
+                continue;
+            };
+            let newest = self
+                .to_shack
+                .entry(other)
+                .or_insert((message.period_start_ms, kind));
+            if newest.0 <= message.period_start_ms {
+                *newest = (message.period_start_ms, kind);
+            }
+        }
+    }
+
+    fn follow_band_and_mode(&mut self) {
+        if let Some(active) = &mut self.active_qso {
+            active.band = self.seams.station.band();
+            active.mode = self.seams.station.operating_mode();
+        }
+    }
+
+    /// Takes the other station of the station's QSO: another one, or none, ends the QSO with the
+    /// one before ('CL-097-15').
+    fn follow_qso(&mut self) {
+        let other = self
+            .seams
+            .station
+            .other_callsign()
+            .map(|other| other.trim().to_ascii_uppercase());
+        if self.active_qso.as_ref().map(|qso| &qso.other_callsign) == other.as_ref() {
+            return;
+        }
+        let ended = self.active_qso.take();
+        let has_ended = ended.is_some();
+        if let Some(ended) = ended {
+            self.start_retry_pause(ended);
+        }
+        if let Some(other_callsign) = other {
+            self.ended_qsos
+                .retain(|ended| ended.pause.other_callsign != other_callsign);
+            self.active_qso = Some(ActiveQSO {
+                other_callsign,
+                from_period_ms: self.newest_period_ms,
+                band: self.seams.station.band(),
+                mode: self.seams.station.operating_mode(),
+            });
+        }
+        if has_ended {
+            self.give_latest_period();
+        }
+    }
+
+    fn start_retry_pause(&mut self, qso: ActiveQSO) {
+        // Before the first period no QSO with a station can have begun.
+        let Some(newest_period_ms) = self.newest_period_ms else {
+            return;
+        };
+        let was_logged = self.seams.station.kept_callsigns().iter().any(|kept| {
+            kept.was_logged
+                && kept
+                    .callsign
+                    .trim()
+                    .eq_ignore_ascii_case(&qso.other_callsign)
+        });
+        let last_kind = self
+            .to_shack
+            .get(&qso.other_callsign)
+            .filter(|(period_ms, _)| !was_logged && Some(*period_ms) >= qso.from_period_ms)
+            .map(|(_, kind)| *kind);
+        let retry_ms = i64::from(self.selection().auto_keys().retry_minutes) * MS_PER_MINUTE;
+        let pause = RetryPause {
+            other_callsign: qso.other_callsign,
+            band: qso.band,
+            operating_mode: qso.mode,
+            end_ms: newest_period_ms + retry_ms,
+        };
+        self.ended_qsos.retain(|ended| {
+            ended.pause.other_callsign != pause.other_callsign
+                || ended.pause.band != pause.band
+                || ended.pause.operating_mode != pause.operating_mode
+        });
+        self.ended_qsos.push(EndedQSO {
+            pause,
+            newest_period_ms,
+            last_kind,
+        });
     }
 
     /// Ranking::rankingPort.ignoreCommand; the error is RankingPort::rankingRefused.
@@ -267,6 +390,14 @@ impl Ranking {
         &self.ignore_list
     }
 
+    /// Ranking::retryPauses, in the order in which they began.
+    pub fn retry_pauses(&self) -> Vec<RetryPause> {
+        self.ended_qsos
+            .iter()
+            .map(|ended| ended.pause.clone())
+            .collect()
+    }
+
     pub fn own_continent(&self) -> Option<Continent> {
         self.own_continent
     }
@@ -297,9 +428,12 @@ impl Ranking {
             mode: station.operating_mode(),
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
+            activity: station.activity_in_force(),
             kept_callsigns: station.kept_callsigns(),
+            ended_qsos: self.ended_qsos.clone(),
             wanted: settings.wanted_list(),
             heard_by: band_picture.heard_by(),
+            sending_psk_spots: band_picture.sending_psk_spots(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
             own_continent: self.own_continent,
@@ -440,7 +574,7 @@ impl Ranking {
         let messages: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
-        let evaluated = Evaluation::new(&inputs, &self.sets).evaluate(&messages);
+        let evaluated = self.evaluation(&inputs).evaluate(&messages);
         let greyed_otherwise = self.keep_latest(&evaluated.entries, &inputs.my_call);
         let list = RankedList {
             period_decoded: period,
@@ -449,6 +583,19 @@ impl Ranking {
             tally: evaluated.tally,
         };
         Some((list, greyed_otherwise))
+    }
+
+    /// The latest PeriodDecoded evaluated and given: the RankedMessages it greys otherwise by
+    /// themselves, then its RankedList.
+    fn give_latest_period(&mut self) {
+        if let Some((list, greyed_otherwise)) = self.rank_latest_period() {
+            self.give_by_themselves(&greyed_otherwise);
+            self.give_ranked_list(list);
+        }
+    }
+
+    fn evaluation<'a>(&'a self, inputs: &'a Inputs) -> Evaluation<'a> {
+        Evaluation::new(inputs, &self.sets, self.seams.station.as_ref())
     }
 
     /// A RankedList on rankedListPort and rankingPort.
@@ -505,7 +652,7 @@ impl Ranking {
 
     fn evaluate_alone(&mut self, inputs: &Inputs, message: &DecodedMessage) -> Vec<Entry> {
         self.renew_sets(inputs, message.period_start_ms);
-        Evaluation::new(inputs, &self.sets)
+        self.evaluation(inputs)
             .evaluate(std::slice::from_ref(message))
             .entries
     }

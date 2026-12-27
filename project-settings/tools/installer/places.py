@@ -32,7 +32,6 @@ class Places:
     program_folder: Path    # the installed program
     data: Path              # the dataDirectory
     start_menu: Path        # the Start menu entry
-    former: Path            # the former station's folder
     work: Path              # the tool's checkout and build
     local: Path             # %LOCALAPPDATA%, which a report writes by that name
 
@@ -42,7 +41,7 @@ class Places:
         local = Path(environment["LOCALAPPDATA"])
         menu = Path(environment["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
         return cls(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
-                   start_menu=menu / "wsjt-rust.lnk", former=local / "WstxRust",
+                   start_menu=menu / "wsjt-rust.lnk",
                    work=Path(environment["USERPROFILE"]) / ".cache" / "wsjtx-rust" / "install", local=local)
 
     @property
@@ -72,11 +71,6 @@ class Places:
     def report(self):
         """What the last install said."""
         return self.own / "report.txt"
-
-    @property
-    def take_over(self):
-        """What came over from the former station. Only the install that takes it over writes this."""
-        return self.own / "take-over.txt"
 
     def set_aside(self, stamp):
         return self.own / "set-aside" / stamp

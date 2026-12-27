@@ -18,18 +18,6 @@ fn a_repeat_counts_the_newest_entry_of_its_direction() {
 }
 
 #[test]
-fn a_new_count_opens_a_new_entry_of_the_same_message() {
-    let mut dialogue = Dialogue::default();
-    dialogue.enter_transmitted("<PJ4/A> B 1A EMA", 0);
-    assert_eq!(dialogue.count_of("PJ4/A B 1A EMA"), 1);
-    dialogue.close_own();
-    assert_eq!(dialogue.count_of("PJ4/A B 1A EMA"), 0);
-    dialogue.enter_transmitted("<PJ4/A> B 1A EMA", 30_000);
-    assert_eq!(dialogue.entries().len(), 2);
-    assert_eq!(dialogue.count_of("PJ4/A B 1A EMA"), 1);
-}
-
-#[test]
 fn the_oldest_entry_goes_at_the_bound() {
     let mut dialogue = Dialogue::default();
     for number in 0..=dialogue_limits::MAX_ENTRIES {

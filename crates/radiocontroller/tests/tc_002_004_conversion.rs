@@ -3,6 +3,7 @@
 mod common;
 
 use common::capture::{Feed, PER_MS};
+use common::sound::peak_of;
 use std::f64::consts::TAU;
 use wsjt_rust_radiocontroller::capture_stream;
 
@@ -29,24 +30,6 @@ fn steady(rate_hz: u32, signal: fn(u64) -> f32) -> Vec<f64> {
     let tenth = capture_stream::RATE_HZ as usize / 10;
     let steady = &samples[tenth..9 * tenth];
     steady.iter().map(|s| f64::from(*s)).collect()
-}
-
-/// The peak of the tone of `hz` in the samples, by least squares.
-fn peak_of(samples: &[f64], hz: f64) -> f64 {
-    let (mut ss, mut sc, mut cc, mut xs, mut xc) = (0.0, 0.0, 0.0, 0.0, 0.0);
-    for (n, x) in samples.iter().enumerate() {
-        let turn = n as f64 * hz / f64::from(capture_stream::RATE_HZ) * TAU;
-        let (s, c) = turn.sin_cos();
-        ss += s * s;
-        sc += s * c;
-        cc += c * c;
-        xs += x * s;
-        xc += x * c;
-    }
-    let of = ss * cc - sc * sc;
-    let a = (xs * cc - xc * sc) / of;
-    let b = (xc * ss - xs * sc) / of;
-    a.hypot(b)
 }
 
 fn db(ratio: f64) -> f64 {
@@ -159,12 +142,4 @@ fn packets_at_44100_hz_lose_what_lies_above() {
 #[test]
 fn a_sample_from_packets_at_44100_hz_stands_at_its_place() {
     puts_in_place(44_100);
-}
-
-#[test]
-fn the_measure_finds_the_peak_of_a_tone() {
-    let tone = |n: usize| 0.3 * (n as f64 * 700.0 / 12_000.0 * TAU + 1.0).sin();
-    let samples: Vec<f64> = (0..9600).map(tone).collect();
-    assert!((peak_of(&samples, 700.0) - 0.3).abs() < 1e-9);
-    assert!(peak_of(&samples, 900.0) < 1e-3);
 }

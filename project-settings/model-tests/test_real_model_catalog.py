@@ -12,8 +12,7 @@ import unittest
 import checkout
 
 tool = checkout.load("real_catalog_tool")
-FORM = tool.model_form(tool.MODELS) if tool.MODELS is not None and tool.MODELS.is_dir() else tool.MARKS_FORM
-BUILT, PARTIAL, PLANNED = FORM.built, FORM.partial, FORM.planned
+BUILT, PARTIAL, PLANNED = "built", "partlyBuilt", "planned"   # the words of the model's BuildProgress
 LINE = re.compile(rf"(FR-\d{{3}}) ({BUILT}|{PARTIAL}|{PLANNED}): requires (\d+), (\d+) {BUILT}, (\d+) {PARTIAL}, (\d+) {PLANNED}")
 SUMMARY = re.compile(rf"(\d+) FRs: (\d+) {BUILT}, (\d+) {PARTIAL}, (\d+) {PLANNED}")
 
@@ -21,8 +20,7 @@ SUMMARY = re.compile(rf"(\d+) FRs: (\d+) {BUILT}, (\d+) {PARTIAL}, (\d+) {PLANNE
 class RealModelStatusTests(unittest.TestCase):
     def test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_status(self):
         """TV-111 (TR-12): `status` on this tree prints each FR of the catalog with its declared
-        BuildStatus and the states of the requirements it requires, then the counts, in the
-        words of the model's form."""
+        BuildStatus and the states of the requirements it requires, then the counts."""
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             status = tool.main(["status"])
@@ -49,16 +47,9 @@ class RealModelStatusTests(unittest.TestCase):
 
 class RealModelPackageTests(unittest.TestCase):
     def test_this_tree_is_accepted(self):
-        """TV-112 (TR-10): the catalog accepts this tree and finds an FR; in the notes form the
-        FRs' file holds the package WstxRequirements and every FR."""
+        """TV-112 (TR-10): the catalog accepts this tree and finds an FR."""
         entries = tool.canonical_catalog(tool.MODELS, tool.ROOT)
         self.assertTrue(any(identity.startswith("FR-") for identity in entries))
-        if FORM.marks:
-            return
-        requirements = tool.MODELS / tool.REQUIREMENTS_FILE
-        self.assertEqual(tool.file_package(tool.blanked(requirements.read_text(encoding="utf-8"))), "WstxRequirements")
-        self.assertEqual({entry["file"] for identity, entry in entries.items() if identity.startswith("FR-")},
-                         {tool.REQUIREMENTS_FILE})
 
 
 if __name__ == "__main__":

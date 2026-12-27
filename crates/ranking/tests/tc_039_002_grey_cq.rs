@@ -166,13 +166,13 @@ fn grey_under_every_selection() {
     assert_grey(&r, &grey_why("ASIA", "EU"));
 }
 
-// Factor: a message that is no CQ
-// Proves: TC-039-002-N
+// Proves: TC-039-002
 #[test]
 fn message_that_is_no_cq_is_never_grey() {
-    let mut setup = Setup::default();
-    setup.keys.calling_stations_first = true;
-    let r = rank(setup, std_msg(SHACK_CALL, "DL1ABC", exch_report(-10)));
+    let r = rank(
+        Setup::default(),
+        std_msg(SHACK_CALL, "DL1ABC", exch_report(-10)),
+    );
     assert!(!r.grey);
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
 }

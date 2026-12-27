@@ -380,8 +380,7 @@ fn the_tab_of_one_socket_is_not_anothers() {
 
 /// A second tab opened in place of the first: a change of the first goes not at all, but the
 /// revision that counts it, and one of the second goes.
-// Proves: TC-007-005-P
-// Factor: settingsTab=replacedByOther
+// Proves: TC-007-005
 #[test]
 fn a_tab_opened_in_place_of_another_ends_the_changes_of_the_first() {
     let (link, socket) = opened_with_settings();
@@ -395,9 +394,9 @@ fn a_tab_opened_in_place_of_another_ends_the_changes_of_the_first() {
     ];
     let came = values_after(&link, &socket, of_the_first);
     assert_eq!(came, [r#"{"revision":2}"#]);
-    let of_the_second = vec![ShackValue::RepetitionLimit(8), ShackValue::Revision(3)];
+    let of_the_second = vec![ShackValue::HoldTx(true), ShackValue::Revision(3)];
     let came = values_after(&link, &socket, of_the_second);
-    assert_eq!(came, [r#"{"repetition_limit":8,"revision":3}"#]);
+    assert_eq!(came, [r#"{"hold_tx":true,"revision":3}"#]);
     // Opened again, the first has the value changed meanwhile.
     let mut again = link.open_tab(&socket, "shack", 3);
     let callsign = again.at(&["values", "callsign"]).clone();

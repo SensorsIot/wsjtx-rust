@@ -28,8 +28,9 @@ const WAITING_RECORD: &str = "files.new.txt";
 /// The record of files that are taken over, until the folder is cleared.
 const ENDED_RECORD: &str = "files.ended.txt";
 
-/// Moves a file of a taking over: into its place in the dataDirectory, or back out of it. The
-/// product fills it with an OperatingSystemFileMove.
+/// Moves a file of a taking over ('CL-005-19'): into its place in the dataDirectory, or back out of
+/// it. The SysmlModel has no port or part for it. The product fills it with an
+/// OperatingSystemFileMove.
 pub trait FileMoveSeam {
     /// Moves the file `from` to `to`, where none stands, in one step: after an error it is where it
     /// was.

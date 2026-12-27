@@ -370,10 +370,6 @@ pub(crate) fn signal_height_ok(px: Option<i64>) -> bool {
     px.is_none_or(|h| h >= 1)
 }
 
-pub(crate) fn repetition_limit_ok(limit: i64) -> bool {
-    (1..=99).contains(&limit)
-}
-
 pub(crate) fn super_fox_tolerance_ok(tolerance: i64) -> bool {
     (1..=100).contains(&tolerance)
 }
@@ -891,11 +887,6 @@ pub(crate) fn station_record(record: &StationRecord, prefix: &str, key: Option<&
     })?;
     let band_ok = record.band.as_deref().is_none_or(is_adif_band);
     rule(band_ok, || join(prefix, "band"))?;
-    operating_strategy(
-        &record.selected_strategy,
-        &join(prefix, "selectedStrategy"),
-        strategy_name_ok,
-    )?;
     rule(record.rx_offset_hz.is_none_or(|o| o >= 0), || {
         join(prefix, "rxOffset")
     })?;

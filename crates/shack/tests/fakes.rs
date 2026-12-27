@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use common::band_sound::{packed, BandSound, BLOCK, BLOCK_BYTES, FORMAT};
+use common::budget::{NotKeptUp, ThinPages, BUSY_STATIONS};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::{Setup, TestLink};
 use common::program::{
@@ -33,6 +34,7 @@ use wsjt_rust_settings::{
     CountryFileQuery, CountryFileQueryId, CountryFileSeam, KeptPart, KeptPartKind, KeptRead,
     OperatingMode, SettingChange, StorageSeam,
 };
+use wsjt_rust_shack::thin_link_budget::BITS_PER_SECOND;
 use wsjt_rust_shack::{
     app_window_limits, FileMoveSeam, MainWindow, OtherShackSeam, PageOpening, PassedTimeMs,
     PassedTimeSeam, PcSessionSeam, ShackLife, ShackThread, StartProgramSeam, ThreadPaceSeam, UiAct,
@@ -2337,4 +2339,29 @@ fn the_thread_pace_releases_every_held_thread_at_once() {
     common::wait_until("both go on", || {
         pace.rounds(ShackThread::Log) > log + 1 && pace.rounds(ShackThread::Radio) > radio + 1
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The judgement of the thin link (common::budget).
+
+/// The judgement of the run above can fail: a link of half the width does not keep up with the same
+/// load.
+#[test]
+fn half_the_width_does_not_keep_up_with_the_busy_band() {
+    let half = BITS_PER_SECOND / 2;
+    let mut shown = ThinPages::open_at(half);
+    let measured = shown.keeps_up(BUSY_STATIONS);
+    println!("{BUSY_STATIONS} stations at {half} bit/s: {measured:?}");
+    measured.expect_err("half the width is refused");
+}
+
+/// A socket the shack ends is a refusal of the judgement, not its panic: here that of a page that
+/// answers no ping, after silentMs.
+#[test]
+fn a_socket_the_shack_ends_is_told_as_not_kept_up() {
+    let mut shown = ThinPages::open();
+    shown.pages[0].answer_pings(false);
+    let measured = shown.keeps_up(BUSY_STATIONS);
+    let ended = matches!(measured, Err(NotKeptUp::SocketEnded { .. }));
+    assert!(ended, "{measured:?}");
 }

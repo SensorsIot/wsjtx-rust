@@ -10,21 +10,6 @@ use crate::message::sender;
 #[cfg(test)]
 mod tests;
 
-/// Each callsign's first RankedMessage of a list, in the list's order: the one that counts
-/// ('CL-039-05').
-pub(crate) fn first_of_each_callsign(list: &RankedList) -> Vec<(usize, String)> {
-    let mut firsts: Vec<(usize, String)> = Vec::new();
-    for (place, ranked) in list.ranked_messages.iter().enumerate() {
-        let Some(callsign) = sender(&ranked.decoded_message) else {
-            continue;
-        };
-        if !firsts.iter().any(|(_, known)| *known == callsign) {
-            firsts.push((place, callsign));
-        }
-    }
-    firsts
-}
-
 /// The decoded messages a station sent in a list; both RankedMessages of a DXpedition message give
 /// it.
 pub(crate) fn messages_of<'a>(
@@ -57,8 +42,8 @@ pub(crate) fn signals_of(list: &RankedList, callsign: &str) -> Vec<f64> {
 pub(crate) fn contest_order(a: &RankedMessage, b: &RankedMessage) -> Ordering {
     let worth = |ranked: &RankedMessage| {
         let group = match ranked.result_kind {
-            Some(RankingResultKind::Wanted) => 0,
-            Some(RankingResultKind::CallsOwnCallsign) => 1,
+            Some(RankingResultKind::CallsOwnCallsign) => 0,
+            Some(RankingResultKind::Wanted) => 1,
             Some(RankingResultKind::Candidate) | None => 2,
         };
         let (multiplier, points) = ranked
@@ -69,12 +54,8 @@ pub(crate) fn contest_order(a: &RankedMessage, b: &RankedMessage) -> Ordering {
             Reverse(multiplier),
             Reverse(points),
             Reverse(ranked.decoded_message.snr_db),
+            ranked.decoded_message.message_number,
         )
     };
-    let (message_a, message_b) = (&a.decoded_message, &b.decoded_message);
-    worth(a)
-        .cmp(&worth(b))
-        .then_with(|| message_a.frequency_hz.total_cmp(&message_b.frequency_hz))
-        .then_with(|| sender(message_a).cmp(&sender(message_b)))
-        .then_with(|| message_a.message_number.cmp(&message_b.message_number))
+    worth(a).cmp(&worth(b))
 }

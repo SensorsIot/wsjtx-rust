@@ -206,8 +206,8 @@ BandActivity:
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. The operator changes the ignoreList here, and puts a row's
-    callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call; a
-    double-click calls its station and gives the DX call too. Neither ends a QSO in progress."
+    callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call and
+    ends no QSO; a double-click calls its station at once and gives the DX call too."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -246,10 +246,9 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, the message to send with its
-    repetitionCount, or that the repetitionLimit or a Hound's limit is reached, the start that
-    waits or why it began nothing, whom the other station works (busyWith), and each QSO of the
-    station logged."
+    station's settings and the contests offered, what Auto does, the message to send, or that a
+    Hound's limit is reached, how far the QSO is from being given up, whom the manual selector gave
+    up last and why, whom the other station works (busyWith), and each QSO of the station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -430,7 +429,7 @@ ShackSettings:
 setting:
   group: value
   is: "A value of the shack that the operator sets once for all its stations, such as the
-    callsign, Call 1st or the split operation."
+    callsign, holdTx or the split operation."
   for: "What all stations share is decided once, and a part reading it never has to guess which
     station's value counts."
   limits: "Its one owner is the shack's settings; a part reads it, may ask for a change and keeps
@@ -443,11 +442,11 @@ StationRecord:
   is: "What the settings keep for one station under its letter from one run to the next: its
     whole state but what would transmit by itself."
   for: "A station reopens as it was."
-  limits: "It keeps the band, OperatingMode, operating strategy, special activity and QSO
-    exchange, Rx and Tx offsets, Tx power and propagation mode; not Auto, a QSO in progress, Tune
-    or the contest, which the settings own. The station and its slice twin own the values while
-    the shack runs; the station updates the record at each change; it is no copy. The Tx power
-    and the propagation mode are taken up only while their retain is on; without a record
+  limits: "It keeps the band, OperatingMode, the name of the operating strategy, special activity
+    and QSO exchange, Rx and Tx offsets, Tx power and propagation mode; not Auto, a QSO in
+    progress, Tune or the contest, which the settings own. The station and its slice twin own the
+    values while the shack runs; the station updates the record at each change; it is no copy. The
+    Tx power and the propagation mode are taken up only while their retain is on; without a record
     WSJT-X's first-start values."
   not: [OwnStation]
   source: "WSJT-X (each instance's settings file)"
@@ -616,11 +615,11 @@ QSO:
   for: "The messages go back and forth by themselves, whoever started it, so the operator and
     Auto only choose whom to call."
   limits: "One per station at a time; a CQ alone is no QSO and is never logged. It ends completed
-    and logged at once, or unlogged by Halt QSO or the emergency halt; its slice gone and
-    the shack's end halt it as Halt QSO does. Nothing else ends it. It completes by its own
-    RR73 or 73 sent, the other's 73 received after its RRR went on the air, or as a Hound the
-    Fox's RR73; reports exchanged alone complete nothing. Unlogged, it goes on when he soon
-    calls the station again."
+    and logged at once, or unlogged by HaltQSO or a start in its place. Nothing else ends it. It
+    completes by its own RR73 or 73 sent, the other's 73 received after its RRR went on the
+    air, or as a Hound the Fox's RR73; reports exchanged alone complete nothing. Unlogged, it goes
+    on at a start that soon calls its station again. Logged, it never goes on: a repeat after it
+    gets the last message once, which is no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -630,29 +629,30 @@ Ranking:
   group: thing
   is: "The part of a station that orders the messages it receives in each period by their worth
     for a QSO, as the contest selected for the shack says, else the station's strategy."
-  for: "One judgement of whom to call serves the operator in Band Activity and Auto alike; under
-    Auto it chooses whom to answer."
-  limits: "It only advises: it starts no QSO and transmits nothing. It ranks every sender with a
-    known callsign, a worked one only where it calls the station or skipWorked is off, and
-    ranks a wanted station first. It gives Band Activity and Auto each period's order, with
-    a RankedMessage for each of its messages, two for a DXpedition message, and Band Activity
-    and Rx Frequency at once the facts of each message. It owns its station's ignoreList for one
-    run, and refuses a change of it while Auto is on."
+  for: "One judgement of whom to call serves the operator in Band Activity and Auto alike: Auto
+    calls the station in the top line."
+  limits: "It only advises: it starts no QSO and transmits nothing. A station that calls stands
+    first, then a wanted one, then the others. No rank has a station ignored, one that cannot be
+    called, and one in its RetryPause that does not call. It gives Band Activity, Auto and the
+    manual selector each period's order, a RankedMessage for each message, and the two lists at
+    once the facts of each. It owns its station's ignoreList for one run and refuses a change of it
+    while Auto is on."
+  has: [RankedMessage, RetryPause]
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"
 
 Auto:
   group: thing
-  is: "The part of a station that, while it is on, starts the next call or CQ itself from
-    ranking's order and chooses the Tx offset among the free slots."
+  is: "The part of a station that, while it is on, calls the station in the top line of ranking's
+    order or CQ by itself and chooses the Tx offset among the free slots."
   for: "The station works QSOs without the operator; it differs from the manual selector only in
     who starts, so the QSO runs the same either way."
   limits: "The operator switches it on and off at the station; only he and an emergency halt
     switch it off. While it is on the manual selector is not there, and only what halts or reads
-    passes from the operator. It starts only after the QSO has ended, and leaves a station only
-    by Halt QSO, as the operator would. It changes no setting and selects no band or
-    OperatingMode; the repetition limit does not apply to it. It keeps no list of worked
-    stations. It shows why it waits, whom it left, its pauses and its Tx offset choice."
+    passes from the operator. It starts a QSO only after the one before has ended, and leaves a
+    station by HaltQSO, as the contest or the strategy says. It changes no setting and selects no
+    band or OperatingMode. It keeps no list of worked stations. It shows why it waits, whom it
+    left, its CQ pause and its Tx offset choice."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
@@ -660,13 +660,14 @@ Auto:
 ManualSelector:
   group: thing
   is: "The part of a station that, while Auto is off, gives the QSO the start the operator asks
-    for: a call of the station he double-clicks, or CQ."
+    for, a call of the station he double-clicks or CQ, and gives up a station or a CQ as the
+    contest or the strategy says."
   for: "The operator's starts and Auto's reach the QSO the same way, so the QSO never knows who
-    chose."
-  limits: "It chooses nothing itself. A start asked during a QSO in progress waits and is given
-    as soon as that QSO has ended, also after Halt QSO; an emergency halt or a slice that is
-    gone drops it. One start waits at most: a newer one replaces it, as the operator's latest
-    choice."
+    chose; and no station is called for ever while the operator works by hand."
+  limits: "It chooses nobody itself. It gives each start on at once, whatever the QSO does, holds
+    none and asks nothing; only a call it refuses while receive is not ready. After a QSO or a CQ
+    has ended, in whatever way, it starts nothing until the operator asks again. Unlike Auto it
+    moves no Tx offset and leaves nobody for a station that calls."
   not: [Auto]
   source: "ours: WSJT-X's double-click and its CQ button"
 
@@ -933,6 +934,17 @@ main window:
   not: [BrowserPage]
   source: "WSJT-X (its main window), which ends the program when it is closed; ours does not"
 
+touch device:
+  group: thing
+  is: "A device that shows a BrowserPage and whose primary pointer, as the browser tells it, is a
+    touch pointer, such as a phone."
+  for: "Whoever works the shack by touch has text he can read and rows he can tap; whoever works it
+    on another device has the whole station in view at once."
+  limits: "A device whose primary pointer is a mouse or a touchpad is none, also where it has a
+    touch screen besides."
+  not: [BrowserPage]
+  source: "ours"
+
 # --- On the air ---
 
 Message:
@@ -978,8 +990,8 @@ CompletedQSO:
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
   limits: "Made once, at the completion; never for a QSO that only called CQ, nor for a halted
-    one that does not go on. Its times are UTC on the shack time; a field without a value is
-    absent."
+    one that does not go on, nor again for an answer to a repeat after a logged one. Its times are
+    UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
@@ -1203,6 +1215,19 @@ RankedMessage:
   not: [DecodedMessage]
   source: "ours: WSJT-X colours each decoded line itself"
 
+RetryPause:
+  group: value
+  is: "The time after a QSO with a station has ended in which that station has no rank unless it
+    calls; after a QSO that ended unlogged, a repeat of what it sent last is no call."
+  for: "A station just worked or given up is not called again at once, and the others get their
+    turn."
+  limits: "Ranking owns it, with Auto on and off, for the station's callsign on the band and in the
+    OperatingMode of the QSO, for the minutes the contest or the strategy says at the QSO's end.
+    Only its time and a new QSO with the station end it. A CQ without a station gives none. It is
+    not saved."
+  not: [WorkedBefore]
+  source: "ours"
+
 highlight:
   group: value
   is: "The background colour that marks the row of a decoded message in Band Activity and Rx
@@ -1245,14 +1270,16 @@ ignoreList:
   for: "The operator keeps a station he does not want out of Band Activity's ranks and out of
     Auto's calls."
   limits: "Ranking owns it per station, for one run, never saved; the operator changes it in
-    Band Activity, not while Auto is on. Its length is bounded."
+    Band Activity, not while Auto is on. It holds also for a station that calls. Its length is
+    bounded."
   not: [wantedList]
   source: "ours"
 
 wantedList:
   group: value
-  is: "The callsigns and patterns of the stations the operator wants called first."
-  for: "A station the operator waits for is ranked before every other until he is worked."
+  is: "The callsigns and patterns of the stations the operator waits for."
+  for: "A station the operator waits for is ranked before every other that does not call the
+    station, until he is worked."
   limits: "A setting, the same for every station; the operator changes it in the ShackUI's
     Settings, an exact callsign also from its row in Band Activity. Ranking reads it and reports a
     worked exact callsign, which the settings take off. A pattern stays until the operator takes it
@@ -1331,8 +1358,8 @@ band:
   for: "A station's working frequencies are listed, and its audio drive and output power chosen,
     per band."
   limits: "Its station's slice twin owns it: taken up from the StationRecord at the shack's
-    start, else 20m, then the band chosen; the station, its ranking and Auto and the transmitter
-    twin read it. The operator chooses it in the controls, which ask the slice twin, and the
+    start, else 20m, then the band chosen; the station, its ranking and the transmitter twin read
+    it. The operator chooses it in the controls, which ask the slice twin, and the
     choice is refused while what uses it runs. A dial turned at the radio changes no band: the
     slice twin sets it back. Auto never chooses it."
   not: [Slice]
@@ -1407,19 +1434,21 @@ FreeSlot:
 
 OperatingStrategy:
   group: value
-  is: "A named set of rules that says which stations are worth a QSO and how Auto behaves."
-  for: "The operator says once what he is after, and ranking and Auto follow it."
-  limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto works
-    by and the sound of its OperatorAlerts. The settings keep the strategies, the same for every
-    station; a built-in can be changed in place and set back. Each station has one selected, in
-    force while no contest is selected for the shack."
+  is: "A named set of rules that says which stations are worth a QSO, when a station or a CQ is
+    given up and how Auto behaves."
+  for: "The operator says once what he is after, and ranking, Auto and the manual selector follow
+    it."
+  limits: "It carries the keys ranking ranks by, the highlights of the rows, the keys Auto and the
+    manual selector work by and the sound of its OperatorAlerts. The settings keep the
+    strategies, the same for every station; a built-in can be changed in place and set back. Each
+    station has one selected, in force while no contest is selected for the shack."
   source: "ours: WSJT-X has no such rules"
 
 Contest:
   group: value
   is: "An event with its own rules for the QSO exchange, the duplicate QSO and the score, as its
     official rules give them."
-  for: "Ranking and the QSO work a contest by its own rules."
+  for: "Ranking, Auto, the manual selector and the QSO work a contest by its own rules."
   limits: "The settings keep the contests of one ContestFile in use; the operator selects one for
     the shack and all its stations while he works it: when a contest runs is his to know, and the
     shack keeps no times of it. Each carries its own ranking and Auto keys and highlights, changed
@@ -1441,9 +1470,10 @@ ContestFile:
 selectedStrategy:
   group: value
   is: "The operating strategy of a station, by which it works while no contest is selected."
-  for: "Ranking and Auto of one station follow one choice, and each station may have its own."
-  limits: "The station owns it, always exactly one, and its StationRecord keeps it, also while a
-    contest is selected. Ranking and Auto are bound to it; the operator asks for another in the
+  for: "Ranking, Auto and the manual selector of one station follow one choice, and each station
+    may have its own."
+  limits: "The station owns it, always exactly one, and its StationRecord keeps its name, also
+    while a contest is selected. Those three are bound to it; the operator asks for another in the
     controls."
   not: [selectedContest]
   source: "ours"
@@ -1484,7 +1514,7 @@ activityInForce:
   is: "The special activity a station works under: that of the contest selected for the shack, else
     its own special activity."
   for: "Receive and the QSO work under one activity, also without a QSO."
-  limits: "The station owns it; the QSO and receive are bound to it. A change counts at once,
+  limits: "The station owns it; its parts that read it are bound to it. A change counts at once,
     also for the messages of an active QSO."
   source: "ours"
 
@@ -1497,40 +1527,6 @@ holdTx:
     holdTx is."
   also: Hold Tx
   source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
-
-callFirst:
-  group: value
-  is: "A setting: while the QSO calls CQ, the first station that answers becomes its other
-    station."
-  for: "A CQ turns into a QSO without the operator, as in WSJT-X."
-  limits: "One for the shack. With it off the QSO calls CQ until it is halted. Under Auto ranking
-    chooses whom to answer, and the QSO takes no station that calls first itself; Auto does not
-    change the setting."
-  also: Call 1st
-  source: "WSJT-X (Call 1st)"
-
-repetitionLimit:
-  group: value
-  is: "A setting: how often one message of a QSO is transmitted before the QSO halts sending it."
-  for: "A station that does not answer is not called for ever while the operator works by
-    hand, and no emergency halt is needed for it."
-  limits: "One for the shack, for every QSO while Auto is off, also while it calls CQ. Under
-    Auto it does not apply: the leave rule of the contest or strategy in force ends an
-    unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
-    the QSO: the other station's next message that changes the message to send starts the
-    sending again, without the operator; for a Hound the Fox's next signal report does too, also
-    with the same Tx3. A CQ it has halted begins anew at the operator's next CQ."
-  source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
-
-repetitionCount:
-  group: value
-  is: "How many transmissions of the QSO's present message have started, and how many the
-    repetitionLimit allows."
-  for: "The operator sees how near the QSO is to halting the sending, before it does."
-  limits: "The QSO owns it and the controls show it. It is there only while there is a message to
-    send and Auto is off, also while the QSO calls CQ."
-  not: [repetitionLimit]
-  source: "ours"
 
 busyWith:
   group: value
@@ -1743,9 +1739,9 @@ messageToSend:
     until it changes."
   for: "The QSO decides what is sent, transmit only when."
   limits: "The QSO owns it and makes it by its reply rule; nobody else, not the operator and not
-    Auto, chooses the next message. It is absent outside an active QSO and after the repetition
-    limit, a Hound's limit, a halt or the completion. Transmit sends it as it stands when
-    transmit gives the audio (Waveform)."
+    Auto, chooses the next message. It is absent outside an active QSO and after a Hound's limit,
+    a halt or the completion; a repeat after a logged QSO brings the last message back for one
+    transmission. Transmit sends it as it stands when transmit gives the audio (Waveform)."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 
 DX call:
@@ -1786,11 +1782,10 @@ QSO start:
     CQ."
   for: "The QSO begins sending only by a start, so nothing else makes a station transmit for a
     QSO."
-  limits: "Given by the manual selector or Auto, the same either way. A start during a QSO in
-    progress waits until that QSO has ended, also after Halt QSO; an emergency halt or a slice
-    that is gone drops it. While the QSO only calls CQ a start is given at once: a call takes
-    the place of the CQ, a CQ only of one the repetitionLimit has halted. A start takes the
-    station's life to transmit. A start that cannot be made starts nothing."
+  limits: "Given by the manual selector or Auto, the same either way, by Auto only after a QSO with
+    a station has ended. It counts at once and takes the place of a CQ or of a QSO with a station,
+    which ends unlogged; a CQ asked for during a CQ changes nothing. A start takes the station's
+    life to transmit. A start that cannot be made starts nothing and leaves the QSO as it is."
   source: "ours"
 
 call:
@@ -1807,18 +1802,20 @@ CQ:
   is: "A station transmits to no station in particular, inviting a QSO."
   for: "The operator or Auto lets the band come to the station."
   limits: "Calling CQ is no QSO in progress: nothing is logged, a call takes its place at once,
-    and Halt QSO ends it. It moves no offset and keeps the own parity. A Hound transmits no CQ."
+    and HaltQSO ends it, given also after as many CQs as the contest or the strategy says. A
+    station that answers is called only by a start. It moves no offset and keeps the own parity. A
+    Hound transmits no CQ."
   source: "amateur radio usage"
 
 double-click:
   group: act
   is: "The operator's double-click on a message in Band Activity or Rx Frequency: call its
     station."
-  for: "The operator picks whom to call next without leaving the QSO he is in."
-  limits: "It ends no QSO in progress: the call is given as soon as that QSO has ended, also
-    after Halt QSO, and dropped at an emergency halt or when the slice is gone. While Auto is on
-    it starts nothing."
-  source: "WSJT-X (double-click on a decode); ours waits for the running QSO"
+  for: "The operator picks whom to call with one act, whichever line the station stands in."
+  limits: "It counts at once and asks nothing, also on a CQ that is not for the station: a QSO in
+    progress ends unlogged, and the call takes its place. While Auto is on or receive is not ready
+    it starts nothing and ends nothing."
+  source: "WSJT-X (double-click on a decode)"
 
 Free:
   group: act
@@ -1848,11 +1845,11 @@ HaltQSO:
   is: "The end of the QSO in progress, not logged: the station carries on, just not with this
     QSO."
   for: "The operator leaves a QSO without halting his station."
-  limits: "The operator gives it with Halt QSO; an emergency halt, a slice that is gone and the
-    station's end give it too. It lets a transmission on the air run to its end. A start that waits
-    for the QSO's end is given after it. It changes nothing in another station. The QSO it ends
-    goes on when its other station soon calls the station again, on the same band in the same
-    OperatingMode."
+  limits: "The operator gives it with Halt QSO, Auto and the manual selector when they give up a
+    station or a CQ; an emergency halt, a slice that is gone and the station's end give it too. It
+    lets a transmission on the air run to its end, and nothing is sent after it without a new
+    start. It changes nothing in another station. The QSO it ends goes on at a start that soon calls
+    its other station again, on the same band in the same OperatingMode."
   not: [EmergencyHalt]
   also: Halt QSO
   replaces: [Cancel contact, StopQSO, stop (as the end of a QSO)]
@@ -1867,7 +1864,7 @@ EmergencyHalt:
   limits: "The shack owns it: the operator asks for it in the ShackUI or any StationUI, a twin that
     sees a cause reports it, and the shack gives it to every station; no station has its own. A
     station takes it in any state and waits for nothing. Afterwards nothing transmits by itself:
-    only a new start or a Tune; a start that waited is dropped. It clears no fault."
+    only a new start or a Tune. It clears no fault."
   has: [HaltCause]
   not: [HaltQSO]
   also: Emergency halt

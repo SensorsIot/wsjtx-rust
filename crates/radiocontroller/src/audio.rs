@@ -178,7 +178,8 @@ pub enum AudioInputEvent {
     Refused,
 }
 
-/// The input AudioEndpoints of the PC.
+/// The input AudioEndpoints of the PC: the SoundDevice that carries the connection receiveAudio
+/// (SliceAudioLink) to SliceTwin::audioPacketPort.
 pub trait AudioInputSeam {
     /// Opens the AudioEndpoint of the id. How the opening went is the stream's first event.
     fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream>;
@@ -203,7 +204,8 @@ pub enum AudioOutputState {
     Refused,
 }
 
-/// The output AudioEndpoints of the PC.
+/// The output AudioEndpoints of the PC: the SoundDevice that carries the connection transmitAudio
+/// (TransmitterAudioLink) from TransmitterTwin::audioFramePort.
 pub trait AudioOutputSeam {
     /// Opens the AudioEndpoint of the id at `rate_hz`.
     fn open(&mut self, audio_endpoint: &str, rate_hz: u32) -> Box<dyn AudioOutputStream>;

@@ -3,7 +3,7 @@
 Task: ask a program on this PC over HTTP
 Used by: module
 
-The certificate is compared whole with the file on this PC before anything is sent. So a token goes only to
+The certificate is compared whole with the file on this PC before anything is sent. So a request goes only to
 the program that has this certificate, also where nobody signed it or it names another host.
 """
 import http.client

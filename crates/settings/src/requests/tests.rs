@@ -138,7 +138,7 @@ fn a_save_is_refused_by_the_first_reason_in_order() {
         save(
             Some(9),
             vec![
-                SettingChange::RepetitionLimit(0),
+                SettingChange::SuperFoxTolerance(0),
                 SettingChange::OtherName("shackId".into()),
             ],
         ),
@@ -148,16 +148,16 @@ fn a_save_is_refused_by_the_first_reason_in_order() {
         refusal(SettingsRefusal::InvalidSettings, Some("shackId"))
     );
     let twice = vec![
-        SettingChange::RepetitionLimit(0),
+        SettingChange::SuperFoxTolerance(0),
         SettingChange::HoldTx(true),
-        SettingChange::RepetitionLimit(3),
+        SettingChange::SuperFoxTolerance(40),
     ];
     let r = judge(&s, &quiet, UI, save(Some(9), twice));
     assert_eq!(
         r.unwrap_err(),
-        refusal(SettingsRefusal::InvalidSettings, Some("repetitionLimit"))
+        refusal(SettingsRefusal::InvalidSettings, Some("superFoxTolerance"))
     );
-    let order = vec![SettingChange::RepetitionLimit(0), gain.clone()];
+    let order = vec![SettingChange::SuperFoxTolerance(0), gain.clone()];
     let r = judge(&s, &quiet, UI, save(Some(9), order));
     assert_eq!(
         r.unwrap_err(),
@@ -170,7 +170,7 @@ fn a_save_is_refused_by_the_first_reason_in_order() {
         &s,
         &quiet,
         UI,
-        save(Some(9), vec![SettingChange::RepetitionLimit(3)]),
+        save(Some(9), vec![SettingChange::SuperFoxTolerance(40)]),
     );
     assert_eq!(
         r.unwrap_err(),
@@ -180,12 +180,12 @@ fn a_save_is_refused_by_the_first_reason_in_order() {
         &s,
         &quiet,
         UI,
-        save(Some(0), vec![SettingChange::RepetitionLimit(3)]),
+        save(Some(0), vec![SettingChange::SuperFoxTolerance(40)]),
     )
     .unwrap();
     assert_eq!(
-        (after.values.repetition_limit, after.values.revision),
-        (3, 1)
+        (after.values.super_fox_tolerance, after.values.revision),
+        (40, 1)
     );
 }
 
@@ -609,7 +609,7 @@ fn a_station_updates_its_own_record_only_without_a_revision() {
         station_letter: "B".into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: strategy("Mine"),
+        selected_strategy_name: "Mine".into(),
         special_activity: crate::neighbours::Activity::None,
         qso_exchange: None,
         rx_offset_hz: None,
@@ -819,7 +819,8 @@ fn contest_keys_are_kept_by_id_and_the_file_refused_while_a_contest_runs() {
         operator_alert_sound: Some(crate::strategy::OperatorAlertSound::Bell),
         highlights: crate::contest::contest_highlights(),
     };
-    keys.ranking_keys.calling_stations_first = false;
+    let leaves_for_callers = !keys.auto_keys.leave_for_calling_stations;
+    keys.auto_keys.leave_for_calling_stations = leaves_for_callers;
     let update = UpdateEntry {
         collection: SettingsCollection::ContestKeys,
         expected_revision: Some(0),
@@ -836,16 +837,25 @@ fn contest_keys_are_kept_by_id_and_the_file_refused_while_a_contest_runs() {
         SettingsRequest::UpdateEntry(Box::new(update)),
     )
     .unwrap();
-    assert!(!after.values.contests[0].ranking_keys.calling_stations_first);
+    let kept_keys = &after.values.contests[0].auto_keys;
+    assert_eq!(kept_keys.leave_for_calling_stations, leaves_for_callers);
     assert_eq!(after.values.revision, 1);
     let replace = SettingsRequest::ReplaceContestFile(ReplaceContestFile {
         contests: Vec::new(),
     });
     let running = judge(&after, &shack, STATION_UI, select(Some("ww_digi"))).unwrap();
-    let r = judge(&running, &shack, UI, replace.clone());
+    let use_shipped = SettingsRequest::UseShippedContests(crate::port::UseShippedContests);
+    for request in [replace.clone(), use_shipped.clone()] {
+        let r = judge(&running, &shack, UI, request);
+        assert_eq!(
+            r.unwrap_err(),
+            refusal(SettingsRefusal::ContestInForce, None)
+        );
+    }
+    let r = judge(&running, &shack, STATION_UI, use_shipped);
     assert_eq!(
         r.unwrap_err(),
-        refusal(SettingsRefusal::ContestInForce, None)
+        refusal(SettingsRefusal::InvalidSettings, None)
     );
     let r = judge(&after, &Shack::default(), UI, replace);
     assert_eq!(

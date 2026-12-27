@@ -14,16 +14,13 @@ use wsjt_rust_ranking::settings::{
     WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_ranking::{
-    BandPictureAttribute, RankedList, RankedMessage, SettingsAttribute, StationAttribute,
-};
+use wsjt_rust_ranking::{BandPictureAttribute, RankedMessage, SettingsAttribute, StationAttribute};
 
 const CQ_JA: &str = "CQ JA1XYZ PM95";
 const CQ_DL: &str = "CQ DL1ABC JO51";
 /// The band the station changes to.
 const OTHER_BAND: &str = "40m";
-/// Backgrounds no list ships; values of the test.
-const OTHER: &str = "#12345a";
+/// A second background no list ships.
 const ANOTHER: &str = "#a54321";
 
 /// The continent and the zones of Japan worked on the band, the DXCCEntity not.
@@ -207,14 +204,6 @@ fn worked_before_today() -> Bench {
     let bench = after_two_periods(setup);
     assert_eq!(ranked(&bench.last_list(), CQ_DL).rank, None, "worked");
     bench
-}
-
-/// The list with OTHER as every highlight.
-fn with_other_highlights(mut list: RankedList) -> RankedList {
-    for ranked in &mut list.ranked_messages {
-        ranked.highlight = Some(OTHER.into());
-    }
-    list
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -591,14 +580,18 @@ fn edit_after_a_new_source_gives_nothing_again() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// DetailTests: the classes of a message that names no other station
+// whatApplies: a message that names no other station
 
+// Factor: whatApplies=cqWithoutFlag; from the requirement: from an unresolved hash
+// Proves: TC-055-011-E
 #[test]
 fn cq_from_an_unresolved_hash_has_the_background_of_cq() {
     let message = std_fields(token("CQ"), hash_unresolved(), exch_blank());
     assert_eq!(highlights_in_both(message), [strategys(H::Cq)]);
 }
 
+// Factor: base; from the requirement: the shack's callsign in a text without a field
+// Proves: TC-055-011-N
 #[test]
 fn text_that_holds_the_shacks_callsign_without_a_field_has_no_highlight() {
     for message in [
@@ -609,6 +602,8 @@ fn text_that_holds_the_shacks_callsign_without_a_field_has_no_highlight() {
     }
 }
 
+// Factor: whatApplies=dxpeditionToOwnCallsign; from the requirement: the Fox's hash not filled in
+// Proves: TC-055-011-E
 #[test]
 fn dxpedition_message_to_the_shack_from_an_unresolved_fox_has_it_for_both_ranked_messages() {
     for (first, second) in [("K1ABC", SHACK_CALL), (SHACK_CALL, "K1ABC")] {
@@ -623,11 +618,13 @@ fn dxpedition_message_to_the_shack_from_an_unresolved_fox_has_it_for_both_ranked
 }
 
 // ---------------------------------------------------------------------------------------------
-// DetailTests: which RankedLists come again
+// occasion: which RankedLists come again
 
 /// After the messages of the latest period are dropped, also when a worked set changed since and its
 /// RankedList came again without a RankedMessage, and when the new source gave messages, one with a
 /// number of that period's span.
+// Factor: occasion=highlightsEdited; from the requirement: after the messages are dropped
+// Proves: TC-055-011-N
 #[test]
 fn edit_after_the_messages_are_dropped_gives_no_ranked_list() {
     for new_source in [true, false] {
@@ -664,6 +661,8 @@ fn edit_after_the_messages_are_dropped_gives_no_ranked_list() {
 
 /// The selection brings another window and other highlights at once, alone and with another band
 /// reported before it: one RankedList comes, to both ports, with the new highlights.
+// Factor: occasion=otherStrategySelected; from the requirement: with another window
+// Proves: TC-055-011-E
 #[test]
 fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_ports() {
     let by = By::OtherStrategy;
@@ -686,6 +685,8 @@ fn another_strategy_with_another_window_and_highlights_gives_one_list_to_both_po
 
 /// An edited window counts from the next evaluation ('CL-039-02'), so no worked set changes with
 /// the highlights: DL1ABC, a candidate in the new window, has no rank in the RankedList given again.
+// Factor: occasion=highlightsEdited; from the requirement: with another window
+// Proves: TC-055-011-E
 #[test]
 fn edited_window_and_highlights_give_the_list_once_to_band_activity_alone() {
     assert_given_again(worked_before_today(), [OTHER, OTHER], |bench| {
@@ -734,31 +735,16 @@ fn assert_given_after_both_reports(band_first: bool) {
     }
 }
 
+// Factor: occasion=otherStrategySelected, occasion=highlightsEdited; from the requirement: the band changed too
+// Proves: TC-055-011-E
 #[test]
 fn band_reported_before_the_highlights_gives_the_list_once_to_band_activity_alone() {
     assert_given_after_both_reports(true);
 }
 
+// Factor: occasion=otherStrategySelected, occasion=highlightsEdited; from the requirement: the band changed too
+// Proves: TC-055-011-E
 #[test]
 fn band_reported_after_the_highlights_gives_the_list_once_to_band_activity_alone() {
     assert_given_after_both_reports(false);
-}
-
-/// The self-test of the separate reading of the ports in `common`.
-#[test]
-fn a_list_of_band_activity_alone_is_read_once_and_leaves_those_of_both_ports() {
-    let mut bench = Bench::start(base());
-    let both = bench.period(vec![base_message()]);
-    let alone = with_other_highlights(both.clone());
-    let record = |list: &RankedList| {
-        bench
-            .out
-            .borrow_mut()
-            .band_activity_lists
-            .push(list.clone())
-    };
-    record(&alone);
-    assert_eq!(bench.given_to_band_activity_alone(), [alone]);
-    assert_eq!(bench.given_to_band_activity_alone(), []);
-    assert_eq!(bench.lists(), [both]);
 }

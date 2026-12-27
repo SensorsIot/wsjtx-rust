@@ -2,9 +2,8 @@
 and the slow TestSuites start only for a change that can alter their TestResult.
 
 The model tool reads the files the `model` settings of project-settings/config.yaml name (the model
-folder and its paths, the oracle, the retired file, the code, the sources, the citations, the
-history paths, the string places, the exceptions and the hook list) and the tracked workflows
-under .github/workflows/. A suite that runs it on the checkout (`sysml.py check`, `traces`,
+folder and its paths, the oracle, the sources, the citations, the string places and the hook
+list). A suite that runs it on the checkout (`sysml.py check`, `traces`,
 `test-hooks`, or the checkout's model tests) has each of those roots in its `paths`, so its
 content fingerprint changes with them. The quick ones have them in their `select` too, so a change
 of one runs them; the slow ones (NARROW) select only what can alter what they alone judge: the
@@ -27,35 +26,32 @@ SUITES = os.path.join(ROOT, "project-settings", "suites")
 CONFIG = os.path.join(ROOT, "project-settings", "config.yaml")
 
 READS_CHECKOUT = ("sysml.py check", "sysml.py traces", "sysml.py test-hooks", "project-settings/model-tests")
-WORKFLOWS = ".github/workflows/"
-ONE = ("folder", "oracle", "retired", "ontology", "exceptions", "hooks")
+ONE = ("folder", "oracle", "ontology", "hooks")
 MANY = ("paths", "needs", "sources", "citations", "strings")
 
 # The `select` of the two slow suites of the model tool: what both hold, and each its own tests.
-MODEL = ["docs/sysml/", "tools/sysml/architecture-oracle.json", "docs/WSTX Rust FSD.md", "project-settings/config.yaml",
+MODEL = ["docs/sysml/", "tools/sysml/architecture-oracle.json", "project-settings/config.yaml",
          "project-settings/product-knows-no-test.txt", "project-settings/model-tests/checkout.py"]
 NARROW = {"sysml-checkout-tests": [*MODEL, "project-settings/model-tests/test_tool_on_checkout.py"],
           "sysml-documentation": [*MODEL, "project-settings/model-tests/test_real_model_"]}
-# Reads fixed old revisions only, so no change of the product starts it.
-HISTORY = "sysml-history-tests"
 WIDE = ("source-model-traces", "product-knows-no-test")
 
 # {slow suite: (changes that start it, changes that do not)}.
 STARTED_BY = {
     "sysml-checkout-tests": (
-        ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json", "docs/WSTX Rust FSD.md",
+        ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json",
          "project-settings/config.yaml", "project-settings/product-knows-no-test.txt",
          "project-settings/model-tests/checkout.py", "project-settings/model-tests/test_tool_on_checkout.py"),
         ("crates/qso/src/part.rs", "fixtures/transmit/ft8code-vectors.json", "README.md", "Cargo.toml",
-         "tools/comment-exceptions.json", "project-settings/tools/band_simulator.py",
+         "project-settings/tools/band_simulator.py",
          "project-settings/model-tests/test_code_on_checkout.py", "project-settings/model-tests/test_real_model_catalog.py")),
     "sysml-documentation": (
-        ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json", "docs/WSTX Rust FSD.md",
+        ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json",
          "project-settings/config.yaml", "project-settings/product-knows-no-test.txt",
          "project-settings/model-tests/checkout.py", "project-settings/model-tests/test_real_model_catalog.py"),
         ("crates/qso/src/part.rs", "fixtures/transmit/ft8code-vectors.json", "README.md", "Cargo.toml",
-         "tools/comment-exceptions.json", "project-settings/tools/band_simulator.py",
-         "project-settings/model-tests/test_code_on_checkout.py", "project-settings/model-tests/test_tool_on_history.py")),
+         "project-settings/tools/band_simulator.py",
+         "project-settings/model-tests/test_code_on_checkout.py")),
     "shack-simulator": (
         ("crates/shack/src/main.rs", "crates/shack/tests/program/tc_005_008_simulator.rs", "crates/shack/tests/common/mod.rs",
          "crates/ui/page/main.mjs", "crates/hamlib/vendor/stub/pthread.h", "crates/settings/data/cty.dat",
@@ -93,15 +89,14 @@ STARTED_BY = {
 # The browser of the page tests, those tests, and a test of the page's link: no slow suite runs any of it.
 PAGE_TESTS = ("crates/shack/tests/page_link/tc_021_007_lost_socket.rs", "crates/ui/tests/page/browser.rs",
               "crates/ui/tests/page/page.rs", "crates/ui/tests/page/self_tests.rs", "crates/ui/tests/page/server.rs",
-              "crates/ui/tests/page/tc_057_001_at_once.rs")
+              "crates/ui/tests/page/tc_055_006_order.rs")
 
 
 def roots(config):
-    """The roots the model tool reads, from the project's `model` settings, and the workflows."""
+    """The roots the model tool reads, from the project's `model` settings."""
     model = config["model"]
-    read = {WORKFLOWS} | {model[k] for k in ONE if k in model}
+    read = {model[k] for k in ONE if k in model}
     read |= {r for k in MANY for r in model.get(k, [])}
-    read |= set(model.get("code", {}).values()) | set(model.get("history", {}).get("paths", []))
     return sorted(read)
 
 
@@ -122,7 +117,7 @@ def findings(rows, roots_read):
     out = []
     for row in rows:
         run = row.get("run", "")
-        if row["suite"] == HISTORY or not any(mark in run for mark in READS_CHECKOUT):
+        if not any(mark in run for mark in READS_CHECKOUT):
             continue
         for key in ("paths",) if row["suite"] in NARROW else ("paths", "select"):
             for root in roots_read:
@@ -149,53 +144,12 @@ class SuiteInputs(unittest.TestCase):
     def row(self, name):
         return copy.deepcopy(next(r for r in self.rows if r["suite"] == name))
 
-    def test_the_roots_are_read_from_the_settings(self):
-        for root in ("README.md", "fixtures", ".github/workflows/", "docs/WSTX Rust FSD.md", "docs/sysml",
-                     "tools/sysml/architecture-oracle.json", "server/src", "project-settings/product-knows-no-test.txt"):
-            self.assertIn(root, self.roots)
-
-    def test_a_root_of_every_setting_the_tool_reads_is_judged(self):
-        config = {"model": {"folder": "f", "oracle": "o", "retired": "r", "ontology": "n", "exceptions": "e",
-                            "hooks": "h", "paths": ["p/"], "needs": ["d/"], "sources": ["s"], "citations": ["c"],
-                            "strings": ["t"], "code": {"rust": "x/src"}, "history": {"paths": ["y"]}}}
-        self.assertEqual(roots(config), sorted(["f", "o", "r", "n", "e", "h", "p/", "d/", "s", "c", "t", "x/src", "y",
-                                                WORKFLOWS]))
-
     def test_every_suite_of_the_model_tool_declares_every_root(self):
         self.assertEqual(findings(self.rows, self.roots), [])
 
     def test_the_suites_of_the_model_tool_are_these(self):
         judged = {r["suite"] for r in self.rows if any(m in r.get("run", "") for m in READS_CHECKOUT)}
-        self.assertEqual(judged, {*WIDE, *NARROW, HISTORY})
-
-    def test_a_root_left_out_of_the_paths_is_found(self):
-        for name in (*WIDE, *NARROW):
-            row = self.row(name)
-            row["paths"] = [p for p in row["paths"] if p != "fixtures/"]
-            self.assertEqual(findings([row], self.roots), [f"{name}: paths leaves out fixtures"], name)
-
-    def test_a_root_left_out_of_the_selection_is_found(self):
-        for name in WIDE:
-            for root in ("README.md", ".github/workflows/", "docs/WSTX Rust FSD.md"):
-                row = self.row(name)
-                row["select"] = [p for p in row["select"] if p != root]
-                self.assertEqual(findings([row], self.roots), [f"{name}: select leaves out {root}"], (name, root))
-
-    def test_a_longer_name_does_not_cover_a_root(self):
-        self.assertFalse(covered("tests", ["tests-old/"]))
-        self.assertFalse(covered("README.md", ["README.md.bak"]))
-        self.assertFalse(covered("README.md", ["README.md/"]))
-        self.assertFalse(covered("Cargo.toml", ["Cargo.toml/"]))
-        self.assertFalse(covered("docs/sysml", ["docs/sysml/x"]))
-        self.assertTrue(covered("docs/sysml", ["docs/"]))
-        self.assertTrue(covered("server", ["server/"]))
-        self.assertFalse(covered("missing.toml", ["missing.toml/"]))
-        self.assertTrue(covered("tests", ["tests/"]))
-        self.assertTrue(covered("project-settings", ["project-settings/"]))
-        self.assertTrue(covered("project-settings/x", ["project-settings/"]))
-
-    def test_a_suite_that_does_not_run_the_tool_is_not_judged(self):
-        self.assertEqual(findings([{"suite": "x", "run": "cargo test", "paths": []}], self.roots), [])
+        self.assertEqual(judged, {*WIDE, *NARROW})
 
     def test_the_slow_suites_of_the_model_tool_select_the_model_its_settings_and_their_own_tests(self):
         for name, select in NARROW.items():
@@ -217,6 +171,12 @@ class Selection(unittest.TestCase):
                 with self.subTest(suite=name, changed=path):
                     self.assertEqual(name in self.selected(path), path in starts)
 
+    def test_the_model_tool_reads_the_code_for_what_tells_history(self):
+        with open(CONFIG, encoding="utf-8") as fh:
+            paths = yaml.safe_load(fh)["model"]["history"]["paths"]
+        self.assertIn("crates", paths)
+        self.assertEqual([p for p in paths if not os.path.exists(os.path.join(ROOT, p))], [], "a path that names nothing checks nothing")
+
     def test_a_change_of_the_page_tests_starts_no_slow_suite(self):
         selected = self.selected(*PAGE_TESTS)
         self.assertEqual(selected & set(STARTED_BY), set())
@@ -225,16 +185,9 @@ class Selection(unittest.TestCase):
     def test_a_change_of_the_model_and_the_code_starts_both_slow_suites_of_the_model_tool(self):
         self.assertLessEqual(set(NARROW), self.selected("docs/sysml/shack/Shack.sysml", "crates/shack/src/main.rs"))
 
-    def test_no_change_of_the_product_starts_the_tests_on_the_history(self):
-        for path in ("docs/sysml/shack/Shack.sysml", "tools/sysml/architecture-oracle.json", "crates/shack/src/main.rs", "Cargo.toml",
-                     "project-settings/tests/test_suite_inputs.py"):
-            self.assertNotIn(HISTORY, self.selected(path), path)
-        for path in ("harness:core/skills/sysml-authoring/scripts/sysml.py", "project-settings/model-tests/test_tool_on_history.py"):
-            self.assertIn(HISTORY, self.selected(path), path)
-
     def test_a_file_no_entry_names_selects_every_functional_suite_without_a_reservation(self):
-        functional = {name for name, row in self.rows.items() if not registry.timed(row) and not row.get("reservations")}
-        self.assertEqual(self.selected("no-entry-names-this.txt") - {HISTORY}, functional - {HISTORY})
+        functional = {name for name, row in self.rows.items() if not row.get("reservations")}
+        self.assertEqual(self.selected("no-entry-names-this.txt"), functional)
         self.assertLess(self.selected("README.md"), functional)
 
 

@@ -42,7 +42,6 @@ pub struct MostWantedListDate {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationChosen {
     pub ranked_message: RankedMessageRef,
-    pub cq_directive_confirmed: bool,
 }
 
 /// A RankedMessage as an act names it: the page names the row it shows and sends none of the facts

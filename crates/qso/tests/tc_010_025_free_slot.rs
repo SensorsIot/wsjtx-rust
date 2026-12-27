@@ -10,6 +10,7 @@ mod common;
 use common::*;
 use wsjt_rust_qso::busy_other_station_limits::FREE_TEXT_HZ;
 use wsjt_rust_qso::free_slot_choice_limits::{CANDIDATE_LOW_HZ, CLEARANCE_HZ, UPPER_EDGE_HZ};
+use wsjt_rust_qso::hound_limits::CALLING_MS;
 use wsjt_rust_qso::{DialogueEntry, MoveToFreeSlot, NoFreeSlot, PeriodParity};
 use wsjt_rust_receive::free_slot_limits::{
     FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, HIGHEST_FREE_LEVEL_DB, STEP_HZ,
@@ -64,7 +65,6 @@ struct Kept {
     message: Option<String>,
     life: (u8, bool, Option<String>),
     busy_with: Option<String>,
-    count: Option<(u32, i64)>,
     limit_reached: bool,
     dialogue: Vec<DialogueEntry>,
 }
@@ -76,8 +76,7 @@ fn kept(b: &Bench) -> Kept {
         message: b.text(),
         life: (b.step(), b.active(), b.other()),
         busy_with: b.qso.busy_with().map(String::from),
-        count: b.count(),
-        limit_reached: b.limit_reached(),
+        limit_reached: b.hound_limit_reached(),
         dialogue: b.qso.dialogue().to_vec(),
     }
 }
@@ -325,8 +324,7 @@ fn free_keeps_clear_of_his_newest_signal_decoded_before_the_start_and_not_of_an_
     }
 }
 
-// Factor: qsoAtRequest=stationAtQuietest; both decoded during a QSO with another station, whose end starts the call held ('CL-010-29'), from the requirement
-// Proves: TC-010-025-P
+// Proves: TC-010-025
 #[test]
 fn free_keeps_clear_of_his_newest_signal_decoded_during_the_qso_before() {
     let mut b = Bench::new();
@@ -389,17 +387,6 @@ fn free_keeps_clear_of_his_newest_signal_after_the_start_however_many_others_cam
     b.call(his_cq().hz(1300.0));
     b.hear(to_me("-12").hz(2000.0));
     many_others_heard(&mut b);
-    moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
-}
-
-// Factor: qsoAtRequest=stationAtQuietest; the start by Call 1st, from the requirement
-// Proves: TC-010-025-P
-#[test]
-fn after_call_first_free_keeps_clear_of_his_answer_and_not_of_his_older_signal() {
-    let mut b = Bench::new();
-    b.hear(his_cq().hz(1300.0));
-    b.start_cq();
-    b.hear(to_me("FN42").hz(2000.0));
     moves_with_him_and_without(&mut b, older_and_newest(), 1360, 2060);
 }
 
@@ -596,24 +583,18 @@ fn during_a_transmission_of_each_state_free_asks_for_the_new_offset() {
     }
 }
 
-// Factor: qsoAtRequest=stationAtQuietest; after the repetition limit, from 'CL-039-06' and 'CL-010-28'
-// Proves: TC-010-025-P
+// Proves: TC-010-025
 #[test]
-fn after_the_repetition_limit_free_moves_the_tx_offset_and_starts_no_sending() {
-    let mut b = Bench::in_state_with(State::Replying, |s| {
-        s.settings.push(SettingChange::RepetitionLimit(2));
-    });
-    b.transmit();
-    b.transmit();
-    b.hear(standard(OTHER, HIS, "-12"));
-    assert!(b.limit_reached(), "the run's condition");
-    assert_eq!(b.qso.busy_with(), Some(OTHER), "the run's condition");
+fn after_a_hound_s_limit_free_moves_the_tx_offset_and_starts_no_sending() {
+    let hound = |s: &mut Start| s.values.activity = Activity::Hound;
+    let mut b = Bench::in_state_with(State::Replying, hound);
+    b.to(b.now() + CALLING_MS);
+    assert!(b.hound_limit_reached(), "the run's condition");
     given(&mut b, several_free(), TX_HZ);
     moves_to(&mut b, 2000);
     b.to(b.now() + MINUTE_MS);
-    assert!(b.limit_reached());
+    assert!(b.hound_limit_reached());
     assert_eq!(b.text(), None);
-    assert_eq!(b.qso.dialogue().last().expect("Tx1").count, 2);
     assert_eq!(b.take(), []);
 }
 

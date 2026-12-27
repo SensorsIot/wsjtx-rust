@@ -19,6 +19,7 @@ pub mod apriori;
 pub mod band;
 pub mod child;
 pub mod corpus;
+pub mod export;
 pub mod families;
 pub mod model;
 pub mod reference;

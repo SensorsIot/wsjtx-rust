@@ -170,8 +170,9 @@ pub struct FeedSpotsWanted {
     pub received_by: Option<String>,
 }
 
-/// The PC's resolution of names, for the broker of the pskSpots connection and the collector of
-/// the receptionReports connection. OperatingSystemNameResolution fills it.
+/// The PC's resolution of names, for the broker of the connection pskSpots (PSKSpotLink) and the
+/// collector of the connection receptionReports (ReceptionReportLink). The SysmlModel has no port
+/// or part for it. OperatingSystemNameResolution fills it.
 pub trait NameResolutionSeam: Send + Sync {
     /// The addresses of a host with the port, in the order they are tried. `host` is the name
     /// or the address as the settings or the SysmlModel give it, an IPv6 address without its
@@ -183,7 +184,8 @@ pub trait NameResolutionSeam: Send + Sync {
     fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>>;
 }
 
-/// The root certificates at which a broker's certificate chain may end. BuiltInRoots fills it.
+/// The root certificates at which the certificate chain of the broker of the connection pskSpots
+/// (PSKSpotLink) may end. The SysmlModel has no port or part for them. BuiltInRoots fills it.
 pub trait AcceptedRootsSeam {
     /// The accepted roots, read at the beginning of each attempt.
     fn accepted_roots(&self) -> Vec<RootCertificate>;
@@ -193,8 +195,8 @@ pub trait AcceptedRootsSeam {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RootCertificate(pub Vec<u8>);
 
-/// The PC's random source, from which the observation domain is drawn ('CL-039-28').
-/// OperatingSystemRandom fills it.
+/// The PC's random source, from which the observation domain is drawn ('CL-039-28'). The SysmlModel
+/// has no port or part for it. OperatingSystemRandom fills it.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely. BandPicture draws once, in
     /// BandPicture::new, and the number is the observation domain.

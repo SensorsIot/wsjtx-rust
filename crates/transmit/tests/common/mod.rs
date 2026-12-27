@@ -10,6 +10,7 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+mod around_receive;
 pub mod audio;
 pub mod real_qso;
 
@@ -24,6 +25,8 @@ use wsjt_rust_receive as rx;
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_shacktime as sh;
 use wsjt_rust_transmit::*;
+
+use around_receive::StationNow;
 
 pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
@@ -136,12 +139,6 @@ impl PassedTimeSeam for Passed {
     }
 }
 
-impl rx::PassedTimeSeam for Passed {
-    fn read(&self) -> PassedTimeMs {
-        PassedTimeMs(self.0.get())
-    }
-}
-
 /// The real ShackTime, shared by the parts of the shack.
 #[derive(Clone)]
 pub struct ShackClock(Rc<RefCell<sh::ShackTime>>);
@@ -158,114 +155,28 @@ impl wsjt_rust_qso::ShackTimeSeam for ShackClock {
     }
 }
 
-/// What the real Receive needs beside the shack time: the radio's slice without audio, the
-/// station at rest, and readers of which none stands in these tests.
-struct AroundReceive(ShackClock, rx::OperatingMode);
-
-impl rx::ShackTimeSeam for AroundReceive {
-    fn read(&self) -> rx::ShackTimeReading {
-        let values = self.0 .0.borrow().read_receive_shack_time();
-        rx::ShackTimeReading {
-            current_time: rx::CurrentTimeMs(values.current_time.0),
-            clock_correction: rx::ClockCorrectionMs(values.clock_correction.0),
-        }
-    }
-    fn band_timing(&mut self, _: rx::BandTiming) {}
-    fn clock_correction_request(&mut self, _: rx::ClockCorrectionRequest) {}
-}
-
-impl rx::SliceAudioSeam for AroundReceive {
-    fn audio_ready(&self) -> bool {
-        false
-    }
-    fn actual_dial_frequency_hz(&self) -> Option<f64> {
-        None
-    }
-}
-
-impl rx::SettingsSeam for AroundReceive {
-    fn callsign(&self) -> String {
-        OWN.into()
-    }
-    fn enable_ap(&self) -> bool {
-        false
-    }
-    fn decode_depth(&self) -> rx::DecodeDepth {
-        rx::DecodeDepth::Fast
-    }
-    fn flatten(&self) -> bool {
-        false
-    }
-}
-
-impl rx::StationSeam for AroundReceive {
-    fn operating_mode(&self) -> rx::OperatingMode {
-        self.1
-    }
-    fn activity_in_force(&self) -> rx::Activity {
-        rx::Activity::None
-    }
-    fn transmit_allowed(&self) -> bool {
-        true
-    }
-    fn auto_on(&self) -> bool {
-        false
-    }
-    fn own_parity(&self) -> PeriodParity {
-        PeriodParity::Even
-    }
-    fn last_transmission_start_ms(&self) -> Option<i64> {
-        None
-    }
-    fn tx_offset_hz(&self) -> f64 {
-        STORED_HZ as f64
-    }
-    fn on_air(&self) -> bool {
-        false
-    }
-    fn latest_start_pct(&self) -> i64 {
-        transmit::LATEST_START_PCT
-    }
-}
-
-impl rx::QsoSeam for AroundReceive {
-    fn a_priori_context(&self) -> rx::APrioriContext {
-        rx::APrioriContext {
+/// The real Receive of a station at rest that may transmit.
+fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx::Receive {
+    let passed = passed.clone();
+    let station = move || StationNow {
+        callsign: OWN.into(),
+        operating_mode: of_receive(mode),
+        activity_in_force: rx::Activity::None,
+        transmit_allowed: true,
+        auto_on: false,
+        own_parity: PeriodParity::Even,
+        last_transmission_start_ms: None,
+        tx_offset_hz: STORED_HZ as f64,
+        dial_frequency_hz: None,
+        latest_start_pct: transmit::LATEST_START_PCT,
+        a_priori_context: rx::APrioriContext {
             other_callsign: None,
             other_grid: None,
             step: 0,
             qso_active: false,
-        }
-    }
-}
-
-impl rx::BandPictureSeam for AroundReceive {
-    fn receive_ready_changed(&mut self, _: bool) {}
-    fn decoder_run_in_work_changed(&mut self, _: bool) {}
-    fn new_source(&mut self, _: rx::NewSource) {}
-    fn decoded_message(&mut self, _: rx::DecodedMessage) {}
-    fn period_decoded(&mut self, _: rx::PeriodDecoded) {}
-}
-
-impl rx::WaterfallSeam for AroundReceive {
-    fn spectrum_row(&mut self, _: rx::SpectrumRow) {}
-    fn detailed_spectrum_row(&mut self, _: rx::DetailedSpectrumRow) {}
-}
-
-fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx::Receive {
-    let around = || Box::new(AroundReceive(shack_time.clone(), of_receive(mode)));
-    let seams = rx::ReceiveSeams {
-        slice_audio: around(),
-        shack_time: around(),
-        settings: around(),
-        station: around(),
-        qso: around(),
-        band_picture: around(),
-        waterfall: around(),
-        passed_time: Box::new(passed.clone()),
-        decoder_pace: Arc::new(rx::OperatingSystemDecoderPace),
+        },
     };
-    rx::Receive::new(seams, None)
+    around_receive::receive(&shack_time.0, move || passed.0.get(), station)
 }
 
 /// The OperatingMode as receive's crate defines it.
@@ -407,11 +318,6 @@ impl Bench {
         );
         b.tell(|t| t.audio_started(AudioStarted));
         b
-    }
-
-    /// How long after its period start a transmission on time ends.
-    pub fn mode_end(&self) -> i64 {
-        audio_delay_ms(self.mode) + waveform_ms(self.mode)
     }
 
     /// One call of Transmit alone; then what it packed goes to receive, whose table comes back.

@@ -1,150 +1,24 @@
-//! TC-039-004 "Auto calls the most valuable station". Base run: Auto waits without a context reason,
-//! no QSO has ended, and the first station of a complete list can be called.
+//! TC-039-004 "Auto calls the station in the top line". Base run: Auto waits without a context
+//! reason, no QSO has ended, and the first RankedMessage of a complete list has a rank.
 
 use wsjt_rust_auto::{SettingsAttribute, WaitReason};
-use wsjt_rust_qso::unlogged_qso_limits::KEPT_MINUTES;
 use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
 
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
-fn the_first_station_of_the_list_is_called_once() {
+fn the_first_station_of_the_list_is_called_once_whatever_its_kind() {
     let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS), cq(OTHER)]);
-    assert_eq!(b.asked(), [called(HIS)]);
+    let calls = heard(standard(OWN, OTHER, "FN42"));
+    b.list(vec![cq(HIS), calls]);
+    assert_eq!(b.asked(), [called(HIS)], "not the one that calls");
     assert_eq!(b.other().as_deref(), Some(HIS));
     b.list(vec![cq(OTHER)]);
     assert_eq!(b.asked(), [], "a QSO is in progress");
 }
 
-// Factor: pickList=firstInRetryPause
-// Proves: TC-039-004-P
-#[test]
-fn a_station_in_its_retry_pause_is_passed_over() {
-    let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS)]);
-    for _ in 0..3 {
-        b.round(vec![]);
-    }
-    assert_eq!(b.auto.retry_pauses().len(), 1);
-    b.asked();
-    b.list(vec![cq(HIS), cq(OTHER)]);
-    assert_eq!(b.asked(), [called(OTHER)]);
-}
-
-/// HIS left by the LeaveMode, in his retry pause; his unlogged QSO is kept.
-fn his_pause() -> Bench {
-    his_pause_of(keys())
-}
-
-fn his_pause_of(auto_keys: AutoKeys) -> Bench {
-    let mut b = Bench::new(auto_keys);
-    b.list(vec![cq(HIS)]);
-    for _ in 0..3 {
-        b.round(vec![]);
-    }
-    assert_eq!(b.auto.retry_pauses().len(), 1, "inconclusive: no pause");
-    b.asked();
-    b
-}
-
-// Factor: pickList=firstInRetryPauseCalls
-// Proves: TC-039-004-P
-#[test]
-fn a_station_in_its_retry_pause_that_calls_the_station_is_called() {
-    let mut b = his_pause();
-    let calls = to_me("FN42");
-    b.list(vec![calls.clone(), cq(OTHER)]);
-    assert_eq!(b.asked(), [Asked::Call(calls.message.content)]);
-    assert_eq!(b.other().as_deref(), Some(HIS));
-}
-
-/// The callsigns whose unlogged QSO the real QSO keeps.
-fn kept(b: &Bench) -> Vec<String> {
-    b.shack.borrow().qso.kept_callsigns()
-}
-
-/// In his pause and in keptCallsigns he sends this to the shack's callsign: Auto calls him.
-fn signs_off_in_his_pause(tail: &str) {
-    let mut b = his_pause();
-    assert_eq!(kept(&b), [HIS], "inconclusive");
-    let signs_off = to_me(tail);
-    b.list(vec![signs_off.clone(), cq(OTHER)]);
-    assert_eq!(b.asked(), [Asked::Call(signs_off.message.content)]);
-    assert_eq!(b.other().as_deref(), Some(HIS), "{tail}");
-}
-
-// Factor: pickList=firstInRetryPauseSignsOff
-// Factor: pickList=firstInRetryPauseSignsOff; his 73 too (CL-097-02), from the requirement
-// Proves: TC-039-004-P
-#[test]
-fn a_station_in_its_retry_pause_whose_unlogged_qso_is_kept_is_called_on_its_rr73() {
-    for tail in ["RR73", "73"] {
-        signs_off_in_his_pause(tail);
-    }
-}
-
-// Factor: pickList=firstInRetryPause; the 73 or RR73 of a station not kept does not call (CL-097-02)
-// Proves: TC-039-004-N
-#[test]
-fn a_station_in_its_retry_pause_and_not_kept_is_passed_over_with_a_73_to_the_station() {
-    // His pause is longer than the time his unlogged QSO is kept.
-    let retry_minutes = KEPT_MINUTES + 10;
-    for tail in ["73", "RR73"] {
-        let mut b = his_pause_of(AutoKeys {
-            retry_minutes,
-            ..keys()
-        });
-        let start = b.next_start() + (KEPT_MINUTES + 1) * MINUTES;
-        b.list_of(start, vec![to_me(tail), cq(OTHER)], AS_EVER);
-        assert_eq!(b.asked(), [called(OTHER)], "{tail}");
-        assert_eq!(b.auto.retry_pauses().len(), 1, "inconclusive: his pause");
-        assert_eq!(kept(&b), [""; 0], "inconclusive: not kept");
-    }
-}
-
-/// A QSO of Auto with HIS that his next 73 completes.
-fn near_completion() -> Bench {
-    let mut b = Bench::new(keys());
-    b.list(vec![to_me("R-12")]);
-    assert_eq!(b.asked(), [Asked::Call("HB9BLA K1ABC R-12".into())]);
-    b
-}
-
-const THE_LIST_FIRST: How = How {
-    before_the_qso: true,
-    ..AS_EVER
-};
-
-// Factor: pickList=firstOfEndedQSO, pickBefore=completionAfterList
-// Proves: TC-039-004-P
-#[test]
-fn the_station_just_worked_is_left_out_at_the_first_pick_only() {
-    let mut b = near_completion();
-    b.round_as(vec![to_me("73"), cq(OTHER)], THE_LIST_FIRST);
-    assert_eq!(b.ends(), [true]);
-    assert_eq!(b.asked(), [called(OTHER)]);
-    b.operator_halts();
-    b.list(vec![cq(HIS), cq(OTHER)]);
-    assert_eq!(b.asked(), [called(HIS)], "a later list");
-}
-
-// Factor: pickList=sameCallsignTwice
-// Proves: TC-039-004-P
-#[test]
-fn of_two_results_of_one_callsign_the_first_counts() {
-    let again = || heard(standard("CQ DX", HIS, "FN42"));
-    let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS), again(), cq(OTHER)]);
-    assert_eq!(b.asked(), [called(HIS)]);
-    let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS).unranked(), again(), cq(OTHER)]);
-    assert_eq!(b.asked(), [called(OTHER)], "his first result has no rank");
-}
-
-// Factor: pickList=noneCallable
-// Proves: TC-039-004-N
+// Proves: TC-039-004
 #[test]
 fn a_list_without_a_rank_calls_nobody() {
     let mut b = Bench::new(keys());
@@ -154,16 +28,26 @@ fn a_list_without_a_rank_calls_nobody() {
     assert_eq!(b.auto.wait_reason(), None);
 }
 
-// Factor: pickList=firstStartsNothing
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
-fn a_station_whose_call_starts_nothing_leaves_its_place_to_the_next_at_the_same_list() {
-    let mut b = Bench::new(keys());
-    let multi = heard(fox(THIRD, "DL1ABC", HIS, -8));
-    let text = multi.message.content.clone();
-    b.list(vec![multi, cq(OTHER), cq(THIRD)]);
-    assert_eq!(b.asked(), [Asked::Call(text), called(OTHER)]);
-    assert_eq!(b.other().as_deref(), Some(OTHER));
+fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_taken() {
+    // The highest contest serial an RTTY Roundup message carries ('CL-010-12').
+    const HIGHEST_SERIAL: i64 = 7999;
+    let mut b = Bench::with(
+        keys(),
+        |s| {
+            s.values.activity = Activity::Rtty;
+            s.values.qso_exchange = Some("DX".into());
+        },
+        |v| v.contest = Some(with_activity(Activity::Rtty)),
+        |q| q.serial_sent(HIGHEST_SERIAL),
+    );
+    assert_eq!(b.auto.wait_reason(), None, "inconclusive");
+    b.list(vec![cq(HIS), cq(OTHER)]);
+    assert_eq!(b.asked(), [called(HIS)]);
+    assert!(!b.active(), "inconclusive: the call begins nothing");
+    b.list(vec![cq(OTHER), cq(HIS)]);
+    assert_eq!(b.asked(), [called(OTHER)]);
 }
 
 // Factor: pickList=incompleteList
@@ -192,6 +76,25 @@ fn an_incomplete_list_decides_nothing() {
     assert_eq!(b.remaining(), 3, "no unanswered call");
 }
 
+// Proves: TC-039-004
+#[test]
+fn a_list_given_again_at_no_end_of_a_qso_starts_nothing() {
+    let mut b = Bench::new(keys());
+    b.list(vec![cq(HIS).unranked(), cq(OTHER).unranked()]);
+    b.list_again(vec![cq(OTHER), cq(HIS)]);
+    assert_eq!(b.asked(), []);
+    b.list(vec![cq(HIS)]);
+    assert_eq!(b.asked(), [called(HIS)], "the list of the next period");
+}
+
+/// A QSO of Auto with HIS that his next 73 completes.
+fn near_completion() -> Bench {
+    let mut b = Bench::new(keys());
+    b.list(vec![to_me("R-12")]);
+    assert_eq!(b.asked(), [Asked::Call("HB9BLA K1ABC R-12".into())]);
+    b
+}
+
 // Factor: pickBefore=completionBeforeList
 // Proves: TC-039-004-P
 #[test]
@@ -202,18 +105,22 @@ fn after_a_completion_before_its_list_that_list_picks_the_next() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-// Factor: pickBefore=completionAfterList
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
-fn after_a_completion_after_its_list_the_end_picks_the_next_from_it() {
+fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_called() {
+    let list_first = How {
+        before_the_qso: true,
+        ..AS_EVER
+    };
     let mut b = near_completion();
-    b.round_as(vec![cq(OTHER), to_me("73")], THE_LIST_FIRST);
+    b.round_as(vec![to_me("73"), cq(OTHER), cq(THIRD)], list_first);
     assert_eq!(b.ends(), [true]);
-    assert_eq!(b.asked(), [called(OTHER)]);
+    assert_eq!(b.asked(), [], "the list as it was is taken no more");
+    b.list_again(vec![cq(THIRD), cq(OTHER), to_me("73").unranked()]);
+    assert_eq!(b.asked(), [called(THIRD)]);
 }
 
-// Factor: pickBefore=completionByOwnTransmission
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
 fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
     let mut b = Bench::new(keys());
@@ -221,28 +128,27 @@ fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
     b.asked();
     b.transmit();
     assert_eq!(b.ends(), [true]);
+    b.list_again(vec![cq(OTHER), to_me("RR73").unranked()]);
     assert_eq!(b.asked(), [], "no list brings this completion");
-    b.list(vec![cq(HIS), cq(THIRD)]);
-    assert_eq!(b.asked(), [called(THIRD)], "the station worked is left out");
+    b.list(vec![cq(THIRD)]);
+    assert_eq!(b.asked(), [called(THIRD)]);
 }
 
-// Factor: pickBefore=endByAnotherBefore
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
-fn after_an_end_by_the_operator_auto_stays_on_and_leaves_that_station_out_once() {
+fn after_an_end_by_the_operator_auto_stays_on_and_takes_the_next_list() {
     let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS)]);
+    b.list(vec![cq(HIS), cq(OTHER)]);
+    assert_eq!(b.asked(), [called(HIS)]);
     b.operator_halts();
     assert_eq!(b.ends(), [false]);
-    assert_eq!(b.asked(), [called(HIS)]);
-    assert_eq!(b.auto.retry_pauses(), []);
-    b.list(vec![cq(HIS)]);
+    b.list_again(vec![cq(OTHER), cq(HIS).unranked()]);
     assert_eq!(b.asked(), []);
-    b.list(vec![cq(HIS)]);
-    assert_eq!(b.asked(), [called(HIS)]);
+    b.list(vec![cq(OTHER)]);
+    assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-/// The contest of the table whose activity is this one, or the first one with this activity.
+/// The contest without a special activity, given this one.
 fn with_activity(activity: Activity) -> Contest {
     let mut contest = contest(CONTEST, keys());
     contest.contest_special_activity = activity;

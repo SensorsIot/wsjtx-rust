@@ -197,8 +197,7 @@ fn nonstandard_callsign_cq_is_ranked() {
     );
 }
 
-// Factor: messageForm=dxpedition, neither callsign the shack's
-// Proves: TC-039-040-P
+// Proves: TC-039-040
 #[test]
 fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
     let mut bench = Bench::start(base());
@@ -219,8 +218,8 @@ fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
     );
     for r in &list.ranked_messages {
         assert_eq!(r.decoded_message.content, m.content);
-        assert_eq!(r.rank, None, "no CQ without treat73AsCQ");
-        assert_eq!(r.why.as_deref(), Some(WhyText::NOT_CQ));
+        assert_eq!(r.rank, None, "only a Hound can call the DXpedition");
+        assert_eq!(r.why.as_deref(), Some(WhyText::CANNOT_BE_CALLED));
     }
 }
 
@@ -263,11 +262,7 @@ fn filled_hashed_callsign_names_the_other_station() {
     let m = std_fields(call(SHACK_CALL), hash_filled("JA1XYZ"), exch_report(-10));
     let list = bench.period(vec![m]);
     let r = &list.ranked_messages[0];
-    assert_eq!(
-        r.rank,
-        Some(0),
-        "a station that calls the station, callers ranked"
-    );
+    assert_eq!(r.rank, Some(0), "a station that calls the station");
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
 }
 

@@ -49,9 +49,7 @@ pub struct SettingsValues {
     pub contest_selected_at: Option<String>,
     pub selection_end: Option<SelectionEnd>,
     pub working_frequencies: Vec<WorkingFrequency>,
-    pub call_first: bool,
     pub hold_tx: bool,
-    pub repetition_limit: i64,
     pub fox_verification_url: String,
     pub enable_ap: bool,
     pub decode_depth: DecodeDepth,
@@ -194,12 +192,8 @@ pub enum SettingChange {
     CqWords(Vec<String>),
     /// CabrilloHeaderChange.
     CabrilloHeader(Box<CabrilloHeader>),
-    /// CallFirstChange.
-    CallFirst(bool),
     /// HoldTxChange.
     HoldTx(bool),
-    /// RepetitionLimitChange.
-    RepetitionLimit(i64),
     /// FoxVerificationURLChange.
     FoxVerificationUrl(String),
     /// EnableAPChange.

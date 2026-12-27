@@ -90,9 +90,7 @@ impl SettingsSection {
             | Name::LevelMode
             | Name::Finding
             | Name::Result => SettingsSection::Radio,
-            Name::CallFirst
-            | Name::HoldTx
-            | Name::RepetitionLimit
+            Name::HoldTx
             | Name::EnableAp
             | Name::DecodeDepth
             | Name::SuperFoxTolerance

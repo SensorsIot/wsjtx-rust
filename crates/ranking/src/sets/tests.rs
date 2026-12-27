@@ -1,5 +1,6 @@
 use super::*;
 use crate::contest::tests::contest;
+use crate::qso::Activity;
 use crate::settings::{
     DuplicateQSORule, MultiplierRule, OperatingMode, OperatingStrategy, PointsRule,
 };
@@ -43,9 +44,12 @@ fn inputs(selection: Selection) -> Inputs {
         mode: OperatingMode::Ft8,
         selection,
         ignore: Vec::new(),
+        activity: Activity::None,
         kept_callsigns: Vec::new(),
+        ended_qsos: Vec::new(),
         wanted: Vec::new(),
         heard_by: Vec::new(),
+        sending_psk_spots: Vec::new(),
         psk_spots_in_use: false,
         cq_words: Vec::new(),
         own_continent: None,

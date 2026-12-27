@@ -32,7 +32,7 @@ package WsjtRustTransmit {
         attribute transmitAllowed : Boolean;
         attribute autoOn : Boolean;
         attribute qsoActive : Boolean {
-            doc /* The station's QSO is active: it calls CQ or works a station. The QSO owns it;
+            doc /* The station's QSO is active, as APrioriContext::qsoActive says. The QSO owns it;
                    transmit is bound to it. */
         }
 

@@ -178,7 +178,7 @@ fn a_change_is_answered_once_it_is_kept_and_fails_when_it_cannot_be() {
     let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());
     settings.request(UI, save(vec![SettingChange::HoldTx(true)]));
-    settings.request(UI, save(vec![SettingChange::CallFirst(false)]));
+    settings.request(UI, save(vec![SettingChange::EnableAp(true)]));
     assert!(!settings.values().hold_tx);
     assert!(settings.saving());
     assert_eq!(world.borrow().keeps.len(), 1);
@@ -197,11 +197,11 @@ fn a_change_is_answered_once_it_is_kept_and_fails_when_it_cannot_be() {
         UI,
         SettingsRequest::SaveShack(SaveShack {
             expected_revision: Some(1),
-            changes: vec![SettingChange::CallFirst(false)],
+            changes: vec![SettingChange::EnableAp(true)],
         }),
     );
     settings.kept(last_keeping(&world), KeepOutcome::Failed);
-    assert!(settings.values().call_first);
+    assert!(!settings.values().enable_ap);
     assert_eq!(settings.values().revision, 1);
     let answers = &world.borrow().answers;
     assert!(
@@ -595,31 +595,22 @@ fn a_selection_is_kept_before_it_stands_and_the_same_again_keeps_nothing() {
     assert!(world.answers.iter().all(taken));
 }
 
+/// The request for the shipped contests is judged once the selection before it is kept.
 #[test]
-fn shipped_contests_without_the_selected_one_end_its_selection_in_one_step() {
-    use crate::port::UseShippedContests;
-    let mut his = crate::contest::contest_table().remove(0);
-    his.id = "his_own".into();
-    his.name = "His own".into();
-    let file = KeptRead::Read(KeptPart::ContestFile(vec![his]));
-    let (mut settings, world) = start(World {
-        kept: vec![(KeptPartKind::ContestFile, file), with_selected("his_own")],
-        ..World::default()
-    });
+fn shipped_contests_asked_while_a_selection_is_being_kept_are_refused() {
+    use crate::port::{SettingsRefusal, UseShippedContests};
+    let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());
-    assert!(settings.values().selected_contest.is_some());
+    settings.request(STATION_UI, select(Some("ww_digi".into())));
     settings.request(UI, SettingsRequest::UseShippedContests(UseShippedContests));
-    assert_eq!(world.borrow().keeps.len(), 1);
-    let step = world.borrow().keeps[0].1.clone();
-    assert!(matches!(&step, KeepStep::Parts { removed, .. }
-        if removed == &[KeptPartKind::ContestFile]));
-    assert_eq!(kept_selection(&step), [None]);
+    assert!(world.borrow().answers.is_empty());
     settings.kept(last_keeping(&world), KeepOutcome::Kept);
-    assert_eq!(settings.values().selected_contest, None);
-    assert_eq!(
-        settings.values().selection_end,
-        Some(SelectionEnd::ContestLeftOut)
-    );
+    let world = world.borrow();
+    assert_eq!(world.keeps.len(), 1);
+    assert!(matches!(&world.answers[..],
+        [(_, SettingsAnswer::Taken(_)), (_, SettingsAnswer::Refused(r))]
+        if r.reason == SettingsRefusal::ContestInForce));
+    assert!(settings.values().selected_contest.is_some());
 }
 
 #[test]

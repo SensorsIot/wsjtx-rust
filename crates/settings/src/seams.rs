@@ -65,8 +65,9 @@ pub trait CountryFileSeam {
     fn country_file_query(&mut self, query: CountryFileQuery);
 }
 
-/// The files of the settings: the small file in the dataDirectory that names
-/// settingsDirectory, and the parts kept in a directory ('CL-005-01').
+/// The files of the settings (SettingsFiles): the small file in the dataDirectory that names
+/// ShackSettings::settingsDirectory, and the parts kept in a directory ('CL-005-01'). The SysmlModel
+/// has no port or part for them.
 pub trait StorageSeam {
     /// What the small file in the dataDirectory names.
     fn named_directory(&self) -> NamedDirectory;
@@ -87,14 +88,17 @@ pub trait StorageSeam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TimerId(pub u64);
 
-/// The timers of the settings: how long an open read or fetch waits for its answer.
+/// The timers of the settings: how long an open read at ShackSettings::pcAudioPort or an open fetch
+/// at mostWantedListPort or countryFilePort waits for its answer. The SysmlModel has no port or part
+/// for them.
 pub trait TimerSeam {
     /// Starts a timer; ShackSettings::timer_elapsed gets its identity once `after_seconds`
     /// have passed.
     fn start_timer(&mut self, timer: TimerId, after_seconds: i64);
 }
 
-/// The PC's random source, from which shackId is drawn ('CL-005-01').
+/// The PC's random source, from which ShackSettings::shackId is drawn ('CL-005-01'). The SysmlModel
+/// has no port or part for it.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u32(&mut self) -> u32;

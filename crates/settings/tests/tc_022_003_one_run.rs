@@ -76,9 +76,7 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         v.reception_reports_sent,
         ShackSettings::RECEPTION_REPORTS_SENT
     );
-    assert_eq!(v.call_first, ShackSettings::CALL_FIRST);
     assert_eq!(v.hold_tx, ShackSettings::HOLD_TX);
-    assert_eq!(v.repetition_limit, ShackSettings::REPETITION_LIMIT);
     assert_eq!(v.fox_verification_url, ShackSettings::FOX_VERIFICATION_URL);
     assert_eq!(v.enable_ap, ShackSettings::ENABLE_AP);
     assert_eq!(v.decode_depth, ShackSettings::DECODE_DEPTH);

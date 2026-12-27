@@ -1159,7 +1159,7 @@ fn display_values_take_their_ranges_at_each_edge() {
     check_view_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// Proves: TC-022-001
 #[test]
 fn numeric_and_address_values_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -1182,10 +1182,6 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
             SettingChange::KeptAudioDrives(vec![drive("20m"), drive("20m")]),
             Some("keptAudioDrives[2].band"),
         ),
-        (SettingChange::RepetitionLimit(1), None),
-        (SettingChange::RepetitionLimit(99), None),
-        (SettingChange::RepetitionLimit(0), Some("repetitionLimit")),
-        (SettingChange::RepetitionLimit(100), Some("repetitionLimit")),
         (SettingChange::SuperFoxTolerance(1), None),
         (SettingChange::SuperFoxTolerance(100), None),
         (

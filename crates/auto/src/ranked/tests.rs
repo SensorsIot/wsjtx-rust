@@ -26,8 +26,8 @@ fn worth(
 fn each_key_of_the_contest_order_decides_before_the_next() {
     use RankingResultKind::{CallsOwnCallsign, Candidate, Wanted};
     let in_order = [
-        worth(Wanted, false, None, -20),
         worth(CallsOwnCallsign, false, None, -20),
+        worth(Wanted, false, None, -20),
         worth(Candidate, true, None, -20),
         worth(Candidate, false, Some(2), -20),
         worth(Candidate, false, Some(1), 0),

@@ -235,7 +235,7 @@ package WsjtRustNeeds {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-057-03' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WsjtRustUIRequirements::'CL-057-01' {
+        require WsjtRustUIRequirements::'CL-055-04' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-113-01' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
@@ -273,21 +273,38 @@ package WsjtRustNeeds {
              is off the list, and a pattern stays on it. The one exception is a write error of the
              shack log: the QSO is then not logged, an exact entry stays on the list, and the
              ShackUI shows it ('CL-010-04').
+             Ranking filters and orders the stations by the contest selected, else by the
+             station's operating strategy, and ranks a station that calls the shack at the top
+             ('CL-039-02').
+             While Auto is on, the station in the top line of Band Activity is called by itself
+             ('CL-039-05', 'CL-097-08'). While Auto is off, a station is called or answered only
+             at the operator's click, whichever line it stands in, also one without a rank
+             ('CL-010-29').
+             The contest or the operating strategy says when a station is given up and after how
+             many CQs a CQ ends, with Auto on ('CL-097-04', 'CL-097-08') and off ('CL-010-41')
+             alike.
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
-             by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
-             ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
-             ('CL-085-02'), which the shack log always takes ('CL-010-04'). The manual
-             selector gives the starts the operator asks for ('CL-010-29'), Auto its own
-             ('CL-039-05'). Ranking reports the worked exact entry ('CL-124-03'), and the
-             settings take it off the list ('CL-039-01'). */
+             by its reply rule ('CL-010-02') and ends only as 'CL-011-04' says; at its completion
+             it hands the shack log its CompletedQSO once ('CL-085-02'), which the shack log
+             always takes ('CL-010-04'). When the other station of a logged QSO shows that he did
+             not copy the shack's last message, a start sends it again, and the QSO is not logged
+             twice ('CL-010-42'). Ranking reports the worked exact entry ('CL-124-03'),
+             and the settings take it off the list ('CL-039-01'). */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-42' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
+        require WsjtRustManualSelectorRequirements::'CL-010-41' {
+            in :>> manualSelector = shack.stations.manualSelector; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-04' { in :>> auto = shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
+        require WsjtRustRankingRequirements::'CL-039-02' {
+            in :>> ranking = shack.stations.ranking; }
         require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
         require WsjtRustReceiveRequirements::'CL-007-16' { in :>> receive = shack.stations.receive; }
         require WsjtRustRadioControllerRequirements::'CL-008-02' {
@@ -337,12 +354,11 @@ package WsjtRustNeeds {
     requirement <'FR-032'> 'Auto works the station' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* When the operator switches Auto on at a station, under any operating strategy or
-             contest, the shack MUST have that station call the stations ranking puts first, or
-             call CQ, one QSO after another, and leave a station by the rules of the contest
-             selected for the shack, else of the station's operating strategy, until the operator
-             switches Auto off or an emergency halt does.
-             Auto gives each start as the manual selector would, only after the QSO before has
-             ended ('CL-039-05', 'CL-097-08', 'CL-097-11'); it leaves a station by Halt QSO
+             contest, the shack MUST have that station work one QSO after another by itself,
+             calling as 'FR-028' says or calling CQ, until the operator switches Auto off or an
+             emergency halt does.
+             Auto gives each start with a station only after the QSO before has ended
+             ('CL-039-05', 'CL-097-08', 'CL-097-11'); it leaves a station by HaltQSO
              ('CL-097-04', 'CL-097-06'); it chooses the Tx offset among the free slots
              ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
              ('CL-098-08'). What it does when switched on and what switches it off are
@@ -418,10 +434,10 @@ package WsjtRustNeeds {
              ('CL-005-24', 'CL-010-40').
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): the settings with the contest selected, and
-             a station with the band, OperatingMode, operating strategy, special activity and
-             offsets its StationRecord keeps ('CL-045-01'), and its slice twin gives the radio the
-             dial of that band and OperatingMode ('CL-005-15'). A station's selections hold also
-             while its slice is gone. */
+             a station with the band, OperatingMode, special activity and offsets its StationRecord
+             keeps and the operating strategy it names ('CL-045-01'), and its slice twin gives the
+             radio the dial of that band and OperatingMode ('CL-005-15'). A station's selections
+             hold also while its slice is gone. */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }

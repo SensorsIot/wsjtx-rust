@@ -1,5 +1,4 @@
-//! A decoded message as ranking's crate defines it: the same values in its own types. The tests of
-//! the manual selector use it too.
+//! A decoded message as ranking's crate defines it: the same values in its own types.
 
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_ranking::band_picture as rp;
@@ -16,22 +15,7 @@ pub fn of_ranking(message: &bp::DecodedMessage) -> rp::DecodedMessage {
                 exchange: exchange(&f.exchange),
             }),
         ),
-        bp::PayloadFields::Dxpedition(f) => (
-            rp::MessageFamily::Dxpedition,
-            rp::PayloadFields::Dxpedition(rp::DXpeditionFields {
-                first_callsign: callsign(&f.first_callsign),
-                second_callsign: callsign(&f.second_callsign),
-                hashed_callsign: callsign(&f.hashed_callsign),
-                report_db: f.report_db,
-            }),
-        ),
-        bp::PayloadFields::FreeText(f) => (
-            rp::MessageFamily::FreeText,
-            rp::PayloadFields::FreeText(rp::FreeTextFields {
-                value: f.value.clone(),
-            }),
-        ),
-        other => panic!("no test of a selector gives {other:?}"),
+        other => panic!("no test of Auto gives {other:?}"),
     };
     rp::DecodedMessage {
         content: message.content.clone(),

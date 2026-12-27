@@ -75,13 +75,14 @@ export function buildKnown(shownNow) {
  * @param {() => string|null} [closingNow] why no change is given after it has waited, else null
  * @returns {{line: HTMLElement, say(text: string): Said, follow(textNow: () => string): void,
  *   showFollowed(): void, endFollowed(): void,
- *   give(name: string, features: object, refused?: (text: string, answer: object) => void):
- *   Promise<object>, change(key: string, change: Change): Promise<object>, isWaiting(): boolean,
- *   drop(): void, close(): void}} give and change never reject. give gives a request at once; `refused`
- *   shows a refusal elsewhere than in the line. change gives a change of the value of this key once
- *   those before it are answered; isHidden of its answer says that it was dropped, or that a refusal
- *   does not show since a further change of its field has come. isWaiting says whether a change waits;
- *   drop drops those of isTypedWith that wait, and close all, as the shack closes.
+ *   give(name: string, features: object, refused?: (text: string, answer: object) => void,
+ *   isLater?: boolean): Promise<object>, change(key: string, change: Change): Promise<object>,
+ *   isWaiting(): boolean, drop(): void, close(): void}} give and change never reject. give gives a
+ *   request at once; `refused` shows a refusal elsewhere than in the line, and a request given later
+ *   than the operator made it leaves the line as it is. change gives a change of the value of this key
+ *   once those before it are answered; isHidden of its answer says that it was dropped, or that a
+ *   refusal does not show since a further change of its field has come. isWaiting says whether a change
+ *   waits; drop drops those of isTypedWith that wait, and close all, as the shack closes.
  *   After follow the line shows what textNow gives, anew at each showFollowed, until the next
  *   request or say; endFollowed empties it of that and leaves any other text */
 export function buildAsking(document, act, closingNow = () => null) {
@@ -160,8 +161,8 @@ export function buildAsking(document, act, closingNow = () => null) {
     endFollowed() {
       if (followed) say("");
     },
-    async give(name, features, refused = say) {
-      say("");
+    async give(name, features, refused = say, isLater = false) {
+      if (!isLater) say("");
       const answer = await request(name, features);
       if (!answer.taken) refused(textOf(answer), answer);
       return answer;

@@ -41,14 +41,8 @@ impl SettingsSeam for Around {
     fn qso_comment(&self) -> Option<String> {
         None
     }
-    fn call_first(&self) -> bool {
-        false
-    }
     fn hold_tx(&self) -> bool {
         false
-    }
-    fn repetition_limit(&self) -> i64 {
-        99
     }
     fn fox_verification_url(&self) -> String {
         String::new()

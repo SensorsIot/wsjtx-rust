@@ -418,12 +418,12 @@ fn working_frequencies_lie_within_their_band() {
 }
 
 #[test]
-fn a_station_record_holds_its_letter_and_its_strategy() {
-    let mut record = StationRecord {
+fn a_station_record_holds_its_letter_and_any_name_of_a_strategy() {
+    let record = StationRecord {
         station_letter: "B".into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: builtin_operating_strategies().remove(0),
+        selected_strategy_name: String::new(),
         special_activity: crate::neighbours::Activity::None,
         qso_exchange: None,
         rx_offset_hz: Some(1500),
@@ -435,11 +435,6 @@ fn a_station_record_holds_its_letter_and_its_strategy() {
     assert_eq!(
         station_record(&record, "", Some("A")),
         Err("stationLetter".into())
-    );
-    record.selected_strategy.auto_keys.cq_calls = 0;
-    assert_eq!(
-        station_record(&record, "", Some("B")),
-        Err("selectedStrategy.autoKeys.cqCalls".into())
     );
 }
 

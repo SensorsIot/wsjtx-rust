@@ -10,7 +10,12 @@
 //   data-value="<name>"                 the place that shows a value, by its name on the link
 //   data-stale                          on a UI, while the socket is lost; in a tab of Settings on
 //                                       what shows a value that waits for the tab's answer
-//   data-layout="wide | stacked"        on the body (WsjtRustUI::ScreenLayout)
+//   data-layout="wide | stacked"        on the body: the parts side by side or one below the other
+//                                       (WsjtRustUI::ScreenLayout)
+//   data-fitted                         on the root of a document on every device but a touch
+//                                       device: the body is laid out at full size and made
+//                                       smaller as a whole, so that a computed style and an
+//                                       offsetWidth are those at full size
 //   data-theme="dark | day | night"     on the body, also on that of a detached StationUI
 //   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
@@ -18,7 +23,7 @@
 //                                       late, header and divider (of a period) in Band Activity;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
-//                                       busy_with, after_this_qso, logged in the controls; result, the result
+//                                       busy_with, left, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
@@ -34,8 +39,8 @@
 //                                       ERROR_ENTRIES
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
-//                                       shack_close, slice_lost with data-station, answer_anyway,
-//                                       row_choices (those on a row), factory_reset, leave_edited,
+//                                       shack_close, slice_lost with data-station,
+//                                       row_choices (those on a row), factory_reset,
 //                                       settings_question (that for new settings, CL-010-40)
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
 //                                       StationSettingsSection); of the ShackUI's that of the tab
@@ -45,7 +50,9 @@
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with
 //                                       (callsign, display_settings.zero_db, udp_targets[2].address,
 //                                       working_frequencies[<n>].dial_frequency with n from 1 in the
-//                                       order the settings give the rows)
+//                                       order the settings give the rows); in the editor
+//                                       ranking_keys.worked_since holds .kind, .first_date and
+//                                       .last_date, each with its own
 //   data-highlight-class="<name>"       the line of a HighlightClass in the editor, inside
 //                                       data-setting="highlights"; its controls are highlight_on,
 //                                       highlight_background, highlight_up and highlight_down
@@ -79,7 +86,7 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, tell } from "./dom.mjs";
+import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, setMark, tell } from "./dom.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
@@ -125,6 +132,140 @@ export function windowTitle(origin, { label, isConnected = false }) {
 /** How often the UIs look at the seconds they count by themselves ('CL-010-16'), and the page whether
  * it can load a new build ('CL-051-02'), in ms. */
 const SECONDS_LOOK_MS = 200;
+
+/** How near the size of everything comes to the largest one at which all fits. */
+const SIZE_STEP = 1e-4;
+
+/** Keeps the layout of a document of the page ('CL-010-16'). On every device but a touch device the
+ * body is laid out at full size, as wide and as high as the window is at that size, and made smaller
+ * as a whole: so no text breaks otherwise at another size. The style sheet keeps the room of each
+ * line; what the body needs is the height it takes by itself. The height left over goes to the
+ * lists.
+ * @param {Document} doc
+ * @param {Window} win
+ * @param {HTMLElement} last the last element of the body that takes room
+ * @param {() => void} sized called when the size or the width at full size has changed
+ * @returns {{fit(): void, hold(pointerId: number): void, close(): void}} fit finds the size anew;
+ *   hold keeps it until this pointer is released */
+function keepLayout(doc, win, last, sized) {
+  const root = doc.documentElement;
+  const touch = win.matchMedia("(pointer: coarse)");
+  let size = 1;
+  let widthShown = null;
+  /** The height the lists have beyond what they need. */
+  let spare = 0;
+  /** The height needed when the size was found; null where it must be found anew. */
+  let known = null;
+  /** Ends the hold; null while the size is not held. */
+  let release = null;
+
+  /** Lays the body out and gives the height it needs, all at full size. */
+  const lay = (width, height, nextSize, nextSpare) => {
+    size = nextSize;
+    spare = nextSpare;
+    root.style.setProperty("--view-width", width);
+    root.style.setProperty("--view-height", `${height}px`);
+    root.style.setProperty("--size", String(size));
+    root.style.setProperty("--spare", `${spare}px`);
+    // The thinnest line that shows at this size.
+    root.style.setProperty("--hairline", `${Math.ceil(1 / size)}px`);
+    return needed();
+  };
+  const needed = () => last.getBoundingClientRect().bottom / size - spare;
+
+  /** The largest size at which all fits. A smaller size gives more width at full size, and so never
+   * needs more height. */
+  function largestSize(width, height) {
+    lay("min-content", 0, 1, 0);
+    // All fits at `low`; at none above `high`.
+    let low = 0;
+    let high = Math.min(1, width / doc.body.getBoundingClientRect().width);
+    let isHighTried = false;
+    let at = high;
+    for (let tries = 0; tries < 24 && high - low > SIZE_STEP; tries += 1) {
+      const roomFor = height / lay(`${width / at}px`, 0, 1, 0);
+      if (roomFor < at) {
+        high = at;
+        isHighTried = true;
+        low = Math.max(low, roomFor);
+        at = low;
+      } else {
+        low = at;
+        if (roomFor < high) {
+          high = roomFor;
+          isHighTried = false;
+        }
+        at = isHighTried ? (low + high) / 2 : high;
+      }
+    }
+    return low;
+  }
+
+  function fit() {
+    const { innerWidth: width, innerHeight: height } = win;
+    if (!(width > 0 && height > 0)) return;
+    const isTouch = touch.matches;
+    const isWide = !isTouch || (width >= SCREEN_LAYOUT.MIN_WIDTH_PX && height >= SCREEN_LAYOUT.MIN_HEIGHT_PX);
+    setMark(doc.body, "data-layout", isWide ? "wide" : "stacked");
+    setMark(root, "data-fitted", !isTouch);
+    const sizeBefore = doc.wsjtRustSize;
+    if (isTouch) {
+      size = 1;
+      spare = 0;
+      known = null;
+      for (const name of ["--view-width", "--view-height", "--size", "--spare", "--hairline"]) root.style.removeProperty(name);
+    } else {
+      const next = release ? size : largestSize(width, height);
+      const viewHeight = height / next;
+      known = lay(`${width / next}px`, viewHeight, next, 0);
+      lay(`${width / next}px`, viewHeight, next, Math.max(0, viewHeight - known));
+    }
+    doc.wsjtRustSize = size;
+    const isOther = sizeBefore !== size || widthShown !== width;
+    widthShown = width;
+    if (isOther) sized();
+  }
+
+  /** After a change of what the document shows: finds the size anew where another height is needed. */
+  function check() {
+    if (touch.matches) return;
+    const now = needed();
+    if (release) {
+      spare = Math.max(0, win.innerHeight / size - now);
+      root.style.setProperty("--spare", `${spare}px`);
+    } else if (known === null || Math.abs(now - known) > 0.1) fit();
+  }
+
+  fit();
+  win.addEventListener("resize", fit);
+  touch.addEventListener("change", fit);
+  const changes = new win.MutationObserver(check);
+  changes.observe(doc.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  return {
+    fit,
+    hold(pointerId) {
+      release?.();
+      const ended = (event) => {
+        if (event.pointerId === pointerId) release?.();
+      };
+      release = () => {
+        release = null;
+        win.removeEventListener("pointerup", ended);
+        win.removeEventListener("pointercancel", ended);
+        // The waterfall now takes the height the settings give, and that change finds the size.
+        known = null;
+      };
+      win.addEventListener("pointerup", ended);
+      win.addEventListener("pointercancel", ended);
+    },
+    close() {
+      release?.();
+      changes.disconnect();
+      win.removeEventListener("resize", fit);
+      touch.removeEventListener("change", fit);
+    },
+  };
+}
 
 /** The browser's own sounds, notifications, windows, reload and downloads.
  * @param {Document} document
@@ -228,6 +369,8 @@ export function start(document, window, browser) {
   const stations = new Map();
   /** The windows of detached StationUIs this page has open, by letter. */
   const windows = new Map();
+  /** The layout of each document of the page. */
+  const layouts = new Map();
   let shackShown = null;
   let isConnected = false;
   /** The build station.status named, while it is another than the page's own. */
@@ -237,7 +380,7 @@ export function start(document, window, browser) {
   const shackPlace = make(document, "div", { class: "shack-place" });
   document.body.append(shackPlace);
   const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features), now);
-  prepare(document, window);
+  prepare(document, window, shackPlace);
   answerAll(document.body);
   showLink();
 
@@ -247,17 +390,15 @@ export function start(document, window, browser) {
   }
 
   /** What every document of the page needs: the layout, Esc, the help on focus. */
-  function prepare(doc, win) {
-    const layout = () => {
-      const isWide = win.innerWidth >= SCREEN_LAYOUT.MIN_WIDTH_PX && win.innerHeight >= SCREEN_LAYOUT.MIN_HEIGHT_PX;
-      doc.body.dataset.layout = isWide ? "wide" : "stacked";
-    };
-    layout();
-    win.addEventListener("resize", layout);
+  function prepare(doc, win, last) {
+    const layout = keepLayout(doc, win, last, () => {
+      for (const { place } of stations.values()) if (place.ownerDocument === doc) tell(place, "sized", {});
+    });
+    layouts.set(doc, layout);
     const escape = closeByEscape(doc);
     const help = helpOnFocus(doc);
     takeAway.push(() => {
-      win.removeEventListener("resize", layout);
+      layout.close();
       escape();
       help();
     });
@@ -292,6 +433,7 @@ export function start(document, window, browser) {
     answerTo(element, "open_window", ({ letter, place }) => openStationWindow(letter, place));
     answerTo(element, "tab_chosen", () => window.setTimeout(placeStations, 0));
     answerTo(element, "after", ({ call, ms }) => window.setTimeout(call, ms));
+    answerTo(element, "hold_size", ({ pointerId }) => layouts.get(element.ownerDocument)?.hold(pointerId));
     answerTo(element, "label", ({ letter, text }) => {
       const open = windows.get(letter);
       if (open) open.window.document.title = windowTitle(window.location.origin, { label: text });
@@ -433,7 +575,8 @@ export function start(document, window, browser) {
     const body = make(doc, "div", { class: "window-place", "data-station": letter });
     doc.body.append(make(doc, "div", { class: "window-head" }, back), body);
     answerAll(doc.body);
-    prepare(doc, opened);
+    prepare(doc, opened, body);
+    style.addEventListener("load", layouts.get(doc).fit);
     // The place a move or a resize ended at: the same at two readings in a row, and another than the
     // one the window has kept, which is its place at the opening until the first end.
     const placeNow = () => `left=${opened.screenX},top=${opened.screenY},width=${opened.innerWidth},height=${opened.innerHeight}`;
@@ -463,6 +606,7 @@ export function start(document, window, browser) {
     const open = windows.get(letter);
     if (!open) return;
     windows.delete(letter);
+    layouts.delete(open.window.document);
     window.clearInterval(open.watch);
     const known = stations.get(letter);
     if (known?.place === open.body) stations.delete(letter);

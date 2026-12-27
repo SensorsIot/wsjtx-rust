@@ -114,7 +114,6 @@ pub fn contest_table() -> Vec<Contest> {
             excluded: Vec::new(),
         },
         order: Vec::new(),
-        calling_stations_first: true,
     };
     let auto_keys = AutoKeys {
         leave_mode: LeaveMode::Contest,

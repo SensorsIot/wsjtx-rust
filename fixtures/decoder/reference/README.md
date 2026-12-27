@@ -29,7 +29,7 @@ Each call runs in an empty folder of its own, two folders below the exported fil
 knows a callsign of another and `-a` and `-t` find nothing left by an earlier one.
 
 The exporter makes the WAV files, the streams and `calls.txt` from the tests' own signal maker:
-`cargo test -p wsjt-rust-receive --test export -- --ignored --nocapture`. It writes them to the
+`cargo test -p wsjt-rust-receive --test fakes export -- --ignored --nocapture`. It writes them to the
 folder named by the environment variable `WSJT_RUST_EXPORT`, without it to
 `target/tmp/reference-export`, and
 prints how many lines `calls.txt` has.

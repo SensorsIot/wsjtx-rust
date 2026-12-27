@@ -9,7 +9,9 @@ use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
 /// Auto::startPort (WsjtRustQSO::StartPort). A start and a HaltQSO take effect before their call
-/// returns: the next read of the attributes says what the QSO made of them ('CL-039-05').
+/// returns: the next read of the attributes says what the QSO made of them ('CL-039-05'). After a
+/// CallStation that gives an answer to a repeat after a logged QSO, qsoActive is false and
+/// messageToSend present ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen.
@@ -17,7 +19,6 @@ pub trait QsoSeam {
     fn start_cq(&mut self, start_cq: StartCQ);
     fn halt_qso(&mut self, halt_qso: HaltQSO);
     fn qso_active(&self) -> bool;
-    fn started(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
     fn message_to_send(&self) -> Option<String>;
     fn busy_with(&self) -> Option<String>;
@@ -40,8 +41,8 @@ pub trait SettingsSeam {
 /// list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
-    /// SettingsPort::selectedContest. Only another contest, or none, starts Auto anew; changed keys
-    /// of the same one count from the next list ('CL-039-22').
+    /// SettingsPort::selectedContest. The context reasons depend on whether there is one; its keys
+    /// Auto reads at each list.
     SelectedContest,
     Callsign,
     GridLocator,
@@ -67,7 +68,6 @@ pub trait StationSeam {
     /// moment.
     fn selected_strategy(&self) -> OperatingStrategy;
     fn operating_mode(&self) -> OperatingMode;
-    fn band(&self) -> Option<String>;
     fn activity_in_force(&self) -> Activity;
     fn own_parity(&self) -> PeriodParity;
     fn last_transmission_start_ms(&self) -> Option<i64>;
@@ -75,16 +75,12 @@ pub trait StationSeam {
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
     fn sending_psk_spots(&self) -> Vec<String>;
-    fn kept_callsigns(&self) -> Vec<String>;
 }
 
 /// The attributes of StationSeam whose changes Auto is told. It reads the others when it takes a
 /// list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
-    /// Auto::selectedStrategy. Only another strategy starts Auto anew; changed keys of the same one
-    /// count from the next list ('CL-039-22').
-    SelectedStrategy,
     ActivityInForce,
     QsoExchange,
 }

@@ -1,7 +1,8 @@
 //! One install of the next version beside a program that receives, on the IC-7300 simulator and the
 //! FT-8 Band Simulator. This test judges the serial port or the address of the IC-7300 simulator,
 //! makes the program's settings and hands both to the driver
-//! `project-settings/tests/install_simulator.py`, which runs the install tool.
+//! `project-settings/tests/install_simulator.py`, which runs the install tool. It tests that tool and
+//! not the product, so it proves no VerificationCase.
 
 use std::path::Path;
 use std::process::Command;

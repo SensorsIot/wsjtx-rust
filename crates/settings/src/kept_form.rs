@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 5;
+const FORM_NUMBER: i64 = 6;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -36,6 +36,8 @@ const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
 const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 /// The last form without the highlights of an operating strategy, a contest and its keys.
 const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
+/// The last form whose StationRecords hold a whole operating strategy.
+const LAST_FORM_OF_WHOLE_STRATEGIES: i64 = 5;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -64,6 +66,9 @@ fn converted(
         }
         if form <= LAST_FORM_OF_FORMER_DRIVE_NAMES {
             drives_of_former_names(&mut members);
+        }
+        if form <= LAST_FORM_OF_WHOLE_STRATEGIES {
+            names_of_whole_strategies(&mut members)?;
         }
     }
     if form <= LAST_FORM_WITHOUT_HIGHLIGHTS {
@@ -101,6 +106,29 @@ fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
             members.push((present.to_owned(), json));
         }
     }
+}
+
+/// Puts the name of the operating strategy in the place of the whole one in each StationRecord of
+/// an earlier form. A value of another kind than a list of objects is left to the reading, which
+/// refuses it.
+fn names_of_whole_strategies(members: &mut [(String, Json)]) -> Option<()> {
+    const NAME: &str = "selected_strategy_name";
+    let records = members.iter_mut().find_map(|(member, value)| match value {
+        Json::Array(records) if member == "station_records" => Some(records),
+        _ => None,
+    });
+    for record in records.into_iter().flatten() {
+        let Json::Object(record) = record else {
+            continue;
+        };
+        // No member of these forms.
+        let _ = take_json(record, NAME);
+        if let Some(strategy) = take_json(record, "selected_strategy") {
+            let name = take_json(&mut object_of(strategy).ok()?, "name");
+            record.extend(name.map(|name| (NAME.to_owned(), name)));
+        }
+    }
+    Some(())
 }
 
 /// Puts `lotw_station_locations` in the place of the one location of an earlier form, which is that
@@ -269,7 +297,7 @@ pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
     /// DisplaySettings or KeptShackSettings without a member has its value of the first start,
-    /// a StationRecord without selected_strategy has the operating strategy Default, AutoKeys
+    /// a StationRecord without selected_strategy_name has the name of Default, AutoKeys
     /// without leave_for_calling_stations has it true, and an OperatingStrategy, a Contest or
     /// ContestKeys without highlights has those its kind ships with.
     fn from_json(json: Json) -> Result<Self, FaultyField> {
@@ -600,9 +628,7 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
-    call_first,
     hold_tx,
-    repetition_limit,
     fox_verification_url,
     enable_ap,
     decode_depth,
@@ -627,38 +653,18 @@ record!(KeptShackSettings {
     selected_contest,
     contest_selected_at,
 } else Store::first_shack_settings(), except shack_id, revision);
-record!(@write StationRecord {
+record!(StationRecord {
     station_letter,
     band,
     operating_mode,
-    selected_strategy,
+    selected_strategy_name or builtin_operating_strategies::DEFAULT_NAME.to_owned(),
     special_activity,
     qso_exchange,
-    rx_offset_hz "rx_offset",
-    tx_offset_hz "tx_offset",
+    rx_offset_hz as "rx_offset",
+    tx_offset_hz as "tx_offset",
     tx_power,
-    propagation_mode
+    propagation_mode,
 });
-
-impl FromJson for StationRecord {
-    fn read(json: Json) -> Result<Self, FaultyField> {
-        let mut members = object_of(json)?;
-        let selected: Option<OperatingStrategy> = take(&mut members, "selected_strategy")?;
-        Ok(StationRecord {
-            station_letter: take(&mut members, "station_letter")?,
-            band: take(&mut members, "band")?,
-            operating_mode: take(&mut members, "operating_mode")?,
-            selected_strategy: selected.unwrap_or_else(|| builtin_operating_strategies().remove(0)),
-            special_activity: take(&mut members, "special_activity")?,
-            qso_exchange: take(&mut members, "qso_exchange")?,
-            rx_offset_hz: take(&mut members, "rx_offset")?,
-            tx_offset_hz: take(&mut members, "tx_offset")?,
-            tx_power: take(&mut members, "tx_power")?,
-            propagation_mode: take(&mut members, "propagation_mode")?,
-        })
-    }
-}
-
 record!(DisplaySettings {
     theme,
     waterfall_rows,
@@ -807,7 +813,6 @@ record!(RankingKeys {
     states,
     cq_directives,
     order,
-    calling_stations_first,
 });
 record!(AutoKeys {
     leave_mode,

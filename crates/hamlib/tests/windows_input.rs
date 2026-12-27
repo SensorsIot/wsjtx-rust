@@ -2,9 +2,8 @@
 //! IC-7300: it opens by its id, the radio's receive audio is heard for as long as time passes, and
 //! a closed one gives nothing (the promise of 'CL-008-14').
 //!
-//! The tests run in the suite hamlib-ic7300 alone and key nothing. They carry no TestTag on
-//! purpose: TC-002-002 is proven at AudioInputSeam, which says nothing about WindowsAudio. The
-//! radio is asked by the test itself (common::civ); a TestFake stands at HamlibSeam. Without the
+//! The tests run in the suite hamlib-ic7300 alone and key nothing. TC-002-002 is also proven at
+//! AudioInputSeam, which says nothing about WindowsAudio. The radio is asked by the test itself (common::civ); a TestFake stands at HamlibSeam. Without the
 //! radio, its AudioEndpoint or its receive audio the TestRun is inconclusive.
 
 mod common;
@@ -67,6 +66,8 @@ fn hears_nothing(w: &mut World) {
     assert!(!w.audio_ready(A));
 }
 
+// Factor: base; from the requirement: the PC's own AudioEndpoint
+// Proves: TC-002-002-P
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
@@ -75,6 +76,8 @@ fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
     hears_the_radio(&mut w, 10_000);
 }
 
+// Factor: closeAt=whileOpening
+// Proves: TC-002-002-E
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() {
@@ -89,6 +92,8 @@ fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() 
     hears_the_radio(&mut w, 2000);
 }
 
+// Factor: closeAt=whileOpen
+// Proves: TC-002-002-E
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn an_input_closed_while_open_gives_nothing_and_is_heard_when_named_again() {

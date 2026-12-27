@@ -21,12 +21,11 @@ use crate::port::{
     EmergencyHaltRequest, MostWantedListDate, OffReason, SetAuto, ShackCloseAnswer, StationChosen,
     TransmitCondition,
 };
-use wsjt_rust_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
+use wsjt_rust_auto::{LeaveCount, Leaving, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
-use wsjt_rust_manualselector::{HeldStartRefused, NotForStation, WaitingStart};
 use wsjt_rust_qso::{
-    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, RepetitionCount,
-    SetTxOffset, StartCQ, StartRefused, TxChoice,
+    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, SetTxOffset, StartCQ,
+    StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -35,7 +34,7 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
-    RankedMessage, RankingRefused,
+    RankedMessage, RankingRefused, RetryPause,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlotStatus, LevelMark, ReceiveNotReady, SetRxOffset, SpectrumRow,
@@ -217,9 +216,7 @@ flows! {
         contest_selected_at => ContestSelectedAt(Option<String>),
         selection_end => SelectionEnd(Option<SelectionEnd>),
         working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
-        call_first => CallFirst(bool),
         hold_tx => HoldTx(bool),
-        repetition_limit => RepetitionLimit(i64),
         fox_verification_url => FoxVerificationUrl(String),
         enable_ap => EnableAp(bool),
         decode_depth => DecodeDepth(DecodeDepth),
@@ -275,8 +272,10 @@ flows! {
 
 flows! {
     /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
-    /// one the station binds. A value two parts read has one row, since it has one owner. The
-    /// settings have none here: they are the shack's, and every StationUI reads them there.
+    /// one the station binds. A value two parts read has one row, since it has one owner. `left` and
+    /// `leave_count` are Auto's while Auto is on and the manual selector's while it is off, of which
+    /// the station has one at a time. The settings have none here: they are the shack's, and every
+    /// StationUI reads them there.
     /// `fox_verification_result` has every result of the periods Band Activity shows, in the order
     /// they came ('CL-057-03'), and is empty where there is none.
     StationValue,
@@ -297,11 +296,7 @@ flows! {
         message_to_send => MessageToSend(Option<String>),
         other_callsign => OtherCallsign(Option<String>),
         busy_with => BusyWith(Option<String>),
-        repetition_count => RepetitionCount(Option<RepetitionCount>),
-        repetition_limit_reached => RepetitionLimitReached(bool),
         hound_limit_reached => HoundLimitReached(bool),
-        waiting_start => WaitingStart(Option<WaitingStart>),
-        held_start_refused => HeldStartRefused(Option<HeldStartRefused>),
         selected_strategy => SelectedStrategy(Box<OperatingStrategy>),
         special_activity => SpecialActivity(Activity),
         qso_exchange => QsoExchange(Option<String>),
@@ -372,7 +367,6 @@ flows! {
         import_result => ImportResult(ImportResult),
         import_refused => ImportRefused(ImportRefused),
         ranking_refused => RankingRefused(RankingRefused),
-        not_for_station => NotForStation(Box<NotForStation>),
         no_free_slot => NoFreeSlot(NoFreeSlot),
         start_refused => StartRefused(StartRefused),
         operating_mode_refused => OperatingModeRefused(OperatingModeRefused),

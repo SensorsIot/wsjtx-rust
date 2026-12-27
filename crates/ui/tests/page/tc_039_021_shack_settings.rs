@@ -70,9 +70,29 @@ pub fn asks_before_leaving(page: &mut Page) -> bool {
     ) == Json::Bool(true)
 }
 
+/// The settings ShackSettingsSection::operating names, by their paths in the order of the alphabet.
+const OPERATING_SETTINGS: [&str; 6] = [
+    "decode_depth",
+    "display_settings.show_fox_codes",
+    "enable_ap",
+    "fox_verification_url",
+    "hold_tx",
+    "super_fox_tolerance",
+];
+
+/// The paths of the settings this section shows, in the order of the alphabet.
+fn settings_of(page: &mut Page, name: &str) -> Vec<String> {
+    let paths = page.eval(&format!(
+        "[...new Set(__wsjtRust.all({}).map(e => e.dataset.setting))].sort()",
+        quoted(&format!("{} [data-setting]", section(name)))
+    ));
+    fit::texts_of(paths)
+}
+
 /// The tabs stand in the order of ShackSettingsSection, one shows at a time, each is asked for when
-/// it opens, and a change of the tab gives no owner a request.
-// Proves: TC-039-021-P
+/// it opens, and a change of the tab gives no owner a request. The section operating shows the
+/// settings it names and no other.
+// Proves: TC-039-021
 #[test]
 fn the_eight_tabs_stand_in_their_order_and_one_shows_at_a_time() {
     let mut page = opened("shack", shack_base());
@@ -92,6 +112,9 @@ fn the_eight_tabs_stand_in_their_order_and_one_shows_at_a_time() {
         page.click(&tab(name));
         assert_eq!(tab_shown(&mut page), *name);
         assert!(page.visible(&section(name)));
+        if *name == "operating" {
+            assert_eq!(settings_of(&mut page, name), OPERATING_SETTINGS);
+        }
     }
     let asked: Vec<String> = names.iter().map(|n| format!("settings.{n}")).collect();
     assert_eq!(page.tabs_asked(), asked);
@@ -330,26 +353,21 @@ fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
     }
 }
 
-/// The repetition limit and F Tol cannot be absent.
-// Proves: TC-039-021-N
-// Factor: section=operating, change=notANumber
+/// F Tol cannot be absent.
+// Proves: TC-039-021
 #[test]
 fn an_emptied_number_that_cannot_be_absent_is_not_given_and_the_field_says_so() {
-    let shack = shack_with(vec![
-        ShackValue::RepetitionLimit(6),
-        ShackValue::SuperFoxTolerance(50),
-    ]);
-    for (path, own) in [("repetition_limit", "6"), ("super_fox_tolerance", "50")] {
-        for key in [Key::Enter, Key::Tab] {
-            let mut page = opened("operating", shack.clone());
-            let field = setting(path);
-            let reason = format!("{} must be a number", label_of(&mut page, &field));
-            assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
-            page.fill(&field, "");
-            page.key(key, 0);
-            page.assert_no_post();
-            assert_eq!(page.shown_text(&refusal(path)), reason, "{path}, {key:?}");
-        }
+    let shack = shack_with(vec![ShackValue::SuperFoxTolerance(50)]);
+    let path = "super_fox_tolerance";
+    for key in [Key::Enter, Key::Tab] {
+        let mut page = opened("operating", shack.clone());
+        let field = setting(path);
+        let reason = format!("{} must be a number", label_of(&mut page, &field));
+        assert_eq!(control_value(&mut page, &field).as_deref(), Some("50"));
+        page.fill(&field, "");
+        page.key(key, 0);
+        page.assert_no_post();
+        assert_eq!(page.shown_text(&refusal(path)), reason, "{key:?}");
     }
 }
 
@@ -367,14 +385,12 @@ fn external_log() -> ShackValue {
 
 /// Every field with a check of its own but those of a drive and an output power, which show the value
 /// in use at once.
-// Proves: TC-039-021-N
-// Factor: change=notANumber; each field that checks its text itself, from the requirement
+// Proves: TC-039-021
 #[test]
 fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
     let shack = shack_with(vec![
         ShackValue::FlexRegisterPort(Some(4994)),
         working_frequencies(),
-        ShackValue::RepetitionLimit(6),
         ShackValue::SuperFoxTolerance(50),
         external_log(),
     ]);
@@ -386,7 +402,6 @@ fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
             "14.07x",
             "14.074000",
         ),
-        ("operating", "repetition_limit", "6x", "6"),
         ("operating", "super_fox_tolerance", "5x", "50"),
         ("files", "udp_targets[1].port", "22x", "2237"),
         ("files", "udp_targets[1].multicast_ttl", "", "1"),
@@ -755,15 +770,14 @@ fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
     }
 }
 
-// Proves: TC-039-021-P
-// Factor: section=operating
+// Proves: TC-039-021
 #[test]
-fn the_operating_section_changes_call_first() {
-    let mut page = opened("operating", shack_with(vec![ShackValue::CallFirst(true)]));
-    page.click(&setting("call_first"));
+fn the_operating_section_changes_hold_tx() {
+    let mut page = opened("operating", shack_with(vec![ShackValue::HoldTx(false)]));
+    page.click(&setting("hold_tx"));
     assert_eq!(
         page.one_post().shack_act(),
-        save(SettingChange::CallFirst(false))
+        save(SettingChange::HoldTx(true))
     );
 }
 
@@ -932,23 +946,55 @@ fn a_typed_change_not_given_brings_no_question_while_the_shack_closes() {
     assert!(asks_before_leaving(&mut page), "it goes on");
 }
 
-/// An edit in the editor is a typed change until it is saved, also while another tab shows.
+const RETRY: &str = "auto_keys.retry_minutes";
+const CQ_CALLS: &str = "auto_keys.cq_calls";
+
+/// In the editor of the strategies: a text typed in a field, and a change that waits for the one
+/// before it; the change given is none.
 // Proves: TC-039-021-P
 // Factor: section=strategies, change=typedNotGiven
 #[test]
-fn an_edit_not_saved_brings_the_question_before_leaving() {
-    let mut page = editor::opened();
-    editor::choose_entry(&mut page, editor::OWN);
-    assert!(!asks_before_leaving(&mut page), "nothing edited yet");
-    page.fill(&setting("name"), "My DX hunt");
-    assert!(asks_before_leaving(&mut page));
-    page.click(&tab("display"));
-    assert!(asks_before_leaving(&mut page), "the edit stays");
-    page.click(&tab("strategies"));
-    page.click(&editor::editor_control("save"));
-    page.one_post();
-    page.settle();
-    assert!(!asks_before_leaving(&mut page), "saved");
+fn a_change_of_the_editor_that_waits_brings_the_question_before_leaving() {
+    let mut settings = editor::Settings::with_own();
+    let mut page = settings.open_at_own();
+    assert!(!asks_before_leaving(&mut page), "nothing changed yet");
+    page.fill(&setting(RETRY), "12");
+    assert!(asks_before_leaving(&mut page), "typed");
+    hold_with(&mut page, "update_entry", &editor::taken());
+    page.key(Key::Enter, 0);
+    editor::given(&mut page, 1);
+    assert!(!asks_before_leaving(&mut page), "given");
+
+    editor::enter(&mut page, CQ_CALLS, "7");
+    assert!(asks_before_leaving(&mut page), "it waits for the first");
+    settings.keep(editor::given(&mut page, 1).shack_act());
+    release(&mut page);
+    settings.give(&mut page);
+    settings.take(&mut page, 2, &editor::own(), |k| k.auto_keys.cq_calls = 7);
+    assert!(!asks_before_leaving(&mut page), "both given");
+}
+
+/// The value stands at its control and counts as given; a text the field refused itself does so once
+/// the field is left.
+// Proves: TC-039-021-N
+// Factor: section=strategies, change=typedNotGiven; a value not taken, from the requirement
+#[test]
+fn a_value_the_editor_keeps_after_a_refusal_brings_no_question_before_leaving() {
+    for (answer, reason) in editor::not_taken(editor::refused_at("autoKeys.retryMinutes")) {
+        let mut page = editor::Settings::with_own().open_at_own();
+        editor::answer_so(&mut page, "update_entry", answer.as_ref());
+        editor::enter(&mut page, RETRY, "0");
+        editor::given(&mut page, 1);
+        assert_eq!(editor::reason_at(&mut page, RETRY), reason);
+        assert!(!asks_before_leaving(&mut page), "{reason}");
+    }
+    let mut page = editor::Settings::with_own().open_at_own();
+    editor::enter(&mut page, RETRY, "1x");
+    assert!(asks_before_leaving(&mut page), "still in the field");
+    page.key(Key::Tab, 0);
+    editor::assert_shows(&mut page, RETRY, "1x");
+    assert!(!asks_before_leaving(&mut page), "left");
+    page.assert_no_post();
 }
 
 /// A text the field refused itself is not given while it stands in the field.
@@ -2400,40 +2446,14 @@ fn the_psk_reporter_section_changes_listen_to_spots() {
 // Proves: TC-039-021-P
 // Factor: section=strategies, change=updateMember
 #[test]
-fn a_strategy_edited_and_saved_in_the_strategies_section_gives_one_update_entry() {
+fn a_strategy_changed_in_the_strategies_section_gives_one_update_entry() {
     let mut page = editor::opened();
     assert_eq!(tab_shown(&mut page), "strategies");
     editor::choose_entry(&mut page, editor::OWN);
     page.fill(&setting("name"), "My DX hunt");
-    page.click(&editor::editor_control("save"));
-    match page.one_post().shack_act() {
-        ShackAct::UpdateEntry(entry) => {
-            assert_eq!(entry.collection, SettingsCollection::OperatingStrategies);
-            assert_eq!(entry.key, editor::OWN);
-            let name = entry.operating_strategy.map(|strategy| strategy.name);
-            assert_eq!(name.as_deref(), Some("My DX hunt"));
-        }
-        other => panic!("an UpdateEntry: {other:?}"),
-    }
-}
-
-/// In the editor neither Enter nor leaving the field gives anything, and the field keeps its text.
-// Proves: TC-039-021-N
-// Factor: section=strategies, change=updateMember
-#[test]
-fn a_text_in_the_editor_is_not_given_and_stays_over_another_tab() {
-    let mut page = editor::opened();
-    editor::choose_entry(&mut page, editor::OWN);
-    page.fill(&setting("name"), "My DX hunt");
     page.key(Key::Enter, 0);
-    page.click(&tab("display"));
-    assert_eq!(tab_shown(&mut page), "display");
-    page.click(&tab("strategies"));
-    assert_eq!(
-        control_value(&mut page, &setting("name")).as_deref(),
-        Some("My DX hunt")
-    );
-    page.assert_no_post();
+    let strategy = editor::updated(page.one_post().shack_act(), editor::OWN);
+    assert_eq!(strategy.name, "My DX hunt");
 }
 
 // Proves: TC-039-021-P

@@ -2,9 +2,10 @@
 //! `words`.
 
 use crate::prelude::*;
-use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
+use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, WaitReason};
 use wsjt_rust_qso::TxChoice;
-use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_ranking::settings::OperatingMode;
+use wsjt_rust_ranking::RetryPause;
 use wsjt_rust_ui::OffReason;
 
 fn auto_line(page: &mut Page) -> String {
@@ -71,8 +72,8 @@ fn after_it_was_on_the_line_shows_off_with_the_reason() {
     assert!(line.contains(&format!("off · {reason}")), "{line}");
 }
 
-// Proves: TC-081-006-P
-// Factor: autoLine=retryPause
+/// While Auto is on alone.
+// Proves: TC-081-006
 #[test]
 fn each_retry_pause_shows_with_its_end() {
     let pauses = vec![
@@ -93,6 +94,12 @@ fn each_retry_pause_shows_with_its_end() {
     let line = auto_line(&mut page);
     for part in ["K1ABC", "12:10", "JA1AAA", "12:15"] {
         assert!(line.contains(part), "{part} in {line}");
+    }
+    page.station(A, vec![StationValue::AutoOn(false)]);
+    page.settle();
+    let line = auto_line(&mut page);
+    for callsign in ["K1ABC", "JA1AAA"] {
+        assert!(!line.contains(callsign), "Auto is off: {line}");
     }
 }
 

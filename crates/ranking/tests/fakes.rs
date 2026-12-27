@@ -6,8 +6,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
+use wsjt_rust_ranking::qso::KeptCallsign;
 use wsjt_rust_ranking::settings::{Continent, HighlightClass, WantedWorked};
-use wsjt_rust_ranking::{SettingsSeam, StationSeam, WorkedBeforeSeam};
+use wsjt_rust_ranking::{RankedList, SettingsSeam, StationSeam, WorkedBeforeSeam};
 
 #[test]
 fn grid_centre_is_the_middle_of_the_four_character_square() {
@@ -95,17 +96,22 @@ fn fake_settings_gives_its_values_and_records_wanted_worked() {
 
 #[test]
 fn fake_station_and_log_give_their_values() {
+    let kept = KeptCallsign {
+        callsign: "K1ABC".into(),
+        was_logged: true,
+        answers: Some(1),
+    };
     let station = Rc::new(RefCell::new(StationState {
         selected_strategy: Setup::default().strategy(),
         band: Some("20m".into()),
         operating_mode: wsjt_rust_ranking::settings::OperatingMode::Ft8,
         auto_on: false,
         other_callsign: None,
-        kept_callsigns: vec!["K1ABC".into()],
+        kept_callsigns: vec![kept.clone()],
     }));
     let fake = FakeStation(station.clone());
     assert_eq!(fake.band().as_deref(), Some("20m"));
-    assert_eq!(fake.kept_callsigns(), ["K1ABC"]);
+    assert_eq!(fake.kept_callsigns(), [kept]);
     station.borrow_mut().auto_on = true;
     assert!(fake.auto_on());
 
@@ -176,4 +182,23 @@ fn message_builders_write_the_text_as_wsjtx_shows_it() {
         dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12).content,
         "K1ABC RR73; HB9BLA <KH1/KH7Z> -12"
     );
+}
+
+/// The self-test of the separate reading of the ports in `common`.
+#[test]
+fn a_list_of_band_activity_alone_is_read_once_and_leaves_those_of_both_ports() {
+    let mut bench = Bench::start(Setup::default());
+    let both = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    let alone = with_other_highlights(both.clone());
+    let record = |list: &RankedList| {
+        bench
+            .out
+            .borrow_mut()
+            .band_activity_lists
+            .push(list.clone())
+    };
+    record(&alone);
+    assert_eq!(bench.given_to_band_activity_alone(), [alone]);
+    assert_eq!(bench.given_to_band_activity_alone(), []);
+    assert_eq!(bench.lists(), [both]);
 }

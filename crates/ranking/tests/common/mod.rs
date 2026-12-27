@@ -21,7 +21,7 @@ use wsjt_rust_ranking::band_picture::{
     FreeTextFields, MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields,
     StandardFields, TelemetryFields,
 };
-use wsjt_rust_ranking::qso::{Activity, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
@@ -53,6 +53,8 @@ pub const CONTEST_NAME: &str = "Test contest";
 pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 /// The moment the test contest was selected, as the station writes it.
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
+/// A background no list ships.
+pub const OTHER: &str = "#12345a";
 
 // ---------------------------------------------------------------------------------------------
 // The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
@@ -241,7 +243,7 @@ pub struct StationState {
     pub operating_mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
-    pub kept_callsigns: Vec<String>,
+    pub kept_callsigns: Vec<KeptCallsign>,
 }
 
 pub struct FakeStation(pub Rc<RefCell<StationState>>);
@@ -262,8 +264,16 @@ impl StationSeam for FakeStation {
     fn other_callsign(&self) -> Option<String> {
         self.0.borrow().other_callsign.clone()
     }
-    fn kept_callsigns(&self) -> Vec<String> {
+    /// The operator has set no special activity.
+    fn activity_in_force(&self) -> Activity {
+        Activity::None
+    }
+    fn kept_callsigns(&self) -> Vec<KeptCallsign> {
         self.0.borrow().kept_callsigns.clone()
+    }
+    /// The QSO can make its messages for every callsign the tests name.
+    fn callsign_callable(&self, _: &str) -> bool {
+        true
     }
 }
 
@@ -354,8 +364,8 @@ pub struct Setup {
     pub mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
-    /// The stations whose unlogged QSO goes on at a start now ('CL-010-34').
-    pub kept_callsigns: Vec<String>,
+    /// The stations whose QSO goes on at a start now ('CL-010-34').
+    pub kept_callsigns: Vec<KeptCallsign>,
 }
 
 impl Default for Setup {
@@ -650,8 +660,7 @@ pub const TEST_MINIMUM_SNR_DB: i32 = -30;
 
 /// The keys of the test strategy: every band, the callsign not WorkedBefore on the band by the
 /// basis notConfirmed, a station worked on the band in the OperatingMode skipped, every region,
-/// every record, a minimum SNR below every SNR the tests give, no filter list, no order,
-/// callers ranked.
+/// every record, a minimum SNR below every SNR the tests give, no filter list, no order.
 pub fn strategy_keys() -> RankingKeys {
     RankingKeys {
         bands: None,
@@ -681,11 +690,10 @@ pub fn strategy_keys() -> RankingKeys {
             excluded: Vec::new(),
         },
         order: Vec::new(),
-        calling_stations_first: true,
     }
 }
 
-/// The keys of a contest: only bands, the lists and callingStationsFirst count (Settings,
+/// The keys of a contest: only bands and the lists count (Settings,
 /// Contest::rankingKeys); the others absent and empty.
 pub fn contest_keys() -> RankingKeys {
     RankingKeys {
@@ -712,7 +720,6 @@ pub fn contest_keys() -> RankingKeys {
             excluded: Vec::new(),
         },
         order: Vec::new(),
-        calling_stations_first: true,
     }
 }
 
@@ -1572,4 +1579,12 @@ pub fn miles(km_raw: f64) -> u32 {
 pub fn position(name: &str) -> (f64, f64) {
     let e = entity(name);
     (e.latitude_deg, e.longitude_deg)
+}
+
+/// The list with OTHER as every highlight.
+pub fn with_other_highlights(mut list: RankedList) -> RankedList {
+    for ranked in &mut list.ranked_messages {
+        ranked.highlight = Some(OTHER.into());
+    }
+    list
 }

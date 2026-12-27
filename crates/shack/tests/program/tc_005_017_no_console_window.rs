@@ -15,8 +15,6 @@ use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::mpsc::channel;
-use std::thread;
-use std::time::Duration;
 
 use wsjt_rust_radiocontroller::{SerialPortsSeam, WindowsSerialPorts};
 use wsjt_rust_settings::{
@@ -184,17 +182,6 @@ fn starts_with_a_console(folder: &Path) {
     }
 }
 
-/// The self-test of the stand-in: it sees a console window where there is one.
-#[test]
-fn a_stand_in_reports_its_console_window() {
-    let folder = TestFolder::new();
-    let mut host = Host::start(folder.path(), "starts with a console", &["program"], "");
-    host.end();
-    let reports = stand_in::wait_reports(folder.path(), 1);
-    assert!(reports[0].console_window, "{reports:?}");
-    stand_in::wait("the stand-in's end", || stand_in::ended(folder.path()) == 1);
-}
-
 // --- The standard output and the standard error.
 
 /// The host waits for this file before its program starts.
@@ -301,26 +288,6 @@ fn hands_its_output_on(folder: &Path) {
         .spawn()
         .map(drop)
         .expect("the program started");
-}
-
-/// The self-test of the reading to the end: a stand-in that holds the output keeps it from its end.
-#[test]
-fn an_output_handed_on_to_a_stand_in_ends_only_with_the_stand_in() {
-    let folder = TestFolder::new();
-    stand_in::hold_stand_ins(folder.path());
-    let role = "hands its output on";
-    let mut host = Host::start(folder.path(), role, &["program"], "");
-    host.end();
-    stand_in::wait_reports(folder.path(), 1);
-    thread::scope(|scope| {
-        scope.spawn(|| {
-            // Time for a reading that nothing holds to end first, which would fail below.
-            thread::sleep(Duration::from_millis(500));
-            stand_in::release_stand_ins(folder.path());
-        });
-        host.written();
-        assert_eq!(stand_in::ended(folder.path()), 1);
-    });
 }
 
 /// The readers are gone before the first line: the program is in service and ends as ever, and a

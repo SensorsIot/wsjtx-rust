@@ -10,18 +10,14 @@
 //! product starts they end as inconclusive.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
-use std::sync::Arc;
 
 use wsjt_rust_hamlib::LinkedHamlib;
-use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_qso::PeriodParity;
 use wsjt_rust_radiocontroller::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, RegisteredRig,
     SplitOperation,
 };
-use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
 use wsjt_rust_transmit::*;
 
 use crate::ear::{sound, RATE_HZ};
@@ -64,85 +60,14 @@ impl HamlibSeam for WrittenDown {
     }
 }
 
-struct PcClock(Arc<AtomicI64>);
-
-impl PcTimeSeam for PcClock {
-    fn time_of_day(&self) -> TimeOfDayMs {
-        TimeOfDayMs(self.0.load(SeqCst))
-    }
-}
-
-struct Time(ShackTime);
-
-impl ShackTimeSeam for Time {
-    fn read(&self) -> TxBeginValues {
-        self.0.read_tx_begin()
-    }
-}
-
-enum ToTwin {
-    Need(Option<TransmitterNeed>),
-    Request(RequestTransmitter),
-    Release(ReleaseTransmitter),
-    Waveform(Waveform),
-    Tone(Tone),
-    HaltAudio(HaltAudio),
-}
-
-#[derive(Clone, Default)]
-struct End(Rc<RefCell<VecDeque<ToTwin>>>);
-
-impl End {
-    fn give(&self, item: ToTwin) {
-        self.0.borrow_mut().push_back(item);
-    }
-}
-
-impl TransmitterTwinSeam for End {
-    fn transmitter_need_changed(&mut self, transmitter_need: Option<TransmitterNeed>) {
-        self.give(ToTwin::Need(transmitter_need));
-    }
-    fn request_transmitter(&mut self, request_transmitter: RequestTransmitter) {
-        self.give(ToTwin::Request(request_transmitter));
-    }
-    fn release_transmitter(&mut self, release_transmitter: ReleaseTransmitter) {
-        self.give(ToTwin::Release(release_transmitter));
-    }
-    fn waveform(&mut self, waveform: Waveform) {
-        self.give(ToTwin::Waveform(waveform));
-    }
-    fn tone(&mut self, tone: Tone) {
-        self.give(ToTwin::Tone(tone));
-    }
-    fn halt_audio(&mut self, halt_audio: HaltAudio) {
-        self.give(ToTwin::HaltAudio(halt_audio));
-    }
-}
-
-impl QsoSeam for End {
-    fn transmission_started(&mut self, _: TransmissionStarted) {}
-}
-
-impl ReceiveSeam for End {
-    fn packed_text(&mut self, _: wsjt_rust_receive::PackedText) {}
-}
-
-impl RxFrequencySeam for End {
-    fn sent_message(&mut self, _: Message) {}
-}
-
 pub struct Bench {
     pub transmit: Transmit,
     pub w: World,
     /// What a sample is multiplied by at the level the station has at first.
     pub scale: f32,
     answers: Rc<RefCell<Vec<Answer>>>,
-    to_twin: End,
-    pc: Arc<AtomicI64>,
     /// The events of the radio controller already given to transmit.
     given: usize,
-    /// When the last waveform was given to the transmitter twin, and its skipSamples.
-    waveform_given: Option<(i64, usize)>,
     /// When the radio was seen to transmit by until_keyed_before_any_audio.
     keyed_ms: Option<i64>,
 }
@@ -165,18 +90,8 @@ impl Bench {
             answers: Rc::clone(&answers),
         };
         let w = World::filled(setup, |seams| seams.hamlib = Box::new(hamlib));
-        let pc = Arc::new(AtomicI64::new(w.clock.pc_ms()));
-        let pc_time = Box::new(PcClock(Arc::clone(&pc)));
-        let to_twin = End::default();
         let transmit = Transmit::new(
-            TransmitSeams {
-                shack_time: Box::new(Time(ShackTime::new(ShackTimeSeams { pc_time }))),
-                passed_time: Box::new(w.clock.clone()),
-                qso: Box::new(to_twin.clone()),
-                receive: Box::new(to_twin.clone()),
-                transmitter_twin: Box::new(to_twin.clone()),
-                rx_frequency: Box::new(to_twin.clone()),
-            },
+            w.transmit_seams(A),
             wsjt_rust_settings::OperatingMode::Ft8,
             Some(tx_offset_hz),
         );
@@ -185,10 +100,7 @@ impl Bench {
             w,
             scale,
             answers,
-            to_twin,
-            pc,
             given: 0,
-            waveform_given: None,
             keyed_ms: None,
         };
         b.w.in_service();
@@ -220,7 +132,6 @@ impl Bench {
     /// One step of the radio thread in the PC's own time.
     fn step(&mut self) {
         self.w.step();
-        self.pc.store(self.w.clock.pc_ms(), SeqCst);
         self.hand_on();
         self.transmit.run();
         self.hand_on();
@@ -245,23 +156,7 @@ impl Bench {
     /// Hands on what each has for the other, until neither has anything.
     fn hand_on(&mut self) {
         loop {
-            let item = self.to_twin.0.borrow_mut().pop_front();
-            if let Some(item) = item {
-                match item {
-                    ToTwin::Need(need) => self.w.rc.transmitter_need_changed(A, need),
-                    ToTwin::Request(request) => self.w.rc.request_transmitter(A, request),
-                    ToTwin::Release(release) => self.w.rc.release_transmitter(A, release),
-                    ToTwin::Waveform(waveform) => {
-                        let at_ms = self.w.clock.passed_ms();
-                        self.waveform_given = Some((at_ms, waveform.skip_samples));
-                        self.w.rc.waveform(A, waveform);
-                    }
-                    ToTwin::Tone(tone) => self.w.rc.tone(A, tone),
-                    ToTwin::HaltAudio(halt_audio) => self.w.rc.halt_audio(A, halt_audio),
-                }
-                self.w.pump();
-                continue;
-            }
+            self.w.pump();
             let events = self.w.since(self.given, |_, e| Some(e.clone()));
             self.given = self.w.mark();
             if events.is_empty() {
@@ -343,7 +238,11 @@ impl Bench {
     /// within a step, so the transmitter twin took the key at the very time it was seen.
     #[track_caller]
     pub fn missed_at_key(&self) -> usize {
-        let (given_ms, skip) = self.waveform_given.expect("a waveform given");
+        let given = self.w.since(0, |at, e| match e {
+            Event::Waveform(A, skip) => Some((at, *skip)),
+            _ => None,
+        });
+        let (given_ms, skip) = *given.last().expect("a waveform given");
         let keyed_ms = self.keyed_ms.expect("the key seen");
         let waited_ms = usize::try_from(keyed_ms - given_ms).unwrap_or(0);
         skip + waited_ms * RATE_HZ / 1000

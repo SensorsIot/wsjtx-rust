@@ -396,37 +396,6 @@ class Tool(unittest.TestCase):
                     done.result()
 
 
-class StandIns(Tool):
-    """The stand-ins themselves, without the tool."""
-
-    def test_the_server_answers_refuses_and_ends_as_the_tests_need(self):
-        env = {**os.environ, "STAND_IN": json.dumps({"start": {"2": "refused"}})}
-        with subprocess.Popen([sys.executable, str(self.here / "server.py")], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True, env=env) as server:
-            def ask(method, **params):
-                server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 7, "method": method, "params": params}) + "\n")
-                server.stdin.flush()
-                return json.loads(server.stdout.readline())
-
-            def refused(name, **arguments):
-                return ask("tools/call", name=name, arguments=arguments)["result"]["isError"]
-
-            self.assertIn("error", ask("tools/call", name="pskr_stop", arguments={}))
-            self.assertIn("result", ask("initialize", protocolVersion="2025-06-18"))
-            server.stdin.write('{"jsonrpc": "2.0", "method": "notifications/initialized"}\n')
-            self.assertTrue(refused("pskr_spot", **SPOT), "a spot of a stopped simulator")
-            self.assertFalse(refused("pskr_start", port=self.port))
-            self.assertTrue(is_open(self.port))
-            self.assertFalse(refused("pskr_spot", **SPOT))
-            self.assertFalse(refused("pskr_stop"))
-            self.assertFalse(is_open(self.port))
-            self.assertTrue(refused("pskr_start", port=self.port), "the second start")
-            self.assertEqual(len(self.left(seconds=0)), 1)
-            server.stdin.close()
-            self.assertEqual(server.wait(GONE), 0)
-        self.assert_ended()
-
-
 class Steps(Tool):
     def test_the_command_runs_only_once_the_simulator_answers(self):
         r = self.run_tool(self.config({"start": {"1": "late"}}), self.program("sys.exit(0 if answers(WAIT) else 5)"))
@@ -735,11 +704,6 @@ class ExitCode(Tool):
                    ("a server the MCP file has not", None, other_server),
                    ("no simulator_answers", None, without("simulator_answers")),
                    ("no pskreporter", None, without("simulator_answers", "pskreporter"))), check)
-
-    def test_a_command_that_cannot_be_started_gives_127(self):
-        r = self.run_tool(self.config(), [str(self.here / "missing.exe")])
-        self.assertEqual(r.returncode, 127, r.err)
-        self.assert_ended()
 
 
 class End(Tool):

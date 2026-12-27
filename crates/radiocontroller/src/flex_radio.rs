@@ -21,7 +21,8 @@ pub struct Datagram {
     pub age_ms: f64,
 }
 
-/// The network of the PC towards a FlexRadio.
+/// The network of the PC towards a FlexRadio: the FlexRadioAPI and the DAX, the carriers of the
+/// connections cat (CatLink) and receiveAudio (SliceAudioLink).
 pub trait FlexRadioSeam {
     /// Opens a UDP socket at the local address, for the discovery or for the streams; port 0 lets
     /// the PC choose one.

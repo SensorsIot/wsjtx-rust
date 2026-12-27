@@ -1,4 +1,4 @@
-//! TC-039-009 "Offsets, Hold Tx and Call 1st". Base run: a CallStation with another station's CQ,
+//! TC-039-009 "Offsets and Hold Tx". Base run: a CallStation with another station's CQ,
 //! Hold Tx off, Auto off, his message not to the shack's callsign, and his signal clear of the Tx
 //! offset. The Tx offset a start takes is TxOffsetChoice's ('CL-039-09'), clear of his signal.
 
@@ -50,7 +50,7 @@ fn shack(free: FreeSlotStatus, tx_hz: f64, hold_tx: bool) -> impl FnOnce(&mut St
     move |s: &mut Start| {
         s.values.free_slots = Some(free);
         s.values.tx_offset_hz = tx_hz;
-        s.settings[3] = SettingChange::HoldTx(hold_tx);
+        s.settings.push(SettingChange::HoldTx(hold_tx));
     }
 }
 
@@ -113,32 +113,6 @@ fn a_cq_moves_no_offset_and_keeps_the_parity() {
     }
 }
 
-// Factor: trigger=callFirst, offsetMessage=toShack, hisSignal=withinClearanceOfTx
-// Proves: TC-039-009-P
-#[test]
-fn call_first_moves_a_tx_offset_within_his_clearance_to_the_nearest_place_clear_of_him() {
-    let mut b = Bench::in_state_with(State::Calling, shack(near_slots(), 1260.0, false));
-    b.hear(to_me("FN42").hz(NEAR_HZ));
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    assert_eq!(
-        asked(&mut b),
-        (vec![], vec![1340.0]),
-        "1340 Hz is nearer than 1140 Hz"
-    );
-    assert_eq!(b.values.borrow().own_parity, Odd);
-}
-
-// Factor: trigger=callFirst, offsetMessage=toShack; from the requirement
-// Proves: TC-039-009-N
-#[test]
-fn call_first_keeps_a_tx_offset_clear_of_him_and_the_rx_offset() {
-    let mut b = Bench::in_state_with(State::Calling, shack(start_slots(), TX_HZ, false));
-    b.hear(to_me("FN42"));
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    assert_eq!(asked(&mut b), (vec![], vec![]));
-    assert_eq!(b.values.borrow().own_parity, Odd);
-}
-
 /// A signal of his clear of the Tx offset TX_HZ.
 const CLEAR_HZ: f64 = 1500.0;
 
@@ -183,12 +157,11 @@ fn an_other_station_that_becomes_busy_moves_no_offset() {
     no_offset_moves_while_he_becomes_busy(CLEAR_HZ, |_| {});
 }
 
-// Factor: trigger=otherStationBusy, holdTxOn=true
-// Proves: TC-039-009-N
+// Proves: TC-039-009
 #[test]
 fn an_other_station_that_becomes_busy_moves_no_offset_with_hold_tx() {
     no_offset_moves_while_he_becomes_busy(CLEAR_HZ, |s| {
-        s.settings[3] = SettingChange::HoldTx(true);
+        s.settings.push(SettingChange::HoldTx(true));
     });
 }
 
