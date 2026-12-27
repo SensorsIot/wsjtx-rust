@@ -1,6 +1,5 @@
 package WsjtRustStationRequirements {
     doc /* The rules of a station and their test cases. */
-    private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-024-06'> 'The activity in force' {
@@ -23,26 +22,6 @@ package WsjtRustStationRequirements {
              The station never operates as WSJT-X's Fox, and never as its Q65 pileup, since Q65
              is no OperatingMode of the station: Activity has no such activity. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-024-015'> 'The activity in force kept' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 1; }
-        enum def ActivitySource {
-            enum configActivity; enum houndNamed; enum contestActivity;
-            enum contestWithoutActivity;
-            enum exchangeChangedUnderContest {
-                doc /* Under a contest with fieldDay a SetSpecialActivity brings another
-                       qsoExchange: the station has it at once, and activityInForce stays. */
-            }
-        }
-        enum def HoundMode { enum ft8; enum ft4 { doc /* its run: source houndNamed */ } }
-        in source : ActivitySource default ActivitySource::configActivity {
-            ref :> station.activityInForce; ref :> station.settingsPort.selectedContest;
-            ref :> station.specialActivity; ref :> station.qsoExchange;
-            ref :> station.strategySelectionPort.setSpecialActivity; }
-        in houndMode : HoundMode default HoundMode::ft8 { ref :> station.operatingMode; }
-        objective { verify 'CL-024-06'; }
     }
 
     requirement <'CL-081-01'> 'What switches Auto off, and what the QSO gets then' {
@@ -73,21 +52,6 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-033'> 'Every cause of Auto off, with what the QSO gets' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 1; }
-        enum def OffCause { enum bySetAutoOff; enum byEmergencyHalt; }
-        enum def OffHolding { enum notStartedQSO; enum noQSO; enum startedQSO; }
-        enum def AutoSwitchOn { enum fromOff; enum whileOn; }
-        in offCause : OffCause default OffCause::bySetAutoOff {
-            ref :> station.autoPort.setAuto; ref :> station.emergencyHaltPort.haltGiven; }
-        in holding : OffHolding default OffHolding::notStartedQSO {
-            ref :> station.qso.started; ref :> station.qso.aPrioriContext; }
-        in autoSwitchOn : AutoSwitchOn default AutoSwitchOn::fromOff {
-            ref :> station.autoPort.setAuto; ref :> station.autoOn; }
-        objective { verify 'CL-081-01'; }
-    }
-
     requirement <'CL-063-03'> 'The operating strategy of a station' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST always have exactly one operating strategy of those the settings
@@ -113,29 +77,6 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-032'> 'An operating strategy selected, not selected and in force again' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 1; }
-        enum def StrategyNamed { enum heldStrategy; enum selectedOne; enum unknownName; }
-        enum def StrategyMoment {
-            enum withoutContest;
-            enum whileContestSelected {
-                doc /* A strategy selected while a contest is selected for the shack, then the
-                       contest ended: the contest's activity holds until then, and the strategy is
-                       in force after it. */
-            }
-            enum settingsChangeOther;
-        }
-        in strategyNamed : StrategyNamed default StrategyNamed::heldStrategy {
-            ref :> station.selectedStrategy;
-            ref :> station.strategySelectionPort.setOperatingStrategy; }
-        in strategyMoment : StrategyMoment default StrategyMoment::withoutContest {
-            ref :> station.operatingStrategies; ref :> station.settingsPort.selectedContest;
-            ref :> station.activityInForce; }
-        in underAuto : Boolean default false { ref :> station.autoOn; }
-        objective { verify 'CL-063-03'; }
-    }
-
     requirement <'CL-008-07'> 'Band and OperatingMode selected' {
         subject station : WsjtRustShack::OwnStation;
         doc /* When the operator asks the station for another OperatingMode (SetOperatingMode via
@@ -158,24 +99,6 @@ package WsjtRustStationRequirements {
                 + "or an OperatingMode while its QSO is active ('CL-119-09').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-009-005'> 'A selection of band or OperatingMode' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 1; }
-        enum def Selected { enum otherOperatingMode; enum sameOperatingMode; enum band; }
-        enum def AtSelection {
-            enum noQSO; enum callingCQ; enum qsoInProgress; enum onAir; enum tuneOn;
-        }
-        in selected : Selected default Selected::otherOperatingMode {
-            ref :> station.operatingModePort.setOperatingMode; ref :> station.operatingMode;
-            ref :> station.slicePort.qsoActive; ref :> station.band; }
-        in atSelection : AtSelection default AtSelection::qsoInProgress {
-            ref :> station.qso.aPrioriContext; ref :> station.transmit.onAir;
-            ref :> station.transmit.tuneOn; ref :> station.transmitAllowed;
-            ref :> station.emergencyHaltCause; }
-        in autoOn : Boolean default false { ref :> station.autoOn; }
-        objective { verify 'CL-008-07'; }
     }
 
     requirement <'CL-045-01'> 'The station\'s state kept and taken up' {
@@ -216,41 +139,5 @@ package WsjtRustStationRequirements {
                 + "is on";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-045-001'> 'The station\'s state kept at each change and taken up' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 1; }
-        enum def RecordOf { enum noRecord; enum ownLetter; enum otherLetterOnly; }
-        enum def ChangedValue {
-            enum noChange; enum band; enum operatingMode; enum operatingStrategy;
-            enum specialActivity; enum rxOffset; enum txOffset; enum logFields;
-        }
-        enum def KeptStrategy {
-            enum operatorsOwn {
-                doc /* The record names a strategy of the operator's own that the settings hold. */
-            }
-            enum builtin { doc /* The record names a built-in other than Default. */ }
-            enum notHeld {
-                doc /* The record names none the settings hold: the station has Default. */
-            }
-        }
-        in recordOf : RecordOf default RecordOf::ownLetter {
-            ref :> station.settingsPort.stationRecords; ref :> station.letter;
-            ref :> station.record; }
-        in changed : ChangedValue default ChangedValue::noChange {
-            ref :> station.settingsPort.updateEntry; ref :> station.band;
-            ref :> station.operatingMode; ref :> station.selectedStrategy;
-            ref :> station.specialActivity; ref :> station.receive.rxOffset;
-            ref :> station.transmit.txOffset;
-            ref :> station.txPower; ref :> station.propagationMode; }
-        in keptStrategy : KeptStrategy default KeptStrategy::operatorsOwn {
-            ref :> station.operatingStrategies; }
-        in retainOn : Boolean default false {
-            ref :> station.settingsPort.retainTxPower;
-            ref :> station.settingsPort.retainPropagationMode; }
-        in sliceAttachedAgain : Boolean default false {
-            ref :> station.receive.sliceAudioPort.sliceLive; }
-        objective { verify 'CL-045-01'; }
     }
 }

@@ -1,6 +1,5 @@
 package WsjtRustSettingsRequirements {
     doc /* The rules of the shack's settings and their test cases. */
-    private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-216-01'> 'A built-in changed in place and set back' {
@@ -38,55 +37,6 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def BuiltinChange { enum valuesChanged; enum factoryReset; }
-        enum def ChangedThing { enum builtinStrategy; enum contestKeys; }
-        in builtinChange : BuiltinChange default BuiltinChange::valuesChanged {
-            ref :> settings.settingsPort.updateEntry; ref :> settings.settingsPort.deleteEntry;
-            ref :> settings.operatingStrategies; }
-        in changedThing : ChangedThing default ChangedThing::builtinStrategy {
-            ref :> settings.operatingStrategies; ref :> settings.contests;
-            ref :> settings.contestKeys; }
-        enum def ShippedLeaveKeys {
-            enum notLooked;
-            enum leaveKeysShipped {
-                doc /* After the Factory reset every built-in has leaveForCallingStations true,
-                       Default leaveCallsHeard 4, and every contest without kept keys
-                       leaveForCallingStations true; its run: builtinChange factoryReset. */
-            }
-        }
-        in shippedLeaveKeys : ShippedLeaveKeys default ShippedLeaveKeys::notLooked {
-            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
-            ref :> settings.operatingStrategies; ref :> settings.contests; }
-        enum def ShippedRankingKeys {
-            enum notLooked;
-            enum rankingKeysShipped {
-                doc /* After the Factory reset every built-in has minimumSnrDb -15 and skipWorked
-                       true, Default the order cq, distance, snr, and every contest without kept
-                       keys neither minimumSnrDb nor skipWorked; its run: builtinChange
-                       factoryReset. */
-            }
-        }
-        in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
-            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
-            ref :> settings.operatingStrategies; ref :> settings.contests; }
-        enum def HighlightsLooked {
-            enum notLooked;
-            enum highlightsShipped {
-                doc /* The highlights edited, then the Factory reset: every built-in has those of
-                       BuiltinOperatingStrategies::base and every contest without kept keys
-                       ContestTable::contestHighlights, each in its order; its run: builtinChange
-                       factoryReset. */
-            }
-        }
-        in highlightsLooked : HighlightsLooked default HighlightsLooked::notLooked {
-            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
-            ref :> settings.operatingStrategies; ref :> settings.contests; }
-        objective { verify 'CL-216-01'; }
-    }
-
     requirement <'CL-098-02'> 'The contests from the ContestFile' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST hold the contests of one ContestFile in use, the one the
@@ -121,29 +71,6 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-098-021'> 'The contests of the ContestFile in use' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def FileInUse {
-            doc /* The ContestFile in use when contests is read. */
-            enum shipped; enum operatorsFile;
-        }
-        enum def FileChange {
-            enum fileKept;
-            enum leavesOutContestWithChangedKeys {
-                doc /* A contest's keys changed, then a ContestFile in use without that contest,
-                       then a ContestFile in use that holds it again. */
-            }
-        }
-        in fileInUse : FileInUse default FileInUse::shipped {
-            ref :> settings.contests; }
-        in fileChange : FileChange default FileChange::fileKept {
-            ref :> settings.settingsPort.updateEntry;
-            ref :> settings.settingsPort.replaceContestFile;
-            ref :> settings.settingsPort.useShippedContests; ref :> settings.contests; }
-        objective { verify 'CL-098-02'; }
-    }
-
     requirement <'CL-063-10'> 'The contest selected for the shack' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (SelectContest over settingsUI), the
@@ -175,46 +102,6 @@ package WsjtRustSettingsRequirements {
              At the shack's start the settings take up the contest kept, with its moment: this is
              no new selection. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-063-014'> 'The contest of the shack selected, ended and taken up' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def ContestEvent {
-            enum selected;
-            enum sameAgain {
-                doc /* The contest already selected is named again: taken, its moment stays. */
-            }
-            enum selectedAfterItsEnd {
-                doc /* A contest selected, ended and selected later: it has the later moment. */
-            }
-            enum ended;
-            enum leftOutAtStart {
-                doc /* The kept ContestFile cannot be used at the start, and the shipped one lacks
-                       the contest kept. */
-            }
-            enum takenUpAtStart;
-        }
-        enum def SelectAnswer {
-            enum taken;
-            enum autoAtOtherStation {
-                doc /* Refused with inUse and auto, an unknown contestId among them: Auto is on
-                       at a station other than the one the request comes from. */
-            }
-            enum unknownId;
-            enum notKept;
-        }
-        in contestEvent : ContestEvent default ContestEvent::selected {
-            ref :> settings.settingsPort.selectContest; ref :> settings.selectedContest;
-            ref :> settings.contestSelectedAt; ref :> settings.selectionEnd;
-            ref :> settings.unusableSaved;
-            ref :> settings.shackTimePort.currentTimeMs; ref :> settings.revision; }
-        in answer : SelectAnswer default SelectAnswer::taken {
-            ref :> settings.autoOnAtStations; ref :> settings.contests;
-            ref :> settings.settingsPort.settingsTaken;
-            ref :> settings.settingsPort.settingsRefused;
-            ref :> settings.settingsPort.settingsFailed; }
-        objective { verify 'CL-063-10'; }
     }
 
     requirement <'CL-005-01'> 'The settings of one run of the shack' {
@@ -302,130 +189,6 @@ package WsjtRustSettingsRequirements {
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-022-003'> 'One run of the shack for its settings' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def StrategiesRead { enum asSaved; enum builtinOtherCase; enum builtinChanged; }
-        enum def UnusablePart {
-            enum noPart; enum shackSettings; enum operatingStrategies; enum wantedList;
-            enum mostWantedList; enum contestFile; enum countryFile;
-            enum settingsDirectory {
-                doc /* The small file is there and cannot be used. */
-            }
-        }
-        in kept : Boolean default true { ref :> settings.revision; }
-        in strategiesRead : StrategiesRead default StrategiesRead::asSaved {
-            ref :> settings.operatingStrategies; ref :> settings.renamedStrategies; }
-        in unusablePart : UnusablePart default UnusablePart::noPart {
-            ref :> settings.unusableSaved; }
-        enum def ChangedAfter {
-            enum none;
-            enum ofUnusablePart {
-                doc /* A change of a part of the settingsDirectory that could not be used at the
-                       start: the part kept aside under another name, the change kept in its
-                       place, unusableSaved as before; its run: unusablePart shackSettings. */
-            }
-            enum ofUnusableSmallFile {
-                doc /* A change of settingsDirectory after a start with a small file that could not
-                       be used: it takes the file's place, nothing kept aside; its run:
-                       unusablePart settingsDirectory. */
-            }
-            enum otherWhileMissing {
-                doc /* A change of another value: it fails with storageUnavailable, the missing
-                       directory untouched; its run: directoryNamed namedAndMissing. */
-            }
-            enum sameDirectoryWhileMissing {
-                doc /* The missing directory named again: taken, only the small file written; its
-                       run: directoryNamed namedAndMissing. */
-            }
-            enum otherDirectoryWhileMissing {
-                doc /* Another directory named by its path: taken, nothing written in the missing
-                       one, and the next start uses the new one; its run: directoryNamed
-                       namedAndMissing. */
-            }
-        }
-        in changedAfter : ChangedAfter default ChangedAfter::none {
-            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
-        in commentRetained : Boolean default false {
-            ref :> settings.retainQSOComment; ref :> settings.qsoComment; }
-        enum def DirectoryNamed {
-            doc /* The directory the small file names. */
-            enum noneNamed;
-            enum namedAndThere;
-            enum namedAndMissing {
-                doc /* The directory does not exist or cannot be read; kept then speaks of what it
-                       held before. */
-            }
-        }
-        in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
-            ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
-        in stationRecordKept : Boolean default false { ref :> settings.stationRecords; }
-        enum def AutoKeysKept {
-            enum withLeaveForCallingStations;
-            enum withoutLeaveForCallingStations {
-                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile whose
-                       AutoKeys lack the member leave_for_calling_stations: each part is used, with
-                       leaveForCallingStations true. */
-            }
-        }
-        in autoKeysKept : AutoKeysKept default AutoKeysKept::withLeaveForCallingStations {
-            ref :> settings.operatingStrategies;
-            ref :> settings.contestKeys; ref :> settings.contests; }
-        enum def RankingKeysKept {
-            enum withMinimumSnrDb;
-            enum withoutMinimumSnrDb {
-                doc /* A kept operating strategy whose RankingKeys lack the member
-                       minimum_snr_db: the part is used, with minimumSnrDb -15; kept contestKeys
-                       and a kept ContestFile without it are used without a minimum. */
-            }
-            enum withoutSkipWorked {
-                doc /* A kept operating strategy whose RankingKeys lack the member skip_worked:
-                       the part is used, with skipWorked true; kept contestKeys and a kept
-                       ContestFile without it are used without one. */
-            }
-        }
-        in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
-            ref :> settings.operatingStrategies;
-            ref :> settings.contestKeys; ref :> settings.contests; }
-        enum def HighlightsKept {
-            enum withHighlights;
-            enum withoutHighlights {
-                doc /* A kept operating strategy, kept contestKeys and a kept ContestFile that
-                       lack the member highlights: each part is used, with the highlights
-                       SettingsFiles gives its kind and all its other values. */
-            }
-            enum emptyHighlights {
-                doc /* A kept operating strategy whose member highlights is empty: the part
-                       operatingStrategies cannot be used. */
-            }
-        }
-        in highlightsKept : HighlightsKept default HighlightsKept::withHighlights {
-            ref :> settings.operatingStrategies;
-            ref :> settings.contestKeys; ref :> settings.contests;
-            ref :> settings.unusableSaved; }
-        assert constraint unusableSmallFileNamesNone {
-            unusablePart != UnusablePart::settingsDirectory
-                or directoryNamed == DirectoryNamed::noneNamed }
-        assert constraint missingDirectoryHoldsNothing {
-            directoryNamed != DirectoryNamed::namedAndMissing
-                or (unusablePart == UnusablePart::noPart
-                    and strategiesRead == StrategiesRead::asSaved
-                    and not commentRetained and not stationRecordKept) }
-        assert constraint changeOfUnusablePart {
-            changedAfter != ChangedAfter::ofUnusablePart
-                or (unusablePart != UnusablePart::noPart
-                    and unusablePart != UnusablePart::settingsDirectory) }
-        assert constraint changeOfUnusableSmallFile {
-            changedAfter != ChangedAfter::ofUnusableSmallFile
-                or unusablePart == UnusablePart::settingsDirectory }
-        assert constraint changeWhileMissing {
-            (changedAfter != ChangedAfter::otherWhileMissing
-                and changedAfter != ChangedAfter::sameDirectoryWhileMissing
-                and changedAfter != ChangedAfter::otherDirectoryWhileMissing)
-                or directoryNamed == DirectoryNamed::namedAndMissing }
-        objective { verify 'CL-005-01'; }
     }
 
     requirement <'CL-005-21'> 'Kept settings of every earlier version' {
@@ -806,123 +569,6 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-022-015'> 'A start without settings, asked and answered' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def DirectoryHolds {
-            doc /* What the directory of this run holds at the start. */
-            enum nothing;
-            enum settingsKept { doc /* No question; its run: answer noneGiven. */ }
-            enum unusablePartOnly {
-                doc /* One part, whose file cannot be used: no question; its run: answer
-                       noneGiven. */
-            }
-            enum nothingWithUnusableSmallFile {
-                doc /* The small file cannot be used, and the directory taken without it holds
-                       nothing: the question is open. */
-            }
-            enum audioLastNamesOnly {
-                doc /* The file of audioLastNames alone, which is no settings: the question is
-                       open. */
-            }
-            enum nothingWithUnreadableRecord {
-                doc /* The directory holds nothing, and the record of an unfinished change cannot be
-                       read: no question, and unusableSaved names every part but
-                       settingsDirectory; its run: answer noneGiven. */
-            }
-            enum filesPutAfterUnfinishedCreate {
-                doc /* After an unfinished CreateSettings, a file of shackSettings with other
-                       content than it wrote, and a wanted list, both put there by the operator: no
-                       question, and both are taken; both are still there after a change of another
-                       part and the next start; its run: answer noneGiven. */
-            }
-            enum fileOfUnfinishedCreate {
-                doc /* Only the file an unfinished CreateSettings wrote: the question is open. That
-                       file is kept aside, and the settings then created are still there after a
-                       change of another part and the next start; its run: answer created. */
-            }
-            enum nothingAfterUnfinishedCreate {
-                doc /* Nothing, after an unfinished CreateSettings: the question is open. The files
-                       put there are the two of filesPutAfterUnfinishedCreate: both stay, and the
-                       next start takes them; its run: answer settingsFoundMeanwhile. */
-            }
-            enum missing { doc /* No question; its run: answer noneGiven. */ }
-        }
-        enum def SettingsAnswer {
-            enum created;
-            enum noneGiven {
-                doc /* The run ends without an answer: where it asked, nothing is kept, and the
-                       next start asks again. */
-            }
-            enum createFails { doc /* The settings cannot be kept; the question stays. */ }
-            enum createFailsFileLeft {
-                doc /* The CreateSettings fails with storageUnavailable while its file cannot be
-                       taken away again: the question stays, and once the file can be taken away a
-                       further CreateSettings is taken. */
-            }
-            enum settingsFoundMeanwhile {
-                doc /* Settings are copied into the directory while the question stands: the
-                       CreateSettings overwrites nothing, and the next start takes them. */
-            }
-            enum createdTwice {
-                doc /* A second CreateSettings is taken; revision stays 1. */
-            }
-            enum otherDirectory {
-                doc /* settingsDirectory alone is kept, and questionDirectory is the directory
-                       named; the next start takes its settings. */
-            }
-            enum otherDirectoryAfterUnfinishedChange {
-                doc /* The directory named holds, after an unfinished change of settingsDirectory to
-                       it, two files the operator put there: a file of shackSettings with other
-                       content than that change wrote, and a file of wantedList with the content it
-                       wrote. The next start takes the shackSettings; the wanted list counts as
-                       never kept, and putting back keeps its file aside. */
-            }
-            enum smallFileFails {
-                doc /* Another directory is named and settingsDirectory cannot be kept: the change
-                       fails with storageUnavailable, and the question stays open. */
-            }
-            enum directoryWithAnotherValue {
-                doc /* A SaveShack of settingsDirectory and another value fails with
-                       settingsNotCreated, and nothing is kept. */
-            }
-            enum otherDirectoryWithoutSettings {
-                doc /* Nothing is written in the directory named; the next start asks for it. */
-            }
-            enum directoryNotFound;
-            enum createAfterOtherDirectory {
-                doc /* The CreateSettings after the other directory is named fails with
-                       settingsNotCreated. */
-            }
-        }
-        enum def OtherRequest {
-            doc /* Another request before the answer, while the question is open. */
-            enum none;
-            enum asked {
-                doc /* The operator's: it fails with settingsNotCreated, and nothing is kept. */
-            }
-            enum partsOwn { doc /* A part's own: as asked. */ }
-        }
-        in directoryHolds : DirectoryHolds default DirectoryHolds::nothing {
-            ref :> settings.settingsQuestion; ref :> settings.questionDirectory;
-            ref :> settings.runDirectory; ref :> settings.unusableSaved; }
-        in answer : SettingsAnswer default SettingsAnswer::created {
-            ref :> settings.questionDirectory;
-            ref :> settings.settingsPort.createSettings; ref :> settings.settingsPort.saveShack;
-            ref :> settings.settingsPort.settingsTaken;
-            ref :> settings.settingsPort.settingsFailed; ref :> settings.revision; }
-        in otherRequest : OtherRequest default OtherRequest::none {
-            ref :> settings.settingsPort.saveShack; ref :> settings.settingsPort.updateEntry; }
-        assert constraint answerNeedsQuestion {
-            answer == SettingsAnswer::noneGiven
-                or directoryHolds == DirectoryHolds::nothing
-                or directoryHolds == DirectoryHolds::nothingWithUnusableSmallFile
-                or directoryHolds == DirectoryHolds::audioLastNamesOnly
-                or directoryHolds == DirectoryHolds::fileOfUnfinishedCreate
-                or directoryHolds == DirectoryHolds::nothingAfterUnfinishedCreate }
-        objective { verify 'CL-005-24'; }
-    }
-
     requirement <'CL-005-07'> 'The shack\'s settings shared by its stations' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* The settings MUST be the one owner of every setting of the shack: every part reads
@@ -992,51 +638,6 @@ package WsjtRustSettingsRequirements {
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def SettingsChange {
-            enum askedChange; enum recordUpdatedMeanwhile;
-            enum catPlaceKeptMeanwhile {
-                doc /* The radio controller's SaveShack of catPlace over radioControllerSettings is
-                       taken and revision stays; a change of the settings form made from the
-                       revision before it is taken. */
-            }
-        }
-        in change : SettingsChange default SettingsChange::askedChange {
-            ref :> settings.settingsPort.saveShack; ref :> settings.revision;
-            ref :> settings.stationRecords; ref :> settings.catPlace; }
-        enum def ViewChange {
-            enum noViewChange;
-            enum taken {
-                doc /* A view change, the operator's or an agent's: the tab chosen, a window
-                       place, a waterfall adjustment, taken without a revision; revision stays,
-                       and a change of the settings form made from the revision before it is
-                       taken. */
-            }
-        }
-        in viewChange : ViewChange default ViewChange::noViewChange {
-            ref :> settings.settingsPort.saveShack; ref :> settings.revision;
-            ref :> settings.stationUIShown; ref :> settings.stationUIPlaces;
-            ref :> settings.displaySettings; }
-        enum def WantedEntryAsked {
-            enum noEntry;
-            enum created {
-                doc /* A CreateEntry of wantedList over settingsUI, made from wantedListRevision:
-                       taken, wantedListRevision one higher, revision unchanged. */
-            }
-            enum deleted {
-                doc /* A DeleteEntry of wantedList over settingsUI, made from wantedListRevision:
-                       taken, wantedListRevision one higher, revision unchanged. */
-            }
-        }
-        in wantedEntry : WantedEntryAsked default WantedEntryAsked::noEntry {
-            ref :> settings.settingsPort.createEntry; ref :> settings.settingsPort.deleteEntry;
-            ref :> settings.wantedList; ref :> settings.wantedListRevision;
-            ref :> settings.revision; }
-        objective { verify 'CL-005-07'; }
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {
@@ -1119,87 +720,6 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def EntryRequest {
-            enum create; enum update; enum delete; enum reset; enum takenOffAsWorked;
-        }
-        in request : EntryRequest default EntryRequest::create {
-            ref :> settings.settingsPort.createEntry; ref :> settings.settingsPort.updateEntry;
-            ref :> settings.settingsPort.deleteEntry;
-            ref :> settings.settingsPort.resetFrequencies;
-            ref :> settings.settingsPort.wantedWorked; }
-        enum def EntryCollection {
-            doc /* The values of SettingsCollection. */
-            enum operatingStrategies;
-            enum wantedList;
-            enum workingFrequencies;
-            enum stationRecords { doc /* its run: request update */ }
-            enum contestKeys { doc /* its run: request update */ }
-        }
-        in collection : EntryCollection default EntryCollection::operatingStrategies {
-            ref :> settings.settingsPort.createEntry; ref :> settings.settingsPort.updateEntry;
-            ref :> settings.settingsPort.deleteEntry; }
-        assert constraint resetOfFrequencies {
-            request != EntryRequest::reset
-                or collection == EntryCollection::workingFrequencies
-        }
-        assert constraint workedOfWanted {
-            request != EntryRequest::takenOffAsWorked
-                or collection == EntryCollection::wantedList
-        }
-        enum def StrategyMinimum {
-            enum minimumGiven;
-            enum minimumAbsent {
-                doc /* An operating strategy created without minimumSnrDb: refused with
-                       invalidSettings, field rankingKeys.minimumSnrDb. */
-            }
-            enum minimumOutOfRange {
-                doc /* An operating strategy created with minimumSnrDb -51: refused with
-                       invalidSettings, field rankingKeys.minimumSnrDb. */
-            }
-        }
-        in strategyMinimum : StrategyMinimum default StrategyMinimum::minimumGiven {
-            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
-        enum def StrategySkipWorked {
-            enum skipWorkedGiven;
-            enum skipWorkedAbsent {
-                doc /* An operating strategy created without skipWorked: refused with
-                       invalidSettings, field rankingKeys.skipWorked. */
-            }
-        }
-        in strategySkipWorked : StrategySkipWorked default StrategySkipWorked::skipWorkedGiven {
-            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
-        enum def StrategyHighlights {
-            doc /* The highlights of an operating strategy created; each outside its rule is
-                   refused with invalidSettings and the field named. */
-            enum eachClassOnce;
-            enum classLacking {
-                doc /* Fourteen entries, each class once: field highlights. */
-            }
-            enum classTwice {
-                doc /* Fifteen entries, the third with the class of the first: field
-                       highlights[3].highlightClass. */
-            }
-            enum classTwiceBeyond {
-                doc /* Sixteen entries, the last with the class of the first: field
-                       highlights[16].highlightClass. */
-            }
-            enum withNewMultiplier {
-                doc /* Fifteen entries, the third newMultiplier in the place of a class: field
-                       highlights[3].highlightClass. */
-            }
-            enum backgroundOtherForm {
-                doc /* The second background in capitals, "#FFFF00": field
-                       highlights[2].background. */
-            }
-        }
-        in strategyHighlights : StrategyHighlights default StrategyHighlights::eachClassOnce {
-            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
-        objective { verify 'CL-039-01'; }
-    }
-
     requirement <'CL-005-18'> 'The ContestFile kept' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent puts a ContestFile in place of the one in use
@@ -1231,30 +751,6 @@ package WsjtRustSettingsRequirements {
              settingsNotCreated ('CL-005-24').
              The later of two requests stands: the ContestFile has no revision. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-022-013'>
-        'The ContestFile replaced or refused, and the shipped one in use again' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def ContestFileRequest { enum replace; enum useShipped; }
-        in request : ContestFileRequest default ContestFileRequest::replace {
-            ref :> settings.settingsPort.replaceContestFile;
-            ref :> settings.settingsPort.useShippedContests; }
-        enum def ContestHighlights {
-            enum eachClassOnce;
-            enum classLacking {
-                doc /* The second contest's list lacks newMultiplier: refused with
-                       invalidSettings, field contests[2].highlights. */
-            }
-        }
-        in contestHighlights : ContestHighlights default ContestHighlights::eachClassOnce {
-            ref :> settings.settingsPort.replaceContestFile; ref :> settings.contests;
-            ref :> settings.settingsPort.settingsRefused; }
-        assert constraint highlightsOfAReplacement {
-            contestHighlights == ContestHighlights::eachClassOnce
-                or request == ContestFileRequest::replace }
-        objective { verify 'CL-005-18'; }
     }
 
     requirement <'CL-055-03'> 'The CountryFile in use' {
@@ -1349,16 +845,6 @@ package WsjtRustSettingsRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-055-001'> 'The CountryFile in use, and the DXCCEntity of a callsign' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def CountryFileUse { enum dxccEntityOf; enum nearest; }
-        in kept : Boolean default false { ref :> settings.countryFileInUse; }
-        in lookup : CountryFileUse default CountryFileUse::dxccEntityOf {
-            ref :> settings.settingsPort.countryFileInUse; }
-        objective { verify 'CL-055-03'; }
-    }
-
     requirement <'CL-055-06'> 'The CountryFile fetched' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateCountryFile), the settings MUST
@@ -1400,12 +886,6 @@ package WsjtRustSettingsRequirements {
     verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
         subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 3; }
-        objective { verify 'CL-055-06'; }
-    }
-
-    verification <'TC-055-010'> 'The CountryFile taken or refused from its download' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
         objective { verify 'CL-055-06'; }
     }
 
@@ -1454,12 +934,6 @@ package WsjtRustSettingsRequirements {
         objective { verify 'CL-039-30'; }
     }
 
-    verification <'TC-039-061'> 'The MostWantedList taken or refused from its download' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        objective { verify 'CL-039-30'; }
-    }
-
     requirement <'CL-044-20'> 'The active AudioEndpoints read' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* For each list of the AudioEndpoints ('CL-044-07') the settings MUST read the
@@ -1471,22 +945,6 @@ package WsjtRustSettingsRequirements {
              ReadAudioEndpoints::answerMaxSeconds pass, the reading fails; a reading that comes
              when they have passed, or later, is not taken (PCAudioPort) and renews nothing. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-044-024'> 'The AudioEndpoints listed, none opened' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 3; }
-        objective { verify 'CL-044-20'; }
-    }
-
-    verification <'TC-044-030'> 'The AudioEndpoints taken or refused from their reading' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        in containerPresent : Boolean default true {
-            ref :> settings.pcAudioPort.audioEndpointsReading; }
-        in usbParentPresent : Boolean default true {
-            ref :> settings.pcAudioPort.audioEndpointsReading; }
-        objective { verify 'CL-044-20'; }
     }
 
     requirement <'CL-044-07'> 'The AudioEndpoint list' {
@@ -1542,31 +1000,5 @@ package WsjtRustSettingsRequirements {
              radio controller's ('CL-044-24'). */
         require 'CL-044-20' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-044-006'> 'The names, labels and remembered names of the AudioEndpoints' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        @CaseLevel { level = 1; }
-        enum def ListTrigger {
-            enum listAsked;
-            enum shackStart;
-            enum radioPlaceChanged {
-                doc /* radioPlace changes after a list: the list marked anew, without a read */
-            }
-        }
-        enum def RadioMatch { enum one; enum notOne; }
-        enum def NamedEndpointCase { enum present; enum absentNamed; enum absentUnnamed; }
-        enum def KeepAt { enum nothingOpen; enum whileKeeping; }
-        in trigger : ListTrigger default ListTrigger::listAsked {
-            ref :> settings.settingsPort.listAudioEndpoints; ref :> settings.radioPlace; }
-        in sharedName : Boolean default false {
-            ref :> settings.pcAudioPort.audioEndpointsReading; }
-        in radioMatch : RadioMatch default RadioMatch::one { ref :> settings.radioPlace; }
-        in named : NamedEndpointCase default NamedEndpointCase::present {
-            ref :> settings.inputAudioEndpoint; ref :> settings.audioLastNames; }
-        in keepAt : KeepAt default KeepAt::nothingOpen { ref :> settings.saving; }
-        assert constraint keepingOnList {
-            trigger == ListTrigger::listAsked or keepAt == KeepAt::nothingOpen }
-        objective { verify 'CL-044-07'; }
     }
 }

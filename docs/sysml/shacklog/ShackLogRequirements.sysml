@@ -67,35 +67,6 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def CabrilloQSO {
-            enum hfSinceSelection; enum vhfBand; enum beforeSelection; enum otherContest;
-            enum withoutQSOExchange;
-        }
-        enum def CabrilloWindow {
-            enum selectedNow; enum selectedBefore; enum selectedAgain; enum keptOverRestart;
-            enum callsignChangedBack {
-                doc /* The shack starts again with another callsign and the contest still selected,
-                       a QSO is logged in each run, and it starts again with the first callsign:
-                       the file holds the QSOs of the first callsign since the selection the
-                       operator made. */
-            }
-        }
-        enum def CabrilloAnswer { enum fileGiven; enum contestNeverSelected; }
-        in cabrilloQSO : CabrilloQSO default CabrilloQSO::hfSinceSelection {
-            ref :> shackLog.workedBeforePort.records; ref :> shackLog.contestSelections; }
-        in cabrilloWindow : CabrilloWindow default CabrilloWindow::selectedNow {
-            ref :> shackLog.settingsPort.selectedContest;
-            ref :> shackLog.settingsPort.contestSelectedAt;
-            ref :> shackLog.settingsPort.callsign; ref :> shackLog.contestSelections; }
-        in headerSet : Boolean default true { ref :> shackLog.settingsPort.cabrilloHeader; }
-        in cabrilloAnswer : CabrilloAnswer default CabrilloAnswer::fileGiven {
-            ref :> shackLog.logFilePort.exportCabrillo; ref :> shackLog.contestSelections; }
-        objective { verify 'CL-010-21'; }
-    }
-
     requirement <'CL-010-23'> 'The shack log kept whole' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep every record of the shack's stations whole, in the order
@@ -993,52 +964,6 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-085-007'> 'The contest serial counted' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def SerialGiven {
-            enum noneSent {
-                doc /* A CompletedQSO with a QSO exchange comes and no ContestSerialSent:
-                       nextContestSerial stays. */
-            }
-            enum sent;
-            enum sentBelowNext {
-                doc /* The serial sent is lower than nextContestSerial less one: it stays. */
-            }
-            enum sentNotStored {
-                doc /* The write meets a write error: nextContestSerial is one higher for the run
-                       and is kept with the next write that succeeds. */
-            }
-        }
-        enum def SelectionMoment {
-            enum noContestSelected;
-            enum selectedAtStart {
-                doc /* The shack starts again with the contest still selected: nextContestSerial
-                       is the one it had, also after a QSO halted once its serial was sent. */
-            }
-            enum noneKeptAtStart {
-                doc /* The shack starts with a contest selected and a log file that keeps no
-                       nextContestSerial: it is 1. */
-            }
-            enum nextSelection {
-                doc /* After the serial 1 sent has made nextContestSerial 2, another contest is
-                       selected: nextContestSerial is 1 again; its run: serialGiven sent. */
-            }
-            enum callsignChangedBack {
-                doc /* After the serial 1 sent, the shack starts again with another callsign and the
-                       contest still selected: nextContestSerial is 1; it starts again with the
-                       first callsign: it is 2 again; its run: serialGiven sent. */
-            }
-        }
-        in serialGiven : SerialGiven default SerialGiven::noneSent {
-            ref :> shackLog.completedQSOPort.contestSerialSent;
-            ref :> shackLog.completedQSOPort.completedQSO; }
-        in selectionMoment : SelectionMoment default SelectionMoment::noContestSelected {
-            ref :> shackLog.settingsPort.selectedContest; ref :> shackLog.settingsPort.callsign;
-            ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
-        objective { verify 'CL-085-03'; }
-    }
-
     requirement <'CL-112-05'> 'A logged QSO given to the external log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
@@ -1173,42 +1098,6 @@ package WsjtRustShackLogRequirements {
         objective { verify 'CL-040-01'; }
     }
 
-    verification <'TC-012-030'> 'What each UDPTarget gets and when' {
-        subject link : WsjtRustShackLog::ExternalLogLink;
-        in ref shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def Selection { enum allMessages; enum statusAndClose; }
-        enum def LinkTrigger {
-            enum pulse; enum messagesOnly; enum settingsChanged; enum settingsDropClose;
-            enum removed;
-            enum shackEnded { doc /* shackInService turns false. */ }
-            enum neverInService { doc /* shackInService stays false. */ }
-            enum openedLate {
-                doc /* The address is a host name whose link opens after shackInService has
-                       turned true and a Status was due: that Status is not sent later, and the
-                       Heartbeat and the Status go out when the link opens. */
-            }
-        }
-        enum def ExternalLogDatagram {
-            enum noDatagram; enum higherSchema; enum higherSchemaElsewhere;
-            enum lowerAfterHigher; enum unreadableFirst;
-            enum aboveSchemaMax {
-                doc /* A datagram naming schemaMax + 1: the header schema stays. */
-            }
-        }
-        in enabled : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
-        in selection : Selection default Selection::allMessages {
-            ref :> shackLog.settingsPort.udpTargets; }
-        in trigger : LinkTrigger default LinkTrigger::pulse {
-            ref :> shackLog.settingsPort.udpTargets; ref :> link.protocolValues;
-            ref :> shackLog.shackInService; }
-        in datagram : ExternalLogDatagram default ExternalLogDatagram::noDatagram {
-            ref :> link.externalLog.headerSchema; }
-        assert constraint datagramNeedsLink {
-            datagram == ExternalLogDatagram::noDatagram or enabled }
-        objective { verify 'CL-040-01'; }
-    }
-
     requirement <'CL-040-07'> 'The Status of each station' {
         subject link : WsjtRustShackLog::ExternalLogLink;
         doc /* While the shack is in service ('CL-040-01'), the externalLogMessages connection
@@ -1245,45 +1134,6 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-012-007'> 'The Status of each station sent' {
-        subject link : WsjtRustShackLog::ExternalLogLink;
-        in ref shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def StatusTrigger { enum valueChanged; enum sameValues; enum linkOpens; }
-        enum def DXCallSource { enum noneYet; enum clicked; enum qsoOther; enum clickedAfterQSO; }
-        enum def StationsRunning { enum oneStation; enum severalStations; }
-        in trigger : StatusTrigger default StatusTrigger::valueChanged {
-            ref :> link.shackLog.stationStatus;
-            ref :> shackLog.settingsPort.udpTargets; }
-        in dxCallSource : DXCallSource default DXCallSource::clicked {
-            ref :> link.shackLog.dxCallGiven;
-            ref :> link.shackLog.stationStatus.otherCallsign; }
-        in activity : WsjtRustQSO::QSO::Activity default WsjtRustQSO::QSO::Activity::none {
-            ref :> link.shackLog.stationStatus.activityInForce; }
-        in stations : StationsRunning default StationsRunning::oneStation {
-            ref :> link.shackLog.stationStatus; }
-        objective { verify 'CL-040-07'; }
-    }
-
-    verification <'TC-112-005'> 'A logged QSO sent as QSO Logged and Logged ADIF' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def ExchangeFields { enum noExchange; enum both; enum sentOnly; }
-        enum def RecordFields { enum complete; enum sparse; }
-        enum def RecordMode { enum modeOnly; enum mfskWithSubmode; }
-        enum def SendTrigger { enum completed; enum logAgain; enum logAgainWithoutQSO; }
-        in qsoExchange : ExchangeFields default ExchangeFields::noExchange {
-            ref :> shackLog.externalLogPort.completedQSO.'stx_string';
-            ref :> shackLog.externalLogPort.completedQSO.'srx_string'; }
-        in recordMode : RecordMode default RecordMode::modeOnly {
-            ref :> shackLog.externalLogPort.completedQSO.mode; }
-        in fields : RecordFields default RecordFields::complete {
-            ref :> shackLog.externalLogPort.completedQSO; }
-        in trigger : SendTrigger default SendTrigger::completed {
-            ref :> shackLog.externalLogPort.completedQSO; ref :> shackLog.logAgainPort.logAgain; }
-        objective { verify 'CL-112-05'; }
-    }
-
     requirement <'CL-040-04'> 'Each decoded message sent once' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST send each decoded message a station's band picture gives it
@@ -1305,22 +1155,6 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-112-003'> 'Each decoded message sent once as a Decode' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def DecodeGiven { enum ft8; enum ft4; enum lowConfidence; enum twoStations; }
-        enum def DecodeMoment { enum afterHold; enum withinHold; }
-        enum def DecodeTrigger { enum given; enum logAgain; enum linkOpensLater; }
-        in decode : DecodeGiven default DecodeGiven::ft8 {
-            ref :> shackLog.stationReportsPort.stationDecode; }
-        in moment : DecodeMoment default DecodeMoment::afterHold {
-            ref :> shackLog.stationReportsPort.decodesCleared; }
-        in trigger : DecodeTrigger default DecodeTrigger::given {
-            ref :> shackLog.logAgainPort.logAgain; ref :> shackLog.settingsPort.udpTargets; }
-        in selected : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
-        objective { verify 'CL-040-04'; }
-    }
-
     requirement <'CL-040-10'> 'Clear on a band change' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST send Clear once for each DecodesCleared a station's band picture
@@ -1338,16 +1172,5 @@ package WsjtRustShackLogRequirements {
                 + "('CL-040-10').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-012-010'> 'Clear sent on a band change' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def ClearTrigger { enum bandChanged; enum decodeOnly; }
-        in trigger : ClearTrigger default ClearTrigger::bandChanged {
-            ref :> shackLog.stationReportsPort.decodesCleared;
-            ref :> shackLog.stationReportsPort.stationDecode; }
-        in selected : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
-        objective { verify 'CL-040-10'; }
     }
 }

@@ -168,8 +168,7 @@ package WsjtRustReceive {
     attribute def APrioriContext {
         attribute otherCallsign : String[0..1] {
             doc /* In the a-priori context, the callsign of the QSO's other station: WSJT-X's
-                   DxCall, absent while the QSO has none. In TC-010-014, how the callsign he works
-                   is decoded. */
+                   DxCall, absent while the QSO has none. */
         }
         attribute otherGrid : String[0..1];
         attribute step : Integer;

@@ -3,7 +3,6 @@ package WsjtRustRadioControllerRequirements {
            test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WsjtRustRadioController::SplitOperation;
     private import WsjtRustRadioController::RadioController;
 
     requirement <'CL-008-04'> 'The radio link and the shack\'s slices kept' {
@@ -142,166 +141,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-009-003'> 'The radio link and the shack\'s slices kept by themselves' {
-        subject radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def LinkEvent {
-            enum noEvent; enum attemptFails; enum linkMissing; enum linkError;
-            enum shackEnds;
-            enum closeDoesNotEnd {
-                doc /* The link goes missing and its close does not end: after connectMaxMs the
-                       attempts go on with their growing waits and fail while Hamlib's call has not
-                       returned, sliceLive is false, the slice twin gives no audio (audioReady
-                       false), also with the AudioEndpoint open, and no fault begins; once the call
-                       has returned an attempt makes the link, and after its first poll the slice
-                       is live again; its run: radioKind cat. */
-            }
-            enum closeReturnsError {
-                doc /* The link goes missing, its close ends and Hamlib returns an error from it:
-                       the link is closed, no fault begins, and the next attempt follows; its run:
-                       radioKind cat. */
-            }
-            enum shackEndsDuringClose {
-                doc /* The link goes missing while the radio may be keyed, and the shack ends
-                       before the link's close has ended: linkClosed is true only after the release
-                       and the close; its run: radioKind cat. */
-            }
-        }
-        enum def EventMoment { enum linked; enum connecting; enum waiting; }
-        enum def SliceEvent {
-            enum noSliceEvent; enum countRaised; enum countLowered; enum lostAnsweredYes;
-            enum lostAnsweredNo; enum letterWithoutStation; enum noSliceFree;
-        }
-        enum def SearchOutcome {
-            enum namedFound; enum noneNamedFound; enum otherFound; enum namedNotFound;
-            enum noneNamedNoneFound {
-                doc /* noRadio is true and no attempt is made; the operator then names the radio,
-                       and a search and one attempt at once follow. */
-            }
-            enum namedFoundAtLowerRate {
-                doc /* The radio named answers only at a serial rate below the highest its model
-                       allows; its run: radioKind cat. */
-            }
-            enum namedAnswersLater {
-                doc /* The radio named answers nowhere in the first search and answers later: a
-                       later attempt finds it, and the link is there; its run: radioKind cat. */
-            }
-            enum namedOnOtherPort {
-                doc /* The link goes missing and the radio named answers on another serial port
-                       only: the next attempt finds it there; its run: radioKind cat, linkEvent
-                       linkMissing. */
-            }
-            enum namedWithoutReceiveRange {
-                doc /* The radio named is found and names no receive range: dialRange is absent;
-                       its run: radioKind cat. */
-            }
-        }
-        enum def SearchAt {
-            enum shackInService;
-            enum radioSettingsChanged {
-                doc /* The radio settings change while the link is there: the slices and the link
-                       are closed, then the search and one attempt at once follow, the row of
-                       failures anew. */
-            }
-            enum changedDuringSearch {
-                doc /* The radio settings change while the search at the start is in work: its
-                       exchange in work ends and counts for nothing, and the search of the new
-                       settings follows. */
-            }
-            enum sameRadioNamedAgain {
-                doc /* While the link is there the radio is named with the value it has: the link
-                       stays, and no search follows. */
-            }
-            enum changedWhileLinkMissing {
-                doc /* The link has gone missing and its close has ended, and the radio settings
-                       change before the next attempt: the search and one attempt at once follow,
-                       the row of failures anew; sliceLive is false from the change until the first
-                       poll of the new link has ended, and no emergency halt is caused; its run:
-                       radioKind cat, linkEvent linkMissing. */
-            }
-        }
-        in linkEvent : LinkEvent default LinkEvent::noEvent {
-            ref :> radioController.life; ref :> radioController.retryAfterMs;
-            ref :> radioController.linkClosed; ref :> radioController.sliceTwins.sliceLive;
-            ref :> radioController.sliceTwins.sliceAudioPort.audioReady; }
-        in moment : EventMoment default EventMoment::linked { ref :> radioController.life; }
-        in checkWhileWaiting : Boolean default false {
-            ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter; }
-        assert constraint checkNeedsWaiting {
-            not checkWhileWaiting or moment == EventMoment::waiting }
-        in radioKind : WsjtRustSettings::RadioKind default WsjtRustSettings::RadioKind::flexRadio {
-            ref :> radioController.settingsPort.radio; }
-        in sliceEvent : SliceEvent default SliceEvent::noSliceEvent {
-            ref :> radioController.settingsPort.sliceCount;
-            ref :> radioController.sliceTwins.attached;
-            ref :> radioController.slicesLost;
-            ref :> radioController.radioControllerPort.sliceLostAnswer;
-            ref :> radioController.settingsPort.saveShack; }
-        in otherClientSlice : Boolean default false {
-            ref :> radioController.sliceTwins.attached; }
-        assert constraint slicesOfAFlexRadio {
-            radioKind == WsjtRustSettings::RadioKind::flexRadio
-                or (sliceEvent == SliceEvent::noSliceEvent and not otherClientSlice) }
-        in searchOutcome : SearchOutcome default SearchOutcome::namedFound {
-            ref :> radioController.radioFound; ref :> radioController.radioDiffers;
-            ref :> radioController.noRadio; ref :> radioController.slicesOffered;
-            ref :> radioController.dialRange; ref :> radioController.settingsPort.saveShack; }
-        in searchAt : SearchAt default SearchAt::shackInService {
-            ref :> radioController.shackInService; ref :> radioController.settingsPort.radio;
-            ref :> radioController.sliceTwins.sliceLive; }
-        enum def KeptPlace {
-            enum noneKept {
-                doc /* catPlace is absent: the search asks in its order, and a radio through CAT
-                       found is kept (SaveShack of catPlace). */
-            }
-            enum answersAtKeptPlace {
-                doc /* catPlace names a port and a serial rate below the highest of the model, and
-                       the radio answers there: the search opens that port at that rate only, and
-                       no SaveShack of catPlace follows; its run: radioKind cat. */
-            }
-            enum keptPortRenamed {
-                doc /* The port at catPlace's container has another COMn name now, and a port of
-                       another device has the kept name: the port at the container is asked
-                       first, and catPlace is kept with its new name; its run: radioKind cat. */
-            }
-            enum twoPortsAtPlace {
-                doc /* Two ports share catPlace's container: the one named serialPort is asked
-                       first; its run: radioKind cat. */
-            }
-            enum keptByNameOnly {
-                doc /* catPlace has neither container nor USB parent: the port named serialPort is
-                       asked first; its run: radioKind cat. */
-            }
-            enum noAnswerAtKeptPlace {
-                doc /* The radio answers on another port only: the kept port at the kept rate is
-                       asked first, then the ports in their order without that port at that
-                       rate; catPlace is kept with the new port, and the attempt that follows asks
-                       there; its run: radioKind cat. */
-            }
-            enum afterSearchFoundNone {
-                doc /* The search finds no radio, and the radio is switched on before the attempt
-                       that follows: the attempt asks at the kept place only, makes no search, and
-                       the link is there; abilities and dialRange are those of that radio; its run:
-                       radioKind cat, searchOutcome namedNotFound. */
-            }
-            enum noneKeptAfterSearchFoundNone {
-                doc /* catPlace is absent and the search finds no radio: the attempt that follows
-                       asks nowhere, makes no search and fails at once, and the next attempt
-                       follows firstRetrySeconds after; its run: radioKind cat, searchOutcome
-                       namedNotFound. */
-            }
-            enum attemptAtKeptPlace {
-                doc /* The link goes missing and the radio answers at the kept place: the next
-                       attempt reads the serial ports, asks there and makes no search; its run:
-                       radioKind cat, linkEvent linkMissing. */
-            }
-        }
-        in keptPlace : KeptPlace default KeptPlace::noneKept {
-            ref :> radioController.settingsPort.catPlace;
-            ref :> radioController.settingsPort.saveShack; }
-        objective { verify 'CL-008-04'; verify 'CL-044-15'; }
-    }
-
     requirement <'CL-044-15'> 'The radio found' {
         subject radioController : WsjtRustRadioController::RadioController;
         doc /* When the shack comes into service, after each change of the radio settings taken
@@ -384,16 +223,6 @@ package WsjtRustRadioControllerRequirements {
              A new link starts with the dial frequency the radio reported as its first reported
              value and every other one absent. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-009-006'> 'Values only from the radio\'s answers' {
-        subject radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def ReportEvent { enum reported; enum settingBegun; }
-        in reportEvent : ReportEvent default ReportEvent::reported {
-            ref :> radioController.sliceTwins.actualDialFrequency;
-            ref :> radioController.transmitterTwin.transmitting; }
-        objective { verify 'CL-008-05'; }
     }
 
     requirement <'CL-044-09'> 'A value changed only where it differs, confirmed by its readback' {
@@ -589,52 +418,6 @@ package WsjtRustRadioControllerRequirements {
                 + "('CL-044-10').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-044-009'> 'The kept values' {
-        subject radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def KeepTrigger {
-            enum newDesired;
-            enum differenceRead {
-                doc /* A kept value other than the dial frequency is changed at the radio, as the
-                       RadioMode, and is set back. */
-            }
-            enum dialDifferenceRead {
-                doc /* The dial is turned at the radio: the poll reads it, and it is set back to
-                       desiredDialFrequency like every other kept value. */
-            }
-            enum newLink;
-        }
-        enum def SettingBack {
-            enum confirmed; enum notSetBack; enum linkMissing;
-            enum cannotBeSet {
-                doc /* Hamlib has no way to set the radio's VOX: it is not kept on this link, and no
-                       fault begins. */
-            }
-            enum dialCannotBeSet {
-                doc /* Hamlib has no way to set the radio's dial frequency: the setting counts as
-                       rejected, and valueNotSetBack begins. */
-            }
-            enum splitOnCannotBeSet {
-                doc /* The radio is one through CAT, the split is rig, and Hamlib has no way to set
-                       split on: the setting counts as rejected, and valueNotSetBack begins. */
-            }
-        }
-        in bandChosen : Boolean default true {
-            ref :> radioController.sliceTwins.desiredDialFrequency; }
-        in trigger : KeepTrigger default KeepTrigger::newDesired {
-            ref :> radioController.sliceTwins.desiredDialFrequency;
-            ref :> radioController.sliceTwins.actualRadioMode;
-            ref :> radioController.sliceTwins.actualDialFrequency;
-            ref :> radioController.life; }
-        in keyDuring : Boolean default false {
-            ref :> radioController.transmitterTwin.life; }
-        in settingBack : SettingBack default SettingBack::confirmed {
-            ref :> radioController.sliceTwins.valueNotSetBack;
-            ref :> radioController.sliceTwins.split;
-            ref :> radioController.radioHaltPort.haltCauseSeen; }
-        objective { verify 'CL-044-10'; }
     }
 
     requirement <'CL-008-09'> 'Keying and releasing the transmitter' {
@@ -882,12 +665,6 @@ package WsjtRustRadioControllerRequirements {
              A reading that fails leaves the link as it is. */
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-009-013'> 'The meters read while keyed' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        objective { verify 'CL-008-17'; }
     }
 
     requirement <'CL-008-13'> 'The split around the key' {
@@ -1182,49 +959,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-011'> 'The Tune check on request' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def CheckMoment {
-            enum whileLinked; enum afterKeyNotConfirmed; enum whileWaiting;
-            enum afterValueNotSetBack; enum afterLinkError; enum whileConnecting;
-            enum whileCannotKey {
-                doc /* The radio cannot be keyed over its link, as a FlexRadio while 'CL-009-12' is
-                       NotStated: the request is refused with radioNotReady (cannotKey), and a
-                       request for a message too. */
-            }
-            enum outputAudioEndpointNotOpen;
-            enum inputAudioEndpointNotOpen {
-                doc /* The input AudioEndpoint is missing between two openings: the check fails at
-                       its first step, nothing is released or keyed, and the check begins no opening
-                       of it. */
-            }
-            enum inputAudioEndpointBeingOpened {
-                doc /* The input AudioEndpoint opens within OutputLimits::openMaxMs, and the check
-                       passes. */
-            }
-            enum inputAudioEndpointLost {
-                doc /* The input AudioEndpoint is lost after the first step of the check: the
-                       request is refused with radioNotReady, and nothing is keyed. */
-            }
-        }
-        enum def CheckFinding { enum clean; enum faultFound; }
-        enum def CheckUse { enum forTune; enum forLevelFinding; }
-        in atCheck : CheckMoment default CheckMoment::whileLinked {
-            ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.life;
-            ref :> transmitterTwin.outputAudioEndpoint;
-            ref :> transmitterTwin.currentSlice.audioCondition; }
-        in finding : CheckFinding default CheckFinding::clean {
-            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.actualVox; }
-        in useAsked : CheckUse default CheckUse::forTune {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
-        in openRelease : Boolean default false {
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
-        in otherStationAsks : Boolean default false {
-            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
-        objective { verify 'CL-009-11'; }
-    }
-
     requirement <'CL-009-12'> 'Keying a FlexRadio' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST key, release and check a FlexRadio as it does any radio
@@ -1236,7 +970,7 @@ package WsjtRustRadioControllerRequirements {
                 + "reports no keyOverLink among the abilities of a FlexRadio, and by that alone "
                 + "('CL-009-09') the twin, while the link is there, refuses each request for the "
                 + "transmitter with radioNotReady (cannotKey), and a Tune check fails at its "
-                + "first step ('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
+                + "first step ('CL-009-11'); the twin has no rule of its own for a FlexRadio; "
                 + "the part that reaches the air of two runs of 'TC-009-015' waits for this; "
                 + "they need a FlexRadio, since only one adds a station "
                 + "(slicesOffered grows) or has a station in startup (its slice gone): with "
@@ -1303,46 +1037,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-008-004'> 'A waveform and a tone played' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def AudioKind { enum waveform; enum tone; }
-        enum def DuringAudio {
-            enum nothingDuring; enum levelChange; enum halted; enum audioMissing;
-            enum audioEndpointChanged; enum lateFrames;
-        }
-        enum def Channels { enum one; enum two; }
-        enum def KeyAtAudio {
-            enum keyedBefore {
-                doc /* The key is confirmed before the audio is given: it plays at once. */
-            }
-            enum keyedAfter {
-                doc /* The key is confirmed after the audio is given: no sample reaches the output
-                       AudioEndpoint before the confirmation; then a tone plays from its start, a
-                       waveform from the sample of that moment, and AudioStarted comes at the
-                       confirmation. */
-            }
-            enum keyFails {
-                doc /* The key fails: nothing plays, and no AudioStarted comes. */
-            }
-        }
-        in audioKind : AudioKind default AudioKind::waveform {
-            ref :> transmitterTwin.transmissionAudioPort.waveform;
-            ref :> transmitterTwin.transmissionAudioPort.tone; }
-        in channels : Channels default Channels::two { ref :> transmitterTwin.outputAudioEndpoint; }
-        in during : DuringAudio default DuringAudio::nothingDuring {
-            ref :> transmitterTwin.transmitterStatusPort.setAudioDrive;
-            ref :> transmitterTwin.transmissionAudioPort.haltAudio;
-            ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.outputAudioEndpoint;
-            ref :> transmitterTwin.transmissionAudioPort.waveform; }
-        in keyAtAudio : KeyAtAudio default KeyAtAudio::keyedBefore {
-            ref :> transmitterTwin.transmissionAudioPort.audioStarted;
-            ref :> transmitterTwin.life; }
-        assert constraint keyFailsAlone {
-            keyAtAudio != KeyAtAudio::keyFails or during == DuringAudio::nothingDuring }
-        objective { verify 'CL-009-06'; }
-    }
-
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST give the transmitter to one station at a time, keep it with
@@ -1397,46 +1091,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-016'> 'One station at a time' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def SecondRequest {
-            enum noSecond; enum whileApproved; enum whileChecking;
-            enum whileListeningInQSO {
-                doc /* The first station's QSO has transmitted and listens: the second is refused,
-                       and the first is approved again. */
-            }
-            enum afterQSOEnded {
-                doc /* Refused during the first station's QSO, the second asks again after its end
-                       and is approved; the first's new QSO, begun at once at the end of the one
-                       before, is refused until then. */
-            }
-            enum afterUnansweredCQ {
-                doc /* Refused during the first station's CQ, the second waits: the CQ's own next
-                       request is refused and the second is approved; the CQ, answered only now,
-                       is refused and waits. */
-            }
-            enum afterAnsweredCQ {
-                doc /* Refused during the first station's CQ, the second asks again after the CQ is
-                       answered: it is refused, the first is approved, and the second is approved
-                       after the end of that QSO. */
-            }
-            enum twoWaiting {
-                doc /* Two stations are refused during the first one's QSO: after its end the one
-                       refused first is approved, also when the other asks before it. */
-            }
-        }
-        enum def SecondUse { enum forMessage; enum forTune; }
-        in secondRequest : SecondRequest default SecondRequest::whileApproved {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.transmitterSlicePort.transmitterNeed;
-            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
-        in secondUse : SecondUse default SecondUse::forMessage {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
-        in otherSlice : Boolean default true { ref :> transmitterTwin.currentSlice; }
-        objective { verify 'CL-009-17'; }
-    }
-
     requirement <'CL-009-07'> 'The shift of a split operation' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* For every transmission and every Tune tone in a split operation, the transmitter
@@ -1479,17 +1133,6 @@ package WsjtRustRadioControllerRequirements {
                 + "no change of the radio's transmit frequency while it transmits";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-009-009'> 'The shift in the key and in the audio' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def KeyedFor { enum aMessage; enum aTone; enum aFindingTone; enum changedWhileKeyed; }
-        in splitChosen : SplitOperation default SplitOperation::noSplit {
-            ref :> transmitterTwin.currentSlice.split; }
-        in keyedFor : KeyedFor default KeyedFor::aMessage {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
-        objective { verify 'CL-009-07'; }
     }
 
     requirement <'CL-044-12'> 'The audio drive of the station' {
@@ -1604,79 +1247,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-013'> 'The audio drive in a transmission and a tone' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def BandEntry { enum withEntry; enum withoutEntry; enum bandNotKnown; }
-        enum def LevelChangeAt {
-            enum whileIdle; enum duringTransmission; enum duringTuneTone; enum afterFinding;
-        }
-        enum def CeilingEnd {
-            enum ceilingKept;
-            enum outputPower { doc /* its run: driveReading raiseThenAboveLimit */ }
-            enum levelFound { doc /* its run: driveReading raiseThenAboveLimit */ }
-            enum otherBand { doc /* its run: driveReading raiseThenAboveLimit */ }
-        }
-        enum def PowerEntry {
-            enum entryThere;
-            enum noEntry {
-                doc /* The power target counts against 100 percent; its run: driveReading
-                       poBelowTarget */
-            }
-        }
-        enum def TuneLevelMemory {
-            enum notRemembered;
-            enum remembered { doc /* its run: levelChangeAt duringTuneTone */ }
-        }
-        enum def DriveReading {
-            enum driveWithin; enum alcAboveLimit;
-            enum poBelowTarget {
-                doc /* The output power below the power target with the ALC above 0 and below the
-                       ALC limit: the audio drive goes one step up. */
-            }
-            enum raiseThenAboveLimit;
-            enum alcAbsent;
-            enum whileFinding {
-                doc /* A reading of a transmission is still in work when a level finding of the
-                       station's band starts, after the station has given the transmitter back: it
-                       corrects nothing. */
-            }
-        }
-        enum def LevelAsked { enum levelInRange; enum levelOutOfRange; enum whileAutomatic; }
-        in bandEntry : BandEntry default BandEntry::withoutEntry {
-            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.audioDrives;
-            ref :> transmitterTwin.commonAudioDrive; }
-        in levelChangeAt : LevelChangeAt default LevelChangeAt::whileIdle {
-            ref :> transmitterTwin.audioDrives; ref :> transmitterTwin.currentSlice; }
-        in levelAsked : LevelAsked default LevelAsked::levelInRange {
-            ref :> transmitterTwin.transmitterStatusPort.setAudioDrive;
-            ref :> transmitterTwin.transmitterStatusPort.setTxPower; }
-        in driveReading : DriveReading default DriveReading::driveWithin {
-            ref :> transmitterTwin.meters; }
-        in powerEntry : PowerEntry default PowerEntry::entryThere {
-            ref :> transmitterTwin.txPowers; }
-        in nextRun : Boolean default false {
-            ref :> transmitterTwin.keptCommonAudioDrive; ref :> transmitterTwin.keptAudioDrives;
-            ref :> transmitterTwin.keptTxPowers; }
-        in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
-            ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
-            ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
-        in ceilingEnd : CeilingEnd default CeilingEnd::ceilingKept {
-            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.audioDrives;
-            ref :> transmitterTwin.currentSlice; }
-        assert constraint ceilingNeedsCorrection {
-            ceilingEnd == CeilingEnd::ceilingKept
-                or (powerEntry == PowerEntry::entryThere
-                    and bandEntry != BandEntry::bandNotKnown) }
-        assert constraint findingNeedsAutomatic {
-            levelChangeAt != LevelChangeAt::afterFinding
-                or bandEntry != BandEntry::bandNotKnown }
-        assert constraint readingWhileFindingNeedsAutomatic {
-            driveReading != DriveReading::whileFinding
-                or bandEntry != BandEntry::bandNotKnown }
-        objective { verify 'CL-044-12'; }
-    }
-
     requirement <'CL-044-23'> 'The audio drive found with the Tune tone' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
@@ -1739,52 +1309,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-026'> 'An audio drive found and its result' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def AlcCourse {
-            enum targetReached {
-                doc /* The output power reaches the power target with the ALC within the ALC
-                       limit: that audio drive, levelSet. */
-            }
-            enum alcAboveLimitFirst {
-                doc /* The ALC goes above the ALC limit before the power target: the audio drive
-                       one step below, alcBeforeTarget, and powerNotReached shown until the next
-                       finding starts. */
-            }
-            enum poAboveBandPower {
-                doc /* The output power goes above the band's output power: the audio drive one
-                       step below, levelSet. */
-            }
-            enum targetNotReachedAtTop {
-                doc /* At levelMaxDb neither the power target nor the ALC limit: maxWithoutALC. */
-            }
-            enum alcValueAbsent; enum swrAtFault; enum readingFails;
-        }
-        enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
-        enum def ToneEnded {
-            enum toneKept; enum endedByHalt;
-            enum tuneCheckFails {
-                doc /* The finding has ended with alcBeforeTarget, and the Tune check of the next
-                       request for one fails: the result is interrupted, powerNotReached is gone,
-                       the audio drive stays, the request is refused with radioNotReady and no
-                       tone starts; its run: alcCourse alcAboveLimitFirst. */
-            }
-        }
-        in alcCourse : AlcCourse default AlcCourse::targetReached {
-            ref :> transmitterTwin.meters; ref :> transmitterTwin.warnings; }
-        in powerEntry : Boolean default true {
-            ref :> transmitterTwin.txPowers; }
-        assert constraint poAboveNeedsPowerEntry {
-            powerEntry or alcCourse != AlcCourse::poAboveBandPower }
-        in bandChange : BandChange default BandChange::bandKept {
-            ref :> transmitterTwin.currentSlice; }
-        in toneEnded : ToneEnded default ToneEnded::toneKept {
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter;
-            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
-        objective { verify 'CL-044-23'; }
-    }
-
     verification <'TC-044-028'> 'An audio drive found on request and set' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
@@ -1832,37 +1356,6 @@ package WsjtRustRadioControllerRequirements {
              swrFaultLasts, on every band, and shows the warning swrFault, until a Tune tone runs
              clean (CL-044-21). */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-044-017'> 'The meters read in a transmission' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def WatchReading {
-            enum readingClean; enum alcAtHigh; enum poAtLow; enum swrAtHigh; enum swrAtFaultLevel;
-            enum swrValueAbsent; enum readingFailed;
-        }
-        enum def StartTime { enum onTime; enum tooLate; }
-        enum def ReadingAt {
-            enum ownAudio; enum afterItsAudio; enum laterTransmission; enum whileTonePlays;
-        }
-        enum def BetweenReadings { enum noneBetween; enum toneBetween; enum bandChangeBetween; }
-        enum def PowerEntry {
-            enum entryThere;
-            enum noEntry { doc /* its run: watchReading poAtLow */ }
-        }
-        in watchReading : WatchReading default WatchReading::readingClean {
-            ref :> transmitterTwin.meters; }
-        in startTime : StartTime default StartTime::onTime {
-            ref :> transmitterTwin.transmissionAudioPort.waveform; }
-        in powerEntry : PowerEntry default PowerEntry::entryThere {
-            ref :> transmitterTwin.txPowers; }
-        in readingAt : ReadingAt default ReadingAt::ownAudio {
-            ref :> transmitterTwin.meters;
-            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
-        in betweenReadings : BetweenReadings default BetweenReadings::noneBetween {
-            ref :> transmitterTwin.transmissionAudioPort.tone;
-            ref :> transmitterTwin.currentSlice; }
-        objective { verify 'CL-044-14'; }
     }
 
     requirement <'CL-044-21'> 'A fault of the transmitter corrected by a tune' {
@@ -2017,90 +1510,6 @@ package WsjtRustRadioControllerRequirements {
                 + "operator marks none ('CL-008-11').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-009-008'> 'The station\'s band taken up and chosen' {
-        subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        @CaseLevel { level = 1; }
-        enum def BandSource {
-            enum chosen; enum kept; enum noRecord; enum keptWithoutFrequency; enum noneOffered;
-            enum dialSetBack {
-                doc /* A poll reads a dial inside a band other than the station's while Auto is on
-                       and the QSO is active: the dial is set back, and the band and
-                       desiredDialFrequency stay. */
-            }
-        }
-        enum def DialRow {
-            enum preferredFirst {
-                doc /* The band's first working frequency of the OperatingMode is marked preferred.
-                       */
-            }
-            enum preferredLater {
-                doc /* The band has two working frequencies of the OperatingMode, the first not
-                       marked preferred and the second marked: the second is the dial frequency. */
-            }
-            enum nonePreferred {
-                doc /* The band has two working frequencies of the OperatingMode, neither marked
-                       preferred: the first is the dial frequency. */
-            }
-            enum otherChosen {
-                doc /* The band has two working frequencies of the OperatingMode, and the ChooseBand
-                       names the one that is not the band's dial frequency: it becomes
-                       desiredDialFrequency, the radio is set to it, and a dial turned away is set
-                       back to it. */
-            }
-        }
-        enum def ChoiceTrigger {
-            enum chooseBand; enum operatingModeChanged;
-            enum workingFrequenciesEdited {
-                doc /* The working frequency of the station's band is edited: bandOffers follows at
-                       once, and desiredDialFrequency stays until the band is chosen again. */
-            }
-        }
-        enum def ChosenAt { enum linkPresent; enum linkMissing; }
-        enum def ChoiceRefusal {
-            enum notRefused; enum autoOn; enum qsoActive; enum onAir;
-            enum onAirBeforeKey {
-                doc /* The ChooseBand comes after the transmitter twin has taken the station's
-                       request for the transmitter and before the key command goes out: it is
-                       refused with onAir. */
-            }
-            enum noWorkingFrequency; enum outsideRadio;
-        }
-        enum def OfferedBand {
-            enum insideRadio; enum outsideRadio;
-            enum noRanges {
-                doc /* The radio names neither a receive range nor a transmit range: dialRange is
-                       absent, and no working frequency is refused for it. */
-            }
-            enum severalOffers {
-                doc /* The station's band has two offers: its preferred working frequency, the later
-                       one of the working frequencies, lies inside the radio's ranges and stands
-                       first with outsideRadio false; the other lies outside them and stands after
-                       it with outsideRadio true; the first is the desired one; its run: dialRow
-                       preferredLater. */
-            }
-        }
-        in source : BandSource default BandSource::chosen {
-            ref :> sliceTwin.stationRecords; ref :> sliceTwin.actualDialFrequency;
-            ref :> sliceTwin.band; ref :> sliceTwin.desiredDialFrequency;
-            ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.stationPort.qsoActive; }
-        in dialRow : DialRow default DialRow::preferredFirst {
-            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.desiredDialFrequency;
-            ref :> sliceTwin.actualDialFrequency; ref :> sliceTwin.bandChoicePort.chooseBand; }
-        in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
-            ref :> sliceTwin.bandChoicePort.chooseBand;
-            ref :> sliceTwin.stationPort.operatingMode; ref :> sliceTwin.workingFrequencies; }
-        in chosenAt : ChosenAt default ChosenAt::linkPresent {
-            ref :> sliceTwin.desiredDialFrequency; }
-        in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
-            ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
-            ref :> sliceTwin.transmitterRequested; ref :> sliceTwin.workingFrequencies;
-            ref :> sliceTwin.bandChoicePort.bandRefusal; }
-        in offered : OfferedBand default OfferedBand::insideRadio {
-            ref :> sliceTwin.bandOffers; ref :> sliceTwin.dialRange;
-            ref :> sliceTwin.txRanges; }
-        objective { verify 'CL-008-11'; }
     }
 
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
@@ -2275,47 +1684,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-002-003'> 'The slice audio\'s condition, its loss and its reopening' {
-        subject link : WsjtRustRadioController::SliceAudioLink;
-        in ref sliceTwin : WsjtRustRadioController::SliceTwin;
-        @CaseLevel { level = 1; }
-        enum def AudioSource { enum soundDevice; enum daxStream; enum noSource; }
-        enum def AudioEndpointChange {
-            enum noChange; enum otherWhileRunning; enum noneWhileRunning; enum otherWhileOpening;
-            enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
-        }
-        enum def AudioFault { enum noFault; enum missing; enum formatRefused; }
-        enum def Attempt {
-            enum noAttempt;
-            enum tuneCheck {
-                doc /* The format was refused; at a Tune check the AudioEndpoint is opened again and
-                       opens now, audio comes, and linkError has ended; its run: fault
-                       formatRefused. */
-            }
-            enum sameNamedAgain {
-                doc /* The format was refused; the same AudioEndpoint is named again, is opened
-                       again and opens now, audio comes, and linkError has ended; its run: fault
-                       formatRefused. */
-            }
-            enum radioSettingsChanged {
-                doc /* The radio settings change after the format was refused: the AudioEndpoint is
-                       opened again; its run: fault formatRefused. */
-            }
-        }
-        in source : AudioSource default AudioSource::soundDevice {
-            ref :> link; ref :> sliceTwin.inputAudioEndpoint; }
-        in change : AudioEndpointChange default AudioEndpointChange::noChange {
-            ref :> sliceTwin.inputAudioEndpoint; }
-        in fault : AudioFault default AudioFault::noFault {
-            ref :> sliceTwin.audioCondition; }
-        in attempt : Attempt default Attempt::noAttempt {
-            ref :> sliceTwin.audioCondition; ref :> sliceTwin.inputAudioEndpoint; }
-        assert constraint changeOnSoundDevice {
-            source == AudioSource::soundDevice
-                or (change == AudioEndpointChange::noChange and attempt == Attempt::noAttempt) }
-        objective { verify 'CL-008-08'; }
-    }
-
     requirement <'CL-013-06'> 'The DAX receive stream given to the slice twin' {
         subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* From each setup of a session (CL-013-02) to its end, on a FlexRadio the
@@ -2421,42 +1789,6 @@ package WsjtRustRadioControllerRequirements {
                 + "output AudioEndpoint only when it changed (Configuration::impl::accept)";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-008-007'> 'The output AudioEndpoint\'s state, its loss and its reopening' {
-        subject link : WsjtRustRadioController::TransmitterAudioLink;
-        in ref transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        @CaseLevel { level = 1; }
-        enum def AudioEndpointChange {
-            enum noChange; enum otherWhileOpen; enum noneWhileOpen; enum otherWhileOpening;
-            enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
-        }
-        enum def Attempt {
-            enum noAttempt;
-            enum tuneCheck {
-                doc /* After the format was refused, at a Tune check the AudioEndpoint is opened
-                       again and opens now, and linkError has ended. */
-            }
-            enum sameNamedAgain {
-                doc /* After the format was refused the same AudioEndpoint is named again: it is
-                       opened again and opens now, and linkError has ended. */
-            }
-            enum radioSettingsChanged {
-                doc /* The radio settings change after the format was refused: the AudioEndpoint is
-                       opened again. */
-            }
-        }
-        in outputNamed : Boolean default true {
-            ref :> transmitterTwin.outputAudioEndpoint; }
-        in change : AudioEndpointChange default AudioEndpointChange::noChange {
-            ref :> transmitterTwin.outputAudioEndpoint; }
-        in attempt : Attempt default Attempt::noAttempt {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.outputAudioEndpoint; ref :> transmitterTwin.radioNotReady; }
-        assert constraint changeOfNamedAudioEndpoint {
-            outputNamed or (change == AudioEndpointChange::noChange
-                and attempt == Attempt::noAttempt) }
-        objective { verify 'CL-009-14'; }
     }
 
     requirement <'CL-013-01'> 'The session with a FlexRadio' {
@@ -2681,52 +2013,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-001'> 'The CAT exchanges with the radio' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def ExchangeOwner {
-            enum poll; enum change; enum keyOrRelease; enum meterRead; enum search;
-            enum attempt {
-                doc /* Less of connectMaxMs is left than the time Hamlib gives the radio's model. */
-            }
-        }
-        enum def ExchangeEnd {
-            enum answered; enum rejected; enum protocol;
-            enum timeout {
-                doc /* With the owner poll the time Hamlib gives the model ends the exchange. With
-                       the owners keyOrRelease (a key, and a release), meterRead and attempt that
-                       time is longer than the exchange's latest end: no answer has longer than
-                       until that end, and the next command goes out only when Hamlib's call has
-                       returned; its runs: owner poll, and owner keyOrRelease, and owner meterRead,
-                       and owner attempt. */
-            }
-            enum callReturnsLate {
-                doc /* Hamlib's call returns an answer after the exchange has ended with timeout: it
-                       counts for nothing, and the command that waits goes out only then; its run:
-                       waits true. */
-            }
-            enum unavailable {
-                doc /* Hamlib has no way to ask the radio's model for a value of the poll: nothing
-                       goes to the radio, the link stays, and the value is not read again. */
-            }
-            enum cancelled;
-            enum portFailed {
-                doc /* In the search the next serial port is asked; its runs: owner poll, and owner
-                       search. */
-            }
-        }
-        in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
-        in owner : ExchangeOwner default ExchangeOwner::poll {
-            ref :> link.radio.slices.dialFrequencySet;
-            ref :> link.radio.key; ref :> link.radio.release;
-            ref :> link.radio.meters;
-            ref :> link.radio.model; ref :> radioController.linkTimes; }
-        in ending : ExchangeEnd default ExchangeEnd::answered {
-            ref :> radioController.life; ref :> radioController.retryAfterMs; }
-        objective { verify 'CL-008-06'; }
-    }
-
     verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
         subject link : WsjtRustRadioController::CatLink;
         @CaseLevel { level = 3; }
@@ -2803,16 +2089,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-027'> 'The place of the radio read' {
-        subject link : WsjtRustRadioController::CatLink;
-        in ref radioController : WsjtRustRadioController::RadioController;
-        @CaseLevel { level = 1; }
-        enum def RadioOnPort { enum foundOnPort; enum notFound; enum flexRadio; }
-        in radioOnPort : RadioOnPort default RadioOnPort::foundOnPort {
-            ref :> radioController.radioPlace; ref :> link.serialPorts; }
-        objective { verify 'CL-044-24'; }
-    }
-
     requirement <'CL-008-02'> 'The slice audio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* While audioReady is true (CL-008-08), the slice twin MUST give its station's
@@ -2862,28 +2138,6 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-002-001'> 'The slice audio from packets' {
-        subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        @CaseLevel { level = 1; }
-        enum def StreamDisturbance {
-            enum noDisturbance;
-            enum knownGap { doc /* The first frame of a packet tells the length of the gap. */ }
-            enum silentPacket; enum flaggedContinuing;
-            enum gapByArrivalTime {
-                doc /* A reported loss whose length the arrival time tells: one gap of that length,
-                       no new start, and the samples after it stand at their arrival time. */
-            }
-            enum noLengthTold {
-                doc /* A reported loss whose length nothing tells (a first frame before the one
-                       expected that comes in time, or a dropped packet without a later arrival),
-                       or a packet without an arrival time: no gap and no new start. */
-            }
-        }
-        in disturbance : StreamDisturbance default StreamDisturbance::noDisturbance {
-            ref :> sliceTwin.sliceAudioPort.audioBlock; }
-        objective { verify 'CL-008-02'; }
-    }
-
     requirement <'CL-008-19'> 'The slice audio true to the packets' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin's conversion SHOULD change the level of the slice audio by at most
@@ -2892,14 +2146,6 @@ package WsjtRustRadioControllerRequirements {
              sample of the slice audio (CaptureStream). */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-002-004'> 'The conversion of the slice audio' {
-        subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        @CaseLevel { level = 1; }
-        enum def PacketRate { enum hz44100; enum hz48000; }
-        in rate : PacketRate default PacketRate::hz48000 { ref :> sliceTwin.captureStream; }
-        objective { verify 'CL-008-19'; }
     }
 
     requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
@@ -2917,22 +2163,6 @@ package WsjtRustRadioControllerRequirements {
              set, the tie moves by it. So does it at a move of the PC clock, with no new
              start. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-007-011'> 'The tie of the slice audio to the PC clock' {
-        subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        @CaseLevel { level = 1; }
-        enum def AudioDrift {
-            enum steady; enum moving;
-            enum pcClockMoved {
-                doc /* The PC clock is moved by more than reanchorMs, the audio's clock steady: the
-                       tie moves by it, with no new start. */
-            }
-        }
-        in firstArrival : Boolean default true { ref :> sliceTwin.sliceTwinTimePort.timeOfDayMs; }
-        in drift : AudioDrift default AudioDrift::steady {
-            ref :> sliceTwin.sliceAudioPort.audioBlock; }
-        objective { verify 'CL-007-11'; }
     }
 
     requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {

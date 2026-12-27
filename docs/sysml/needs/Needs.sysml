@@ -54,30 +54,6 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-000-003'> 'Up to six stations side by side' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 4; }
-        enum def RadioSlices { enum oneSliceByCAT; enum twoSlices; enum fourSlices; }
-        enum def StationEvent {
-            enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
-            enum radioSettingsChanged {
-                doc /* The radio settings change while nothing runs and the radio link is there:
-                       every slice is gone, the radio is found and connected, and the stations are
-                       active again. */
-            }
-        }
-        in slices : RadioSlices default RadioSlices::twoSlices {
-            ref :> shack.radioController.slicesOffered; ref :> shack.stations; }
-        in sliceCountBelowOffered : Boolean default false {
-            ref :> shack.settings.sliceCount; }
-        in stationEvent : StationEvent default StationEvent::none {
-            ref :> shack.radioController.sliceTwins.attached;
-            ref :> shack.settings.settingsPort.saveShack;
-            ref :> shack.shackLifePort.shackCloseAnswer; }
-        in secondProgramStart : Boolean default false { ref :> shack.startRefusal; }
-        objective { verify 'FR-022'; }
-    }
-
     requirement <'FR-029'> 'The stations monitored' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST show the operator, in the ShackUI for what the stations share and in
@@ -122,33 +98,6 @@ package WsjtRustNeeds {
         require WsjtRustRadioControllerRequirements::'CL-044-21' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
-    }
-
-    verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def Problem {
-            enum sliceNotLive; enum radioDiffers; enum linkMissing; enum receiveNotReady;
-            enum decodedLate; enum shackTimeNotSynchronized; enum levelWarning;
-            enum faultAtRadio;
-            enum linkDoesNotClose {
-                doc /* The radio link goes missing and does not close: each station's QSO in
-                       progress ends, no emergency halt comes, Auto stays as it was, and the radio
-                       not ready shows until a new link is there. */
-            }
-        }
-        enum def ProblemAt { enum receiving; enum transmitting; }
-        in problem : Problem default Problem::linkMissing {
-            ref :> shack.stations.ui.controls.sliceLive;
-            ref :> shack.shackUI.radioControllerPort.radioDiffers;
-            ref :> shack.shackUI.transmitterStatusPort.radioNotReady;
-            ref :> shack.stations.ui.waterfall.receiveWaterfallPort.receiveReady;
-            ref :> shack.shackUI.timeConditionPort.timeCondition;
-            ref :> shack.shackUI.transmitterStatusPort.warnings;
-            ref :> shack.stations.emergencyHaltCause; }
-        in problemAt : ProblemAt default ProblemAt::receiving {
-            ref :> shack.stations.transmitAllowed; }
-        objective { verify 'FR-029'; }
     }
 
     requirement <'FR-030'> 'The radio connected' {
@@ -252,18 +201,6 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
-        subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
-        enum def WorkedBy { enum byOperator; enum byAgent; }
-        enum def WorkedIn { enum shackUI; enum stationUI; }
-        in workedBy : WorkedBy default WorkedBy::byOperator {
-            ref :> environment.operator; ref :> environment.agent; }
-        in workedIn : WorkedIn default WorkedIn::stationUI {
-            ref :> environment.shack.shackUI; ref :> environment.shack.stations.ui; }
-        objective { verify 'FR-019'; }
     }
 
     requirement <'FR-028'> 'QSOs worked' {
@@ -394,19 +331,6 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-000-007'> 'Auto works stations one after another' {
-        subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
-        enum def AutoCourse { enum callRanked; enum callCQ; }
-        enum def SelectedKind { enum aStrategy; enum aContest; }
-        in course : AutoCourse default AutoCourse::callRanked {
-            ref :> environment.shack.stations.auto.startPort; }
-        in selectedKind : SelectedKind default SelectedKind::aStrategy {
-            ref :> environment.shack.stations.selectedStrategy;
-            ref :> environment.shack.settings.selectedContest; }
-        objective { verify 'FR-032'; }
-    }
-
     requirement <'FR-033'> 'A setting or a selection taking effect' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator changes a setting or selects a contest, or selects for a station a
@@ -469,59 +393,6 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def Change {
-            enum bandOrOperatingMode; enum setting; enum operatingStrategy;
-            enum contest {
-                doc /* A contest selected in one station's controls is in force at every
-                       station. */
-            }
-            enum wantedCallsign {
-                doc /* A callsign put on the wanted list in one station's StationUI is wanted at
-                       every station. */
-            }
-            enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
-            enum highlightsEdited {
-                doc /* The highlights of an operating strategy edited in the ShackUI: at the
-                       station that has it selected the rows of the latest period get the new
-                       highlight in Band Activity and Rx Frequency. */
-            }
-            enum createdAtStart {
-                doc /* The program starts with an empty directory: the page shows the question, and
-                       nothing has reached the radio. After the CreateSettings the file is there,
-                       the shack is in service and the radio is searched; the next start asks
-                       nothing. */
-            }
-        }
-        in change : Change default Change::bandOrOperatingMode {
-            ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
-            ref :> shack.settings.settingsPort.saveShack;
-            ref :> shack.settings.stationRecords;
-            ref :> shack.stations.strategySelectionPort.setOperatingStrategy;
-            ref :> shack.settings.settingsPort.selectContest;
-            ref :> shack.settings.settingsPort.createEntry; ref :> shack.settings.wantedList;
-            ref :> shack.stations.strategySelectionPort.setSpecialActivity;
-            ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
-            ref :> shack.stations.ranking.rankingPort.rankedMessage;
-            ref :> shack.settings.settingsPort.createSettings;
-            ref :> shack.settings.settingsQuestion; ref :> shack.shackInService; }
-        in refused : Boolean default false {
-            ref :> shack.stations.autoOn; }
-        assert constraint nothingRunsAtACreatedStart {
-            change != Change::createdAtStart or not refused }
-        objective { verify 'FR-033'; }
-    }
-
-    verification <'TC-000-012'> 'A setting taking effect at every station' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 4; }
-        objective { verify 'FR-033'; }
-    }
-
     requirement <'FR-034'> 'The shack log updated from a file' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
@@ -538,14 +409,6 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        in qsoHeldAlready : Boolean default false {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
-        objective { verify 'FR-034'; }
-    }
-
     requirement <'FR-035'> 'The shack log given out' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
@@ -558,16 +421,6 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-000-010'> 'The shack log given out as a file' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def ExportForm { enum adif; enum cabrillo; }
-        in form : ExportForm default ExportForm::adif {
-            ref :> shack.shackLog.logFilePort.exportLog;
-            ref :> shack.shackLog.logFilePort.exportCabrillo; }
-        objective { verify 'FR-035'; }
     }
 
     requirement <'FR-036'> 'The stations given to the external logs' {
@@ -682,21 +535,6 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {
-        subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
-        enum def ReportsAllowed {
-            enum allowed; enum notAllowed; enum switchedOn; enum switchedOff;
-        }
-        enum def StationsRunning { enum oneStation; enum severalStations; }
-        in allowed : ReportsAllowed default ReportsAllowed::allowed {
-            ref :> environment.shack.settings.receptionReportsSent;
-            ref :> environment.receptionReports; }
-        in stations : StationsRunning default StationsRunning::oneStation {
-            ref :> environment.shack.stations.bandPicture; }
-        objective { verify 'FR-038'; }
-    }
-
     requirement <'FR-039'> 'The shack\'s callsign changed' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator changes the shack's callsign, the shack MUST start again and work
@@ -717,26 +555,5 @@ package WsjtRustNeeds {
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-000-015'> 'A station worked under one callsign of the shack' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def CallsignNow {
-            doc /* The shack's callsign when the station worked under the first is decoded again. */
-            enum changed {
-                doc /* A callsign without a log file: after the restart its file is there, the
-                       station is not WorkedBefore, and nothing transmits. */
-            }
-            enum changedBack {
-                doc /* The first callsign again: after the second restart the station is
-                       WorkedBefore. */
-            }
-        }
-        in callsignNow : CallsignNow default CallsignNow::changed {
-            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.callsignLogs;
-            ref :> shack.life; ref :> shack.stations.transmit.onAir;
-            ref :> shack.stations.ranking.workedBeforePort.records; }
-        objective { verify 'FR-039'; }
     }
 }

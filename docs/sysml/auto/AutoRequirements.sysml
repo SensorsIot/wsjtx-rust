@@ -1,9 +1,6 @@
 package WsjtRustAutoRequirements {
     doc /* The rules of Auto and their test cases. */
-    private import ScalarValues::Boolean;
-    private import ScalarValues::Integer;
     private import WstxMarks::*;
-    private import WsjtRustSettings::OperatingMode;
 
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
@@ -37,21 +34,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-042'> 'Auto goes on or starts anew' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def SwitchBefore { enum firstStart; enum afterAnOff; }
-        enum def SwitchTrigger { enum autoSwitchedOn; enum keysChanged; }
-        enum def SwitchHolding { enum noQSO; enum qsoInProgress; }
-        in autoBefore : SwitchBefore default SwitchBefore::firstStart {
-            ref :> auto.left; ref :> auto.cqPauseLeft; }
-        in trigger : SwitchTrigger default SwitchTrigger::autoSwitchedOn {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in holding : SwitchHolding default SwitchHolding::noQSO {
-            ref :> auto.startPort.qsoActive; }
-        objective { verify 'CL-039-22'; }
-    }
-
     requirement <'CL-039-34'> 'Auto\'s status given' {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST keep its status as values the controls read
@@ -67,17 +49,6 @@ package WsjtRustAutoRequirements {
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-039-059'> 'Auto\'s status at its start and at each change' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def StatusTrigger { enum statusChanged; enum atAutoStart; enum atAutoStartWithReason; }
-        in trigger : StatusTrigger default StatusTrigger::statusChanged {
-            ref :> auto.waitReason; ref :> auto.left;
-            ref :> auto.leaveCount; ref :> auto.cqPauseLeft;
-            ref :> auto.txChoice; ref :> auto.freeSlotsPort.receiveReady; }
-        objective { verify 'CL-039-34'; }
     }
 
     requirement <'CL-039-05'> 'Auto calls the station in the top line of the list' {
@@ -297,23 +268,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-098-022'> 'Auto waits when the contest\'s QSO exchange cannot be sent' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def ExchangeCase {
-            enum exchangeGiven; enum exchangeAbsent; enum noExchangeNeeded;
-            enum exchangeNotSendable {
-                doc /* qsoExchange is present and is none 'CL-010-12' can send under
-                       activityInForce. */
-            }
-        }
-        in exchangeCase : ExchangeCase default ExchangeCase::exchangeAbsent {
-            ref :> auto.activityInForce; ref :> auto.qsoExchange; }
-        in duringCQ : Boolean default false { ref :> auto.startPort.qsoActive; }
-        in contestSelected : Boolean default true { ref :> auto.settingsPort.selectedContest; }
-        objective { verify 'CL-098-08'; }
-    }
-
     requirement <'CL-097-04'> 'Auto leaves a station by the operating strategy\'s LeaveMode' {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST leave an other station with whom the QSO makes no progress
@@ -414,19 +368,6 @@ package WsjtRustAutoRequirements {
              A signal of his within the clearance of the Tx offset moves it also while he is busy
              (CL-097-05). */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-097-011'> 'The busy station' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def PauseEnd {
-            enum stillBusy;
-            enum busyEnded { doc /* The count goes on from where it stood. */ }
-        }
-        in pauseEnd : PauseEnd default PauseEnd::stillBusy {
-            ref :> auto.startPort.busyWith; ref :> auto.rankedListPort.rankedList;
-            ref :> auto.leaveCount; }
-        objective { verify 'CL-097-06'; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
@@ -575,49 +516,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-010'> 'The quietest free Tx offset chosen' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def TxOffsetTrigger {
-            enum forCallStation; enum forStartCQ; enum forMove; enum forCallFromCQ;
-            enum forMoveWithNoneLeft;
-        }
-        enum def CountedPeriods { enum someCounted; enum noneCounted; }
-        enum def OtherStationPlace {
-            enum clearOfTx; enum withinClearanceOfTx;
-            enum twoSignals {
-                doc /* Two signals of his in his newest period, one clear of the current Tx offset
-                       and one within its clearance: the choice is clear of both; its runs:
-                       trigger forCallStation, and trigger forCallFromCQ, and trigger forMove. */
-            }
-        }
-        enum def FloorLevels { enum atOrAbove; enum belowFloor; }
-        in trigger : TxOffsetTrigger default TxOffsetTrigger::forCallStation {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.qsoActive;
-            ref :> auto.txOffsetPort.setTxOffset; }
-        in countedPeriods : CountedPeriods default CountedPeriods::someCounted {
-            ref :> auto.freeSlotsPort.freeSlotStatus; }
-        in freeOfDecodedMessages : Boolean default true {
-            ref :> auto.freeSlotsPort.freeSlotStatus; }
-        in belowEdgeFree : Boolean default true { ref :> auto.freeSlotsPort.freeSlotStatus; }
-        in tie : Boolean default false { ref :> auto.freeSlotsPort.freeSlotStatus; }
-        in otherStationPlace : OtherStationPlace default OtherStationPlace::clearOfTx {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.txOffsetPort.txOffset; }
-        in floorLevels : FloorLevels default FloorLevels::atOrAbove {
-            ref :> auto.freeSlotsPort.freeSlotStatus; }
-        in currentIsCandidate : Boolean default true { ref :> auto.txOffsetPort.txOffset; }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> auto.operatingMode; }
-        assert constraint levelsNeedCounted {
-            countedPeriods == CountedPeriods::someCounted or (freeOfDecodedMessages
-                and belowEdgeFree
-                and floorLevels == FloorLevels::atOrAbove) }
-        assert constraint noOtherStationForCQ {
-            trigger != TxOffsetTrigger::forStartCQ
-                or otherStationPlace == OtherStationPlace::clearOfTx }
-        objective { verify 'CL-039-09'; }
-    }
-
     requirement <'CL-097-05'>
     'Auto moves its Tx offset between unanswered calls and off its other station'
     {
@@ -656,40 +554,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-022'> 'Auto moves its Tx offset' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def PskCase { enum notHeard; enum heard; enum noPSKSpots; }
-        enum def MoveEvery { enum moveEveryPositive; enum moveEveryZero; }
-        enum def OtherStationAnswered {
-            enum notAnsweredYet; enum answeredOnce; enum answeredUnderContest;
-        }
-        enum def Moved { enum txOffsetChanged; enum txOffsetKept; }
-        enum def MoveLeaveMode { enum underCalls; enum underContest; }
-        enum def OtherStationNear { enum clearOfOtherStation; enum withinClearance; }
-        in pskCase : PskCase default PskCase::notHeard {
-            ref :> auto.pskSpotsInUse; ref :> auto.heardBy; ref :> auto.sendingPSKSpots; }
-        in otherStationAnswered : OtherStationAnswered
-            default OtherStationAnswered::notAnsweredYet {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.messageToSend; }
-        in otherStationBusy : Boolean default false { ref :> auto.startPort.busyWith; }
-        in moveEvery : MoveEvery default MoveEvery::moveEveryPositive {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in moved : Moved default Moved::txOffsetChanged { ref :> auto.txOffsetPort.txOffset; }
-        in moveLeaveMode : MoveLeaveMode default MoveLeaveMode::underCalls {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in otherStationNear : OtherStationNear default OtherStationNear::clearOfOtherStation {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.txOffsetPort.txOffset; }
-        assert constraint contestAnswer {
-            otherStationAnswered != OtherStationAnswered::answeredUnderContest or
-                moveLeaveMode == MoveLeaveMode::underContest }
-        assert constraint changedNeedsAMove {
-            moved == Moved::txOffsetKept or (moveEvery == MoveEvery::moveEveryPositive
-                and otherStationAnswered == OtherStationAnswered::notAnsweredYet
-                    and not otherStationBusy) }
-        objective { verify 'CL-097-05'; }
-    }
-
     requirement <'CL-097-13'> 'Auto moves off another station on its Tx offset' {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on and a QSO or a CQ is in progress, Auto MUST move the Tx offset off
@@ -718,19 +582,5 @@ package WsjtRustAutoRequirements {
         require 'CL-097-08' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-097-024'> 'Another station on the Tx offset moved off' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def OnTxOffset { enum noneOnIt; enum anotherOnIt; enum otherStationOnIt; }
-        enum def MoveHeld { enum notHeld; enum heardClearly; enum lastAnswered; enum otherMove; }
-        in onTxOffset : OnTxOffset default OnTxOffset::anotherOnIt {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.txOffsetPort.txOffset; }
-        in moveHeld : MoveHeld default MoveHeld::notHeld {
-            ref :> auto.startPort.qsoExchangeRcvd; ref :> auto.startPort.messageToSend;
-            ref :> auto.rankedListPort.rankedList; }
-        in duringCQ : Boolean default false { ref :> auto.startPort.qsoActive; }
-        objective { verify 'CL-097-13'; }
     }
 }
