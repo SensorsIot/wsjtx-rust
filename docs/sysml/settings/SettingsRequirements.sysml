@@ -405,20 +405,6 @@ package WsjtRustSettingsRequirements {
             ref :> settings.operatingStrategies;
             ref :> settings.contestKeys; ref :> settings.contests;
             ref :> settings.unusableSaved; }
-        enum def UnnamedMembers {
-            enum noUnnamedMember;
-            enum withUnnamedMembers {
-                doc /* The file of shackSettings has the members call_first and repetition_limit,
-                       and the RankingKeys of a kept operating strategy, of a StationRecord's
-                       selectedStrategy, of kept contestKeys and of a kept ContestFile have
-                       calling_stations_first: each part is used, with every other value as it is
-                       written; and a ReplaceContestFile whose contests have it is taken alike. */
-            }
-        }
-        in unnamedMembers : UnnamedMembers default UnnamedMembers::noUnnamedMember {
-            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
-            ref :> settings.contestKeys; ref :> settings.contests; ref :> settings.holdTx;
-            ref :> settings.settingsPort.replaceContestFile; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -486,6 +472,12 @@ package WsjtRustSettingsRequirements {
         @ForRegressionTests;
         enum def KeptForm {
             enum present;
+            enum presentWithFormerMembers {
+                doc /* Of the present form, the file of shackSettings has call_first and
+                       repetition_limit, and the RankingKeys of the kept operating strategies, of
+                       contestKeys and of the ContestFile have calling_stations_first: each part is
+                       used, and every other value is as it is written. */
+            }
             enum earlier {
                 doc /* The file of every part, with a value for each it can hold, the station
                        location of the kept callsign among them. This run and that of firstChange

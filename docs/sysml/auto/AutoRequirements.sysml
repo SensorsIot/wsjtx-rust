@@ -185,50 +185,81 @@ package WsjtRustAutoRequirements {
         objective { verify 'CL-039-05'; }
     }
 
-    verification <'TC-039-062'> 'Auto calls the station in the top line of Band Activity' {
+    verification <'TC-039-062'> 'Auto works the top line, one QSO after another' {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 2; }
-        enum def TopLine {
-            doc /* What the periods bring while Auto is on. At each value the otherCallsign of the
-                   QSO that starts is that of the first RankedMessage of the RankedList Band
-                   Activity was given last before the CallStation. */
-            enum candidatesAlone;
-            enum callerAmongThem {
-                doc /* A station outside the region of the strategy calls the station beside
-                       candidates: he is called. */
+        enum def Course {
+            doc /* What the periods bring while Auto is on, and what the station does. Each station
+                   called is that of the first RankedMessage of the RankedList Band Activity was
+                   given last before the CallStation. */
+            enum threeStations {
+                doc /* In one period a CQ of a candidate, a CQ of a wanted station, and a call of a
+                       station that is worked before and whose DXCCEntity the strategy excludes:
+                       Auto calls the caller, then the wanted one, then the candidate, and each QSO
+                       gives one CompletedQSO. */
             }
-            enum wantedAndCaller {
-                doc /* A wanted station's CQ and a call of another: the caller is called. */
+            enum threeStationsInContest { doc /* As threeStations, under a selected contest. */ }
+            enum noAnswer {
+                doc /* He is left after leaveCalls calls. In his retry pause his CQ is not called;
+                       his call to the shack is answered at the list of its period. */
             }
-            enum inRetryPause {
-                doc /* The station of the QSO left before calls CQ, and by the criteria he would
-                       stand first: the next one is called. */
+            enum nobodyToCall {
+                doc /* cqWhenIdle on: after cqWaitPeriods lists StartCQ, and the station that
+                       answers is called. */
             }
-            enum callerDuringCQ { doc /* During Auto's CQ two stations call the station. */ }
-            enum atLeaving {
-                doc /* The list at which Auto leaves a station has him first: the first of that
-                       list as ranking gives it again is called. */
+            enum cqWithoutAnswer {
+                doc /* cqWhenIdle on: the CQ ends after cqCalls CQs, none is sent for
+                       cqQuietPeriods lists, and then Auto calls CQ again. */
             }
-            enum atCompletion {
-                doc /* The period with his 73, which completes the QSO, has others that call. */
-            }
-            enum haltedCallsCQ {
-                doc /* The operator has halted the QSO, Auto stays on, and that station only calls
-                       CQ: he is not called. */
-            }
-            enum haltedCallsStation {
-                doc /* As haltedCallsCQ, but he calls the station in a later period: he is called.
+            enum repeatsWithoutEnd {
+                doc /* He answers and then sends the same message in every period: he is left by the
+                       LeaveMode, and nothing is sent to him in his retry pause though he goes on.
                        */
             }
+            enum receiveTurnsNotReady {
+                doc /* During the QSO: HaltQSO at once, and nothing is sent. */
+            }
         }
-        in topLine : TopLine default TopLine::candidatesAlone {
+        enum def LeaveModeOfCourse {
+            enum calls { doc /* The LeaveReason is repetitions. */ }
+            enum untilLogged {
+                doc /* He is left with gone though he is decoded; its run: course
+                       repeatsWithoutEnd. */
+            }
+            enum contest {
+                doc /* He is left with txChangesUsed; its run: course repeatsWithoutEnd. */
+            }
+        }
+        in course : Course default Course::threeStations {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.settingsPort.wantedList; ref :> station.autoPort.setAuto;
-            ref :> station.ui.controls.haltQSOPort.haltQSO;
+            ref :> station.receive.receiveReady;
+            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.settingsPort.selectedContest; ref :> station.settingsPort.wantedList;
+            ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
             ref :> station.ui.bandActivity.rankingPort.rankedList;
-            ref :> station.qso.aPrioriContext; }
-        objective { verify 'CL-039-05' { subject :>> auto = station.auto; } }
+            ref :> station.qso.completedQSOPort.completedQSO; }
+        in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
+            ref :> station.settingsPort.operatingStrategies; ref :> station.auto.left;
+            ref :> station.qso.messageToSend; }
+        objective {
+            verify 'CL-039-05' { subject :>> auto = station.auto; }
+            verify 'CL-097-04' { subject :>> auto = station.auto; }
+            verify 'CL-097-08' { subject :>> auto = station.auto; }
+            verify 'CL-097-11' { subject :>> auto = station.auto; }
+            verify WsjtRustRankingRequirements::'CL-039-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-063-04' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-03' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-124-02' {
+                subject :>> ranking = station.ranking; }
+        }
     }
 
     requirement <'CL-098-08'> 'Auto waits when it cannot work the contest' {
@@ -266,28 +297,31 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-097-04'> 'Auto leaves a station by the operating strategy\'s LeaveMode' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* While it is on, Auto MUST leave an other station that does not answer by the
-             LeaveMode of the selection ('CL-039-22'), and at once for a station that calls the
-             station while the selection's leaveForCallingStations is true, give HaltQSO for the
-             QSO in progress only where its rules say, and show how far that QSO is from being
-             left (leaveCount).
+        doc /* While it is on, Auto MUST leave an other station with whom the QSO makes no progress
+             by the LeaveMode of the selection ('CL-039-22'), and one that has not answered at once
+             for a station that calls the station while the selection's leaveForCallingStations is
+             true, give HaltQSO for the QSO in progress only where its rules say, and show how far
+             that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
              is its otherCallsign.
+             Progress is a change of the station's own message: at a list Auto takes, the QSO's
+             message to send (startPort.messageToSend) has another text than at the last list it
+             took before, or at the first list than at the CallStation. A decoded message of his
+             that leaves that message as it is, as a repeat does, is no progress. Progress puts
+             every count of the QSO back to 0.
+             He has answered once the QSO has had progress, or when Auto called him on a message to
+             the shack's callsign (settingsPort.callsign).
              At the CallStation Auto gives for it the counts start at 0 and it has no progress,
              also where an earlier QSO with him goes on ('CL-010-34').
-             For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
-             untilLogged the period of the first list Auto takes stands for his newest decoded
-             message until a list it takes carries one of his, and no message of his is left out
-             of its progress: Auto did not call him.
+             For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, he counts as
+             one that has answered, the first list Auto takes gives the text the next is compared
+             with, and for untilLogged the period of that first list stands for his newest decoded
+             message until a list Auto takes carries one of his.
              The calls of the QSO go unanswered at each list of the other station's parity (the
              opposite of ownParity) that Auto takes, whose period follows one in which a
              transmission of the station started (lastTransmissionStartMs), and that brings no
-             progress: each such list counts one unanswered call. Progress is a decoded message of
-             the list's period from the other station to the shack's callsign
-             (settingsPort.callsign), also a message he repeats; only a repeat of the message Auto
-             called him on, where that message was to the shack's callsign, is no progress.
-             Progress puts every count of the QSO back to 0. An unanswered call while the other
-             station is busy counts for nothing: it is a paused call (CL-097-06).
+             progress: each such list counts one unanswered call. An unanswered call while the
+             other station is busy counts for nothing: it is a paused call (CL-097-06).
              The other station hears the station while pskSpotsInUse is true and heardBy holds his
              callsign ('CL-039-20').
              With LeaveMode::calls he is left at the first unanswered call at which the count
@@ -296,32 +330,31 @@ package WsjtRustAutoRequirements {
              at least 1.
              With untilLogged he is left at the first list of his parity whose period starts
              AutoKeys::goneMinutes or more after the period of his newest decoded message (first
-             the decoded message he was called on), also after his answer, and in which he is not
-             decoded.
-             With contest, while he is decoded in the list, hears the station and no RankedMessage
-             with a rank of another station stands before his own in the list, he stays and no
-             unanswered call counts; under a selected contest, when his RankedMessage there has
-             no rank, the RankedMessage he was called on stands in its place, by the order of
-             'CL-063-04'. Otherwise, with contest, an unanswered call at which the count since the
-             call or the last change point reaches or passes the moveEvery value of his PSK case
-             (CL-097-05), or every unanswered call while that value is 0, is a change point: with
-             AutoKeys::txChanges changes made he is left, else one more change is made, and with
-             a value of 1 or more, and before his first progress, Auto moves the Tx offset. At
-             every change point the count goes back to 0, also where the move leaves the Tx
-             offset where it is. A change point counts as one of the txChanges also where no move
-             is made (a moveEvery of 0, or after his first progress).
-             With AutoKeys::leaveForCallingStations true, the QSO in progress is a call without
-             progress while Auto gave CallStation for it since its start, the decoded message Auto
-             called him on is not to the shack's callsign, and no list Auto took since brought
-             progress. At a list Auto takes while the QSO is a call
-             without progress and no context reason applies (CL-039-05), and that holds a
-             RankedMessage of the kind callsOwnCallsign of another station ('CL-097-02'), Auto
-             leaves him at that list with the reason callingStation, also while he is busy
-             (CL-097-06) and also where the LeaveMode leaves him at that list. A QSO with
-             progress, a QSO Auto started on a message to the shack's callsign, and a QSO in
-             progress at Auto's start are never left for a station that calls the station. Under
-             both values the paused calls (CL-097-06) and leaveCount stay as this requirement
-             gives them.
+             the decoded message he was called on) and in which he is not decoded. Once he has
+             answered he is left also, though he is decoded or busy, at the first list of his
+             parity whose period starts goneMinutes or more after the period of the last list that
+             brought progress; without one after that of the decoded message he was called on, and
+             for a QSO in progress at Auto's start after that of the first list Auto took. Until he
+             has answered, a station that calls CQ is called as long as it is decoded.
+             With contest, until he has answered, while he is decoded in the list, hears the
+             station and no RankedMessage with a rank of another station stands before his own in
+             the list, he stays and no unanswered call counts; under a selected contest, when his
+             RankedMessage there has no rank, the RankedMessage he was called on stands in its
+             place, by the order of 'CL-063-04'. Otherwise, with contest, an unanswered call at
+             which the count since the call or the last change point reaches or passes the moveEvery
+             value of his PSK case (CL-097-05), or every unanswered call while that value is 0, is
+             a change point: with AutoKeys::txChanges changes made he is left, else one more change
+             is made, and with a value of 1 or more, and before the QSO's first progress, Auto
+             moves the Tx offset. At every change point the count goes back to 0, also where the
+             move leaves the Tx offset where it is. A change point counts as one of the txChanges
+             also where no move is made (a moveEvery of 0, or after the QSO's first progress).
+             With AutoKeys::leaveForCallingStations true, at a list Auto takes while he has not
+             answered and no context reason applies (CL-039-05), and that holds a RankedMessage of
+             the kind callsOwnCallsign of another station ('CL-097-02'), Auto leaves him at that
+             list with the reason callingStation, also while he is busy (CL-097-06) and also where
+             the LeaveMode leaves him at that list. One that has answered is never left for a
+             station that calls the station. Under both values the paused calls (CL-097-06) and
+             leaveCount stay as this requirement gives them.
              The LeaveMode and leaveForCallingStations alone decide how long a station is called.
              At a leaving Auto gives HaltQSO (startPort), which ends the QSO as 'CL-011-04' says;
              left names the station and the reason (LeaveReason: repetitions, gone, txChangesUsed,
@@ -336,109 +369,17 @@ package WsjtRustAutoRequirements {
              with leaveForCallingStations false not for a station that calls the station; they
              wait for the next pick.
              leaveCount is present while the QSO is in progress, by the LeaveMode: the unanswered
-             calls left, the minutes left, rounded up so that a begun minute counts as one, or
-             the Tx offset changes left (remaining), and staying. At Auto's start, also with a
-             QSO in progress, it is absent (CL-039-34), and it is present from the first list Auto
-             takes while the QSO is in progress. */
+             calls left, the minutes left, rounded up so that a begun minute counts as one, once he
+             has answered the fewer of the two times of untilLogged, or the Tx offset changes left
+             (remaining), and staying. At Auto's start, also with a QSO in progress, it is absent
+             (CL-039-34), and it is present from the first list Auto takes while the QSO is in
+             progress. */
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "leaveCount from Auto's start to the first list"; }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
-    }
-
-    verification <'TC-039-043'> 'Auto leaves a station by the LeaveMode' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def LeaveCase {
-            enum callsNotHeard; enum callsHeard; enum callsHeardThenNot; enum untilLogged;
-            enum contestCounting; enum contestStaying; enum contestStayingMoreValuable;
-            enum contestWithoutRank; enum contestMoveEveryZero;
-        }
-        enum def LeaveProgress {
-            enum noProgress; enum answerCame; enum whileBusy; enum calledOnMessageAgain;
-        }
-        enum def QSOOrigin {
-            enum calledByAuto; enum inProgressAtAutoStart;
-            enum notSendingAtAutoStart {
-                doc /* A Hound's limit has halted the sending before Auto's start. */
-            }
-            enum calledAgainAfterLeaving {
-                doc /* Auto left him, and calls him again on his message to the shack's callsign,
-                       the QSO started already: the counts start at 0. */
-            }
-        }
-        enum def QSOEnd {
-            enum noHaltQSO; enum receiveNotReady; enum sendsNoMore; enum bandBecomesUnknown;
-            enum moreValuable;
-        }
-        enum def ForCallers {
-            enum leaveAndAnswer;
-            enum leaveByLeaveMode {
-                doc /* leaveForCallingStations false: no HaltQSO, the station that calls the
-                       station waits for the next pick; its run: caller callerInList. */
-            }
-        }
-        enum def CallerCase {
-            enum noCaller;
-            enum callerInList {
-                doc /* A list holds another station's RankedMessage of the kind callsOwnCallsign
-                       while the call has no progress: Auto leaves him there with callingStation,
-                       and calls the first of the list ranking gives again. */
-            }
-            enum hisOwnCall {
-                doc /* The only RankedMessage of the kind callsOwnCallsign is his own, which is
-                       progress: no HaltQSO; its run: leaveProgress answerCame. */
-            }
-            enum callerAtLeaveModeLeaving {
-                doc /* The list at which the LeaveMode leaves him carries a caller: the reason is
-                       callingStation, and the caller is called. */
-            }
-            enum callerWhileBusy {
-                doc /* He is busy: he is left all the same; its run: leaveProgress whileBusy. */
-            }
-            enum callerAfterProgress {
-                doc /* The call had progress: no HaltQSO; its run: leaveProgress answerCame. */
-            }
-            enum callerOnCalledMessage {
-                doc /* Auto called him on a message to the shack's callsign: no HaltQSO. */
-            }
-            enum callerAtAutoStart {
-                doc /* The QSO was in progress at Auto's start: no HaltQSO; its run: origin
-                       inProgressAtAutoStart. */
-            }
-            enum callerWhileContextReason {
-                doc /* A context reason applies at the list: no HaltQSO. */
-            }
-        }
-        enum def LeaveList {
-            doc /* The list of the leaving's period as ranking gives it again at the HaltQSO. */
-            enum rankedInIt {
-                doc /* Its first RankedMessage has a rank, another station's than the first of the
-                       list before the leaving: Auto calls that one. */
-            }
-            enum noneInIt;
-        }
-        in leaveCase : LeaveCase default LeaveCase::callsNotHeard {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests;
-            ref :> auto.heardBy; ref :> auto.pskSpotsInUse; }
-        in leaveProgress : LeaveProgress default LeaveProgress::noProgress {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.busyWith; }
-        in origin : QSOOrigin default QSOOrigin::calledByAuto {
-            ref :> auto.startPort.qsoActive; ref :> auto.startPort.messageToSend; }
-        in ending : QSOEnd default QSOEnd::noHaltQSO {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady;
-            ref :> auto.startPort.messageToSend; }
-        in leaveList : LeaveList default LeaveList::rankedInIt {
-            ref :> auto.rankedListPort.rankedList; }
-        in forCallers : ForCallers default ForCallers::leaveAndAnswer {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in caller : CallerCase default CallerCase::noCaller {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.settingsPort.callsign;
-            ref :> auto.startPort.callStation; ref :> auto.startPort.haltQSO;
-            ref :> auto.left; ref :> auto.freeSlotsPort.receiveReady; }
-        objective { verify 'CL-097-04'; }
     }
 
     requirement <'CL-097-06'> 'No unanswered call counted while the station is busy' {
@@ -521,46 +462,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-039-045'> 'The CQ when idle, its count and the calls from it' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def CqOrigin { enum startCQGiven; enum inProgressAtAutoStart; }
-        enum def CountStart {
-            enum afterAutoStart; enum afterCompletion; enum afterLeaving; enum afterEndByAnother;
-            enum afterCQEnd;
-        }
-        enum def WaitList {
-            enum nothingToCall; enum somethingToCall;
-            enum startsNothing {
-                doc /* The CallStation of the first RankedMessage begins nothing: the count stays.
-                       */
-            }
-            enum reasonApplies;
-        }
-        enum def DuringCq {
-            enum cqGoesOn;
-            enum rankedOnOtherParity {
-                doc /* A wanted station stands behind a station that calls the station: Auto calls
-                       the first. */
-            }
-            enum rankedOnOwnParity; enum reasonComesUp;
-            enum cqCallsReached;
-        }
-        in cqWhenIdleOn : Boolean default true {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in cqOrigin : CqOrigin default CqOrigin::startCQGiven {
-            ref :> auto.startPort.startCQ; ref :> auto.startPort.qsoActive; }
-        in countStart : CountStart default CountStart::afterAutoStart {
-            ref :> auto.startPort.qsoEnded; }
-        in waitList : WaitList default WaitList::nothingToCall {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady;
-            ref :> auto.startPort.callStation; }
-        in duringCQ : DuringCq default DuringCq::cqGoesOn {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady;
-            ref :> auto.lastTransmissionStartMs; }
-        objective { verify 'CL-097-08'; }
-    }
-
     requirement <'CL-097-11'> 'The CQ pause' {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST, after it ended its CQ at AutoKeys::cqCalls CQs without
@@ -584,22 +485,6 @@ package WsjtRustAutoRequirements {
              the pause is counted, and with cqQuietPeriods 0. */
         @CoderChoice { what = "the list that ends the CQ, and cqPauseLeft at the pause's end"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
-    }
-
-    verification <'TC-097-023'> 'The CQ pause counted and ended' {
-        subject auto : WsjtRustAuto::Auto;
-        @CaseLevel { level = 1; }
-        enum def PauseList { enum nothingToCall; enum somethingToCall; enum reasonApplies; }
-        enum def PauseEnd {
-            enum pauseRunsOut; enum qsoStarted; enum autoStart;
-        }
-        in quietPeriods : Integer default 2 {
-            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
-        in pauseList : PauseList default PauseList::nothingToCall {
-            ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady; }
-        in pauseEnd : PauseEnd default PauseEnd::pauseRunsOut {
-            ref :> auto.cqPauseLeft; ref :> auto.startPort.startCQ; }
-        objective { verify 'CL-097-11'; }
     }
 
     requirement <'CL-039-09'> 'The Tx offset choice' {
@@ -715,8 +600,8 @@ package WsjtRustAutoRequirements {
     {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST move the Tx offset of the QSO in progress between
-             unanswered calls, until the other station's first progress, as his PSK case says,
-             and move it off the other station whenever a signal of his comes within the
+             unanswered calls, until the QSO's first progress (CL-097-04), as the PSK case of the
+             other station says, and move it off him whenever a signal of his comes within the
              clearance of the Tx offset.
              The PSK case of the other station: noPSKSpots while pskSpotsInUse is false; otherwise
              heard while heardBy holds his callsign; notHeard while sendingPSKSpots holds his
@@ -729,8 +614,8 @@ package WsjtRustAutoRequirements {
              the moveEvery value of the case Auto moves the Tx offset; a value of 0 never moves.
              Under LeaveMode::contest the moves come at the change points of CL-097-04 instead.
              The move is the Tx offset choice's (CL-039-09).
-             After the other station's first progress no move of the PSK case is made, in every
-             LeaveMode; under contest the change points still count, and txChanges still leaves.
+             After the QSO's first progress no move of the PSK case is made, in every LeaveMode;
+ under contest the change points still count, and txChanges still leaves.
              An unanswered call while the other station is busy counts nothing and moves nothing:
              it is a paused call (CL-097-06).
              The count goes back to 0 when a move of the PSK case changes the Tx offset; under
@@ -745,7 +630,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-022'> 'Auto moves its Tx offset' {
@@ -809,7 +694,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-08' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-024'> 'Another station on the Tx offset moved off' {

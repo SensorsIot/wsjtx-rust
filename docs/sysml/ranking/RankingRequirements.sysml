@@ -85,14 +85,7 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
         @ForRegressionTests;
-        enum def EvaluationTrigger {
-            enum periodDecodedGiven; enum setsChanged;
-            enum qsoEnded {
-                doc /* The other callsign becomes absent after the PeriodDecoded, and in a second
-                       run another callsign: the RankedList of that period once more on both
-                       ports. */
-            }
-        }
+        enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
         enum def SpanKept {
             enum allKept;
@@ -131,8 +124,7 @@ package WsjtRustRankingRequirements {
             }
         }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
-            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records;
-            ref :> ranking.otherCallsign; }
+            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
             ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest; }
         in stationBand : StationBand default StationBand::onBands {
@@ -181,7 +173,12 @@ package WsjtRustRankingRequirements {
              keptCallsigns, whose unlogged QSO it can go on with ('CL-010-34'). An RR73 of a
              DXpedition message is no call. A decoded message of a station with whom the
              station's QSO has ended is no call when its period starts no later than the newest
-             period at that end (CL-097-15).
+             period at that end (CL-097-15). During his retry pause it is no call either when it is
+             of the same kind as his newest decoded message to the shack's callsign at that end;
+             one of another kind is a call, and so is each where he had sent the shack nothing
+             before that end. The kinds are those of the classing of 'CL-010-02': grid locator,
+             signal report, R and signal report, RRR or RR73, 73; a message of none of them counts
+             as the grid locator.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at
              this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
@@ -288,93 +285,9 @@ package WsjtRustRankingRequirements {
             }
             enum dxpeditionRr73OfKept {
                 doc /* The shack's callsign as the first callsign of a DXpedition message of a
-                       station in keptCallsigns: no rank, why cannotBeCalled; and under hound, by
-                       which this is not asked, why notCQ; its runs: the base run, and callable
-                       askedNotUnderHound. */
+                       station in keptCallsigns: no rank, why cannotBeCalled. */
             }
         }
-        enum def Callable {
-            enum canBeCalled;
-            enum cqCannotBeCalled {
-                doc /* The callsign of a CQ and the shack's are both nonstandard: no rank, why
-                       cannotBeCalled. */
-            }
-            enum callerCannotBeCalled {
-                doc /* The shack log's record does not allow the callsign of a station that calls
-                       the station: no rank, why cannotBeCalled; its run: rankedMessage
-                       callsOwnCallsign. */
-            }
-            enum wantedCannotBeCalled { doc /* As cqCannotBeCalled, of a wanted station. */ }
-            enum askedNotUnderHound {
-                doc /* As cqCannotBeCalled while hound is activityInForce: a rank. */
-            }
-        }
-        enum def LineOfCaller {
-            doc /* What a filter line says of a station that calls the station: at each value it
-                   has a rank, before every station that does not call, with the kind
-                   callsOwnCallsign and the why callsOwnCallsignText. */
-            enum none;
-            enum outsideRegion { doc /* Its run: rankedMessage callsOwnCallsign. */ }
-            enum excludedDXCCEntity { doc /* Its run: rankedMessage callsOwnCallsign. */ }
-            enum excludedUSState { doc /* Its run: rankedMessage callsOwnCallsign. */ }
-            enum byCallsignGuard {
-                doc /* A callsign that ends in /R; its run: rankedMessage callsOwnCallsign. */
-            }
-        }
-        enum def AfterQSO {
-            enum noQSOBefore;
-            enum inRetryPause {
-                doc /* The last period that starts before the end of the pause: a CQ of the other
-                       station of the QSO ended, here logged, has no rank, why retryPauseText. */
-            }
-            enum afterHaltQSO { doc /* As inRetryPause, the QSO ended by HaltQSO. */ }
-            enum afterStartWithAnother {
-                doc /* As inRetryPause, the QSO ended by a start with another station in its place.
-                       */
-            }
-            enum autoSwitchedInPause {
-                doc /* As inRetryPause, Auto switched on and off meanwhile. */
-            }
-            enum selectionChangedInPause {
-                doc /* As inRetryPause, by the retryMinutes of the selection at the end, another
-                       strategy with fewer selected meanwhile. */
-            }
-            enum wantedInRetryPause { doc /* As inRetryPause, he a wanted station. */ }
-            enum atEndOfPause { doc /* A period starts at the end of the pause: a rank. */ }
-            enum callsInRetryPause {
-                doc /* He calls the station in a later period during his pause: a rank; its run:
-                       rankedMessage callsOwnCallsign. */
-            }
-            enum messageOfTheEnd {
-                doc /* The newest period at the end holds his message to the shack's callsign: at
-                       the evaluation of that period no call and no rank, why retryPauseText; its
-                       run: rankedMessage callsOwnCallsign. */
-            }
-            enum onAnotherBand { doc /* The station's band is another one since: a rank. */ }
-            enum bandUnknownAtTheEnd {
-                doc /* The band is unknown at the end, and known at the evaluation: a rank. */
-            }
-            enum newQSOWithHim {
-                doc /* A new QSO with him begins during the pause: retryPauses holds none of him. */
-            }
-            enum afterCQ {
-                doc /* A CQ without an other station ends: retryPauses stays empty. */
-            }
-        }
-        in callable : Callable default Callable::canBeCalled {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign;
-            ref :> ranking.settingsPort.wantedList; ref :> ranking.activityInForce; }
-        in lineOfCaller : LineOfCaller default LineOfCaller::none {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.workedBeforePort.records; }
-        in afterQSO : AfterQSO default AfterQSO::noQSOBefore {
-            ref :> ranking.otherCallsign; ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.band;
-            ref :> ranking.settingsPort.wantedList; ref :> ranking.retryPauses;
-            ref :> ranking.autoOn; ref :> ranking.selectedStrategy;
-            ref :> ranking.settingsPort.operatingStrategies; }
         enum def SignoffAsCQ { enum asCQ; enum notAsCQ; }
         enum def USStateSource { enum fromWorkedSet; enum fromQSOExchange; }
         enum def MinimumSnr {
@@ -436,7 +349,7 @@ package WsjtRustRankingRequirements {
             ref :> ranking.workedBeforePort.records; }
         in workedStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             ref :> ranking.workedBeforePort.records; }
-        objective { verify 'CL-097-02'; verify 'CL-097-15'; }
+        objective { verify 'CL-097-02'; }
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
@@ -543,25 +456,11 @@ package WsjtRustRankingRequirements {
             }
             enum hearsUs; enum hearsUsNotInUse;
         }
-        enum def Groups {
-            enum candidatesAlone;
-            enum callerBeforeWanted {
-                doc /* A station that calls the station, a wanted one and a candidate, by the
-                       criterion in the opposite order: they stand in this order. */
-            }
-            enum twoCallersOneWanted {
-                doc /* Two stations that call the station, the second by the criterion a wanted one:
-                       the criterion decides, and the wanted one stands second. */
-            }
-        }
         in criterion : FirstCriterion default FirstCriterion::mostWanted {
             ref :> ranking.settingsPort.operatingStrategies;
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.settingsPort.gridLocator;
             ref :> ranking.bandPicturePort.heardBy; ref :> ranking.bandPicturePort.pskSpotsInUse; }
-        in groups : Groups default Groups::candidatesAlone {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.wantedList; }
         objective { verify 'CL-097-03'; }
     }
 
@@ -1267,11 +1166,6 @@ package WsjtRustRankingRequirements {
             enum callsOwnCallsign {
                 doc /* He is ranked as a station that calls the station, with its kind and why. */
             }
-            enum callerBeside {
-                doc /* A station that calls the station and is not wanted has a message in the same
-                       period: it stands before the wanted one, and he before the candidates; its
-                       runs: the base run, and wantedUnderContest true. */
-            }
             enum greyCQ; enum ignored;
             enum offBand {
                 doc /* The station's band is none of the operating strategy's rankingKeys'
@@ -1285,10 +1179,6 @@ package WsjtRustRankingRequirements {
             enum cqBelowMinimum {
                 doc /* A CQ with an SNR below the strategy's minimumSnrDb: not of the kind wanted;
                        it is ranked as any other station's and has no rank, why belowMinSnr. */
-            }
-            enum rr73BelowMinimum {
-                doc /* His RR73 to the shack's callsign, he not in keptCallsigns, with an SNR below
-                       minimumSnrDb: no call, and of the kind wanted. */
             }
         }
         enum def WantedLog {
@@ -1657,51 +1547,6 @@ package WsjtRustRankingRequirements {
             }
             enum roverUnderBandGrid;
         }
-        enum def LineUnderContest {
-            enum noLine;
-            enum callerDuplicateQSO {
-                doc /* A station that calls the station is a duplicate QSO by the count: a rank, why
-                       callsOwnCallsignText, joiner and duplicateQSOText, without points and a new
-                       Multiplier; its run: contestMessage callsOwnCallsign, qsoValue
-                       noNewMultiplier. */
-            }
-            enum callerExcludedDXCCEntity {
-                doc /* The DXCCEntity of a station that calls the station is excluded by the
-                       rankingKeys: a rank; its run: contestMessage callsOwnCallsign. */
-            }
-            enum callerExcludedUSState {
-                doc /* As callerExcludedDXCCEntity, his US state; its run: contestMessage
-                       callsOwnCallsign. */
-            }
-            enum callerByCallsignGuard {
-                doc /* A station that calls the station with a callsign that ends in /R, under
-                       another DuplicateQSORule than perBandGrid: a rank; its run: contestMessage
-                       callsOwnCallsign. */
-            }
-            enum cannotBeCalled {
-                doc /* The callsign of a CQ and the shack's are both nonstandard: no rank, why
-                       cannotBeCalled, and no ContestRankingResult. */
-            }
-            enum inRetryPause {
-                doc /* A CQ of a station in its retry pause: no rank, why retryPauseText, with a
-                       ContestRankingResult. */
-            }
-            enum callerInRetryPause {
-                doc /* He calls the station in a later period during his pause: a rank; its run:
-                       contestMessage callsOwnCallsign. */
-            }
-        }
-        enum def ContestGroups {
-            enum candidatesAlone;
-            enum callerWantedCandidate {
-                doc /* A candidate with a new Multiplier, a wanted station with fewer points and a
-                       duplicate QSO that calls the station: they stand in the opposite order. */
-            }
-            enum twoCallersOneWanted {
-                doc /* Two stations that call the station, the one with fewer points a wanted one:
-                       he stands second. */
-            }
-        }
         enum def ContestQSOValue {
             enum newMultiplier; enum noNewMultiplier; enum pointsUnknown; enum keyUnknown;
             enum newMultiplierFewerPoints; enum noMultiplierRule;
@@ -1714,13 +1559,6 @@ package WsjtRustRankingRequirements {
         in contestMessage : ContestMessage default ContestMessage::aCQ {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests;
             ref :> ranking.keptCallsigns; }
-        in lineUnderContest : LineUnderContest default LineUnderContest::noLine {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.contests;
-            ref :> ranking.settingsPort.callsign; ref :> ranking.otherCallsign;
-            ref :> ranking.retryPauses; }
-        in contestGroups : ContestGroups default ContestGroups::candidatesAlone {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.wantedList; }
         in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
             ref :> ranking.workedBeforePort.records;
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }

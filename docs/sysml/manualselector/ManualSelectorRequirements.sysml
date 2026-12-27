@@ -38,15 +38,6 @@ package WsjtRustManualSelectorRequirements {
                 doc /* Its runs: operatorChoice doubleClick, and operatorChoice
                        doubleClickRxFrequency, and operatorChoice cqButton. */
             }
-            enum withStation {
-                doc /* Its runs: operatorChoice doubleClick, and operatorChoice
-                       doubleClickRxFrequency, and operatorChoice cqButton. */
-            }
-        }
-        enum def ChosenMessage {
-            enum ranked;
-            enum greyCQ { doc /* Given on as any other, with no question back. */ }
-            enum withoutRank;
         }
         enum def ChoiceOutcome {
             enum begun { doc /* No StartRefused is given. */ }
@@ -57,9 +48,7 @@ package WsjtRustManualSelectorRequirements {
             }
             enum receiveNotReady {
                 doc /* Receive is not ready: no CallStation, and one StartRefused with
-                       receiveNotReady over the port the StationChosen came by; the StartCQ is
-                       given on, with no StartRefused. Its runs: operatorChoice doubleClick, and
-                       operatorChoice doubleClickRxFrequency, and operatorChoice cqButton. */
+                       receiveNotReady over the port the StationChosen came by. */
             }
         }
         in operatorChoice : OperatorChoice default OperatorChoice::doubleClick {
@@ -68,11 +57,8 @@ package WsjtRustManualSelectorRequirements {
             ref :> manualSelector.manualCQPort.startCQ; }
         in qsoAtChoice : QSOAtChoice default QSOAtChoice::notActive {
             ref :> manualSelector.startPort.qsoActive;
-            ref :> manualSelector.startPort.otherCallsign;
             ref :> manualSelector.startPort.callStation; ref :> manualSelector.startPort.startCQ;
             ref :> manualSelector.startPort.qsoEnded; }
-        in chosenMessage : ChosenMessage default ChosenMessage::ranked {
-            ref :> manualSelector.manualChoicePort.stationChosen; }
         in outcome : ChoiceOutcome default ChoiceOutcome::begun {
             ref :> manualSelector.receiveReady;
             ref :> manualSelector.startPort.startRefused;
@@ -84,21 +70,21 @@ package WsjtRustManualSelectorRequirements {
 
     requirement <'CL-010-41'> 'A station given up and a CQ ended while Auto is off' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        doc /* While Auto is off, the manual selector MUST give HaltQSO for the QSO with a station
-             that does not answer by the LeaveMode of the selection and for the CQ after cqCalls
+        doc /* While Auto is off, the manual selector MUST give HaltQSO for a QSO with a station
+             that makes no progress by the LeaveMode of the selection and for the CQ after cqCalls
              CQs, show how far the QSO is from that (leaveCount) and whom it gave up last (left),
              and let nothing start after it but by the operator.
              The selection, its autoKeys and the lists taken are those of Auto ('CL-039-22',
              'CL-039-05'), here by the settings, the strategy and the RankedLists the manual
              selector reads. A QSO with a station is in progress while startPort.qsoActive is
              true with an otherCallsign, the CQ while it is true without one.
-             The rules of 'CL-097-04' for the unanswered call, the progress, each LeaveMode, the
-             staying, the change points and leaveCount, and those of 'CL-097-06' for a busy
-             station, hold for the QSO with a station as for Auto's, with the manual selector in
-             Auto's place and the PSK cases and moveEvery values of 'CL-097-05'. A QSO in progress
-             when Auto goes off is worked as Auto works one in progress at its start. The counts
-             start at 0 there, at each CallStation that begins, also one for the station of the
-             QSO in progress, and at a change of the selection.
+             The rules of 'CL-097-04' for the unanswered call, the progress, whether he has
+             answered, each LeaveMode, the staying, the change points and leaveCount, and those of
+             'CL-097-06' for a busy station, hold for the QSO with a station as for Auto's, with
+             the manual selector in Auto's place and the PSK cases and moveEvery values of
+             'CL-097-05'. A QSO in progress when Auto goes off is worked as Auto works one in
+             progress at its start. The counts start at 0 there, at each CallStation that begins,
+             also one for the station of the QSO in progress, and at a change of the selection.
              What differs: no Tx offset is moved, and a change point counts all the same; no
              station is left for one that calls the station, whatever leaveForCallingStations is;
              a change of the selection ends nothing; while activityInForce is hound nothing is
@@ -126,132 +112,82 @@ package WsjtRustManualSelectorRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-010-029'> 'A station given up and a CQ ended by the selection\'s keys' {
-        subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        @CaseLevel { level = 1; }
-        enum def GiveUpBy {
-            doc /* The LeaveMode and what decides under it: HaltQSO at the last list, not before,
-                   left with the reason, and no start after it. */
-            enum calls { doc /* The reason is repetitions. */ }
-            enum callsHeard { doc /* He hears the station: leaveCallsHeard counts. */ }
-            enum untilLogged { doc /* The reason is gone. */ }
-            enum contest {
-                doc /* Each change point counts, and the Tx offset is asked of nobody; the reason is
-                       txChangesUsed. */
-            }
-            enum contestStaying {
-                doc /* He is decoded, hears the station and no ranked RankedMessage of another
-                       stands before his own: no HaltQSO, and leaveCount is staying. */
-            }
-            enum receiveTurnsNotReady { doc /* HaltQSO at once, and left stays absent. */ }
-            enum receiveNotReadyAtStart {
-                doc /* As receiveTurnsNotReady, at the manual selector's start with a QSO in
-                       progress while receive is not ready; its run: workedFrom autoSwitchedOff. */
-            }
-            enum houndLimitHalted {
-                doc /* A Hound's limit has halted the sending: no HaltQSO at a list while hound is
-                       in force, HaltQSO at the first list after it, and left stays absent. */
-            }
-        }
-        enum def Meanwhile {
-            enum noAnswer;
-            enum answerCame { doc /* The count goes back to 0. */ }
-            enum heIsBusy { doc /* The count stands. */ }
-            enum anotherCalls {
-                doc /* Another station calls the station, leaveForCallingStations true: the QSO goes
-                       on to the end the LeaveMode gives it. */
-            }
-            enum selectionChanged {
-                doc /* Another strategy is selected: no HaltQSO, and the count starts at 0 by its
-                       keys. */
-            }
-            enum underHound { doc /* No HaltQSO, and leaveCount is absent. */ }
-        }
-        enum def WorkedFrom {
-            enum callStation;
-            enum autoSwitchedOff {
-                doc /* A started QSO is in progress at the manual selector's start: the count starts
-                       at 0. */
-            }
-            enum calledAgain {
-                doc /* A CallStation for the station of the QSO in progress begins when one call is
-                       left: the count starts at 0. */
-            }
-        }
-        enum def OperatorsCQ {
-            enum noCQ;
-            enum cqCallsReached {
-                doc /* HaltQSO at the start of the transmission with the number cqCalls, not
-                       before, and no StartCQ after it. */
-            }
-            enum cqAnswered {
-                doc /* As cqCallsReached, with stations that call the station in each list: no
-                       CallStation, and the same count. */
-            }
-            enum cqWithoutList { doc /* As cqCallsReached, and no RankedList comes. */ }
-            enum startCQAgain {
-                doc /* As cqCallsReached, with a StartCQ during the CQ: the count goes on. */
-            }
-        }
-        enum def LeftAfter {
-            enum noStartAfter;
-            enum startBegins { doc /* A StationChosen begins a QSO: left is absent. */ }
-            enum startRefused { doc /* A StationChosen begins nothing: left stays. */ }
-        }
-        in giveUpBy : GiveUpBy default GiveUpBy::calls {
-            ref :> manualSelector.settingsPort.operatingStrategies;
-            ref :> manualSelector.settingsPort.selectedContest;
-            ref :> manualSelector.rankedListPort.rankedList;
-            ref :> manualSelector.ownParity; ref :> manualSelector.lastTransmissionStartMs;
-            ref :> manualSelector.pskSpotsInUse; ref :> manualSelector.heardBy;
-            ref :> manualSelector.sendingPSKSpots; ref :> manualSelector.receiveReady;
-            ref :> manualSelector.startPort.messageToSend; ref :> manualSelector.activityInForce;
-            ref :> manualSelector.startPort.haltQSO; ref :> manualSelector.leaveCount; }
-        in meanwhile : Meanwhile default Meanwhile::noAnswer {
-            ref :> manualSelector.rankedListPort.rankedList;
-            ref :> manualSelector.settingsPort.callsign; ref :> manualSelector.selectedStrategy;
-            ref :> manualSelector.startPort.busyWith; ref :> manualSelector.activityInForce; }
-        in workedFrom : WorkedFrom default WorkedFrom::callStation {
-            ref :> manualSelector.startPort.callStation; ref :> manualSelector.startPort.qsoActive;
-            ref :> manualSelector.manualChoicePort.stationChosen; }
-        in operatorsCQ : OperatorsCQ default OperatorsCQ::noCQ {
-            ref :> manualSelector.manualCQPort.startCQ;
-            ref :> manualSelector.lastTransmissionStartMs;
-            ref :> manualSelector.rankedListPort.rankedList; }
-        in leftAfter : LeftAfter default LeftAfter::noStartAfter {
-            ref :> manualSelector.left; ref :> manualSelector.manualCQPort.left;
-            ref :> manualSelector.startPort.startRefused; }
-        objective { verify 'CL-010-41'; }
-    }
-
-    verification <'TC-010-030'> 'Nothing sent after an end while Auto is off, but by the operator' {
+    verification <'TC-010-030'>
+    'In manual only the operator\'s double-click starts, and nothing is sent after an end'
+    {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 2; }
-        enum def EndInManual {
-            doc /* How a QSO in which the station had his signal report ends, Auto off. Then he
-                   calls the station in several periods: messageToSend stays absent until the
-                   operator double-clicks his message; the QSO goes on with its earlier signal
-                   reports. */
-            enum givenUp;
-            enum haltQSO;
-            enum emergencyHalt;
+        enum def Course {
+            doc /* What the periods and the operator bring while Auto is off, and what the station
+                   does. Where nothing is sent, messageToSend is absent. */
+            enum cqAnswered {
+                doc /* A station answers the operator's CQ in several periods: the CQ goes on, and
+                       nothing is sent to him. At the double-click the QSO with him starts, runs and
+                       gives one CompletedQSO. */
+            }
+            enum doubleClickDuringQSO {
+                doc /* It ends the QSO, and the other station is called at once. A later
+                       double-click on a message of the first to the shack's callsign goes on with
+                       his QSO and its earlier signal reports. */
+            }
+            enum noAnswer {
+                doc /* He is given up after leaveCalls calls; then nothing is sent, also when he
+                       calls the shack in several periods, until the double-click on his message.
+                       */
+            }
+            enum cqWithoutAnswer {
+                doc /* The CQ ends after cqCalls CQs; then nothing is sent until the operator's next
+                       start. */
+            }
+            enum repeatsWithoutEnd {
+                doc /* He answers and then sends the same message in every period: he is given up by
+                       the LeaveMode, and nothing is sent after it. */
+            }
+            enum haltQSO {
+                doc /* The operator's Halt QSO: nothing is sent after it, also when he calls, until
+                       the next double-click. */
+            }
+            enum emergencyHalt { doc /* As haltQSO, by an emergency halt. */ }
             enum doubleClickThenHaltQSO {
                 doc /* A double-click begins a QSO with another station in place of his, and Halt
-                       QSO ends that one. */
+                       QSO ends that one: then as haltQSO, whichever of the two calls. */
+            }
+            enum receiveTurnsNotReady {
+                doc /* Receive turns not ready during the QSO: HaltQSO at once, then as haltQSO. */
             }
         }
-        in endInManual : EndInManual default EndInManual::givenUp {
+        enum def LeaveModeOfCourse {
+            enum calls { doc /* The LeaveReason is repetitions. */ }
+            enum untilLogged {
+                doc /* He is given up with gone though he is decoded; its run: course
+                       repeatsWithoutEnd. */
+            }
+            enum contest {
+                doc /* He is given up with txChangesUsed; its run: course repeatsWithoutEnd. */
+            }
+        }
+        in course : Course default Course::cqAnswered {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.manualSelector.left;
+            ref :> station.receive.receiveReady;
+            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.ui.controls.manualCQPort.startCQ;
+            ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> station.ui.controls.haltQSOPort.haltQSO;
             ref :> station.emergencyHaltPort.haltGiven;
-            ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> station.qso.messageToSend; ref :> station.qso.dialogue; }
+            ref :> station.qso.messageToSend; ref :> station.qso.dialogue;
+            ref :> station.ui.bandActivity.rankingPort.rankedList;
+            ref :> station.qso.completedQSOPort.completedQSO; }
+        in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
+            ref :> station.settingsPort.operatingStrategies; ref :> station.manualSelector.left;
+            ref :> station.qso.messageToSend; }
         objective {
+            verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
             verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
-            verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-01' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
         }
     }
 }

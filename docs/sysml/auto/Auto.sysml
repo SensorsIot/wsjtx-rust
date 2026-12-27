@@ -92,9 +92,10 @@ package WsjtRustAuto {
     }
 
     enum def LeaveReason {
-        doc /* Why a station was left: its unanswered calls, not decoded for goneMinutes, the Tx
-               offset changes used up, and by Auto alone a station that calls the station while he
-               gave no answer (AutoKeys::leaveForCallingStations). */
+        doc /* Why a station was left: its unanswered calls, not decoded or, after his answer,
+               without progress for goneMinutes ('CL-097-04'), the Tx offset changes used up, and by
+               Auto alone a station that calls the station while he gave no answer
+               (AutoKeys::leaveForCallingStations). */
         enum repetitions;
         enum gone;
         enum txChangesUsed;

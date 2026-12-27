@@ -1766,9 +1766,10 @@ package WsjtRustSettings {
     }
 
     enum def LeaveMode {
-        doc /* How Auto and the manual selector give up a station that does not answer: after a
-               number of calls; when he is not decoded for a number of minutes; after a number of
-               Tx offset changes. */
+        doc /* How Auto and the manual selector give up a station with whom the QSO makes no
+               progress ('CL-097-04'): after a number of calls; when for a number of minutes he is
+               not decoded or, once he has answered, there is no progress; after a number of Tx
+               offset changes. */
         enum calls;
         enum untilLogged;
         enum contest;

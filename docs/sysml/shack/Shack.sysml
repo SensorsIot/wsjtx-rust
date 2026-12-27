@@ -1314,8 +1314,8 @@ package WsjtRustShack {
         connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for, and HaltQSO
                    when it gives up a station or ends the CQ; the QSO gives it whether it is active,
-                   its other station, whom that station is busy with, why a start began nothing and
-                   its end. It flows both ways. */
+                   its other station, its message to send, whom that station is busy with, why a
+                   start began nothing and its end. It flows both ways. */
         }
 
         exhibit state life {

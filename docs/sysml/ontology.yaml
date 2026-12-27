@@ -1218,7 +1218,7 @@ RankedMessage:
 RetryPause:
   group: value
   is: "The time after a QSO with a station has ended in which that station has no rank unless it
-    calls."
+    calls with something else than it sent last."
   for: "A station just worked or given up is not called again at once, and the others get their
     turn."
   limits: "Ranking owns it, with Auto on and off, for the station's callsign on the band and in the

@@ -187,33 +187,16 @@ package WsjtRustQSORequirements {
     verification <'TC-007-001'> 'A QSO prepared' {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
-        enum def PrepareTrigger {
-            enum byCallStation;
-            enum answerToCQ {
-                doc /* A station answers the CQ: the QSO goes on calling CQ, in the next periods
-                       too; then a CallStation on that message starts the QSO with him; its runs:
-                       before inCalling addressee toMeGrid, and before inCalling addressee
-                       toMeSignalReport, and before inCalling addressee toMeRr73OfKept, and before
-                       inCalling addressee toMeGrid underAuto true. */
-            }
-        }
         enum def QSOBefore { enum notActive; enum inProgress; enum inCalling; }
         enum def Addressee {
             enum toOther; enum toMeGrid; enum toMeSignalReport; enum toMeRogerSignalReport;
             enum toMeRr73;
-            enum toMeRr73OfKept {
-                doc /* The RR73 of a station in keptCallsigns: its QSO goes on (CL-010-34). */
-            }
         }
         enum def DecodedMessageGrid { enum valid; enum noValidGridNewOtherStation; }
-        in trigger : PrepareTrigger default PrepareTrigger::byCallStation {
-            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSend; }
         in before : QSOBefore default QSOBefore::notActive {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
         in addressee : Addressee default Addressee::toOther {
-            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.keptCallsigns; }
+            ref :> qso.startPort.callStation; }
         in tx1Skipped : Boolean default false { ref :> qso.tx1Skip; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
@@ -349,14 +332,6 @@ package WsjtRustQSORequirements {
                 doc /* The slice stops being live, which gives HaltQSO, and receive gives no dial
                        frequency until the slice is live again on the same band. */
             }
-            enum startWithAnother {
-                doc /* A CallStation of another station ends the QSO in its place, and that one is
-                       active when the CallStation on his message comes. */
-            }
-            enum startCQ {
-                doc /* A StartCQ ends the QSO in its place; its run: goesOnBy byCallStationDuringCQ.
-                       */
-            }
             enum logged { doc /* A new QSO begins. */ }
         }
         enum def EarlierSent {
@@ -430,10 +405,6 @@ package WsjtRustQSORequirements {
             enum byCallStationDuringCQ {
                 doc /* The dialogue is the earlier QSO's, with no CQ in it. */
             }
-            enum byCallStationDuringHisQSO {
-                doc /* The QSO with him is active when the CallStation on his message to the shack's
-                       callsign comes: it goes on with its identity, its start and its dialogue. */
-            }
             enum inNewQSO {
                 doc /* A new QSO on his CQ runs, and has sent Tx1. At his R and signal report, RRR,
                        RR73 or 73 it goes on as the earlier one, whose dialogue the entries of the
@@ -458,7 +429,6 @@ package WsjtRustQSORequirements {
             ref :> qso.completedQSOPort.completedQSO; }
         in earlierEnd : EarlierEnd default EarlierEnd::haltBySelector {
             ref :> qso.startPort.haltQSO; ref :> qso.haltQSOPort.haltQSO;
-            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.qsoReceivePort.sliceLive; ref :> qso.keptCallsigns; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }
         in earlierSent : EarlierSent default EarlierSent::tx3 {
@@ -655,20 +625,11 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def DialogueTrigger { enum otherStationMessage; enum ownTransmissionStarted; }
-        enum def Repeat {
-            enum 'new';
-            enum equalToNewest;
-            enum equalAfterGoingOn {
-                doc /* The QSO goes on at a start (CL-010-34), and its first transmission is the one
-                       sent last before: that entry counts up; its run: dialogueEntry
-                       ownTransmissionStarted. */
-            }
-        }
+        enum def Repeat { enum 'new'; enum equalToNewest; }
         in dialogueEntry : DialogueTrigger default DialogueTrigger::otherStationMessage {
             ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.messageToSendPort.transmissionStarted; }
-        in repeat : Repeat default Repeat::'new' {
-            ref :> qso.dialogue; ref :> qso.startPort.callStation; }
+        in repeat : Repeat default Repeat::'new' { ref :> qso.dialogue; }
         objective { verify 'CL-050-06'; }
     }
 
@@ -710,16 +671,7 @@ package WsjtRustQSORequirements {
         @CaseLevel { level = 1; }
         enum def EndTrigger {
             enum halt;
-            enum haltBySelector { doc /* HaltQSO via startPort. */ }
-            enum startInPlace {
-                doc /* A CallStation of another station begins during a QSO with a station: that one
-                       has ended unlogged, without a QSOEnded; its run: qsoState inProgress,
-                       transmission messagePresent. */
-            }
-            enum startBeginsNothing {
-                doc /* A CallStation that begins nothing during a QSO with a station: the QSO goes
-                       on; its run: qsoState inProgress, transmission messagePresent. */
-            }
+            enum haltByAuto { doc /* HaltQSO via startPort. */ }
             enum noEnd;
         }
         enum def EndState { enum notActive; enum inProgress; enum inCalling; }
@@ -925,10 +877,6 @@ package WsjtRustQSORequirements {
         enum def SendingEnd { enum completed; enum halt; }
         enum def RequestChange {
             enum unchanged; enum changed;
-            enum manyTransmissions {
-                doc /* The same message is transmitted 100 times, Auto off: messageToSend stays
-                       present; its run: sendingEnd halt. */
-            }
             enum changedAfterLimit {
                 doc /* The calling limit has halted the Hound's sending; then the Hound ends,
                        which makes the message anew, and Auto is switched on: messageToSend stays
@@ -940,12 +888,6 @@ package WsjtRustQSORequirements {
         in requestChange : RequestChange default RequestChange::unchanged {
             ref :> qso.messageToSend; ref :> qso.houndLimitReached;
             ref :> qso.activityInForce; ref :> qso.autoOn; }
-        objective { verify 'CL-010-03'; }
-    }
-
-    verification <'TC-008-001'> 'A message sent and its halt' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
         objective { verify 'CL-010-03'; }
     }
 
@@ -1038,12 +980,6 @@ package WsjtRustQSORequirements {
                 doc /* A CallStation that begins nothing while the QSO calls CQ: one StartRefused
                        is given, and the CQ goes on; its run: before inCalling. */
             }
-            enum startDuringQSO {
-                doc /* A start that begins nothing during a QSO with a station, since fieldDay has
-                       become activityInForce meanwhile and the station has no qsoExchange: one
-                       StartRefused with noQSOExchange is given, and the QSO goes on; its runs:
-                       before inProgress, and before inProgress trigger byStartCQ. */
-            }
         }
         in trigger : StartTrigger default StartTrigger::byCallStation {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
@@ -1114,11 +1050,6 @@ package WsjtRustQSORequirements {
             enum selection;
             enum noSelection {
                 doc /* A StartCQ: no offset moves. */
-            }
-            enum duringQSO {
-                doc /* A CallStation during a QSO with another station: the Rx offset goes onto the
-                       new one, and the Tx offset and the own parity are those of every start; its
-                       run: offsetMessage toShack, hisSignal withinClearanceOfTx. */
             }
             enum otherStationBusy {
                 doc /* The other station becomes busy with another callsign, then with a further

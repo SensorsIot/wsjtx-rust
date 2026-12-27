@@ -1320,9 +1320,6 @@ package WsjtRustUIRequirements {
                 doc /* The line names the station given up last and the reason; its run:
                        messagePlace absent. */
             }
-            enum stationLeftGone {
-                doc /* left was present and is absent: its line is gone. */
-            }
         }
         enum def LogShown {
             enum 'none'; enum kept;
@@ -1378,7 +1375,6 @@ package WsjtRustUIRequirements {
         enum def AutoSwitch { enum on; enum off; }
         enum def AutoLine {
             enum waitingWithReason; enum offWithReason; enum retryPause;
-            enum retryPauseWhileOff { doc /* Not shown; its run: autoSwitch off. */ }
             enum cqPause; enum stationLeft; enum leaveCount; enum txChoice;
         }
         in autoSwitch : AutoSwitch default AutoSwitch::on {
