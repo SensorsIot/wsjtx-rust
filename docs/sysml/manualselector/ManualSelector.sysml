@@ -9,6 +9,7 @@ package WsjtRustManualSelector {
     private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustSettings::SettingsPort;
     private import WsjtRustSettings::OperatingStrategy;
+    private import WsjtRustSettings::OperatingMode;
     private import WsjtRustRanking::RankedListPort;
     private import WsjtRustRanking::RankedMessage;
     private import WsjtRustAuto::LeaveCount;
@@ -27,6 +28,7 @@ package WsjtRustManualSelector {
         port rankedListPort : ~RankedListPort;
 
         attribute selectedStrategy : OperatingStrategy;
+        attribute operatingMode : OperatingMode;
         attribute activityInForce : Activity;
         attribute ownParity : PeriodParity;
         attribute lastTransmissionStartMs : Integer[0..1];

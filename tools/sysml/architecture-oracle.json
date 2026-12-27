@@ -185,6 +185,7 @@
       ["manualSelector.activityInForce", "activityInForce"],
       ["manualSelector.heardBy", "bandPicture.heardBy"],
       ["manualSelector.lastTransmissionStartMs", "lastTransmissionStartMs"],
+      ["manualSelector.operatingMode", "operatingMode"],
       ["manualSelector.ownParity", "ownParity"],
       ["manualSelector.pskSpotsInUse", "bandPicture.pskSpotsInUse"],
       ["manualSelector.receiveReady", "receive.receiveReady"],

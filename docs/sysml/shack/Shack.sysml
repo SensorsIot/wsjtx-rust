@@ -1001,6 +1001,7 @@ package WsjtRustShack {
         bind ranking.band = band;
         bind ranking.operatingMode = operatingMode;
         bind auto.operatingMode = operatingMode;
+        bind manualSelector.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind ranking.keptCallsigns = qso.keptCallsigns;
         bind ui.controls.retryPauses = ranking.retryPauses;
