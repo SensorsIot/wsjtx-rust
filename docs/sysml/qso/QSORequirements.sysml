@@ -198,9 +198,9 @@ package WsjtRustQSORequirements {
              by the shack time from that end; at exactly that time it still goes on, later no more.
              Several are kept at the same time, none beyond the program's run. A CQ without an
              other station is not kept, and a logged QSO never goes on. Where one with him is
-             remembered after which his repeat could be answered now (CL-010-42), and it ended later
-             than the kept one, his R and signal report, RRR, RR73 or 73 does not let the kept one
-             go on.
+             remembered after which his repeat could be answered now (CL-010-42), and it ended no
+             earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
+             kept one go on.
              A kept QSO goes on at a start by CallStation, with autoOn true or false, one that the
              same start has just ended among them, when all of these hold: the received message is
              to the shack's callsign and from the callsign of the kept QSO's other station;
@@ -249,7 +249,7 @@ package WsjtRustQSORequirements {
              would go on at a start now on a message of his to the shack's callsign; it changes with
              each of the conditions, the time among them. A callsign stands in it once: where his
              repeat after a logged QSO could be answered too (CL-010-42), the QSO of the two that
-             ended later counts alone. */
+             ended later counts alone, and the logged one where both ended at the same time. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
                 + "appendReactedTail (the grid cleared and the DX call set only where the base "
@@ -344,6 +344,7 @@ package WsjtRustQSORequirements {
              station whose RR73 to the shack's callsign a start would answer now, beside the entries
              of CL-010-34; it changes with that number and with each of the conditions, the time
              among them. */
+        @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

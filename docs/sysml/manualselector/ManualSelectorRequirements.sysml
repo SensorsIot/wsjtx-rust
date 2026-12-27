@@ -48,11 +48,12 @@ package WsjtRustManualSelectorRequirements {
              CallStation from the decoded message he was called on, else from the first list taken
              after it, as for a QSO in progress when Auto starts. A change of the selection and the
              Hound's end leave whether he has answered as it was.
-             What differs: no Tx offset is moved, and a change point counts all the same; no
-             station is left for one that calls the station, whatever leaveForCallingStations is;
-             a change of the selection ends nothing; while activityInForce is hound nothing is
-             counted, nobody is given up and leaveCount is absent, since only the Hound's limits
-             hold then ('CL-111-10').
+             What differs: no Tx offset is moved, and a change point counts all the same; a
+             transmission that started before the CallStation makes no unanswered call of the QSO
+             it began; no station is left for one that calls the station, whatever
+             leaveForCallingStations is; a change of the selection ends nothing; while
+             activityInForce is hound nothing is counted, nobody is given up and leaveCount is
+             absent, since only the Hound's limits hold then ('CL-111-10').
              At a giving up the manual selector gives HaltQSO (startPort), and left names the
              station and the LeaveReason. left stays until the next start that begins, and is
              absent at a new manual selector.
@@ -72,6 +73,10 @@ package WsjtRustManualSelectorRequirements {
              It gives HaltQSO for nothing else. After an end, whoever made it, nothing starts,
              whatever is received, until the operator chooses a start (CL-010-29). */
         require 'CL-010-29' { in :>> manualSelector = manualSelector; }
+        @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
+        @ImplementedIn {
+            module = "crates/manualselector/src/part.rs; crates/auto/src/qso_work.rs";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
