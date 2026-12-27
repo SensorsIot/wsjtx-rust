@@ -1185,10 +1185,10 @@ package WsjtRustQSORequirements {
                        the QSO has ended. */
             }
             enum startRefusedAtOnce {
-                doc /* While receive is ready and an activity that needs a QSO exchange is in force
-                       without one, the operator's StationChosen in Band Activity and his StartCQ in
-                       the controls each begin nothing: one StartRefused with noQSOExchange, the
-                       reason the QSO gives, answers each, at the place it came from alone. The next
+                doc /* The operator's StationChosen in Band Activity and his StartCQ in the controls
+                       each begin nothing: one StartRefused answers each, at the place it came from
+                       alone. The StationChosen comes while receive is not ready and is answered
+                       with receiveNotReady, the StartCQ with the reason the QSO gives. The next
                        start that begins gets none. */
             }
         }
@@ -1198,7 +1198,7 @@ package WsjtRustQSORequirements {
             ref :> station.ui.controls.haltQSOPort.houndLimitReached;
             ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.controls.manualCQPort.startRefused;
-            ref :> station.specialActivity; ref :> station.qsoExchange;
+            ref :> station.receive.receiveReady;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> station.ui.bandActivity.manualChoicePort.startRefused; }
         objective {

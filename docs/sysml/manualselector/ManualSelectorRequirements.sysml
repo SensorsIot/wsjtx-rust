@@ -74,9 +74,7 @@ package WsjtRustManualSelectorRequirements {
              whatever is received, until the operator chooses a start (CL-010-29). */
         require 'CL-010-29' { in :>> manualSelector = manualSelector; }
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
-        @ImplementedIn {
-            module = "crates/manualselector/src/part.rs; crates/auto/src/qso_work.rs";
-        }
+        @ImplementedIn { module = "crates/manualselector/src/part.rs"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
