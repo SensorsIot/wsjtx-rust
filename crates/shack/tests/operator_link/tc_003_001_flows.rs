@@ -1183,13 +1183,12 @@ fn a_station_the_shack_has_not_is_not_found() {
 }
 
 /// The station finds no RankedMessage of the StationChosen.
-// Proves: TC-003-001-N
-// Factor: refused=true
+// Proves: TC-003-001
 #[test]
 fn a_station_chosen_the_station_does_not_find_is_not_found() {
     let link = TestLink::start();
     link.uis.answer_next(ActAnswer::NotFound);
-    let body = r#"{"v":1,"ranked_message":{"source":1,"message_number":0},"cq_directive_confirmed":false}"#;
+    let body = r#"{"v":1,"ranked_message":{"source":1,"message_number":0}}"#;
     let answer = link.post("/stations/A/station_chosen", body);
     assert_refused(&answer, 404, "notFound", None);
 }

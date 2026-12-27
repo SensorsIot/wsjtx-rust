@@ -658,15 +658,14 @@ fn the_end_waits_for_the_upload_to_lotw() {
     program.run_to_end();
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsSaving=true
+// Proves: TC-005-004
 #[test]
 fn the_end_waits_until_the_settings_have_kept() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
     program.storage_hold.store(true, Ordering::SeqCst);
     let held = program.storage_ends_held.load(Ordering::SeqCst);
-    let save = || program.save_later(vec![SettingChange::CallFirst(false)]);
+    let save = || program.save_later(vec![SettingChange::HoldTx(true)]);
     let mut saved = save();
     // The closing is asked once the change is being kept, not at a time on the clock: a save
     // still on its way at the closing is not this run. A save against a revision that is gone is
@@ -691,7 +690,7 @@ fn the_end_waits_until_the_settings_have_kept() {
     let answer = answer.or_else(|| saved.recv_timeout(HANGS).ok());
     assert!(answer.as_ref().is_some_and(taken), "the save: {answer:?}");
     let kept = kept_settings(&program.data_directory).expect("the settings kept");
-    assert!(!kept.call_first, "the change kept before the end");
+    assert!(kept.hold_tx, "the change kept before the end");
 }
 
 // Proves: TC-005-004-P

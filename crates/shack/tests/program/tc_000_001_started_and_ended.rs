@@ -2,7 +2,6 @@
 //! qsoEnd, on the assembled program with TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_ui::{StationAct, StationChosen};
 
 use crate::common::program::{
     log_file, taken, RadioSetup, Start, TestProgram, CALLSIGN, GRID, OTHER, OTHER_GRID, PERIOD_MS,
@@ -30,16 +29,13 @@ fn logged_exactly_once(program: &TestProgram) {
     assert_eq!(adif_mode(&records[0]).as_deref(), Some("FT8"));
 }
 
-// Proves: TC-000-001-P
+// Proves: TC-000-001
 #[test]
 fn a_qso_the_operator_starts_with_a_station_chosen_is_logged_once() {
     let folder = TestFolder::new();
     let program = active(&folder);
-    let chosen = StationChosen {
-        ranked_message: program.hears_cq(A),
-        cq_directive_confirmed: false,
-    };
-    let answer = program.station_act(A, StationAct::StationChosen(chosen));
+    let cq = program.hears_cq(A);
+    let answer = program.double_click(A, cq);
     assert!(taken(&answer), "the station chosen: {answer:?}");
     program.worked_by_steps(A, OTHER, &CALLED);
     logged_exactly_once(&program);

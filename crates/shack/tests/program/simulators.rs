@@ -3,7 +3,8 @@
 //! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on
 //! 20 m, and closes the program with the port free and the simulator receiving; a loss of the band's
 //! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
-//! the close, from StartCQ until it is kept. The output shows what station A receives and sends.
+//! the close, from StartCQ and the double-click on the answer until it is kept. The output shows what
+//! station A receives and sends.
 //!
 //! Here stand the tests of this frame and of the other aids of this test program too: the reading of
 //! the ADIF text, the stand-in for a program the shack starts, and the way to a real Edge.
@@ -22,29 +23,28 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use wsjt_rust_qso::{Message, StartCQ};
+use wsjt_rust_auto::Leaving;
+use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };
-use wsjt_rust_receive::operating_mode_figures;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, RadioKind, SettingChange};
 use wsjt_rust_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wsjt_rust_shacklog::{LogQSO, QSOKept};
-use wsjt_rust_transmit::transmit;
 use wsjt_rust_ui::{
-    ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, ShackValueName,
-    SourcedItem, StationAct, StationItem, StationValue, StationValueName,
+    ActAnswer, RankedMessageRef, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue,
+    ShackValueName, SourcedItem, StationAct, StationChosen, StationItem, StationValue,
+    StationValueName,
 };
 
 use crate::common::band_sound::{BandSound, ADDRESS_VARIABLE};
 use crate::common::program::{
     bound_tcp, first_settings, free_port, judges_its_port_first, on_the_pc, put_settings,
     save_anew_on_the_pc, simulator_address, simulator_port_given, taken, HamlibEnd, RadioSetup,
-    Start, TestProgram, INPUT, SIMULATOR_PORT_VARIABLE,
+    Start, TestProgram, CALLSIGN, INPUT, SIMULATOR_PORT_VARIABLE,
 };
-use crate::common::uis::ranked_list;
-use crate::common::{TestFolder, T0};
+use crate::common::TestFolder;
 use crate::stand_in::{self, Host};
 use crate::tc_000_001_ft4_simulator::{adif_mode, adif_records, field};
 use crate::tc_103_002_main_window::edge;
@@ -229,11 +229,6 @@ impl Shown {
         shown[mark..].iter().filter_map(|c| found(c)).collect()
     }
 
-    fn find<T>(&self, found: impl Fn(&UiChange) -> Option<T>) -> Option<T> {
-        let shown = self.changes.lock().expect("shown");
-        shown.iter().find_map(|c| found(c))
-    }
-
     fn last<T>(&self, found: impl Fn(&UiChange) -> Option<T>) -> Option<T> {
         let shown = self.changes.lock().expect("shown");
         shown.iter().rev().find_map(|c| found(c))
@@ -280,162 +275,79 @@ fn holds_within(what: &str, max: Duration, holds: impl FnMut() -> bool) {
     assert!(came, "{what}: did not come within {max:?}");
 }
 
-/// How long all that shows the end of a QSO without a log entry has to stand together. The station
-/// shows its values at intervals of up to 100 ms (SHOW_INTERVAL of the shack's program), a sent
-/// message and a RankedList at once: a limit that goes may show after the list, and one that is
-/// reached before the message that reached it.
-const STANDS_MS: i64 = 1000;
-
-/// The end of the wait for the logged QSO.
+/// The end of a QSO the operator has started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum QsoEnd {
     /// The QSO with this callsign is kept.
     Kept(String),
-    /// The CQ sent in this period has ended at the repetition limit. No answer continues it by
-    /// itself: Call 1st takes one only while messageToSend is present ('CL-010-01', 'CL-039-06').
-    CqEnded { period_start_ms: i64 },
-    /// The message sent last to a station, at the repetition limit, has no answer in the period
-    /// after it.
-    Unanswered { sent: String, period_start_ms: i64 },
-    /// The period after the message sent last to a station, at the repetition limit, was not
-    /// decoded by the close of the next start window.
-    NotDecoded { sent: String, period_start_ms: i64 },
+    /// The station was given up by the operating strategy ('CL-010-41'); nothing starts after it but
+    /// by the operator.
+    GivenUp(Leaving),
 }
 
-impl QsoEnd {
-    /// Why no QSO is logged; none where one is.
-    fn failure(&self) -> Option<String> {
-        let why = match self {
-            QsoEnd::Kept(_) => return None,
-            QsoEnd::CqEnded { period_start_ms } => format!(
-                "the CQ of the period {} ended at the repetition limit, and no answer was taken",
-                utc(*period_start_ms)
-            ),
-            QsoEnd::Unanswered {
-                sent,
-                period_start_ms,
-            } => format!(
-                "{sent:?}, sent last in the period {}, stayed unanswered at the repetition limit",
-                utc(*period_start_ms)
-            ),
-            QsoEnd::NotDecoded {
-                sent,
-                period_start_ms,
-            } => format!(
-                "the period after {sent:?}, sent last in the period {}, was not decoded in time",
-                utc(*period_start_ms)
-            ),
-        };
-        Some(format!("no QSO logged: {why}"))
-    }
-}
-
-/// The wait for the logged QSO.
-struct QsoWait {
-    /// The length of a period of the OperatingMode.
-    period_ms: i64,
-    /// The end that shows without a break, and since when.
-    stands: Option<(QsoEnd, i64)>,
-}
-
-impl QsoWait {
-    fn new(mode: OperatingMode) -> QsoWait {
-        QsoWait {
-            period_ms: match mode {
-                OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
-                OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
-            },
-            stands: None,
-        }
-    }
-
-    /// One look at what the station shows at this time of day: the end, once the QSO is kept or
-    /// another end has stood for STANDS_MS.
-    fn look(&mut self, shown: &Shown, now_ms: i64) -> Option<QsoEnd> {
-        let kept = shown.find(|c| match c {
-            UiChange::StationItem(A, sourced) => match &sourced.item {
-                StationItem::QsoKept(kept) => Some(kept.qso.call.clone()),
-                _ => None,
-            },
+/// The end of the QSO the operator started at the mark, once the station shows it. `left` is absent
+/// from the start on, so one shown since then is of this QSO.
+fn qso_end(shown: &Shown, started: usize) -> Option<QsoEnd> {
+    let ends = shown.all_from(started, |c| match c {
+        UiChange::StationItem(A, sourced) => match &sourced.item {
+            StationItem::QsoKept(kept) => Some(QsoEnd::Kept(kept.qso.call.clone())),
             _ => None,
-        });
-        if let Some(call) = kept {
-            return Some(QsoEnd::Kept(call));
+        },
+        UiChange::StationValue(A, StationValue::Left(Some(left))) => {
+            Some(QsoEnd::GivenUp(left.clone()))
         }
-        let Some(end) = self.end_shown(shown, now_ms) else {
-            self.stands = None;
-            return None;
-        };
-        let since = match &self.stands {
-            Some((stands, since)) if *stands == end => *since,
-            _ => now_ms,
-        };
-        self.stands = Some((end.clone(), since));
-        (now_ms - since >= STANDS_MS).then_some(end)
-    }
-
-    /// The end without a log entry that the station shows now: only while the repetition limit
-    /// stands, which is gone again once the QSO goes on.
-    fn end_shown(&self, shown: &Shown, now_ms: i64) -> Option<QsoEnd> {
-        let limit = shown.last_station_value(StationValueName::RepetitionLimitReached);
-        if limit != Some(StationValue::RepetitionLimitReached(true)) {
-            return None;
-        }
-        let (sent, period_start_ms) = shown.last(|c| match c {
-            UiChange::StationItem(A, sourced) => match &sourced.item {
-                StationItem::SentMessage(m) => Some((m.content.clone(), m.period_start_ms)),
-                _ => None,
-            },
-            _ => None,
-        })?;
-        if sent.split_whitespace().next() == Some("CQ") {
-            let on_air = shown.last_station_value(StationValueName::OnAir);
-            let ended = on_air == Some(StationValue::OnAir(false));
-            return ended.then_some(QsoEnd::CqEnded { period_start_ms });
-        }
-        let next_ms = period_start_ms + self.period_ms;
-        let next_decoded = shown.last(|c| match c {
-            UiChange::StationItem(A, sourced) => match &sourced.item {
-                StationItem::RankedList(list) => {
-                    (list.period_decoded.period_start_ms == next_ms).then_some(())
-                }
-                _ => None,
-            },
-            _ => None,
-        });
-        if next_decoded.is_some() {
-            return Some(QsoEnd::Unanswered {
-                sent,
-                period_start_ms,
-            });
-        }
-        let second_ms = next_ms + self.period_ms;
-        let bound_ms = second_ms + self.period_ms * transmit::LATEST_START_PCT / 100;
-        (now_ms >= bound_ms).then_some(QsoEnd::NotDecoded {
-            sent,
-            period_start_ms,
-        })
-    }
+        _ => None,
+    });
+    ends.into_iter().next()
 }
 
-/// The self-tests of the wait for the logged QSO: what the station shows, and when.
+/// Whether the CQ started at the mark has ended: its message was shown and is gone.
+fn cq_ended(shown: &Shown, started: usize) -> bool {
+    let messages = shown.all_from(started, |c| match c {
+        UiChange::StationValue(A, StationValue::MessageToSend(message)) => Some(message.is_some()),
+        _ => None,
+    });
+    messages.contains(&true) && messages.last() == Some(&false)
+}
+
+/// The first message since the mark in which a station calls the shack, as an act names it.
+fn call_heard(shown: &Shown, from: usize) -> Option<RankedMessageRef> {
+    let to_us = format!("{CALLSIGN} ");
+    let calls = shown.all_from(from, |c| match c {
+        UiChange::StationItem(A, sourced) => match &sourced.item {
+            StationItem::RankedMessage(m) if m.decoded_message.content.starts_with(&to_us) => {
+                Some(RankedMessageRef {
+                    source: sourced.source.unwrap_or(0),
+                    message_number: m.decoded_message.message_number,
+                    dxpedition_addressee: m.dxpedition_addressee,
+                })
+            }
+            _ => None,
+        },
+        _ => None,
+    });
+    calls.into_iter().next()
+}
+
+/// The self-tests of what ends the waits for the logged QSO.
 mod qso_wait_ends {
     use super::*;
+    use crate::common::uis::ranked_message;
+    use crate::common::T0;
+    use wsjt_rust_auto::LeaveReason;
 
-    /// The start of the period in which the last message is sent, but where a test says otherwise.
-    const P: i64 = T0;
-    /// A look at what is shown, often enough for every time below.
-    const LOOK_MS: i64 = 25;
-    const CQ: &str = "CQ K1ABC FN42";
-    const REPORT: &str = "W9XYZ K1ABC -10";
-    const RRR: &str = "W9XYZ K1ABC RRR";
-
-    fn limit(reached: bool) -> UiChange {
-        UiChange::StationValue(A, StationValue::RepetitionLimitReached(reached))
+    fn shown(changes: Vec<UiChange>) -> Shown {
+        Shown {
+            changes: Arc::new(Mutex::new(changes.into_iter().map(Arc::new).collect())),
+        }
     }
 
-    fn on_air(on: bool) -> UiChange {
-        UiChange::StationValue(A, StationValue::OnAir(on))
+    fn left(left: Option<Leaving>) -> UiChange {
+        UiChange::StationValue(A, StationValue::Left(left))
+    }
+
+    fn message(message: Option<&str>) -> UiChange {
+        UiChange::StationValue(A, StationValue::MessageToSend(message.map(str::to_owned)))
     }
 
     fn item(item: StationItem) -> UiChange {
@@ -445,19 +357,6 @@ mod qso_wait_ends {
             item,
         };
         UiChange::StationItem(A, sourced)
-    }
-
-    fn sent(content: &str, period_start_ms: i64) -> UiChange {
-        item(StationItem::SentMessage(Message {
-            content: content.into(),
-            frequency_hz: 1500.0,
-            period_start_ms,
-            snr_db: None,
-        }))
-    }
-
-    fn list(period_start_ms: i64) -> UiChange {
-        item(ranked_list(period_start_ms, 0, Vec::new()))
     }
 
     fn kept() -> UiChange {
@@ -472,232 +371,46 @@ mod qso_wait_ends {
         }))
     }
 
-    /// Both OperatingModes with the length of their period.
-    fn modes() -> [(OperatingMode, i64); 2] {
-        [
-            (OperatingMode::Ft8, operating_mode_figures::FT8_PERIOD_MS),
-            (OperatingMode::Ft4, operating_mode_figures::FT4_PERIOD_MS),
-        ]
-    }
-
-    /// The close of the start window of the second period after P.
-    fn bound(length: i64) -> i64 {
-        P + 2 * length + length * transmit::LATEST_START_PCT / 100
-    }
-
-    /// When the wait ends, and how, where the station shows each change at its time; none where it
-    /// still goes on ten periods after P.
-    fn ends(mode: OperatingMode, shows: Vec<(i64, UiChange)>) -> Option<(i64, QsoEnd)> {
-        let shown = Shown {
-            changes: Arc::default(),
-        };
-        let mut wait = QsoWait::new(mode);
-        let mut coming = shows.into_iter().peekable();
-        let mut now = P;
-        while now <= P + 10 * operating_mode_figures::FT8_PERIOD_MS {
-            while let Some((_, change)) = coming.next_if(|(at, _)| *at <= now) {
-                shown.changes.lock().expect("shown").push(Arc::new(change));
-            }
-            if let Some(end) = wait.look(&shown, now) {
-                return Some((now, end));
-            }
-            now += LOOK_MS;
-        }
-        assert!(coming.next().is_none(), "every change is shown");
-        None
-    }
-
-    fn unanswered(content: &str, period_start_ms: i64) -> QsoEnd {
-        QsoEnd::Unanswered {
-            sent: content.into(),
-            period_start_ms,
-        }
-    }
-
-    /// A transmission of this message in P that reaches the limit, on the air for `length` less 2 s.
-    fn at_the_limit(content: &str, length: i64) -> Vec<(i64, UiChange)> {
-        vec![
-            (P, on_air(true)),
-            (P, sent(content, P)),
-            (P + 50, limit(true)),
-            (P + length - 2000, on_air(false)),
-        ]
-    }
-
-    fn with(mut shows: Vec<(i64, UiChange)>, more: Vec<(i64, UiChange)>) -> Vec<(i64, UiChange)> {
-        shows.extend(more);
-        shows.sort_by_key(|(at, _)| *at);
-        shows
-    }
-
-    #[test]
-    fn the_wait_goes_on_while_the_limit_is_not_reached_or_is_gone_again() {
-        for (mode, length) in modes() {
-            for content in [CQ, REPORT] {
-                let lists = || vec![(P + 2 * length, list(P + length))];
-                let mut never = at_the_limit(content, length);
-                never.retain(|(_, change)| *change != limit(true));
-                assert_eq!(ends(mode, never), None, "never reached, no list");
-                let mut never = with(at_the_limit(content, length), lists());
-                never.retain(|(_, change)| *change != limit(true));
-                assert_eq!(ends(mode, never), None, "never reached");
-                let gone = vec![(P + 500, limit(false))];
-                let gone = with(at_the_limit(content, length), gone);
-                assert_eq!(ends(mode, gone.clone()), None, "gone, no list");
-                assert_eq!(ends(mode, with(gone, lists())), None, "gone again");
-            }
+    fn given_up() -> Leaving {
+        Leaving {
+            other_callsign: "W9XYZ".into(),
+            leave_reason: LeaveReason::Repetitions,
         }
     }
 
     #[test]
-    fn the_wait_ends_well_with_the_qso_kept_also_while_the_limit_stands() {
-        for (mode, length) in modes() {
-            let well = Some((P + 3000, QsoEnd::Kept("W9XYZ".into())));
-            assert_eq!(ends(mode, vec![(P + 3000, kept())]), well);
-            for content in [CQ, REPORT] {
-                let shows = with(at_the_limit(content, length), vec![(P + 3000, kept())]);
-                assert_eq!(ends(mode, shows), well, "{content}");
-            }
-        }
-        assert_eq!(QsoEnd::Kept("W9XYZ".into()).failure(), None);
+    fn the_wait_ends_with_the_qso_kept_or_the_station_given_up_since_its_start() {
+        let goes_on = vec![left(None), message(Some("W9XYZ K1ABC -10"))];
+        assert_eq!(qso_end(&shown(goes_on), 0), None);
+        let ended = Some(QsoEnd::Kept("W9XYZ".into()));
+        assert_eq!(qso_end(&shown(vec![left(None), kept()]), 0), ended);
+        let ended = Some(QsoEnd::GivenUp(given_up()));
+        let shows = shown(vec![left(Some(given_up())), message(None)]);
+        assert_eq!(qso_end(&shows, 0), ended);
+        assert_eq!(qso_end(&shows, 1), None, "one of an earlier QSO");
     }
 
     #[test]
-    fn the_wait_ends_once_the_last_cq_has_been_off_the_air_for_the_time_it_stands() {
-        for (mode, length) in modes() {
-            let ended = (
-                P + length - 2000 + STANDS_MS,
-                QsoEnd::CqEnded { period_start_ms: P },
-            );
-            // The time also says that the CQ still on the air ended nothing.
-            let shows = at_the_limit(CQ, length);
-            assert_eq!(ends(mode, shows), Some(ended.clone()));
-            let lists = vec![
-                (P + 100, list(P - length)),
-                (P + length - 1900, list(P + length)),
-            ];
-            let shows = with(at_the_limit(CQ, length), lists);
-            assert_eq!(ends(mode, shows), Some(ended), "with RankedLists");
-            // On the air until the end of the look.
-            let mut on = at_the_limit(CQ, length);
-            on.retain(|(_, change)| *change != on_air(false));
-            assert_eq!(ends(mode, on), None, "still on the air");
-        }
-        let failure = QsoEnd::CqEnded { period_start_ms: P }.failure();
-        let failure = failure.expect("a failure");
-        assert!(failure.contains("CQ"), "{failure}");
-        assert!(failure.contains("repetition limit"), "{failure}");
-        assert!(failure.contains("no answer was taken"), "{failure}");
+    fn the_call_heard_is_the_first_one_to_the_shack_since_the_mark() {
+        let texts = ["K1ABC W9XYZ -10", "CQ W9XYZ EN37", "K1ABC W9XYZ EN37"];
+        let numbered = (0..).zip(texts);
+        let rows = numbered.map(|(number, text)| {
+            let row = Box::new(ranked_message(number, text, T0));
+            item(StationItem::RankedMessage(row))
+        });
+        let shows = shown(rows.collect());
+        let number = |from| call_heard(&shows, from).map(|call| call.message_number);
+        assert_eq!((number(0), number(1), number(3)), (Some(0), Some(2), None));
     }
 
     #[test]
-    fn a_message_to_a_station_is_unanswered_once_its_next_period_is_decoded_and_the_limit_stands() {
-        for (mode, length) in modes() {
-            for content in [REPORT, RRR] {
-                // Decoded just before the end of the period, and after it.
-                for decoded in [P + 2 * length - 100, P + 2 * length + 2000] {
-                    let lists = vec![(decoded, list(P + length))];
-                    let shows = with(at_the_limit(content, length), lists);
-                    let end = Some((decoded + STANDS_MS, unanswered(content, P)));
-                    assert_eq!(ends(mode, shows), end);
-                }
-            }
-        }
-        for content in [REPORT, RRR] {
-            let failure = unanswered(content, P).failure().expect("a failure");
-            assert!(failure.contains("unanswered"), "{failure}");
-            assert!(failure.contains(content), "{failure}");
-            assert!(!failure.contains("CQ"), "{failure}");
-        }
-    }
-
-    /// As after an answer to the CQ: the CQ stands before the report among what was sent.
-    #[test]
-    fn the_message_sent_last_is_named_where_a_cq_went_before_it() {
-        for (mode, length) in modes() {
-            let cq = vec![(P - 2 * length, sent(CQ, P - 2 * length))];
-            let lists = vec![(P + 2 * length, list(P + length))];
-            let shows = with(with(at_the_limit(REPORT, length), cq), lists);
-            let end = Some((P + 2 * length + STANDS_MS, unanswered(REPORT, P)));
-            assert_eq!(ends(mode, shows), end);
-        }
-    }
-
-    #[test]
-    fn an_answer_that_takes_the_limit_away_lets_the_wait_go_on() {
-        for (mode, length) in modes() {
-            let next_ended = P + 2 * length;
-            // Decoded after the end of its period, by the bound at the latest.
-            for decoded in [next_ended + 500, bound(length) - 100] {
-                // The limit goes with the list, or shows a little later.
-                for goes in [0, 100, STANDS_MS - LOOK_MS] {
-                    let more = vec![(decoded, list(P + length)), (decoded + goes, limit(false))];
-                    let shows = with(at_the_limit(REPORT, length), more);
-                    assert_eq!(ends(mode, shows), None, "{decoded}, {goes}");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_list_of_an_earlier_period_ends_nothing() {
-        for (mode, length) in modes() {
-            // The limit shows just before the message that reached it, after one with its list.
-            let earlier = vec![
-                (P - 2 * length, sent(REPORT, P - 2 * length)),
-                (P - 100, list(P - length)),
-                (P, limit(true)),
-                (P + 100, sent(REPORT, P)),
-                (P + length, list(P)),
-            ];
-            let end = Some((
-                bound(length) + STANDS_MS,
-                QsoEnd::NotDecoded {
-                    sent: REPORT.into(),
-                    period_start_ms: P,
-                },
-            ));
-            assert_eq!(ends(mode, earlier), end, "only the bound ends it");
-        }
-    }
-
-    #[test]
-    fn a_limit_reached_again_counts_from_the_later_transmission() {
-        for (mode, length) in modes() {
-            let later = P + 2 * length;
-            let more = vec![
-                (P + 2 * length - 100, list(P + length)),
-                (P + 2 * length, limit(false)),
-                (later + 200, sent(RRR, later)),
-                (later + 300, limit(true)),
-                (later + length, list(later)),
-                (later + 2 * length, list(later + length)),
-            ];
-            let shows = with(at_the_limit(REPORT, length), more);
-            let end = Some((later + 2 * length + STANDS_MS, unanswered(RRR, later)));
-            assert_eq!(ends(mode, shows), end);
-        }
-    }
-
-    #[test]
-    fn the_wait_ends_at_the_bound_where_the_next_period_is_not_decoded() {
-        for (mode, length) in modes() {
-            let not_decoded = QsoEnd::NotDecoded {
-                sent: REPORT.into(),
-                period_start_ms: P,
-            };
-            // Not before the bound and the time it stands, though the next period has ended.
-            let end = Some((bound(length) + STANDS_MS, not_decoded.clone()));
-            assert_eq!(ends(mode, at_the_limit(REPORT, length)), end);
-            // The limit goes within that time: the QSO sends again.
-            let goes = vec![(bound(length) + STANDS_MS - LOOK_MS, limit(false))];
-            let shows = with(at_the_limit(REPORT, length), goes);
-            assert_eq!(ends(mode, shows), None);
-            let failure = not_decoded.failure().expect("a failure");
-            assert!(failure.contains("not decoded in time"), "{failure}");
-            assert!(failure.contains(REPORT), "{failure}");
-            assert!(!failure.contains("unanswered"), "{failure}");
-        }
+    fn a_cq_has_ended_once_its_message_was_shown_and_is_gone() {
+        let cq = || message(Some("CQ K1ABC FN42"));
+        assert!(!cq_ended(&shown(vec![message(None)]), 0), "not shown yet");
+        assert!(!cq_ended(&shown(vec![message(None), cq()]), 0));
+        let ended = shown(vec![cq(), message(None)]);
+        assert!(cq_ended(&ended, 0));
+        assert!(!cq_ended(&ended, 1), "one of an earlier CQ");
     }
 }
 
@@ -964,8 +677,6 @@ pub fn tester(does: &str) {
 pub struct OnSimulators {
     /// The serial port or the address given, which alone reaches the IC-7300 simulator.
     port: String,
-    /// The OperatingMode of the band, which station A has for a QSO too.
-    band_mode: OperatingMode,
     program: Option<ShackProgram>,
     uis: Arc<dyn UisSeam>,
     /// The exchanges with the radio.
@@ -1011,7 +722,6 @@ impl OnSimulators {
         let shown = Shown::follow(&uis);
         let run = OnSimulators {
             port,
-            band_mode,
             program: Some(program),
             uis,
             ends,
@@ -1111,23 +821,34 @@ impl OnSimulators {
     }
 
     /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station,
-    /// and the QSO logged. Its call.
+    /// the operator's double-click on it, and the QSO logged. Its call.
     #[track_caller]
     fn qso(&self) -> String {
         self.until("a message of the band decoded", STEP_MAX, || {
             self.decoded_since(0)
         });
+        let from = self.shown.mark();
         let cq = self.act(UiAct::Station(A, StationAct::StartCq(StartCQ)));
         assert!(taken(&cq), "StartCQ: {cq:?}");
-        let mut wait = QsoWait::new(self.band_mode);
+        let mut answer = None;
+        self.until("an answer to the CQ", QSO_MAX, || {
+            answer = call_heard(&self.shown, from);
+            answer.is_some() || cq_ended(&self.shown, from)
+        });
+        let ranked_message = answer.expect("no QSO logged: the CQ ended, and no station answered");
+
+        let started = self.shown.mark();
+        let chosen = StationAct::StationChosen(StationChosen { ranked_message });
+        let chosen = self.act(UiAct::Station(A, chosen));
+        assert!(taken(&chosen), "the double-click on the answer: {chosen:?}");
         let mut end = None;
         self.until("the QSO logged", QSO_MAX, || {
-            end = wait.look(&self.shown, pc_now_ms());
+            end = qso_end(&self.shown, started);
             end.is_some()
         });
         match end.expect("the end of the wait") {
             QsoEnd::Kept(call) => call,
-            end => panic!("{}", end.failure().expect("no QSO kept")),
+            QsoEnd::GivenUp(left) => panic!("no QSO logged: the station was given up: {left:?}"),
         }
     }
 

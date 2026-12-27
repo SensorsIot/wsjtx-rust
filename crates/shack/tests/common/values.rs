@@ -147,9 +147,7 @@ pub fn tab_values() -> Vec<(&'static str, Vec<TabValue>)> {
         (
             "operating",
             vec![
-                ("call_first", V::CallFirst(true), "true"),
                 ("hold_tx", V::HoldTx(false), "false"),
-                ("repetition_limit", V::RepetitionLimit(6), "6"),
                 ("enable_ap", V::EnableAp(true), "true"),
                 (
                     "decode_depth",

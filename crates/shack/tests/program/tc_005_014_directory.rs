@@ -70,9 +70,9 @@ fn the_shack_in_another_working_directory() {
     );
     let answer = tls::over_tls(&tls::port_of(&origin), &pem).ask(&Request::get("/"));
     assert_eq!(answer.status, 200, "an answer over TLS");
-    let answer = program.save(vec![SettingChange::CallFirst(false)]);
+    let answer = program.save(vec![SettingChange::HoldTx(true)]);
     assert!(taken(&answer), "{answer:?}");
-    assert!(!program.settings_kept().call_first);
+    assert!(program.settings_kept().hold_tx);
     program.close();
 
     // The byte log, over a socket of a start without TLS.
@@ -85,7 +85,7 @@ fn the_shack_in_another_working_directory() {
     program.close();
 }
 
-// Proves: TC-005-014-P
+// Proves: TC-005-014
 #[test]
 fn the_files_of_a_run_stand_in_the_data_directory() {
     let folder = TestFolder::new();
@@ -130,7 +130,7 @@ fn the_data_directory_is_the_folder_windows_names() {
 }
 
 /// Without its folder Logs only the lines of the link byte log are lost.
-// Proves: TC-005-014-E
+// Proves: TC-005-014
 #[test]
 fn a_shack_whose_folder_logs_cannot_be_created_starts() {
     let folder = TestFolder::new();
@@ -140,7 +140,7 @@ fn a_shack_whose_folder_logs_cannot_be_created_starts() {
     fs::write(&logs, "a file, no folder").expect("a file in its place");
     let program = TestProgram::start_new(&start);
     page_opened(&program);
-    let answer = program.save(vec![SettingChange::CallFirst(false)]);
+    let answer = program.save(vec![SettingChange::HoldTx(true)]);
     assert!(taken(&answer), "{answer:?}");
     assert_eq!(
         fs::read_to_string(&logs).expect("the file"),
@@ -150,7 +150,7 @@ fn a_shack_whose_folder_logs_cannot_be_created_starts() {
 
 /// The program's file stands in the dataDirectory itself: nothing is taken over, also not the link
 /// byte log, and the program works on there.
-// Proves: TC-005-014-E
+// Proves: TC-005-014
 #[test]
 fn a_program_that_stands_in_the_data_directory_takes_nothing_over() {
     let folder = TestFolder::new();
@@ -160,12 +160,12 @@ fn a_program_that_stands_in_the_data_directory_takes_nothing_over() {
     let log = start.data_directory.join(link_traffic_log::FILE_NAME);
     fs::write(&log, "1 1 1\n").expect("a file of the test");
     let mut program = TestProgram::start_new(&start);
-    let answer = program.save(vec![SettingChange::CallFirst(false)]);
+    let answer = program.save(vec![SettingChange::HoldTx(true)]);
     assert!(taken(&answer), "{answer:?}");
     program.close();
     assert_eq!(fs::read_to_string(&log).expect("the file"), "1 1 1\n");
     let logs = start.data_directory.join("Logs");
     assert!(names(&logs).is_empty(), "{:?}", names(&logs));
     let kept = kept_settings(&start.data_directory).expect("the settings kept");
-    assert!(!kept.call_first);
+    assert!(kept.hold_tx);
 }
