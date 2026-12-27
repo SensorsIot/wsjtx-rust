@@ -192,8 +192,7 @@ fn a_change_another_page_makes_shows_in_the_open_tab() {
 
 /// Of two tabs opened one after the other the answer for the first comes late: the second shows
 /// what it showed before, and takes its own.
-// Proves: TC-039-021-N
-// Factor: section=radio, course=valuesNotCome
+// Proves: TC-039-021
 #[test]
 fn an_answer_for_a_tab_left_meanwhile_shows_nothing_in_the_tab_now_open() {
     let mut page = open_shack(shack_with(vec![ShackValue::GuiClient(Some(
@@ -216,13 +215,13 @@ fn an_answer_for_a_tab_left_meanwhile_shows_nothing_in_the_tab_now_open() {
             "values",
             object(vec![
                 ("gui_client", string("WSJTX-1")),
-                ("call_first", Json::Bool(true)),
+                ("hold_tx", Json::Bool(true)),
             ]),
         ),
     ]));
     page.settle();
     assert_eq!(page.shown_text(&section("operating")), before);
-    assert!(is_unknown(&mut page, &setting("call_first")));
+    assert!(is_unknown(&mut page, &setting("hold_tx")));
     assert_eq!(page.uncaught(), Vec::<String>::new());
 }
 

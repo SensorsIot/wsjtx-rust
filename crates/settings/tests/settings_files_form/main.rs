@@ -406,7 +406,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             "excluded":[{{"kind":"dxcc_entity","value":"Switzerland"}}]}},
         "states":{{"included":["NY"],"excluded":["CA","TX"]}},
         "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
-        "order":{order},"calling_stations_first":false}},
+        "order":{order}}},
         "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
         "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
         "cq_quiet_periods":6,"cq_calls":7,"leave_for_calling_stations":false}},
@@ -452,7 +452,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
                 excluded: texts(&["EU"]),
             },
             order: values(&CRITERIA),
-            calling_stations_first: false,
         },
         auto_keys: AutoKeys {
             leave_mode,
@@ -481,7 +480,7 @@ fn contest_keys() -> (String, ContestKeys) {
     let text = r#""ranking_keys":{"bands":{"bands":["40m"]},"worked_before_thing":[],
         "region_continents":[],"dxcc_entities":{"included":[],"excluded":[]},
         "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
-        "order":[],"calling_stations_first":false},
+        "order":[]},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"move_every_heard":0,
         "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
         "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99,
@@ -515,7 +514,6 @@ fn contest_keys() -> (String, ContestKeys) {
                 excluded: none,
             },
             order: Vec::new(),
-            calling_stations_first: false,
         },
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Contest,
@@ -680,7 +678,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "cabrillo_header":{{{cabrillo}}},
         "working_frequencies":[{{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}},
             {{"operating_mode":"ft4","band":"40m","dial_frequency":7047500}}],
-        "call_first":false,"hold_tx":true,"repetition_limit":9,
+        "hold_tx":true,
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
         "remember_tune_level":true,
@@ -808,9 +806,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             frequency(OperatingMode::Ft8, "20m", 14_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
-        call_first: false,
         hold_tx: true,
-        repetition_limit: 9,
         fox_verification_url: "https://fox.example/otp".into(),
         enable_ap: true,
         decode_depth,
@@ -1131,8 +1127,7 @@ fn first_start_json() -> Json {
     read_json(folder.path(), SHACK_SETTINGS)
 }
 
-// Factor: unusablePart=noPart, a setting the file of shackSettings lacks
-// Proves: TC-022-003-E
+// Proves: TC-022-003
 #[test]
 fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     let mut first = first_start_json();
@@ -1152,7 +1147,7 @@ fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     for member in full.at(&[display]).members().keys() {
         rows.push((&["display_settings"], vec![member.clone()]));
     }
-    assert!(rows.len() >= 60, "every setting: {}", rows.len());
+    assert!(rows.len() >= 59, "every setting: {}", rows.len());
     for (above, lacks) in rows {
         let folder = TestFolder::new();
         write_files(folder.path(), 0);

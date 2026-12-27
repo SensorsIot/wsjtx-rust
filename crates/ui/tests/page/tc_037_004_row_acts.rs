@@ -2,7 +2,6 @@
 
 use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_manualselector::{NotForStation, StationChosen};
 use wsjt_rust_ranking::band_picture::PayloadFields;
 use wsjt_rust_ranking::RankedMessage;
 use wsjt_rust_settings::{
@@ -55,16 +54,12 @@ fn assert_dx_call(post: &Post, callsign: &str) {
 
 /// The act is a station_chosen of this message of the first source.
 #[track_caller]
-fn assert_chosen(post: &Post, number: u32, confirmed: bool) {
+fn assert_chosen(post: &Post, number: u32) {
     assert_eq!(post.name, "station_chosen");
     assert_eq!(post.station.as_deref(), Some("A"));
     let (source, message, _) = named_message(post);
     assert_eq!(source.as_deref(), Some("1"));
     assert_eq!(message, Some(number.to_string()));
-    assert_eq!(
-        body_text(post, "cq_directive_confirmed").as_deref(),
-        Some(if confirmed { "true" } else { "false" })
-    );
 }
 
 /// The base run: a click on a CQ's row gives its callsign as the DX call, and nothing else.
@@ -127,20 +122,30 @@ fn enter_on_a_row_with_the_focus_gives_the_dx_call() {
     assert_dx_call(&page.one_post(), "JA1AAA");
 }
 
-// Proves: TC-037-004-P
-// Factor: input=doubleClick
+/// Also on a CQ that is not for the station, which is grey, and on a row without a rank; nothing is
+/// asked.
+// Proves: TC-037-004
 #[test]
 fn a_double_click_gives_the_dx_call_at_the_first_and_station_chosen_at_the_second() {
-    let mut page = cqs(station_base(A));
-    page.double_click(&row(2));
-    let posts = posts(&mut page, 2);
-    assert_eq!(posts.len(), 2, "{posts:?}");
-    assert_dx_call(&posts[0], "DL1XYZ");
-    assert_chosen(&posts[1], 2, false);
+    let mut messages = three_cqs(T0, 1);
+    let mut grey = ranked(4, "CQ NA W1AW FN31", T0);
+    (grey.rank, grey.result_kind, grey.grey) = (None, None, true);
+    grey.why = Some("CQ NA: not for EU".into());
+    let mut without_rank = ranked(5, "CQ VE3ABC FN03", T0);
+    (without_rank.rank, without_rank.result_kind) = (None, None);
+    messages.extend([grey, without_rank]);
+    for (number, callsign) in [(2, "DL1XYZ"), (4, "W1AW"), (5, "VE3ABC")] {
+        let mut page = shown(station_base(A), messages.clone());
+        page.double_click(&row(number));
+        let posts = posts(&mut page, 2);
+        assert_eq!(posts.len(), 2, "{posts:?}");
+        assert_dx_call(&posts[0], callsign);
+        assert_chosen(&posts[1], number);
+        assert!(!page.exists("[data-overlay]"), "{callsign}: nothing asks");
+    }
 }
 
-// Proves: TC-037-004-P
-// Factor: input=doubleTap
+// Proves: TC-037-004
 #[test]
 fn a_double_tap_acts_as_a_double_click() {
     let mut page = cqs(station_base(A));
@@ -148,7 +153,7 @@ fn a_double_tap_acts_as_a_double_click() {
     let posts = posts(&mut page, 2);
     assert_eq!(posts.len(), 2, "{posts:?}");
     assert_dx_call(&posts[0], "JA1AAA");
-    assert_chosen(&posts[1], 3, false);
+    assert_chosen(&posts[1], 3);
 }
 
 // Proves: TC-037-004-P
@@ -543,8 +548,7 @@ fn a_row_without_a_callsign_that_transmitted_it_gives_and_offers_nothing() {
     page.assert_no_post();
 }
 
-// Proves: TC-037-004-E
-// Factor: input=redrawnBetweenClicks
+// Proves: TC-037-004
 #[test]
 fn the_second_click_chooses_the_row_the_first_met_though_it_moved() {
     let messages = three_cqs(T0, 1);
@@ -579,60 +583,7 @@ fn the_second_click_chooses_the_row_the_first_met_though_it_moved() {
     let posts = posts(&mut page, 2);
     assert_eq!(posts.len(), 2, "{posts:?}");
     assert_dx_call(&posts[0], "K1ABC");
-    assert_chosen(&posts[1], 1, false);
-}
-
-/// A CQ directed elsewhere, number 4, with ranking's why.
-fn cq_not_for_station() -> RankedMessage {
-    let mut message = ranked(4, "CQ NA W1AW FN31", T0);
-    message.why = Some("CQ NA: not for EU".into());
-    message
-}
-
-/// The page with that CQ, double-clicked, and the manual selector's NotForStation come back.
-fn not_for_station() -> Page {
-    let message = cq_not_for_station();
-    let mut page = shown(station_base(A), vec![message.clone()]);
-    let answer = AnswerItem::NotForStation(Box::new(NotForStation {
-        station_chosen: StationChosen {
-            ranked_message: message,
-            cq_directive_confirmed: false,
-        },
-    }));
-    answer_with(&mut page, "station_chosen", &answer);
-    page.double_click(&row(4));
-    posts(&mut page, 2);
-    page.settle();
-    page
-}
-
-// Proves: TC-037-004-P
-// Factor: row=cqNotForStation
-#[test]
-fn not_for_station_asks_in_one_line_with_its_why() {
-    let mut page = not_for_station();
-    let question = a(&overlay("answer_anyway"));
-    let text = page.shown_text(&question);
-    assert!(
-        text.contains("CQ NA: not for EU") && text.contains("Answer anyway?"),
-        "{text}"
-    );
-    page.click(&format!("{question} {}", control("cancel")));
-    page.settle();
-    assert_eq!(page.posts().len(), 2, "Cancel gives nothing");
-    assert!(!page.visible(&question));
-}
-
-// Proves: TC-037-004-P
-// Factor: input=answerAnyway
-#[test]
-fn answer_anyway_gives_station_chosen_again_confirmed() {
-    let mut page = not_for_station();
-    let question = a(&overlay("answer_anyway"));
-    page.click(&format!("{question} {}", control("yes")));
-    let posts = posts(&mut page, 3);
-    assert_eq!(posts.len(), 3, "{posts:?}");
-    assert_chosen(&posts[2], 4, true);
+    assert_chosen(&posts[1], 1);
 }
 
 // Proves: TC-037-004-P

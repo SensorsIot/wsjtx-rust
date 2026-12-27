@@ -4,9 +4,9 @@
 //! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
 //! station location of the shack, form-3 with the list of station locations and the former names of
 //! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
-//! each StationRecord, form-6 as it writes them now. All hold the values of `json_files(0)`, a
-//! value for each a file of its form can hold; forms 1 and 2 hold the station location of the
-//! callsign they keep.
+//! each StationRecord, form-6 the present form. All hold the values of `json_files(0)`, a value for
+//! each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they
+//! keep. All hold the former members too (`FORMER_MEMBERS`), which every form passes over.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -31,6 +31,16 @@ const JSON_FILES: [&str; 7] = [
     CONTEST_FILE,
     AUDIO_LAST_NAMES,
     SMALL_FILE,
+];
+
+/// The former members in the sets, each as its files write it, with the files that hold it.
+const FORMER_MEMBERS: [(&str, &[&str]); 3] = [
+    (r#""call_first":false,"#, &[SHACK_SETTINGS]),
+    (r#""repetition_limit":9,"#, &[SHACK_SETTINGS]),
+    (
+        r#","calling_stations_first":false"#,
+        &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
 ];
 
 /// The forms before the present one.
@@ -195,10 +205,17 @@ fn select_none_for(bench: &mut Bench, file: &str) {
     }
 }
 
-// Proves: TC-022-014-P
+/// The files hold the three former members, which are passed over.
+// Proves: TC-022-014
 #[test]
 fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
     let set = Set::of_form(FORM_NUMBER);
+    for (member, holders) in FORMER_MEMBERS {
+        for file in holders {
+            let is_held = set.text(file).contains(member);
+            assert!(is_held, "inconclusive: {file} without {member}");
+        }
+    }
     let files = set.files();
     set.assert_taken_whole(&set.start());
     assert_eq!(set.files(), files, "reading writes nothing");
@@ -1126,8 +1143,8 @@ fn keep_the_values(set: &Set) {
     assert_eq!(end, Ok((KeepingId(1), KeepOutcome::Kept)));
 }
 
-// Factor: keptForm=present, the newest set of forms/ written again
-// Proves: TC-022-014-E
+/// Without the former members, which are gone once a file is written.
+// Proves: TC-022-014
 #[test]
 fn newest_set_written_again_is_the_same_byte_for_byte() {
     let set = Set::empty(FORM_NUMBER);
@@ -1135,8 +1152,12 @@ fn newest_set_written_again_is_the_same_byte_for_byte() {
     for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
         let written = set.text(file);
         let written = written.replace(&quoted(&text_of(&set.settings)), &quoted(NAMED_IN_THE_SETS));
+        let mut expected = frozen(FORM_NUMBER, file);
+        for (member, _) in FORMER_MEMBERS {
+            expected = expected.replace(member, "");
+        }
         assert!(
-            written == frozen(FORM_NUMBER, file),
+            written == expected,
             "{file} has another form: it needs a new form number and a new set in forms/"
         );
     }

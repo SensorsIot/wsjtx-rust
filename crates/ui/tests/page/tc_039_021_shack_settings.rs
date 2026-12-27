@@ -70,9 +70,29 @@ pub fn asks_before_leaving(page: &mut Page) -> bool {
     ) == Json::Bool(true)
 }
 
+/// The settings ShackSettingsSection::operating names, by their paths in the order of the alphabet.
+const OPERATING_SETTINGS: [&str; 6] = [
+    "decode_depth",
+    "display_settings.show_fox_codes",
+    "enable_ap",
+    "fox_verification_url",
+    "hold_tx",
+    "super_fox_tolerance",
+];
+
+/// The paths of the settings this section shows, in the order of the alphabet.
+fn settings_of(page: &mut Page, name: &str) -> Vec<String> {
+    let paths = page.eval(&format!(
+        "[...new Set(__wsjtRust.all({}).map(e => e.dataset.setting))].sort()",
+        quoted(&format!("{} [data-setting]", section(name)))
+    ));
+    fit::texts_of(paths)
+}
+
 /// The tabs stand in the order of ShackSettingsSection, one shows at a time, each is asked for when
-/// it opens, and a change of the tab gives no owner a request.
-// Proves: TC-039-021-P
+/// it opens, and a change of the tab gives no owner a request. The section operating shows the
+/// settings it names and no other.
+// Proves: TC-039-021
 #[test]
 fn the_eight_tabs_stand_in_their_order_and_one_shows_at_a_time() {
     let mut page = opened("shack", shack_base());
@@ -92,6 +112,9 @@ fn the_eight_tabs_stand_in_their_order_and_one_shows_at_a_time() {
         page.click(&tab(name));
         assert_eq!(tab_shown(&mut page), *name);
         assert!(page.visible(&section(name)));
+        if *name == "operating" {
+            assert_eq!(settings_of(&mut page, name), OPERATING_SETTINGS);
+        }
     }
     let asked: Vec<String> = names.iter().map(|n| format!("settings.{n}")).collect();
     assert_eq!(page.tabs_asked(), asked);
@@ -330,26 +353,21 @@ fn a_number_that_is_none_is_not_given_and_the_field_says_so_with_its_label() {
     }
 }
 
-/// The repetition limit and F Tol cannot be absent.
-// Proves: TC-039-021-N
-// Factor: section=operating, change=notANumber
+/// F Tol cannot be absent.
+// Proves: TC-039-021
 #[test]
 fn an_emptied_number_that_cannot_be_absent_is_not_given_and_the_field_says_so() {
-    let shack = shack_with(vec![
-        ShackValue::RepetitionLimit(6),
-        ShackValue::SuperFoxTolerance(50),
-    ]);
-    for (path, own) in [("repetition_limit", "6"), ("super_fox_tolerance", "50")] {
-        for key in [Key::Enter, Key::Tab] {
-            let mut page = opened("operating", shack.clone());
-            let field = setting(path);
-            let reason = format!("{} must be a number", label_of(&mut page, &field));
-            assert_eq!(control_value(&mut page, &field).as_deref(), Some(own));
-            page.fill(&field, "");
-            page.key(key, 0);
-            page.assert_no_post();
-            assert_eq!(page.shown_text(&refusal(path)), reason, "{path}, {key:?}");
-        }
+    let shack = shack_with(vec![ShackValue::SuperFoxTolerance(50)]);
+    let path = "super_fox_tolerance";
+    for key in [Key::Enter, Key::Tab] {
+        let mut page = opened("operating", shack.clone());
+        let field = setting(path);
+        let reason = format!("{} must be a number", label_of(&mut page, &field));
+        assert_eq!(control_value(&mut page, &field).as_deref(), Some("50"));
+        page.fill(&field, "");
+        page.key(key, 0);
+        page.assert_no_post();
+        assert_eq!(page.shown_text(&refusal(path)), reason, "{key:?}");
     }
 }
 
@@ -367,14 +385,12 @@ fn external_log() -> ShackValue {
 
 /// Every field with a check of its own but those of a drive and an output power, which show the value
 /// in use at once.
-// Proves: TC-039-021-N
-// Factor: change=notANumber; each field that checks its text itself, from the requirement
+// Proves: TC-039-021
 #[test]
 fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
     let shack = shack_with(vec![
         ShackValue::FlexRegisterPort(Some(4994)),
         working_frequencies(),
-        ShackValue::RepetitionLimit(6),
         ShackValue::SuperFoxTolerance(50),
         external_log(),
     ]);
@@ -386,7 +402,6 @@ fn a_text_refused_at_enter_stays_with_its_reason_until_the_field_is_left() {
             "14.07x",
             "14.074000",
         ),
-        ("operating", "repetition_limit", "6x", "6"),
         ("operating", "super_fox_tolerance", "5x", "50"),
         ("files", "udp_targets[1].port", "22x", "2237"),
         ("files", "udp_targets[1].multicast_ttl", "", "1"),
@@ -755,15 +770,14 @@ fn a_refused_request_for_a_level_or_a_power_shows_at_its_field() {
     }
 }
 
-// Proves: TC-039-021-P
-// Factor: section=operating
+// Proves: TC-039-021
 #[test]
-fn the_operating_section_changes_call_first() {
-    let mut page = opened("operating", shack_with(vec![ShackValue::CallFirst(true)]));
-    page.click(&setting("call_first"));
+fn the_operating_section_changes_hold_tx() {
+    let mut page = opened("operating", shack_with(vec![ShackValue::HoldTx(false)]));
+    page.click(&setting("hold_tx"));
     assert_eq!(
         page.one_post().shack_act(),
-        save(SettingChange::CallFirst(false))
+        save(SettingChange::HoldTx(true))
     );
 }
 

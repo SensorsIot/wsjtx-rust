@@ -441,9 +441,8 @@ pub mod fit {
 
     use crate::prelude::*;
     use crate::tc_010_021_frame::detached_and_kept;
+    use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving};
     use wsjt_rust_bandpicture::{HearingCondition, OtherStationHearing};
-    use wsjt_rust_manualselector::WaitingStart;
-    use wsjt_rust_qso::RepetitionCount;
     use wsjt_rust_ranking::{ContestTally, RankedMessage};
     use wsjt_rust_settings::contest_table;
     use wsjt_rust_shacklog::{LogQSO, QSOKept, UDPCondition, UDPTargetCondition};
@@ -927,19 +926,20 @@ pub mod fit {
     }
 
     /// The values of station A by which each line of the StationUI has a text of one line: a QSO with its
-    /// message, its count, whom the other station works and a call that waits, with Auto off after it was
-    /// on, a transmission refused, and what the band picture says of the reception.
+    /// message, its leave count, whom the other station works and the station given up last, with Auto off
+    /// after it was on, a transmission refused, and what the band picture says of the reception.
     fn values_of_all_lines() -> Vec<StationValue> {
         vec![
             StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into())),
             StationValue::OtherCallsign(Some("K1ABC".into())),
-            StationValue::RepetitionCount(Some(RepetitionCount {
-                transmissions: 3,
-                limit: 6,
+            StationValue::LeaveCount(Some(LeaveCount {
+                remaining: 3,
+                staying: false,
             })),
             StationValue::BusyWith(Some("DL1XYZ".into())),
-            StationValue::WaitingStart(Some(WaitingStart {
-                other_callsign: Some("DL1XYZ".into()),
+            StationValue::Left(Some(Leaving {
+                other_callsign: "DL1XYZ".into(),
+                leave_reason: LeaveReason::Repetitions,
             })),
             StationValue::OffReason(Some(OffReason::OffByOperator)),
             StationValue::Refusal(Some(TransmissionRefusal::PackRefused)),
@@ -1010,7 +1010,7 @@ pub mod fit {
             page,
             &format!(
                 "const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); const missing = []; \
-                 for (const name of ['tx_line', 'auto', 'message_to_send', 'busy_with', 'after_this_qso', 'logged', \
+                 for (const name of ['tx_line', 'auto', 'message_to_send', 'busy_with', 'left', 'logged', \
                    'result', 'strategy', 'contest', 'late', 'heard']) {{ \
                    const e = ui.querySelector(`[data-text=\"${{name}}\"]`); \
                    if (!e || !shows(e) || e.textContent.trim() === '') missing.push(name); }} \
