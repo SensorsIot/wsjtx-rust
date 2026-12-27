@@ -42,8 +42,12 @@ package WsjtRustRanking {
         }
         attribute keptCallsigns : String[0..*] {
             doc /* The other stations whose unlogged QSO the QSO keeps to go on ('CL-010-34'): an
-                   RR73 or a 73 of one of them calls the station, and at the end of a QSO they tell
-                   whether it ended unlogged, so that a repeat is no call ('CL-097-02'). */
+                   RR73 or a 73 of one of them calls the station ('CL-097-02'). */
+        }
+        attribute loggedCallsigns : String[0..*] {
+            doc /* The other stations the QSO can send the end of their logged QSO again
+                   ('CL-010-42'): an RR73 of one of them calls the station, and at the end of a QSO
+                   they tell whether it ended logged, so that a repeat is a call ('CL-097-02'). */
         }
 
         attribute ignoreList : String[0..*] ordered {

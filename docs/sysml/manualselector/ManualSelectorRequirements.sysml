@@ -59,8 +59,9 @@ package WsjtRustManualSelectorRequirements {
              ready (receiveReady) and at the manual selector's start while it is not ready; and,
              only while activityInForce is not hound, at a list it takes while the QSO's
              messageToSend (startPort) is absent, whose sending a Hound's limit has halted
-             ('CL-111-10'). That is no giving up, and left stays as it is; the QSO is kept, and a
-             later choice of a message of its station lets it go on ('CL-010-34').
+             ('CL-111-10'), but not while startPort.endSentAgain is true ('CL-010-42'). That is no
+             giving up, and left stays as it is; the QSO is kept, and a later choice of a message of
+             its station lets it go on ('CL-010-34').
              The CQ: each transmission that starts (lastTransmissionStartMs) while the QSO calls
              CQ counts one, from 0 at the StartCQ that began it. At the start of the transmission
              at which the count reaches or passes AutoKeys::cqCalls the manual selector gives
@@ -108,6 +109,13 @@ package WsjtRustManualSelectorRequirements {
                 doc /* He answers and then sends the same message in every period: he is given up by
                        the LeaveMode, and nothing is sent after it. */
             }
+            enum repeatsAfterLogged {
+                doc /* In FT8: the shack's 73 has logged the QSO, and the operator has called CQ
+                       since. He sends RRR again: nothing is sent to him until the double-click;
+                       then 73, once, and once more at his next RRR. He is silent: nothing more is
+                       sent. A double-click on his 73 begins nothing. His QSO has given one
+                       CompletedQSO, with both signal reports. */
+            }
             enum haltQSO {
                 doc /* The operator's Halt QSO: nothing is sent after it, also when he calls, until
                        the next double-click. */
@@ -139,7 +147,7 @@ package WsjtRustManualSelectorRequirements {
         in course : Course default Course::cqAnswered {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.receive.receiveReady;
+            ref :> station.receive.receiveReady; ref :> station.operatingMode;
             ref :> station.settingsPort.operatingStrategies;
             ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
@@ -157,7 +165,9 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-010-01' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
             verify WsjtRustStationRequirements::'CL-081-01';
         }

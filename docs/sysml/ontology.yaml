@@ -615,11 +615,11 @@ QSO:
   for: "The messages go back and forth by themselves, whoever started it, so the operator and
     Auto only choose whom to call."
   limits: "One per station at a time; a CQ alone is no QSO and is never logged. It ends completed
-    and logged at once, or unlogged by HaltQSO, the emergency halt or a start that takes its place;
-    its slice gone and the shack's end halt it as HaltQSO does. Nothing else ends it. It completes
-    by its own RR73 or 73 sent, the other's 73 received after its RRR went on the air, or as a
-    Hound the Fox's RR73; reports exchanged alone complete nothing. Unlogged, it goes on at a start
-    that soon calls its station again."
+    and logged at once, or unlogged by HaltQSO or a start in its place. Nothing else ends it. It
+    completes by its own RR73 or 73 sent, the other's 73 received after its RRR went on the
+    air, or as a Hound the Fox's RR73; reports exchanged alone complete nothing. Unlogged, it goes
+    on at a start that soon calls its station again. Logged, it never goes on: a start that soon
+    calls its repeating station sends its last message again."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -990,8 +990,8 @@ CompletedQSO:
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
   limits: "Made once, at the completion; never for a QSO that only called CQ, nor for a halted
-    one that does not go on. Its times are UTC on the shack time; a field without a value is
-    absent."
+    one that does not go on, nor again when the end of a logged one is sent again. Its times are
+    UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
@@ -1218,7 +1218,8 @@ RankedMessage:
 RetryPause:
   group: value
   is: "The time after a QSO with a station has ended in which that station has no rank unless it
-    calls; after a QSO that ended unlogged, a repeat of what it sent last is no call."
+    calls; after a QSO that ended unlogged, or a logged one whose end was sent again until it was
+    given up, a repeat of what it sent last is no call."
   for: "A station just worked or given up is not called again at once, and the others get their
     turn."
   limits: "Ranking owns it, with Auto on and off, for the station's callsign on the band and in the
@@ -1740,7 +1741,8 @@ messageToSend:
   for: "The QSO decides what is sent, transmit only when."
   limits: "The QSO owns it and makes it by its reply rule; nobody else, not the operator and not
     Auto, chooses the next message. It is absent outside an active QSO and after a Hound's limit,
-    a halt or the completion. Transmit sends it as it stands when
+    a halt or the completion, and after each transmission of a logged QSO's end sent again.
+    Transmit sends it as it stands when
     transmit gives the audio (Waveform)."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 

@@ -1003,6 +1003,7 @@ package WsjtRustShack {
         bind auto.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind ranking.keptCallsigns = qso.keptCallsigns;
+        bind ranking.loggedCallsigns = qso.loggedCallsigns;
         bind ui.controls.retryPauses = ranking.retryPauses;
         attribute autoOn : Boolean default false {
             doc /* Auto is on at the station, false at its start and not kept ('CL-045-04'). The
@@ -1308,14 +1309,16 @@ package WsjtRustShack {
         connection autoStart connect [0..1] auto.startPort to [1] qso.startPort {
             doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
                    station; the QSO gives Auto whether it is active, its other station, its message
-                   to send, whom that station is busy with, his QSO exchange, why a start began
-                   nothing and its end. It flows both ways. */
+                   to send, whom that station is busy with, his QSO exchange, whether it sends the
+                   end of a logged QSO again, why a start began nothing and its end. It flows both
+                   ways. */
         }
         connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for, and HaltQSO
                    when it gives up a station or ends the CQ; the QSO gives it whether it is active,
-                   its other station, its message to send, whom that station is busy with, why a
-                   start began nothing and its end. It flows both ways. */
+                   its other station, its message to send, whom that station is busy with, whether
+                   it sends the end of a logged QSO again, why a start began nothing and its end. It
+                   flows both ways. */
         }
 
         exhibit state life {

@@ -288,12 +288,15 @@ package WsjtRustNeeds {
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
              by its reply rule ('CL-010-02') and ends only as 'CL-011-04' says; at its completion
              it hands the shack log its CompletedQSO once ('CL-085-02'), which the shack log
-             always takes ('CL-010-04'). Ranking reports the worked exact entry ('CL-124-03'),
+             always takes ('CL-010-04'). When the other station of a logged QSO shows that he did
+             not copy the shack's last message, a start sends it again, and the QSO is not logged
+             twice ('CL-010-42'). Ranking reports the worked exact entry ('CL-124-03'),
              and the settings take it off the list ('CL-039-01'). */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-42' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
