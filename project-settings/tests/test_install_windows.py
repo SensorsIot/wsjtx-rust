@@ -1,7 +1,7 @@
 """Tests of what the install tool does with Windows, git and the network, in temporary folders.
 
 The program is a small one that rustc builds here under the name wsjt-rust.exe: it notes its TLS files and
-sleeps. The registry, the scheduled task and the certificate are stand-ins; the tests read and write none of
+sleeps. The registry and the certificate are stand-ins; the tests read and write none of
 this PC's.
 """
 import ctypes
@@ -23,8 +23,8 @@ from unittest import mock
 from install_stand_ins import remove_folder         # it makes the tool's modules known too
 
 import install
-from installer import (adif, builder, former_strategies, kept_files, program_files, rules, web, windows)
-from installer.outcome import Failed, NotNow, Unreachable, Unreadable
+from installer import adif, builder, kept_files, program_files, web, windows
+from installer.outcome import Failed, NotNow, Unreachable
 from installer.places import Places
 
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -67,8 +67,7 @@ class Folder(unittest.TestCase):
         self.addCleanup(remove_folder, self.folder)
         local = self.folder / "Local"
         self.places = Places(program_folder=local / "Programs" / "wsjt-rust", data=local / "wsjt-rust",
-                             start_menu=self.folder / "menu" / "wsjt-rust.lnk", former=local / "WstxRust",
-                             work=self.folder / "work", local=local)
+                             start_menu=self.folder / "menu" / "wsjt-rust.lnk", work=self.folder / "work", local=local)
         self.places.data.mkdir(parents=True)
 
 
@@ -194,81 +193,6 @@ class InstalledProgram(Folder):
             ENTRY=self.places.start_menu)
         self.assertIn("powershell.exe", said)
         self.assertIn(str(self.places.program_folder / "start.ps1"), said)
-
-
-class ConsoleProgram(Folder):
-    def test_ctrl_c_ends_a_console_program_in_order(self):
-        ready, ended = self.folder / "ready", self.folder / "ended"
-        script = self.folder / "console.py"
-        # A program inherits from the one that started it whether Ctrl+C counts, so this one says so itself.
-        script.write_text("import ctypes, pathlib, sys, time\nctypes.windll.kernel32.SetConsoleCtrlHandler(None, 0)\n"
-                          "try:\n    pathlib.Path(sys.argv[1]).touch()\n    time.sleep(60)\n"
-                          "except KeyboardInterrupt:\n    pathlib.Path(sys.argv[2]).touch()\n", encoding="utf-8")
-        program = subprocess.Popen([sys.executable, str(script), str(ready), str(ended)],
-                                   creationflags=subprocess.CREATE_NO_WINDOW)
-        self.addCleanup(program.kill)
-        wait_for(ready.is_file)
-        windows.Windows().ctrl_c(windows.Process(program.pid, 0, None))
-        program.wait(timeout=30)
-        self.assertTrue(ended.is_file())
-
-
-class ScheduledTask(Folder):
-    """The scripts for the task, with functions in the place of the commands they call."""
-    COMMANDS = """
-        function State { Get-Content -LiteralPath $env:STATE }
-        function Get-ScheduledTask {
-            foreach ($name in 'another', 'the station') {
-                [pscustomobject]@{ TaskName = $name; Settings = @{ Enabled = (State) -eq 'on' } } }
-        }
-        function Disable-ScheduledTask { process { if ($env:REFUSES) { throw 'access' }; Act $_ 'off' } }
-        function Enable-ScheduledTask { process { Act $_ 'on' } }
-        function Start-ScheduledTask { process { Act $_ 'started' } }
-        function Act($task, $state) {
-            if ($task.TaskName -ne 'the station') { throw 'another task' }
-            Set-Content -LiteralPath $env:STATE $state }
-        function New-Object {
-            $service = [pscustomobject]@{}
-            $service | Add-Member ScriptMethod Connect { }
-            $service | Add-Member ScriptMethod GetRunningTasks { [pscustomobject]@{ Name = 'the station' } } -PassThru }
-    """
-
-    def setUp(self):
-        super().setUp()
-        self.state, self.refuses = self.folder / "state", ""
-        self.state.write_text("on", encoding="utf-8")
-        real = windows.Windows._powershell
-        self.windows = windows.Windows()
-        self.windows._powershell = lambda script, **values: real(
-            self.COMMANDS + script, STATE=self.state, REFUSES=self.refuses, **values)
-
-    def test_the_task_is_read_switched_and_started(self):
-        self.assertIsNone(self.windows.task("no such task"))
-        self.assertEqual(self.windows.task("the station"), windows.Task(enabled=True, running=True))
-        self.assertTrue(self.windows.switch_task("the station", False))
-        self.assertFalse(self.windows.task("the station").enabled)
-        self.assertTrue(self.windows.switch_task("the station", True))
-        self.windows.start_task("the station")
-        self.assertEqual(self.state.read_text(encoding="utf-8").strip(), "started")
-
-    def test_a_refusal_is_told(self):
-        self.refuses = "yes"
-        self.assertFalse(self.windows.switch_task("the station", False))
-
-
-class Key(unittest.TestCase):
-    def test_a_signature_is_made_with_the_named_key(self):
-        real = windows.Windows._powershell
-        made = windows.Windows()
-        # A key that is kept nowhere, in the place of the user's.
-        made._powershell = lambda script, **values: real(script.replace(
-            "[Security.Cryptography.CngKey]::Open($env:KEY_NAME)",
-            "[Security.Cryptography.CngKey]::Create([Security.Cryptography.CngAlgorithm]::ECDsaP256)"), **values)
-        self.assertEqual(len(made.sign("invented", b"signed")), 64)
-
-    def test_a_key_that_is_not_there_makes_the_state_unreadable(self):
-        with self.assertRaises(Unreadable):
-            windows.Windows().sign("wsjt-rust test: no such key", b"signed")
 
 
 class Build(Folder):
@@ -427,26 +351,11 @@ class SameAsTheProgram(unittest.TestCase):
     def test_the_form_number_is_found(self):
         self.assertTrue(builder.FORM.search(self.source("settings/src/kept_form.rs")))
 
-    def test_the_shipped_strategies_and_contests(self):
-        source = self.source("settings/src/strategy.rs")
-        names = [re.search('DEFAULT_NAME: &str = "(.*)"', source)[1],
-                 *re.findall(r'(?:dxcc|casual)\("([^"]+)"', source)]
-        self.assertEqual(sorted(names), sorted(former_strategies.SHIPPED))
-        contests = re.findall(r'contest\(\s*"([a-z0-9_]+)"', self.source("settings/src/contest.rs"))
-        self.assertEqual(tuple(contests), former_strategies.CONTESTS)
-
-    def test_the_bands_and_states(self):
-        source = self.source("settings/src/rules.rs")
-        bands = source[source.index("const ADIF_BANDS"):source.index("];")]
-        self.assertEqual(re.findall(r'\("([^"]+)"', bands), rules.ADIF_BANDS)
-        states = source[source.index("const US_STATES"):]
-        self.assertEqual(re.findall('"([A-Z]{2})"', states[:states.index("];")]), rules.US_STATES)
-
 
 class Words(unittest.TestCase):
     def test_a_line_names_no_user(self):
         local = Path.home() / "AppData" / "Local"
-        places = Places(local / "p", local / "d", local / "s", local / "f", local / "w", local)
+        places = Places(local / "p", local / "d", local / "s", local / "w", local)
         path = str(local / "wsjt-rust" / "x")
         for spelled in (path, path.replace("\\", "\\\\"), path.replace("\\", "/"), str(Path.home() / "other")):
             self.assertNotIn(Path.home().name, install.without_user(f"it fails at '{spelled}'", places))

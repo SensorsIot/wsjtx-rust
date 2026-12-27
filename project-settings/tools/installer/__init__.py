@@ -10,6 +10,4 @@ Used by: module
 - `web`, `program_link`: what is asked of the program. `builder`: its build.
 - `windows`: the processes, the Start menu and "Installed apps". `start.ps1` and `uninstall.ps1` stand
   beside the installed program.
-- `former_station`: the station before this program, its state and its end. `former_files`,
-  `former_strategies`: its files in the form of the program.
 """

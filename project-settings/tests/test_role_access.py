@@ -1,7 +1,6 @@
 """What the project adds to the roles (project-settings/config.yaml, `roles:`), judged by the harness's
-role hook: the roles that build and judge read WSJT-X beside the checkout as a source, and all but the
-coder and the TestWriter, who build each part anew, the old software beside it (the
-tag old-software); no role writes either. The tester and the
+role hook: the roles that build and judge read WSJT-X beside the checkout as a source, and no role
+writes it; a search of git with a quoted text is refused to none of them. The tester and the
 test-writer write only the live folder of their own run.
 
 The limits are those roles.access puts together from the config, judged with role_guard.allowed, the
@@ -21,10 +20,8 @@ import roles  # noqa: E402
 from project import Project  # noqa: E402
 
 BESIDE = machine.main_checkout(ROOT).parent.as_posix()
-OLD = f"{BESIDE}/wsjtx-rust-old/server/src/receive/receive.rs"
 WSJTX = f"{BESIDE}/wsjtx/lib/ft8/sync8.f90"
 READERS = ("definer", "checker", "coder", "reviewer", "test-writer", "tester")
-BUILDERS = ("coder", "test-writer")
 SCOPE = {"issue": "1"}
 SCRATCH = "D:/scratch"   # this machine's, in these tests
 
@@ -46,34 +43,14 @@ class RoleAccessTests(unittest.TestCase):
         for role in READERS:
             self.assertTrue(self.reads(role, WSJTX), role)
 
-    def test_the_old_software_is_read_by_all_of_them_but_the_coder_and_the_test_writer(self):
+    def test_a_search_of_git_with_a_quoted_text_is_refused_to_none(self):
         for role in READERS:
-            self.assertEqual(self.reads(role, OLD), role not in BUILDERS, role)
+            for command in ('git grep -n "Tx offset" -- crates', "git log --oneline -S 'fn decode_ft8'", 'git show "HEAD:README.md"'):
+                self.assertIsNone(role_guard.shell_refusal(role, self.limits[role], command, dict(SCOPE)), f"{role}: {command}")
 
-    def test_the_hook_refuses_the_coder_and_the_test_writer_the_straightforward_git_forms_only(self):
-        old = ("git show old-software:server/src/receive/receive.rs", "git grep -n fn old-software -- server/src",
-               "git log -p aae195678~1 -- server/src/receive", "git show aae195678~1:client/src/main.ts",
-               "git show 'old-software:server/src/receive/receive.rs'", 'git show "05e1a0e3b:server/src/x.rs"',
-               "git -C D:/wstx-tmp/w show 'old-software:server/src/receive/receive.rs'",
-               "git show 05e1a0e3b:./server/src/receive/receive.rs")
-        # history search and raw commit ids stay open by the principal's decision (harness#250)
-        own = ("git show HEAD:crates/ranking/src/lib.rs", "git log --oneline -3", "git log -p -S decode_ft8",
-               "git ls-tree -r 05e1a0e3b")
-        for role in READERS:
-            policy = self.limits[role]
-            for command in old:
-                refused = role_guard.shell_refusal(role, policy, command, dict(SCOPE))
-                self.assertEqual(bool(refused), role in BUILDERS, f"{role}: {command}: {refused}")
-            for command in own:
-                self.assertIsNone(role_guard.shell_refusal(role, policy, command, dict(SCOPE)), f"{role}: {command}")
-        for role in BUILDERS:   # a quoted argument of a command that reads no revision is no matter of the deny
-            refused = role_guard.shell_refusal(role, self.limits[role], 'git commit -m "ranking: a message"', dict(SCOPE))
-            self.assertFalse((refused or "").startswith("command refused"), f"{role}: {refused}")
-
-    def test_no_role_writes_the_old_software_or_wsjtx(self):
+    def test_no_role_writes_wsjtx(self):
         for role in self.limits:
-            for path in (OLD, WSJTX):
-                self.assertFalse(self.writes(role, path), f"{role}: {path}")
+            self.assertFalse(self.writes(role, WSJTX), role)
 
     def test_the_live_folder_written_is_the_runs_own(self):
         for role in ("tester", "test-writer"):

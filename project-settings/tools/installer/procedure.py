@@ -6,11 +6,10 @@ Used by: module
 An install is recorded as unfinished before its first change and as finished after its last. Whatever
 fails in between leads to the way back; what is cut off is settled by the next run from the record.
 """
-from . import adif, former_files, kept_files, limits, program_files
-from .former_station import SWITCH_OFF, TASK, FormerStation
+from . import adif, kept_files, limits, program_files
 from .outcome import Failed, NotNow, NotProven, Unreachable, Unreadable
 from .places import PROGRAM
-from .program_link import IMPORTED, NotGiven, ProgramLink, site_of
+from .program_link import NotGiven, ProgramLink, site_of
 from .record import BEGUN, COPIED, REPLACING, RESTORED, STARTED, Record, write_whole
 from .windows import is_installed
 
@@ -22,9 +21,7 @@ class Installer:
     def __init__(self, places, windows, builder, clock, say):
         """`say` takes the lines of the run; the report on this PC has more than they may tell."""
         self.places, self.windows, self.builder, self.clock, self._print = places, windows, builder, clock, say
-        self.former = FormerStation(places.former, windows, clock)
         self.record, self.report = Record(places.record), []
-        self.left = []          # the former values without a counterpart, in words
         self.began = clock.now()
 
     # The two commands
@@ -61,7 +58,7 @@ class Installer:
             return f"wsjt-rust {version['version'] if version else ''} runs"
         if self._others():
             return ANOTHER_RUNS
-        return "the former station runs" if self.former.process() else "no station runs"
+        return "no station runs"
 
     # What runs
 
@@ -75,24 +72,16 @@ class Installer:
     def _link(self):
         return ProgramLink(site_of(self.places.data))
 
-    def _reasons(self):
-        """Why no program of this product may be closed now."""
+    def _reasons(self, auto_counts=True):
+        """Why no program of this product may be closed now. `auto_counts`: whether Auto on is a reason."""
         if self._others():
             return [ANOTHER_RUNS]
         if not self._running():
             return []
         try:
-            return self._link().reasons_to_wait()
+            return self._link().reasons_to_wait(auto_counts)
         except (Unreachable, Unreadable) as e:
             return [f"the state of the running program cannot be read: {e}"]
-
-    def _station_reasons(self):
-        if self.former.process() is None:
-            return []
-        try:
-            return self.former.reasons_to_wait()
-        except (Unreachable, Unreadable) as e:
-            return [f"{e}; you may end the former station yourself"]
 
     @staticmethod
     def _wait_for(reasons):
@@ -187,79 +176,63 @@ class Installer:
     # The two kinds of install
 
     def _next(self, commit, built, previous):
-        """Replace an installed version."""
-        self._wait_for(self._reasons())
+        """Replace an installed version. Where Auto was on, it goes on again with the version that runs afterwards."""
+        self._wait_for(self._reasons(auto_counts=False))
         self._need_time()
-        unusable = self.record.unusable_before
+        unusable, auto = self.record.unusable_before, ([], None)
         if running := self._running():
             try:
-                unusable = self._link().read("unusable_saved")
+                unusable, auto = self._link().read("unusable_saved"), self._link().with_auto()
             except (Unreachable, Unreadable) as e:
                 raise NotNow(f"not now: the state of the running program cannot be read: {e}") from e
-        self._wait_for(self._reasons())         # once more, directly before the closing
-        self.record.begin(commit, self.clock.stamp(), previous, unusable, takes_over=False, station=False)
+        self._wait_for(self._reasons(auto_counts=False))         # once more, directly before the closing
+        self.record.begin(commit, self.clock.stamp(), previous, unusable)
         if running:
             self._link().close()
             if not self._ended(self.clock.now() + limits.CLOSE):
                 self.record.close()
                 raise NotNow("not now: the installed program does not end in its time; nothing is replaced")
-        self._replace(built)
+        try:
+            self._replace(built)
+        except Failed:
+            self._auto_again(previous["commit"], *auto)
+            raise
+        self._auto_again(commit, *auto)
+
+    def _auto_again(self, commit, letters, contest):
+        """Switch Auto on where it was on before the install, once the station receives. Whatever stands against it is
+        said and is no failure of the install. An install that was cut off never does this: nobody knows how long ago
+        that was."""
+        until, link = self.clock.now() + limits.STATION, self._link()
+        for letter in letters:
+            while True:
+                try:
+                    if link.source_commit() != commit:
+                        why = "another version runs"
+                    elif link.with_auto()[1] != contest:
+                        why = "the contest that was selected is not selected any more"
+                    elif not link.station_receives(letter):
+                        raise NotGiven("the station does not receive yet")
+                    else:
+                        why = None if link.switch_auto_on(letter) else "the program refuses it"
+                    break
+                except (Unreachable, Unreadable) as e:
+                    why = str(e)
+                if self.clock.now() >= until:
+                    break
+                self.clock.sleep(limits.PAUSE)
+            self.say(f"station {letter} has Auto on again" if why is None
+                     else f"station {letter} had Auto on; switch it on yourself: {why}")
 
     def _first(self, commit, built):
-        """Install the first version, and take over what the former station has."""
+        """Install where no version is installed. Files of the program that stand there stay."""
         self._wait_for(self._reasons())
-        there = self.former.is_there()
         kept = kept_files.kept_in(self.places.data)
-        takes_over = there and not self.record.taken_over and not kept
-        self._list_found(there, kept)
-        if takes_over and not self.former.profile.is_dir():
-            raise Failed("the profile of the former station is not at its place; nothing is changed")
-        task, runs = (self.former.task(), self.former.process()) if there else (None, None)
-        if runs and task is None:
-            raise Failed(f"the former station runs without its scheduled task {TASK}, so this tool could not start it"
-                         " again; nothing is changed")
-        if there:
-            self._wait_for(self._station_reasons())
+        self.say(f"found: files of the program in its dataDirectory ({', '.join(kept)}); it starts with them" if kept
+                 else "found: no file of the program; it starts with its first values")
         self._need_time()
-        station = task is not None and (task.enabled or runs is not None)
-        self.record.begin(commit, self.clock.stamp(), None, self.record.unusable_before, takes_over, station)
-        if station and not self.windows.switch_task(TASK, False):
-            self.record.close()
-            raise Failed("Windows refuses to switch the former station's scheduled task off, and nothing is changed."
-                         f" Run this once as administrator: {SWITCH_OFF}")
-        if there:
-            try:
-                self._end_station(station)
-            except (Failed, OSError) as e:
-                if self.record.install:
-                    self._back(e, None)
-                raise
+        self.record.begin(commit, self.clock.stamp(), None, self.record.unusable_before)
         self._replace(built)
-
-    def _list_found(self, there, kept):
-        if not there:
-            self.say("found: no former station; the program starts with its first values")
-        elif kept:
-            self.say(f"found: a former station, and files of the program in its dataDirectory ({', '.join(kept)});"
-                     " nothing is taken over")
-        elif self.record.taken_over:
-            self.say("found: a former station that was taken over before; nothing is taken over")
-        else:
-            names = sorted(p.name for p in self.former.profile.glob("*") if p.is_file())
-            self.say(f"found: a former station with {', '.join(names)}")
-
-    def _end_station(self, station):
-        """End the former station, whose task is off; where that is not to be, its task goes on again."""
-        reasons = self._station_reasons()
-        if not reasons and not self.former.end(self.clock.now() + limits.CLOSE):
-            reasons = ["the former station does not end in its time; nothing is replaced"]
-        if reasons:
-            if station and not self.windows.switch_task(TASK, True):
-                self.record.close()
-                raise Failed(f"the former station's scheduled task {TASK} is off, and Windows refuses to switch it on"
-                             f" again ({'; '.join(reasons)})")
-            self.record.close()
-            self._wait_for(reasons)
 
     def _replace(self, built):
         """Everything after the closing. Whatever fails here leads to the way back."""
@@ -271,10 +244,6 @@ class Installer:
                 program_files.keep_previous(self.places)
             self.record.note(reached=COPIED)
             self.record.note(reached=REPLACING)
-            if install["takes_over"]:
-                tls = former_files.copy_tls(self.former.secrets, self.places.data)
-                taken = former_files.read(self.former.profile, tls)
-                former_files.write(taken, self.places.data, built.form_number)
 
             def last():
                 self.windows.write_entries(self.places, built.version)
@@ -286,76 +255,17 @@ class Installer:
             self._prove(install["commit"], install["unusable_before"], receiving=True)
         except Exception as e:                  # whatever it is: the state before has to come back
             self._back(e, None)
-        if install["takes_over"]:
-            try:
-                self._take_over(going_forward=False)
-            except Exception as e:
-                self._back(e, Failed)
         self._finish(f"version {built.version} is installed and answers, receiving only")
 
-    def _finish(self, said, log_left=None):
-        """Record the install as finished. `log_left`: why the former log is not fully taken over. The report of a
-        take-over is written before, so that a cut leaves none without it."""
-        install = self.record.install
+    def _finish(self, said):
+        """Record the install as finished."""
         self.say(said)
-        if not install["previous"]:
+        if not self.record.install["previous"]:
             self.say(f"wsjt-rust is installed; {START_MENU}")
             self.say("that other devices reach it is not proven, only that this PC does. Where the firewall holds them"
                      ' off, run this once as administrator: New-NetFirewallRule -DisplayName "wsjt-rust" -Direction'
                      f' Inbound -Action Allow -Profile Private -Program "{self.places.shown(self.places.program)}"')
-        if install["takes_over"]:
-            self.say(f"{len(self.left)} former values have no counterpart: see"
-                     f" {self.places.shown(self.places.take_over)}")
-            self.report += ["", "Without a counterpart in the program:", *(f"- {left}" for left in self.left)]
-            self.report += ["", log_left] if log_left else []
-            write_whole(self.places.take_over, self._lines())
-        self.record.finish(self.clock.stamp(), former_log_left=log_left is not None)
-
-    # The take-over
-
-    def _take_over(self, going_forward):
-        """Compare the values taken over and take the former log in. NotProven on a mismatch; going forward, only the
-        log counts, as the operator may have changed a setting since."""
-        until, link = self.clock.now() + limits.TAKE_OVER, self._link()
-        taken = former_files.read(self.former.profile, former_files.has_tls(self.places.data))
-        self.left = taken.left
-        while True:
-            try:
-                differing = former_files.differing(taken, link)
-                break
-            except (NotGiven, Unreachable) as e:
-                if self.clock.now() >= until:
-                    raise NotProven(f"the values taken over cannot be read back: {e}") from e
-                self.clock.sleep(limits.PAUSE)
-        if differing and not going_forward:
-            raise NotProven(f"the program has other values than were written: {', '.join(differing)}")
-        if differing:
-            self.say(f"changed since the install began: {', '.join(differing)}")
-        self.say("taken over: " + ", ".join(sorted(taken.settings) + ["operating_strategies"] * bool(taken.strategies)))
-        if taken.log:
-            self._import(taken.log, link, until)
-        try:
-            place = link.read("cat_place")
-        except NotGiven:
-            place = None
-        self.say(f"the program shows the radio at {place.get('serial_port')}, {place.get('serial_rate')} baud" if place
-                 else "the program has not found the radio's place yet")
-
-    def _import(self, log, link, until):
-        data = log.read_bytes()
-        count = len(adif.records(data))
-        if not count:
-            self.say("the former log holds no QSO")
-            return
-        status, answer = link.import_log(data, self.clock, until)
-        if status != IMPORTED:
-            code, fault = answer.get("code"), answer.get("fault") or {}
-            at = f", at record {fault.get('record_index')}, field {fault.get('field')}" if fault else ""
-            raise NotProven(f"log_import is refused: {code}{at}")
-        if answer["added"] + answer["present"] != count:
-            raise NotProven(f"of the {count} QSOs of the former log {answer['added']} are added and"
-                            f" {answer['present']} were there")
-        self.say(f"the former log has {count} QSOs: {answer['added']} are added, {answer['present']} were there")
+        self.record.finish()
 
     # The way back
 
@@ -426,9 +336,6 @@ class Installer:
         found = kept_files.put_back(install["folders"], self.places.data, self.places.own, self.places.copies, aside)
         folder = kept_files.settings_folder(self.places.data)
         present = [folder / name for name in kept_files.kept_in(folder) if kept_files.is_log(name)]
-        former_log = self.former.profile / "contacts.adi"
-        if install["takes_over"] and former_log.is_file():
-            present.append(former_log)
         logs = [path for path in found if kept_files.is_log(path.name)]
         self.record.note(lost_qsos=adif.lacking([path.read_bytes() for path in logs],
                                                 [path.read_bytes() for path in present]))
@@ -450,14 +357,7 @@ class Installer:
                 return "The previous version is back and runs"
             except (Failed, NotProven) as e:
                 return f"The previous version is back, but it does not run: {e}"
-        if not install["station"]:
-            return "Nothing is installed, as before"
-        try:
-            if self.former.start_again(self.clock.now() + limits.START):
-                return "The former station is back and runs"
-        except Failed:
-            pass
-        return f"The former station does not start again: switch its scheduled task {TASK} on and start it"
+        return "Nothing is installed, as before"
 
     def _answers(self, commit):
         """Wait until the program of the commit answers."""
@@ -490,19 +390,7 @@ class Installer:
             self._prove(install["commit"], install["unusable_before"], receiving=True)
         except (NotProven, Failed) as e:
             self._back(e, NotNow)
-        left = None
-        if install["takes_over"]:
-            try:
-                self._take_over(going_forward=True)
-            except NotProven as e:
-                left = (f"{e}. The new version goes on with your files as they are; the former log is not fully"
-                        f" taken over: take {self.places.shown(self.former.profile / 'contacts.adi')} in with"
-                        " log_import")
-            except (Unreachable, Unreadable) as e:
-                raise Failed(f"the take-over stays unfinished: {e}") from e
-        self._finish("an install that was cut off is finished", left)
-        if left:
-            raise Failed(left)
+        self._finish("an install that was cut off is finished")
 
     # The report
 
@@ -513,10 +401,7 @@ class Installer:
 
     def write_report(self):
         if self.report:
-            write_whole(self.places.report, self._lines())
-
-    def _lines(self):
-        return ("\n".join(self.report) + "\n").encode("utf-8")
+            write_whole(self.places.report, ("\n".join(self.report) + "\n").encode("utf-8"))
 
 
 def _said(error):

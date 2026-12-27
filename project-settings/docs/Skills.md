@@ -6,10 +6,8 @@ for this product only stands here. `empty` means it adds nothing to that skill.
 ## coding
 
 - The product is built from the SysmlModel. WSJT-X in the release the SysmlModel names
-  (`../wsjtx`) is a source: read and cited, never built on. The old software is none for
-  the coder: neither `../wsjtx-rust-old`, nor the tag `old-software`, nor its folders
-  `server/` and `client/` in the history of git. The hook refuses the plain forms only; the
-  history of the new code stays open to read.
+  (`../wsjtx`) is a source: read and cited, never built on. The old software in the
+  history of git (`server/`, `client/`) is none.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
   there. Its code is adapted only inside the ChangeScope, with its provenance and licence kept
   (README, "License and attribution").
@@ -45,15 +43,7 @@ empty
 
 ## first-version
 
-- **Step 1.** Once the definer has resolved the open review findings, the coder writes the
-  ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
-  ModelSlice (`readiness-review`, this product); what the coder names as unsaid is a finding of
-  that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
-  coder updates the signatures it changes and no other, and names what is newly unsaid.
-- **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
-  settled in step 1. The freeze stays.
-- **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
-  its tests before the reviewer judges.
+empty
 
 ## fsd-from-model
 
@@ -75,12 +65,12 @@ empty
 
 The simulators of this product:
 
-| OutsideThing | Simulator | Where it is | Its specification | How it is started | The principal's word in general |
-|---|---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `docs/FSD.md` in each | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/PSK-Reporter.md` there | by the TestSuite around its tests, through `pskr_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
-| TQSL | the TQSL simulator | `crates/shacklog/simulators/` | `crates/shacklog/simulators/tqsl_simulator.md` | by the test itself, a copy in a folder of its own | asked for: "simulator for all tests where a real interface is used" |
-| an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | `crates/shacklog/tests/external_log_simulator/external_log_simulator.md` | by the test itself, on a free port of its own | asked for: "simulator for all tests where a real interface is used" |
+| OutsideThing | Simulator | Where it is | Its specification | How it is started |
+|---|---|---|---|---|
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the repositories `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `docs/FSD.md` in each | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` |
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the repository `FT-8-Simulator`, outside this repository | `docs/PSK-Reporter.md` there | by the TestSuite around its tests, through `pskr_simulator.py` |
+| TQSL | the TQSL simulator | `crates/shacklog/simulators/` | `crates/shacklog/simulators/tqsl_simulator.md` | by the test itself, a copy in a folder of its own |
+| an external log | the ExternalLog simulator | `crates/shacklog/tests/external_log_simulator/` | `crates/shacklog/tests/external_log_simulator/external_log_simulator.md` | by the test itself, on a free port of its own |
 
 Its TestConnector joins the sound of the FT-8 Band Simulator to the program without a sound device:
 `project-settings/tools/band_sound.py` is the band's end, `crates/shack/tests/common/band_sound.rs` the program's.
@@ -105,10 +95,6 @@ The text at the top of the first is its specification.
 - The band simulator's manual is `../FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   the planner alone changes the simulators' repositories. A run on a simulator never touches the principal's
   logbook.
-- A TestSuite whose tests need a simulator that neither they nor a tool around them starts begins, in
-  `run:` and in its filter form alike, with `python project-settings/tools/simulator_ready.py NAME &&`;
-  `NAME` stands in `simulator_answers:` of `project-settings/config.yaml`. A simulator that does not
-  answer makes the run INCONCLUSIVE, not a FAIL.
 - A TestSuite whose tests need the PSK Reporter simulator runs them, in `run:` and in its filter form
   alike, inside `python project-settings/tools/pskr_simulator.py --`: it starts the simulator, makes the
   check of `simulator_ready.py`, does the tests' lines `TESTER:` and ends the simulator.
@@ -159,9 +145,7 @@ empty
 
 ## readiness-review
 
-- In a part of the first version the checker reads the part's ModuleAPI as the list of what a
-  caller sends and receives, and judges the ModelSlice against it: a call or value the
-  ModelSlice leaves unsaid is a finding. He does not judge the code.
+empty
 
 ## restructuring
 
@@ -204,13 +188,11 @@ empty
 ## test-writing
 
 - The recorded test inputs are in `.git/migration-data/` of the main checkout.
+- The old software in the history of git (`server/`, `client/`) is no source.
 - A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
-  in `paths` and `select`, a TimingTest also in `timing_inputs`. A crate's own
+  in `paths` and `select`. A crate's own
   TestSuite has no file: its `Cargo.toml` names the SysmlModel's file as `test_inputs`.
 - No test uses a secret.
-- The old software is no source for the TestWriter: neither `../wsjtx-rust-old`, nor the
-  tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook
-  refuses the plain forms only; the history of the new code stays open to read.
 - A test of a VerificationCase carries `Proves: <TC>-P`, `-E` or `-N` in a comment on a real
   test that exercises the promise, naming VerificationCases only; a DetailTest carries none.
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the

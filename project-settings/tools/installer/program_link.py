@@ -1,11 +1,9 @@
-"""The running program as an agent reaches it: its commit, its values, its ordered end and its log import.
+"""The running program as an agent reaches it: its commit, its values and its ordered end.
 
 Task: ask the installed program over MCP
 Used by: module
 """
-import base64
 import json
-import uuid
 
 from . import kept_files, limits
 from .outcome import Unreachable, Unreadable
@@ -15,9 +13,7 @@ from .web import Site
 COMMIT_HEADER = "x-wsjt-rust-source-commit"
 VERSION = "2025-11-25"       # of the protocol: the newest one without a handshake for each call
 LETTERS = "ABCDEF"
-PART_BYTES = 16384           # of the log file in one log_import
-NOT_FOUND = 404
-IMPORTED = 201
+NOT_FOUND, REFUSED = 404, 400
 
 
 class NotGiven(Unreadable):
@@ -32,6 +28,10 @@ def site_of(data):
     if certificate.is_file() and (data / KEY).is_file():
         return Site(f"https://{host}:{port}", certificate)
     return Site(f"http://{host}:{port}")
+
+
+class UnknownView(Unreadable):
+    """The program has no such view."""
 
 
 class ProgramLink:
@@ -60,6 +60,8 @@ class ProgramLink:
         status, result = self._call("wsjt_rust_read", arguments, limits.ANSWER)
         if status == NOT_FOUND:
             raise NotGiven(f"{view} is not given")
+        if status == REFUSED and isinstance(result, dict) and result.get("field") == "view":
+            raise UnknownView(f"{view} is no view of the program")
         if status != 200:
             raise Unreadable(f"{view} cannot be read (status {status})")
         return result
@@ -107,11 +109,37 @@ class ProgramLink:
             for view, words in (*auto, ("on_air", "is on air"), ("tune_on", "is tuning")):
                 if self._flag(view, letter):
                     found.append(f"station {letter} {words}")
-            for view, words in (("message_to_send", "has a message to send"), ("other_callsign", "has a QSO"),
-                                ("waiting_start", "waits to start a QSO")):
+            for view, words in (("message_to_send", "has a message to send"), ("other_callsign", "has a QSO")):
                 if self.read(view, letter) is not None:
                     found.append(f"station {letter} {words}")
+            if self._start_waits(letter):
+                found.append(f"station {letter} waits to start a QSO")
         return found
+
+    def _start_waits(self, letter):
+        """Whether a start waits; in a program without this view none does."""
+        try:
+            return self.read("waiting_start", letter) is not None
+        except UnknownView:
+            return False
+
+    def with_auto(self):
+        """(the stations that have Auto on, the contest that is selected): what Auto works by."""
+        return [letter for letter in self.stations() if self._flag("auto_on", letter)], self._contest()
+
+    def _contest(self):
+        try:
+            return self.read("selected_contest")
+        except NotGiven:
+            return None
+
+    def station_receives(self, station):
+        return self._flag("receive_ready", station)
+
+    def switch_auto_on(self, station):
+        """Switch Auto on at the station. Whether it is on afterwards."""
+        self._call("wsjt_rust_station", {"station": station, "request": "set_auto", "body": {"v": 1, "on": True}}, limits.ANSWER)
+        return self._flag("auto_on", station)
 
     def _flag(self, view, station=None):
         value = self.read(view, station)
@@ -125,24 +153,3 @@ class ProgramLink:
             self._call("wsjt_rust_shack", {"request": "shack_close_answer", "body": {"v": 1}}, limits.ANSWER)
         except (Unreachable, Unreadable):
             pass
-
-    def import_log(self, data, clock, until):
-        """(status, answer) of the log import of the file's bytes, all parts of it given before `until`."""
-        upload = {"v": 1, "id": str(uuid.uuid4()), "total_bytes": len(data)}
-
-        def give(**part):
-            left = until - clock.now()
-            if left <= 0:
-                raise Unreachable("the log import does not end in its time")
-            return self._call("wsjt_rust_shack", {"request": "log_import", "body": {**upload, **part}}, left)
-
-        while (said := give())[0] == 409 and said[1].get("code") == "busy":     # a part of another upload came just now
-            clock.sleep(5)
-        if said[0] not in (200, 201):
-            return said
-        for start in range(0, len(data), PART_BYTES):
-            part = base64.b64encode(data[start:start + PART_BYTES]).decode("ascii")
-            said = give(start=start, bytes=part)
-            if said[0] not in (202, IMPORTED):
-                break
-        return said

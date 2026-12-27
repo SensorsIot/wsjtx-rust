@@ -8,8 +8,7 @@ Used by: `factory: install` of project-settings/config.yaml
 
 Exits: 0 the commit is installed and answers, receiving only; 3 not now, and the installed version is
 not replaced; 1 failed. The last line gives the reason and what runs now. In
-%LOCALAPPDATA%\\wsjt-rust\\Install stand report.txt, with the lines of the last install, and take-over.txt,
-with all that came over from the former station; no later install writes that one.
+%LOCALAPPDATA%\\wsjt-rust\\Install stands report.txt, with the lines of the last install.
 """
 import argparse
 import datetime
