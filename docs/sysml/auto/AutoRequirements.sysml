@@ -374,6 +374,9 @@ package WsjtRustAutoRequirements {
              the LeaveMode leaves him at that list. One that has answered is never left for a
              station that calls the station. Under both values the paused calls (CL-097-06) and
              leaveCount stay as this requirement gives them.
+             While startPort.endSentAgain is true he is left, under every LeaveMode, only at a list
+             whose period brought a further repeat of his ('CL-010-42'); at one that brought none he
+             is not left, whether the list or the end of the QSO comes first.
              The LeaveMode and leaveForCallingStations alone decide how long a station is called.
              At a leaving Auto gives HaltQSO (startPort), which ends the QSO as 'CL-011-04' says;
              left names the station and the reason (LeaveReason: repetitions, gone, txChangesUsed,

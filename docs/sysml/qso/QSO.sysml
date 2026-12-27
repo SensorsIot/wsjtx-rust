@@ -96,14 +96,10 @@ package WsjtRustQSO {
                    an own transmission ('CL-050-06'). The QSO owns it. */
         }
         attribute busyWith : String[0..1];
-        attribute keptCallsigns : String[0..*] {
-            doc /* The callsigns of the other stations whose kept unlogged QSO would go on at a
-                   start now ('CL-010-34'). The QSO owns it; ranking is bound to it. */
-        }
-        attribute loggedCallsigns : String[0..*] {
-            doc /* The callsigns of the other stations at whose RR73 a start would send the end of
-                   their logged QSO again now ('CL-010-42'). The QSO owns it; ranking is bound to
-                   it. */
+        attribute keptCallsigns : KeptCallsign[0..*] {
+            doc /* The other stations whose kept unlogged QSO would go on at a start now
+                   ('CL-010-34'), or the end of whose logged QSO a start would send again now
+                   ('CL-010-42'). The QSO owns it; ranking is bound to it. */
         }
         attribute endSentAgain : Boolean {
             doc /* What is active is no new QSO but the end of a logged one sent again
@@ -341,9 +337,14 @@ package WsjtRustQSO {
             transition houndInSignalReport first active.signalReport
                 accept when activityInForce == Activity::hound then active.replying;
             transition houndInRogers first active.rogers
-                accept when activityInForce == Activity::hound then active.replying;
+                accept when activityInForce == Activity::hound
+                if not endSentAgain then active.replying;
             transition houndInSignoff first active.signoff
-                accept when activityInForce == Activity::hound then active.replying;
+                accept when activityInForce == Activity::hound
+                if not endSentAgain then active.replying;
+            transition endSentAgainEndedByHound first active
+                accept when activityInForce == Activity::hound
+                if endSentAgain then halted;
 
             transition gridInReplying first active.replying accept GridReceived
                 via decodedMessagePort
@@ -359,7 +360,6 @@ package WsjtRustQSO {
             transition foxRogersInReplying first active.replying
                 accept received : RogersReceived via decodedMessagePort
                 if activityInForce == Activity::hound and CarriesRR73(received)
-                    and not endSentAgain
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInReplying first active.replying
                 accept received : SignoffReceived via decodedMessagePort
@@ -388,7 +388,6 @@ package WsjtRustQSO {
             transition foxRogersReceived first active.rogerSignalReport
                 accept received : RogersReceived via decodedMessagePort
                 if activityInForce == Activity::hound and CarriesRR73(received)
-                    and not endSentAgain
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInRogerSignalReport first active.rogerSignalReport
                 accept SignoffReceived via decodedMessagePort
@@ -431,6 +430,16 @@ package WsjtRustQSO {
 
             transition qsoHalted first active accept HaltQSO via haltQSOPort then halted;
             transition haltedBySelector first active accept HaltQSO via startPort then halted;
+        }
+    }
+
+    attribute def KeptCallsign {
+        doc /* An other station with whom the QSO can still go on or send the end again, and which
+               of the two. */
+        attribute callsign : String;
+        attribute wasLogged : Boolean {
+            doc /* His QSO was logged, and its end can be sent again ('CL-010-42'); else it ended
+                   unlogged and can go on ('CL-010-34'). */
         }
     }
 

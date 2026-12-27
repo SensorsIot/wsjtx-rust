@@ -168,23 +168,24 @@ package WsjtRustRankingRequirements {
              cannotBeCalled. While that activity is hound this is not asked.
              The other station calls the station: a rank of the kind callsOwnCallsign, why
              callsOwnCallsignText. It calls the station with a decoded message that goes to the
-             shack's callsign and is no RR73 and no 73, or is an RR73 or a 73 of a station in
-             keptCallsigns, whose unlogged QSO it can go on with ('CL-010-34'), or an RR73 of one in
-             loggedCallsigns, whom it can send the end of the logged QSO again ('CL-010-42'); a 73
-             of one in loggedCallsigns is no call. An RR73 of a DXpedition message is none either. A
+             shack's callsign and is no RR73 and no 73, or is an RR73 of a station in keptCallsigns,
+             or a 73 of one there whose QSO was not logged (wasLogged false): the unlogged QSO can
+             go on ('CL-010-34'), and the end of the logged one be sent again at the RR73
+             ('CL-010-42'). An RR73 of a DXpedition message is none either. A
              decoded message of a station with whom the station's QSO has ended is no call when its
              period starts no later than the newest period at that end (CL-097-15). Where that QSO
              ended unlogged, it is no call either, during his retry pause, when it is of the same
              kind as his newest decoded message to the shack's callsign of that QSO: of the newest
-             period at its beginning, when otherCallsign became his, or a later one, up to its end. One of another kind is a
-             call, and so is each where he had sent the shack none of those. The kinds are those of
-             the classing of 'CL-010-02': grid locator, signal report, R and signal report, RRR or
-             RR73, 73; a message of none of them counts as the grid locator. After a logged QSO
-             every later message of his to the shack's callsign that is no 73, an RR73 while
-             loggedCallsigns holds him, is a call, also when it repeats his last one. The QSO ended
-             logged when loggedCallsigns, as ranking reads it at that end, holds his callsign, else
-             it counts as unlogged, as one does that was given up while its end was sent again; this
-             is judged once, at that end, and stays for that pause.
+             period at its beginning, when otherCallsign became his, or a later one, up to its end.
+             One of another kind is a call, and so is each where he had sent the shack none of
+             those. The kinds are those of the classing of 'CL-010-02': grid locator, signal report,
+             R and signal report, RRR or RR73, 73; a message of none of them counts as the grid
+             locator. After a logged QSO every later message of his to the shack's callsign that is
+             no 73, an RR73 while keptCallsigns holds him, is a call, also when it repeats his last
+             one. The QSO ended logged when his entry in keptCallsigns, as ranking reads it at that
+             end, has wasLogged true, else it counts as unlogged, as one does that was given up
+             while its end was sent again; this is judged once, at that end, and stays for that
+             pause.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at
              this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
@@ -1162,8 +1163,8 @@ package WsjtRustRankingRequirements {
                 doc /* An RR73 to the shack's callsign of a station in keptCallsigns rings. */
             }
             enum rr73OfNotKept {
-                doc /* An RR73 to the shack's callsign of a station neither in keptCallsigns nor in
-                       loggedCallsigns: no OperatorAlert. */
+                doc /* An RR73 to the shack's callsign of a station not in keptCallsigns: no
+                       OperatorAlert. */
             }
             enum dxpeditionRR73ToShack {
                 doc /* The shack's callsign as the first callsign; the Fox's hashed callsign
@@ -1189,8 +1190,7 @@ package WsjtRustRankingRequirements {
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
         in alertResult : AlertCase default AlertCase::candidate {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
-            ref :> ranking.keptCallsigns; ref :> ranking.loggedCallsigns;
-            ref :> ranking.ignoreList; }
+            ref :> ranking.keptCallsigns; ref :> ranking.ignoreList; }
         in alertRepeat : RepeatMoment default RepeatMoment::firstAlert {
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.settingsPort.wantedList; }

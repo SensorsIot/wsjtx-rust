@@ -11,6 +11,7 @@ package WsjtRustRanking {
     private import WsjtRustBandPicture::DecodedMessage;
     private import WsjtRustReceive::PeriodDecoded;
     private import WsjtRustQSO::QSO::Activity;
+    private import WsjtRustQSO::KeptCallsign;
     private import WsjtRustShackLog::WorkedBeforePort;
 
     part def Ranking {
@@ -40,14 +41,11 @@ package WsjtRustRanking {
             doc /* The other station of the station's QSO, by which ranking knows the end of a QSO
                    with him ('CL-097-15'). The QSO owns it. */
         }
-        attribute keptCallsigns : String[0..*] {
-            doc /* The other stations whose unlogged QSO the QSO keeps to go on ('CL-010-34'): an
-                   RR73 or a 73 of one of them calls the station ('CL-097-02'). */
-        }
-        attribute loggedCallsigns : String[0..*] {
-            doc /* The other stations the QSO can send the end of their logged QSO again
-                   ('CL-010-42'): an RR73 of one of them calls the station, and at the end of a QSO
-                   they tell whether it ended logged, so that a repeat is a call ('CL-097-02'). */
+        attribute keptCallsigns : KeptCallsign[0..*] {
+            doc /* The other stations whose unlogged QSO can go on ('CL-010-34') or the end of whose
+                   logged QSO can be sent again ('CL-010-42'). By them ranking knows whether an RR73
+                   or a 73 calls the station, and at the end of a QSO whether it ended logged
+                   ('CL-097-02'). The QSO owns it. */
         }
 
         attribute ignoreList : String[0..*] ordered {

@@ -245,9 +245,11 @@ package WsjtRustQSORequirements {
              and shack's callsign one is kept: the one that ended last, but an earlier one, with
              the time from its own end, where its dialogue holds a message of his and that of the
              last holds none. When a QSO is logged, the one kept with all six the same is dropped.
-             keptCallsigns holds the callsign of each other station whose kept QSO would go on at a
-             start now on a message of his to the shack's callsign; it changes with each of the
-             conditions, the time among them. */
+             keptCallsigns holds an entry with wasLogged false for each other station whose kept QSO
+             would go on at a start now on a message of his to the shack's callsign; it changes with
+             each of the conditions, the time among them. A callsign stands in it once: where the
+             end of a logged QSO with him could be sent again too (CL-010-42), the one of the two
+             that ended later counts alone. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
                 + "appendReactedTail (the grid cleared and the DX call set only where the base "
@@ -292,7 +294,7 @@ package WsjtRustQSORequirements {
             }
             enum otherContest {
                 doc /* Another contest is selected since, with the same activityInForce: a new QSO
-                       begins, and his callsign is not in keptCallsigns. */
+                       begins, and keptCallsigns has no entry of his. */
             }
         }
         in goesOn : GoesOn default GoesOn::sameStationAgain {
@@ -336,8 +338,9 @@ package WsjtRustQSORequirements {
              period of his parity that is later than that of his newest repeat and brought none,
              whether the message was sent or not: the QSO goes to logged (endNoLongerAsked) and
              gives QSOEnded with wasLogged true. HaltQSO and a start in its place end it as every
-             active QSO (CL-011-04), and it is not kept as an unlogged one. After each of these ends
-             the logged QSO is remembered for keptMinutes anew, from that end.
+             active QSO (CL-011-04), and hound becoming activityInForce ends it in halted as by
+             HaltQSO (endSentAgainEndedByHound); it is not kept as an unlogged one. After each of
+             these ends the logged QSO is remembered for keptMinutes anew, from that end.
              A CallStation on his 73 at which the end can be sent again begins nothing: its
              StartRefused has the reason alreadyLogged (CL-111-02).
              A new QSO begun on a message of his that is not to the shack's callsign becomes the end
@@ -346,10 +349,11 @@ package WsjtRustQSORequirements {
              ones; his 73 changes nothing there but where an unlogged QSO goes on at it
              (CL-010-34). A start on his CQ, his grid locator or his signal report begins a new QSO
              as every start does.
-             loggedCallsigns holds the callsign of each station at whose RR73 to the shack's
-             callsign a start would send the end again now; it changes with each of the conditions,
-             the time among them. It leaves out one whose end sent again a HaltQSO ended last, until
-             that has ended again by a period without his repeat or a new QSO with him is logged. */
+             keptCallsigns holds an entry with wasLogged true for each station at whose RR73 to the
+             shack's callsign a start would send the end again now, beside the entries of
+             CL-010-34; it changes with each of the conditions, the time among them. It leaves out
+             one whose end sent again ended in halted last, until that has ended again by a period
+             without his repeat or a new QSO with him is logged. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -545,11 +549,12 @@ package WsjtRustQSORequirements {
              Nothing else ends an active QSO: no start that begins nothing, no message of the
              other station or of another station, no halt of transmitting, no setting and no
              change of the operating strategy, the contest or activityInForce, with one
-             exception: a CQ that runs when hound becomes activityInForce ends as by HaltQSO
-             (CL-024-04). The controls give HaltQSO at the operator's Halt QSO; an emergency halt
-             gives the QSO of every station one ('CL-008-20'); a station gives its QSO one when
-             its slice stops being live and when it shuts down; over startPort Auto gives one
-             ('CL-097-04', 'CL-097-08'), and while Auto is off the manual selector ('CL-010-41').
+             exception: a CQ, or the end of a logged QSO sent again, that runs when hound becomes
+             activityInForce ends as by HaltQSO (CL-024-04). The controls give HaltQSO at the
+             operator's Halt QSO; an emergency halt gives the QSO of every station one
+             ('CL-008-20'); a station gives its QSO one when its slice stops being live and when it
+             shuts down; over startPort Auto gives one ('CL-097-04', 'CL-097-08'), and while Auto is
+             off the manual selector ('CL-010-41').
              HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
              It ends no transmission on the air, which runs to its end unless a halt ends it
              ('CL-009-16'); nothing more is sent for the QSO unless a start lets it go on
@@ -1027,8 +1032,9 @@ package WsjtRustQSORequirements {
              The Hound of WSJT-X, without automation: FT8 only; it transmits in the second
              period and transmits only Tx1 and Tx3; it transmits no CQ (CL-111-02).
              When hound becomes activityInForce ownParity becomes odd, a CQ that runs ends in
-             halted as by HaltQSO (cqEndedByHound), and an active QSO with a station goes to
-             replying unless it is in rogerSignalReport.
+             halted as by HaltQSO (cqEndedByHound), and so does the end of a logged QSO sent again
+             (CL-010-42); every other active QSO with a station goes to replying unless it is in
+             rogerSignalReport.
              A start gives Tx3 for a signal report to the shack's callsign and Tx1 for every
              other message. Of the counted messages only the Fox's signal report, which takes the
              QSO to rogerSignalReport, and his RR73 change the state.

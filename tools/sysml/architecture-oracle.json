@@ -206,7 +206,6 @@
       ["ranking.autoOn", "autoOn"],
       ["ranking.band", "band"],
       ["ranking.keptCallsigns", "qso.keptCallsigns"],
-      ["ranking.loggedCallsigns", "qso.loggedCallsigns"],
       ["ranking.operatingMode", "operatingMode"],
       ["ranking.otherCallsign", "qso.aPrioriContext.otherCallsign"],
       ["ranking.selectedStrategy", "selectedStrategy"],

@@ -37,16 +37,16 @@ package WsjtRustManualSelectorRequirements {
              selector reads. A QSO with a station is in progress while startPort.qsoActive is
              true with an otherCallsign, the CQ while it is true without one.
              The rules of 'CL-097-04' for the unanswered call, the progress, whether he has
-             answered, each LeaveMode, the staying, the change points and leaveCount, and those of
-             'CL-097-06' for a busy station, hold for the QSO with a station as for Auto's, with
-             the manual selector in Auto's place and the PSK cases and moveEvery values of
-             'CL-097-05'. A QSO in progress when Auto goes off is worked as Auto works one in
-             progress at its start. The counts start at 0 there, at each CallStation that begins,
-             also one for the station of the QSO in progress, at a change of the selection and when
-             the Hound ends, and with them the two times of untilLogged start anew: at a
-             CallStation from the decoded message he was called on, else from the first list taken
-             after it, as for a QSO in progress when Auto starts. A change of the selection and the
-             Hound's end leave whether he has answered as it was.
+             answered, each LeaveMode, the staying, the change points, the end of a logged QSO sent
+             again and leaveCount, and those of 'CL-097-06' for a busy station, hold for the QSO
+             with a station as for Auto's, with the manual selector in Auto's place and the PSK
+             cases and moveEvery values of 'CL-097-05'. A QSO in progress when Auto goes off is
+             worked as Auto works one in progress at its start. The counts start at 0 there, at each
+             CallStation that begins, also one for the station of the QSO in progress, at a change
+             of the selection and when the Hound ends, and with them the two times of untilLogged
+             start anew: at a CallStation from the decoded message he was called on, else from the
+             first list taken after it, as for a QSO in progress when Auto starts. A change of the
+             selection and the Hound's end leave whether he has answered as it was.
              What differs: no Tx offset is moved, and a change point counts all the same; no
              station is left for one that calls the station, whatever leaveForCallingStations is;
              a change of the selection ends nothing; while activityInForce is hound nothing is
