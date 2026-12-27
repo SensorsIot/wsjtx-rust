@@ -177,12 +177,18 @@ impl ManualSelector {
         self.left.as_ref()
     }
 
+    /// The refusal of every StationChosen while receive is not ready, whatever message it names: its
+    /// RankedMessage may be gone by then.
+    pub fn refusal_unheard(&self) -> Option<StartRefused> {
+        (!self.seams.station.receive_ready()).then_some(StartRefused {
+            reason: StartRefusal::ReceiveNotReady,
+        })
+    }
+
     /// Gives the call of a chosen station on; gives the refusal of one that begins nothing.
     fn call(&mut self, station_chosen: StationChosen) -> Option<StartRefused> {
-        if !self.seams.station.receive_ready() {
-            return Some(StartRefused {
-                reason: StartRefusal::ReceiveNotReady,
-            });
+        if let Some(refused) = self.refusal_unheard() {
+            return Some(refused);
         }
         let ranked = station_chosen.ranked_message;
         let refused = self.seams.qso.call_station(ranked.decoded_message.clone());

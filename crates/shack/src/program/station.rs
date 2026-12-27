@@ -1070,6 +1070,16 @@ impl StationThread {
 
     /// The act names no list, so it comes as Band Activity's. Both lists are answered alike.
     fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
+        // Only while receive is ready is it looked for among the kept messages ('CL-003-08').
+        if !self.ctx.receive_ready.get() {
+            let refused = match &self.selector {
+                Selector::Manual(manual_selector) => manual_selector.refusal_unheard(),
+                Selector::Auto(_) | Selector::None => None,
+            };
+            return refused.map_or(ActAnswer::Given, |refused| {
+                ActAnswer::Item(Box::new(AnswerItem::StartRefused(refused)))
+            });
+        }
         let named = chosen.ranked_message;
         let kept = Context::call(&self.ctx.band_picture, |band_picture| {
             band_picture
