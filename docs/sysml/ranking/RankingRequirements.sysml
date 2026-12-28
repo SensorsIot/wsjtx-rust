@@ -169,11 +169,12 @@ package WsjtRustRankingRequirements {
              message of his to the shack's callsign but his 73 is a call, which gets one answer
              ('CL-010-42'), only while the answers of that entry are fewer than the LeaveMode of the
              selection (CL-039-02) allows for a message that stays the same: with calls leaveCalls;
-             with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4 in FT4; with contest txChanges and 1, times the
-             moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they
-             are not fewer, none of them is a call, in his retry pause and after it, while
-             keptCallsigns holds that entry. A period without a message of his changes nothing
-             in it. While activityInForce is hound, which answers no repeat, his RR73 is no call.
+             with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4 in FT4; with
+             contest txChanges and 1, times the moveEvery value of his PSK case ('CL-010-45'), a
+             value of 0 counting as 1. Once they are not fewer, none of them is a call, in his retry
+             pause and after it, while keptCallsigns holds that entry. A period without a message of
+             his changes nothing in it. While activityInForce is hound, which answers no repeat, his
+             RR73 is no call.
              A decoded message of a station with whom the station's QSO has ended is no call when
              its period starts no later than the newest period at that end (CL-097-15). Unless the
              number of answers decides, it is no call either, during his retry pause, when it is of
@@ -724,12 +725,13 @@ package WsjtRustRankingRequirements {
              contest), the station is not in the log already, as CL-097-02 judges it, its callsign
              passes the callsign guard of CL-097-02, and the message is a CQ, an RR73, an RRR or a
              73 to another callsign than the shack's, under an operating strategy with an SNR not
-             below its minimumSnrDb, or a message to the shack's callsign. So a wanted station that calls the station is ranked as one that calls,
-             with that kind and why, and one in its retry pause has no rank. No test after the
-             wanted line and no treat73AsCQ takes this rank. Its RankedMessage is of the kind
-             wanted (RankingResultKind::wanted), and its why is WhyText::wantedText, the entry and
-             close; of several entries that match, the callsign itself is named before a pattern,
-             and of several patterns the first in the order of callsigns of CL-097-03.
+             below its minimumSnrDb, or a message to the shack's callsign. So a wanted station that
+             calls the station is ranked as one that calls, with that kind and why, and one in its
+             retry pause has no rank. No test after the wanted line and no treat73AsCQ takes this
+             rank. Its RankedMessage is of the kind wanted (RankingResultKind::wanted), and
+             its why is WhyText::wantedText, the entry and close; of several entries that match, the
+             callsign itself is named before a pattern, and of several patterns the first in the
+             order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
