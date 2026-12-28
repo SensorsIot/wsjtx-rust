@@ -630,7 +630,7 @@ QSO:
     is not ready; a HaltQSO or a start in its place ends it. It completes by its own RR73 or 73
     sent, his 73 after its RRR went out, as a Hound the Fox's RR73, or, still in RRR, at its end
     once one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged,
-    never: a repeat gets the last message once, which is no QSO."
+    never: a repeat gets the last message once, as no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]

@@ -203,8 +203,8 @@ package WsjtRustQSORequirements {
              remembered after which his repeat could be answered now (CL-010-42), and it ended no
              earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
              kept one go on.
-             A kept QSO goes on at a start by CallStation, one that the same start has just ended
-             among them, also one its end would else complete (CL-010-02), when all of these hold:
+             A kept QSO goes on at a start by CallStation, and so does the active one whose place
+             the start takes, also where its end would complete it (CL-010-02), when all of these hold:
              the received message is to the shack's callsign and from the callsign of the kept
              QSO's other station; operatingMode, activityInForce and the contest are those at its
              end; the band is its band. The contest is the same when
@@ -227,8 +227,8 @@ package WsjtRustQSORequirements {
              they give its start (CL-085-02), his grid locator, qsoExchangeSent, qsoExchangeRcvd,
              the contest serial it has sent, tx4Sent, tx4Completed, the number of its Tx4 that
              CL-010-42 counts, the messages of his it has counted (CL-010-02) and its dialogue.
-             Every message that carries a contest serial carries the one sent, with no second ContestSerialSent (CL-010-12). Of a CQ that ran before the
-             start it has nothing. A new QSO that goes on as the earlier one keeps its own grid
+             Every message that carries a contest serial carries the one sent, with no second
+             ContestSerialSent (CL-010-12). Of a CQ that ran before the start it has nothing. A new QSO that goes on as the earlier one keeps its own grid
              locator, qsoExchangeSent and contest serial sent where it has them; its transmissions
              and its dialogue follow the earlier ones, and its busyWith, its offsets and its limits
              go on.
@@ -523,8 +523,9 @@ package WsjtRustQSORequirements {
              its slice stops being live and when it shuts down.
              A QSO that ends otherwise than by its completion is not logged; which ends complete it,
              CL-010-02 says. No end of a QSO ends a transmission on the air, which runs to its end
-             unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO unless a start lets it go on (CL-010-34). HaltQSO in
-             starting changes nothing but that it takes away an answer that waits (CL-010-42).
+             unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO unless a start
+             lets it go on (CL-010-34). HaltQSO in starting changes nothing but that it takes away
+             an answer that waits (CL-010-42).
              A start that begins while a QSO with a station is active, and at which it does not go
              on (CL-010-34), ends that QSO as HaltQSO does, the CompletedQSO of one it completes
              sent first, but without logged or halted and without a QSOEnded, since what it begins
@@ -801,8 +802,8 @@ package WsjtRustQSORequirements {
              decimals, and band that dial frequency's band in lower case (both absent while
              receive gives none, but at an end in rogers without his 73 (CL-010-02) by the last one
              it gave while the QSO was active); 'station_callsign' and 'my_gridsquare' the shack's
-             callsign and grid locator, in capitals; operator and 'comment' the settings' operatorCallsign and
-             qsoComment, 'tx_pwr' and 'prop_mode' the station's txPower and propagationMode, each
+             callsign and grid locator, in capitals; operator and 'comment' the settings'
+             operatorCallsign and qsoComment, 'tx_pwr' and 'prop_mode' the station's txPower and propagationMode, each
              absent while it is; the contest fields. The QSO writes no other field: name, the
              satellite's fields, 'freq_rx' and the QSL fields stay without a value.
              qsoExchangeSent is the QSO exchange of the last transmitted Tx2 or Tx3 as it went on
