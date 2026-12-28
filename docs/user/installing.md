@@ -80,8 +80,9 @@ your callsign, how each QSO ended, and why a transmission did not go out. Each l
 letter of the station, or "-" where it is about the whole program. The lines of the last seven days are kept;
 older ones are removed. The journal stays on your PC: the program sends it nowhere.
 
-You can name another folder for the settings and the logs under **Settings**, **Files**, **Settings
-directory**. It counts from the next start on; the settings and all logs then stand there.
+You can name another folder for the settings and the logs of the callsigns under **Settings**, **Files**,
+**Settings directory**. It counts from the next start on; the settings and the log of each callsign then stand
+there. The folder `Logs`, with the journal, stays in the data folder.
 
 The program needs no administrator rights and is installed for one user.
 
