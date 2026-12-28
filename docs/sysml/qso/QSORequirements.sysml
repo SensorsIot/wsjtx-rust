@@ -541,7 +541,8 @@ package WsjtRustQSORequirements {
              From logged, givenUp, cqCallsMade and halted its life goes to starting at once, before
              its QSOEnded arrives, so that the next start can be given; it has then nothing of the
              QSO that ended but left (CL-010-46), its foxVerificationResult ('CL-024-07'), the
-             unlogged QSOs it keeps to go on (CL-010-34), its numbers of answers (CL-010-42) and what the station keeps: lastTransmissionStartMs and previousRr73Ms (CL-010-12),
+             unlogged QSOs it keeps to go on (CL-010-34), its numbers of answers (CL-010-42)
+             and what the station keeps: lastTransmissionStartMs and previousRr73Ms (CL-010-12),
              foxVerifiedMinuteMs ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }

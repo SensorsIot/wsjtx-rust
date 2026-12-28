@@ -143,8 +143,8 @@ package WsjtRustRankingRequirements {
              MUST give it a rank only on the strategy's bands and only while its station can be
              called, there whenever that station calls the station, and else only to one that is not
              in the log already and is wanted or passes every line asked of it, and name in its
-             RankedMessage the line that fails. These tests are made in this order, and the first that applies decides; the
-             order counts. A decoded message that none halts has a rank.
+             RankedMessage the line that fails. These tests are made in this order, and the first
+             that applies decides; the order counts. A decoded message that none halts has a rank.
              The other station is ignored (CL-042-09): no rank.
              The decoded message is a CQ that CL-039-03 leaves to others: no rank, grey, with that
              requirement's why.
@@ -167,8 +167,8 @@ package WsjtRustRankingRequirements {
              where that entry has gridLocators and the decoded message carries a grid locator, only
              when it is among them. While he has no entry with wasLogged false beside it, each
              message of his to the shack's callsign but his 73 is a call, which gets one answer
-             ('CL-010-42'), only while the answers of that entry are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
-             stays the same: with calls leaveCalls; with untilLogged the own periods in
+             ('CL-010-42'), only while the answers of that entry are fewer than the LeaveMode of the
+             selection (CL-039-02) allows for a message that stays the same: with calls leaveCalls; with untilLogged the own periods in
              goneMinutes, 2 a minute in FT8 and 4 in FT4; with contest txChanges and 1, times the
              moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they
              are not fewer, none of them is a call, in his retry pause and after it, while
@@ -722,8 +722,8 @@ package WsjtRustRankingRequirements {
              A decoded message of a wanted station has this rank when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
              contest), the station is not in the log already, as CL-097-02 judges it, its callsign
-             passes the callsign guard of CL-097-02, and the message is a CQ, an RR73, an RRR or a 73 to another callsign than the shack's, under an operating
-             strategy with an SNR not below its minimumSnrDb, or a message to the shack's
+             passes the callsign guard of CL-097-02, and the message is a CQ, an RR73, an RRR or a
+             73 to another callsign than the shack's, under an operating strategy with an SNR not below its minimumSnrDb, or a message to the shack's
              callsign. So a wanted station that calls the station is ranked as one that calls,
              with that kind and why, and one in its retry pause has no rank. No test after the
              wanted line and no treat73AsCQ takes this rank. Its RankedMessage is of the kind

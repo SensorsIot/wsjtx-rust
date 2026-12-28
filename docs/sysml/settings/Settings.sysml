@@ -1697,8 +1697,8 @@ package WsjtRustSettings {
                points and cqCalls are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
                ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
                moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
-               ranking also limits the answers to a station in the log already ('CL-097-02'). Of leaveCalls, goneMinutes and txChanges only the one of its
-               leaveMode is present. */
+               ranking also limits the answers to a station in the log already ('CL-097-02').
+               Of leaveCalls, goneMinutes and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
             doc /* With calls: 1 to 20. */
