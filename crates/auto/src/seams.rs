@@ -44,7 +44,6 @@ pub enum SettingsAttribute {
     /// SettingsPort::selectedContest. The context reasons depend on whether there is one; its keys
     /// Auto reads at each list.
     SelectedContest,
-    Callsign,
     GridLocator,
 }
 

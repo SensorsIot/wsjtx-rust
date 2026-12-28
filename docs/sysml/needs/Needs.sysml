@@ -749,14 +749,17 @@ package WsjtRustNeeds {
             enum logOfTwoCallsigns {
                 doc /* A log with QSOs of two callsigns is imported: each QSO is there once, and a
                        station worked before is shown so. The shack's callsign is changed: the new
-                       one works with its own log. */
+                       one works with its own log, and is the one in the station's messages and in
+                       its reception reports to PSK Reporter. */
             }
         }
         in course : Course default Course::logOfTwoCallsigns {
             ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.callsignLogs;
             ref :> shack.settings.settingsPort.saveShack; ref :> shack.life;
             ref :> shack.stations.ranking.workedBeforePort.records;
-            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList; }
+            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
+            ref :> shack.stations.qso.messageToSendPort.messageToSend;
+            ref :> shack.stations.bandPicture.receptionReportPort.receptionReport; }
         objective {
             verify 'FR-034';
             verify 'FR-039';

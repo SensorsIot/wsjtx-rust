@@ -125,7 +125,6 @@ struct RunInWork {
     /// The period's dial frequency when it was made.
     dial_hz: Option<f64>,
     activity: Activity,
-    callsign: String,
     context_changed: bool,
     /// Its last progress.
     progress: PassedTimeMs,
@@ -410,7 +409,6 @@ impl Receive {
     fn context_changed(&self, run: &RunInWork) -> bool {
         self.dial.is_other_than(run.dial_hz)
             || self.seams.station.activity_in_force() != run.activity
-            || self.seams.settings.callsign() != run.callsign
     }
 
     /// A message of the decoder run in work comes.
@@ -768,13 +766,6 @@ impl Receive {
         current.last_run_made |= last;
         let samples = current.samples[..place as usize].to_vec();
         let source = self.source.as_ref().expect("a source").id;
-        let run = DecoderRun {
-            period_start_ms: start_ms,
-            source,
-            kind,
-            samples,
-            knowledge: knowledge.clone(),
-        };
         self.in_work = Some(RunInWork {
             source,
             period_start_ms: start_ms,
@@ -782,7 +773,6 @@ impl Receive {
             last,
             dial_hz: self.dial.decoder_run_made(),
             activity: knowledge.activity,
-            callsign: knowledge.own_callsign,
             context_changed: false,
             progress: now.passed,
             time_limited: false,
@@ -793,7 +783,13 @@ impl Receive {
             self.run_starts.pop_first();
         }
         self.seams.band_picture.decoder_run_in_work_changed(true);
-        self.decoder.make(run);
+        self.decoder.make(DecoderRun {
+            period_start_ms: start_ms,
+            source,
+            kind,
+            samples,
+            knowledge,
+        });
     }
 
     /// The a-priori knowledge of a decoder run made now ('CL-010-26').

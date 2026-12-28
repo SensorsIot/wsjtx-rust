@@ -35,7 +35,6 @@ pub trait SettingsSeam {
 /// others when it needs them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
-    Callsign,
     PskSpotsRead,
     PskSpotsUsed,
     ReceptionReportsSent,

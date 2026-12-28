@@ -1,7 +1,9 @@
 //! TC-000-020 'A log of two callsigns imported, and the shack's callsign changed': its course, on
 //! the assembled program with TestFakes at the OutsideThings and the test's clock. What holds in
-//! every course, `common::course` checks at each step.
+//! every course, `common::course` checks at each step. PSK Reporter's collector is a socket of the
+//! test.
 
+use wsjt_rust_bandpicture::reception_report_limits::SEND_SECONDS;
 use wsjt_rust_ranking::WorkedBeforeResult::{self, NotWorked, WorkedThisBandAndOperatingMode};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_settings::StationLetter::A;
@@ -10,7 +12,8 @@ use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct};
 
 use crate::common::adif::{adif_records, field};
 use crate::common::course::{Course, Other};
-use crate::common::program::{log_file_of, RadioSetup, Start, CALLSIGN, NEW_CALLSIGN};
+use crate::common::ipfix::Collector;
+use crate::common::program::{log_file_of, period_ms, RadioSetup, Start, CALLSIGN, NEW_CALLSIGN};
 use crate::common::TestFolder;
 
 const ONE: Other = Other::new("W9XYZ", "EN37", 700.0);
@@ -77,8 +80,11 @@ fn heard_as(course: &Course, one: WorkedBeforeResult, two: WorkedBeforeResult) {
 #[test]
 fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_of_its_own() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let collector = Collector::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.collector = Some(collector.address());
     let mut course = Course::start(&start, OperatingMode::Ft4);
+    course.sets_reports(true);
     heard_as(&course, NotWorked, NotWorked);
 
     let file = [
@@ -96,6 +102,7 @@ fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_
     heard_as(&course, WorkedThisBandAndOperatingMode, NotWorked);
 
     course.changes_callsign(NEW_CALLSIGN);
+    let before = collector.reported().len();
     heard_as(&course, NotWorked, WorkedThisBandAndOperatingMode);
     let cq = ONE.cq("").text;
     course.double_clicks(&cq);
@@ -109,5 +116,16 @@ fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_
     let both = WorkedThisBandAndOperatingMode;
     heard_as(&course, both, both);
     assert_eq!(calls(&course, CALLSIGN), [ONE.callsign, "K6ABC"]);
+
+    let sending = SEND_SECONDS * 1000 + period_ms(OperatingMode::Ft4);
+    course.run_until("both in the reports after the change", sending, |_| {
+        let since = collector.callsigns().split_off(before);
+        [ONE, TWO]
+            .iter()
+            .all(|o| since.iter().any(|c| c == o.callsign))
+    });
+    for heard in &collector.reported()[before..] {
+        assert_eq!(heard.receiver, NEW_CALLSIGN, "{heard:?}");
+    }
     course.ends();
 }

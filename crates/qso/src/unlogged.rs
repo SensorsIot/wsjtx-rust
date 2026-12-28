@@ -15,19 +15,16 @@ pub struct Alike {
     pub band: String,
     pub operating_mode: OperatingMode,
     pub activity: Activity,
-    /// The shack's callsign in its messages.
-    pub own_callsign: String,
     /// The selected contest's id and the moment of its selection; None: none is selected.
     pub contest: Option<(String, Option<String>)>,
 }
 
 impl Alike {
-    /// Whether the four are the same by which a logged QSO is remembered.
+    /// Whether the three are the same by which a logged QSO is remembered.
     fn is_same_as_logged(&self, logged: &Self) -> bool {
         self.other_callsign == logged.other_callsign
             && self.band == logged.band
             && self.operating_mode == logged.operating_mode
-            && self.own_callsign == logged.own_callsign
     }
 }
 
@@ -97,7 +94,7 @@ pub struct Logged {
     pub answers: u32,
 }
 
-/// The logged QSOs remembered, the latest one of the same four.
+/// The logged QSOs remembered, the latest one of the same three.
 #[derive(Debug, Default)]
 pub struct LoggedQSOs(Vec<Logged>);
 

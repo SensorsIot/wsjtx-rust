@@ -84,9 +84,8 @@ package WsjtRustBandPictureRequirements {
              sendingPSKSpots: the callsigns at which a counting spot of any station was received,
              each once.
              When the QSO's other station changes or goes, the spots he received from other
-             stations are forgotten; those of the shack's callsign stay. When the shack's
-             callsign changes or pskSpotsRead goes off, every spot is forgotten. The end of the
-             feed forgets none.
+             stations are forgotten; those of the shack's callsign stay. When pskSpotsRead goes
+             off, every spot is forgotten. The end of the feed forgets none.
              While pskSpotsRead and pskSpotsUsed are not both on, pskSpotsInUse is false, heardBy
              and sendingPSKSpots are empty, and otherStationHearing is absent, which means unknown,
              never no; while both are on pskSpotsInUse is true. otherStationHearing is absent also
@@ -156,11 +155,10 @@ package WsjtRustBandPictureRequirements {
              A payload from the broker is a PSKSpot only in the form PSKSpot gives, and goes to
              the band picture (pskSpot); any other is dropped. A PINGREQ goes before the
              connection's own silence reaches keepAliveSeconds.
-             When pskSpotsRead goes off, when the station stops being active and when the shack's
-             callsign changes, the session held ends with DISCONNECT at once and an attempt that
-             runs is given up; the next attempt sends its CONNECT with the callsign the shack has
-             then. After a DISCONNECT, and when an attempt is given up, the connection to the
-             broker is closed where one is open and nothing more is taken from it.
+             When pskSpotsRead goes off and when the station stops being active, the session held
+             ends with DISCONNECT at once and an attempt that runs is given up. After a
+             DISCONNECT, and when an attempt is given up, the connection to the broker is closed
+             where one is open and nothing more is taken from it.
              An attempt ends by itself when the broker's name does not resolve; when no address
              takes the connection, each within stepWaitSeconds; when the TLS handshake fails or an
              answer of it does not come within stepWaitSeconds; when the certificate chain is not
@@ -199,9 +197,9 @@ package WsjtRustBandPictureRequirements {
         doc /* The life of the pskSpots connection of one band picture ('CL-039-27').
              feedCondition is the literal of FeedCondition of the name of its state. What happens
              in a state that has no transition for it leaves the state as it is. Of several that
-             come at one moment the feed not wanted goes first, then the change of the callsign,
-             then the end by itself, then the acceptance of the CONNECT; the last two do nothing
-             once one before them has ended the attempt or the session. */
+             come at one moment the feed not wanted goes first, then the end by itself, then the
+             acceptance of the CONNECT; the last two do nothing once one before them has ended the
+             attempt or the session. */
         ref link : WsjtRustBandPicture::PSKSpotLink;
         ref part bandPicture : WsjtRustBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
@@ -217,22 +215,19 @@ package WsjtRustBandPictureRequirements {
         attribute endedByItself : Boolean {
             doc /* The attempt that runs, or the session held, ends by itself ('CL-039-27'). */
         }
-        attribute callsignChanged : Boolean {
-            doc /* The shack's callsign changes. */
-        }
 
         entry; then off;
         state off;
         state connecting {
-            doc /* An attempt runs, or the first one after the feed was turned on or after a change
-                   of the shack's callsign is awaited, also while the shack has no callsign. */
+            doc /* An attempt runs, or the first one after the feed was turned on is awaited, also
+                   while the shack has no callsign. */
         }
         state connected {
             doc /* A session is held. */
         }
         state error {
             doc /* After an attempt or a session that ended by itself, until the next attempt
-                   begins, also when the shack's callsign goes or changes meanwhile. */
+                   begins. */
         }
 
         transition feedTurnedOn first off accept when feedWanted then connecting;
@@ -240,7 +235,6 @@ package WsjtRustBandPictureRequirements {
         transition attemptFailed first connecting accept when endedByItself then error;
         transition sessionLost first connected accept when endedByItself then error;
         transition triedAgain first error accept when attemptBegins then connecting;
-        transition callsignReplaced first connected accept when callsignChanged then connecting;
         transition offWhileConnecting first connecting accept when not feedWanted then off;
         transition offWhileConnected first connected accept when not feedWanted then off;
         transition offWhileError first error accept when not feedWanted then off;
@@ -251,7 +245,7 @@ package WsjtRustBandPictureRequirements {
         in ref bandPicture : WsjtRustBandPicture::BandPicture;
         @CaseLevel { level = 3; }
         enum def SessionChange {
-            enum noChange; enum readOffAndOn; enum spotsWantedChanged; enum callsignChanged;
+            enum noChange; enum readOffAndOn; enum spotsWantedChanged;
             enum brokerChanged {
                 doc /* The settings name another broker; afterwards the broker also ends the
                        session, so that the next attempt reaches the new one. */
@@ -268,12 +262,11 @@ package WsjtRustBandPictureRequirements {
             }
             enum inAttempt {
                 doc /* The change falls while an attempt runs; its runs: change readOffAndOn, and
-                       change callsignChanged, and change spotsWantedChanged. */
+                       change spotsWantedChanged. */
             }
             enum inWait {
                 doc /* The change falls in the wait after the broker has ended a session; its runs:
-                       change readOffAndOn, and change callsignChanged, and change
-                       spotsWantedChanged. */
+                       change readOffAndOn, and change spotsWantedChanged. */
             }
         }
         enum def CallsignForm {
@@ -304,7 +297,7 @@ package WsjtRustBandPictureRequirements {
         }
         in change : SessionChange default SessionChange::noChange {
             ref :> bandPicture.spotsWanted; ref :> bandPicture.sliceLive;
-            ref :> bandPicture.settingsPort.pskSpotsRead; ref :> bandPicture.settingsPort.callsign;
+            ref :> bandPicture.settingsPort.pskSpotsRead;
             ref :> bandPicture.settingsPort.pskSpotsBroker; }
         in moment : SessionMoment default SessionMoment::connected {
             ref :> link.feedSession; ref :> bandPicture.feedCondition; }
@@ -325,7 +318,6 @@ package WsjtRustBandPictureRequirements {
         assert constraint sessionNeedsChain {
             chainAccepted
                 or (change != SessionChange::spotsWantedChanged
-                    and change != SessionChange::callsignChanged
                     and change != SessionChange::brokerChanged
                     and moment != SessionMoment::inWait
                     and callsignForm == CallsignForm::formsFilter
@@ -392,13 +384,12 @@ package WsjtRustBandPictureRequirements {
              off. At a send moment the band picture sends the SenderRecords that wait, in the order
              kept, each ReceptionReport filled before the next, in as few as
              ReceptionReportLink::maxPayloadBytes allows; they wait no more. The receiver of each
-             ReceptionReport is the shack's callsign, its grid locator and rigInformation as the
-             settings give them at the send moment, also for SenderRecords kept before a change of
-             them; such a change is no send moment and drops no SenderRecord. While none waits the
-             band picture sends one
-             ReceptionReport with the receiver alone, except at a send moment of sendSeconds that
-             carries no templates and whose number is no multiple of
-             ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
+             ReceptionReport is the shack's callsign, and its grid locator and rigInformation as the
+             settings give these two at the send moment, also for SenderRecords kept before a
+             change of them; such a change is no send moment and drops no SenderRecord. While
+             none waits the band picture sends one ReceptionReport with the receiver alone,
+             except at a send moment of sendSeconds that carries no templates and whose number is
+             no multiple of ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
              moment counts every one since the shack's start, whatever its cause. The first
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
