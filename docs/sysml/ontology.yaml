@@ -383,7 +383,19 @@ radio link log:
   for: "After a disturbance of the radio link its cause can be read."
   limits: "It stands in the folder Logs of the dataDirectory and never leaves the PC. An exchange
     that did not fail is not in it. Nothing waits for it, and no part reads it."
-  not: [ShackLog, radio link]
+  not: [ShackLog, radio link, journal]
+  source: "ours"
+
+journal:
+  group: thing
+  is: "The file in which the shack writes, one line for each event with its UTC time and, where it
+    is of one, its station, what the operator or an agent asked for, what came of it, what the
+    stations did, and why."
+  for: "Why a station was or was not called can be read afterwards."
+  limits: "It stands in the folder Logs of the dataDirectory and never leaves the PC by itself. Not
+    every decoded message is in it. Each reason in it comes from the part that decided. No part
+    reads it, and nothing waits for it."
+  not: [ShackLog, radio link log]
   source: "ours"
 
 Transmitter:
@@ -476,8 +488,8 @@ dataDirectory:
     running file stands, and takes nothing from it, unless that is
     the dataDirectory or the operator names it. In the dataDirectory stand the small file that
     names the settingsDirectory, the settings and the shack log while none is named, the record
-    of a settings change, the main window's place, and the radio link log. Without it no shack
-    starts."
+    of a settings change, the main window's place, the radio link log and the journal. Without it
+    no shack starts."
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
 

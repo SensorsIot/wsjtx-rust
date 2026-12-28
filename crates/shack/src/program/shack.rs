@@ -33,7 +33,7 @@ use super::log::{LogFillers, LogStart};
 use super::radio::RadioFillers;
 use super::shared::{
     sleep_without_events, take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings,
-    Shared, StationPlace, Told, PAUSE,
+    Shared, StationPlace, Told, PAUSE, PROGRAM_VERSION,
 };
 use super::station::{settings_answer_item, StationStart};
 use super::uis::{ShackUiEnds, UiEnds, Uis};
@@ -41,6 +41,7 @@ use super::{log, radio, station, AnsweringFiller, Filler};
 use crate::agent_link::AgentLink;
 use crate::convert::Convert;
 use crate::data_directory;
+use crate::journal;
 use crate::log_import::LogUpload;
 use crate::operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusalCode, Listening, OperatorLink,
@@ -106,6 +107,9 @@ impl Runs {
         self.ends_with_error = shack.ends_with_error();
         if shack.starts_again() && !shared.failed() {
             self.pc = Some(shack.into_pc());
+        } else {
+            let ended = journal::program_ended(self.ends_with_error || shared.failed());
+            shared.journal.end(shared.journal_line(None, ended));
         }
         self.pc.is_some()
     }
@@ -149,6 +153,9 @@ fn run(
         shared.end();
         shared.hub.end();
         return shack;
+    }
+    if program_starts {
+        shared.to_journal(None, journal::program_started(PROGRAM_VERSION));
     }
     let (settings, answers) = make_settings(&ctx, &fillers.settings);
     let values = settings.values();

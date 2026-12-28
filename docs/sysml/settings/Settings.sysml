@@ -1557,7 +1557,7 @@ package WsjtRustSettings {
         }
         attribute workedSince : WorkedSince[0..1] {
             doc /* Which QSOs ranking counts as worked ('CL-010-13'); it says nothing of the station
-                   logged last ('CL-010-50'). */
+                   logged last ('CL-010-51'). */
         }
         attribute treat73AsCQ : Boolean[0..1];
         attribute dxccEntities : DXCCEntityList;

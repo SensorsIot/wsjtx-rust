@@ -165,7 +165,7 @@ package WsjtRustRankingRequirements {
              of a DXpedition message is none.
              The other station is the station logged last when his entry in keptCallsigns, which are
              those of the station's band and operatingMode, has wasLogged true and its gridLocator
-             holds for the grid locator in the decoded message ('CL-010-50').
+             holds for the grid locator in the decoded message ('CL-010-51').
              While he is, each message of his to the shack's callsign but his 73 is a call, his RR73
              too, which gets one answer ('CL-010-42'), only while the answers of that entry are
              fewer than the LeaveMode of the selection (CL-039-02) allows for a message that stays

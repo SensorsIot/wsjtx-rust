@@ -11,6 +11,7 @@
 //!   fillers put an item in the other thread's queue and do not wait.
 //! - What SettingsSeam, TransmitSeam and ShackLogSeam read is the value as its owner's thread last
 //!   published it.
+//! - JournalSeam hands its item to the thread that writes the journal, and does not wait.
 //! - ShackTimeSeam reads the ShackTime, which several threads share.
 
 #![forbid(unsafe_code)]
@@ -42,16 +43,17 @@ pub use limits::{
 };
 pub use messages::{callsign_callable, qso_exchange_sendable};
 pub use operating_system::OperatingSystemRandom;
-pub use part::{QSOSeams, QSO};
+pub use part::{speaks_to, QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, Message,
-    MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, QSOInLogAlready, SetTxOffset, StartCQ,
-    StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
+    FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, LogHandover,
+    Message, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause, QSOEnded, QSOFinished,
+    QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionCompleted,
+    TransmissionStarted,
 };
 pub use seams::{
-    ControlsSeam, FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam,
-    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+    ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,
+    SettingsSeam, ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 

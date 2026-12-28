@@ -237,7 +237,7 @@ pub enum ADIFaultKind {
 }
 
 /// WsjtRustShackLog::StationLoggedLast: the other station of the last QSO in the present callsign
-/// log ('CL-010-50').
+/// log ('CL-010-51').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct StationLoggedLast {
     pub callsign: String,

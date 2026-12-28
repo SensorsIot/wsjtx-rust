@@ -48,6 +48,9 @@ package WsjtRustQSO {
         port freeSlotMovePort : ~FreeSlotMovePort;
         port shackTimePort : ~ShackTimePort;
         port rankedListPort : ~RankedListPort;
+        port journalPort : QSOJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
 
         attribute selectedStrategy : OperatingStrategy;
         attribute receiveReady : Boolean;
@@ -572,6 +575,62 @@ package WsjtRustQSO {
         enum halted {
             doc /* Every other end. */
         }
+    }
+
+    port def QSOJournalPort {
+        doc /* Written from the QSO's side: each end of a QSO or a CQ goes out, for the journal
+               ('CL-010-50'). The shack uses the conjugate. */
+        @BuildStatus { build = BuildProgress::built; }
+        out item qsoFinished : QSOFinished;
+    }
+
+    item def QSOFinished {
+        doc /* A QSO or a CQ has ended: what ended it, and whether it was handed to the shack
+               log. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute otherCallsign : String[0..1] {
+            doc /* Absent for a CQ. */
+        }
+        attribute endCause : QSOEndCause;
+        attribute leaveReason : LeaveReason[0..1] {
+            doc /* Present with givenUp alone. */
+        }
+        attribute logHandover : LogHandover[0..1] {
+            doc /* Absent for a CQ. */
+        }
+    }
+
+    enum def QSOEndCause {
+        doc /* What ended a QSO or a CQ ('CL-011-04', 'CL-010-41'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum completed {
+            doc /* A message sent or received completed it. */
+        }
+        enum givenUp;
+        enum cqCallsMade;
+        enum haltQSOGiven {
+            doc /* By the operator's Halt QSO or by a halt of the station; which one, ActDone or
+                   StationHalted says ('CL-081-02'). */
+        }
+        enum receiveNotReady;
+        enum houndLimit;
+        enum activityChanged {
+            doc /* The special activity became hound during a CQ. */
+        }
+        enum newStart {
+            doc /* A start took its place ('CL-111-02'). */
+        }
+    }
+
+    enum def LogHandover {
+        doc /* Whether an ended QSO was handed to the shack log ('CL-085-02'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum handedOver;
+        enum loggedAlready {
+            doc /* It completed with the station logged last; the controls got QSOInLogAlready in
+                   place of the CompletedQSO. */
+        }
+        enum notCompleted;
     }
 
     attribute def QSOCounts {

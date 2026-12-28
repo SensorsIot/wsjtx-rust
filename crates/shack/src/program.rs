@@ -38,6 +38,8 @@ use self::no_flex_radio::NoFlexRadio;
 use self::shack::Queued;
 use self::shared::{Clock, Queues, Shared, PROGRAM_VERSION};
 use self::uis::Uis;
+use crate::data_directory::logs;
+use crate::journal::Journal;
 use crate::operating_system::{
     self, OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
     OperatingSystemPcSession, OperatingSystemStartError, OperatingSystemStartProgram,
@@ -58,8 +60,8 @@ pub type AnsweringFiller<T, A> = Arc<dyn Fn(Sender<A>) -> Box<T> + Send + Sync>;
 /// The OutsideThings and the PC of the assembled program. Everything else in it is the product's.
 pub struct ProgramSeams {
     /// The dataDirectory, an absolute path ('CL-005-19'): the settings with their small file, the
-    /// shack log while the settings name no directory, the radio link log, and the base of the
-    /// relative paths of the TLS files. In the product `data_directory()`.
+    /// shack log while the settings name no directory, the radio link log, the journal, and the
+    /// base of the relative paths of the TLS files. In the product `data_directory()`.
     pub data_directory: PathBuf,
     /// WSJT_RUST_TLS_CERT; in the product as the environment gives it.
     pub tls_cert: Option<OsString>,
@@ -138,6 +140,7 @@ struct RunSeams {
     pc_time: Filler<dyn PcTimeSeam>,
     passed_time: Arc<dyn PassedTimeSeam>,
     thread_pace: Arc<dyn ThreadPaceSeam>,
+    journal: Journal,
 }
 
 impl RunSeams {
@@ -158,6 +161,7 @@ impl RunSeams {
                 to_radio,
                 to_log,
             },
+            self.journal.clone(),
         ));
         (shared, Queued { shack, radio, log })
     }
@@ -166,11 +170,13 @@ impl RunSeams {
 impl ShackProgram {
     /// Starts the shack and returns at once, while the shack is still in startup.
     pub fn start(seams: ProgramSeams) -> Self {
+        let (journal, journal_thread) = Journal::begin(&logs(&seams.data_directory));
         let run_seams = RunSeams {
             data_directory: seams.data_directory,
             pc_time: seams.pc_time,
             passed_time: seams.passed_time,
             thread_pace: seams.thread_pace,
+            journal,
         };
         let fillers = shack::Fillers {
             shack: shack::ShackFillers {
@@ -219,6 +225,8 @@ impl ShackProgram {
                     (shared, queued) = run_seams.begin();
                     run.publish(Arc::clone(&shared));
                 }
+                // Its last line is written before the program ends. Its panic has lost lines alone.
+                let _ = journal_thread.join();
                 runs.ends_with_error()
             }
         });

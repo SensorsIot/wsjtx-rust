@@ -101,6 +101,42 @@ pub enum LeaveReason {
     TxChangesUsed,
 }
 
+/// A QSO or a CQ has ended: what ended it, and whether it was handed to the shack log.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct QSOFinished {
+    /// Absent for a CQ.
+    pub other_callsign: Option<String>,
+    pub end_cause: QSOEndCause,
+    /// Present with `GivenUp` alone.
+    pub leave_reason: Option<LeaveReason>,
+    /// Absent for a CQ.
+    pub log_handover: Option<LogHandover>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QSOEndCause {
+    /// A message sent or received completed it.
+    Completed,
+    GivenUp,
+    CqCallsMade,
+    /// By the operator's Halt QSO or by a halt of the station.
+    HaltQsoGiven,
+    ReceiveNotReady,
+    HoundLimit,
+    /// The special activity became Hound during a CQ.
+    ActivityChanged,
+    /// A start took its place.
+    NewStart,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogHandover {
+    HandedOver,
+    /// It completed with the station logged last: the controls get `QSOInLogAlready` instead.
+    LoggedAlready,
+    NotCompleted,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LeaveCount {
     pub remaining: i64,

@@ -74,7 +74,7 @@ package WsjtRustShackLog {
                    ('CL-085-03'). Each station's QSO reads it. */
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The station logged last ('CL-010-50'). The shack log owns it; each station's QSO
+            doc /* The station logged last ('CL-010-51'). The shack log owns it; each station's QSO
                    reads it. */
             @BuildStatus { build = BuildProgress::built; }
         }
@@ -241,7 +241,7 @@ package WsjtRustShackLog {
 
     attribute def StationLoggedLast {
         doc /* The other station of the last QSO in the present callsign log, with the band and the
-               OperatingMode of that QSO ('CL-010-50'). */
+               OperatingMode of that QSO ('CL-010-51'). */
         @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute band : String;

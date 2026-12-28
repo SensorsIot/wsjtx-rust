@@ -10,7 +10,8 @@ use wsjt_rust_receive::{OperatingSystemPassedTime, PackedText, PassedTimeMs};
 use wsjt_rust_shacktime::TxBeginValues;
 
 use crate::port::{
-    HaltAudio, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed, Waveform,
+    HaltAudio, ReleaseTransmitter, RequestTransmitter, Tone, TransmitEnded, TransmitStarted,
+    TransmitterNeed, Waveform,
 };
 
 /// Transmit::txBeginPort (~WsjtRustShackTime::TxBeginPort).
@@ -64,4 +65,13 @@ pub trait TransmitterTwinSeam {
 /// Transmit::sentMessagePort (SentMessagePort).
 pub trait RxFrequencySeam {
     fn sent_message(&mut self, sent_message: Message);
+}
+
+/// Transmit::journalPort (TransmitJournalPort).
+pub trait JournalSeam {
+    fn transmit_started(&mut self, transmit_started: TransmitStarted);
+    fn sent_message(&mut self, sent_message: Message);
+    /// Exactly one for each transmission due, each tune switched on and each level finding asked
+    /// for ('CL-111-12').
+    fn transmit_ended(&mut self, transmit_ended: TransmitEnded);
 }

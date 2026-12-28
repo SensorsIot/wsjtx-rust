@@ -47,6 +47,19 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-081-02'> 'The acts and the halts of a station given for the journal' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* The station MUST give the shack (journalPort) each act 'CL-005-25' names that the
+             operator or an agent gives its StationUI (uiPort), with what came of it, and each halt
+             it gives its QSO and its transmit, with which halt it is.
+             An Emergency halt asked in the StationUI is no ActDone: it reaches the shack by its
+             own way (haltRequestPort).
+             The reason of a refused ChooseBand is the bandRefusal the slice twin gives for it
+             ('CL-008-11'). taken says that the owner was given the act: what became of a Tune then,
+             'CL-111-12' says, and of a double-click Auto took, 'CL-039-38'. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST strictly follow the protocol of its OperatingMode.

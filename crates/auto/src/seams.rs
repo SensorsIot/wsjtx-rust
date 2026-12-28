@@ -8,9 +8,11 @@ use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
+use crate::port::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
+
 /// Auto::startPort (WsjtRustQSO::StartPort). A start takes effect before its call returns: the next
 /// read of the attributes says what the QSO made of it ('CL-039-05'). After a CallStation that gives
-/// an answer to a repeat after a logged QSO, which is not refused, qsoActive is false
+/// an answer to a repeat of the station logged last, which is not refused, qsoActive is false
 /// ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
@@ -73,6 +75,16 @@ pub trait StationSeam {
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
     fn sending_psk_spots(&self) -> Vec<String>;
+}
+
+/// Auto::journalPort (AutoJournalPort), each as it happens ('CL-039-38').
+pub trait JournalSeam {
+    /// A change of AutoJournalPort::waitReason, with the new value; the first one of an Auto that
+    /// waits for nothing does not come.
+    fn wait_reason_changed(&mut self, wait_reason: Option<WaitReason>);
+    fn auto_start(&mut self, auto_start: AutoStart);
+    fn next_station_waits(&mut self, next_station_waits: NextStationWaits);
+    fn next_station_dropped(&mut self, next_station_dropped: NextStationDropped);
 }
 
 /// The attributes of StationSeam whose changes Auto is told. It reads the others when it takes a

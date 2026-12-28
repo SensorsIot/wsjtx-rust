@@ -26,6 +26,7 @@ use wsjt_rust_shacktime::{
 use wsjt_rust_ui::ActId;
 
 use super::uis::Hub;
+use crate::journal::{Journal, JournalLine};
 use crate::shack::{PassedTimeMs, PassedTimeSeam, ShackLife, ShackStartRefusal, STATION_LETTERS};
 use crate::station::letter_name;
 use crate::threads::{
@@ -48,6 +49,8 @@ pub(super) struct Shared {
     pub to_shack: Sender<ShackEvent>,
     pub to_radio: Sender<RadioEvent>,
     pub to_log: Sender<LogEvent>,
+    /// The same in every run.
+    pub journal: Journal,
     pub stations: Stations,
     pub hub: Hub,
     /// None until the shack's thread has made the settings, before it starts any other thread.
@@ -75,6 +78,7 @@ impl Shared {
         clock: Clock,
         thread_pace: Arc<dyn ThreadPaceSeam>,
         queues: Queues,
+        journal: Journal,
     ) -> Self {
         Self {
             data_directory,
@@ -83,6 +87,7 @@ impl Shared {
             to_shack: queues.to_shack,
             to_radio: queues.to_radio,
             to_log: queues.to_log,
+            journal,
             stations: Stations::default(),
             hub: Hub::default(),
             settings: Published::new(None),
@@ -105,6 +110,20 @@ impl Shared {
                 .as_ref()
                 .expect("the settings are published before a thread that reads them starts"),
         )
+    }
+
+    /// The line of an event of now.
+    pub fn journal_line(&self, station: Option<StationLetter>, text: String) -> JournalLine {
+        JournalLine {
+            at: self.clock.current_time(),
+            station,
+            text,
+        }
+    }
+
+    /// An event of now goes into the journal.
+    pub fn to_journal(&self, station: Option<StationLetter>, text: String) {
+        self.journal.write(self.journal_line(station, text));
     }
 
     /// An identity no other act of this run has.

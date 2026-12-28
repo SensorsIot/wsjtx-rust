@@ -10,7 +10,8 @@ use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 use crate::port::{
-    FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOInLogAlready, SetTxOffset,
+    FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOFinished, QSOInLogAlready,
+    SetTxOffset,
 };
 
 /// QSO::settingsPort (~WsjtRustSettings::SettingsPort).
@@ -124,6 +125,13 @@ pub trait ShackLogSeam {
 /// QSO, and its haltQSO is QSO::halt_qso.
 pub trait ControlsSeam {
     fn qso_in_log_already(&mut self, qso_in_log_already: QSOInLogAlready);
+}
+
+/// QSO::journalPort (QSOJournalPort).
+pub trait JournalSeam {
+    /// QSOJournalPort::qsoFinished: one at each end of a QSO or a CQ, also at one by a start in its
+    /// place ('CL-010-50').
+    fn qso_finished(&mut self, qso_finished: QSOFinished);
 }
 
 /// QSO::shackTimePort (~WsjtRustShackTime::ShackTimePort).

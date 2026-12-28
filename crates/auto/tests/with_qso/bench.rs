@@ -264,6 +264,14 @@ impl StationSeam for Around {
     }
 }
 
+/// The journal, which no test of this bench reads.
+impl JournalSeam for Around {
+    fn wait_reason_changed(&mut self, _: Option<WaitReason>) {}
+    fn auto_start(&mut self, _: AutoStart) {}
+    fn next_station_waits(&mut self, _: NextStationWaits) {}
+    fn next_station_dropped(&mut self, _: NextStationDropped) {}
+}
+
 /// How the list of a period comes.
 #[derive(Debug, Clone, Copy)]
 pub struct How {
@@ -551,6 +559,7 @@ fn switched_on(around: &Around) -> Auto {
         receive: Box::new(around.clone()),
         transmit: Box::new(around.clone()),
         station: Box::new(around.clone()),
+        journal: Box::new(around.clone()),
     })
 }
 

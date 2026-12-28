@@ -59,7 +59,7 @@ package WsjtRustShackLogRequirements {
              letter case: HB9BLA and HB9BLA/P have two logs.
              The present callsign log gives ranking the records (workedBeforePort) and the
              stations' QSOs the contest serial and the station logged last (completedQSOPort,
-             CL-010-50), and answers the exports. A run that starts with an empty callsign has none:
+             CL-010-51), and answers the exports. A run that starts with an empty callsign has none:
              no record is given, nextContestSerial is 1, an ExportLog gives a file without a record,
              and an ExportCabrillo is refused.
              A contest is selected in the present callsign log only. The contest the settings take
@@ -129,7 +129,7 @@ package WsjtRustShackLogRequirements {
         objective { verify 'CL-010-04'; }
     }
 
-    requirement <'CL-010-50'> 'The station logged last' {
+    requirement <'CL-010-51'> 'The station logged last' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST tell every station's QSO which station is logged last, so that no
              station is logged twice in a row on a band and in an OperatingMode (stationLoggedLast

@@ -102,6 +102,18 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-039-38'> 'What Auto did, and why, given for the journal' {
+        subject auto : WsjtRustAuto::Auto;
+        doc /* Auto MUST give the shack (journalPort), as it happens, each call and each CQ it asks
+             the QSO for, with why and with what it began or the QSO's refusal, what becomes of a
+             station the operator chose (CL-039-37) until his call, and its waitReason.
+             An AutoStart whose call takes the place of a QSO says by its startReason why Auto left
+             that one's station too. NextStationWaits comes when he begins to wait and when what he
+             waits for changes. A next station whose call begins nothing is dropped by that
+             AutoStart, and no NextStationDropped follows. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
     verification <'TC-039-063'>
     'A station double-clicked while Auto is on comes before Auto\'s next choice'
     {

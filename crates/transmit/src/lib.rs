@@ -9,6 +9,7 @@
 //!   items are `Send`, and so is every change and item the station gives Transmit; they come in the
 //!   order in which the station gave them. Their fillers put an item in the other thread's queue
 //!   and do not wait.
+//! - JournalSeam hands its items to the thread that writes the journal, and does not wait.
 //! - ShackTimeSeam reads the ShackTime, which several threads share.
 //! - The station reads the values of Transmit as the radio thread last published them.
 //!
@@ -32,11 +33,12 @@ pub use limits::{
 pub use part::{Transmit, TransmitSeams};
 pub use port::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, ReleaseTransmitter, RequestTransmitter,
-    SetTune, Tone, TransmissionRefusal, TransmitterNeed, TransmitterRefusal, TransmitterRefused,
-    TransmitterUse, Waveform,
+    SetTune, Tone, TransmissionRefusal, TransmitEndCause, TransmitEnded, TransmitStarted,
+    TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterUse, Waveform,
 };
 pub use seams::{
-    PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam, TransmitterTwinSeam,
+    JournalSeam, PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam,
+    TransmitterTwinSeam,
 };
 
 // The definition of WsjtRustTransmit that the QSO's port carries.

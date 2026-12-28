@@ -588,7 +588,7 @@ impl ShackLog {
         self.next_contest_serial
     }
 
-    /// ShackLog::stationLoggedLast ('CL-010-50').
+    /// ShackLog::stationLoggedLast ('CL-010-51').
     pub fn station_logged_last(&self) -> Option<&StationLoggedLast> {
         self.station_logged_last.as_ref()
     }
@@ -1471,7 +1471,7 @@ fn logged_contest_id(contest: &Contest) -> &str {
     adif_id.filter(|id| !id.is_empty()).unwrap_or(&contest.id)
 }
 
-/// The station logged last by these records, under the contest selected ('CL-010-50').
+/// The station logged last by these records, under the contest selected ('CL-010-51').
 fn logged_last(
     records: &[ShackLogRecord],
     selected: Option<&(Contest, String)>,

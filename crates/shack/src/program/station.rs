@@ -43,9 +43,10 @@ use super::shared::{
 use super::uis::{StationUiEnds, UiEnds};
 use super::Filler;
 use crate::convert::Convert;
+use crate::journal::{self, JournalLine};
 use crate::operator_link::{Answered, UiChange};
 use crate::shack::PassedTimeMs;
-use crate::station::{letter_name, OwnStation, StationSeams, StationValue};
+use crate::station::{letter_name, ActDone, ActOutcome, OwnStation, StationSeams, StationValue};
 use crate::threads::{
     LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
 };
@@ -85,7 +86,7 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
             break;
         }
         let waiting = take_waiting(&shared, thread, events, PAUSE);
-        for event in halts_first(drop_halted(waiting)) {
+        for event in halts_first(station.drop_halted(waiting)) {
             station.take(event);
             station.publish();
         }
@@ -96,7 +97,8 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
     if !shared.ended() {
         station.end();
         for event in events.try_iter() {
-            if let StationEvent::Act(_, answered) = event {
+            if let StationEvent::Act(act, answered) = event {
+                station.note_act(&act, journal::outcome_of(&ActAnswer::NotFound));
                 answered(ActAnswer::NotFound);
             }
         }
@@ -115,28 +117,12 @@ fn starts_something(act: &StationAct) -> bool {
     }
 }
 
-/// Answers each act that starts something and waits before an emergency halt, and drops it
-/// ('CL-008-20').
-fn drop_halted(events: Vec<StationEvent>) -> Vec<StationEvent> {
-    let mut halts_behind = events
-        .iter()
-        .filter(|event| matches!(event, StationEvent::EmergencyHalt(_)))
-        .count();
-    let mut left = Vec::with_capacity(events.len());
-    for event in events {
-        match event {
-            StationEvent::Act(act, answered) if halts_behind > 0 && starts_something(&act) => {
-                answered(ActAnswer::Given);
-            }
-            event => {
-                if matches!(event, StationEvent::EmergencyHalt(_)) {
-                    halts_behind -= 1;
-                }
-                left.push(event);
-            }
-        }
-    }
-    left
+/// Whether the act's owner is on the radio thread, which then knows what comes of it.
+fn is_for_radio(act: &StationAct) -> bool {
+    matches!(
+        act,
+        StationAct::SetTune(_) | StationAct::FindLevel(_) | StationAct::ChooseBand(_)
+    )
 }
 
 /// The events in their order, but every emergency halt before all others.
@@ -153,6 +139,13 @@ enum Leaving {
     Shack(ShackEvent),
     Radio(RadioEvent),
     Log(LogEvent),
+}
+
+/// What waits for the journal. An act stands where it was given, before what came of it, and what
+/// stands behind it goes out once that is known.
+enum Noted {
+    Line(JournalLine),
+    Asked { id: ActId, line: JournalLine },
 }
 
 /// A value the QSO set, on its way to the OwnStation.
@@ -224,9 +217,53 @@ struct Context {
     steps: RefCell<VecDeque<Step>>,
     set_by_qso: RefCell<Vec<SetByQso>>,
     leaving: RefCell<Vec<Leaving>>,
+    noted: RefCell<VecDeque<Noted>>,
 }
 
 impl Context {
+    /// An event of now goes into the journal.
+    fn note(&self, text: String) {
+        let line = self.shared.journal_line(Some(self.letter), text);
+        self.noted.borrow_mut().push_back(Noted::Line(line));
+    }
+
+    /// An act of the journal has been given; what came of it follows by `act_came`. Until then the
+    /// text of its line is the act.
+    fn note_asked(&self, id: ActId, act: String) {
+        let line = self.shared.journal_line(Some(self.letter), act);
+        self.noted.borrow_mut().push_back(Noted::Asked { id, line });
+    }
+
+    /// What came of an act of the journal; none where another thread writes its line.
+    fn act_came(&self, id: ActId, came: Option<(ActOutcome, Option<String>)>) {
+        let mut noted = self.noted.borrow_mut();
+        let asked = |noted: &Noted| matches!(noted, Noted::Asked { id: asked, .. } if *asked == id);
+        let Some(place) = noted.iter().position(asked) else {
+            return;
+        };
+        let Some(Noted::Asked { mut line, .. }) = noted.remove(place) else {
+            return;
+        };
+        if let Some((outcome, refusal_reason)) = came {
+            line.text = journal::act_done(&ActDone {
+                act: line.text,
+                outcome,
+                refusal_reason,
+            });
+            noted.insert(place, Noted::Line(line));
+        }
+    }
+
+    /// Gives the journal its lines up to the first act whose answer is still to come.
+    fn give_journal(&self) {
+        let mut noted = self.noted.borrow_mut();
+        while matches!(noted.front(), Some(Noted::Line(_))) {
+            if let Some(Noted::Line(line)) = noted.pop_front() {
+                self.shared.journal.write(line);
+            }
+        }
+    }
+
     /// The values of Transmit; those of before an emergency halt the station took are of no
     /// transmission and no Tune (TransmitValues::halts).
     fn transmit(&self) -> TransmitValues {
@@ -354,6 +391,7 @@ impl StationThread {
             steps: RefCell::default(),
             set_by_qso: RefCell::default(),
             leaving: RefCell::default(),
+            noted: RefCell::default(),
             shared,
         });
         let own = OwnStation::new(
@@ -378,6 +416,7 @@ impl StationThread {
             shack_time: Box::new(ctx.shared.clock.clone()),
             fox_verification: (start.fox_verification)(),
             random: Box::new(wsjt_rust_qso::OperatingSystemRandom),
+            journal: Ends::of(&ctx),
         })));
         let receive = Receive::new(
             ReceiveSeams {
@@ -493,6 +532,60 @@ impl StationThread {
         self.show();
     }
 
+    /// Answers each act that starts something and waits before an emergency halt, and drops it
+    /// ('CL-008-20').
+    fn drop_halted(&mut self, events: Vec<StationEvent>) -> Vec<StationEvent> {
+        let mut halts_behind = events
+            .iter()
+            .filter(|event| matches!(event, StationEvent::EmergencyHalt(_)))
+            .count();
+        let mut left = Vec::with_capacity(events.len());
+        for event in events {
+            match event {
+                StationEvent::Act(act, answered) if halts_behind > 0 && starts_something(&act) => {
+                    self.note_act(&act, (ActOutcome::DroppedAtHalt, None));
+                    answered(ActAnswer::Given);
+                }
+                event => {
+                    if matches!(event, StationEvent::EmergencyHalt(_)) {
+                        halts_behind -= 1;
+                    }
+                    left.push(event);
+                }
+            }
+        }
+        left
+    }
+
+    /// The act as the journal names it; none where it is no act of the journal.
+    fn act_for_journal(&self, act: &StationAct) -> Option<String> {
+        let named = match act {
+            StationAct::StationChosen(chosen) => {
+                let ranked = self.ui.ranked_message_of_any_source(chosen.ranked_message);
+                ranked.map(|ranked| ranked.decoded_message.content.clone())
+            }
+            StationAct::SelectContest(select) => self.ctx.settings(|settings| {
+                let mut contests = settings.values.contests.iter();
+                let contest =
+                    contests.find(|contest| Some(&contest.id) == select.contest_id.as_ref());
+                contest.map(|contest| contest.name.clone())
+            }),
+            _ => None,
+        };
+        journal::act(act, named.as_deref())
+    }
+
+    /// The journal's line of an act that reaches no owner.
+    fn note_act(&self, act: &StationAct, (outcome, refusal_reason): (ActOutcome, Option<String>)) {
+        if let Some(act) = self.act_for_journal(act) {
+            self.ctx.note(journal::act_done(&ActDone {
+                act,
+                outcome,
+                refusal_reason,
+            }));
+        }
+    }
+
     fn take(&mut self, event: StationEvent) {
         self.values_changed |= !matches!(event, StationEvent::AudioBlock(_));
         match event {
@@ -566,6 +659,16 @@ impl StationThread {
     /// Drops the parts, which the ends they hold would keep.
     fn take_apart(self) {
         let ctx = &self.ctx;
+        // Its owner has each act whose answer comes no more.
+        let left = |noted: &Noted| match noted {
+            Noted::Asked { id, .. } => Some(*id),
+            Noted::Line(_) => None,
+        };
+        let left: Vec<ActId> = ctx.noted.borrow().iter().filter_map(left).collect();
+        for id in left {
+            ctx.act_came(id, Some((ActOutcome::Taken, None)));
+        }
+        ctx.give_journal();
         drop((ctx.receive.take(), ctx.qso.take()));
         drop((ctx.band_picture.take(), ctx.ranking.take()));
         ctx.steps.take();
@@ -745,7 +848,7 @@ impl StationThread {
             StationValue::LastTransmissionStartMs => self.at_receive(|receive| {
                 receive.station_changed(ForReceive::LastTransmissionStartMs);
             }),
-            StationValue::InShutdown => self.auto = None,
+            StationValue::InShutdown => self.drop_auto(),
             // Only the StationUI shows them, or their readers read them when they need them.
             StationValue::SpecialActivity
             | StationValue::TxPower
@@ -764,6 +867,7 @@ impl StationThread {
         self.ctx.to_transmit(TransmitEvent::AutoOn(auto_on));
         self.tell_slice_twin();
         if !self.own.in_shutdown() {
+            self.drop_auto();
             self.auto = auto_on.then(|| {
                 Box::new(Auto::new(AutoSeams {
                     qso: Ends::of(&self.ctx),
@@ -771,12 +875,19 @@ impl StationThread {
                     receive: Ends::of(&self.ctx),
                     transmit: Ends::of(&self.ctx),
                     station: Ends::of(&self.ctx),
+                    journal: Ends::of(&self.ctx),
                 }))
             });
         }
         self.at_ranking(|ranking| {
             ranking.station_changed(wsjt_rust_ranking::StationAttribute::AutoOn);
         });
+    }
+
+    fn drop_auto(&mut self) {
+        if let Some(mut auto) = self.auto.take() {
+            auto.switched_off();
+        }
     }
 
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
@@ -905,7 +1016,9 @@ impl StationThread {
             return;
         }
         if let Some(id) = self.settings_acts.pop_front() {
-            self.answer(id, settings_answer_item(answer));
+            let answer = ActAnswer::Item(Box::new(settings_answer_item(answer)));
+            self.ctx.act_came(id, Some(journal::outcome_of(&answer)));
+            self.ui.act_answered(id, answer);
         }
     }
 
@@ -918,15 +1031,33 @@ impl StationThread {
         self.give_values();
         let id = self.ctx.shared.draw_act();
         self.ui_ends.begun(id, answered);
+        if let Some(act) = self.act_for_journal(&act) {
+            self.ctx.note_asked(id, act);
+        }
         self.ui.act(id, act);
+        // Of an act for two owners the journal has what the last of them made of it.
+        let mut came = Some(Some((ActOutcome::HeldBack, None)));
         loop {
             let asked = self.ui_ends.asked.borrow_mut().pop_front();
             let Some((id, act)) = asked else {
                 break;
             };
-            if let Some(answer) = self.carry_out(id, act) {
+            let is_dropped = self.own.in_shutdown() && starts_something(&act);
+            let is_for_radio = is_for_radio(&act);
+            let answer = self.carry_out(id, act);
+            came = match &answer {
+                _ if is_dropped => Some(Some((ActOutcome::DroppedAtHalt, None))),
+                _ if is_for_radio => Some(None),
+                Some(answer) => Some(Some(journal::outcome_of(answer))),
+                // The answer comes later.
+                None => None,
+            };
+            if let Some(answer) = answer {
                 self.ui.act_answered(id, answer);
             }
+        }
+        if let Some(came) = came {
+            self.ctx.act_came(id, came);
         }
     }
 
@@ -1093,9 +1224,11 @@ impl StationThread {
         start_answer(refused.flatten())
     }
 
-    /// Publishes what has changed, and then sends what the parts gave other threads. That the
-    /// station is in shutdown is published last, when all it hands over has been sent.
+    /// Publishes what has changed, and then sends what the parts gave other threads, so that the
+    /// journal has its lines before those of what the others make of it. That the station is in
+    /// shutdown is published last, when all it hands over has been sent.
     fn publish(&mut self) {
+        self.ctx.give_journal();
         self.publish_values();
         for leaving in self.ctx.leaving.take() {
             // A closed queue is that of a program that ends.

@@ -27,6 +27,9 @@ package WsjtRustTransmit {
         port autoTxOffsetPort : TxOffsetPort;
         port tunePort : TunePort;
         port sentMessagePort : SentMessagePort;
+        port journalPort : TransmitJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
 
         attribute operatingMode : OperatingMode;
         attribute transmitAllowed : Boolean;
@@ -114,6 +117,66 @@ package WsjtRustTransmit {
         doc /* Written from transmit's side: each Message as it goes on the air goes out. Rx
                Frequency uses the conjugate. */
         out item sentMessage : Message;
+    }
+
+    port def TransmitJournalPort {
+        doc /* Written from transmit's side: the start and the end of each transmission and each
+               tune, and each Message as it goes on the air, go out, for the journal ('CL-111-12').
+               The shack uses the conjugate. */
+        @BuildStatus { build = BuildProgress::built; }
+        out item transmitStarted : TransmitStarted;
+        out item sentMessage : Message;
+        out item transmitEnded : TransmitEnded;
+    }
+
+    item def TransmitStarted {
+        doc /* The transmitter twin has approved the transmitter for a transmission or a tune, and
+               keys the radio. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute transmitterUse : TransmitterUse;
+    }
+
+    item def TransmitEnded {
+        doc /* A transmission due or a tune asked for has ended, whether it started or not, and
+               how. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute transmitterUse : TransmitterUse;
+        attribute endCause : TransmitEndCause;
+        attribute refusal : TransmissionRefusal[0..1] {
+            doc /* Transmit's own reason, present with refused alone, where transmit refused. */
+        }
+        attribute transmitterRefusal : TransmitterRefusal[0..1] {
+            doc /* The transmitter twin's reason, present with refused alone, where that twin
+                   refused. */
+        }
+    }
+
+    enum def TransmitEndCause {
+        doc /* What ended a transmission ('CL-009-03') or a tune ('CL-111-06'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum ranToEnd {
+            doc /* Of a transmission alone. */
+        }
+        enum switchedOff {
+            doc /* Of a tune alone: the operator switched it off. */
+        }
+        enum halted;
+        enum refused {
+            doc /* By transmit or by the transmitter twin, before the start or while it runs. */
+        }
+        enum timeLimit {
+            doc /* The release deadline of a transmission, or the limit of the tone. */
+        }
+        enum tooLate {
+            doc /* The approval came too late for a start in the period ('CL-009-02'). */
+        }
+        enum messageGone {
+            doc /* Before the audio was given, the message was taken away, or its period was no own
+                   one after a change ('CL-009-03'). */
+        }
+        enum sliceNotLive {
+            doc /* Of a tune alone, which is not taken then ('CL-111-06'). */
+        }
     }
 
     port def TxOffsetPort {

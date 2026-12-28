@@ -347,6 +347,20 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-111-12'> 'Each transmission and each tune given for the journal' {
+        subject transmit : WsjtRustTransmit::Transmit;
+        doc /* For each transmission due (CL-009-03), and for each SetTune that switches on and each
+             FindLevel (CL-111-06), transmit MUST give the shack (journalPort) exactly one
+             TransmitEnded with what ended it, whether it started or not.
+             Before it comes a TransmitStarted, where the transmitter twin's approval came while it
+             was under way; and each Message goes out here as at sentMessagePort (CL-009-03).
+             At the shack's HaltTransmitter ('CL-008-20') transmit takes its halt (CL-009-16) before
+             the transmitter twin's refusal that comes with it, so what is under way ends as halted;
+             at a cause a twin saw it ends as refused, with that twin's reason. A halt with nothing
+             under way gives no TransmitEnded. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
     requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST pack the text of every message to send into the 77 bits that WSJT-X's

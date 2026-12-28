@@ -31,6 +31,9 @@ package WsjtRustAuto {
         port autoStatusPort : AutoStatusPort;
         port bandActivityChoicePort : ~ManualChoicePort;
         port rxFrequencyChoicePort : ~ManualChoicePort;
+        port journalPort : AutoJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
 
         attribute selectedStrategy : OperatingStrategy;
         attribute operatingMode : OperatingMode;
@@ -61,6 +64,7 @@ package WsjtRustAuto {
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
         bind autoStatusPort.txChoice = txChoice;
         bind autoStatusPort.nextStation = nextStation;
+        bind journalPort.waitReason = waitReason;
     }
 
     port def AutoStatusPort {
@@ -85,6 +89,84 @@ package WsjtRustAuto {
     item def DropNextStation {
         doc /* The operator drops the next station; without one it changes nothing. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    port def AutoJournalPort {
+        doc /* Written from Auto's side: what Auto does and why goes out, for the journal
+               ('CL-039-38'). The shack uses the conjugate. */
+        @BuildStatus { build = BuildProgress::built; }
+        out attribute waitReason : WaitReason[0..1];
+        out item autoStart : AutoStart;
+        out item nextStationWaits : NextStationWaits;
+        out item nextStationDropped : NextStationDropped;
+    }
+
+    item def AutoStart {
+        doc /* A call or a CQ Auto has asked the QSO for, and why. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute otherCallsign : String[0..1] {
+            doc /* The station called; absent for a CQ. */
+        }
+        attribute startReason : AutoStartReason;
+        attribute startRefusal : StartRefusal[0..1] {
+            doc /* Why it began nothing; absent where it began. */
+        }
+        attribute answersRepeat : Boolean {
+            doc /* It began the answer to a repeat of the station logged last, which is no QSO
+                   ('CL-010-42'). */
+        }
+    }
+
+    enum def AutoStartReason {
+        doc /* Why Auto calls a station or CQ. */
+        @BuildStatus { build = BuildProgress::built; }
+        enum chosenByOperator {
+            doc /* The next station, or one called at the double-click ('CL-039-37'). */
+        }
+        enum callsStation {
+            doc /* He calls the station, and Auto leaves for him one that has not answered
+                   ('CL-039-36'). */
+        }
+        enum answersCQ {
+            doc /* He calls the station during Auto's CQ ('CL-097-08'). */
+        }
+        enum topLine {
+            doc /* He stands in the top line, and none of the others applies ('CL-039-05'). */
+        }
+        enum nothingToCall {
+            doc /* Of a CQ alone ('CL-097-08', 'CL-097-11'). */
+        }
+    }
+
+    item def NextStationWaits {
+        doc /* The next station waits for his call, and for what: the QSO in progress, else the
+               context reason, else the next list ('CL-039-37'). */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute callsign : String;
+        attribute qsoWith : String[0..1] {
+            doc /* The other station of the QSO in progress he waits for. */
+        }
+        attribute waitReason : WaitReason[0..1];
+    }
+
+    item def NextStationDropped {
+        doc /* A station the operator chose is not called, and why. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute callsign : String;
+        attribute dropReason : DropReason;
+    }
+
+    enum def DropReason {
+        doc /* Why a station the operator chose is not called ('CL-039-37'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum droppedByOperator {
+            doc /* His cancel or his Halt QSO. */
+        }
+        enum otherChosen;
+        enum autoOff;
+        enum workedAlready {
+            doc /* He is the other station of the answered QSO in progress: nothing changes. */
+        }
     }
 
     enum def WaitReason {

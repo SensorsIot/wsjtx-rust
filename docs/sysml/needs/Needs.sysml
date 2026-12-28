@@ -281,7 +281,7 @@ package WsjtRustNeeds {
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
              'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where
              'CL-085-02' gives one, and the shack log always takes it ('CL-010-04'). No station is
-             logged twice in a row on a band and in an OperatingMode ('CL-010-50', 'CL-085-02'); a
+             logged twice in a row on a band and in an OperatingMode ('CL-010-51', 'CL-085-02'); a
              start on a message of the station logged last to the shack is treated as 'CL-010-42'
              says.
              When a QSO is logged as a new record, an exact entry of the wanted list with the other
@@ -297,7 +297,7 @@ package WsjtRustNeeds {
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-42' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustShackLogRequirements::'CL-010-50' { in :>> shackLog = shack.shackLog; }
+        require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
         require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
@@ -685,6 +685,60 @@ package WsjtRustNeeds {
                 subject :>> shackLog = shack.shackLog; }
             verify WsjtRustShackLogRequirements::'CL-010-18' {
                 subject :>> shackLog = shack.shackLog; }
+        }
+    }
+
+    requirement <'FR-040'> 'What happened can be read afterwards' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
+             agent asked for and what its stations did, with the reason of each. */
+        require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def Course {
+            doc /* What happens at a station, and what the journal then holds. In FT4. */
+            enum autoAndDoubleClick {
+                doc /* Auto works the top line, then the station the operator double-clicked
+                       meanwhile; then a double-click is refused, settings are changed, and an
+                       emergency halt comes during a transmission. The journal tells it from the
+                       program's start to its end, in this order and with each reason, and nothing
+                       of the changed settings stands in it. */
+            }
+            enum journalNotWritable {
+                doc /* The journal cannot be written: a QSO runs to its end and is logged. */
+            }
+            enum olderThanSevenDays {
+                doc /* Older lines go, and those of the last seven days stay. */
+            }
+        }
+        in course : Course default Course::autoAndDoubleClick {
+            ref :> shack.journal; ref :> shack.stations.autoOn;
+            ref :> shack.stations.ui.bandActivity.autoChoicePort.stationChosen;
+            ref :> shack.autoJournalPort.autoStart;
+            ref :> shack.autoJournalPort.nextStationWaits;
+            ref :> shack.qsoJournalPort.qsoFinished;
+            ref :> shack.transmitJournalPort.transmitStarted;
+            ref :> shack.transmitJournalPort.sentMessage;
+            ref :> shack.transmitJournalPort.transmitEnded;
+            ref :> shack.stationJournalPort.actDone;
+            ref :> shack.stationJournalPort.stationHalted;
+            ref :> shack.decodedMessagePort.decodedMessage;
+            ref :> shack.haltRequestPort.emergencyHaltRequest;
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.records; }
+        objective {
+            verify 'FR-040';
+            verify WsjtRustShackRequirements::'CL-005-25';
+            verify WsjtRustStationRequirements::'CL-081-02' {
+                subject :>> station = shack.stations; }
+            verify WsjtRustAutoRequirements::'CL-039-38' {
+                subject :>> auto = shack.stations.auto; }
+            verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustTransmitRequirements::'CL-111-12' {
+                subject :>> transmit = shack.stations.transmit; }
         }
     }
 }

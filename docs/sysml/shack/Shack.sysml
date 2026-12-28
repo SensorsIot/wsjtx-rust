@@ -6,6 +6,7 @@ package WsjtRustShack {
     private import WstxMarks::*;
     private import WsjtRustRadio::Radio;
     private import WsjtRustBandPicture::BandPicture;
+    private import WsjtRustBandPicture::DecodedMessagePort;
     private import WsjtRustOperator::Operator;
     private import WsjtRustAgent::ShackAgent;
     private import WsjtRustPCClock::PCClock;
@@ -17,9 +18,12 @@ package WsjtRustShack {
     private import WsjtRustLoTW::LoTW;
     private import WsjtRustCountryFiles::CountryFiles;
     private import WsjtRustQSO::QSO;
+    private import WsjtRustQSO::QSOJournalPort;
     private import WsjtRustAuto::Auto;
+    private import WsjtRustAuto::AutoJournalPort;
     private import WsjtRustReceive::Receive;
     private import WsjtRustTransmit::Transmit;
+    private import WsjtRustTransmit::TransmitJournalPort;
     private import WsjtRustRanking::Ranking;
     private import WsjtRustUI::UIPort;
     private import WsjtRustUI::StationUI;
@@ -84,6 +88,7 @@ package WsjtRustShack {
                 + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
                 + "crates/shack/src/operating_system/app_windows.rs; "
                 + "crates/shack/src/data_directory.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/journal.rs; "
                 + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
@@ -103,6 +108,26 @@ package WsjtRustShack {
         port radioHaltPort : ~RadioHaltPort;
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
+        port autoJournalPort : ~AutoJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        port qsoJournalPort : ~QSOJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        port transmitJournalPort : ~TransmitJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        port stationJournalPort : ~StationJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        port decodedMessagePort : ~DecodedMessagePort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        attribute journal {
+            doc /* The journal, and how long its lines are kept at least ('CL-005-25'). */
+            @BuildStatus { build = BuildProgress::built; }
+            attribute keptDays : Integer = 7;
+        }
         attribute shackClosing : Boolean default false {
             doc /* The shack closes, at a confirmed closing or for a new start: false before, true
                    from the entry into ending on. The shack owns it; the ShackUI reads it. */
@@ -310,6 +335,34 @@ package WsjtRustShack {
                    'CL-085-02' gives one, with its station's letter, and so is logged, and each
                    contest serial as it goes on the air; the shack log gives every QSO the contest
                    serial next and the station logged last. It flows both ways. */
+        }
+        connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
+            doc /* Each station's Auto tells the shack each start it asks for and why, what becomes
+                   of a station the operator chose, and why it waits, for the journal. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        connection qsoJournal connect [1..6] stations.qso.journalPort to [1] qsoJournalPort {
+            doc /* Each station's QSO tells the shack how each QSO and each CQ ended, for the
+                   journal. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        connection transmitJournal connect [1..6] stations.transmit.journalPort
+            to [1] transmitJournalPort {
+            doc /* Each station's transmit tells the shack the start and the end of each
+                   transmission and each tune, and each message as it goes on the air, for the
+                   journal. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        connection stationJournal connect [1..6] stations.journalPort to [1] stationJournalPort {
+            doc /* Each station tells the shack each act given to its StationUI, with what came of
+                   it, and each halt it gives, for the journal. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        connection messagesHeard connect [1..6] stations.bandPicture.decodedMessagePort
+            to [1] decodedMessagePort {
+            doc /* Each station's band picture gives the shack each decoded message as it takes it,
+                   for the journal. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
@@ -579,6 +632,60 @@ package WsjtRustShack {
 
     item def EmergencyHalt {
         attribute haltCause : HaltCause;
+    }
+
+    port def StationJournalPort {
+        doc /* Written from the station's side: each act given to its StationUI, with what came of
+               it, and each halt of the station go out, for the journal ('CL-081-02'). The shack
+               uses the conjugate. */
+        @BuildStatus { build = BuildProgress::built; }
+        out item actDone : ActDone;
+        out item stationHalted : StationHalted;
+    }
+
+    item def ActDone {
+        doc /* An act of the operator or an agent, and what came of it. */
+        @BuildStatus { build = BuildProgress::built; }
+        ref item act {
+            doc /* The act as it came in at UIPort::act. */
+        }
+        attribute outcome : ActOutcome;
+        attribute refusalReason[0..1] {
+            doc /* The owner's reason, as its answer gives it; present with refused alone. */
+        }
+    }
+
+    enum def ActOutcome {
+        doc /* What came of an act given to a StationUI. */
+        @BuildStatus { build = BuildProgress::built; }
+        enum taken;
+        enum refused {
+            doc /* Also of a message that the station has not ('CL-003-08'). */
+        }
+        enum heldBack {
+            doc /* Auto is on ('CL-039-35'). */
+        }
+        enum droppedAtHalt {
+            doc /* An act that starts something, dropped at an emergency halt ('CL-008-20') or
+                   because the station is in shutdown. */
+        }
+    }
+
+    item def StationHalted {
+        doc /* The station has halted its QSO and its transmit, and which halt it was. */
+        @BuildStatus { build = BuildProgress::built; }
+        attribute stationHalt : StationHalt;
+        attribute haltCause : HaltCause[0..1] {
+            doc /* Present with emergencyHalt alone. */
+        }
+    }
+
+    enum def StationHalt {
+        doc /* The halts a station gives ('CL-009-16', 'CL-011-04'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum emergencyHalt;
+        enum sliceGone;
+        enum shutdown;
     }
 
     part def ShackEnvironment {
@@ -1063,6 +1170,9 @@ package WsjtRustShack {
                    transmission ended. The station owns it; the shack reads it at its end. */
         }
         port emergencyHaltPort : ~EmergencyHaltPort;
+        port journalPort : StationJournalPort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute emergencyHaltCause : HaltCause[0..1] {
             doc /* The cause of the station's last emergency halt; absent before the first and from
                    when its life is transmit again. The station owns it; its controls are bound to

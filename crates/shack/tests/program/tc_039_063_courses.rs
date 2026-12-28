@@ -13,11 +13,11 @@ use crate::common::TestFolder;
 use crate::tc_039_062_courses::{given_up, started, with, works, works_caller};
 
 /// Of an excluded DXCCEntity, so that Auto calls him only where the operator chose him.
-const UNRANKED: Other = Other::new("DK5AB", "JO62", 2300.0);
-const TOP: Other = Other::new("N5KO", "EM12", 1700.0);
+pub const UNRANKED: Other = Other::new("DK5AB", "JO62", 2300.0);
+pub const TOP: Other = Other::new("N5KO", "EM12", 1700.0);
 
 /// The program with Germany excluded in the operating strategy selected.
-fn started_without_germany(folder: &TestFolder) -> Course {
+pub fn started_without_germany(folder: &TestFolder) -> Course {
     let course = started(folder);
     course.program.strategy_changed(A, |strategy| {
         let germany = DXCCEntityEntry {
@@ -30,13 +30,13 @@ fn started_without_germany(folder: &TestFolder) -> Course {
     course
 }
 
-fn our_call(other: &Other) -> String {
+pub fn our_call(other: &Other) -> String {
     format!("{} K1ABC FN42", other.callsign)
 }
 
 /// The rest of a QSO whose other station has sent his report: ours, his RR73, the record and our 73.
 #[track_caller]
-fn finishes(course: &mut Course, other: &Other, our_report: &str, also: &[Signal]) {
+pub fn finishes(course: &mut Course, other: &Other, our_report: &str, also: &[Signal]) {
     let call = other.callsign;
     course.sends(&format!("{call} K1ABC R{our_report}"));
     course.hears_all(&with(other.says("RR73"), also));

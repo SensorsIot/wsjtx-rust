@@ -10,6 +10,10 @@
 //!   on this thread.
 //! - The log thread: the ShackLog.
 //! - The links' threads: OperatorLink and AgentLink.
+//! - The journal's thread: the file of the journal alone, from the program's start to its end. Every
+//!   thread hands it lines and none waits for it. A station's thread hands over its lines before its
+//!   events of the same call, so that they stand before what another thread makes of these. What two
+//!   threads do at the same moment, as at an emergency halt, stands in the order in which they come.
 //!
 //! A part is made in the thread that drives it and never leaves it, so its CodeSeams need not be
 //! Send. Between threads go the events of this module, which no sender waits for, and values as

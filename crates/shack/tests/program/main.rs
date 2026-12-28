@@ -21,6 +21,7 @@ mod tc_000_018_courses;
 mod tc_000_019_courses;
 mod tc_000_020_courses;
 mod tc_000_021_courses;
+mod tc_000_022_courses;
 mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_008_simulator;

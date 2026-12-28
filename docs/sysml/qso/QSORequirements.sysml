@@ -199,7 +199,7 @@ package WsjtRustQSORequirements {
              exactly that time it still goes on, later no more.
              Several are kept at the same time, none beyond the shack's run. A CQ without an
              other station is not kept, and a logged QSO never goes on. While he is the station
-             logged last ('CL-010-50'), on the station's band, in its operatingMode and with the
+             logged last ('CL-010-51'), on the station's band, in its operatingMode and with the
              grid locator in his message, no kept QSO with him goes on, neither at a start nor in a
              new QSO, whichever of the two ended later and under the Hound too: its completion
              would give no CompletedQSO (CL-085-02). An active one is not held back by it.
@@ -286,7 +286,7 @@ package WsjtRustQSORequirements {
              no answer and no alreadyLogged, also not at his 73, and what a CallStation does
              CL-024-04 says. Only keptCallsigns has its entry then too.
              He is the station logged last when completedQSOPort.stationLoggedLast holds for him
-             ('CL-010-50') on the station's band, judged as CL-010-34 judges it, in its
+             ('CL-010-51') on the station's band, judged as CL-010-34 judges it, in its
              operatingMode and with the grid locator in the message. Each message of his to the
              shack's callsign is then his repeat, whatever it says. A station logged earlier, but
              not last, is as every other.
@@ -552,6 +552,14 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-010-50'> 'How a QSO ended given for the journal' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* At each end of a QSO or a CQ (CL-011-04), also at one by a start in its place, the
+             QSO MUST give the shack one QSOFinished (journalPort) with what ended it and, of a QSO,
+             whether it was handed to the shack log (CL-085-02). */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
     verification <'TC-010-045'> 'A QSO whose RRR went out is logged at its end without a 73' {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -576,7 +584,7 @@ package WsjtRustQSORequirements {
         @ForRegressionTests;
         objective {
             verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
-            verify WsjtRustShackLogRequirements::'CL-010-50' {
+            verify WsjtRustShackLogRequirements::'CL-010-51' {
                 subject :>> shackLog = shack.shackLog; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
                 subject :>> ranking = shack.stations.ranking; }
@@ -744,7 +752,7 @@ package WsjtRustQSORequirements {
              complete record, unless its other station is the station logged last, which it then
              tells the controls in its place (QSOInLogAlready via haltQSOPort).
              He is the station logged last when completedQSOPort.stationLoggedLast holds for him at
-             the completion ('CL-010-50') on the band and in the OperatingMode of the record and
+             the completion ('CL-010-51') on the band and in the OperatingMode of the record and
              with his grid locator as the QSO has it. This holds under every activityInForce, hound
              too.
              A QSO that completes without a CompletedQSO is not kept as an unlogged one (CL-010-34).
