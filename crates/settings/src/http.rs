@@ -91,9 +91,6 @@ pub(crate) struct Answer {
 
 /// The largest body taken; a longer one counts as broken off.
 const BODY_MAX_BYTES: u64 = 16 * 1024 * 1024;
-/// The largest body of an answer without a status line. It is below the 100 KB at which curl
-/// gives up an answer whose first line has no end yet, and then gives none of it.
-const BARE_BODY_MAX_BYTES: usize = 64 * 1024;
 /// How much longer than a query is open curl waits for its answer: the settings' own timer ends
 /// the query first, and what curl then gives is not taken.
 const SECONDS_BEYOND_THE_QUERY: i64 = 5;
@@ -154,7 +151,6 @@ pub(crate) fn curl_arguments(url: &str, max_seconds: i64) -> Vec<String> {
         "--globoff".into(),
         "--proto".into(),
         "=http,https".into(),
-        "--http0.9".into(),
         "--max-time".into(),
         (max_seconds + SECONDS_BEYOND_THE_QUERY).to_string(),
         "--max-filesize".into(),
@@ -169,8 +165,8 @@ pub(crate) fn curl_arguments(url: &str, max_seconds: i64) -> Vec<String> {
 }
 
 /// The answer from curl's exit code, the status code it wrote and the bytes of the body:
-/// a whole answer gives its status and its body; an answer without a status line, its bytes as
-/// the body; an answer that broke off after its status, the status alone; else neither.
+/// a whole answer gives its status and its body; an answer that broke off after its status, the
+/// status alone; else neither.
 pub(crate) fn answer_of(exit_code: Option<i32>, status_text: &[u8], body: Vec<u8>) -> Answer {
     let status = std::str::from_utf8(status_text)
         .ok()
@@ -181,10 +177,6 @@ pub(crate) fn answer_of(exit_code: Option<i32>, status_text: &[u8], body: Vec<u8
     match (exit_code, status) {
         (Some(0), Some(code)) if body.len() as u64 <= BODY_MAX_BYTES => Answer {
             status: Some(code),
-            body: Some(AnswerBody { bytes: body }),
-        },
-        (Some(0), None) if body.len() <= BARE_BODY_MAX_BYTES => Answer {
-            status: None,
             body: Some(AnswerBody { bytes: body }),
         },
         (_, status) => Answer { status, body: None },

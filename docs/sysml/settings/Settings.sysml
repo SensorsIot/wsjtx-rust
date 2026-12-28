@@ -206,11 +206,8 @@ package WsjtRustSettings {
                    The settings own it. Not kept. */
         }
         attribute pskSpotsRead : Boolean default true {
-            doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
-        }
-        attribute pskSpotsUsed : Boolean default true {
-            doc /* Ranking, the QSO, Auto and the UI are given what the spots say ('CL-039-20'); it
-                   counts only while pskSpotsRead is on; on at first. */
+            doc /* The band pictures take PSK Reporter's spots, and ranking, the QSO, Auto and the UI
+                   are given what they say ('CL-039-20'); on at first. */
         }
         attribute pskSpotsBroker : String[0..1] {
             doc /* The broker of PSK Reporter's spots where it is another than PSK Reporter's own;
@@ -244,10 +241,6 @@ package WsjtRustSettings {
             doc /* The parts kept at the end of the last run that could not be used at this
                    start ('CL-005-01'); empty when every part could. It stays so for the run, also
                    after the next change of such a part. */
-        }
-        attribute renamedStrategies : RenamedStrategy[0..*] ordered {
-            doc /* The saved operating strategies read under another name at this start, until
-                   the next change of the strategies ('CL-005-01'). */
         }
         attribute operatingStrategies : OperatingStrategy[*] ordered {
             doc /* Every built-in operating strategy, Default first, in their order, changed or
@@ -451,9 +444,7 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate, which the next search asks first ('CL-044-15'); absent at
                    first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). No UI shows it, and the operator link
-                   gives it to every BrowserPage at the opening of its socket, with no tab of
-                   Settings ('CL-003-08'); no radio setting. */
+                   value makes it absent ('CL-005-02'). It is no radio setting. */
         }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
@@ -526,7 +517,6 @@ package WsjtRustSettings {
         bind settingsPort.questionDirectory = questionDirectory;
         bind settingsPort.displaySettings = displaySettings;
         bind settingsPort.pskSpotsRead = pskSpotsRead;
-        bind settingsPort.pskSpotsUsed = pskSpotsUsed;
         bind settingsPort.shackId = shackId;
         bind settingsPort.pskSpotsBroker = pskSpotsBroker;
         bind settingsPort.receptionReportsSent = receptionReportsSent;
@@ -534,7 +524,6 @@ package WsjtRustSettings {
         bind settingsPort.strategiesRevision = strategiesRevision;
         bind settingsPort.wantedListRevision = wantedListRevision;
         bind settingsPort.unusableSaved = unusableSaved;
-        bind settingsPort.renamedStrategies = renamedStrategies;
         bind settingsPort.mostWantedAttribution = mostWantedAttribution;
         bind settingsPort.countryFileStatus = countryFileStatus;
         bind settingsPort.mostWantedListInUse = mostWantedListInUse;
@@ -659,7 +648,6 @@ package WsjtRustSettings {
         out attribute questionDirectory : String[0..1];
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
-        out attribute pskSpotsUsed : Boolean;
         out attribute shackId : String;
         out attribute pskSpotsBroker : String[0..1];
         out attribute receptionReportsSent : Boolean;
@@ -667,7 +655,6 @@ package WsjtRustSettings {
         out attribute strategiesRevision : Integer;
         out attribute wantedListRevision : Integer;
         out attribute unusableSaved : SavedPart[0..*];
-        out attribute renamedStrategies : RenamedStrategy[0..*] ordered;
         out attribute mostWantedAttribution : String;
         out attribute countryFileStatus : CountryFileStatus;
         out attribute inputAudioEndpoint : String[0..1];
@@ -801,7 +788,6 @@ package WsjtRustSettings {
         attribute settingsDirectory : String[0..1];
     }
     attribute def PSKSpotsReadChange :> SettingChange { attribute pskSpotsRead : Boolean; }
-    attribute def PSKSpotsUsedChange :> SettingChange { attribute pskSpotsUsed : Boolean; }
     attribute def PSKSpotsBrokerChange :> SettingChange {
         attribute pskSpotsBroker : String[0..1];
     }
@@ -1128,10 +1114,11 @@ package WsjtRustSettings {
                former name of an audio drive in forms 4 to 6, a present one in forms 1 to 3,
                lotw_station_location in forms 3 to 6, lotw_station_locations in forms 1 and 2,
                selected_strategy in form 6, selected_strategy_name in forms 1 to 5, and
-               call_first, repetition_limit, calling_stations_first, leave_calls_heard and
-               leave_for_calling_stations in every form, is passed over, whatever its value, in
-               every object of every JSON file of the settings, and is gone from the file once that
-               file is next written. A request whose text is of this form ('CL-003-08') is taken
+               call_first, repetition_limit, calling_stations_first, leave_calls_heard,
+               leave_for_calling_stations and psk_spots_used in every form, is passed over,
+               whatever its value, in every object of every JSON file of the settings, and is gone
+               from the file once that file is next written; but where psk_spots_used is false in
+               the file of shackSettings, of whatever form, pskSpotsRead is read as off. A request whose text is of this form ('CL-003-08') is taken
                with such a member, which is passed over in it too, and every other value is as it is
                written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
@@ -1184,12 +1171,6 @@ package WsjtRustSettings {
             reference = "WSJT-X at the behaviour baseline: its settings read by key through "
                 + "QSettings, a key it does not know left unread";
         }
-    }
-
-    attribute def RenamedStrategy {
-        doc /* A saved operating strategy read under another name than it was kept under. */
-        attribute savedName : String;
-        attribute readName : String;
     }
 
     attribute def LoTWStationLocation {
@@ -1415,10 +1396,8 @@ package WsjtRustSettings {
 
     item def MostWantedDownload {
         doc /* Club Log's answer: its status and its body. Without status and body: no answer
-               came, the connection failed, or an answer without a status line broke off before
-               its body came whole. Without a status, with a body: an answer without a status
-               line that came whole, its body the bytes that came. With a status, without a body:
-               the answer broke off before its body came whole. */
+               came, the connection failed, or the answer had no status line. With a status,
+               without a body: the answer broke off before its body came whole. */
         ref item query : MostWantedQuery {
             doc /* The query it answers. */
         }
@@ -1428,10 +1407,9 @@ package WsjtRustSettings {
 
     attribute def AnswerBody {
         doc /* The body of an HTTP answer as it came: its bytes in their order, each a whole
-               number from 0 to 255. The settings read it as UTF-8. The most bytes are 16 MiB for
-               an answer with a status line and 64 KiB (65536 bytes) for one without. An answer
-               whose body is longer is given as one that broke off before its body came whole,
-               with and without a status line. */
+               number from 0 to 255. The settings read it as UTF-8. The most bytes are 16 MiB. An
+               answer whose body is longer is given as one that broke off before its body came
+               whole. */
         @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
         attribute bytes : Integer[0..16777216] ordered nonunique;
     }
@@ -1455,20 +1433,13 @@ package WsjtRustSettings {
 
     item def CountryFileDownload {
         doc /* The answer of country-files.com: its status and its body. Without status and
-               body: no answer came, the connection failed, or an answer without a status line
-               broke off before its body came whole. Without a status, with a body: an answer
-               without a status line that came whole, its body the bytes that came. With a status,
-               without a body: the answer broke off before its body came whole. */
+               body: no answer came, the connection failed, or the answer had no status line. With
+               a status, without a body: the answer broke off before its body came whole. */
         ref item query : CountryFileQuery {
             doc /* The query it answers. */
         }
         attribute status : Integer[0..1];
         attribute body : AnswerBody[0..1];
-    }
-
-    metadata brokenOffWithoutStatusLine : CoderChoice about MostWantedDownload,
-        CountryFileDownload {
-        what = "the form of an answer without a status line that broke off";
     }
 
     attribute def OperatingStrategy {

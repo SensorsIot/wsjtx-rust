@@ -105,10 +105,6 @@ export const ERROR_ENTRIES = Object.freeze({
     severity: "warn",
     text: "Saved data not usable · <parts in words> · first values in use",
   },
-  strategy_renamed: {
-    severity: "warn",
-    text: "Operating strategy <savedName> is now <readName>",
-  },
 });
 
 const OPERATING_MODES = { ft8: "FT8", ft4: "FT4" };
@@ -174,7 +170,6 @@ const WORDS = {
     audio_refused: "the audio input refused its format; check the radio's settings",
     no_audio_endpoint: "no audio input chosen; choose it in the shack's Settings",
   },
-  not_ready_reason: { no_slice_audio: "no slice audio" },
   what_runs: {
     auto: "Auto runs at a station",
     qso: "a QSO runs",
@@ -231,8 +226,6 @@ const WORDS = {
     split: "work in split",
     data_radio_mode: "set its data mode",
     read_alc: "give its ALC",
-    read_power: "give its output power",
-    read_swr: "give its SWR",
   },
   result: {
     level_set: "the level is set",

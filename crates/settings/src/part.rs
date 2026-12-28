@@ -127,7 +127,6 @@ impl ShackSettings {
     pub const RETAIN_PROPAGATION_MODE: bool = false;
     pub const SLICE_COUNT: i64 = 1;
     pub const PSK_SPOTS_READ: bool = true;
-    pub const PSK_SPOTS_USED: bool = true;
     pub const RECEPTION_REPORTS_SENT: bool = false;
     pub const REVISION: i64 = 0;
     pub const STRATEGIES_REVISION: i64 = 0;
@@ -281,7 +280,7 @@ impl ShackSettings {
             return;
         };
         let text = download_body(download.status, download.body.as_ref())
-            .and_then(|body| String::from_utf8(body.to_vec()).map_err(|_| "not UTF-8".to_owned()));
+            .and_then(|body| String::from_utf8(body.to_vec()).map_err(|_| NO_ANSWER.to_owned()));
         match text {
             Err(detail) => self.fail(origin, SettingsFailure::DownloadFailed, Some(detail)),
             Ok(text) => match read_country_file(&text) {

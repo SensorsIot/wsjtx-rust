@@ -36,11 +36,6 @@ pub struct APrioriContext {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ReceiveNotReady {
-    NoSliceAudio,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelMark {
     Low,
     High,

@@ -10,11 +10,10 @@ use std::sync::Arc;
 use crate::dial::Dial;
 use crate::ipfix::{self, Receiver, Report, SenderRecord};
 use crate::limits::reception_report_limits::{
-    ECLIPSE_HOURS, FLUSH_SEND_MOMENTS, LIMIT_ABOVE_HZ, REPEAT_SECONDS, SEND_SECONDS,
-    TEMPLATE_SECONDS, TEMPLATE_SEND_MOMENTS, WAITING_MAX,
+    FLUSH_SEND_MOMENTS, LIMIT_ABOVE_HZ, REPEAT_SECONDS, SEND_SECONDS, TEMPLATE_SECONDS,
+    TEMPLATE_SEND_MOMENTS, WAITING_MAX,
 };
 use crate::limits::reception_report_link::{COLLECTOR_HOST, COLLECTOR_PORT};
-use crate::limits::ECLIPSE_MOMENTS;
 use crate::message::{CallsignFieldKind, DecodedMessage, PayloadFields, StandardFields};
 use crate::neighbours::{OperatingMode, QSOExchangeKind};
 use crate::operating_system::begin_to_resolve;
@@ -27,7 +26,6 @@ pub(crate) type ReceiverNow<'a> = &'a dyn Fn() -> Option<Receiver>;
 pub(crate) struct ReceptionReports {
     name_resolution: Arc<dyn NameResolutionSeam>,
     observation_domain: u32,
-    eclipse_seconds: Vec<i64>,
     pub dial: Dial,
     /// When a SenderRecord of a callsign was last kept.
     last_kept_seconds: HashMap<String, i64>,
@@ -76,10 +74,6 @@ impl ReceptionReports {
         ReceptionReports {
             name_resolution,
             observation_domain,
-            eclipse_seconds: ECLIPSE_MOMENTS
-                .into_iter()
-                .filter_map(utc_seconds)
-                .collect(),
             dial: Dial::default(),
             last_kept_seconds: HashMap::new(),
             sender_records: VecDeque::new(),
@@ -251,17 +245,14 @@ impl ReceptionReports {
         });
     }
 
+    /// WSJT-X also reports a callsign again at once within 6 hours of a moment in its
+    /// eclipse.txt. We do not, on purpose: such a table would have to be kept up.
     fn may_be_kept(&self, callsign: &str, frequency_hz: i64, now_seconds: i64) -> bool {
         let repeated = self
             .last_kept_seconds
             .get(callsign)
             .is_some_and(|last| now_seconds - last <= REPEAT_SECONDS);
-        !repeated
-            || frequency_hz > LIMIT_ABOVE_HZ
-            || self
-                .eclipse_seconds
-                .iter()
-                .any(|moment| (now_seconds - moment).abs() <= ECLIPSE_HOURS * 3600)
+        !repeated || frequency_hz > LIMIT_ABOVE_HZ
     }
 }
 
@@ -324,27 +315,6 @@ fn base_callsign(callsign: &str) -> String {
         None => base,
     }
     .to_owned()
-}
-
-/// The Unix time of a moment of eclipseMoments, "YYYY-MM-DDThh:mm:ssZ".
-fn utc_seconds(moment: &str) -> Option<i64> {
-    let (date, time) = moment.strip_suffix('Z')?.split_once('T')?;
-    let [year, month, day] = three_numbers(date, '-')?;
-    let [hour, minute, second] = three_numbers(time, ':')?;
-    // The days since the Unix epoch, with the year taken from March to February.
-    let (year, month) = if month > 2 {
-        (year, month - 3)
-    } else {
-        (year - 1, month + 9)
-    };
-    let days = 365 * year + year / 4 - year / 100 + year / 400 + (153 * month + 2) / 5 + day - 1;
-    const DAYS_TO_1970: i64 = 719_468;
-    Some(((days - DAYS_TO_1970) * 24 + hour) * 3600 + minute * 60 + second)
-}
-
-fn three_numbers(text: &str, separator: char) -> Option<[i64; 3]> {
-    let numbers: Option<Vec<i64>> = text.split(separator).map(|n| n.parse().ok()).collect();
-    numbers?.try_into().ok()
 }
 
 /// The way to the collector. Each socket is kept for the run, because the collector knows the

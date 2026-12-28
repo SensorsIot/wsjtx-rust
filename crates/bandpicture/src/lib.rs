@@ -20,7 +20,7 @@ mod spots;
 
 pub use limits::{
     feed_session, kept_messages, psk_spot_limits, reception_report, reception_report_limits,
-    reception_report_link, ECLIPSE_MOMENTS,
+    reception_report_link,
 };
 pub use message::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, EuVHFFields,

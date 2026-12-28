@@ -106,10 +106,9 @@ impl SettingsSection {
             | Name::SettingsDirectory
             | Name::TqslPath
             | Name::LotwNotSignedQsos => SettingsSection::Files,
-            Name::PskSpotsRead
-            | Name::PskSpotsUsed
-            | Name::PskSpotsBroker
-            | Name::ReceptionReportsSent => SettingsSection::PskReporter,
+            Name::PskSpotsRead | Name::PskSpotsBroker | Name::ReceptionReportsSent => {
+                SettingsSection::PskReporter
+            }
             Name::OperatingStrategies | Name::Contests | Name::StrategiesRevision => {
                 SettingsSection::Strategies
             }

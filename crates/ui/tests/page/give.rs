@@ -104,7 +104,6 @@ pub fn shack_base() -> Vec<ShackValue> {
         }),
         ShackValue::DisplaySettings(display()),
         ShackValue::UnusableSaved(Vec::new()),
-        ShackValue::RenamedStrategies(Vec::new()),
         ShackValue::ShackContinent(Some(Continent::Eu)),
     ]
 }
@@ -135,8 +134,6 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         RadioAbility::Split,
         RadioAbility::DataRadioMode,
         RadioAbility::ReadAlc,
-        RadioAbility::ReadPower,
-        RadioAbility::ReadSwr,
     ];
     let offers = vec![
         offer("40m", 7_074_000),
@@ -178,7 +175,6 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::ReceiveLevelDb(Some(30)),
         StationValue::LevelMark(None),
         StationValue::ReceiveReady(true),
-        StationValue::NotReadyReason(None),
         StationValue::TxOffset(1500.0),
         StationValue::TuneOn(false),
         StationValue::TuneRemainingSeconds(0),

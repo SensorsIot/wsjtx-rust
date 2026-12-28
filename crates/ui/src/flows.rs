@@ -3,12 +3,10 @@
 //! Each row is one act, value or item: its name, then its type. The name is its feature's in snake
 //! case, and nothing else writes it: the routes of the operator link, the names on the socket and
 //! the enumerations of the agent link's tools come from `ALL` and `as_str` of these lists.
-//! `tests/link_names.rs` holds the lists against the ports of the SysmlModel, and the names the
-//! page uses against the lists.
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the six values no UI shows (shackId, keptAudioDrives, keptTuneLevels, keptTxPowers,
+//! the values no UI shows (shackId, catPlace, keptAudioDrives, keptTuneLevels, keptTxPowers,
 //! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
@@ -36,18 +34,15 @@ use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
     RankedMessage, RankingRefused, RetryPause,
 };
-use wsjt_rust_receive::{
-    DetailedSpectrumRow, FreeSlotStatus, LevelMark, ReceiveNotReady, SetRxOffset, SpectrumRow,
-};
+use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlotStatus, LevelMark, SetRxOffset, SpectrumRow};
 use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth,
-    DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode,
-    OperatingStrategy, RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies,
-    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
-    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
-    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
-    UseShippedContests, WantedEntry, WorkingFrequency,
+    Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth, DeleteEntry,
+    DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode, OperatingStrategy,
+    RadioChoice, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
+    SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry,
+    UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -244,21 +239,18 @@ flows! {
         question_directory => QuestionDirectory(Option<String>),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
-        psk_spots_used => PskSpotsUsed(bool),
         psk_spots_broker => PskSpotsBroker(Option<String>),
         reception_reports_sent => ReceptionReportsSent(bool),
         revision => Revision(i64),
         strategies_revision => StrategiesRevision(i64),
         wanted_list_revision => WantedListRevision(i64),
         unusable_saved => UnusableSaved(Vec<SavedPart>),
-        renamed_strategies => RenamedStrategies(Vec<RenamedStrategy>),
         most_wanted_attribution => MostWantedAttribution(String),
         country_file_status => CountryFileStatus(CountryFileStatus),
         input_audio_endpoint => InputAudioEndpoint(Option<String>),
         output_audio_endpoint => OutputAudioEndpoint(Option<String>),
         audio_endpoints => AudioEndpoints(Vec<AudioEndpointEntry>),
         audio_endpoint_failure => AudioEndpointFailure(Option<AudioEndpointFailure>),
-        cat_place => CatPlace(Option<CatPlace>),
         flex_radio_address => FlexRadioAddress(Option<String>),
         flex_discovery_address => FlexDiscoveryAddress(Option<String>),
         flex_register_port => FlexRegisterPort(Option<i64>),
@@ -313,7 +305,6 @@ flows! {
         receive_level_db => ReceiveLevelDb(Option<i32>),
         level_mark => LevelMark(Option<LevelMark>),
         receive_ready => ReceiveReady(bool),
-        not_ready_reason => NotReadyReason(Option<ReceiveNotReady>),
         tx_offset => TxOffset(f64),
         tune_on => TuneOn(bool),
         tune_remaining_seconds => TuneRemainingSeconds(i64),

@@ -14,9 +14,7 @@ use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
-use crate::values::{
-    CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, WantedEntry,
-};
+use crate::values::{CabrilloHeader, RunDirectory, SavedPart, SettingsQuestion, WantedEntry};
 
 /// What the settings hold: the values of the port and what they are made of.
 #[derive(Debug, Clone)]
@@ -88,7 +86,6 @@ impl Store {
             question_directory: None,
             display_settings: defaults::display_settings(),
             psk_spots_read: ShackSettings::PSK_SPOTS_READ,
-            psk_spots_used: ShackSettings::PSK_SPOTS_USED,
             shack_id,
             psk_spots_broker: None,
             reception_reports_sent: ShackSettings::RECEPTION_REPORTS_SENT,
@@ -96,7 +93,6 @@ impl Store {
             strategies_revision: ShackSettings::STRATEGIES_REVISION,
             wanted_list_revision: ShackSettings::WANTED_LIST_REVISION,
             unusable_saved: Vec::new(),
-            renamed_strategies: Vec::new(),
             most_wanted_attribution: ShackSettings::MOST_WANTED_ATTRIBUTION.to_owned(),
             country_file_status: status,
             input_audio_endpoint: None,
@@ -235,7 +231,6 @@ impl Store {
             station_ui_shown: v.station_ui_shown,
             shack_id: v.shack_id,
             psk_spots_read: v.psk_spots_read,
-            psk_spots_used: v.psk_spots_used,
             psk_spots_broker: v.psk_spots_broker,
             reception_reports_sent: v.reception_reports_sent,
             revision: v.revision,
@@ -294,7 +289,6 @@ impl Store {
         v.station_ui_shown = k.station_ui_shown;
         v.shack_id = k.shack_id;
         v.psk_spots_read = k.psk_spots_read;
-        v.psk_spots_used = k.psk_spots_used;
         v.psk_spots_broker = k.psk_spots_broker;
         v.reception_reports_sent = k.reception_reports_sent;
         v.revision = k.revision;
@@ -386,7 +380,6 @@ pub(crate) fn start(
             Some(read) if strategies_revision >= 0 => {
                 store.builtin_changes = read.builtin_changes;
                 store.own_strategies = read.own;
-                store.values.renamed_strategies = read.renamed;
                 store.values.strategies_revision = strategies_revision;
             }
             _ => unusable.push(KeptPartKind::OperatingStrategies),
@@ -481,55 +474,30 @@ pub(crate) fn wanted_list_ok(entries: &[WantedEntry]) -> bool {
 pub(crate) struct ReadStrategies {
     pub(crate) builtin_changes: Vec<OperatingStrategy>,
     pub(crate) own: Vec<OperatingStrategy>,
-    pub(crate) renamed: Vec<RenamedStrategy>,
 }
 
 /// The saved operating strategies read, or `None` where they cannot be taken.
 pub(crate) fn read_strategies(saved: &[OperatingStrategy]) -> Option<ReadStrategies> {
-    let builtins = rules::builtin_names();
-    let mut taken: Vec<String> = builtins.iter().map(|b| b.to_ascii_lowercase()).collect();
-    let saved_names: Vec<String> = saved.iter().map(|s| s.name.to_ascii_lowercase()).collect();
     let mut read = ReadStrategies {
         builtin_changes: Vec::new(),
         own: Vec::new(),
-        renamed: Vec::new(),
     };
     let mut names = HashSet::new();
     for strategy in saved {
-        let mut strategy = strategy.clone();
-        if builtins.contains(&strategy.name) {
-            rules::operating_strategy(&strategy, "", |_| true).ok()?;
-            if !names.insert(strategy.name.to_ascii_lowercase()) {
-                return None;
-            }
-            read.builtin_changes.push(strategy);
-            continue;
-        }
-        if builtin_name_of(&strategy.name).is_some() {
-            let read_name = (1..=strategy_limits::OPERATING_STRATEGIES_MAX + builtins.len() + 1)
-                .map(|n| {
-                    if n == 1 {
-                        format!("{} copy", strategy.name)
-                    } else {
-                        format!("{} copy {n}", strategy.name)
-                    }
-                })
-                .find(|name| {
-                    let lower = name.to_ascii_lowercase();
-                    !taken.contains(&lower) && !saved_names.contains(&lower)
-                })?;
-            read.renamed.push(RenamedStrategy {
-                saved_name: strategy.name.clone(),
-                read_name: read_name.clone(),
-            });
-            strategy.name = read_name;
-        }
-        taken.push(strategy.name.to_ascii_lowercase());
-        rules::operating_strategy(&strategy, "", rules::strategy_name_ok).ok()?;
+        let builtin = rules::builtin_names().contains(&strategy.name);
+        let name_ok = |name: &str| {
+            builtin || (rules::strategy_name_ok(name) && builtin_name_of(name).is_none())
+        };
+        rules::operating_strategy(strategy, "", name_ok).ok()?;
         if !names.insert(strategy.name.to_ascii_lowercase()) {
             return None;
         }
-        read.own.push(strategy);
+        let kind = if builtin {
+            &mut read.builtin_changes
+        } else {
+            &mut read.own
+        };
+        kind.push(strategy.clone());
     }
     (read.own.len() <= strategy_limits::OPERATING_STRATEGIES_MAX).then_some(read)
 }

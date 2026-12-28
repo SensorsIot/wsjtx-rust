@@ -380,11 +380,9 @@ export function buildWaterfall(place, change) {
 
   function showReceive(values) {
     const ready = values.get("receive_ready");
-    const reason = values.get("not_ready_reason");
     notReady.hidden = ready === true;
-    const why = reason ? ` · ${words("not_ready_reason", reason)}` : "";
     if (ready === undefined) setText(notReady, `Receive readiness ${NOT_KNOWN}`);
-    else setText(notReady, ready ? "" : `Receive not ready${why}`);
+    else setText(notReady, ready ? "" : "Receive not ready · no slice audio");
     const db = values.get("receive_level_db");
     const mark = values.get("level_mark");
     const text = Number.isFinite(db) ? `${db} dB` : "— dB";

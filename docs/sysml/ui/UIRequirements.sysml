@@ -764,10 +764,6 @@ package WsjtRustUIRequirements {
             doc /* settingsPort::unusableSaved not empty and runDirectory with missing false; warn;
                  'Saved data not usable · <parts in words> · first values in use'. */
         }
-        enum strategyRenamed {
-            doc /* settingsPort::renamedStrategies not empty; warn; one entry for each: 'Operating
-                 strategy <savedName> is now <readName>'. */
-        }
     }
 
     requirement <'CL-037-04'> 'The buttons of the controls' {
@@ -1083,10 +1079,9 @@ package WsjtRustUIRequirements {
                  settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }
         enum pskReporter {
-            doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
-                 Spotting, as WSJT-X's; the broker of the spots.
-                 Given with it: pskSpotsRead, pskSpotsUsed, pskSpotsBroker, receptionReportsSent.
-                 */
+            doc /* 'Use PSK Reporter spots', the one switch for the spots; 'Enable PSK Reporter
+                 Spotting', as WSJT-X's; the broker of the spots.
+                 Given with it: pskSpotsRead, pskSpotsBroker, receptionReportsSent. */
         }
         enum strategies {
             doc /* The editor of the operating strategies and of the contests' keys (CL-097-12).
@@ -1220,14 +1215,12 @@ package WsjtRustUIRequirements {
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
              swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
              lotwQSOsNotSigned, lotwStationLocationMissing, settingsDirectoryMissing,
-             savedNotUsable, strategyRenamed and the operator link's entries, whether or not a
-             station is active.
+             savedNotUsable and the operator link's entries, whether or not a station is active.
              A click on lotwUploadFailed, lotwQSOsNotSigned, lotwStationLocationMissing or
-             settingsDirectoryMissing opens Settings at files, one on strategyRenamed at
-             strategies, one on radioNotReady, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh or swrFault at radio; the operator link's entries take the clicks of
-             CL-037-02; a click on noLogFile, callsignLogUnreadable, logWriteError or
-             savedNotUsable does nothing. */
+             settingsDirectoryMissing opens Settings at files, one on radioNotReady,
+             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1567,8 +1560,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-006-08'> 'The waterfall' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST show receive's spectrum rows over 0 to 3000 Hz, newest on top,
-             with the frequency ruler, the strip, the free slots, the receive level and why
-             receive is not ready.
+             with the frequency ruler, the strip, the free slots, the receive level and whether
+             receive is ready.
              Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
@@ -1608,8 +1601,7 @@ package WsjtRustUIRequirements {
              what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
              status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
-             overdriven' while receive gives its levelMark low or high. While receive is not ready
-             the waterfall shows 'Receive not ready · <reason in words>'. */
+             overdriven' while receive gives its levelMark low or high. */
         require 'CL-054-02' { in :>> waterfall = waterfall; }
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {

@@ -842,10 +842,6 @@ impl StationThread {
                 ForBandPicture::PskSpotsRead,
             ),
             (
-                now.psk_spots_used != before.psk_spots_used,
-                ForBandPicture::PskSpotsUsed,
-            ),
-            (
                 now.reception_reports_sent != before.reception_reports_sent,
                 ForBandPicture::ReceptionReportsSent,
             ),
@@ -1219,7 +1215,6 @@ impl StationThread {
                 UiValue::ReceiveLevelDb(receive.receive_level_db()),
                 UiValue::LevelMark(receive.level_mark()),
                 UiValue::ReceiveReady(receive.receive_ready()),
-                UiValue::NotReadyReason(receive.not_ready_reason()),
             ]);
         });
         Context::call(&ctx.band_picture, |band_picture| {
