@@ -309,7 +309,7 @@ package WsjtRustQSORequirements {
              station whose RR73 to the shack's callsign a start would answer now, beside the entries
              of CL-010-34; it changes with that number and with each of the conditions. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -515,7 +515,7 @@ package WsjtRustQSORequirements {
              foxVerifiedMinuteMs ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-41'> 'A station given up and a CQ ended' {
@@ -542,7 +542,7 @@ package WsjtRustQSORequirements {
              An unknown band and another station, whatever its worth, end nothing. */
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-010-46' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
@@ -621,7 +621,7 @@ package WsjtRustQSORequirements {
              AutoKeys::moveEveryNoReports. */
         require 'CL-010-44' { in :>> qso = qso; }
         @CoderChoice { what = "his place when called on a message older than the eight periods"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
@@ -637,7 +637,7 @@ package WsjtRustQSORequirements {
              with untilLogged, txChangesUsed with contest. It stays until the next start that
              begins, and is absent from then until the next giving up, and before the first. */
         @CoderChoice { what = "the minutes left rounded up"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
@@ -821,7 +821,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-11'> 'The Rx and Tx offsets and Hold Tx' {
@@ -866,7 +866,7 @@ package WsjtRustQSORequirements {
                 + "his message is to the operator's callsign, and keeps it also on his signal; a "
                 + "start with a station takes the Tx offset clear of his signals ('CL-010-11').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
@@ -948,7 +948,7 @@ package WsjtRustQSORequirements {
              their rules. */
         require 'CL-010-47' { in :>> qso = qso; }
         @CoderChoice { what = "his newest period by periodStartMs, not by the order of decoding"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-024-04'> 'The Hound' {

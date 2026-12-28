@@ -15,7 +15,7 @@ package WsjtRustManualSelectorRequirements {
              nothing, is the QSO's ('CL-111-02').
              The StartRefused with which the QSO answers a start goes at once over the port the
              choice came by. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-030'>

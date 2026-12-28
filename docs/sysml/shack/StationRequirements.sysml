@@ -44,7 +44,7 @@ package WsjtRustStationRequirements {
              ('CL-010-42') go on by the QSO's own rules. At an emergency halt the halt itself ends
              the QSO ('CL-008-20').
              Auto changes no setting, so the off gives none back. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
@@ -61,7 +61,7 @@ package WsjtRustStationRequirements {
     verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
         subject station : WsjtRustShack::OwnStation;
         doc /* In FT8 with Auto off, more than 30 minutes after his QSO was logged, a station sends
-               his R and signal report again: at the operator's double-click RR73 goes to him once
+               his R and signal report again: at the operator's double-click RRR goes to him once
                more, and the shack log keeps one record of his QSO. */
         @CaseLevel { level = 3; }
         objective {

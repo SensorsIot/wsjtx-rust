@@ -22,7 +22,7 @@ package WsjtRustAutoRequirements {
              took or of a QSOEnded. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-35'> 'What the operator cannot do while Auto is on' {
@@ -49,7 +49,7 @@ package WsjtRustAutoRequirements {
              Halt QSO, Emergency halt, a Tune switched off, Auto switched off and all else that
              'CL-119-09' always lets pass pass here too. Auto's own starts and its requests for a Tx
              offset are no requests of the operator. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
@@ -64,7 +64,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-05'> 'Auto calls the station in the top line of the list' {
@@ -112,7 +112,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -246,7 +246,7 @@ package WsjtRustAutoRequirements {
              Auto starts nothing and counts nothing for the CQ.
              This is not the contest's rule on automatic operation, which the station does not
              read: it is whether Auto can make the contest's QSOs at all. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-36'> 'Auto leaves a station for one that calls the station' {
@@ -264,7 +264,7 @@ package WsjtRustAutoRequirements {
              Where it begins nothing the QSO goes on. Where it gives an answer to a repeat after a
              logged QSO ('CL-010-42') Auto waits. He is not given up, and left does not name him
              ('CL-010-46'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
@@ -299,7 +299,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "which list counts as the first of the CQ wait after an end"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-11'> 'The CQ pause' {
@@ -325,7 +325,7 @@ package WsjtRustAutoRequirements {
              it. It is absent once the last list of the pause is counted, and with cqQuietPeriods
              0. */
         @CoderChoice { what = "cqPauseLeft at the pause's end"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-09'> 'The Tx offset choice' {
@@ -349,7 +349,7 @@ package WsjtRustAutoRequirements {
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @CoderChoice { what = "his signals where the list Auto took has none of his"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-05'>
@@ -407,6 +407,6 @@ package WsjtRustAutoRequirements {
              at which Auto calls a station (CL-097-08, CL-039-36) this rule makes no move. */
         require 'CL-097-05' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 }

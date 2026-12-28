@@ -856,7 +856,7 @@ package WsjtRustUIRequirements {
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {
@@ -870,7 +870,7 @@ package WsjtRustUIRequirements {
              offset. While Auto is on it shows each retry pause of ranking (retryPauses,
              'CL-097-15') with its end too, and the QSO's leaveCount and left (haltQSOPort) show in
              it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {

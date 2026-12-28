@@ -1276,7 +1276,7 @@ package WsjtRustShack {
         connection qsoRanking connect [1] ranking.rankedListPort to [1] qso.rankedListPort {
             doc /* Ranking gives the QSO the RankedList of each period, at which it judges whether
                    its other station is given up. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection autoStart connect [0..1] auto.startPort to [1] qso.startPort {
             doc /* Auto gives the QSO each start, a call or CQ; the QSO gives Auto whether it is
