@@ -455,7 +455,7 @@ body.detached {
 
 :root[data-fitted] .rx-frequency .list {
   min-height: calc(10 * 1.35em);
-  min-width: calc(48ch + 4 * 6px + 8px + 17px);
+  min-width: calc(48ch + 4 * 6px + 8px);
 }
 
 /* Each column as wide as its longest text: a message of 37 characters with ' a7 ?', a shown name of
@@ -476,6 +476,27 @@ body.detached {
   color: var(--dim);
   border-bottom: 1px solid var(--line);
   z-index: 1;
+}
+
+/* Below its header Rx Frequency scrolls by itself, and without a scroll bar: each new row brings it to
+   its end. */
+.rx-frequency .list {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+
+.rx-frequency .list .row.head {
+  position: relative;
+  flex: none;
+}
+
+.rx-frequency .scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
 .list .cell {
