@@ -3,8 +3,6 @@
 use std::ffi::{c_char, c_int, c_long, c_void, CStr, CString};
 use std::ptr;
 use std::sync::OnceLock;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use wsjt_rust_radiocontroller::{
     ExchangeFailure, FrequencyRange, HamlibAnswer, HamlibExchange, Meter, RadioAbility, RadioMode,
@@ -14,10 +12,6 @@ use wsjt_rust_settings::HamlibRig;
 
 use crate::exchange_end;
 use crate::ffi;
-
-/// Hamlib counts the age of its cache in whole milliseconds and takes a value of the age 0 also with
-/// the cache time 0: a reading in the millisecond of the call before would not go to the radio.
-const CACHE_AGE: Duration = Duration::from_millis(2);
 
 /// Every rig Hamlib registers, in its order. Hamlib's list is one for the program, so it is read
 /// once.
@@ -86,8 +80,6 @@ pub(crate) struct OpenRig {
     model: u32,
     /// `rig_open` has succeeded.
     open: bool,
-    /// When the last call of Hamlib returned.
-    last_return: Instant,
 }
 
 impl OpenRig {
@@ -100,7 +92,6 @@ impl OpenRig {
             rig,
             model: model.0,
             open: false,
-            last_return: Instant::now(),
         })
     }
 
@@ -124,6 +115,10 @@ impl OpenRig {
             ("retry", "0"),
             ("timeout_retry", "0"),
             ("auto_power_on", "0"),
+            // With an interval Hamlib starts a thread of its own at the opening, which switches the
+            // cache on again at a moment nobody knows. Set to 0 only after the opening, the thread
+            // is there and `rig_close` does not wait for its end.
+            ("poll_interval", "0"),
         ] {
             self.configure(exchange, name, value)?;
         }
@@ -134,9 +129,7 @@ impl OpenRig {
         self.bound(exchange, answer_max_ms)?;
         self.cache_off();
         // SAFETY: `rig` is from rig_init, not yet open, and used on this thread only.
-        let return_code = unsafe { ffi::rig_open(self.rig) };
-        self.last_return = Instant::now();
-        exchange_end(exchange, return_code)?;
+        exchange_end(exchange, unsafe { ffi::rig_open(self.rig) })?;
         self.open = true;
         Ok(self.capabilities())
     }
@@ -160,7 +153,7 @@ impl OpenRig {
 
     /// Every exchange but Open and Close.
     pub(crate) fn exchange(
-        &mut self,
+        &self,
         exchange: &HamlibExchange,
         answer_max_ms: i64,
     ) -> Result<HamlibAnswer, ExchangeFailure> {
@@ -168,17 +161,6 @@ impl OpenRig {
             return Err(ExchangeFailure::PortFailed);
         }
         self.can_read(exchange)?;
-        thread::sleep(CACHE_AGE.saturating_sub(self.last_return.elapsed()));
-        let end = self.call(exchange, answer_max_ms);
-        self.last_return = Instant::now();
-        end
-    }
-
-    fn call(
-        &self,
-        exchange: &HamlibExchange,
-        answer_max_ms: i64,
-    ) -> Result<HamlibAnswer, ExchangeFailure> {
         self.bound(exchange, answer_max_ms)?;
         self.cache_off();
         self.drop_waiting_input();
@@ -396,7 +378,6 @@ impl OpenRig {
         self.configure(exchange, "timeout", &answer_max_ms.max(1).to_string())
     }
 
-    /// Hamlib sets the time of its cache back by itself, so this goes before every call.
     fn cache_off(&self) {
         // SAFETY: `rig` is from rig_init and used on this thread only.
         unsafe { ffi::rig_set_cache_timeout_ms(self.rig, ffi::CACHE_ALL, 0) };
@@ -514,3 +495,7 @@ pub(crate) fn passband_width(passband_hz: Option<i64>) -> Result<c_long, Exchang
             .ok_or(ExchangeFailure::Rejected),
     }
 }
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

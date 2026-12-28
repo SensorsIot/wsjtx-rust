@@ -114,7 +114,7 @@ fn carry_out(
             None => Ok(HamlibAnswer::Done),
         },
         _ => rig
-            .as_mut()
+            .as_ref()
             .ok_or(ExchangeFailure::PortFailed)?
             .exchange(exchange, answer_max_ms),
     }
