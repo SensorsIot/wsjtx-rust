@@ -347,7 +347,15 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {
+    requirement <'CL-111-12'> 'How a transmission or a tune ended given for the journal' {
+        subject transmit : WsjtRustTransmit::Transmit;
+        doc /* At the end of each transmission whose audio it has given (CL-009-03) and of each tune
+             it has taken (CL-111-06), transmit MUST give the shack one TransmitEnded (journalPort)
+             with what ended it. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    requirement <'CL-009-10'>'A text packed as WSJT-X packs it' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST pack the text of every message to send into the 77 bits that WSJT-X's
              packer gives for it, in the form in which WSJT-X transmits it, and refuse a text that

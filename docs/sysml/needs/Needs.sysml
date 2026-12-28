@@ -723,4 +723,56 @@ package WsjtRustNeeds {
                 subject :>> shackLog = shack.shackLog; }
         }
     }
+
+    requirement <'FR-040'> 'What happened can be read afterwards' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
+             agent asked for and what its stations did, with the reason of each. */
+        require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def Course {
+            doc /* What happens at a station, and what the journal then holds. In FT4. */
+            enum autoAndDoubleClick {
+                doc /* Auto is on and calls the top line; during that answered QSO the operator
+                       double-clicks another station; the QSO ends and is logged; the station
+                       chosen is called. Then he double-clicks a station that is refused, changes
+                       settings, and asks for an emergency halt during a transmission; the program
+                       ends. The journal tells all of it in this order, with why the top line was
+                       called, for which QSO the chosen one waited, why he was called then, why the
+                       other was refused, and what switched the transmitter off. The program's
+                       version stands at its start. Nothing of the changed settings, and neither
+                       the paths nor the contents of the TLS files, stands in it. */
+            }
+            enum journalNotWritable {
+                doc /* The journal cannot be written: a QSO runs to its end and is logged. */
+            }
+            enum olderThanSevenDays {
+                doc /* Lines older than journal.keptDays go at a write, and those of the last seven
+                       days stay. */
+            }
+        }
+        in course : Course default Course::autoAndDoubleClick {
+            ref :> shack.journal; ref :> shack.stations.autoOn;
+            ref :> shack.stations.ui.bandActivity.autoChoicePort.stationChosen;
+            ref :> shack.autoJournalPort.autoStart;
+            ref :> shack.autoJournalPort.nextStationWaits;
+            ref :> shack.qsoJournalPort.qsoFinished;
+            ref :> shack.transmitJournalPort.transmitEnded;
+            ref :> shack.haltRequestPort.emergencyHaltRequest;
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.records; }
+        objective {
+            verify 'FR-040';
+            verify WsjtRustShackRequirements::'CL-005-25';
+            verify WsjtRustAutoRequirements::'CL-039-38' {
+                subject :>> auto = shack.stations.auto; }
+            verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustTransmitRequirements::'CL-111-12' {
+                subject :>> transmit = shack.stations.transmit; }
+        }
+    }
 }

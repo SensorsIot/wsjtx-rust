@@ -27,6 +27,9 @@ package WsjtRustTransmit {
         port autoTxOffsetPort : TxOffsetPort;
         port tunePort : TunePort;
         port sentMessagePort : SentMessagePort;
+        port journalPort : TransmitJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
 
         attribute operatingMode : OperatingMode;
         attribute transmitAllowed : Boolean;
@@ -114,6 +117,39 @@ package WsjtRustTransmit {
         doc /* Written from transmit's side: each Message as it goes on the air goes out. Rx
                Frequency uses the conjugate. */
         out item sentMessage : Message;
+    }
+
+    port def TransmitJournalPort {
+        doc /* Written from transmit's side: how each transmission and each tune ended goes out, for
+               the journal ('CL-111-12'). The shack uses the conjugate. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out item transmitEnded : TransmitEnded;
+    }
+
+    item def TransmitEnded {
+        doc /* A transmission or a tune has ended, and how. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute transmitterUse : TransmitterUse;
+        attribute endCause : TransmitEndCause;
+        attribute transmitterRefusal : TransmitterRefusal[0..1] {
+            doc /* The transmitter twin's reason, present with refused alone. */
+        }
+    }
+
+    enum def TransmitEndCause {
+        doc /* What ended a transmission ('CL-009-03') or a tune ('CL-111-06'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        enum ranToEnd {
+            doc /* Of a transmission alone. */
+        }
+        enum switchedOff {
+            doc /* Of a tune alone: the operator switched it off. */
+        }
+        enum halted;
+        enum refused;
+        enum timeLimit {
+            doc /* The release deadline of a transmission, or the limit of the tone. */
+        }
     }
 
     port def TxOffsetPort {

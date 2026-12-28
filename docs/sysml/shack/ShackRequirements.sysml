@@ -433,13 +433,14 @@ package WsjtRustShackRequirements {
              settingsDirectory the operator names counts for it too, the radio link log
              ('CL-008-21') and the listener for the relative paths of its TLS files ('CL-003-07').
              The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
-             application data of the user who runs the program; the radio link log stands in its
-             folder Logs. The shack asks Windows for the folder of the local application data and
+             application data of the user who runs the program; the radio link log and the journal
+             (CL-005-25) stand in its folder Logs. The shack asks Windows for the folder of the local application data and
              builds no path from a drive or a user name.
              Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
              read anything, the shack creates the dataDirectory and its folder Logs where they do
              not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
-             without its folder Logs only lines of the radio link log are lost ('CL-008-21').
+             without its folder Logs only lines of the radio link log ('CL-008-21') and of the
+             journal are lost.
              The program writes, changes and removes nothing in the program's directory, the one in
              which the file of the running program stands, nor in the working directory, and
              takes nothing from them; excepted are the dataDirectory itself and a
@@ -452,7 +453,45 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "Windows Known Folders: FOLDERID_LocalAppData";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-005-25'> 'The journal' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* The shack MUST write in its journal, in the order in which they happen, what the
+             operator or an agent asked for, what came of it, what the stations did, and why.
+             What is asked: each act that starts, ends or changes what is sent: a double-click with
+             the message it was on, CQ, Halt QSO, the emergency halt, Auto on and off, Tune, and a
+             change of band, OperatingMode, operating strategy or contest.
+             What came of it: carried out at once, waiting and for which QSO, taken away again, or
+             refused, with the reason; also of an act that never reaches its owner, as a CQ held
+             back while Auto is on ('CL-039-35') and a starting act dropped at an emergency halt
+             (CL-008-20).
+             What Auto did: whom it called and why him, why it left a station, when it waits and for
+             what ('CL-039-38', 'CL-039-34').
+             The QSO: each message sent, each message heard that is to the shack's callsign, and how
+             it ended: logged; not logged, and why; given up, and why; halted, and by what
+             ('CL-010-50').
+             The transmitter on and off, and what switched it off where a halt or a fault did
+             ('CL-111-12').
+             The program's start with its version, and its end.
+             A reason comes from the part that decided; the shack makes up none.
+             The lines of the last journal.keptDays days are kept at least; older ones go first, so
+             the journal does not grow without end.
+             Nothing waits for the journal. A line that cannot be written is lost, and nothing else
+             changes: a QSO runs to its end and is logged.
+             Of the settings only the band, OperatingMode, callsign and name of a strategy or a
+             contest that an event names is written; no password, key or certificate, nor the path
+             of one. */
+        require WsjtRustAutoRequirements::'CL-039-38' { in :>> auto = shack.stations.auto; }
+        require WsjtRustQSORequirements::'CL-010-50' { in :>> qso = shack.stations.qso; }
+        require WsjtRustTransmitRequirements::'CL-111-12' {
+            in :>> transmit = shack.stations.transmit; }
+        @LeftOpen {
+            what = "the text form of a line and the way the file is written, as long as one line "
+                + "holds one event with its UTC time and its station, and a person can read it";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-005-22'> 'A start while the shack runs' {

@@ -17,9 +17,12 @@ package WsjtRustShack {
     private import WsjtRustLoTW::LoTW;
     private import WsjtRustCountryFiles::CountryFiles;
     private import WsjtRustQSO::QSO;
+    private import WsjtRustQSO::QSOJournalPort;
     private import WsjtRustAuto::Auto;
+    private import WsjtRustAuto::AutoJournalPort;
     private import WsjtRustReceive::Receive;
     private import WsjtRustTransmit::Transmit;
+    private import WsjtRustTransmit::TransmitJournalPort;
     private import WsjtRustRanking::Ranking;
     private import WsjtRustUI::UIPort;
     private import WsjtRustUI::StationUI;
@@ -103,6 +106,20 @@ package WsjtRustShack {
         port radioHaltPort : ~RadioHaltPort;
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
+        port autoJournalPort : ~AutoJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        port qsoJournalPort : ~QSOJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        port transmitJournalPort : ~TransmitJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        attribute journal {
+            doc /* The journal, and how long its lines are kept at least ('CL-005-25'). */
+            @BuildStatus { build = BuildProgress::planned; }
+            attribute keptDays : Integer = 7;
+        }
         attribute shackClosing : Boolean default false {
             doc /* The shack closes, at a confirmed closing or for a new start: false before, true
                    from the entry into ending on. The shack owns it; the ShackUI reads it. */
@@ -309,6 +326,22 @@ package WsjtRustShack {
                    'CL-085-02' gives one, with its station's letter, and so is logged, and each
                    contest serial as it goes on the air; the shack log gives every QSO the contest
                    serial next. It flows both ways. */
+        }
+        connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
+            doc /* Each station's Auto tells the shack each start it asks for and why, and what
+                   becomes of the next station, for the journal. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        connection qsoJournal connect [1..6] stations.qso.journalPort to [1] qsoJournalPort {
+            doc /* Each station's QSO tells the shack how each QSO and each CQ ended, for the
+                   journal. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        connection transmitJournal connect [1..6] stations.transmit.journalPort
+            to [1] transmitJournalPort {
+            doc /* Each station's transmit tells the shack how each transmission and each tune
+                   ended, for the journal. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
