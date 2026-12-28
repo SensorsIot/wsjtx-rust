@@ -461,8 +461,9 @@ package WsjtRustShackRequirements {
         doc /* The shack MUST write in its journal, in the order in which they happen, what the
              operator or an agent asked for, what came of it, what the stations did, and why.
              What is asked: each act that starts, ends or changes what is sent: a double-click with
-             the message it was on, CQ, Halt QSO, the emergency halt, Auto on and off, Tune, and a
-             change of band, OperatingMode, operating strategy or contest.
+             the message it was on, the cancel of the next station, CQ, Halt QSO, the emergency
+             halt, Auto on and off, Tune, and a change of band, OperatingMode, operating strategy or
+             contest.
              What came of it: carried out at once, waiting and for which QSO, taken away again, or
              refused, with the reason; also of an act that never reaches its owner, as a CQ held
              back while Auto is on ('CL-039-35') and a starting act dropped at an emergency halt

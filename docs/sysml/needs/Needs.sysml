@@ -745,8 +745,8 @@ package WsjtRustNeeds {
                        ends. The journal tells all of it in this order, with why the top line was
                        called, for which QSO the chosen one waited, why he was called then, why the
                        other was refused, and what switched the transmitter off. The program's
-                       version stands at its start. Nothing of the changed settings, and neither
-                       the paths nor the contents of the TLS files, stands in it. */
+                       version stands at its start. Nothing of the changed settings stands in
+                       it. */
             }
             enum journalNotWritable {
                 doc /* The journal cannot be written: a QSO runs to its end and is logged. */

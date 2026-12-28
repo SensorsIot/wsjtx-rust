@@ -87,11 +87,7 @@ package WsjtRustAuto {
 
     item def DropNextStation {
         doc /* The operator drops the next station; without one it changes nothing. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
-        attribute atHaltQSO : Boolean {
-            doc /* His Halt QSO gives it ('CL-037-04'); false at his cancel. */
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def AutoJournalPort {
@@ -157,8 +153,9 @@ package WsjtRustAuto {
     enum def DropReason {
         doc /* What dropped the next station ('CL-039-37'). */
         @BuildStatus { build = BuildProgress::planned; }
-        enum cancelled;
-        enum qsoHalted;
+        enum droppedByOperator {
+            doc /* His cancel or his Halt QSO. */
+        }
         enum otherChosen;
         enum autoOff;
     }
