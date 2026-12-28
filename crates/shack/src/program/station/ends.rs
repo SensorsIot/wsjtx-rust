@@ -875,6 +875,10 @@ impl wsjt_rust_qso::ReceiveSeam for Ends {
         self.0.slice_audio.get().actual_dial_frequency_hz
     }
 
+    fn rx_offset_hz(&self) -> i64 {
+        self.rx_offset_hz()
+    }
+
     fn free_slot_status(&self) -> Option<FreeSlotStatus> {
         self.free_slot_status()
     }

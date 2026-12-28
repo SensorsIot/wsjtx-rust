@@ -11,8 +11,7 @@
 //!   does not take ends with readbackMismatch ('CL-013-07').
 //! - The settings are the product's files in the test's dataDirectory. Only the listener's
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
-//! - The dataDirectory and the program's directory are folders of the test: no test reaches the
-//!   user's own.
+//! - The dataDirectory is a folder of the test: no test reaches the user's own.
 //! - Nothing reaches the network: names do not resolve, but for that of PSK Reporter's collector to
 //!   a socket of the test (`Start::collector`); a UDP link ends at the test ('TestUdp'),
 //!   the Fox verifier never answers, and a download has no connection.
@@ -74,11 +73,10 @@ use wsjt_rust_settings::{
     WantedEntry,
 };
 use wsjt_rust_shack::{
-    socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
-    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession,
-    OperatingSystemThreadPace, OtherShackSeam, PageOpening, PcSessionSeam, ProgramSeams, Rest,
-    ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct,
-    UiChange, UisSeam, WindowPlace,
+    socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, MainWindow,
+    OperatingSystemOtherShack, OperatingSystemPcSession, OperatingSystemThreadPace, OtherShackSeam,
+    PageOpening, PcSessionSeam, ProgramSeams, Rest, ShackLife, ShackProgram, ShackStartRefusal,
+    ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam, UdpLink,
@@ -168,8 +166,6 @@ pub enum Happened {
     PcReleased,
     /// A text the operator is shown on the PC ('StartErrorSeam').
     Told(String),
-    /// The program ended in the middle of a taking over ('FileMoves::ProgramEnds').
-    ProgramEndsInMiddle,
     /// A main window of this origin was opened on a TestDesktop, with what else was asked of the
     /// windows there.
     AppWindow(String),
@@ -1667,62 +1663,6 @@ impl StartErrorSeam for TestStartError {
     }
 }
 
-/// What becomes of the moves of a taking over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum FileMoves {
-    /// Each is made as the PC makes it.
-    #[default]
-    Made,
-    /// The first `after` are made, then the next one fails; the moves back are made.
-    OneFails { after: usize },
-    /// The first `after` are made, then every one fails, the moves back too.
-    AllFail { after: usize },
-    /// The program ends in the middle, once the first `after` are made.
-    ProgramEnds { after: usize },
-}
-
-/// The moves of the PC, with the end the test gives them. The program that ends is a panic of its
-/// thread: nothing of it runs, and its files stand as it left them. A clone counts on: the moves of
-/// a program are those of all its starts.
-#[derive(Clone)]
-pub struct TestFileMove {
-    moves: FileMoves,
-    record: Record,
-    asked: Arc<AtomicUsize>,
-    failed: Arc<AtomicBool>,
-}
-
-impl TestFileMove {
-    pub fn new(moves: FileMoves, record: Record) -> Self {
-        TestFileMove {
-            moves,
-            record,
-            asked: Arc::default(),
-            failed: Arc::default(),
-        }
-    }
-}
-
-impl FileMoveSeam for TestFileMove {
-    fn move_file(&mut self, from: &Path, to: &Path) -> io::Result<()> {
-        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
-        let has_failed = self.failed.load(Ordering::SeqCst);
-        let failed = Err(io::ErrorKind::PermissionDenied.into());
-        match self.moves {
-            FileMoves::OneFails { after } if asked >= after && !has_failed => {
-                self.failed.store(true, Ordering::SeqCst);
-                failed
-            }
-            FileMoves::AllFail { after } if asked >= after => failed,
-            FileMoves::ProgramEnds { after } if asked >= after => {
-                self.record.push(Happened::ProgramEndsInMiddle);
-                panic!("the program of the test ends in the middle of the taking over")
-            }
-            _ => OperatingSystemFileMove.move_file(from, to),
-        }
-    }
-}
-
 /// What an app window of a TestDesktop shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
@@ -2138,7 +2078,8 @@ pub struct TestTqsl {
     record: Record,
 }
 
-/// An exit code of TQSL that ends no run well ('CL-010-33').
+/// An exit code of TQSL that ends no run well: none of 0, 8 and 9, with which it has signed or
+/// had nothing to sign.
 pub const TQSL_FAILS: i32 = 4;
 
 struct TqslRun {
@@ -2553,10 +2494,6 @@ pub struct Start {
     pub radio: RadioSetup,
     /// Not made by the test: the shack creates it.
     pub data_directory: PathBuf,
-    /// Where the files of an earlier version stand.
-    pub program_directory: PathBuf,
-    /// What becomes of the moves of a taking over.
-    pub file_moves: FileMoves,
     /// The file by which a shack claims the PC.
     pub lock_file: PathBuf,
     /// The callsign the shack has while the settings ask, and after a CreateSettings.
@@ -2576,20 +2513,15 @@ pub struct Start {
 }
 
 impl Start {
-    /// The dataDirectory `data`, the program's directory `program` and the lock file in the test's
-    /// folder.
+    /// The dataDirectory `data` and the lock file in the test's folder.
     pub fn in_folder(folder: &TestFolder, radio: RadioSetup) -> Start {
         Self::in_folder_at(folder.path(), radio)
     }
 
     pub fn in_folder_at(folder: &Path, radio: RadioSetup) -> Start {
-        let program_directory = folder.join("program");
-        std::fs::create_dir_all(&program_directory).expect("the program's directory");
         Start {
             radio,
             data_directory: folder.join("data"),
-            program_directory,
-            file_moves: FileMoves::Made,
             lock_file: folder.join("shack.lock"),
             first_callsign: CALLSIGN.into(),
             hold_at_start: Vec::new(),
@@ -2736,8 +2668,6 @@ impl TestProgram {
         let keepings: Arc<Keepings> = Arc::default();
         let standard_output = Text::default();
         let directory = start.data_directory.clone();
-        let program_directory = start.program_directory.clone();
-        let file_move = TestFileMove::new(start.file_moves, record.clone());
         // One for every start of the shack in this program, which listens there again.
         let web_bind = start.web_bind.clone();
         let web_bind = web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port()));
@@ -2760,8 +2690,6 @@ impl TestProgram {
             let (product_session, made) = (start.product_session, window.clone());
             ProgramSeams {
                 data_directory: directory.clone(),
-                program_directory,
-                file_move: Arc::new(move || Box::new(file_move.clone())),
                 tls_cert: None,
                 tls_key: None,
                 standard_output: Box::new(standard_output.clone()),
@@ -4210,16 +4138,13 @@ pub fn on_the_pc(
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
 /// `hamlib` and written down, and the list of serial ports that holds `port` alone, the one port
 /// Hamlib may open, or MADE_UP_PORT where `port` is an address. Nothing else reaches the network,
-/// and the settings are the product's files in the dataDirectory, which the test fills before; the
-/// program's directory is an empty folder beside it.
+/// and the settings are the product's files in the dataDirectory, which the test fills before.
 pub fn on_the_pc_at(
     port: &str,
     data_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl Fn() -> Box<dyn HamlibSeam> + Send + Sync + 'static,
 ) -> OnThePc {
-    let program_directory = data_directory.with_file_name("program");
-    std::fs::create_dir_all(&program_directory).expect("the program's directory");
     let record = Record::default();
     let hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>> = Arc::default();
     let session = TestSession {
@@ -4234,8 +4159,6 @@ pub fn on_the_pc_at(
     let (port, hamlib_port) = (listed_port(port).to_owned(), port.to_owned());
     let seams = ProgramSeams {
         data_directory,
-        program_directory,
-        file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: None,
         tls_key: None,
         standard_output: Box::new(io::sink()),

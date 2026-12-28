@@ -23,7 +23,6 @@ mod tc_000_020_courses;
 mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_008_simulator;
-mod tc_005_015_taking_over;
 mod tc_009_015_emergency_halt;
 mod tc_010_030_courses;
 mod tc_010_031_endings;

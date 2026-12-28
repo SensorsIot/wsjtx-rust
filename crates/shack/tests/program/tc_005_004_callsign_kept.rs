@@ -7,6 +7,7 @@
 //! the PC is read across the restart.
 
 use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::Ordering;
 
@@ -14,16 +15,79 @@ use wsjt_rust_radiocontroller::HamlibExchange;
 use wsjt_rust_settings::StationLetter::{A, B};
 use wsjt_rust_settings::{OperatingMode, SettingChange, SettingsQuestion};
 use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread, UiChange};
-use wsjt_rust_ui::{ShackValue, ShackValueName};
+use wsjt_rust_shacklog::ExportLog;
+use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, ShackValue, ShackValueName};
 
 use super::tc_005_004_start_end::{in_service, released_before_closed, with_session_window};
-use super::tc_005_015_taking_over::{calls, callsign_log, hold, CALLSIGN_LOG, TAKING_OVER};
 use crate::common::program::{
     first_settings, is_key, is_link_close, kept_settings, log_file, log_file_of, page,
     put_settings, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, NEW_CALLSIGN,
     PERIOD_MS, STEP_MS,
 };
 use crate::common::{TestFolder, HANGS};
+
+/// The frozen file of the shack log without a callsign.
+const LOG_FILE: &str = "wsjt-rust-shacklog.adi";
+/// The frozen file of a callsign log.
+const CALLSIGN_LOG: &str = "wsjt-rust-shacklog-Q0SHK.adi";
+
+/// The frozen files of the shack log's tests, a directory for each form.
+fn forms() -> PathBuf {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    crates.join("shacklog/tests/forms")
+}
+
+/// The header of a callsign log in the present form, the newest one frozen, up to its form number.
+fn present_log_header() -> String {
+    let entries = fs::read_dir(forms()).expect("the frozen forms");
+    let numbers = entries.filter_map(|entry| {
+        let name = entry.expect("an entry").file_name();
+        name.to_str()?.strip_prefix("form-")?.parse::<u32>().ok()
+    });
+    let newest = numbers.max().expect("a frozen form");
+    let file = forms().join(format!("form-{newest}")).join(CALLSIGN_LOG);
+    let text = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let number = format!(">{newest}\n");
+    let start = text
+        .find("<app_wsjtrust_form_number:")
+        .expect("its form number");
+    let length = text[start..].find(&number).expect("the number of its form") + number.len();
+    text[..start + length].to_owned()
+}
+
+/// A callsign log of Q0SHK with one record, of Q7ABC: the last record of LOG_FILE under another call
+/// and another contact id.
+fn callsign_log() -> Vec<u8> {
+    let file = forms().join("form-1").join(LOG_FILE);
+    let earlier = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let last = earlier.lines().last().expect("its last record");
+    let record = last.replace("Q6ABC", "Q7ABC").replace("0006 ", "0007 ");
+    assert!(record.contains("<call:5>Q7ABC") && !record.contains("0006 "));
+    format!("{}<eoh>\n{record}\n", present_log_header()).into_bytes()
+}
+
+/// The other callsigns of the QSOs in the text of a log.
+fn calls_in(text: &str) -> Vec<String> {
+    let lines = text.lines().filter(|l| l.starts_with("<call:"));
+    lines
+        .map(|line| {
+            let value = line.split_once('>').expect("a field").1;
+            value.split([' ', '<']).next().expect("a call").to_owned()
+        })
+        .collect()
+}
+
+/// The callsigns of the QSOs of the present callsign log, by its export.
+fn calls(program: &TestProgram) -> Vec<String> {
+    let answer = program.shack_act(ShackAct::ExportLog(ExportLog));
+    let ActAnswer::Item(item) = &answer else {
+        panic!("the export: {answer:?}");
+    };
+    let AnswerItem::AdifFile(file) = &**item else {
+        panic!("the export: {item:?}");
+    };
+    calls_in(&file.text)
+}
 
 fn active(folder: &TestFolder) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, RadioSetup::Cat))
@@ -438,32 +502,6 @@ fn a_new_start_that_cannot_read_the_log_of_the_new_callsign_ends_and_names_its_p
         "told before the end: {all:?}"
     );
     assert_eq!(program.record.first_from(from, is_key), None);
-}
-
-/// The new start makes the dataDirectory ready again: it meets a record of a taking over that it
-/// cannot read.
-// Proves: TC-005-004-N
-// Factor: callsignKept=changed, shackStart=dataDirectoryNotReady
-#[test]
-fn a_new_start_whose_data_directory_is_not_ready_ends_and_names_its_path() {
-    let folder = TestFolder::new();
-    let mut program = active(&folder);
-    let unfinished = program.data_directory.join(TAKING_OVER);
-    fs::create_dir(&unfinished).expect("a taking over");
-    let files = unfinished.join("files.txt");
-    fs::write(&files, "").expect("its record");
-    let held = hold(&files);
-    program.callsign_changed(NEW_CALLSIGN);
-    program.run_until("the new start ended", |p| p.start_refusal().is_some());
-    assert_eq!(
-        program.start_refusal(),
-        Some(ShackStartRefusal::DataDirectoryNotReady)
-    );
-    assert_eq!(program.run_to_end(), ExitCode::FAILURE);
-    drop(held);
-    let text = format!("Data folder not ready \u{b7} {}", files.display());
-    assert_eq!(program.texts(), [text], "told once");
-    assert_eq!(announced(&program).len(), 1, "it did not listen again");
 }
 
 /// Only the log file of the shack's callsign ends a start.

@@ -1,9 +1,13 @@
-//! The fixtures of the records and the texts the SysmlModel states for them, each written here
-//! from the words of its requirement, not from the code:
-//! - a record line: 'CL-010-23';
-//! - a file for TQSL: WsjtRustShackLog::LoTWUploadFile;
-//! - Logged ADIF: WsjtRustShackLog::LoggedFields;
-//! - the Cabrillo file: 'CL-010-21'.
+//! The fixtures of the records and of the texts made of them, each written here from its source, not
+//! from the code of the shack log:
+//! - a record line: ADIF 3.1.8, the ADI file format, with the fields in the order of WSJT-X
+//!   (logbook/AdifQso.cpp, to_adif), but that a length counts characters, since the shack log keeps
+//!   letters beyond ASCII ('CL-010-23');
+//! - a file for TQSL: ADIF 3.1.8, with the fields LoTW takes of a QSO and each length in bytes, as
+//!   TQSL reads it (WsjtRustShackLog::LoTWUploadFile);
+//! - Logged ADIF: WSJT-X, Network/MessageClient.cpp, logged_ADIF;
+//! - the Cabrillo file: Cabrillo 3.0 as WSJT-X writes it, widgets/ExportCabrillo.cpp and
+//!   models/CabrilloLog.cpp.
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_shacklog::CompletedQSO;
@@ -50,7 +54,7 @@ pub fn adif_date_time(ms: i64) -> (String, String) {
     )
 }
 
-/// YYYY-MM-DDTHH:MM:SSZ, the form of ContestSelection::selectedAt and of contestSelectedAt.
+/// YYYY-MM-DDTHH:MM:SSZ, the form of the settings' contestSelectedAt.
 pub fn selected_at(ms: i64) -> String {
     let (y, m, d) = civil_from_days(ms.div_euclid(DAY_MS));
     let in_day = ms.rem_euclid(DAY_MS) / 1000;
@@ -249,7 +253,7 @@ pub fn set_field(r: &mut ShackLogRecord, name: &str, value: &str) {
     *optional = Some(value);
 }
 
-/// The fields written also without a value ('CL-010-23').
+/// The fields written also without a value, as WSJT-X writes them (logbook/AdifQso.cpp, to_adif).
 const ALWAYS_WRITTEN: [&str; 12] = [
     "call",
     "gridsquare",
@@ -340,7 +344,7 @@ pub fn record_line(r: &ShackLogRecord) -> String {
     format!("{} <eor>\n", written_fields(r, &[]).join(" "))
 }
 
-/// The fields of a record in a file for TQSL (LoTWUploadFile), in the order of ShackLogRecord.
+/// The fields LoTW takes of a QSO, which a file for TQSL has, in the order of a record line.
 const FOR_TQSL: [&str; 12] = [
     "call",
     "mode",
@@ -389,7 +393,8 @@ pub fn qsos_for_tqsl(text: &str) -> Vec<Fields> {
     qsos
 }
 
-/// The text of Logged ADIF for a record (WsjtRustShackLog::LoggedFields).
+/// The text of Logged ADIF for a record, as WSJT-X builds it (Network/MessageClient.cpp,
+/// logged_ADIF), with this program's name and without what only the upload to LoTW needs.
 pub fn logged_adif_text(r: &ShackLogRecord) -> String {
     let fields = written_fields(r, &["lotw_qsl_sent", "lotw_qslsdate"]).join(" ");
     format!("\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n<EOH>\n{fields} <EOR>")
@@ -438,7 +443,7 @@ pub const OTHER_FIELDS: [(&str, &str); 36] = [
     ),
 ];
 
-/// The present form number of the shack log's files (WsjtRustShackLog::LogFile).
+/// The present form number of the shack log's files, the highest of tests/forms/.
 pub const PRESENT_FORM: i64 = 4;
 
 /// The text of a log file of the present form as the files of tests/forms/ have it, with these
@@ -473,7 +478,7 @@ fn left(value: &str, width: usize) -> String {
     format!("{value:<width$}")
 }
 
-/// One QSO line of a Cabrillo file ('CL-010-21').
+/// One QSO line of a Cabrillo file, as WSJT-X writes it (models/CabrilloLog.cpp, export_qsos).
 pub fn cabrillo_line(
     frequency: &str,
     date: &str,
@@ -494,8 +499,8 @@ pub fn cabrillo_line(
     )
 }
 
-/// The header lines of a Cabrillo file, in the order of 'CL-010-21', each value empty while
-/// absent.
+/// The header lines of a Cabrillo file, in the order of WSJT-X (widgets/ExportCabrillo.cpp), each
+/// value empty while absent.
 fn cabrillo_header_lines(h: &wsjt_rust_settings::CabrilloHeader) -> String {
     let value = |v: &Option<String>| v.clone().unwrap_or_default();
     let lines = [

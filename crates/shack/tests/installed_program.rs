@@ -39,10 +39,9 @@ fn main() -> ExitCode {
     });
     let sound = BandSound::join(address).expect("the band's sound");
     let (data_directory, lock_file) = (data_directory.into(), lock_file.into());
-    let mut on = common::program::on_the_pc(&sound, port, data_directory, lock_file, || {
+    let on = common::program::on_the_pc(&sound, port, data_directory, lock_file, || {
         Box::new(wsjt_rust_hamlib::LinkedHamlib::new())
     });
-    on.seams.program_directory = folder.to_owned();
     let ended = ShackProgram::start(on.seams).wait();
     if let Some(lost) = sound.lost() {
         std::fs::write(folder.with_file_name("sound-lost.txt"), lost).expect("the loss written");

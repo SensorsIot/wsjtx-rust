@@ -104,7 +104,9 @@ impl LogFolder {
     }
 }
 
-/// Puts a file of `content` at `path`, in one step.
+/// Puts a file of `content` at `path`, in one step: it is written beside it and then renamed. A
+/// run that ends within a write, as at a power cut, leaves the file as it was and never half
+/// written.
 fn put(path: &Path, content: &[u8]) -> io::Result<()> {
     // Beside the file until it takes its place.
     let mut new = path.to_owned().into_os_string();
@@ -150,32 +152,6 @@ fn file_of(stem: &str) -> Option<ShackLogFile> {
     Some(ShackLogFile::OfCallsign(callsign))
 }
 
-/// Whether a file of this name is one the shack log keeps, one it has kept aside or a copy of one of
-/// an earlier form: with one in the dataDirectory no file of an earlier version is taken over
-/// ('CL-005-20').
-pub fn is_log_file(file_name: &str) -> bool {
-    let name = file_name.to_ascii_lowercase();
-    let Some(name) = name.strip_suffix(ENDING) else {
-        return false;
-    };
-    let (stem, kept_beside) = match name.split_once('.') {
-        Some((stem, word)) => (stem, Some(word)),
-        None => (name, None),
-    };
-    let Some(file) = file_of(stem) else {
-        return false;
-    };
-    let Some(word) = kept_beside else {
-        return true;
-    };
-    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    match word.split('-').collect::<Vec<_>>()[..] {
-        [ASIDE, n] => file == ShackLogFile::WithoutCallsign && is_number(n),
-        [FORM, form, n] => is_number(form) && is_number(n),
-        _ => false,
-    }
-}
-
 /// Whether the PC's operating system answers that the file or its directory does not exist: on
 /// Windows ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND, else ENOENT. io::ErrorKind::NotFound
 /// also holds a network share that is not reached.
@@ -194,6 +170,9 @@ fn store_error(error: io::Error) -> StoreError {
     }
 }
 
+/// Unlike WorkedBefore::add of WSJT-X (logbook/WorkedBefore.cpp) it creates no directory, and it
+/// does not write into a log file that has appeared since the start: that file can hold QSOs the
+/// shack log has not read.
 impl StoreSeam for LogFolder {
     fn path(&self, file: &ShackLogFile) -> PathBuf {
         self.folder.join(stem_of(file) + ENDING)
@@ -281,8 +260,9 @@ impl Default for OperatingSystemUdp {
 
 impl UdpSeam for OperatingSystemUdp {
     /// An IP address opens its link in the call. A host name is resolved by the PC's resolver
-    /// on a thread of its own, and the link opens to the first address it gives; the opening
-    /// runs as long as the resolver takes.
+    /// on a thread of its own, and the link opens to the first address it gives, as WSJT-X does.
+    /// The opening runs as long as the resolver takes: nothing waits for it, so that a time limit
+    /// would only give up a name that still resolves.
     fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
         if let Ok(ip) = opening.address.parse::<IpAddr>() {
             let link = open_link(SocketAddr::new(ip, opening.port), &opening.multicast);

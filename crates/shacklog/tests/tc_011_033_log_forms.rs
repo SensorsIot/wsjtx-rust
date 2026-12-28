@@ -153,11 +153,13 @@ fn assert_values(what: &str, b: &mut Bench, more: &[ShackLogRecord]) {
     }
 }
 
-/// The file of the present form, read here too, is the one the installed version writes: a change of
-/// the form without a new number shows here.
+/// After an update of the program the operator finds every QSO of his log again, and the old file
+/// stays beside the new one, so that he can go back.
 // Proves: TC-011-033
 #[test]
 fn log_file_of_each_version_is_read_whole_and_kept_as_it_was_beside_the_first_change() {
+    // The file of the present form, read here too, is the one the installed version writes: a
+    // change of the form without a new number shows here.
     for (form, name, beside) in [
         (1, WITHOUT_CALLSIGN, Some(ASIDE)),
         (2, WITHOUT_CALLSIGN, Some(ASIDE)),
@@ -207,6 +209,8 @@ fn log_file_of_each_version_is_read_whole_and_kept_as_it_was_beside_the_first_ch
     assert!(!b.folder.join(WITHOUT_CALLSIGN).exists());
 }
 
+/// An older version of the program does not start with the log of a newer one, so that it cannot
+/// write away what it does not know in the operator's QSOs.
 // Proves: TC-011-033
 #[test]
 fn log_file_of_a_newer_version_ends_the_start_and_is_left() {

@@ -11,7 +11,7 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
 use crate::browser::{
-    member, object, page_limit, string, test_name, Browser, Failure, Place, HELPER,
+    member, object, string, test_name, Browser, Failure, Place, HELPER, PAGE_LIMIT,
 };
 use crate::server::{Server, PAGE_BUILD};
 
@@ -479,7 +479,7 @@ impl Page {
 
     /// The test has the page from here on, so its waits have the limit of a page.
     fn started(mut browser: Browser, is_touch: bool) -> Self {
-        browser.limit = page_limit();
+        browser.limit = PAGE_LIMIT;
         let mut page = Page {
             browser: ManuallyDrop::new(browser),
         };

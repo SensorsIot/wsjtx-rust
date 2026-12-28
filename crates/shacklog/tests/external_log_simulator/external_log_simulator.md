@@ -10,7 +10,8 @@ answer the sender.
 
 | What | Source |
 |---|---|
-| the connection and its addresses | `WsjtRustShackLog::ExternalLogLink`, `'CL-040-01'` |
+| the connection | `WsjtRustShackLog::ExternalLogLink`, `'CL-040-01'` |
+| the addresses, unicast and multicast, and the interface | `WsjtRustSettings::UDPTarget` |
 | the carrier | `WsjtRustCarriers::UDP` |
 | what the PC reports beside a datagram | Winsock: `WSARecvMsg` with `IP_PKTINFO`, `IP_RECVTTL`, `IPV6_PKTINFO` and `IPV6_HOPLIMIT` |
 

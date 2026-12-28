@@ -40,7 +40,7 @@ use super::uis::{ShackUiEnds, UiEnds, Uis};
 use super::{log, radio, station, AnsweringFiller, Filler};
 use crate::agent_link::AgentLink;
 use crate::convert::Convert;
-use crate::data_directory::{self, FileMoveSeam};
+use crate::data_directory;
 use crate::log_import::LogUpload;
 use crate::operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusalCode, Listening, OperatorLink,
@@ -139,15 +139,10 @@ fn run(
         shared.thread_pace.before_events(ShackThread::Shack);
     }
     // Nothing reads the dataDirectory before it is ready, and no other shack works on it.
-    if shack.life() != ShackLife::Ended {
-        let ready = data_directory::make_ready(
-            &shared.data_directory,
-            &fillers.shack.program_directory,
-            (fillers.shack.file_move)().as_mut(),
-        );
-        if let Err(failure) = ready {
-            shack.data_directory_not_ready(&failure.path);
-        }
+    if shack.life() != ShackLife::Ended
+        && data_directory::make_ready(&shared.data_directory).is_err()
+    {
+        shack.data_directory_not_ready(&shared.data_directory);
     }
     if shack.life() == ShackLife::Ended {
         publish_life(shared, &shack);
@@ -246,8 +241,6 @@ pub(super) struct ShackFillers {
     pub pc_session: Filler<dyn PcSessionSeam>,
     pub start_error: Filler<dyn StartErrorSeam>,
     pub app_window: Filler<dyn AppWindowSeam>,
-    pub program_directory: PathBuf,
-    pub file_move: Filler<dyn FileMoveSeam>,
 }
 
 pub(super) struct SettingsFillers {

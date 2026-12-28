@@ -5,7 +5,7 @@ pub(crate) const MS_PER_DAY: i64 = 86_400_000;
 /// The Julian day number of the day of the Unix epoch; QDate in the WSJT-X UDP protocol is a
 /// Julian day number.
 const JULIAN_DAY_OF_UNIX_EPOCH: i64 = 2_440_588;
-/// The first year a date of a log import may have ('CL-010-18').
+/// The first year a date of a log import may have: that of the data type Date of ADIF 3.1.8.
 const FIRST_IMPORT_YEAR: i64 = 1930;
 
 /// The year, month and day of the day `days` counted from the Unix epoch.
@@ -66,7 +66,7 @@ pub(crate) fn parse_date(text: &str) -> Option<i64> {
     Some(days_from_civil(year, month, day))
 }
 
-/// Whether `text` is a date YYYYMMDD of the calendar from 1930 on ('CL-010-18').
+/// Whether `text` is a date YYYYMMDD of the calendar from FIRST_IMPORT_YEAR on.
 pub(crate) fn is_import_date(text: &str) -> bool {
     parse_date(text).is_some_and(|days| civil_from_days(days).0 >= FIRST_IMPORT_YEAR)
 }
@@ -94,7 +94,7 @@ pub(crate) fn moment_ms(date: &str, time: &str) -> Option<i64> {
     Some(parse_date(date)? * MS_PER_DAY + parse_time(time)?)
 }
 
-/// The moment of a time YYYY-MM-DDTHH:MM:SSZ, as ShackLog::contestSelectedAt writes it.
+/// The moment of a time YYYY-MM-DDTHH:MM:SSZ, as SettingsPort::contestSelectedAt writes it.
 pub(crate) fn parse_selected_at(text: &str) -> Option<i64> {
     let bytes = text.as_bytes();
     let form = bytes.len() == 20

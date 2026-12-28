@@ -1,7 +1,7 @@
 //! A log file of the shack log in its runDirectory ('CL-010-23'): its records in the form an
-//! export writes them, after a header that holds what it keeps with them, contestSelections
-//! ('CL-010-21'), nextContestSerial ('CL-085-03'), lotwNotSignedIds and lotwUploadFailure
-//! ('CL-010-33').
+//! export writes them, in UTF-8 for the reason record.rs gives, after a header that holds what it
+//! keeps with them: the contest selections ('CL-010-21'), the contest serial ('CL-085-03'), the
+//! records TQSL could not sign and why the last upload to LoTW failed ('CL-010-33').
 //!
 //! Every change writes the whole file anew, in one step (StoreSeam), in the present form. A file of
 //! an earlier version is converted here and nowhere else ('CL-010-39').
@@ -20,6 +20,10 @@ const FIRST_LINE: &str = "wsjt-rust shack log\n";
 
 /// The present form number of LogFile. A form that differs from the one before it gets its
 /// conversion in `parse`.
+///
+/// Form 3 is form 4 without the records TQSL could not sign, and its upload can also have failed
+/// by EARLIER_CAUSE. Form 2 is form 3 in one file for every callsign. Form 1 is form 2 without the
+/// form number.
 const FORM_NUMBER: i64 = 4;
 /// The form of a file without a form number.
 const FIRST_FORM_NUMBER: i64 = 1;
@@ -56,9 +60,11 @@ pub(crate) struct UploadFailure {
 pub(crate) struct Kept {
     pub(crate) records: Vec<ShackLogRecord>,
     pub(crate) selections: Vec<ContestSelection>,
-    /// nextContestSerial; absent in a file that keeps none.
+    /// The contest serial next under this callsign; absent in a file that keeps none.
     pub(crate) next_contest_serial: Option<i64>,
-    /// lotwNotSignedIds.
+    /// The mark not signed: the 'app_wsjtrust_contact_id' of each record that TQSL left out when it
+    /// was last to sign it. It is no field of a record, so that no export and no external log gets
+    /// it.
     pub(crate) not_signed: HashSet<String>,
     pub(crate) failure: Option<UploadFailure>,
 }

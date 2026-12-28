@@ -113,7 +113,6 @@ model:
   citations: [crates, fixtures, project-settings, README.md]
   history: {paths: [crates, fixtures, README.md, Cargo.toml]}
   strings: [fixtures]
-  exceptions: tools/comment-exceptions.json
   hooks: project-settings/product-knows-no-test.txt
 gate:
   parallel: 3

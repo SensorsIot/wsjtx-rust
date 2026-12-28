@@ -25,7 +25,6 @@ mod station;
 mod threads;
 
 pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
-pub use data_directory::{FileMoveSeam, OperatingSystemFileMove};
 pub use limits::{
     answer_headers, app_window_limits, client_build, link_limits, mcp_endpoint, protocol_versions,
     shack_end_limits, socket_protocol, tool_catalog, tool_result, upload_limits,
@@ -43,9 +42,7 @@ pub use operator_link::{
     ListenRefusalCode, Listening, MainWindow, OperatorLink, OperatorLinkSeams, PageOpening,
     ShackTimeSeam, StartProgramSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
-pub use program::{
-    data_directory, program_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram,
-};
+pub use program::{data_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram};
 pub use shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSeams, PcSessionSeam, RadioControllerSeam,
     SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal, ShackValue,
