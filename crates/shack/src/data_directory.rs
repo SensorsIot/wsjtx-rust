@@ -14,10 +14,7 @@ use std::path::{Path, PathBuf};
 use wsjt_rust_settings::{is_settings_file, settings_to_take_over, ContentToTakeOver, FileFailure};
 use wsjt_rust_shacklog::is_log_file;
 
-use crate::limits::link_traffic_log;
-use crate::operating_system::OLDER_FILE_NAME;
-
-/// The dataDirectory's folder of the link byte log and the radio link log.
+/// The dataDirectory's folder of the radio link log.
 const LOGS: &str = "Logs";
 /// The folder in the dataDirectory where the files wait to be put into their places.
 const STAGING: &str = "taking_over";
@@ -46,7 +43,7 @@ impl FileMoveSeam for OperatingSystemFileMove {
     }
 }
 
-/// The folder of the link byte log and the radio link log in the dataDirectory.
+/// The folder of the radio link log in the dataDirectory.
 pub(crate) fn logs(data_directory: &Path) -> PathBuf {
     data_directory.join(LOGS)
 }
@@ -59,7 +56,7 @@ pub(crate) fn make_ready(
 ) -> Result<(), FileFailure> {
     let at_data = FileFailure::at(data_directory);
     fs::create_dir_all(data_directory).map_err(&at_data)?;
-    // Without it only lines of these two logs are lost.
+    // Without it only lines of the radio link log are lost.
     let _ = fs::create_dir(logs(data_directory));
     let mut taking_over = TakingOver {
         data: data_directory,
@@ -98,19 +95,12 @@ fn files_of(program_directory: &Path, data_directory: &Path) -> Result<Vec<FileO
         .map(|file| (file.file_name, file.content));
     let logs = names
         .into_iter()
-        .filter(|name| is_log_file(name) || is_link_log(name))
+        .filter(|name| is_log_file(name))
         .map(|name| {
             let file = program_directory.join(&name);
             (name, ContentToTakeOver::Of(file))
         });
     Ok(settings.chain(logs).collect())
-}
-
-/// Whether a name is one of the two of the link byte log: left out where it cannot be taken over.
-fn is_link_log(name: &str) -> bool {
-    [link_traffic_log::FILE_NAME, OLDER_FILE_NAME]
-        .iter()
-        .any(|log| log.eq_ignore_ascii_case(name))
 }
 
 struct TakingOver<'a> {
@@ -122,35 +112,22 @@ struct TakingOver<'a> {
 impl TakingOver<'_> {
     /// Where a file taken over stands.
     fn place(&self, name: &str) -> PathBuf {
-        if is_link_log(name) {
-            logs(self.data).join(name)
-        } else {
-            self.data.join(name)
-        }
+        self.data.join(name)
     }
 
     /// Takes the files over, or leaves what `undo` undoes.
     fn make(&mut self, files: &[FileOf]) -> Result<(), FileFailure> {
         fs::create_dir_all(&self.staging).map_err(FileFailure::at(&self.staging))?;
-        let mut names = Vec::new();
         for (name, content) in files {
-            match self.stage(name, content) {
-                Err(_) if is_link_log(name) => {}
-                staged => {
-                    staged?;
-                    names.push(name.as_str());
-                }
-            }
+            self.stage(name, content)?;
         }
+        let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         let record = self.staging.join(RECORD);
         self.write_record(&record, &names)
             .map_err(FileFailure::at(&record))?;
         for name in names {
             let place = self.place(name);
-            match self.put(name, &place) {
-                Err(_) if is_link_log(name) => {}
-                put => put.map_err(FileFailure::at(&place))?,
-            }
+            self.put(name, &place).map_err(FileFailure::at(&place))?;
         }
         let ended = self.staging.join(ENDED_RECORD);
         fs::rename(&record, &ended)
@@ -241,7 +218,7 @@ fn names_recorded(record: &Path) -> io::Result<Vec<String>> {
 }
 
 fn can_be_taken_over(name: &str) -> bool {
-    is_settings_file(name) || is_log_file(name) || is_link_log(name)
+    is_settings_file(name) || is_log_file(name)
 }
 
 /// Whether the program's file stands in the dataDirectory itself.

@@ -1,7 +1,7 @@
 //! One connection: each of its requests through the checks of 'CL-003-08' to its answer.
 
 use std::net::TcpStream;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -21,7 +21,7 @@ use super::page_files::PageFiles;
 use super::requests::{give, ActName};
 use super::websocket;
 use super::wire::Wire;
-use super::{page_socket, ShackTimeSeam, TrafficLine, TrafficLogSeam, UisSeam};
+use super::{page_socket, ShackTimeSeam, UisSeam};
 use crate::agent_link::{AgentAnswer, AgentLink, AgentRequest};
 use crate::limits::{mcp_endpoint, socket_protocol};
 use crate::log_import::LogUpload;
@@ -37,8 +37,8 @@ pub(crate) struct LinkSeams {
     pub(crate) uis: Arc<dyn UisSeam>,
     pub(crate) agent_link: AgentLink,
     pub(crate) log_upload: Arc<LogUpload>,
-    /// The shack time and the link byte log, both for one connection at a time.
-    pub(crate) log: Mutex<(Box<dyn ShackTimeSeam>, Box<dyn TrafficLogSeam>)>,
+    /// For one connection at a time.
+    pub(crate) shack_time: Mutex<Box<dyn ShackTimeSeam>>,
     pub(crate) passed_time: Arc<dyn PassedTimeSeam>,
     pub(crate) source_commit: String,
 }
@@ -56,7 +56,6 @@ pub(crate) struct Link {
     pub(crate) sockets: AtomicUsize,
     /// The open sockets that hold a ToTell.
     pub(crate) to_tell: AtomicUsize,
-    pub(crate) last_socket: AtomicU64,
 }
 
 impl Link {
@@ -86,15 +85,8 @@ impl Link {
     }
 
     pub(crate) fn shack_time(&self) -> CurrentTimeMs {
-        let log = self.seams.log.lock();
-        log.unwrap_or_else(PoisonError::into_inner).0.current_time()
-    }
-
-    /// Writes a line of the link byte log, at the shack time now.
-    pub(crate) fn log(&self, line: impl FnOnce(CurrentTimeMs) -> TrafficLine) {
-        let log = self.seams.log.lock();
-        let (time, log) = &mut *log.unwrap_or_else(PoisonError::into_inner);
-        log.line(line(time.current_time()));
+        let time = self.seams.shack_time.lock();
+        time.unwrap_or_else(PoisonError::into_inner).current_time()
     }
 }
 
@@ -212,9 +204,8 @@ pub(crate) fn serve(tcp: TcpStream, link: &Link) {
                     let Some(to_tell) = ToTell::take(link) else {
                         return;
                     };
-                    let browser_page = link.last_socket.fetch_add(1, Ordering::SeqCst) + 1;
                     if http.wire.write(opened(key).as_bytes()).is_ok() {
-                        page_socket::run(http, link, browser_page, to_tell);
+                        page_socket::run(http, link, to_tell);
                     }
                     return;
                 }
