@@ -9,6 +9,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Instant;
@@ -482,29 +483,30 @@ impl Drop for OperatingSystemTqslProcess {
     }
 }
 
+/// The number in the name of the next file of any UploadFolder. The process shares it, so that no
+/// name comes twice and none removes the file of another.
+static NEXT_UPLOAD_NUMBER: AtomicU64 = AtomicU64::new(1);
+
 /// UploadFileSeam on a folder of the PC.
 pub struct UploadFolder {
     folder: PathBuf,
-    /// The files written so far, which tells each new file its name.
-    written: u32,
 }
 
 impl UploadFolder {
     /// The folder `folder`, which the entry point names, in which each ADIF file and each signed
     /// file stands.
     pub fn new(folder: PathBuf) -> Self {
-        Self { folder, written: 0 }
+        Self { folder }
     }
 }
 
 impl UploadFileSeam for UploadFolder {
     fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten> {
         let (path, mut file) = loop {
-            self.written = self.written.wrapping_add(1);
             let path = self.folder.join(format!(
                 "wsjt-rust-lotw-upload-{}-{}.adi",
                 std::process::id(),
-                self.written
+                NEXT_UPLOAD_NUMBER.fetch_add(1, Ordering::Relaxed)
             ));
             // TQSL writes over the start of a signed file that stands there and leaves its rest.
             if matches!(signed_path(&path).try_exists(), Ok(true)) {
