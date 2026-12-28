@@ -597,16 +597,10 @@ package WsjtRustRadioController {
     }
 
     enum def LevelResult {
-        doc /* How a level finding ended. */
+        doc /* How a level finding ended; what each result means says 'CL-044-23'. */
         enum levelSet;
-        enum alcBeforeTarget {
-            doc /* The ALC went above the ALC limit before the output power reached the power
-                   target: the audio drive one step below was found ('CL-044-23'). */
-        }
-        enum maxWithoutALC {
-            doc /* The highest audio drive reached no ALC above the ALC limit, nor the power target
-                   where the output power is judged ('CL-044-23'). */
-        }
+        enum alcBeforeTarget;
+        enum maxWithoutALC;
         enum noALC;
         enum highSWR;
         enum interrupted;

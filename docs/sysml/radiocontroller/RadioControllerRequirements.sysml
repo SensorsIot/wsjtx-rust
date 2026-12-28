@@ -1285,7 +1285,8 @@ package WsjtRustRadioControllerRequirements {
              levelMaxDb, while the audio drive one stepDb up would reach the ceiling of the band,
              and while levelMode is manual.
              At an output power of a band so low that the radio's meter reads it too low, the
-             output power of a transmission is not judged: the audio drive follows the ALC alone,
+             output power is not judged, neither too low nor too high, in a transmission and in a
+             finding (CL-044-23). In a transmission the audio drive then follows the ALC alone,
              and goes up only by the last good reading, for the next transmission, as above.
              A reading that is an SWR fault (CL-044-14) corrects no audio drive, nor does a reading
              of a transmission that arrives during a level finding or while that station's band is
@@ -1332,7 +1333,7 @@ package WsjtRustRadioControllerRequirements {
                 + "by band, Transmit, is on, off at its first start; the transmitter twin always "
                 + "keeps one for each band and has no such setting.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-032'>
@@ -1374,25 +1375,27 @@ package WsjtRustRadioControllerRequirements {
              An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
-             The tone of a finding starts at levelFinding::startDb.
-             From there the audio drive goes up, and the meters decide where the finding ends. Its
-             result tells the ShackUI what was found:
-             levelSet: the audio drive that reaches the power target within the ALC limit. Where
-             more than the output power the finding is judged by (CL-044-12) goes out, it is the
-             one a step below.
+             The tone of a finding starts at levelFinding::startDb. From there its level goes up
+             step by step; the meters are read at the start and after each step, and decide where
+             the finding ends. The band's audio drive changes at most once, at the end. The result
+             tells the ShackUI what was found:
+             levelSet: the first audio drive that reaches the power target within the ALC limit
+             is found. Where more than the output power the finding is judged by (CL-044-12) goes
+             out at it, the one a step below is found instead, also where that one does not reach
+             the power target.
              alcBeforeTarget: the ALC went above the ALC limit before the power target was reached
              within it; the audio drive one step below is found.
              maxWithoutALC: the highest audio drive, audioDrive::levelMaxDb, is found; it reached
              neither the power target nor an ALC above the ALC limit.
-             noALC: the radio gave no ALC value, and no audio drive is found. A reading without one
-             is an SWR fault all the same with an SWR of levelFinding::swrFaultX10 or more
-             (CL-044-14).
-             highSWR: a reading with an ALC value was an SWR fault (CL-044-14), and no audio drive
+             noALC: a reading had no ALC value, also where it was an SWR fault, and no audio drive
              is found.
-             At an output power of a band so low that the radio's meter reads it too low
-             (CL-044-12), a finding does not judge the output power, and the ALC alone decides: the
-             audio drive one step below the first with an ALC above the ALC limit is found, for the
-             result levelSet, and without such an ALC the highest, for the result maxWithoutALC.
+             highSWR: a reading with an ALC value was an SWR fault (CL-044-14), whatever else it
+             showed, an ALC above the ALC limit too, and no audio drive is found.
+             At an output power that is not judged (CL-044-12) this takes precedence over the list
+             above: levelSet and maxWithoutALC go by the ALC limit alone, and alcBeforeTarget does
+             not occur. With an ALC above the ALC limit the audio drive one step below is found,
+             for the result levelSet; where the highest audio drive reaches no such ALC, it is
+             found, for the result maxWithoutALC. noALC and highSWR hold as above.
              A reading of the meters that fails ends the finding with metersNotRead.
              A Tune check that fails ends the finding with interrupted, and so does an end of its
              tone that the finding did not make: the control link or the audio of the transmitter
