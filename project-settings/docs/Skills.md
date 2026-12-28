@@ -5,7 +5,7 @@ for this product only stands here. `empty` means it adds nothing to that skill.
 
 ## coding
 
-- The product is built from the SysmlModel. WSJT-X in the release the SysmlModel names
+- WSJT-X in the release the SysmlModel names
   (`../wsjtx`) is a source: read and cited, never built on. The old software in the
   history of git (`server/`, `client/`) is none.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
@@ -161,11 +161,10 @@ empty
   places, names and marks of the SysmlModel: the section `sysml-reading`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
   "permission"; "planned" only as a BuildProgress.
-- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
-  and what holds meanwhile.
 
 ## sysml-reading
 
+- **What matters** in this product is the transmitter, the shack log, a QSO, and the general rules of the SysmlModel.
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
   baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
@@ -176,9 +175,8 @@ empty
   `WstxMarks`. A file is named after its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
   that states such a name states the SysmlModel's name; there is no second name per feature.
-- A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
-  own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
-  `WsjtRustNeeds::BehaviorBaseline`.
+- WSJT-X is `WsjtRustNeeds::BehaviorBaseline`. A wanted difference from it stands as a comment in the code; one that
+  holds for several parts is a requirement with `@DiffersFromSource`.
 - `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
   SysmlModel binds to the code by `@ImplementedIn`.
 - The checks of the SysmlModel are `check` of the tool `sysml.py` and the cheap contract check `traces`

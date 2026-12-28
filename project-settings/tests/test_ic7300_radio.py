@@ -206,8 +206,11 @@ class IsThere(OnThePC):
     """--there"""
 
     def link(self, port="COM3", not_ready=()):
-        self.pc.programs[0].values.update(cat_place={"serial_port": port, "serial_rate": 9600},
-                                          radio_not_ready=list(not_ready))
+        """The settings name the port; the running program tells only whether it has its link."""
+        settings = self.pc.settings_folder / "shack_settings.json"
+        saved = json.loads(settings.read_text(encoding="utf-8")) if settings.exists() else {}
+        settings.write_text(json.dumps({**saved, "cat_place": {"serial_port": port, "serial_rate": 9600}}), encoding="utf-8")
+        self.pc.programs[0].values.update(radio_not_ready=list(not_ready))
 
     def held(self):
         self.radio = mock.Mock(side_effect=tool.Held())
@@ -255,11 +258,12 @@ class IsThere(OnThePC):
                 self.assert_said(None)
 
     def test_the_program_that_holds_the_port_without_a_link_there_or_unreadable_tells_nothing(self):
-        def unreadable(view):
-            return lambda: (self.link(), self.pc.unreadable.add(view))
+        def settings(text):
+            return lambda: (self.link(), (self.pc.settings_folder / "shack_settings.json").write_text(text, encoding="utf-8"))
         for name, happens in {
                 "no link": lambda: self.link(not_ready=["link_missing"]), "a link at another port": lambda: self.link("COM77"),
-                "no place": lambda: None, "cat_place": unreadable("cat_place"), "radio_not_ready": unreadable("radio_not_ready"),
+                "no place": lambda: None, "settings without a place": settings('{"cat_place": null}'), "settings cut off": settings('{"cat_'),
+                "radio_not_ready": lambda: (self.link(), self.pc.unreadable.add("radio_not_ready")),
                 "no answer": lambda: (self.link(), setattr(self.pc.behaviours[OLD], "answers", False))}.items():
             with self.subTest(name):
                 self.set_up()
