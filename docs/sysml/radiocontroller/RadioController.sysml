@@ -600,7 +600,8 @@ package WsjtRustRadioController {
                    target: the audio drive one step below was found ('CL-044-23'). */
         }
         enum maxWithoutALC {
-            doc /* The highest audio drive reached neither the power target nor the ALC limit. */
+            doc /* The highest audio drive reached no ALC above the ALC limit, nor the power target
+                   where the output power is judged ('CL-044-23'). */
         }
         enum noALC;
         enum highSWR;

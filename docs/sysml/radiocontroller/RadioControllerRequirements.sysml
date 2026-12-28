@@ -1338,24 +1338,24 @@ package WsjtRustRadioControllerRequirements {
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
              The tone of a finding starts at levelFinding::startDb.
-             levelFinding::settleMs after the tone of a finding has started (AudioStarted), and
-             settleMs after each answer to the finding's last reading, the transmitter twin reads
-             the meters and decides by the first of the seven rules below that applies, in their
-             order, and the order counts.
-             Without an ALC value the finding ends with noALC. A reading that also has an SWR of
-             levelFinding::swrFaultX10 or more is an SWR fault all the same (CL-044-14).
-             With an SWR of swrFaultX10 or more the finding ends with highSWR, and the reading is
-             an SWR fault (CL-044-14).
-             With an ALC above the ALC limit the audio drive one step below the present one, and not
-             below audioDrive::levelMinDb, is found, for the result alcBeforeTarget.
-             With an output power above the band's output power the audio drive one step below the
-             present one, and not below levelMinDb, is found, for the result levelSet.
-             With an output power at or above the power target the present audio drive is found, for
-             the result levelSet.
-             At audioDrive::levelMaxDb that audio drive is found, for the result maxWithoutALC.
-             Otherwise the audio drive goes one step up and the tone follows.
-             Every two neighbouring rules of the first six can both apply, and the first
-             decides; the seventh applies only where none of them applies.
+             From there the audio drive goes up, and the meters decide where the finding ends. Its
+             result tells the ShackUI what was found:
+             levelSet: the audio drive that reaches the power target within the ALC limit. Where
+             more than the output power the finding is judged by (CL-044-12) goes out, it is the
+             one a step below.
+             alcBeforeTarget: the ALC went above the ALC limit before the power target was reached
+             within it; the audio drive one step below is found.
+             maxWithoutALC: the highest audio drive, audioDrive::levelMaxDb, is found; it reached
+             neither the power target nor an ALC above the ALC limit.
+             noALC: the radio gave no ALC value, and no audio drive is found. A reading without one
+             is an SWR fault all the same with an SWR of levelFinding::swrFaultX10 or more
+             (CL-044-14).
+             highSWR: a reading with an ALC value was an SWR fault (CL-044-14), and no audio drive
+             is found.
+             At an output power of a band so low that the radio's meter reads it too low
+             (CL-044-12), a finding does not judge the output power, and the ALC alone decides: the
+             audio drive one step below the first with an ALC above the ALC limit is found, for the
+             result levelSet, and without such an ALC the highest, for the result maxWithoutALC.
              A reading of the meters that fails ends the finding with metersNotRead.
              A Tune check that fails ends the finding with interrupted, and so does an end of its
              tone that the finding did not make: the control link or the audio of the transmitter
@@ -1378,12 +1378,19 @@ package WsjtRustRadioControllerRequirements {
              at the start of the next finding, and at a SetAudioDrive taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-028'> 'An audio drive found on request and set' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 3; }
+        objective { verify 'CL-044-23'; }
+    }
+
+    verification <'TC-044-035'>
+        'A level finding at a very low output power ends without powerNotReached' {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
         objective { verify 'CL-044-23'; }
     }
 
