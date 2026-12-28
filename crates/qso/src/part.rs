@@ -552,7 +552,7 @@ impl QSO {
 impl QSO {
     /// Gives a start in place of what is active, as from starting. One that begins nothing leaves
     /// everything as it was ('CL-111-02'). The start is given the QSO it replaces, which is among
-    /// the kept ones by then, and gives it to `end_replaced` once nothing refuses it any more.
+    /// the kept ones by then, and gives it to `end_replaced` once nothing can refuse it.
     fn start_in_place(
         &mut self,
         start: impl FnOnce(&mut Self, Option<Active>) -> Result<(), StartRefusal>,
