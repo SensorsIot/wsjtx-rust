@@ -1285,9 +1285,10 @@ package WsjtRustRadioControllerRequirements {
              levelMaxDb, while the audio drive one stepDb up would reach the ceiling of the band,
              and while levelMode is manual.
              At an output power of a band so low that the radio's meter reads it too low, the
-             output power is not judged, neither too low nor too high, in a transmission and in a
-             finding (CL-044-23). In a transmission the audio drive then follows the ALC alone,
-             and goes up only by the last good reading, for the next transmission, as above.
+             output power the meter reads is not judged, neither too low nor too high, in a
+             transmission and in a finding (CL-044-23). In a transmission the audio drive then
+             follows the ALC alone, and goes up only by the last good reading, for the next
+             transmission, as above.
              A reading that is an SWR fault (CL-044-14) corrects no audio drive, nor does a reading
              of a transmission that arrives during a level finding or while that station's band is
              unknown.
@@ -1298,7 +1299,8 @@ package WsjtRustRadioControllerRequirements {
              reading the band's output power is the one the reading is judged by.
              The power target of a band is levelMonitor::targetPct percent of the output power its
              readings are judged by; the ALC limit is levelMonitor::alcLimitPct. Both hold for a
-             correction and for a finding (CL-044-23).
+             correction and for a finding (CL-044-23), the power target only if the output power
+             the meter reads is judged.
              A ceiling belongs to one band: an audio drive of a band that the next good reading after
              the one that raised it lowers, both readings made on that band, is that band's ceiling,
              and the band's audio drive does not go up to it again. Each band has at most one
@@ -1333,7 +1335,7 @@ package WsjtRustRadioControllerRequirements {
                 + "by band, Transmit, is on, off at its first start; the transmitter twin always "
                 + "keeps one for each band and has no such setting.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-032'>
@@ -1361,9 +1363,9 @@ package WsjtRustRadioControllerRequirements {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
              transmitter twin MUST find with the Tune tone ('CL-111-06') and the radio's meters
-             the audio drive of the station's band that gives the power target within the ALC
-             limit (CL-044-12), set it as the band's audio drive, and tell how the finding ended
-             (levelFinding, result).
+             the audio drive of the station's band that gives the power target, if the output power
+             the meter reads is judged, within the ALC limit (CL-044-12), set it as the band's
+             audio drive, and tell how the finding ended (levelFinding, result).
              A request for a level finding is refused with the first of these that applies, in
              this order, and the order counts: the refusals of CL-009-17 for a level finding;
              notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
@@ -1391,9 +1393,9 @@ package WsjtRustRadioControllerRequirements {
              is found.
              highSWR: a reading with an ALC value was an SWR fault (CL-044-14), whatever else it
              showed, an ALC above the ALC limit too, and no audio drive is found.
-             At an output power that is not judged (CL-044-12) this takes precedence over the list
-             above: levelSet and maxWithoutALC go by the ALC limit alone, and alcBeforeTarget does
-             not occur. With an ALC above the ALC limit the audio drive one step below is found,
+             If the output power the meter reads is not judged (CL-044-12), this takes precedence
+             over the list above: levelSet and maxWithoutALC go by the ALC limit alone, and
+             alcBeforeTarget does not occur. With an ALC above the ALC limit the audio drive one step below is found,
              for the result levelSet; where the highest audio drive reaches no such ALC, it is
              found, for the result maxWithoutALC. noALC and highSWR hold as above.
              A reading of the meters that fails ends the finding with metersNotRead.
@@ -1418,7 +1420,7 @@ package WsjtRustRadioControllerRequirements {
              at the start of the next finding, and at a SetAudioDrive taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-028'> 'An audio drive found on request and set' {
@@ -1431,7 +1433,7 @@ package WsjtRustRadioControllerRequirements {
         'A level finding at a very low output power ends without powerNotReached' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
-        objective { verify 'CL-044-23'; }
+        objective { verify 'CL-044-12'; verify 'CL-044-23'; }
     }
 
     requirement <'CL-044-14'> 'The transmit signal watched' {

@@ -1613,7 +1613,7 @@ LevelMode:
 LevelWarning:
   group: value
   is: "A trouble of the transmit signal: ALC high, SWR high, output power low, an SWR fault, or a
-    level finding that, where the output power is judged, met the ALC limit before the power
+    level finding that, if the output power is judged, met the ALC limit before the power
     target (power not reached)."
   for: "The operator learns of a fault without watching the meters."
   limits: "ALC high and SWR high last over several transmissions; output power low shows at once,
@@ -1922,7 +1922,7 @@ level finding:
     radio's meters."
   for: "Each band gets its drive without the operator turning a knob."
   limits: "Only in automatic LevelMode, on the operator's request. It raises the drive to the
-    power target, where the output power is judged, and stops at the ALC limit. It sets nothing at
+    power target, if the output power is judged, and stops at the ALC limit. It sets nothing at
     the radio; the audio drive it finds counts at once for the band; the station's band cannot be
     changed while it runs."
   source: "ours"
