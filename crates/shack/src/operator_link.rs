@@ -23,7 +23,7 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
@@ -60,10 +60,8 @@ pub struct OperatorLinkSeams {
     pub agent_link: AgentLink,
     /// The upload of a log file, the one the agent link has too.
     pub log_upload: Arc<LogUpload>,
-    /// The shack time of the link byte log.
+    /// The shack time of the station.tick.
     pub shack_time: Box<dyn ShackTimeSeam>,
-    /// The link byte log; in the product TrafficLogFolder.
-    pub traffic_log: Box<dyn TrafficLogSeam>,
     /// The passed time of SocketProtocol and of UploadLimits.
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// OperatorLink::sourceCommit; in the product source_commit of the build's
@@ -130,36 +128,11 @@ pub trait UisSeam: Send + Sync {
     }
 }
 
-/// ShackTime::currentTimeMs, read from the link's threads for the station.tick (SocketProtocol) and
-/// the link byte log (LinkTrafficLog). The SysmlModel has no port of the operator link for it.
+/// ShackTime::currentTimeMs, read from the link's threads for the station.tick (SocketProtocol). The
+/// SysmlModel has no port of the operator link for it.
 pub trait ShackTimeSeam: Send {
     /// currentTimeMs, read now.
     fn current_time(&self) -> CurrentTimeMs;
-}
-
-/// One line of the link byte log.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TrafficLine {
-    /// The shack time at which the message went out.
-    pub at: CurrentTimeMs,
-    /// The BrowserPage: the number of its socket in this run.
-    pub browser_page: u64,
-    /// The bytes of the message.
-    pub bytes: usize,
-}
-
-impl TrafficLine {
-    /// The line as it stands in the file, without its line feed: `at`, `browser_page` and `bytes`
-    /// as decimal numbers with one space between them.
-    pub fn text(&self) -> String {
-        format!("{} {} {}", self.at.0, self.browser_page, self.bytes)
-    }
-}
-
-/// WsjtRustShack::LinkTrafficLog.
-pub trait TrafficLogSeam: Send {
-    /// Takes a line and returns at once; a line that cannot be written is lost.
-    fn line(&mut self, line: TrafficLine);
 }
 
 /// The app windows on the desktop of the Windows user who runs the program ('CL-103-01',
@@ -300,7 +273,7 @@ impl OperatorLink {
                 uis: seams.uis,
                 agent_link: seams.agent_link,
                 log_upload: seams.log_upload,
-                log: Mutex::new((seams.shack_time, seams.traffic_log)),
+                shack_time: Mutex::new(seams.shack_time),
                 passed_time: seams.passed_time,
                 source_commit: seams.source_commit,
             },
@@ -311,7 +284,6 @@ impl OperatorLink {
             ended: AtomicBool::new(false),
             sockets: AtomicUsize::new(0),
             to_tell: AtomicUsize::new(0),
-            last_socket: AtomicU64::new(0),
         };
         let link = Arc::new(link);
         Ok(OperatorLink {

@@ -29,6 +29,8 @@ fn put_damaged(b: &Bench, callsign: &str) {
     fs::write(b.file_of(callsign), content).expect("a file of the test");
 }
 
+/// A damaged log is never overwritten by an empty one: the program does not start with it and names
+/// the file, so that the operator can still save his QSOs out of it.
 // Proves: TC-011-005
 #[test]
 fn damaged_file_of_the_present_callsign_log_ends_the_start_and_is_left() {
@@ -44,6 +46,8 @@ fn damaged_file_of_the_present_callsign_log_ends_the_start_and_is_left() {
     assert_eq!(b.folder.files(), files, "left byte for byte");
 }
 
+/// A damaged log of another of his callsigns keeps the operator from no QSO, and nothing writes over
+/// it, so that its QSOs can still be saved.
 // Proves: TC-011-005
 #[test]
 fn damaged_file_of_another_callsign_log_is_named_and_left_also_by_an_import() {
@@ -68,11 +72,13 @@ fn damaged_file_of_another_callsign_log_is_named_and_left_also_by_an_import() {
     assert_eq!(b.folder.files(), files, "left byte for byte");
 }
 
-/// One record has every field, each confirmation among them, one has letters beyond ASCII and an
-/// end tag in its values.
+/// The operator can move his log to another PC by its export and get every QSO back, with every
+/// value and confirmation it had.
 // Proves: TC-011-005
 #[test]
 fn export_taken_by_an_empty_log_gives_the_same_records_in_the_same_order() {
+    // One record has every field, each confirmation among them, one has letters beyond ASCII and an
+    // end tag in its values.
     let mut whole = worked(SHACK_CALL, 5);
     for (name, value) in OTHER_FIELDS {
         set_field(&mut whole, name, value);
@@ -100,8 +106,8 @@ fn export_taken_by_an_empty_log_gives_the_same_records_in_the_same_order() {
     }
 }
 
-/// Another program has the file of the second callsign log open during the first start, so that its
-/// write fails once the first callsign log is written.
+/// When the log of an older version is split up by callsign and that fails halfway, the next start
+/// ends it, and the operator neither loses a QSO nor gets one twice.
 // Proves: TC-011-005
 #[test]
 fn taking_over_that_failed_at_the_second_log_takes_each_record_once_at_the_next_start() {
@@ -120,6 +126,7 @@ fn taking_over_that_failed_at_the_second_log_takes_each_record_once_at_the_next_
     let text = kept_text(&mixed);
     fs::write(b.file_without_callsign(), &text).expect("a file of the test");
     b.put_log(OTHER, &[worked(OTHER, 9)]);
+    // The write of the second callsign log fails once the first one is written.
     let held = open_in_another_program(&b.file_of(OTHER));
     b.start();
     b.wait(FILE_WAIT_MS);
@@ -151,4 +158,84 @@ fn taking_over_that_failed_at_the_second_log_takes_each_record_once_at_the_next_
     let aside = fs::read_to_string(b.folder.join(ASIDE));
     assert_eq!(aside.expect("kept aside"), text, "whole");
     assert_eq!(b.folder.files().len(), 3, "both logs and the file aside");
+}
+
+/// When the log of an older version is split up by callsign and the log of one callsign is damaged,
+/// the QSOs of that callsign wait until it is repaired, so that none is lost and none comes twice.
+// Proves: TC-011-005
+#[test]
+fn records_of_a_log_that_cannot_be_read_wait_and_are_taken_once_when_it_can_be() {
+    const THIRD: &str = "DL1XYZ";
+    let mut b = Bench::unstarted();
+    let unnamed = ShackLogRecord {
+        station_callsign: None,
+        ..worked(SHACK_CALL, 6)
+    };
+    let mixed = [
+        worked(SHACK_CALL, 3),
+        worked(OTHER, 4),
+        worked(THIRD, 5),
+        unnamed,
+        worked(OTHER, 7),
+    ];
+    let text = kept_text(&mixed);
+    fs::write(b.file_without_callsign(), &text).expect("a file of the test");
+    put_damaged(&b, OTHER);
+    let damaged = fs::read(b.file_of(OTHER)).expect("a file of the test");
+    let own = [3, 6].map(|n| worked(SHACK_CALL, n));
+    b.start();
+
+    // The second start finds the file of the waiting records and still cannot read their log.
+    for start in ["the first start", "the second"] {
+        assert_eq!(b.log().log_file_read(), Some(LogFileRead::RecordsRead));
+        assert_eq!(b.records(), own, "the other QSOs, once, {start}");
+        let aside = fs::read_to_string(b.folder.join(ASIDE));
+        assert_eq!(aside.expect("kept aside"), text, "unchanged, {start}");
+        let waiting = fs::read_to_string(b.file_without_callsign());
+        let waiting = waiting.expect("the file of the QSOs that wait");
+        let (_, waiting) = waiting.split_once("<eoh>\n").expect("a header");
+        let expected = [4, 7].map(|n| record_line(&worked(OTHER, n))).concat();
+        assert_eq!(waiting, expected, "the QSOs that wait, {start}");
+        let left = fs::read(b.file_of(OTHER)).expect("the damaged file");
+        assert_eq!(left, damaged, "left as it is, {start}");
+        b.restart();
+    }
+
+    b.put_log(OTHER, &[worked(OTHER, 9)]);
+    b.restart();
+    let others = [9, 4, 7].map(|n| worked(OTHER, n));
+    for start in ["the start that can read it", "the one after it"] {
+        assert!(b.log().unreadable_callsign_logs().is_empty(), "{start}");
+        assert_eq!(b.records(), own, "{start}");
+        assert!(!b.file_without_callsign().exists(), "none waits, {start}");
+        b.restart_as(OTHER);
+        assert_eq!(b.records(), others, "each that waited once, {start}");
+        b.restart_as(THIRD);
+        assert_eq!(b.records(), [worked(THIRD, 5)], "{start}");
+        b.restart_as(SHACK_CALL);
+    }
+}
+
+/// A power cut while a QSO is being logged cannot destroy the log, since the new log is written
+/// beside the old one, which stays whole until the new one takes its place.
+// Proves: TC-011-005
+#[test]
+fn log_file_from_before_a_qso_keeps_its_whole_content_when_the_qso_is_kept() {
+    let mut b = Bench::keeping(&[qso(1)]);
+    let before = fs::read(b.log_file()).expect("the log file");
+    // A second name of the same file on the disk: what is written into that file shows here.
+    let same_file = b.folder.join("before.txt");
+    fs::hard_link(b.log_file(), &same_file)
+        .unwrap_or_else(|e| panic!("inconclusive: the disk gives no second name of a file: {e}"));
+    b.complete("A", qso(2));
+
+    let after = fs::read(&same_file).expect("the file from before");
+    assert_eq!(
+        String::from_utf8_lossy(&after),
+        String::from_utf8_lossy(&before),
+        "nothing is written into the existing log file"
+    );
+    b.restart();
+    let expected = [1, 2].map(|n| record_of(&qso(n)));
+    assert_eq!(b.records(), expected, "the QSO is kept");
 }

@@ -377,7 +377,7 @@ radio link log:
   is: "The file in which the radio controller writes each exchange with a radio through CAT that
     failed: when, what was asked and how it ended."
   for: "After a disturbance of the radio link its cause can be read."
-  limits: "It stands with the other logs in the dataDirectory and never leaves the PC. An exchange
+  limits: "It stands in the folder Logs of the dataDirectory and never leaves the PC. An exchange
     that did not fail is not in it. Nothing waits for it, and no part reads it."
   not: [ShackLog, radio link]
   source: "ours"
@@ -472,7 +472,7 @@ dataDirectory:
     directory, where the running file stands; the program writes nothing there, unless that is
     the dataDirectory or the operator names it. In the dataDirectory stand the small file that
     names the settingsDirectory, the settings and the shack log while none is named, the record
-    of a change of the settings, the place of the main window, and the logs. Without it no shack
+    of a settings change, the main window's place, and the radio link log. Without it no shack
     starts."
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"

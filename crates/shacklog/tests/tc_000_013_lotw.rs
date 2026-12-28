@@ -94,11 +94,14 @@ fn of_records(records: &[&ShackLogRecord]) -> Vec<Fields> {
     records.iter().map(|r| fields_for_tqsl(r)).collect()
 }
 
-/// The present callsign is the second of the two as text; one QSO has every field a record can have.
+/// LoTW gets every QSO signed for the callsign it was worked under, since it confirms no QSO signed
+/// for another one.
 // Proves: TC-000-013
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn the_qsos_of_two_callsigns_go_each_signed_for_its_callsign_and_are_marked_sent() {
+    // The present callsign is the second of the two as text; one QSO has every field a record can
+    // have.
     const OTHER: &str = "DL1XYZ";
     let sim = TqslSimulator::new("");
     let uploads = TestFolder::new();
@@ -150,8 +153,8 @@ fn the_qsos_of_two_callsigns_go_each_signed_for_its_callsign_and_are_marked_sent
     }
 }
 
-/// At the second end the simulator has signed the QSOs before, as TQSL then has: it leaves them out
-/// where it is not asked for all.
+/// QSOs that did not reach LoTW go again when the operator next closes the program, and he sees until
+/// then that the upload failed, so that no confirmation is lost unnoticed.
 // Proves: TC-000-013
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
@@ -169,6 +172,7 @@ fn failed_upload_marks_no_qso_sent_and_the_next_end_sends_them() {
     assert_eq!(b.records(), [first.clone(), second.clone()]);
     assert_eq!(b.log().lotw_upload_failures(), failed);
 
+    // TQSL has signed the QSOs before, and leaves such ones out where it is not asked for all.
     let before = [&first, &second].map(|r| format!("signed before: {}", r.call));
     sim.control(&before.join("\n"));
     end_shack(&mut b);
@@ -181,6 +185,8 @@ fn failed_upload_marks_no_qso_sent_and_the_next_end_sends_them() {
     }
 }
 
+/// One QSO that TQSL cannot sign keeps no other from LoTW, and the operator is told which one it is
+/// until it is sent.
 // Proves: TC-000-013
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
@@ -225,12 +231,14 @@ fn qso_tqsl_cannot_sign_is_named_from_the_next_start_until_it_is_sent() {
     assert_eq!(b.log().lotw_not_signed_qsos(), []);
 }
 
-/// At each of the first two ends TQSL takes one part, and its run that signs the next one does not
-/// end; the third end sends the rest.
+/// A log too large for one upload still reaches LoTW whole, a part each time the operator closes the
+/// program, and his newest QSOs do not wait behind the old ones.
 // Proves: TC-000-013
 #[test]
 #[ignore = "the TQSL simulator: suite shacklog-simulator"]
 fn log_too_large_for_one_end_is_sent_over_several_the_newest_qso_first() {
+    // At each of the first two ends TQSL takes one part, and its run that signs the next one does
+    // not end; the third end sends the rest.
     let sim = TqslSimulator::new("sign: 0\nsign: no end\nsign: 0\nsign: no end\nsign: 0");
     let uploads = TestFolder::new();
     let mut b = bench(&[(SHACK_CALL, &station_location())], &sim, &uploads);

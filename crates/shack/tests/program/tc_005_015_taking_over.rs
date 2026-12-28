@@ -41,8 +41,8 @@ const CALLSIGN_LOG_COPY: &str = "wsjt-rust-shacklog-Q0SHK.form-2-1.adi";
 const LOG_ASIDE: &str = "wsjt-rust-shacklog.aside-1.adi";
 /// The next free name of a file kept aside ('CL-010-38').
 const NEXT_LOG_ASIDE: &str = "wsjt-rust-shacklog.aside-2.adi";
-const LINK_LOG: &str = "link-traffic.log";
-const OLDER_LINK_LOG: &str = "link-traffic.1.log";
+/// The radio link log by its path in the dataDirectory.
+const RADIO_LINK_LOG: &str = "Logs/radio-link.log";
 /// Where an unfinished taking over leaves its files and its record.
 pub(super) const TAKING_OVER: &str = "taking_over";
 
@@ -186,8 +186,6 @@ fn put_every_file(start: &Start) {
     put("wsjt-rust-shacklog.form-1-1.adi", b"\xfd a copy of the log");
     put(CALLSIGN_LOG_COPY, b"\xfc a copy of a callsign log");
     put(LOG_ASIDE, b"\xfb a log kept aside");
-    put(LINK_LOG, b"1797249600000 1 300\n");
-    put(OLDER_LINK_LOG, b"1797249500000 1 20\n");
     put("cert.pem", b"a TLS file");
     put("notes.txt", b"the operator's own");
 }
@@ -196,17 +194,9 @@ const NOT_TAKEN_OVER: [&str; 2] = ["cert.pem", "notes.txt"];
 
 /// What the dataDirectory holds after everything of `program` was taken over.
 fn taken_over(program: &Tree) -> Tree {
-    let mut all = Tree::from([("Logs/".to_string(), Vec::new())]);
-    for (name, bytes) in program {
-        if NOT_TAKEN_OVER.contains(&name.as_str()) {
-            continue;
-        }
-        let place = match name.starts_with("link-traffic.") {
-            true => format!("Logs/{name}"),
-            false => name.clone(),
-        };
-        all.insert(place, bytes.clone());
-    }
+    let mut all = program.clone();
+    all.retain(|name, _| !NOT_TAKEN_OVER.contains(&name.as_str()));
+    all.extend(only_logs());
     all
 }
 
@@ -696,17 +686,18 @@ fn with_a_record_of_an_unfinished_change_alone_in_the_data_directory_nothing_is_
     }
 }
 
-// Factor: programDirectory=everyFile
-// Proves: TC-005-015-E
+/// A log in the folder Logs does not keep the shack from taking over the operator's settings and
+/// QSOs, and it stays.
+// Proves: TC-005-015
 #[test]
 fn a_data_directory_with_its_folder_logs_alone_takes_everything_over() {
     let folder = TestFolder::new();
     let mut start = start_with_every_file(&folder);
-    let logs = start.data_directory.join("Logs");
-    fs::create_dir_all(&logs).expect("the folder Logs");
-    // A link byte log that stands there already is no failure, and stays.
-    fs::write(logs.join(LINK_LOG), "its own\n").expect("a file of the test");
-    takes_everything_over(&mut start, &[("Logs/link-traffic.log", "its own\n")]);
+    let data = &start.data_directory;
+    fs::create_dir_all(data.join("Logs")).expect("the folder Logs");
+    // What stands in it is no file of the dataDirectory's own, and stays.
+    fs::write(data.join(RADIO_LINK_LOG), "its own\n").expect("a file of the test");
+    takes_everything_over(&mut start, &[(RADIO_LINK_LOG, "its own\n")]);
 }
 
 // Factor: dataDirectory=cannotBeRead
@@ -886,23 +877,6 @@ fn a_file_of_the_program_directory_that_is_held_ends_the_start_at_once() {
         drop(held);
         takes_everything_over(&mut start, &[]);
     }
-}
-
-// Factor: programDirectory=everyFile
-// Proves: TC-005-015-E
-#[test]
-fn a_link_byte_log_that_cannot_be_taken_over_is_left_out() {
-    let folder = TestFolder::new();
-    let mut start = start_with_every_file(&folder);
-    let mut expected = taken_over(&tree(&start.program_directory));
-    expected
-        .remove("Logs/link-traffic.log")
-        .expect("one of them");
-    let held = hold(&start.program_directory.join(LINK_LOG));
-    let (program, data) = in_service(&mut start);
-    assert_eq!(data, expected);
-    works_on_with_every_file(&program);
-    drop(held);
 }
 
 // Factor: programDirectory=unfinishedChangeThere, takingOver=fails

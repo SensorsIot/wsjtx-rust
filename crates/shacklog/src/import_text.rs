@@ -1,5 +1,8 @@
 //! The text of a file of a log import ('CL-010-18'): its bytes as characters, its tags, and the
 //! counts by which the length of a tag ends its value.
+//!
+//! ADIF 3.1.8 allows only ASCII in an ADI file, where a byte is a character. Other log programs
+//! write UTF-8 or Windows-1252 and count bytes or characters, and their QSOs are taken too.
 
 use std::borrow::Cow;
 use std::ops::Range;
@@ -118,7 +121,13 @@ impl<'a> FileText<'a> {
     }
 
     /// The end of the value of `length` behind the field's tag at `place`; none where no count
-    /// applies. `is_own` stands for a record of the shack log's own export.
+    /// applies. `is_own` stands for a record of the shack log's own export, which counts characters
+    /// and whose values may hold what looks like an end tag.
+    ///
+    /// The count in bytes is tried before that in characters: a file that counts bytes can look
+    /// right by characters, since the blank behind a value is swallowed unseen. A count that ends
+    /// right before a tag goes before one that a comment follows, which is the weaker sign. No
+    /// count may take an end tag into a value, else the value swallows a QSO.
     pub(crate) fn value_end(&self, place: usize, length: usize, is_own: bool) -> Option<usize> {
         let start = self.tags[place].end;
         let by_characters = self.characters.end(&self.text, start, length);
