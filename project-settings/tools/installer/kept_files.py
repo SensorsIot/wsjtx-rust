@@ -13,7 +13,11 @@ import json
 import os
 import re
 import shutil
+import time
 from pathlib import Path
+
+from . import limits
+from .outcome import Unreachable
 
 DIRECTORY_FILE = "settings_directory.json"
 SHACK_SETTINGS = "shack_settings.json"
@@ -53,26 +57,47 @@ def kept_in(folder):
     return sorted(p.name for p in folder.iterdir() if p.is_file() and is_kept(p.name)) if folder.is_dir() else []
 
 
-def member(path, name):
+def member(path, name, content=Path.read_bytes):
     """A member of a settings file, None where the file or the member cannot be read."""
     try:
-        said = json.loads(path.read_text(encoding="utf-8"))
+        said = json.loads(content(path))
     except (OSError, ValueError):
         return None
     return said.get(name) if isinstance(said, dict) else None
 
 
-def settings_folder(data):
+def settled(data):
+    """How to read a settings file of a program that may be saving. It replaces a file in two steps, named in its open
+    journal: the file is away for a moment, or Windows still holds it. FileNotFoundError only where there is none;
+    Unreachable where the file does not come in its time."""
+    def content(path):
+        until = time.monotonic() + limits.SAVING
+        while True:
+            try:
+                return path.read_bytes()
+            except FileNotFoundError:
+                if not (data / JOURNALS[0]).exists() and not path.exists():
+                    raise
+            except OSError:
+                pass
+            if time.monotonic() >= until:
+                raise Unreachable(f"the program's address is not known: {path.name} cannot be read")
+            time.sleep(0.05)
+    return content
+
+
+def settings_folder(data, content=Path.read_bytes):
     """The folder the settings and the shack's logs stand in: the settingsDirectory named, else the dataDirectory."""
-    named = member(data / DIRECTORY_FILE, "settings_directory")
+    named = member(data / DIRECTORY_FILE, "settings_directory", content)
     if isinstance(named, str) and Path(named).is_absolute() and Path(named).is_dir():
         return Path(named)
     return data
 
 
 def web_bind(data):
-    """The address the program listens on, by its settings."""
-    bind = member(settings_folder(data) / SHACK_SETTINGS, "web_bind")
+    """The address the program listens on, by its settings; the one of the first start where none are saved yet."""
+    content = settled(data)
+    bind = member(settings_folder(data, content) / SHACK_SETTINGS, "web_bind", content)
     return bind if isinstance(bind, str) and re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[0-9.]+):\d{1,5}", bind) else WEB_BIND
 
 
