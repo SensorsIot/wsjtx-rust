@@ -256,9 +256,8 @@ package WsjtRustQSO {
         exhibit state life {
             doc /* The transitions by the counted messages of one period of the other station are
                    taken together, as 'CL-010-02' says. Where a transition from rogers and one from
-                   active both apply, the one from rogers is taken. A start that takes the place of
-                   a QSO in rogers with tx4Completed, and at which it does not go on ('CL-010-34'),
-                   first sends its CompletedQSO. */
+                   active both apply, the one from rogers is taken. What a start in place of a QSO
+                   with a station does to that QSO, 'CL-011-04' says. */
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier

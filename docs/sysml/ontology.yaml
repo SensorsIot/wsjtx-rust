@@ -1785,9 +1785,9 @@ QSO start:
     QSO."
   limits: "The manual selector gives the operator's, Auto its own, and the QSO does not know whose
     it is. It counts at once and takes the place of a CQ or of a QSO with a station, which ends
-    as at a HaltQSO; a CQ asked for during a CQ changes nothing. A start takes the station's life
-    to transmit. One that cannot be made, as a call while receive is not ready, starts nothing and
-    leaves the QSO as it is."
+    as at a HaltQSO unless it goes on at that start; a CQ asked for during a CQ changes nothing. A
+    start takes the station's life to transmit. One that cannot be made, as a call while receive is
+    not ready, starts nothing and leaves the QSO as it is."
   source: "ours"
 
 call:
@@ -1815,8 +1815,8 @@ double-click:
     station."
   for: "The operator picks whom to call with one act, whichever line the station stands in."
   limits: "It counts at once and asks nothing, also on a CQ that is not for the station: a QSO in
-    progress ends, and the call takes its place. While Auto is on or receive is not ready
-    it starts nothing and ends nothing."
+    progress ends, and the call takes its place, unless that QSO goes on at the call. While Auto is
+    on or receive is not ready it starts nothing and ends nothing."
   source: "WSJT-X (double-click on a decode)"
 
 Free:
