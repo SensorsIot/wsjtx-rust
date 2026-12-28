@@ -355,7 +355,7 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    requirement <'CL-009-10'>'A text packed as WSJT-X packs it' {
+    requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST pack the text of every message to send into the 77 bits that WSJT-X's
              packer gives for it, in the form in which WSJT-X transmits it, and refuse a text that
