@@ -88,7 +88,6 @@ impl Store {
             question_directory: None,
             display_settings: defaults::display_settings(),
             psk_spots_read: ShackSettings::PSK_SPOTS_READ,
-            psk_spots_used: ShackSettings::PSK_SPOTS_USED,
             shack_id,
             psk_spots_broker: None,
             reception_reports_sent: ShackSettings::RECEPTION_REPORTS_SENT,
@@ -235,7 +234,6 @@ impl Store {
             station_ui_shown: v.station_ui_shown,
             shack_id: v.shack_id,
             psk_spots_read: v.psk_spots_read,
-            psk_spots_used: v.psk_spots_used,
             psk_spots_broker: v.psk_spots_broker,
             reception_reports_sent: v.reception_reports_sent,
             revision: v.revision,
@@ -294,7 +292,6 @@ impl Store {
         v.station_ui_shown = k.station_ui_shown;
         v.shack_id = k.shack_id;
         v.psk_spots_read = k.psk_spots_read;
-        v.psk_spots_used = k.psk_spots_used;
         v.psk_spots_broker = k.psk_spots_broker;
         v.reception_reports_sent = k.reception_reports_sent;
         v.revision = k.revision;

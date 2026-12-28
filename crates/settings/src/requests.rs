@@ -242,7 +242,6 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::StationUIShown(_) => "stationUIShown",
         C::SettingsDirectory(_) => "settingsDirectory",
         C::PskSpotsRead(_) => "pskSpotsRead",
-        C::PskSpotsUsed(_) => "pskSpotsUsed",
         C::PskSpotsBroker(_) => "pskSpotsBroker",
         C::ReceptionReportsSent(_) => "receptionReportsSent",
         C::ShackContinent(_) => "shackContinent",
@@ -330,7 +329,6 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::StationUIShown(_) => 13,
         C::SettingsDirectory(_) => 14,
         C::PskSpotsRead(_) => 15,
-        C::PskSpotsUsed(_) => 16,
         C::PskSpotsBroker(_) => 17,
         C::ReceptionReportsSent(_) => 18,
         C::ShackContinent(_) => 19,
@@ -551,7 +549,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         | C::RetainTxPower(_)
         | C::RetainPropagationMode(_)
         | C::PskSpotsRead(_)
-        | C::PskSpotsUsed(_)
         | C::ReceptionReportsSent(_)
         | C::ShackContinent(_)
         | C::HoldTx(_)
@@ -600,7 +597,6 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::StationUIShown(x) => v.station_ui_shown = x,
         C::SettingsDirectory(x) => v.settings_directory = x,
         C::PskSpotsRead(x) => v.psk_spots_read = x,
-        C::PskSpotsUsed(x) => v.psk_spots_used = x,
         C::PskSpotsBroker(x) => v.psk_spots_broker = x,
         C::ReceptionReportsSent(x) => v.reception_reports_sent = x,
         C::ShackContinent(x) => v.shack_continent = x,

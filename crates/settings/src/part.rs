@@ -127,7 +127,6 @@ impl ShackSettings {
     pub const RETAIN_PROPAGATION_MODE: bool = false;
     pub const SLICE_COUNT: i64 = 1;
     pub const PSK_SPOTS_READ: bool = true;
-    pub const PSK_SPOTS_USED: bool = true;
     pub const RECEPTION_REPORTS_SENT: bool = false;
     pub const REVISION: i64 = 0;
     pub const STRATEGIES_REVISION: i64 = 0;

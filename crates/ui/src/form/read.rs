@@ -529,7 +529,6 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "station_ui_shown" => C::StationUIShown(may_be_absent(json)?),
         "settings_directory" => C::SettingsDirectory(may_be_absent(json)?),
         "psk_spots_read" => C::PskSpotsRead(value(json)?),
-        "psk_spots_used" => C::PskSpotsUsed(value(json)?),
         "psk_spots_broker" => C::PskSpotsBroker(may_be_absent(json)?),
         "reception_reports_sent" => C::ReceptionReportsSent(value(json)?),
         "shack_continent" => C::ShackContinent(may_be_absent(json)?),

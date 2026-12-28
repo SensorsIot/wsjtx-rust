@@ -86,7 +86,6 @@ pub struct SettingsValues {
     pub question_directory: Option<String>,
     pub display_settings: DisplaySettings,
     pub psk_spots_read: bool,
-    pub psk_spots_used: bool,
     pub shack_id: String,
     pub psk_spots_broker: Option<String>,
     pub reception_reports_sent: bool,
@@ -180,8 +179,6 @@ pub enum SettingChange {
     SettingsDirectory(Option<String>),
     /// PSKSpotsReadChange.
     PskSpotsRead(bool),
-    /// PSKSpotsUsedChange.
-    PskSpotsUsed(bool),
     /// PSKSpotsBrokerChange.
     PskSpotsBroker(Option<String>),
     /// ReceptionReportsSentChange.

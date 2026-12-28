@@ -842,10 +842,6 @@ impl StationThread {
                 ForBandPicture::PskSpotsRead,
             ),
             (
-                now.psk_spots_used != before.psk_spots_used,
-                ForBandPicture::PskSpotsUsed,
-            ),
-            (
                 now.reception_reports_sent != before.reception_reports_sent,
                 ForBandPicture::ReceptionReportsSent,
             ),
