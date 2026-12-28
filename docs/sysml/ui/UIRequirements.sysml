@@ -32,14 +32,13 @@ package WsjtRustUIRequirements {
              the time passed since the last one came, in two places: the shack time, which runs on
              (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
              at once. A value that is stale ('CL-003-04') or not given does not run, and the
-             period bar stays as given (CL-010-14). The age in the reason of the mark of CL-010-49
-             is taken from the shack time as last given and does not run on either.
+             period bar stays as given (CL-010-14).
              The third is the UI's own check whether a typed text or a chosen file has the form its
              request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
              nothing.
-             The fourth is the mark of CL-010-49, which Band Activity finds from heardByReceivers
-             and the row's gridSquare. Beside these, the strategies' editor of the ShackUI shows a
-             value the operator has changed before the settings give it (CL-097-12).
+             The fourth is the mark of CL-010-49, in Band Activity alone. Beside these, the
+             strategies' editor of the ShackUI shows a value the operator has changed before the
+             settings give it (CL-097-12).
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
