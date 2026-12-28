@@ -134,10 +134,7 @@ impl Printed {
                     print_now(&format!("slice audio: {condition:?}"));
                 }
                 StationValue::ReceiveReady(true) => print_now("receive ready"),
-                // ReceiveReady(false) comes with its reason, which has the line.
-                StationValue::NotReadyReason(Some(reason)) => {
-                    print_now(&format!("receive not ready: {reason:?}"));
-                }
+                StationValue::ReceiveReady(false) => print_now("receive not ready"),
                 _ => {}
             },
             UiChange::StationItem(A, sourced) => self.print_item(sourced),

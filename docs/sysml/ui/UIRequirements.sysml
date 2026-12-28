@@ -1561,8 +1561,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-006-08'> 'The waterfall' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST show receive's spectrum rows over 0 to 3000 Hz, newest on top,
-             with the frequency ruler, the strip, the free slots, the receive level and why
-             receive is not ready.
+             with the frequency ruler, the strip, the free slots, the receive level and whether
+             receive is ready.
              Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
@@ -1602,8 +1602,7 @@ package WsjtRustUIRequirements {
              what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
              status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
-             overdriven' while receive gives its levelMark low or high. While receive is not ready
-             the waterfall shows 'Receive not ready · <reason in words>'. */
+             overdriven' while receive gives its levelMark low or high. */
         require 'CL-054-02' { in :>> waterfall = waterfall; }
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {

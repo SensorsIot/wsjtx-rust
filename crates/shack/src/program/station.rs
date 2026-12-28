@@ -1219,7 +1219,6 @@ impl StationThread {
                 UiValue::ReceiveLevelDb(receive.receive_level_db()),
                 UiValue::LevelMark(receive.level_mark()),
                 UiValue::ReceiveReady(receive.receive_ready()),
-                UiValue::NotReadyReason(receive.not_ready_reason()),
             ]);
         });
         Context::call(&ctx.band_picture, |band_picture| {
