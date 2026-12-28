@@ -764,10 +764,6 @@ package WsjtRustUIRequirements {
             doc /* settingsPort::unusableSaved not empty and runDirectory with missing false; warn;
                  'Saved data not usable · <parts in words> · first values in use'. */
         }
-        enum strategyRenamed {
-            doc /* settingsPort::renamedStrategies not empty; warn; one entry for each: 'Operating
-                 strategy <savedName> is now <readName>'. */
-        }
     }
 
     requirement <'CL-037-04'> 'The buttons of the controls' {
@@ -1220,14 +1216,12 @@ package WsjtRustUIRequirements {
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
              swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
              lotwQSOsNotSigned, lotwStationLocationMissing, settingsDirectoryMissing,
-             savedNotUsable, strategyRenamed and the operator link's entries, whether or not a
-             station is active.
+             savedNotUsable and the operator link's entries, whether or not a station is active.
              A click on lotwUploadFailed, lotwQSOsNotSigned, lotwStationLocationMissing or
-             settingsDirectoryMissing opens Settings at files, one on strategyRenamed at
-             strategies, one on radioNotReady, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh or swrFault at radio; the operator link's entries take the clicks of
-             CL-037-02; a click on noLogFile, callsignLogUnreadable, logWriteError or
-             savedNotUsable does nothing. */
+             settingsDirectoryMissing opens Settings at files, one on radioNotReady,
+             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "

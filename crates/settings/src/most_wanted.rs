@@ -34,22 +34,19 @@ impl MostWantedQuery {
     pub const ANSWER_MAX_SECONDS: i64 = 20;
 }
 
-/// The failure detail of a download without a status of 200 and a body, the first that holds
-/// ('CL-039-30', 'CL-055-06'); else its body.
+/// The body of a download of status 200; else its failure detail ('CL-039-30', 'CL-055-06').
 pub(crate) fn download_body(
     status: Option<i64>,
     body: Option<&AnswerBody>,
 ) -> Result<&[u8], String> {
     match (status, body) {
-        (None, None) => Err("no connection".to_owned()),
-        (None, Some(_)) => Err("no status line".to_owned()),
+        (Some(200), Some(b)) => Ok(&b.bytes),
         (Some(s), _) if s != 200 => Err(format!("status {s}")),
-        (Some(_), None) => Err("no body".to_owned()),
-        (Some(_), Some(b)) => Ok(&b.bytes),
+        _ => Err(NO_ANSWER.to_owned()),
     }
 }
 
-/// The detail of a fetch whose answer did not come in time.
+/// The detail of a fetch that gave no usable answer and no other status than 200.
 pub(crate) const NO_ANSWER: &str = "no answer";
 
 /// The detail of a body that is no MostWantedList.
