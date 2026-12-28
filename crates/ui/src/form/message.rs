@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use crate::flows::AnswerItem;
 use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_ranking::RankingRefusalReason;
-use wsjt_rust_settings::{SettingsFailed, SettingsFailure, SettingsRefusal, WhatRuns};
+use wsjt_rust_settings::{SettingsFailed, SettingsFailure, SettingsRefusal, WhatRuns, NOT_A_LIST};
 use wsjt_rust_shacklog::ImportRefusalReason;
 
 /// The message of a refusal or a failure; none for an item that is neither.
@@ -16,6 +16,12 @@ pub(super) fn message(item: &AnswerItem) -> Option<Cow<'static, str>> {
                 "The server of the download answered with status {status}, and nothing was \
                  changed. Try again later."
             )));
+        }
+        if failed.detail.as_deref() == Some(NOT_A_LIST) {
+            return Some(Cow::Borrowed(
+                "Club Log answered with something that is no Most Wanted list, and nothing was \
+                 changed. Try again later.",
+            ));
         }
     }
     refusal(item).map(|(_, text)| Cow::Borrowed(text))
