@@ -581,6 +581,11 @@ impl Active {
         }
     }
 
+    /// Whether a Tx2 or a Tx3 has gone on the air, also one of an earlier QSO it goes on as.
+    pub fn has_sent_report(&self) -> bool {
+        self.first_tx2_ms.is_some() || self.first_tx3_ms.is_some()
+    }
+
     /// Whether a limit of the Hound has ended ('CL-111-10').
     pub fn is_past_hound_limit(&self, now_ms: i64, period_ms: i64) -> bool {
         match (self.step, self.reported_ms) {

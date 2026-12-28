@@ -1114,13 +1114,22 @@ impl QSO {
     }
 
     /// Gives a QSO that completes to the shack log and remembers it, but not one of the Hound
-    /// ('CL-010-42'); the one kept of the same station goes ('CL-010-34'). `dial_hz`: the dial
+    /// ('CL-010-42'); the one kept of the same station goes ('CL-010-34'). After a logged QSO, one
+    /// without a signal report of the shack gives nothing ('CL-085-02'). `dial_hz`: the dial
     /// frequency of its record; `answers`: the number its answers begin at.
     fn log(&mut self, active: &Active, dial_hz: Option<f64>, answers: u32) {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
         let Some(other) = active.other.clone() else {
             return;
         };
+        let alike = self.alike_of(active);
+        if let Some(alike) = &alike {
+            // A start in its place has kept the completing QSO itself by now.
+            self.unlogged.take(alike, now_ms);
+            if self.logged.find(alike).is_some() && !active.has_sent_report() {
+                return;
+            }
+        }
         let written = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (settings, station) = (&self.seams.settings, &self.seams.station);
         let completion = Completion {
@@ -1149,11 +1158,8 @@ impl QSO {
         self.seams
             .shack_log
             .completed_qso(completed_qso(completion));
-        if let Some(alike) = self.alike_of(active) {
-            self.unlogged.take(&alike, now_ms);
-            if self.activity != Activity::Hound {
-                self.logged.remember(alike, now_ms, answers);
-            }
+        if let Some(alike) = alike.filter(|_| self.activity != Activity::Hound) {
+            self.logged.remember(alike, now_ms, answers);
         }
     }
 

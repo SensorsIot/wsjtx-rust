@@ -414,8 +414,8 @@ impl ShackLog {
     }
 
     /// ShackLog::logAgainPort.logAgain; its LogAgainAnswer goes out through ControlsSeam. Unlike
-    /// WSJT-X's Log QSO it logs nothing: every completed QSO is logged already, and an external
-    /// log that missed it gets it again.
+    /// WSJT-X's Log QSO it logs nothing: a QSO is logged at its completion only, and an external
+    /// log that missed the last one gets it again.
     pub fn log_again(&mut self, log_again: LogAgain) {
         self.operation(|log, _| {
             log.after_read(move |log| {
