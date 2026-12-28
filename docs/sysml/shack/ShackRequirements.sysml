@@ -40,8 +40,8 @@ package WsjtRustShackRequirements {
              A station in transmit is in receive from then; a station in startup or in receive
              stays there. Each gives its transmit transmitAllowed false, also when it was false
              already, so that a transmission and a Tune end at once ('CL-009-16'). Its Auto goes
-             off with offByEmergencyHalt ('CL-081-01'). Its QSO in progress ends as by a HaltQSO,
-             not logged ('CL-011-04').
+             off with offByEmergencyHalt ('CL-081-01'). Its QSO in progress ends as by a HaltQSO
+             ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
              An act given to a station before an EmergencyHalt and not yet carried out is dropped
@@ -199,8 +199,8 @@ package WsjtRustShackRequirements {
              A station is active while the slice of its letter is attached to it and live
              (sliceLive); otherwise it is in startup, and its parts work only while it is active.
              When its slice is gone, its transmission and its Tune end at once and its QSO in
-             progress is halted and not logged; it keeps everything else for the shack's run: its
-             band, its OperatingMode, its operating strategy, Auto's switch and its
+             progress ends as by a HaltQSO ('CL-011-04'); it keeps everything else for the shack's
+             run: its band, its OperatingMode, its operating strategy, Auto's switch and its
              StationUI. When the slice of its letter is live again, it is active again.
              A start that nothing refuses brings the shack into service only while the settings ask
              nothing (settingsQuestion none, 'CL-005-24'). Until then (awaitingSettings of life) no
@@ -232,8 +232,8 @@ package WsjtRustShackRequirements {
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
-             QSO in progress ends, not logged; and it orders the radio controller at once to halt
-             the transmitter (HaltTransmitter) and to end (ShackEnds), and the radio controller
+             QSO in progress ends as by a HaltQSO; and it orders the radio controller at once to
+             halt the transmitter (HaltTransmitter) and to end (ShackEnds), and the radio controller
              releases the transmitter before it closes the radio link. Only once every station is
              in shutdown does the shack give the shack log its ShackEnds and read whether the
              settings have kept all that was handed to them (saving): a CompletedQSO or a

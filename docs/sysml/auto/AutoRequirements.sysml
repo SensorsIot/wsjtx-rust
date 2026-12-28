@@ -81,8 +81,9 @@ package WsjtRustAutoRequirements {
              ('CL-111-02'). When that station has answered, his QSO goes on to its end, and the
              chosen one is called then, before Auto judges a list (CL-039-05). While a context
              reason applies he waits with Auto and is called by the same rule once none applies. An
-             end halted without the operator, as when receive turns not ready, does not drop him,
-             and he is not called before the next list.
+             end without the operator, as when receive turns not ready, does not drop him; only
+             after one whose howEnded is halted ('CL-011-04') is he not called before the next
+             list.
              One station waits at most: that of another double-click takes his place. A double-click
              on the other station of an answered QSO in progress changes nothing; nor does one on a
              message that names no station that can be called ('CL-010-01'), which is refused at

@@ -526,6 +526,9 @@ impl StationThread {
             StationEvent::TransmissionStarted(transmission_started) => {
                 self.at_qso(|qso| qso.transmission_started(transmission_started));
             }
+            StationEvent::TransmissionCompleted(transmission_completed) => {
+                self.at_qso(|qso| qso.transmission_completed(transmission_completed));
+            }
             StationEvent::PackedText(packed_text) => {
                 self.at_receive(|receive| receive.packed_text(packed_text));
                 self.tell_hashed_callsigns();

@@ -5,7 +5,7 @@
 //! changes. The filler of a seam calls no operation of Transmit while Transmit calls it, and it
 //! does not wait: an item is handed on after the call.
 
-use wsjt_rust_qso::{Message, TransmissionStarted};
+use wsjt_rust_qso::{Message, TransmissionCompleted, TransmissionStarted};
 use wsjt_rust_receive::{OperatingSystemPassedTime, PackedText, PassedTimeMs};
 use wsjt_rust_shacktime::TxBeginValues;
 
@@ -33,9 +33,12 @@ impl PassedTimeSeam for OperatingSystemPassedTime {
     }
 }
 
-/// Transmit::messageToSendPort (~WsjtRustQSO::MessageToSendPort), its out item.
+/// Transmit::messageToSendPort (~WsjtRustQSO::MessageToSendPort), its out items.
 pub trait QsoSeam {
     fn transmission_started(&mut self, transmission_started: TransmissionStarted);
+    /// One for each transmission that has gone out to its end, and none for one that was cut off
+    /// ('CL-009-03').
+    fn transmission_completed(&mut self, transmission_completed: TransmissionCompleted);
 }
 
 /// Transmit::hashedCallsignsPort (~WsjtRustReceive::HashedCallsignsPort), its out item.

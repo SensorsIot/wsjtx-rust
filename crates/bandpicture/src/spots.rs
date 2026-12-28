@@ -1,4 +1,4 @@
-//! BandPicture::pskSpots: the spots kept, and what those that count tell ('CL-039-20').
+//! What the retained spots tell the station ('CL-039-20').
 //!
 //! Of the spots of one receiver on one band and in one OperatingMode only the newest is held:
 //! while an older one counts, the newest does too, and only the newest is ever given out.

@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionCompleted, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
     AudioBlock, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
@@ -329,6 +329,7 @@ impl wsjt_rust_transmit::QsoSeam for TransmitEnd {
     fn transmission_started(&mut self, _: TransmissionStarted) {
         self.events.push(Event::TransmissionStarted(self.letter));
     }
+    fn transmission_completed(&mut self, _: TransmissionCompleted) {}
 }
 
 impl wsjt_rust_transmit::ReceiveSeam for TransmitEnd {

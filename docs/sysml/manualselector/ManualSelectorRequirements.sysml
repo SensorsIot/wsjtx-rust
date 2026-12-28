@@ -95,7 +95,7 @@ package WsjtRustManualSelectorRequirements {
         enum def Ending {
             doc /* What ends the QSO or the CQ, and what follows. At each ending a transmission on
                    the air runs to its end, and none follows. Where nothing is sent, messageToSend
-                   is absent. */
+                   is absent. The OperatingMode is FT4. */
             enum cqWithoutAnswerAutoOff {
                 doc /* The CQ ends after cqCalls CQs; then nothing is sent until the operator's next
                        start. */

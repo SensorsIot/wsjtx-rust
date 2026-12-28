@@ -417,7 +417,24 @@ export function countPresses(document) {
   return document.wsjtRustPresses;
 }
 
-/** Opens an overlay over a UI and puts the focus into it.
+/** The layers that cover what is behind them and let it show through. */
+const COVERS = ".overlay, .question-stack";
+
+/** Gives a click on a cover to the Emergency halt that shows through it there ('CL-037-03'); one
+ * behind a drawer or a question itself does not show, and one that is inert takes nothing.
+ * @param {MouseEvent} event
+ * @returns {boolean} whether one showed there */
+export function pressHaltBehind(event) {
+  const met = event.target.ownerDocument
+    .elementsFromPoint(event.clientX, event.clientY)
+    .find((element) => !element.matches(COVERS));
+  const halt = met?.closest("[data-act=emergency_halt_request]");
+  halt?.click();
+  return Boolean(halt);
+}
+
+/** Opens an overlay over a UI and puts the focus into it. A click beside its content closes it, but
+ * for one on an Emergency halt that shows through, which acts and leaves it open.
  * @param {HTMLElement} layer
  * @param {object} with_
  * @param {string} with_.name its data-overlay
@@ -428,11 +445,15 @@ export function countPresses(document) {
  * @param {() => void} [with_.closing] called as it closes, once its field has been left; isOpen is
  *   false from the leaving on
  * @param {HTMLElement} [with_.halt] an Emergency halt of its own ('CL-037-03')
+ * @param {boolean} [with_.keepsPage] the page stays where it is as it opens and closes; else the browser
+ *   scrolls the page to what gets the focus, which on a phone brings the overlay into sight, and at its
+ *   end the button that opened it
  * @param {Node[]} content
  * @returns {{element: HTMLElement, close(): void, isOpen(): boolean}} */
 export function openOverlay(layer, with_, content) {
   const document = layer.ownerDocument;
   const before = document.activeElement;
+  const focusing = { preventScroll: with_.keepsPage === true };
   const panel = make(document, "div", { class: with_.question ? "question" : "drawer" });
   const overlay = make(
     document,
@@ -458,7 +479,7 @@ export function openOverlay(layer, with_, content) {
       if (overlay.contains(document.activeElement)) document.activeElement.blur();
       with_.closing?.();
       overlay.remove();
-      if (before?.isConnected) before.focus();
+      if (before?.isConnected) before.focus(focusing);
     },
   };
   overlay.wsjtRustClose = handle.close;
@@ -476,11 +497,11 @@ export function openOverlay(layer, with_, content) {
   panel.append(...content);
   if (with_.question && with_.halt) panel.append(with_.halt);
   overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) handle.close();
+    if (event.target === overlay && !pressHaltBehind(event)) handle.close();
   });
   layer.append(overlay);
   const first = panel.querySelector(with_.question ? "button" : "[data-control=close]");
-  first?.focus();
+  first?.focus(focusing);
   return handle;
 }
 

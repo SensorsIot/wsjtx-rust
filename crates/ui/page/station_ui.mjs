@@ -268,7 +268,7 @@ export function buildStationUI(place, letter, act, now) {
   const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
 
   const press = (label, help, attributes, pressed) => button(document, label, help, attributes, pressed);
-  const cq = press("CQ", "Calls CQ at once; a QSO in progress ends and is not logged.", { "data-act": "start_cq" }, () =>
+  const cq = press("CQ", "Calls CQ at once; a QSO in progress ends.", { "data-act": "start_cq" }, () =>
     give("start_cq", {}),
   );
   const auto = press(
@@ -398,14 +398,23 @@ export function buildStationUI(place, letter, act, now) {
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
     const isUnderAuto = isAuto();
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
     rowChoices.isUnderAuto = isUnderAuto;
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
+    const view = ui.ownerDocument.defaultView;
     const size = sizeOf(ui.ownerDocument);
-    panel.style.left = `${Math.max(0, event.clientX - box.left) / size}px`;
-    panel.style.top = `${Math.max(0, event.clientY - box.top) / size}px`;
+    // Measured at the left edge, where they have all the width they can have.
+    panel.style.left = "0";
+    const { width, height } = panel.getBoundingClientRect();
+    const right = Math.min(box.right, view.innerWidth) - 4;
+    panel.style.left = `${Math.max(0, Math.min(event.clientX, right - width) - box.left) / size}px`;
+    // Above the pointer where they would leave the window or reach the controls: they never lie over the
+    // Emergency halt there.
+    const bottom = Math.min(controls.getBoundingClientRect().top, view.innerHeight);
+    const top = event.clientY + height <= bottom ? event.clientY : event.clientY - height;
+    panel.style.top = `${(Math.max(0, box.top, top) - box.top) / size}px`;
   }
 
   /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
@@ -604,7 +613,7 @@ export function buildStationUI(place, letter, act, now) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends and is not logged, but while Auto is on Auto calls it, as said below; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends, but while Auto is on Auto calls it, as said below; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
           item("While Auto is on, a click still gives the DX call only. A double-click chooses the station Auto calls next, before the top line and before any caller, and Auto stays on. A station that has not answered is left for it at once; a QSO whose other station has answered is finished and logged first. Until its call begins it stands as Next: <callsign>, and a further double-click replaces it."),
           item("Cancel beside Next drops that station, and Auto goes on by itself. Halt QSO drops it too and ends the QSO or the call in progress; Auto stays on. An emergency halt and Auto off also drop it."),
