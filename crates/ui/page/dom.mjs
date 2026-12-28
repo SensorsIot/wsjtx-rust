@@ -7,7 +7,8 @@
 //   radio_list              gives a promise of the list of radios
 //   settings_tab { section }   asks for the values of a tab of Settings; null closes it
 //   drop_typed              drops what is typed or waits and is not given in every Settings of the page
-//   has_typed               gives whether hasTyped is true of a document of the page
+//   has_typed               gives whether hasTyped is true of a document of the page, or a request
+//                           waits in an order of the page
 //   upload_log { file, progress }   uploads a log file; gives a promise of its answer
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound

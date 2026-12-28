@@ -170,6 +170,18 @@ pub fn release(page: &mut Page) {
     page.settle();
 }
 
+/// The answer held longest comes, the others stay held.
+pub fn release_oldest(page: &mut Page) {
+    page.eval("__wsjtRust.releaseOldest()");
+    page.settle();
+}
+
+/// The link of the request held longest fails before its answer.
+pub fn fail_oldest(page: &mut Page) {
+    page.eval("__wsjtRust.failOldest()");
+    page.settle();
+}
+
 /// A literal of an enumeration in the page's own words (`words` of words.mjs), by the name of the
 /// value it comes in and the literal, both in snake case.
 pub fn in_words(page: &mut Page, value: &str, literal: &str) -> String {
