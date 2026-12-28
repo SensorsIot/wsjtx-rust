@@ -192,8 +192,8 @@ pub struct SharedCallsigns(Arc<Mutex<Callsigns>>);
 #[derive(Debug, Clone, Default)]
 struct Callsigns {
     table: CallsignTable,
-    /// The shack's callsign a decoder run learned last by itself.
-    own_learned: String,
+    /// A decoder run has learned the shack's callsign by itself ('CL-024-01').
+    own_learned: bool,
 }
 
 impl SharedCallsigns {
@@ -217,7 +217,7 @@ impl SharedCallsigns {
         self.lock().table.learn(callsign, own_callsign);
     }
 
-    /// Learns the shack's callsign by itself, where it has changed.
+    /// Learns the shack's callsign by itself, the first time only.
     pub fn learn_own(&self, knowledge: &Knowledge) {
         self.lock().learn_own(knowledge);
     }
@@ -241,11 +241,12 @@ impl SharedCallsigns {
 
 impl Callsigns {
     fn learn_own(&mut self, knowledge: &Knowledge) {
+        if self.own_learned {
+            return;
+        }
         if let Some(own) = knowledge.own() {
-            if own != self.own_learned {
-                self.own_learned = own.to_string();
-                self.table.learn(own, own);
-            }
+            self.own_learned = true;
+            self.table.learn(own, own);
         }
     }
 }

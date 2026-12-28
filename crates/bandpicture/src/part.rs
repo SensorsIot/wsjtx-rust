@@ -188,13 +188,6 @@ impl BandPicture {
     pub fn settings_changed(&mut self, changed: SettingsAttribute) {
         let now = self.advance();
         match changed {
-            SettingsAttribute::Callsign => {
-                let callsign = self.seams.settings.callsign();
-                if callsign != self.told.callsign {
-                    self.told.callsign = callsign;
-                    self.spots.forget_all();
-                }
-            }
             SettingsAttribute::PskSpotsRead => {
                 self.told.psk_spots_read = self.seams.settings.psk_spots_read();
                 if !self.told.psk_spots_read {

@@ -834,11 +834,9 @@ impl StationThread {
         self.at_own(OwnStation::settings_changed);
         let same_country_file = Arc::ptr_eq(&now.country_file, &before.country_file);
         let (now, before) = (&now.values, &before.values);
-        let callsign = now.callsign != before.callsign;
         let grid_locator = now.grid_locator != before.grid_locator;
         let selected_contest = now.selected_contest != before.selected_contest;
         for (changed, attribute) in [
-            (callsign, ForBandPicture::Callsign),
             (
                 now.psk_spots_read != before.psk_spots_read,
                 ForBandPicture::PskSpotsRead,
@@ -857,7 +855,6 @@ impl StationThread {
             }
         }
         for (changed, attribute) in [
-            (callsign, ForRanking::Callsign),
             (grid_locator, ForRanking::GridLocator),
             (
                 now.operating_strategies != before.operating_strategies,
@@ -894,7 +891,6 @@ impl StationThread {
         }
         for (changed, attribute) in [
             (selected_contest, ForAuto::SelectedContest),
-            (callsign, ForAuto::Callsign),
             (grid_locator, ForAuto::GridLocator),
         ] {
             if changed {

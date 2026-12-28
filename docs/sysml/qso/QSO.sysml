@@ -466,7 +466,7 @@ package WsjtRustQSO {
                two. */
         attribute callsign : String;
         attribute wasLogged : Boolean {
-            doc /* His QSO was logged, and his repeat gets an answer as long as the program runs
+            doc /* His QSO was logged, and his repeat gets an answer until the shack ends
                    ('CL-010-42'); else it ended unlogged and can go on ('CL-010-34'). */
         }
         attribute answers : Integer[0..1] {

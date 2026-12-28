@@ -366,18 +366,16 @@ fn eu_vhf_messages_need_a_locator_of_six_and_callsigns_that_fit() {
     }
 }
 
-// Factor: change=callsignChanged
-// Proves: TC-007-016-P
+// Proves: TC-007-016
 #[test]
-fn a_changed_callsign_or_grid_locator_changes_the_messages_of_the_next_qso() {
+fn a_changed_grid_locator_changes_the_messages_of_the_next_qso() {
     let mut b = Bench::in_state(State::Replying);
-    b.save(SettingChange::Callsign("HB9XYZ".into()));
     b.save(SettingChange::GridLocator("JN36AA".into()));
     assert_eq!(text(&b), "K1ABC HB9BLA JN47");
     assert_eq!(b.take(), [], "nothing new is given");
     b.halt();
     b.call(his_cq());
-    assert_eq!(text(&b), "K1ABC HB9XYZ JN36");
+    assert_eq!(text(&b), "K1ABC HB9BLA JN36");
 }
 
 // Factor: change=activityChanged

@@ -58,8 +58,8 @@ package WsjtRustQSORequirements {
              (CL-111-02).
              A change of activityInForce or of qsoExchange makes the messages of the active QSO
              anew at once; where they cannot be made, the QSO keeps its messages. A halted sending
-             stays halted (CL-010-03). A change of the shack's callsign or grid locator changes
-             the messages of the next QSO; an active QSO keeps its messages.
+             stays halted (CL-010-03). A change of the shack's grid locator changes the
+             messages of the next QSO; an active QSO keeps its messages.
              A new QSO's tx4Form is rrr while operatingMode is FT8 and rr73 while it is FT4. In
              FT4 Tx4 is always RR73.
              tx1Skip is true while naVHF, wwDigi, arrlDigi, fieldDay or rtty is activityInForce,
@@ -89,7 +89,11 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         @CaseLevel { level = 1; }
         enum def MessageChange {
-            enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
+            enum noChange; enum activityChanged; enum changedCannotMake;
+            enum gridLocatorChanged {
+                doc /* The shack's grid locator changes during the QSO: its messages stay, and those
+                       of the next QSO carry the new one. */
+            }
             enum serialChangedBeforeSent {
                 doc /* nextContestSerial changes while the message is prepared and not sent: the
                        message carries the new one, and its first transmission gives one
@@ -119,7 +123,7 @@ package WsjtRustQSORequirements {
         in callsignForm : CallsignForm default CallsignForm::'standard' {
             ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
         in change : MessageChange default MessageChange::noChange {
-            ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
+            ref :> qso.settingsPort.gridLocator;
             ref :> qso.activityInForce; ref :> qso.qsoExchange;
             ref :> qso.completedQSOPort.nextContestSerial;
             ref :> qso.completedQSOPort.contestSerialSent;
@@ -194,7 +198,7 @@ package WsjtRustQSORequirements {
              The QSO keeps each QSO with an other station that ends unlogged, whatever ended it
              (CL-011-04), for unloggedQSOLimits::keptMinutes by the shack time from that end; at
              exactly that time it still goes on, later no more.
-             Several are kept at the same time, none beyond the program's run. A CQ without an
+             Several are kept at the same time, none beyond the shack's run. A CQ without an
              other station is not kept, and a logged QSO never goes on. Where one with him is
              remembered after which his repeat could be answered now (CL-010-42), and it ended no
              earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
@@ -202,8 +206,8 @@ package WsjtRustQSORequirements {
              A kept QSO goes on at a start by CallStation, one that the same start has just ended
              among them, when all of these hold: the received message is to the shack's callsign
              and from the callsign of the kept QSO's other station; operatingMode,
-             activityInForce and the contest are those at its end; the shack's callsign is the one
-             in its messages; the band is its band. The contest is the same when
+             activityInForce and the contest are those at its end; the band is its band. The
+             contest is the same when
              settingsPort.selectedContest and contestSelectedAt are, or when none was selected then
              and none is now; so none goes on after another contest was selected in between, nor
              after its own was selected anew ('CL-063-10'). The band at the start is that of the
@@ -238,10 +242,10 @@ package WsjtRustQSORequirements {
              (CL-010-28) and the Hound's limits (CL-111-10).
              While a QSO that goes on is active it is not kept; when it ends unlogged again it is
              kept anew, from that end.
-             Of the QSOs with the same other station, band, OperatingMode, activityInForce, contest
-             and shack's callsign one is kept: the one that ended last, but an earlier one, with
-             the time from its own end, where its dialogue holds a message of his and that of the
-             last holds none. When a QSO is logged, the one kept with all six the same is dropped.
+             Of the QSOs with the same other station, band, OperatingMode, activityInForce and
+             contest one is kept: the one that ended last, but an earlier one, with the time from
+             its own end, where its dialogue holds a message of his and that of the last holds
+             none. When a QSO is logged, the one kept with all five the same is dropped.
              keptCallsigns holds an entry with wasLogged false for each other station whose kept QSO
              would go on at a start now on a message of his to the shack's callsign; it changes with
              each of the conditions, the time among them. A callsign stands in it once: where his
@@ -265,7 +269,6 @@ package WsjtRustQSORequirements {
         }
         @CoderChoice { what = "a QSO is kept whatever ended it unlogged, a CQ alone never"; }
         @CoderChoice { what = "the band by receive's dial frequency, a new QSO without one"; }
-        @CoderChoice { what = "a new QSO under another callsign of the shack"; }
         @CoderChoice { what = "keptMinutes, and going on at exactly its end"; }
         @CoderChoice { what = "going on at a start during a CQ, without what the CQ sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
@@ -281,14 +284,14 @@ package WsjtRustQSORequirements {
              He shows it by his R and signal report, RRR or RR73 to the shack's callsign, by the
              classing of CL-010-02: here his repeat. The answer is Tx4 at his R and signal report
              and Tx5 at his RRR or RR73 (CL-010-12).
-             The QSO remembers each logged QSO as long as the program runs: the other station's
-             callsign, the band, the OperatingMode, the shack's callsign in its messages, and the
-             number of answers sent for it, 0 at its end. A new logged QSO with the same four takes
-             the place of the earlier one. One completed under the Hound is not remembered: the
+             The QSO remembers each logged QSO until the shack ends: the other station's
+             callsign, the band and the OperatingMode, and with them the number of answers sent for
+             it, 0 at its end. A new logged QSO with the same three takes the place of the earlier
+             one. One completed under the Hound is not remembered: the
              Hound sends no RR73 or 73.
              A repeat is answered, however long after that QSO it comes, when all of these hold: it
-             is from the callsign of the remembered QSO's other station; the band, operatingMode
-             and the shack's callsign are those of that QSO, the band judged as CL-010-34 judges it;
+             is from the callsign of the remembered QSO's other station; the band and
+             operatingMode are those of that QSO, the band judged as CL-010-34 judges it;
              activityInForce is not hound; and no kept unlogged QSO with him that would go on at it
              ended later (CL-010-34), which goes on instead. A CallStation on his 73 at which all of
              them hold begins nothing: its StartRefused has the reason alreadyLogged (CL-111-02).

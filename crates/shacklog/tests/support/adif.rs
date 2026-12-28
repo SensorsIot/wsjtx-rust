@@ -1,6 +1,7 @@
 //! The fixtures of the records and the texts the SysmlModel states for them, each written here
 //! from the words of its requirement, not from the code:
-//! - a record line and the ADIF export: 'CL-010-23';
+//! - a record line: 'CL-010-23';
+//! - a file for TQSL: WsjtRustShackLog::LoTWUploadFile;
 //! - Logged ADIF: WsjtRustShackLog::LoggedFields;
 //! - the Cabrillo file: 'CL-010-21'.
 
@@ -11,7 +12,6 @@ use wsjt_rust_shacklog::CompletedQSO;
 pub const T0: i64 = 1_797_249_600_000;
 pub const SHACK_CALL: &str = "HB9BLA";
 pub const SHACK_GRID: &str = "JN47";
-pub const PROGRAM_VERSION: &str = "0.1.0-test";
 pub const MINUTE_MS: i64 = 60_000;
 pub const DAY_MS: i64 = 86_400_000;
 
@@ -26,7 +26,7 @@ pub fn uuid(n: u32) -> String {
 }
 
 /// The civil day of a count of days from the Unix epoch (H. Hinnant, civil_from_days).
-pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
     let doe = z - era * 146_097;
@@ -340,25 +340,6 @@ pub fn record_line(r: &ShackLogRecord) -> String {
     format!("{} <eor>\n", written_fields(r, &[]).join(" "))
 }
 
-/// The ADIF file an export gives of these records, dated `created` (YYYYMMDD HHMMSS).
-pub fn export_text(created: &str, records: &[ShackLogRecord]) -> String {
-    let mut text = String::from("ADIF Export\n");
-    for (name, value) in [
-        ("adif_ver", "3.1.8"),
-        ("created_timestamp", created),
-        ("programid", "WSJTRUST"),
-        ("programversion", PROGRAM_VERSION),
-    ] {
-        text.push_str(&field(name, value));
-        text.push('\n');
-    }
-    text.push_str("<eoh>\n");
-    for r in records {
-        text.push_str(&record_line(r));
-    }
-    text
-}
-
 /// The fields of a record in a file for TQSL (LoTWUploadFile), in the order of ShackLogRecord.
 const FOR_TQSL: [&str; 12] = [
     "call",
@@ -375,43 +356,28 @@ const FOR_TQSL: [&str; 12] = [
     "freq_rx",
 ];
 
-/// A field whose length counts the bytes of its value, as TQSL reads and writes it.
-pub fn field_in_bytes(name: &str, value: &str) -> String {
-    format!("<{name}:{}>{value}", value.len())
-}
+/// The fields of a QSO, each its name and its value, in their order.
+pub type Fields = Vec<(String, String)>;
 
-/// The line of a record in a file for TQSL: these fields alone, each only with a value.
-pub fn upload_line(r: &ShackLogRecord) -> String {
+/// What a file for TQSL gives of a record: the fields of FOR_TQSL alone, each only with a value.
+pub fn fields_for_tqsl(r: &ShackLogRecord) -> Fields {
     let fields = fields_of(r).into_iter();
-    let written: Vec<String> = fields
+    fields
         .filter(|(name, _)| FOR_TQSL.contains(name))
-        .filter_map(|(name, value)| value.filter(|v| !v.is_empty()).map(|v| (name, v)))
-        .map(|(name, value)| field_in_bytes(name, &value))
-        .collect();
-    format!("{} <eor>\n", written.join(" "))
+        .filter_map(|(name, value)| Some((name.to_string(), value.filter(|v| !v.is_empty())?)))
+        .collect()
 }
 
-/// The ADIF file for one run of TQSL with these records, dated `created`: the header of an export,
-/// then their lines.
-pub fn upload_text(created: &str, records: &[ShackLogRecord]) -> String {
-    let lines: String = records.iter().map(upload_line).collect();
-    export_text(created, &[]) + &lines
-}
-
-/// The records of a file for TQSL, read as TQSL reads it: each length counts bytes.
-pub fn records_for_tqsl(text: &str) -> Vec<ShackLogRecord> {
+/// The QSOs of a file for TQSL, read as TQSL reads it: each length counts bytes.
+pub fn qsos_for_tqsl(text: &str) -> Vec<Fields> {
     let (_, mut rest) = text.split_once("<eoh>").expect("the end of the header");
-    let mut records = Vec::new();
-    let mut fields: Vec<(String, String)> = Vec::new();
+    let mut qsos = Vec::new();
+    let mut fields = Fields::new();
     while let Some((_, after)) = rest.split_once('<') {
         let (tag, after) = after.split_once('>').expect("the end of the tag");
         rest = after;
         if tag == "eor" {
-            let mut record = bare_record("", "", "", "");
-            for (name, value) in fields.drain(..) {
-                set_field(&mut record, &name, &value);
-            }
-            records.push(record);
+            qsos.push(std::mem::take(&mut fields));
             continue;
         }
         let (name, length) = tag.split_once(':').expect("a name and a length");
@@ -419,108 +385,68 @@ pub fn records_for_tqsl(text: &str) -> Vec<ShackLogRecord> {
         fields.push((name.into(), value.into()));
         rest = after;
     }
-    assert!(fields.is_empty(), "each record has its end: {text}");
-    records
+    assert!(fields.is_empty(), "each QSO has its end: {text}");
+    qsos
 }
 
-/// A record of a signed file (WsjtRustCarriers::TQSL, signedFile): these fields, each on a line of
-/// its own, then "<eor>".
-pub fn signed_record(fields: &[(&str, &str)]) -> String {
-    let lines = fields.iter().map(|(n, v)| field_in_bytes(n, v) + "\n");
-    lines.collect::<String>() + "<eor>\n"
+/// The text of Logged ADIF for a record (WsjtRustShackLog::LoggedFields).
+pub fn logged_adif_text(r: &ShackLogRecord) -> String {
+    let fields = written_fields(r, &["lotw_qsl_sent", "lotw_qslsdate"]).join(" ");
+    format!("\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n<EOH>\n{fields} <EOR>")
 }
 
-/// What stands before the QSOs of a signed file: a certificate, whose value holds line breaks, and
-/// the station, whose CALL is the operator's own.
-pub fn signed_head(callsign: &str) -> String {
-    let certificate = [
-        ("Rec_Type", "tCERT"),
-        ("CERTIFICATE", "none\nof\nthe tests"),
-    ];
-    let station = [("Rec_Type", "tSTATION"), ("CALL", callsign)];
-    signed_record(&certificate) + &signed_record(&station)
-}
-
-/// The tCONTACT record of a signed QSO on this band, its time HH:MM:SSZ, with the seconds 00 where
-/// TQSL is set to leave them out.
-pub fn signed_contact(r: &ShackLogRecord, band: &str, no_seconds: bool) -> String {
-    let (d, t) = (&r.qso_date, &r.time_on);
-    let seconds = t.get(4..6).filter(|_| !no_seconds).unwrap_or("00");
-    signed_record(&[
-        ("Rec_Type", "tCONTACT"),
-        ("CALL", &r.call.to_uppercase()),
-        ("BAND", &band.to_uppercase()),
-        ("MODE", r.submode.as_deref().unwrap_or(&r.mode)),
-        ("QSO_DATE", &format!("{}-{}-{}", &d[..4], &d[4..6], &d[6..])),
-        ("QSO_TIME", &format!("{}:{}:{seconds}Z", &t[..2], &t[2..4])),
-        ("SIGNATURE", "none\nof the tests"),
-    ])
-}
+/// Every field of ShackLogRecord beside call, date, time and mode, with a value it can take.
+pub const OTHER_FIELDS: [(&str, &str); 36] = [
+    ("gridsquare", "JO62"),
+    ("submode", "FT4"),
+    ("rst_sent", "-10"),
+    ("rst_rcvd", "-12"),
+    ("qso_date_off", "20261215"),
+    ("time_off", "121545"),
+    ("band", "20m"),
+    ("freq", "14.0755"),
+    ("station_callsign", "HB9BLA"),
+    ("my_gridsquare", "JN47PN"),
+    ("tx_pwr", "50"),
+    ("comment", "tnx"),
+    ("name", "Bob"),
+    ("operator", "HB9XYZ"),
+    ("prop_mode", "ES"),
+    ("sat_name", "AO-7"),
+    ("sat_mode", "B"),
+    ("freq_rx", "14.0765"),
+    ("stx", "1"),
+    ("stx_string", "1 JN47"),
+    ("srx", "2"),
+    ("contest_id", "ARRL-DIGI"),
+    ("srx_string", "2 JO62"),
+    ("class", "2A"),
+    ("arrl_sect", "EMA"),
+    ("state", "MA"),
+    ("lotw_qsl_sent", "R"),
+    ("lotw_qslsdate", "20261216"),
+    ("lotw_qsl_rcvd", "Y"),
+    ("lotw_qslrdate", "20261217"),
+    ("qsl_rcvd", "V"),
+    ("qslrdate", "20261218"),
+    ("qsl_rcvd_via", "B"),
+    ("eqsl_qsl_rcvd", "R"),
+    ("eqsl_qslrdate", "20261219"),
+    (
+        "app_wsjtrust_contact_id",
+        "abcdef01-2345-4678-89ab-cdef01234567",
+    ),
+];
 
 /// The present form number of the shack log's files (WsjtRustShackLog::LogFile).
 pub const PRESENT_FORM: i64 = 4;
 
-/// The text of a log file as the files of tests/forms/ have it: with this form number or none, what
-/// else its header holds (`kept_selection`, `kept_serial`, `kept_failure`), and these records.
-pub fn kept_text(form: Option<i64>, header: &str, records: &[ShackLogRecord]) -> String {
-    let form = form.map(|n| field("app_wsjtrust_form_number", &n.to_string()) + "\n");
-    let mut text = format!(
-        "wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n{}{header}<eoh>\n",
-        form.unwrap_or_default()
-    );
-    for r in records {
-        text.push_str(&record_line(r));
-    }
-    text
-}
-
-/// A ContestSelection in the header of a log file.
-pub fn kept_selection(contest_id: &str, logged_contest_id: &str, at: i64) -> String {
-    [
-        field("app_wsjtrust_selection_contest_id", contest_id),
-        field(
-            "app_wsjtrust_selection_logged_contest_id",
-            logged_contest_id,
-        ),
-        field("app_wsjtrust_selection_selected_at", &selected_at(at)),
-    ]
-    .join(" ")
-        + "\n"
-}
-
-/// The nextContestSerial in the header of a log file.
-pub fn kept_serial(serial: i64) -> String {
-    field("app_wsjtrust_next_contest_serial", &serial.to_string()) + "\n"
-}
-
-/// The start of the name of each field of lotwNotSignedIds in the header of a log file.
-pub const NOT_SIGNED_FIELD: &str = "app_wsjtrust_lotw_not_signed";
-
-/// The lotwNotSignedIds in the header of a log file: these records have the mark not signed.
-pub fn kept_not_signed(ids: &[String]) -> String {
-    let name = format!("{NOT_SIGNED_FIELD}_contact_id");
-    ids.iter().map(|id| field(&name, id) + "\n").collect()
-}
-
-/// The lotwUploadFailure of an upload that TQSL ended with exit code 1, in the header of a log
-/// file.
-pub fn kept_failure(not_sent: usize) -> String {
-    kept_failure_of("tqslFailed", Some(1), not_sent)
-}
-
-/// A lotwUploadFailure of this cause in the header of a log file.
-pub fn kept_failure_of(cause: &str, exit_code: Option<i32>, not_sent: usize) -> String {
-    let code = exit_code.map(|c| field("app_wsjtrust_lotw_failure_exit_code", &c.to_string()));
-    let fields = [
-        Some(field("app_wsjtrust_lotw_failure_cause", cause)),
-        code,
-        Some(field(
-            "app_wsjtrust_lotw_failure_not_sent",
-            &not_sent.to_string(),
-        )),
-    ];
-    let fields: Vec<String> = fields.into_iter().flatten().collect();
-    fields.join(" ") + "\n"
+/// The text of a log file of the present form as the files of tests/forms/ have it, with these
+/// records and no other value in its header.
+pub fn kept_text(records: &[ShackLogRecord]) -> String {
+    let form = field("app_wsjtrust_form_number", &PRESENT_FORM.to_string());
+    let lines: String = records.iter().map(record_line).collect();
+    format!("wsjt-rust shack log\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n{form}\n<eoh>\n{lines}")
 }
 
 /// The CompletedQSO `qso(n)`, worked under this callsign.
@@ -529,36 +455,6 @@ pub fn qso_as(callsign: &str, n: u32) -> CompletedQSO {
         station_callsign: callsign.into(),
         ..qso(n)
     }
-}
-
-/// The bytes of another log program's ADIF file: a header, then each record as its fields with a
-/// blank between two and "<eor>".
-pub fn file_of(records: &[Vec<(&str, &str)>]) -> Vec<u8> {
-    let mut text = String::from("Another log program\n<adif_ver:5>3.1.4\n<eoh>\n");
-    for r in records {
-        let fields: Vec<String> = r.iter().map(|(n, v)| field(n, v)).collect();
-        text.push_str(&fields.join(" "));
-        text.push_str(" <eor>\n");
-    }
-    text.into_bytes()
-}
-
-/// The fields of a record as a file of a log import gives them.
-pub fn file_fields(r: &ShackLogRecord) -> Vec<(&'static str, String)> {
-    let all = fields_of(r);
-    all.into_iter()
-        .filter_map(|(n, v)| v.filter(|v| !v.is_empty()).map(|v| (n, v)))
-        .collect()
-}
-
-/// A file of a log import holding these records.
-pub fn file_of_records(records: &[ShackLogRecord]) -> Vec<u8> {
-    let owned: Vec<Vec<(&str, String)>> = records.iter().map(file_fields).collect();
-    let borrowed: Vec<Vec<(&str, &str)>> = owned
-        .iter()
-        .map(|r| r.iter().map(|(n, v)| (*n, v.as_str())).collect())
-        .collect();
-    file_of(&borrowed)
 }
 
 /// Whether the text is a UUID in lower case.
@@ -572,14 +468,8 @@ pub fn is_lower_case_uuid(text: &str) -> bool {
         })
 }
 
-/// The created_timestamp of a moment of the shack time.
-pub fn created(ms: i64) -> String {
-    let (date, time) = adif_date_time(ms);
-    format!("{date} {time}")
-}
-
 /// Cabrillo: a value left-aligned in `width` characters, written whole when it is longer.
-pub fn left(value: &str, width: usize) -> String {
+fn left(value: &str, width: usize) -> String {
     format!("{value:<width$}")
 }
 
@@ -606,7 +496,7 @@ pub fn cabrillo_line(
 
 /// The header lines of a Cabrillo file, in the order of 'CL-010-21', each value empty while
 /// absent.
-pub fn cabrillo_header_lines(h: &wsjt_rust_settings::CabrilloHeader) -> String {
+fn cabrillo_header_lines(h: &wsjt_rust_settings::CabrilloHeader) -> String {
     let value = |v: &Option<String>| v.clone().unwrap_or_default();
     let lines = [
         ("LOCATION", value(&h.location)),

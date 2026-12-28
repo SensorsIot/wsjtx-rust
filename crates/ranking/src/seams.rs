@@ -27,10 +27,9 @@ pub trait SettingsSeam {
     fn wanted_worked(&mut self, wanted_worked: WantedWorked);
 }
 
-/// The attributes of Ranking::settingsPort that SettingsSeam reads.
+/// The attributes of Ranking::settingsPort whose changes Ranking is told.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
-    Callsign,
     GridLocator,
     OperatingStrategies,
     Contests,

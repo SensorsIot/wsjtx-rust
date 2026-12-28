@@ -81,7 +81,7 @@ def settled(data):
             except OSError:
                 pass
             if time.monotonic() >= until:
-                raise Unreachable(f"the program's address is not known: {path.name} cannot be read")
+                raise Unreachable(f"the program's settings are not known: {path.name} cannot be read")
             time.sleep(0.05)
     return content
 
@@ -99,6 +99,13 @@ def web_bind(data):
     content = settled(data)
     bind = member(settings_folder(data, content) / SHACK_SETTINGS, "web_bind", content)
     return bind if isinstance(bind, str) and re.fullmatch(r"(\[[0-9A-Fa-f:.]+\]|[0-9.]+):\d{1,5}", bind) else WEB_BIND
+
+
+def radio_port(data):
+    """The serial port of the radio by the program's settings; None where they name none."""
+    content = settled(data)
+    place = member(settings_folder(data, content) / SHACK_SETTINGS, "cat_place", content)
+    return place.get("serial_port") if isinstance(place, dict) else None
 
 
 def digest(path):

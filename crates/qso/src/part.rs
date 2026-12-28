@@ -446,9 +446,9 @@ impl QSO {
 
     /// QSO::keptCallsigns, judged now: it changes with the time too ('CL-010-34', 'CL-010-42').
     pub fn kept_callsigns(&self) -> Vec<KeptCallsign> {
-        let Some(own) = self.own() else {
+        if self.own().is_none() {
             return Vec::new();
-        };
+        }
         let now_ms = self.now_ms();
         let others: BTreeSet<&str> = self
             .unlogged
@@ -458,7 +458,7 @@ impl QSO {
         others
             .into_iter()
             .filter_map(|other_callsign| {
-                let alike = self.alike_now(other_callsign, &own.callsign)?;
+                let alike = self.alike_now(other_callsign)?;
                 let answers = self.answerable(&alike, now_ms).map(|logged| logged.answers);
                 if answers.is_none() {
                     self.unlogged.find(&alike, now_ms)?;
@@ -593,7 +593,7 @@ impl QSO {
         let step = Step::of_start(self.activity, said);
         let now_ms = self.now_ms();
         let class = said.and_then(|said| said.class(self.activity));
-        let mut alike = said.and_then(|_| self.alike_now(callsign, &own.callsign));
+        let mut alike = said.and_then(|_| self.alike_now(callsign));
         let is_repeat = class.is_some_and(follows_report)
             && alike
                 .as_ref()
@@ -769,20 +769,14 @@ impl QSO {
 
     /// What a start with a station now has alike with a kept QSO ('CL-010-34'); None while the band
     /// is unknown.
-    fn alike_now(&self, other_callsign: &str, own_callsign: &str) -> Option<Alike> {
+    fn alike_now(&self, other_callsign: &str) -> Option<Alike> {
         self.alike(
             other_callsign,
-            own_callsign,
             self.seams.receive.actual_dial_frequency_hz(),
         )
     }
 
-    fn alike(
-        &self,
-        other_callsign: &str,
-        own_callsign: &str,
-        dial_hz: Option<f64>,
-    ) -> Option<Alike> {
+    fn alike(&self, other_callsign: &str, dial_hz: Option<f64>) -> Option<Alike> {
         let settings = &self.seams.settings;
         Some(Alike {
             contest: settings
@@ -792,7 +786,6 @@ impl QSO {
             band: band(dial_hz?)?,
             operating_mode: self.seams.station.operating_mode(),
             activity: self.activity,
-            own_callsign: own_callsign.to_string(),
         })
     }
 
@@ -913,7 +906,7 @@ impl QSO {
         if !active.has_counted_none() || !follows_report(class) {
             return None;
         }
-        let alike = self.alike_now(&active.other.as_ref()?.callsign, &active.own.callsign)?;
+        let alike = self.alike_now(&active.other.as_ref()?.callsign)?;
         if self.answerable(&alike, now_ms).is_some() {
             return None;
         }
@@ -1087,7 +1080,7 @@ impl QSO {
         let Some(other) = &ended.other else {
             return;
         };
-        let Some(alike) = self.alike(&other.callsign, &ended.own.callsign, ended.dial_hz) else {
+        let Some(alike) = self.alike(&other.callsign, ended.dial_hz) else {
             return;
         };
         let now_ms = self.now_ms();

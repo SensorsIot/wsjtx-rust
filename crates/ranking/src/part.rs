@@ -188,9 +188,9 @@ impl Ranking {
     /// A change of an attribute of Ranking::settingsPort.
     pub fn settings_changed(&mut self, changed: SettingsAttribute) {
         match changed {
-            SettingsAttribute::Callsign
-            | SettingsAttribute::GridLocator
-            | SettingsAttribute::ShackContinent => self.update_own_continent(),
+            SettingsAttribute::GridLocator | SettingsAttribute::ShackContinent => {
+                self.update_own_continent()
+            }
             SettingsAttribute::CountryFileInUse => {
                 self.update_own_continent();
                 self.sets_changed();
