@@ -1785,8 +1785,8 @@ QSO start:
     QSO."
   limits: "The manual selector gives the operator's, Auto its own, and the QSO does not know whose
     it is. It counts at once and takes the place of a CQ or of a QSO with a station, which ends
-    as at a HaltQSO; a CQ asked for during a CQ changes nothing. A start takes the station's life to
-    transmit. One that cannot be made, as a call while receive is not ready, starts nothing and
+    as at a HaltQSO; a CQ asked for during a CQ changes nothing. A start takes the station's life
+    to transmit. One that cannot be made, as a call while receive is not ready, starts nothing and
     leaves the QSO as it is."
   source: "ours"
 

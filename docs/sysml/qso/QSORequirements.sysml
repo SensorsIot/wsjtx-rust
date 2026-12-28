@@ -204,10 +204,10 @@ package WsjtRustQSORequirements {
              earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
              kept one go on.
              A kept QSO goes on at a start by CallStation, and so does the active one whose place
-             the start takes, also where its end would complete it (CL-010-02), when all of these hold:
-             the received message is to the shack's callsign and from the callsign of the kept
-             QSO's other station; operatingMode, activityInForce and the contest are those at its
-             end; the band is its band. The contest is the same when
+             the start takes, also where its end would complete it (CL-010-02), when all of these
+             hold: the received message is to the shack's callsign and from the callsign of the
+             kept QSO's other station; operatingMode, activityInForce and the contest are those at
+             its end; the band is its band. The contest is the same when
              settingsPort.selectedContest and contestSelectedAt are, or when none was selected then
              and none is now; so none goes on after another contest was selected in between, nor
              after its own was selected anew ('CL-063-10'). The band at the start is that of the
@@ -228,10 +228,10 @@ package WsjtRustQSORequirements {
              the contest serial it has sent, tx4Sent, tx4Completed, the number of its Tx4 that
              CL-010-42 counts, the messages of his it has counted (CL-010-02) and its dialogue.
              Every message that carries a contest serial carries the one sent, with no second
-             ContestSerialSent (CL-010-12). Of a CQ that ran before the start it has nothing. A new QSO that goes on as the earlier one keeps its own grid
-             locator, qsoExchangeSent and contest serial sent where it has them; its transmissions
-             and its dialogue follow the earlier ones, and its busyWith, its offsets and its limits
-             go on.
+             ContestSerialSent (CL-010-12). Of a CQ that ran before the start it has nothing.
+             A new QSO that goes on as the earlier one keeps its own grid locator,
+             qsoExchangeSent and contest serial sent where it has them; its transmissions and its
+             dialogue follow the earlier ones, and its busyWith, its offsets and its limits go on.
              The grid locator, the signal report or the QSO exchange in the received message takes
              the place of the one it has; what the message does not carry stays. The received
              message enters the dialogue as a counted message does (CL-050-06), unless the earlier
@@ -532,8 +532,8 @@ package WsjtRustQSORequirements {
              stands in its place. A CallStation that begins while the QSO calls CQ takes the place
              of the CQ likewise.
              At every other end the QSO sends QSOEnded to each part that gives it starts
-             (startPort), after the CompletedQSO where it completes, and howEnded says how: logged at
-             its completion, whatever ended it; else givenUp when its station is given up
+             (startPort), after the CompletedQSO where it completes, and howEnded says how: logged
+             at its completion, whatever ended it; else givenUp when its station is given up
              (CL-010-45), cqCallsMade when the CQ has made its calls (CL-010-41), and
              halted at all else. Its periodStartMs is the start of the period of the list at which
              the QSO ended, of his message that completed it, or of the own transmission whose
@@ -803,9 +803,10 @@ package WsjtRustQSORequirements {
              receive gives none, but at an end in rogers without his 73 (CL-010-02) by the last one
              it gave while the QSO was active); 'station_callsign' and 'my_gridsquare' the shack's
              callsign and grid locator, in capitals; operator and 'comment' the settings'
-             operatorCallsign and qsoComment, 'tx_pwr' and 'prop_mode' the station's txPower and propagationMode, each
-             absent while it is; the contest fields. The QSO writes no other field: name, the
-             satellite's fields, 'freq_rx' and the QSL fields stay without a value.
+             operatorCallsign and qsoComment, 'tx_pwr' and 'prop_mode' the station's
+             txPower and propagationMode, each absent while it is; the contest fields. The
+             QSO writes no other field: name, the satellite's fields, 'freq_rx' and the QSL fields
+             stay without a value.
              qsoExchangeSent is the QSO exchange of the last transmitted Tx2 or Tx3 as it went on
              the air: its words after the callsigns and the R; qsoExchangeRcvd that of his last
              counted message that carries one, written alike. The contest fields: under every

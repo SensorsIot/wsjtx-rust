@@ -531,8 +531,8 @@ package WsjtRustShack {
     item def ShutDownStation {
         doc /* The shack's order to every station to shut down, given when the shack closes: its
                transmission and its Tune end at once and its QSO in progress ends as by a HaltQSO
-               ('CL-011-04'); each stays in shutdown until the shack ends, and the ShackUI shows the
-               closing ('CL-010-31'). */
+               ('CL-011-04'); each stays in shutdown until the shack ends, and the ShackUI shows
+               the closing ('CL-010-31'). */
     }
 
     item def ShackEnds {
