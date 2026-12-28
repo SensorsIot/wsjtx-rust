@@ -193,7 +193,6 @@ const WORDS = {
     repetitions: "no answer to its calls",
     gone: "not decoded any more, or no progress",
     tx_changes_used: "no answer after the Tx offset changes",
-    calling_station: "left to answer a station calling",
   },
   udp_conditions: {
     socket_unavailable: "no socket to it",

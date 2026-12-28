@@ -103,9 +103,8 @@ pub struct LoggedQSOs(Vec<Logged>);
 
 impl LoggedQSOs {
     pub fn remember(&mut self, alike: Alike, now_ms: i64) {
-        self.0.retain(|logged| {
-            is_kept_at(logged.ended_ms, now_ms) && !alike.is_same_as_logged(&logged.alike)
-        });
+        self.0
+            .retain(|logged| !alike.is_same_as_logged(&logged.alike));
         self.0.push(Logged {
             alike,
             ended_ms: now_ms,
@@ -113,13 +112,13 @@ impl LoggedQSOs {
         });
     }
 
-    pub fn find(&self, alike: &Alike, now_ms: i64) -> Option<&Logged> {
-        self.0.iter().find(|logged| {
-            alike.is_same_as_logged(&logged.alike) && is_kept_at(logged.ended_ms, now_ms)
-        })
+    pub fn find(&self, alike: &Alike) -> Option<&Logged> {
+        self.0
+            .iter()
+            .find(|logged| alike.is_same_as_logged(&logged.alike))
     }
 
-    /// The other station of each QSO, also of one remembered no more.
+    /// The other station of each QSO.
     pub fn other_callsigns(&self) -> impl Iterator<Item = &str> {
         self.0
             .iter()

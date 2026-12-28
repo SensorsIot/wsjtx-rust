@@ -1,9 +1,8 @@
 //! WsjtRustShack::OwnStation: its life, its operating strategy, its Auto switch, its activity in
 //! force and the state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
 //!
-//! The parts of the station stand behind its CodeSeams. Which of Auto and the manual selector is
-//! there follows StationValue::AutoOn (autoOrManual): the entry point makes the one and drops the
-//! other.
+//! The parts of the station stand behind its CodeSeams. Whether Auto is there follows
+//! StationValue::AutoOn (autoWhileOn): the entry point makes it and drops it.
 
 use wsjt_rust_radiocontroller::HaltCause;
 use wsjt_rust_receive::PeriodParity;
@@ -54,7 +53,6 @@ pub trait TransmitSeam {
 /// QSO is in progress.
 pub trait StationQsoSeam {
     fn qso_active(&self) -> bool;
-    fn started(&self) -> bool;
     fn halt_qso(&mut self);
 }
 
@@ -338,9 +336,6 @@ impl OwnStation {
             self.own.off_reason = None;
         } else {
             self.own.off_reason = Some(OffReason::OffByOperator);
-            if !self.seams.qso.started() {
-                self.seams.qso.halt_qso();
-            }
         }
         self.tell();
     }

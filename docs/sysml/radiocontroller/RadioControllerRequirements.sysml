@@ -438,13 +438,15 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-008-09'> 'Keying and releasing the transmitter' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST key the radio when it approves a request for the
-             transmitter, release it when the station gives the transmitter back, when it takes
-             its approval back, at a halt and before the link is closed, confirm each by the
-             radio's own report or, on a radio that cannot be asked whether it transmits and
-             before a link is closed, by its taking the command, release every key it did not
-             make, and keep every reading and setting but that of the meters from a radio that
-             may be keyed (keyingLimits, life).
+        doc /* PTT MUST be on only while a tone is generated, and for the times the radio needs to
+             key before it and to release after it.
+             The transmitter twin keys the radio when it approves a request for the transmitter,
+             releases it when the station gives the transmitter back, when it takes its approval
+             back, at a halt and before the link is closed, confirms each by the radio's own report
+             or, on a radio that cannot be asked whether it transmits and before a link is closed,
+             by its taking the command, releases every key it did not make, and keeps every reading
+             and setting but that of the meters from a radio that may be keyed (keyingLimits,
+             life).
              A key follows an approval (CL-009-17) after at most the reading or setting in work,
              after the readbacks of a setting back that runs (CL-044-10), and after the shift of
              a split operation is set and confirmed ('CL-008-13'), whose failure is that key
@@ -1504,15 +1506,15 @@ package WsjtRustRadioControllerRequirements {
              A ChooseBand chooses the working frequency it names (dialFrequency) or, where it names
              none, the dial frequency of its band. It is refused, and nothing changes but
              bandRefusal, with the first of these that applies, in this order, and the order
-             counts, the first three by 'CL-119-09': autoOn while Auto is on at the station
-             (stationPort); qsoActive while the station's QSO is active (stationPort); onAir
-             while a transmission, a Tune or a level finding is on at the station: from the moment
-             the transmitter twin takes a request of the station for the transmitter
-             (RequestTransmitter), its Tune check included, until the transmitter is released or
-             the request is refused or given back (transmitterRequested), and while the radio may be
-             keyed for the station (transmitterKeyed); noWorkingFrequency when that band has no
-             working frequency for the station's OperatingMode, or the dialFrequency named is, to
-             the Hz, none of that OperatingMode on that band;
+             counts, the first by 'CL-039-35', the next two by 'CL-119-09': autoOn while Auto is on
+             at the station (stationPort); qsoActive while the station's QSO is active
+             (stationPort); onAir while a transmission, a Tune or a level finding is on at the
+             station: from the moment the transmitter twin takes a request of the station for the
+             transmitter (RequestTransmitter), its Tune check included, until the transmitter is
+             released or the request is refused or given back (transmitterRequested), and while the
+             radio may be keyed for the station (transmitterKeyed); noWorkingFrequency when that
+             band has no working frequency for the station's OperatingMode, or the dialFrequency
+             named is, to the Hz, none of that OperatingMode on that band;
              outsideRadio when the frequency chosen lies outside the radio's dial range while there
              is one (dialRange) or, while the radio names transmit ranges (txRanges), outside all
              of them. Each of the first three can apply with any later one, and the first decides;

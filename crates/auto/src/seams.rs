@@ -1,28 +1,28 @@
 //! The CodeSeams of Auto: its ports and the attributes the station binds.
 //!
-//! The filler of a seam calls no operation of Auto while Auto calls it: a QSOEnded that a HaltQSO
-//! brings is handed on after the call. Which seam reaches another thread says the crate's doc.
+//! The filler of a seam calls no operation of Auto while Auto calls it. Which seam reaches another
+//! thread says the crate's doc.
 
-use wsjt_rust_qso::{HaltQSO, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_qso::{QSOCounts, QSOExchange, SetTxOffset, StartCQ, StartRefused};
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
-/// Auto::startPort (WsjtRustQSO::StartPort). A start and a HaltQSO take effect before their call
-/// returns: the next read of the attributes says what the QSO made of them ('CL-039-05'). After a
-/// CallStation that gives an answer to a repeat after a logged QSO, qsoActive is false and
-/// messageToSend present ('CL-010-42').
+/// Auto::startPort (WsjtRustQSO::StartPort). A start takes effect before its call returns: the next
+/// read of the attributes says what the QSO made of it ('CL-039-05'). After a CallStation that gives
+/// an answer to a repeat after a logged QSO, which is not refused, qsoActive is false
+/// ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
-    /// chosen.
-    fn call_station(&mut self, received_message: DecodedMessage);
-    fn start_cq(&mut self, start_cq: StartCQ);
-    fn halt_qso(&mut self, halt_qso: HaltQSO);
+    /// chosen; gives the StartPort::startRefused that answers it, where one does.
+    fn call_station(&mut self, received_message: DecodedMessage) -> Option<StartRefused>;
+    /// StartPort::startCQ; gives the StartPort::startRefused that answers it, where one does.
+    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
     fn qso_active(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
-    fn message_to_send(&self) -> Option<String>;
-    fn busy_with(&self) -> Option<String>;
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
+    /// StartPort::qsoCounts; the QSO has judged each list before Auto takes it ('CL-010-41').
+    fn qso_counts(&self) -> Option<QSOCounts>;
 }
 
 /// Auto::settingsPort (~WsjtRustSettings::SettingsPort).
@@ -70,7 +70,6 @@ pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     fn activity_in_force(&self) -> Activity;
     fn own_parity(&self) -> PeriodParity;
-    fn last_transmission_start_ms(&self) -> Option<i64>;
     fn qso_exchange(&self) -> Option<String>;
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;

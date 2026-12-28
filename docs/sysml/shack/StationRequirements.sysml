@@ -11,7 +11,7 @@ package WsjtRustStationRequirements {
              first start, and at the shack's start what its StationRecord keeps ('CL-045-01').
              The controls read both and ask the station for another (SetSpecialActivity), which
              the station takes at once, also while a contest is selected, and updates its
-             StationRecord, unless 'CL-119-09' refuses it.
+             StationRecord, unless 'CL-039-35' refuses it.
              While a contest is selected for the shack (settingsPort.selectedContest, 'CL-063-10'),
              activityInForce is the contest's activity, and none for a contest without one;
              otherwise it is specialActivity. Under fieldDay and rtty the QSO exchange is always
@@ -24,16 +24,15 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-081-01'> 'What switches Auto off, and what the QSO gets then' {
+    requirement <'CL-081-01'> 'What switches Auto on and off' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST keep whether Auto is on (autoOn): on from the operator's SetAuto
              with on true, off from his SetAuto with on false and from an emergency halt, and off
-             at its start; and at his switch off end the CQ and a QSO that is not started.
+             at its start; and leave the QSO as it is at his switch, on or off.
              autoOn is false at the station's start and is not saved. A SetAuto with on true
              (autoPort) makes it true, under every operating strategy and every contest, with no
-             refusal and no confirmation; one that comes while it is true changes nothing. While
-             autoOn is true the station has its Auto and no manual selector, otherwise its manual
-             selector and no Auto (autoOrManual).
+             refusal and no confirmation; one that comes while it is true changes nothing. The
+             station has its Auto only while autoOn is true (autoWhileOn).
              The causes of the off, each with its OffReason: offByOperator, a SetAuto with on
              false; offByEmergencyHalt, an emergency halt (EmergencyHalt via emergencyHaltPort,
              'CL-008-20'). offReason names the cause from the off until Auto is switched on again,
@@ -41,15 +40,34 @@ package WsjtRustStationRequirements {
              Nothing else switches Auto off: no operating strategy, no contest, no end of a QSO or
              of its sending, no refused transmission, no slice gone ('CL-005-09'), and nobody's
              absence.
-             At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ and to
-             one that is not started (QSO::started). A started QSO runs on by the QSO's rules
-             under the operator's hand, and the manual selector gives it up by its rule
-             ('CL-010-41'). At an emergency halt the halt itself ends the QSO ('CL-008-20'). A
-             HaltQSO lets a transmission on the air finish its period, and nothing is sent after
-             it ('CL-011-04').
-             Auto changes no setting, so the off gives none back: Hold Tx is the shack's setting,
-             and holds as written from the off on ('CL-010-11'). */
+             At a SetAuto with on false a QSO, a CQ and an answer to a repeat that waits
+             ('CL-010-42') go on by the QSO's own rules. At an emergency halt the halt itself ends
+             the QSO ('CL-008-20').
+             Auto changes no setting, so the off gives none back. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* The station MUST strictly follow the protocol of its OperatingMode.
+             Its receive decodes each period by it, its QSO sends the messages of it in their order,
+             and its transmit sends each in the station's own periods and in the form of it. */
+        require WsjtRustReceiveRequirements::'CL-007-01' { in :>> receive = station.receive; }
+        require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = station.qso; }
+        require WsjtRustTransmitRequirements::'CL-009-03' { in :>> transmit = station.transmit; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* In FT8 with Auto off, more than 30 minutes after his QSO was logged, a station sends
+               his R and signal report again: at the operator's double-click RRR goes to him once
+               more, and the shack log keeps one record of his QSO. */
+        @CaseLevel { level = 3; }
+        objective {
+            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
+        }
     }
 
     requirement <'CL-063-03'> 'The operating strategy of a station' {
@@ -64,16 +82,15 @@ package WsjtRustStationRequirements {
              (BuiltinOperatingStrategies::defaultName). A station whose slice is gone keeps its
              strategy ('CL-005-09').
              A SetOperatingStrategy is carried out when its name is exactly the name of a held
-             strategy. Every other changes nothing, and so does one that 'CL-119-09' refuses. The
+             strategy. Every other changes nothing, and so does one that 'CL-039-35' refuses. The
              station updates its StationRecord at each change of the strategy ('CL-045-01').
              The strategy is in force while no contest is selected for the shack ('CL-063-10'). A
              contest selected leaves it as it is, and when the contest ends it is in force again;
              one carried out meanwhile counts from then.
              A selected strategy is neither deleted nor renamed, also while a contest is selected
              ('CL-119-09'). Every other change of the held strategies leaves it selected; a changed
-             key of it counts at once for ranking, Auto and the manual selector, which are bound to
-             selectedStrategy and read the keys from the settings ('CL-039-02', 'CL-039-22',
-             'CL-010-41'). */
+             key of it counts at once for the parts that are bound to selectedStrategy and read the
+             keys from the settings ('CL-039-02', 'CL-010-41'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 

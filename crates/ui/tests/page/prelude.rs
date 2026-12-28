@@ -266,8 +266,8 @@ pub mod fit {
 
     use crate::prelude::*;
     use crate::tc_010_021_frame::detached_and_kept;
-    use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving};
     use wsjt_rust_bandpicture::{HearingCondition, OtherStationHearing};
+    use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
     use wsjt_rust_ranking::{ContestTally, RankedMessage};
     use wsjt_rust_settings::contest_table;
     use wsjt_rust_shacklog::{LogQSO, QSOKept, UDPCondition, UDPTargetCondition};

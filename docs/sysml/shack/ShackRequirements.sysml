@@ -6,12 +6,13 @@ package WsjtRustShackRequirements {
 
     requirement <'CL-008-20'> 'The emergency halt' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator asks for an emergency halt in the ShackUI or a StationUI, or a
-             twin of the radio controller sees a cause of one, the shack MUST halt every station
-             at once: whatever a station does with the radio halts, and nothing transmits again
-             by itself (life, HaltCause).
-             There is one emergency halt, the shack's. It holds for the whole radio and for
-             every station; no station has a halt of its own.
+        doc /* A halt or a fault MUST switch the tone off at once; a bad SWR or a button press
+             creates an emergency halt, and only a manual action restarts operation after it.
+             A halt is here the emergency halt or the transmitter's ('CL-008-09'); Halt QSO is none
+             ('CL-011-04').
+             There is one emergency halt, the shack's (life, HaltCause). It holds for the whole
+             radio and halts every station: the operator asks for it in the ShackUI or a StationUI,
+             or a twin of the radio controller sees a cause of it.
              Whatever a twin finds at the radio that differs from what it keeps (the RadioMode,
              the dial frequency, any other value), it first sets back at the radio, whoever
              changed it: the operator at the radio, or another program that uses the same radio
@@ -39,8 +40,8 @@ package WsjtRustShackRequirements {
              A station in transmit is in receive from then; a station in startup or in receive
              stays there. Each gives its transmit transmitAllowed false, also when it was false
              already, so that a transmission and a Tune end at once ('CL-009-16'). Its Auto goes
-             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place. Its
-             QSO in progress ends as by a HaltQSO, not logged ('CL-011-04').
+             off with offByEmergencyHalt ('CL-081-01'). Its QSO in progress ends as by a HaltQSO,
+             not logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
              An act given to a station before an EmergencyHalt and not yet carried out is dropped
@@ -686,59 +687,41 @@ package WsjtRustShackRequirements {
     requirement <'CL-119-09'> 'A change refused while it would hurt what runs' {
         subject shack : WsjtRustShack::Shack;
         doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
-             for while something that uses the value runs: Auto, a QSO, from the manual selector or
-             from Auto, a transmission, a Tune, a station that has an operating strategy selected,
-             and a contest selected, for the contest file. A refused change takes nothing half-way
-             and changes nothing, so that a transmission on the air runs on, and its refusal names
-             what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
-             offset, and that of Free, is told by no item: the StationUI gives no such request
-             while Auto is on ('CL-010-16'), and one an agent gives then ('CL-012-02') is ignored.
-             It changes nothing, its answer is v alone ('CL-003-08'), and the offset among the
-             values shows it.
+             for while something that uses the value runs: a QSO, a transmission, a Tune, Auto, a
+             station that has an operating strategy selected, and a contest selected, for the
+             contest file. A refused change takes nothing half-way and changes nothing, so that a
+             transmission on the air runs on, and its refusal names what runs, which the UI shows.
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
-             What uses a value is decided value by value:
-             Auto uses every value of its station that the operator can change, so while Auto is
-             on at a station (autoOn) the station refuses a SetOperatingMode ('CL-008-07'), a
-             SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
-             SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
-             and the waterfall's request for a Tx offset; receive the waterfall's request for an
-             Rx offset; the QSO Free ('CL-010-35'); ranking a change of its ignore list and the
-             clearing of its alerts ('CL-042-02', 'CL-042-04'); the station's slice twin a
-             ChooseBand ('CL-008-11').
-             The manual selector is not there while Auto is on (autoOrManual), so a double-click
-             and CQ start nothing.
-             A station's band and its OperatingMode are refused only by that station's Auto, QSO
-             active (qsoActive), transmission or Tune; what runs at another station refuses
-             neither. Its transmission or Tune refuses its band from its request for the
-             transmitter on ('CL-008-11', onAir): a Tune that transmit has taken and that still
-             waits for transmitAllowed keys nothing yet and refuses no band, and its tone then
-             goes out on the band chosen.
+             What uses a value is decided value by value; what is refused while Auto is on,
+             'CL-039-35' says.
+             A station's band and its OperatingMode are refused by its QSO active (qsoActive), its
+             transmission or its Tune; what runs at another station refuses neither. Its
+             transmission or Tune refuses its band from its request for the transmitter on
+             ('CL-008-11', onAir): a Tune that transmit has taken and that still waits for
+             transmitAllowed keys nothing yet and refuses no band, and its tone then goes out on
+             the band chosen.
              A value the stations share is refused while it is used at any station. What uses
-             each such value: Auto uses the contest selected for the shack, so no contest is
-             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
-             operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
-             selection, 'CL-039-01'); a selected contest uses the contest file, so a
-             ReplaceContestFile and a UseShippedContests are refused while one is selected
-             ('CL-005-18'); the radio settings
-             ('CL-005-02') are refused while at any station Auto is on, a QSO is active, a
-             transmission is on the air or a Tune, a level finding among them, runs, since no slice
-             stays live at such a change ('CL-008-04'): the QSO, the transmission and the Tune would
-             end, and Auto would stay on without a live slice; the callsign is refused while any
-             station has Auto on or a QSO active.
+             each such value: a station uses its operating strategy, so a selected strategy is
+             neither deleted nor renamed (inUse with selection, 'CL-039-01'); a selected contest
+             uses the contest file, so a ReplaceContestFile and a UseShippedContests are refused
+             while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are refused
+             while at any station a QSO is active, a transmission is on the air or a Tune, a level
+             finding among them, runs, since no slice stays live at such a change ('CL-008-04') and
+             each would end; the callsign is refused while any station has a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
              start of the program.
-             What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
-             the closing of the program, every read, every export and a log import ('CL-010-18');
-             the fetch of the country file and of the most-wanted list, a change of the wanted
-             list, and an edit of the values of an operating strategy, a selected one among them,
-             or of a contest's keys ('CL-216-01'), each applied at once: they hurt nothing that
-             runs, the next period uses them, and an edit of the highlights shows at once
-             ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
-             and a part's own request, which is no request of the operator: Auto's starts and its
-             requests for a Tx offset, the transmitter twin keeping an audio drive it found, a
+             What always passes: Halt QSO, Emergency halt, a Tune switched off, the closing of the
+             program, every read, every export and a log import ('CL-010-18'); the fetch of the
+             country file and of the most-wanted list, a change of the wanted list, and an edit of
+             the values of an operating strategy, a selected one among them, or of a contest's keys
+             ('CL-216-01'), each applied at once: they hurt nothing that runs, the next period uses
+             them, and an edit of the highlights shows at once ('CL-055-02'); a change of the
+             working frequencies, which moves no dial ('CL-008-11'); and a part's own request, which
+             is no request of the operator: the transmitter twin keeping an audio drive it found, a
              station's update of its StationRecord. */
+        require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.stations.auto; }
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
                 + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
@@ -858,7 +841,7 @@ package WsjtRustShackRequirements {
              of no station of the shack, and, while the station's receive is ready ('CL-006-02'),
              a StationChosen whose RankedMessage is of an earlier source or of a decoded message
              the band picture does not keep ('CL-008-03') (notFound); while it is not ready every
-             StationChosen passes this step, and the manual selector refuses it ('CL-010-29').
+             StationChosen passes this step, and the QSO refuses its start ('CL-111-02').
              Steps 6 and 7 cannot both apply. Every other two neighbouring steps can both apply,
              and the first decides. A refused request changes nothing.
              Every request that passes goes to its owner as the operator's request. An answer with a
@@ -892,9 +875,8 @@ package WsjtRustShackRequirements {
              each a log_import, whose body, answer and status are those of CL-003-13. Every other
              act is answered with status 200 by v and the features of the answer, its ref item
              left out, or by v alone where the owner gives none: the owner has the request, and
-             what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
-             answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
-             since the manual selector is not there ('CL-119-09').
+             what became of it shows in the values he gives (bandRefusal, refusal). By v alone is
+             answered too what the StationUI holds back while Auto is on ('CL-039-35').
              A refusal or a failure carries its code, that of a StartRefused its reason, the field
              where it has one, and its message (CL-003-12). One whose item has neither a code nor
              a reason has as its code the item's name with a small first letter

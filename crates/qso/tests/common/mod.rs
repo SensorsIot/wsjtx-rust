@@ -30,7 +30,7 @@ use std::rc::Rc;
 use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
 use wsjt_rust_qso::*;
 use wsjt_rust_receive as rx;
-use wsjt_rust_settings::{Contest, SettingChange};
+use wsjt_rust_settings::{builtin_operating_strategies, Contest, OperatingStrategy, SettingChange};
 use wsjt_rust_shacklog::ShackLog;
 use wsjt_rust_shacktime as sh;
 
@@ -64,9 +64,7 @@ pub enum Call {
     SetRxOffset(f64),
     SerialSent(i64),
     Completed(Box<CompletedQSO>),
-    Ended {
-        was_logged: bool,
-    },
+    Ended(QSOEnded),
     Query(String, FoxVerificationQuery),
 }
 
@@ -80,6 +78,10 @@ pub struct Values {
     pub mode: OperatingMode,
     pub activity: Activity,
     pub qso_exchange: Option<String>,
+    pub strategy: OperatingStrategy,
+    /// The contest selected; without one the settings say which.
+    pub contest: Option<Contest>,
+    pub receive_ready: bool,
     pub auto_on: bool,
     pub own_parity: PeriodParity,
     pub last_transmission_start_ms: Option<i64>,
@@ -133,7 +135,8 @@ impl SettingsSeam for Around {
         self.settings.values(|v| v.fox_verification_url.clone())
     }
     fn selected_contest(&self) -> Option<Contest> {
-        self.settings.values(|v| v.selected_contest.clone())
+        let of_the_test = self.values.borrow().contest.clone();
+        of_the_test.or_else(|| self.settings.values(|v| v.selected_contest.clone()))
     }
     fn contest_selected_at(&self) -> Option<String> {
         self.settings.values(|v| v.contest_selected_at.clone())
@@ -150,8 +153,20 @@ impl StationSeam for Around {
     fn qso_exchange(&self) -> Option<String> {
         self.values.borrow().qso_exchange.clone()
     }
-    fn auto_on(&self) -> bool {
-        self.values.borrow().auto_on
+    fn selected_strategy(&self) -> OperatingStrategy {
+        self.values.borrow().strategy.clone()
+    }
+    fn receive_ready(&self) -> bool {
+        self.values.borrow().receive_ready
+    }
+    fn psk_spots_in_use(&self) -> bool {
+        false
+    }
+    fn heard_by(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn sending_psk_spots(&self) -> Vec<String> {
+        Vec::new()
     }
     fn tx_power(&self) -> Option<String> {
         None
@@ -187,9 +202,7 @@ impl StationSeam for Around {
 
 impl SelectorSeam for Around {
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
-        self.push(Call::Ended {
-            was_logged: qso_ended.was_logged,
-        });
+        self.push(Call::Ended(qso_ended));
     }
 }
 
@@ -354,6 +367,9 @@ impl Bench {
                 mode: Ft8,
                 activity: Activity::None,
                 qso_exchange: None,
+                strategy: builtin_operating_strategies().remove(0),
+                contest: None,
+                receive_ready: true,
                 auto_on: false,
                 own_parity: Odd,
                 last_transmission_start_ms: None,
@@ -469,7 +485,7 @@ impl Bench {
                 }
                 Call::SerialSent(serial) => self.serial_sent(serial),
                 Call::Completed(qso) => self.log.borrow_mut().completed_qso("A".into(), *qso),
-                Call::OwnParity(_) | Call::Ended { .. } | Call::Query(..) => {}
+                Call::OwnParity(_) | Call::Ended(_) | Call::Query(..) => {}
             }
         }
         let context = self.qso.a_priori_context();
@@ -654,6 +670,11 @@ impl Bench {
         self.tell(|q| q.station_changed(StationAttribute::ActivityInForce));
     }
 
+    pub fn set_receive_ready(&mut self, receive_ready: bool) {
+        self.values.borrow_mut().receive_ready = receive_ready;
+        self.tell(|q| q.station_changed(StationAttribute::ReceiveReady));
+    }
+
     pub fn set_qso_exchange(&mut self, qso_exchange: Option<&str>) {
         self.values.borrow_mut().qso_exchange = qso_exchange.map(String::from);
         self.tell(|q| q.station_changed(StationAttribute::QsoExchange));
@@ -755,13 +776,19 @@ pub fn completed(calls: &[Call]) -> Vec<CompletedQSO> {
     each.collect()
 }
 
-/// The QSOEnded among these calls, each by its wasLogged.
-pub fn ended(calls: &[Call]) -> Vec<bool> {
+/// The QSOEnded among these calls.
+pub fn ends(calls: &[Call]) -> Vec<QSOEnded> {
     let each = calls.iter().filter_map(|c| match c {
-        Call::Ended { was_logged } => Some(*was_logged),
+        Call::Ended(qso_ended) => Some(*qso_ended),
         _ => None,
     });
     each.collect()
+}
+
+/// The QSOEnded among these calls, each by whether its QSO was logged.
+pub fn ended(calls: &[Call]) -> Vec<bool> {
+    let each = ends(calls).into_iter();
+    each.map(|e| e.how_ended == QSOEnd::Logged).collect()
 }
 
 /// The contest serials of the ContestSerialSent among these calls.

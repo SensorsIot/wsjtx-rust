@@ -167,9 +167,9 @@ package WsjtRustRankingRequirements {
              is a call, which gets one answer ('CL-010-42'), only while the answers of that entry
              are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
              stays the same: with calls leaveCalls, or leaveCallsHeard while he hears the station
-             ('CL-097-04'); with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4
+             ('CL-010-45'); with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4
              in FT4; with contest txChanges and 1, times the moveEvery value of his PSK case
-             ('CL-097-05'), a value of 0 counting as 1. Once they are not fewer, none of them is a
+             ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none of them is a
              call, in his retry pause and after it, while keptCallsigns holds that entry. A period
              without a message of his changes nothing in it.
              A decoded message of a station with whom the station's QSO has ended is no call when
@@ -253,9 +253,8 @@ package WsjtRustRankingRequirements {
              AutoKeys::retryMinutes of the selection (CL-039-02) on the band and in the
              OperatingMode of that QSO, unless he calls the station (CL-097-02).
              A QSO with a station ends for ranking when otherCallsign, present until then, becomes
-             absent or another callsign, whatever ended it: its completion, a HaltQSO of whomever,
-             or a start in its place; with Auto on or off alike. A CQ has no other station, and its
-             end begins no pause.
+             absent or another callsign, whatever ended it ('CL-011-04'). A CQ has no other
+             station, and its end begins no pause.
              The newest period at that end is the latest of which ranking had been given a
              DecodedMessage or a PeriodDecoded (bandPicturePort). The pause lasts from its start
              (periodStartMs) for retryMinutes as the selection has them at that end; an evaluation
@@ -265,8 +264,8 @@ package WsjtRustRankingRequirements {
              On another band and in another OperatingMode he is in no pause; one whose band was
              unknown then is in his pause only while the band is unknown.
              The pause ends only at its time and when a new QSO with him begins (otherCallsign
-             becomes his): not when Auto is switched on or off, and not at a change of the
-             selection or of its retryMinutes. Pauses of several stations run at the same time.
+             becomes his), and not at a change of the selection or of its retryMinutes. Pauses of
+             several stations run at the same time.
              retryPauses holds the pauses that run; a pause goes from it at the first PeriodDecoded
              whose period starts at its end or later. None is saved: at the start of ranking there
              is none. */
@@ -487,7 +486,7 @@ package WsjtRustRankingRequirements {
              When the highlights of the selection change and no worked set changes with them,
              ranking gives the RankedList of the latest PeriodDecoded again too, also when the
              station's band changes together with them: to Band Activity alone (rankingPort), not
-             to Auto and the manual selector (rankedListPort). In it each RankedMessage has its
+             over rankedListPort. In it each RankedMessage has its
              highlight anew, and all else is as in the RankedList last given for that
              PeriodDecoded: the order, the rank, the kind, grey, the why, the facts and the contest
              facts of each RankedMessage, offBand and the tally. The period is not evaluated again
@@ -556,8 +555,8 @@ package WsjtRustRankingRequirements {
              A grey RankedMessage has its highlight by the same rule. A RankedMessage outside a
              RankedList has the highlight that follows from its ContestRankingResult and carries no
              contest facts all the same (CL-055-02).
-             The highlight changes neither the rank, the kind, grey, the why, the OperatorAlerts nor
-             what Auto does. */
+             The highlight changes neither the rank, the kind, grey, the why nor the OperatorAlerts.
+             */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: models/DecodeHighlightingModel.cpp and "
                 + "widgets/displaytext.cpp (resolve_colors, one ordered list whose first entry "
@@ -659,11 +658,10 @@ package WsjtRustRankingRequirements {
              A request is refused and changes nothing (RankingRefused) by these tests, made in
              this order, the first that applies deciding; the order counts, and each two
              neighbouring tests can both apply. While Auto is on (autoOn) an IgnoreCommand and a
-             ClearIgnoreList are refused with autoIsOn ('CL-119-09'). An IgnoreCommand with ignore
+             ClearIgnoreList are refused with autoIsOn ('CL-039-35'). An IgnoreCommand with ignore
              true whose entry has not that form is refused with invalidEntry. With
              rankingLimits::ignoreListMax entries listed, one with ignore true for an entry that
-             is not among them is refused with ignoreListFull. Auto itself never writes the
-             list.
+             is not among them is refused with ignoreListFull.
              Ranking gives the list over rankingPort, in the order in which its entries were put
              on it. */
         @BuildStatus { build = BuildProgress::built; }
@@ -691,8 +689,8 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* In each evaluation it makes, ranking MUST give a wanted station on whose decoded
              message it can be called a rank before every station that neither calls the station
-             nor is wanted, under every operating strategy and contest, so that Auto calls it
-             before them, until a QSO with it is logged.
+             nor is wanted, under every operating strategy and contest, until a QSO with it is
+             logged.
              The wanted list is the settings' (settingsPort.wantedList) as ranking reads it for
              the evaluation. An entry matches a callsign as an entry of the ignore list matches it
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
@@ -810,7 +808,7 @@ package WsjtRustRankingRequirements {
              one) and the sound (absent while Off).
              ClearOperatorAlerts (via rankingPort) empties the history; it does not change which
              callsign caused an OperatorAlert when on which band, and the ids go on. While Auto is
-             on (autoOn) it is refused with autoIsOn ('CL-119-09').
+             on (autoOn) it is refused with autoIsOn ('CL-039-35').
              The history and the OperatorAlerts that the dedupe time counts are ranking's until
              the shack ends and are empty at the shack's start. Ranking gives the history over
              rankingPort. */

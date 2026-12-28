@@ -66,7 +66,7 @@ package WsjtRustUIRequirements {
              A text of the station, a callsign or a message, shows as text. Lists, frequencies and
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
-             request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
+             request is refused or held back then ('CL-039-35') is disabled, titled 'Auto
              is on: only the halts act'; a row of Band Activity offers 'Wanted' or 'Not wanted'
              alone (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
              Halt QSO, Tune off while a Tune is on and Auto off stay.
@@ -489,7 +489,7 @@ package WsjtRustUIRequirements {
              as every click does; the second gives only a StationChosen to the manual selector
              (manualChoicePort), of the RankedMessage of the row the first met, also when that row
              has moved or is drawn again between the two, whether a QSO is in progress or not, and
-             also of a row that is grey or has no rank. It counts at once ('CL-010-29'), and
+             also of a row that is grey or has no rank. It counts at once ('CL-111-02'), and
              nothing is asked.
              The other button on a row offers, while Auto is off, two choices, 'Ignore <callsign>',
              and 'Wanted <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that
@@ -613,8 +613,7 @@ package WsjtRustUIRequirements {
              A double-click or a double tap on a received row gives the manual selector a
              StationChosen of its RankedMessage (manualChoicePort), which counts at once as one
              in Band Activity does (CL-037-05); a row without a RankedMessage, an own
-             transmission and every other act on a row give nothing; while Auto is on no act
-             gives anything (CL-010-16).
+             transmission and every other act on a row give nothing.
              Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
              <n> heardByCount, or 'Heard by —' while it is absent, with the callsigns of heardBy on
              the pointer; and, while a QSO has an other station, from otherStationHearing: 'Hears
@@ -770,7 +769,7 @@ package WsjtRustUIRequirements {
              asks nothing and halts every station ('CL-037-03'); it stands in the row while the
              StationUI is a tab and while it is detached.
              CQ gives the manual selector a StartCQ (manualCQPort), which counts at once, also
-             during a QSO in progress ('CL-010-29'). Auto as CL-039-31 says. Tune gives transmit a
+             during a QSO in progress ('CL-111-02'). Auto as CL-039-31 says. Tune gives transmit a
              SetTune on, and off while tunePort::tuneOn; while on it shows
              tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
              below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
@@ -791,20 +790,19 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
-             Hound's limit has halted the sending, how far the QSO is from being given up and whom
-             the manual selector gave up last, whom the other station works instead, and each QSO
-             of their station logged.
-             The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
-             on or off. While the manual selector gives a leaveCount (manualCQPort), which it does
-             only while Auto is off, ' · ' and that count follow the message, in the words Auto's
-             line has for its own (CL-039-31); without it the message stands alone.
-             While the manual selector gives left, a line of its own reads '<callsign> left ·
-             <reason in words>', in the words Auto's line has for the reason ('CL-010-41').
+             Hound's limit has halted the sending, how far the QSO is from giving up its station and
+             whom it gave up last, whom the other station works instead, and each QSO of their
+             station logged.
+             The message to send (haltQSOPort.messageToSend) shows while it is present. While the
+             QSO gives a leaveCount (haltQSOPort), ' · ' and that count in words follow the
+             message; without it the message stands alone.
+             While the QSO gives left (haltQSOPort), a line of its own reads '<callsign> left ·
+             <reason in words>' ('CL-010-46').
              While houndLimitReached is true, 'Hound limit reached · not sending' stands in the
              place of the message to send, for either limit of the Hound ('CL-111-10'). While
              messageToSend is absent for another reason, its place is empty.
              While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
-             with Auto on or off and whatever stands in the message's place; the callsign he works
+             whatever stands in the message's place; the callsign he works
              shows as given, also '<...>' ('CL-010-28').
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
@@ -816,12 +814,13 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer Auto as a toggle among the buttons, and show Auto's line.
              Auto on gives the station SetAuto with on true, off with on false; its title says that
-             Auto off lets a QSO already started run to its end. Nothing asks first.
+             Auto off leaves the QSO or the CQ in progress as it is. Nothing asks first.
              Auto's line shows, from Auto's status: on; waiting with its reason in words
              (callsignOrGridUnusable: 'callsign or grid locator not usable'); 'off · <offReason
-             in words>' after it was on; the station it last left and why; the CQ pause with its
-             periods left; the leave count; its choice of the Tx offset. While Auto is on it shows
-             each retry pause of ranking (retryPauses, 'CL-097-15') with its end too. */
+             in words>' after it was on; the CQ pause with its periods left; its choice of the Tx
+             offset. While Auto is on it shows each retry pause of ranking (retryPauses,
+             'CL-097-15') with its end too, and the QSO's leaveCount and left (haltQSOPort) show in
+             it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

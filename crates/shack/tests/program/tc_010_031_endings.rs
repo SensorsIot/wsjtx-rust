@@ -2,7 +2,8 @@
 //! program with TestFakes at the OutsideThings and the test's clock. What holds in every one,
 //! `common::course` checks at each step.
 
-use wsjt_rust_auto::{LeaveReason, Leaving, WaitReason};
+use wsjt_rust_auto::WaitReason;
+use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 use wsjt_rust_ui::{StationValue, StationValueName};
@@ -61,7 +62,7 @@ fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next
 
 // Proves: TC-010-031
 #[test]
-fn with_auto_on_a_cq_without_an_answer_comes_again_after_the_quiet_periods() {
+fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_last_call_is_called() {
     const QUIET: i64 = 4;
     let folder = TestFolder::new();
     let mut course = started_with(&folder, |keys| {
@@ -76,25 +77,41 @@ fn with_auto_on_a_cq_without_an_answer_comes_again_after_the_quiet_periods() {
         p.message_to_send(A).as_deref() == Some(CQ)
     });
     course.sends(CQ);
-    course.sends(CQ);
-    course.run_until("the end of the CQ", 2 * period, |p| {
-        p.message_to_send(A).is_none()
-    });
+    sends_the_last_cq(&mut course);
     course.run_until("Auto's next CQ", (QUIET + 3) * period, |p| {
         p.message_to_send(A).as_deref() == Some(CQ)
     });
     course.sends(CQ);
-    // The CQ ends at the list of the period after it; the quiet lists follow, and at the next one,
-    // of an own period, Auto starts: the CQ goes out in the own period after that.
+    // The list of the period after the last CQ does not count; the quiet lists follow, and at the
+    // next one, of an own period, Auto starts: the CQ goes out in the own period after that.
     let sent = course.program.sent_items(A);
     let periods = (sent[2].period_start_ms - sent[1].period_start_ms) / period;
     assert_eq!(periods, 1 + QUIET + 1 + 2, "periods from CQ to CQ");
+
+    sends_the_last_cq(&mut course);
+    course.hears("K1ABC W9XYZ EN37");
+    let report = course.report_for("K1ABC W9XYZ EN37");
+    course.sends(&format!("W9XYZ K1ABC {report}"));
+    course.hears("K1ABC W9XYZ R-10");
+    course.logs(OTHER);
+    course.sends("W9XYZ K1ABC RR73");
     course.sets_auto(false);
     course.ends();
 }
 
+/// The CQ goes out for the last time: with its start the CQ has ended, and it goes on to its end.
+#[track_caller]
+fn sends_the_last_cq(course: &mut Course) {
+    course.begins(CQ);
+    course.run_until("the end of the CQ", 1000, |p| {
+        p.message_to_send(A).is_none()
+    });
+    assert!(course.program.on_air(A), "the last CQ still on the air");
+    course.transmission_ends();
+}
+
 /// Auto is on. OTHER answers our call and then sends the same message in every period: our answer
-/// goes `times` times, he is left with this LeaveReason, and gets nothing though he goes on.
+/// goes `times` times, he is given up with this LeaveReason, and gets nothing though he goes on.
 #[track_caller]
 fn repeats_without_end(times: usize, reason: LeaveReason, change: impl FnOnce(&mut AutoKeys)) {
     let folder = TestFolder::new();
@@ -238,18 +255,28 @@ fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_dou
 
 // Proves: TC-010-031
 #[test]
-fn a_station_not_heard_again_after_auto_went_off_is_given_up() {
+fn a_station_not_heard_again_after_auto_went_off_is_given_up_the_call_before_the_switch_counted() {
     let folder = TestFolder::new();
     let mut course = started_with(&folder, |_| ());
     let keys = course.program.selected_strategy(A).auto_keys;
     assert_eq!(keys.leave_mode, LeaveMode::Calls);
+    let leave_calls = keys.leave_calls.expect("leaveCalls");
     course.sets_auto(true);
     course.hears(HIS_CQ);
     course.sends(OUR_CALL);
     course.hears(HIS_REPORT);
-    course.sets_auto(false);
     let report = our_report(&course, HIS_CQ);
-    for _ in 0..keys.leave_calls.expect("leaveCalls") {
+    course.sends(&report);
+    let one_counted = StationValue::LeaveCount(Some(LeaveCount {
+        remaining: leave_calls - 1,
+        staying: false,
+    }));
+    let within = 2 * period_ms(OperatingMode::Ft4);
+    course.run_until("the call counted as unanswered", within, |p| {
+        p.station_value(A, StationValueName::LeaveCount).as_ref() == Some(&one_counted)
+    });
+    course.sets_auto(false);
+    for _ in 1..leave_calls {
         course.sends(&report);
     }
     course.sends_nothing(1);

@@ -5,7 +5,7 @@
 //! doc.
 
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, Contest, OperatingMode};
+use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
@@ -21,6 +21,7 @@ pub trait SettingsSeam {
     fn qso_comment(&self) -> Option<String>;
     fn hold_tx(&self) -> bool;
     fn fox_verification_url(&self) -> String;
+    /// SettingsPort::selectedContest, with the keys the settings hold for it at the same moment.
     fn selected_contest(&self) -> Option<Contest>;
     fn contest_selected_at(&self) -> Option<String>;
 }
@@ -31,7 +32,12 @@ pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     fn activity_in_force(&self) -> Activity;
     fn qso_exchange(&self) -> Option<String>;
-    fn auto_on(&self) -> bool;
+    /// QSO::selectedStrategy, with the keys the settings hold for it at the same moment.
+    fn selected_strategy(&self) -> OperatingStrategy;
+    fn receive_ready(&self) -> bool;
+    fn psk_spots_in_use(&self) -> bool;
+    fn heard_by(&self) -> Vec<String>;
+    fn sending_psk_spots(&self) -> Vec<String>;
     fn tx_power(&self) -> Option<String>;
     fn propagation_mode(&self) -> Option<String>;
     fn own_parity(&self) -> PeriodParity;
@@ -54,11 +60,12 @@ pub trait StationSeam {
 pub enum StationAttribute {
     ActivityInForce,
     QsoExchange,
+    ReceiveReady,
 }
 
-/// QSO::startPort (~StartPort), its qsoEnded. It goes to the selector the station has when the
-/// item is handed on, Auto or the manual selector. The port's out attributes are values of QSO, and
-/// its startRefused is what QSO::start_cq and QSO::call_station return.
+/// QSO::startPort (~StartPort), its qsoEnded, for the parts that give the QSO its starts. The port's
+/// out attributes are values of QSO, and its startRefused is what QSO::start_cq and
+/// QSO::call_station return.
 pub trait SelectorSeam {
     /// StartPort::qsoEnded. The QSO is in starting again when it gives it.
     fn qso_ended(&mut self, qso_ended: QSOEnded);

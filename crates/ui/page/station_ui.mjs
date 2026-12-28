@@ -273,7 +273,7 @@ export function buildStationUI(place, letter, act, now) {
   );
   const auto = press(
     "Auto",
-    "Switches Auto on or off. Auto off lets a QSO already started run to its end.",
+    "Switches Auto on or off. Auto off leaves the QSO or the CQ in progress as it is.",
     { "data-act": "set_auto", "aria-pressed": "false" },
     () => give("set_auto", { on: !isAuto() }),
   );
@@ -796,7 +796,7 @@ export function buildStationUI(place, letter, act, now) {
       const reason = value("off_reason");
       parts.push(reason ? `Auto off · ${words("off_reason", reason)}` : "Auto off");
     }
-    // While Auto is off `left` and `leave_count` are the manual selector's (showLines).
+    // While Auto is off `left` and `leave_count` stand in their own places (showLines).
     const left = on ? value("left") : null;
     if (left) parts.push(`left ${left.other_callsign}: ${words("left", left.leave_reason)}`);
     for (const pause of (on && value("retry_pauses")) || []) {

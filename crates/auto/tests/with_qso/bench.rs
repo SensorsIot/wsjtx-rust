@@ -3,7 +3,7 @@
 //!
 //! A test gives the items and values Auto's ports take: each period's decoded messages and then its
 //! PeriodDecoded, which the QSO gets first, as the shack gives them ('CL-008-03'), and the
-//! RankedList made of them; the selection with the
+//! RankedList made of them, which the QSO judges before Auto takes it ('CL-039-22'); the selection with the
 //! keys of the test; and what the station binds. TestFakes stand at the station,
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
@@ -13,7 +13,9 @@ use std::rc::Rc;
 
 use wsjt_rust_auto::*;
 use wsjt_rust_bandpicture as bp;
-use wsjt_rust_qso::{CallStation, HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_qso::{
+    CallStation, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused,
+};
 use wsjt_rust_ranking as rk;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{
@@ -40,7 +42,6 @@ pub enum Asked {
     /// CallStation, by the text of its received message.
     Call(String),
     StartCq,
-    Halt,
     TxOffset(f64),
 }
 
@@ -127,9 +128,9 @@ pub fn contest(id: &str, auto_keys: AutoKeys) -> Contest {
 /// A contest without a special activity.
 pub const CONTEST: &str = "ft8_activity";
 
-/// What the settings, the station and the band picture give Auto. What the QSO reads too stands in
-/// the values of its Bench: the OperatingMode, the activity, the QSO exchange, the own parity, the
-/// last transmission and the Tx offset.
+/// What the settings, the station and the band picture give Auto. The selection and whether receive is
+/// ready the Bench gives the QSO too. What else both read stands in the values of the QSO's Bench: the
+/// OperatingMode, the activity, the QSO exchange, the own parity and the Tx offset.
 #[derive(Debug, Clone)]
 pub struct Values {
     pub strategy: OperatingStrategy,
@@ -161,7 +162,7 @@ impl Around {
 }
 
 impl QsoSeam for Around {
-    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) {
+    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
         self.ask(Asked::Call(received.content.clone()));
         let heard = self.heard.borrow();
         let same = |m: &&bp::DecodedMessage| {
@@ -170,15 +171,11 @@ impl QsoSeam for Around {
         let found = heard.iter().find(same);
         let received_message = found.expect("a message of a list Auto was given").clone();
         let call = CallStation { received_message };
-        self.shack.borrow_mut().start(|q| q.call_station(call));
+        self.shack.borrow_mut().start(|q| q.call_station(call))
     }
-    fn start_cq(&mut self, start_cq: StartCQ) {
+    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.ask(Asked::StartCq);
-        self.shack.borrow_mut().start(|q| q.start_cq(start_cq));
-    }
-    fn halt_qso(&mut self, halt_qso: HaltQSO) {
-        self.ask(Asked::Halt);
-        self.shack.borrow_mut().tell(|q| q.halt_qso(halt_qso));
+        self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
     }
     fn qso_active(&self) -> bool {
         self.of_qso(|q| q.qso_in_progress())
@@ -186,14 +183,11 @@ impl QsoSeam for Around {
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
     }
-    fn message_to_send(&self) -> Option<String> {
-        self.of_qso(|q| q.message_to_send().map(String::from))
-    }
-    fn busy_with(&self) -> Option<String> {
-        self.of_qso(|q| q.busy_with().map(String::from))
-    }
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange> {
         self.of_qso(|q| q.qso_exchange_rcvd().cloned())
+    }
+    fn qso_counts(&self) -> Option<QSOCounts> {
+        self.of_qso(|q| q.qso_counts())
     }
 }
 
@@ -257,9 +251,6 @@ impl StationSeam for Around {
     fn own_parity(&self) -> PeriodParity {
         self.of_shack(|v| v.own_parity)
     }
-    fn last_transmission_start_ms(&self) -> Option<i64> {
-        self.of_shack(|v| v.last_transmission_start_ms)
-    }
     fn qso_exchange(&self) -> Option<String> {
         self.of_shack(|v| v.qso_exchange.clone())
     }
@@ -298,7 +289,7 @@ pub struct Bench {
     numbers: u32,
     /// The list given last.
     last: Option<rk::RankedList>,
-    /// The QSOEnded handed on since the last `ends`, each by its wasLogged.
+    /// The QSOEnded handed on since the last `ends`, each by whether its QSO was logged.
     ended: Vec<bool>,
 }
 
@@ -337,6 +328,9 @@ impl Bench {
         values(&mut station);
         let mut bench = shack::Bench::with(|s| {
             s.values.tx_offset_hz = TX as f64;
+            s.values.strategy = station.strategy.clone();
+            s.values.contest = station.contest.clone();
+            s.values.receive_ready = station.receive_ready;
             shack(s);
         });
         before(&mut bench);
@@ -468,20 +462,21 @@ impl Bench {
 
     fn give(&mut self, list: rk::RankedList) {
         self.last = Some(list.clone());
+        self.shack.borrow_mut().tell(|q| q.ranked_list(&list));
         self.auto.ranked_list(list);
         self.hand_on();
     }
 
-    /// Hands each QSOEnded of the QSO on to Auto, its selector.
+    /// Hands each QSOEnded of the QSO on to Auto.
     fn hand_on(&mut self) {
         loop {
-            let ended = shack::ended(&self.shack.borrow_mut().take());
-            if ended.is_empty() {
+            let ends: Vec<QSOEnded> = shack::ends(&self.shack.borrow_mut().take());
+            if ends.is_empty() {
                 return;
             }
-            for was_logged in ended {
-                self.ended.push(was_logged);
-                self.auto.qso_ended(QSOEnded { was_logged });
+            for qso_ended in ends {
+                self.ended.push(qso_ended.how_ended == QSOEnd::Logged);
+                self.auto.qso_ended(qso_ended);
             }
         }
     }
@@ -497,6 +492,7 @@ impl Bench {
 
     pub fn set_receive_ready(&mut self, receive_ready: bool) {
         self.values.borrow_mut().receive_ready = receive_ready;
+        self.shack.borrow_mut().set_receive_ready(receive_ready);
         self.auto.receive_ready_changed();
         self.hand_on();
     }
@@ -536,10 +532,11 @@ impl Bench {
         self.shack.borrow().active()
     }
 
-    /// remaining of the leave count.
+    /// remaining of the QSO's leave count.
     #[track_caller]
     pub fn remaining(&self) -> i64 {
-        self.auto.leave_count().expect("a leave count").remaining
+        let leave_count = self.around.of_qso(|q| q.leave_count());
+        leave_count.expect("a leave count").remaining
     }
 }
 

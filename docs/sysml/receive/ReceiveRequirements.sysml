@@ -149,8 +149,8 @@ package WsjtRustReceiveRequirements {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST make the decoder runs of each period at the places at which WSJT-X runs
              its decoder, make no decoder run while another is in work, and restart its decoder
-             when a decoder run shows no progress, so that the operator or Auto can choose from the
-             decoded messages of a period whom to call before the next period starts
+             when a decoder run shows no progress, so that whom to call can be chosen from the
+             decoded messages of a period before the next period starts
              (DecoderRunSchedule).
              An FT8 period has three decoder runs (FT8DecoderRun): first at ft8FirstSamples,
              second at ft8SecondSamples and final at ft8FinalSamples; an FT4 period has one, at
@@ -474,7 +474,7 @@ package WsjtRustReceiveRequirements {
              to the nearest whole Hz with halves away from zero. Receive takes a SetRxOffset at
              once, whether it is ready or not, when its rounded frequency lies within
              rxOffsetRange, both ends included; the last one taken stands. It refuses one outside
-             the range, and one of the waterfall while autoOn is true ('CL-119-09'); one of the
+             the range, and one of the waterfall while autoOn is true ('CL-039-35'); one of the
              QSO it takes also then. After a refused one the Rx offset stays, and no item tells
              the refusal: both ports go on giving the Rx offset as it stands.
              Nothing else changes the Rx offset. A decoder run in work keeps the one of its

@@ -16,10 +16,10 @@ pub struct StartRefused {
     pub reason: StartRefusal,
 }
 
-/// WsjtRustQSO::StartRefusal; 'CL-111-02' says when each applies, and for ReceiveNotReady, which
-/// the manual selector alone gives, 'CL-010-29'.
+/// WsjtRustQSO::StartRefusal, in the order in which they are judged ('CL-111-02').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StartRefusal {
+    ReceiveNotReady,
     SliceNotLive,
     CallsignOrGridUnusable,
     HoundCallsNoCq,
@@ -28,7 +28,6 @@ pub enum StartRefusal {
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
-    ReceiveNotReady,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -53,7 +52,48 @@ pub struct NoFreeSlot {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOEnded {
-    pub was_logged: bool,
+    pub how_ended: QSOEnd,
+    /// The start of the period of the list, the message or the own transmission that ended it; None
+    /// where none of these did.
+    pub period_start_ms: Option<i64>,
+}
+
+/// WsjtRustQSO::QSOEnd ('CL-011-04').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QSOEnd {
+    Logged,
+    GivenUp,
+    CqCallsMade,
+    Halted,
+}
+
+/// WsjtRustQSO::QSOCounts, as they stand once the QSO has judged a list ('CL-010-44').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct QSOCounts {
+    pub has_progressed: bool,
+    pub last_list_progressed: bool,
+    pub has_answered: bool,
+    pub unanswered_calls: i64,
+    pub change_points: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Leaving {
+    pub other_callsign: String,
+    pub leave_reason: LeaveReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeaveReason {
+    Repetitions,
+    Gone,
+    TxChangesUsed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LeaveCount {
+    pub remaining: i64,
+    pub staying: bool,
 }
 
 /// WsjtRustBandPicture::Message: a message of the station as it goes on the air.

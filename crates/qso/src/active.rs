@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use wsjt_rust_bandpicture::{DecodedMessage, QSOExchange};
 use wsjt_rust_settings::{Activity, OperatingMode};
 
+use crate::counts::Counts;
 use crate::dialogue::Dialogue;
 use crate::limits::{busy_other_station_limits, hound_limits};
 use crate::messages::{self, skips_tx1, Basis, Number, Own, Text, Tx4Form};
@@ -170,6 +171,10 @@ pub struct Active {
     pub own: Own,
     /// None while it calls CQ.
     pub other: Option<OtherStation>,
+    /// What is counted for the QSO with a station; None while it calls CQ.
+    pub counts: Option<Counts>,
+    /// The transmissions of the CQ that have started ('CL-010-41').
+    pub cq_calls_made: i64,
     /// What its messages were last made of, also where they could not be made.
     basis: Basis,
     texts: Vec<Text>,
@@ -214,6 +219,8 @@ impl Active {
             step,
             own,
             other: None,
+            counts: None,
+            cq_calls_made: 0,
             report_db: basis.report_db,
             basis,
             texts,

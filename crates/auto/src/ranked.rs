@@ -1,22 +1,21 @@
-//! What Auto reads of a RankedList.
+//! What Auto alone reads of a RankedList.
 
-use std::cmp::{Ordering, Reverse};
-
-use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_qso::ranked_list::{messages_of, sender};
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 
-use crate::message::sender;
-
-/// The decoded messages a station sent in a list; both RankedMessages of a DXpedition message give
-/// it.
-pub(crate) fn messages_of<'a>(
-    list: &'a RankedList,
-    callsign: &'a str,
-) -> impl Iterator<Item = &'a DecodedMessage> + 'a {
+/// The first RankedMessage of a list, whose station Auto calls, when it has a rank ('CL-039-05').
+pub(crate) fn to_call(list: &RankedList) -> Option<&RankedMessage> {
     list.ranked_messages
-        .iter()
-        .map(|ranked| &ranked.decoded_message)
-        .filter(move |message| sender(message).as_deref() == Some(callsign))
+        .first()
+        .filter(|first| first.rank.is_some())
+}
+
+/// The same where that station calls the station and is another than the QSO's ('CL-039-36').
+pub(crate) fn another_caller<'a>(list: &'a RankedList, other: &str) -> Option<&'a RankedMessage> {
+    to_call(list).filter(|first| {
+        first.result_kind == Some(RankingResultKind::CallsOwnCallsign)
+            && sender(&first.decoded_message).as_deref() != Some(other)
+    })
 }
 
 /// The signals of a station in a list: the frequencies of his decoded messages of its newest period
@@ -33,26 +32,4 @@ pub(crate) fn signals_of(list: &RankedList, callsign: &str) -> Vec<f64> {
         }
     }
     signals_hz
-}
-
-/// The order of two ranked results under a contest ('CL-063-04').
-pub(crate) fn contest_order(a: &RankedMessage, b: &RankedMessage) -> Ordering {
-    let worth = |ranked: &RankedMessage| {
-        let group = match ranked.result_kind {
-            Some(RankingResultKind::CallsOwnCallsign) => 0,
-            Some(RankingResultKind::Wanted) => 1,
-            Some(RankingResultKind::Candidate) | None => 2,
-        };
-        let (multiplier, points) = ranked
-            .contest_result
-            .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
-        (
-            group,
-            Reverse(multiplier),
-            Reverse(points),
-            Reverse(ranked.decoded_message.snr_db),
-            ranked.decoded_message.message_number,
-        )
-    };
-    worth(a).cmp(&worth(b))
 }

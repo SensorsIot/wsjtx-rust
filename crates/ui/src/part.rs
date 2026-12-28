@@ -3,7 +3,8 @@
 //! its owner ('CL-010-16').
 //!
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
-//! came. A call returns at once and waits for no owner.
+//! came; only what the operator starts while Auto is on a StationUI holds back ('CL-039-35'). A call
+//! returns at once and waits for no owner.
 
 mod shown;
 
@@ -152,7 +153,16 @@ impl StationUI {
     }
 
     pub fn act(&mut self, id: ActId, act: StationAct) {
+        if self.is_auto_on() && is_held_back(&act) {
+            self.seams.links.act_answer(id, ActAnswer::Given);
+            return;
+        }
         self.seams.owners.request(id, act);
+    }
+
+    fn is_auto_on(&self) -> bool {
+        let auto_on = StationValue::AutoOn(true);
+        self.values.get(&(auto_on.name() as usize)) == Some(&auto_on)
     }
 
     /// The owner of an act answers it.
@@ -184,4 +194,12 @@ impl StationUI {
     pub fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         self.items.ranked_message(named)
     }
+}
+
+/// Whether the act leaves no StationUI while Auto is on ('CL-039-35').
+fn is_held_back(act: &StationAct) -> bool {
+    matches!(
+        act,
+        StationAct::StationChosen(_) | StationAct::StartCq(_) | StationAct::MoveToFreeSlot(_)
+    )
 }

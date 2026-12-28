@@ -201,8 +201,8 @@ package WsjtRustTransmitRequirements {
              ('CL-045-01').
              It takes a SetTxOffset of the QSO, the waterfall and Auto at once when its frequency
              lies within txOffsetRange, also while a tune is under way (CL-111-06), but one of the
-             waterfall that 'CL-119-09' refuses, and keeps txOffset for one outside; it gives
-             txOffset to all three and to receive.
+             waterfall while autoOn is true ('CL-039-35'), and keeps txOffset for one outside; it
+             gives txOffset to all three and to receive.
              Transmit reads the shack time as it stands at the moment it takes an event; every
              refusal and every start is made from the time read that way, but for what CL-009-02
              keeps as planned once the transmitter is asked for. */
@@ -278,11 +278,10 @@ package WsjtRustTransmitRequirements {
              SetTune that switches on and no FindLevel is taken and none waits; nothing changes,
              refusal neither: the error field shows sliceNotLive ('CL-037-02').
              While it is live one is not taken, and nothing changes, with the first of these that
-             applies, in this order, and the order counts: autoOn while
-             Auto is on at the station, qsoActive while its QSO is active, both by 'CL-119-09';
-             busy while the life is awaitingPeriod, asking, sending or tuning;
-             frequencyOutOfRange for a txOffset outside txOffsetRange. Any two can apply
-             together, and the first decides; refusal names it.
+             applies, in this order, and the order counts: autoOn while Auto is on at the station
+             ('CL-039-35'), qsoActive while its QSO is active ('CL-119-09'); busy while the life is
+             awaitingPeriod, asking, sending or tuning; frequencyOutOfRange for a txOffset outside
+             txOffsetRange. Any two can apply together, and the first decides; refusal names it.
              While the slice is live a SetTune is not refused because the last transmission due
              was refused, whatever the reason, and not because transmitAllowed is false: a tune
              taken makes tuneOn true, which takes the station's life to transmit.

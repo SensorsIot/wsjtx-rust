@@ -2,11 +2,11 @@
 //! program with TestFakes at the OutsideThings and the test's clock. What holds in every course,
 //! `common::course` checks at each step.
 
-use wsjt_rust_auto::{LeaveReason, Leaving};
+use wsjt_rust_qso::{LeaveReason, Leaving};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
-    MultiplierRule, OperatingMode, PointsRule,
+    MultiplierRule, OperatingMode, PointsRule, SettingChange,
 };
 use wsjt_rust_ui::{StationValue, StationValueName};
 
@@ -64,9 +64,15 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     /// The farthest of all, whose CQ is for Europe.
     const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
+    /// The operator's Tx offset, clear of every station heard.
+    const OPERATORS_HZ: f64 = 2000.0;
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
+    let answer = course.program.save(vec![SettingChange::HoldTx(true)]);
+    assert!(taken(&answer), "Hold Tx: {answer:?}");
+    let answer = course.program.set_tx_offset(A, OPERATORS_HZ);
+    assert!(taken(&answer), "the Tx offset: {answer:?}");
     course.program.strategy_changed(A, |strategy| {
         strategy.auto_keys.cq_when_idle = true;
         strategy.auto_keys.cq_wait_periods = 4;
@@ -90,6 +96,9 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     works(&mut course, &FAR, &[NEAR.cq(""), not_for_us.clone()]);
     course.hears_all(&[NEAR.cq(""), not_for_us.clone()]);
     works(&mut course, &NEAR, std::slice::from_ref(&not_for_us));
+    for sent in course.program.sent_items(A) {
+        assert_eq!(sent.frequency_hz, OPERATORS_HZ, "with Hold Tx: {sent:?}");
+    }
 
     course.hears_all(&[not_for_us]);
     let cq = "CQ K1ABC FN42";
@@ -106,13 +115,16 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
 
 // Proves: TC-039-062
 #[test]
-fn a_caller_comes_first_and_a_station_that_does_not_answer_is_left_until_he_calls() {
+fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_given_up() {
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CALLER: Other = Other::new("DL1XYZ", "JN58", 700.0);
     /// Farther than the caller, and does not answer.
     const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
     /// Of the excluded DXCCEntity as the caller is, and calls CQ.
     const EXCLUDED: Other = Other::new("DK5AB", "JO62", 2300.0);
+    /// Does not answer either.
+    const SILENT_TOO: Other = Other::new("VK3ABC", "QF22", 1200.0);
+    const CALLS_MEANWHILE: Other = Other::new("G4ABC", "IO91", 700.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
@@ -126,6 +138,7 @@ fn a_caller_comes_first_and_a_station_that_does_not_answer_is_left_until_he_call
     });
     let keys = course.program.selected_strategy(A).auto_keys;
     assert_eq!(keys.leave_mode, LeaveMode::Calls);
+    assert!(keys.leave_for_calling_stations);
     assert!(!keys.cq_when_idle);
     course.sets_auto(true);
 
@@ -143,21 +156,37 @@ fn a_caller_comes_first_and_a_station_that_does_not_answer_is_left_until_he_call
     }
     course.hears_all(&silent);
     course.sends_nothing(1);
+    given_up(&course, &SILENT);
+    course.hears_all(&silent);
+    course.sends_nothing(1);
+
+    course.hears_all(&[SILENT.calls(), excluded.clone()]);
+    works_caller(&mut course, &SILENT, std::slice::from_ref(&excluded));
+
+    let silent_too = [SILENT_TOO.cq(""), excluded.clone()];
+    course.hears_all(&silent_too);
+    course.sends("VK3ABC K1ABC FN42");
+    course.hears_all(&with(CALLS_MEANWHILE.calls(), &silent_too));
+    works_caller(
+        &mut course,
+        &CALLS_MEANWHILE,
+        std::slice::from_ref(&excluded),
+    );
+    course.hears_all(&[excluded]);
+    course.ends();
+}
+
+/// The controls name this station as given up after its unanswered calls.
+#[track_caller]
+fn given_up(course: &Course, other: &Other) {
     let left = Leaving {
-        other_callsign: SILENT.callsign.into(),
+        other_callsign: other.callsign.into(),
         leave_reason: LeaveReason::Repetitions,
     };
     assert_eq!(
         course.program.station_value(A, StationValueName::Left),
         Some(StationValue::Left(Some(left)))
     );
-    course.hears_all(&silent);
-    course.sends_nothing(1);
-
-    course.hears_all(&[SILENT.calls(), excluded.clone()]);
-    works_caller(&mut course, &SILENT, std::slice::from_ref(&excluded));
-    course.hears_all(&[excluded]);
-    course.ends();
 }
 
 /// A contest with a contest serial and Multipliers, which no shipped one has.
@@ -252,12 +281,14 @@ fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goe
 
 // Proves: TC-039-062
 #[test]
-fn auto_switched_off_ends_an_answered_qso_at_its_end_and_a_call_without_an_answer_at_once() {
+fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_he_is_given_up() {
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const NEXT: Other = Other::new("N5KO", "EM12", 1700.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
+    let keys = course.program.selected_strategy(A).auto_keys;
+    assert_eq!(keys.leave_mode, LeaveMode::Calls);
     course.sets_auto(true);
     course.hears_all(&[ANSWERS.cq("")]);
     course.sends("W9XYZ K1ABC FN42");
@@ -279,6 +310,14 @@ fn auto_switched_off_ends_an_answered_qso_at_its_end_and_a_call_without_an_answe
     course.run(1000);
     course.sets_auto(false);
     course.transmission_ends();
-    course.hears_all(&[NEXT.cq("")]);
+    for _ in 1..keys.leave_calls.expect("leaveCalls") {
+        course.hears_all(&[NEXT.cq("")]);
+        course.sends("N5KO K1ABC FN42");
+    }
+    for _ in 0..2 {
+        course.hears_all(&[NEXT.cq("")]);
+        course.sends_nothing(1);
+        given_up(&course, &NEXT);
+    }
     course.ends();
 }

@@ -4,77 +4,17 @@ package WsjtRustManualSelectorRequirements {
 
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        doc /* While Auto is off, the manual selector MUST give the QSO at once each start the
-             operator chooses, whatever the QSO does, a CallStation, while receive is ready, for
-             the RankedMessage he double-clicks in Band Activity or in Rx Frequency
-             (StationChosen via manualChoicePort or rxFrequencyChoicePort) and a StartCQ for the
-             CQ of the controls (manualCQPort), give no other start, and give the reason of a
-             choice that begins nothing.
-             The manual selector exists while autoOn is false ('CL-081-01'); it gives its starts
-             over startPort. The CallStation carries the RankedMessage's decodedMessage as its
-             receivedMessage.
-             It holds no start and asks nothing back: it gives on also a StationChosen whose
-             RankedMessage has no rank or is grey. What a start does at the QSO, and to a QSO or
-             a CQ in progress, is the QSO's ('CL-010-01', 'CL-111-02').
-             While receive is not ready (receiveReady false) it gives on no StationChosen: that
-             one begins nothing and ends nothing. A StartCQ it gives on whatever receiveReady is.
-             A StationChosen or a StartCQ that begins nothing is answered at once with one
-             StartRefused over the port it came by: with receiveNotReady for a StationChosen it
-             does not give on, else with the reason of the StartRefused the QSO gives for the
-             start ('CL-111-02'). No StartRefused comes at a choice that begins a QSO, a CQ or an
-             answer to a repeat after a logged QSO ('CL-010-42'), or at a StartCQ that comes while
-             the QSO calls CQ. */
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    requirement <'CL-010-41'> 'A station given up and a CQ ended while Auto is off' {
-        subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        doc /* While Auto is off, the manual selector MUST give HaltQSO for a QSO with a station
-             that makes no progress by the LeaveMode of the selection and for the CQ after cqCalls
-             CQs, show how far the QSO is from that (leaveCount) and whom it gave up last (left),
-             and let nothing start after it but by the operator.
-             The selection, its autoKeys and the lists taken are those of Auto ('CL-039-22',
-             'CL-039-05'), here by the settings, the strategy and the RankedLists the manual
-             selector reads. A QSO with a station is in progress while startPort.qsoActive is
-             true with an otherCallsign, the CQ while it is true without one.
-             The rules of 'CL-097-04' for the unanswered call, the progress, whether he has
-             answered, each LeaveMode, the staying, the change points and leaveCount, and those of
-             'CL-097-06' for a busy station, hold for the QSO with a station as for Auto's, with
-             the manual selector in Auto's place and the PSK cases and moveEvery values of
-             'CL-097-05'. A QSO in progress when Auto goes off is worked as Auto works one in
-             progress at its start. The counts start at 0 there, at each CallStation that begins,
-             also one for the station of the QSO in progress, at a change of the selection and when
-             the Hound ends, and with them the two times of untilLogged start anew: at a
-             CallStation from the decoded message he was called on, else from the first list taken
-             after it, as for a QSO in progress when Auto starts. A change of the selection and the
-             Hound's end leave whether he has answered as it was.
-             What differs: no Tx offset is moved, and a change point counts all the same; a
-             transmission that started before the CallStation makes no unanswered call of the QSO
-             it began; no station is left for one that calls the station, whatever
-             leaveForCallingStations is; a change of the selection ends nothing; while
-             activityInForce is hound nothing is counted, nobody is given up and leaveCount is
-             absent, since only the Hound's limits hold then ('CL-111-10').
-             At a giving up the manual selector gives HaltQSO (startPort), and left names the
-             station and the LeaveReason. left stays until the next start that begins, and is
-             absent at a new manual selector.
-             It gives HaltQSO for the QSO with a station also, at once, when receive turns not
-             ready (receiveReady) and at the manual selector's start while it is not ready; and,
-             only while activityInForce is not hound, at a list it takes while the QSO's
-             messageToSend (startPort) is absent, whose sending a Hound's limit has halted
-             ('CL-111-10'). That is no giving up, and left stays as it is; the QSO is kept, and a
-             later choice of a message of its station lets it go on ('CL-010-34').
-             The CQ: each transmission that starts (lastTransmissionStartMs) while the QSO calls
-             CQ counts one, from 0 at the StartCQ that began it. At the start of the transmission
-             at which the count reaches or passes AutoKeys::cqCalls the manual selector gives
-             HaltQSO; that transmission runs to its end ('CL-011-04'), and no further one follows,
-             so also where no RankedList comes. Stations that answer change nothing in the count,
-             and neither does a change of the selection. cqWhenIdle, cqWaitPeriods and
-             cqQuietPeriods play no part.
-             It gives HaltQSO for nothing else. After an end, whoever made it, nothing starts,
-             whatever is received, until the operator chooses a start (CL-010-29). */
-        require 'CL-010-29' { in :>> manualSelector = manualSelector; }
-        @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
-        @ImplementedIn { module = "crates/manualselector/src/part.rs"; }
+        doc /* The manual selector MUST give the QSO at once each start the operator chooses, and
+             give him back the reason of one that begins nothing.
+             It gives its starts over startPort: a CallStation for the RankedMessage he
+             double-clicks in Band Activity or in Rx Frequency (StationChosen via manualChoicePort
+             or rxFrequencyChoicePort), with the RankedMessage's decodedMessage as its
+             receivedMessage, and a StartCQ for the CQ of the controls (manualCQPort).
+             It holds no start, judges none and asks nothing back: it gives on also a StationChosen
+             whose RankedMessage has no rank or is grey. What a start does, and which begins
+             nothing, is the QSO's ('CL-111-02').
+             The StartRefused with which the QSO answers a start goes at once over the port the
+             choice came by. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -123,7 +63,9 @@ package WsjtRustManualSelectorRequirements {
             ref :> station.qso.dialogue; ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
             verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
-            verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
+            verify WsjtRustQSORequirements::'CL-010-41' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-45' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-01' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
@@ -149,27 +91,28 @@ package WsjtRustManualSelectorRequirements {
             }
             enum cqWithoutAnswerAutoOn {
                 doc /* cqWhenIdle on: the CQ ends after cqCalls CQs, none is sent for
-                       cqQuietPeriods lists, and then Auto calls CQ again. */
+                       cqQuietPeriods lists, and then Auto calls CQ again. A station answers the
+                       last CQ of this next run, after the CQ has ended: Auto calls him. */
             }
             enum repeatsWithoutEndCalls {
                 doc /* Auto is on. He answers and then sends the same message in every period: he is
-                       left by LeaveMode::calls, with the LeaveReason repetitions, and nothing is
-                       sent to him in his retry pause though he goes on. */
+                       given up by LeaveMode::calls, with the LeaveReason repetitions, and nothing
+                       is sent to him in his retry pause though he goes on. */
             }
             enum repeatsWithoutEndUntilLogged {
-                doc /* As repeatsWithoutEndCalls, by LeaveMode::untilLogged: he is left with gone
-                       though he is decoded. */
+                doc /* As repeatsWithoutEndCalls, by LeaveMode::untilLogged: he is given up with
+                       gone though he is decoded. */
             }
             enum repeatsWithoutEndContest {
-                doc /* As repeatsWithoutEndCalls, by LeaveMode::contest: he is left with
+                doc /* As repeatsWithoutEndCalls, by LeaveMode::contest: he is given up with
                        txChangesUsed. */
             }
             enum receiveTurnsNotReadyAutoOff {
-                doc /* Receive turns not ready during the QSO: HaltQSO at once, and nothing is sent.
+                doc /* Receive turns not ready during the QSO: it ends at once, and nothing is sent.
                        */
             }
             enum receiveTurnsNotReadyAutoOn {
-                doc /* Auto is on. Receive turns not ready during the QSO: HaltQSO at once, and
+                doc /* Auto is on. Receive turns not ready during the QSO: it ends at once, and
                        nothing is sent while receive is not ready. */
             }
             enum doubleClickThenHaltQSO {
@@ -178,9 +121,10 @@ package WsjtRustManualSelectorRequirements {
                        the two calls, until the next double-click, and no QSO is logged. */
             }
             enum autoSwitchedOffNotHeardAgain {
-                doc /* Auto is switched off during a QSO in which he has answered, and he is not
-                       heard again. The QSO runs on, he is given up after leaveCalls calls
-                       ('CL-010-41'), nothing is sent after it, and no QSO is logged. */
+                doc /* Auto is switched off during a QSO in which he has answered, after one
+                       unanswered call, and he is not heard again. The QSO runs on, he is given up
+                       after leaveCalls calls in all, the one before the switch counted, nothing is
+                       sent after it, and no QSO is logged. */
             }
         }
         in ending : Ending default Ending::cqWithoutAnswerAutoOff {
@@ -190,11 +134,13 @@ package WsjtRustManualSelectorRequirements {
             ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> station.ui.controls.haltQSOPort.haltQSO; ref :> station.autoPort.setAuto;
-            ref :> station.ui.controls.autoStatusPort.left; ref :> station.qso.messageToSend;
+            ref :> station.ui.controls.haltQSOPort.left; ref :> station.qso.messageToSend;
             ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
-            verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
-            verify WsjtRustAutoRequirements::'CL-097-04' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-41' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-45' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-46' { subject :>> qso = station.qso; }
             verify WsjtRustAutoRequirements::'CL-097-08' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-097-11' { subject :>> auto = station.auto; }
             verify WsjtRustStationRequirements::'CL-081-01';

@@ -12,7 +12,4 @@ mod seams;
 
 pub use part::{ManualSelector, ManualSelectorSeams};
 pub use port::StationChosen;
-pub use seams::{
-    ManualCQSeam, ManualChoiceSeam, QsoSeam, SettingsAttribute, SettingsSeam, StationAttribute,
-    StationSeam,
-};
+pub use seams::{ManualCQSeam, ManualChoiceSeam, QsoSeam};

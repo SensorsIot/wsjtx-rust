@@ -2,8 +2,7 @@
 //! answered': its courses, on the assembled program with TestFakes at the OutsideThings and the
 //! test's clock. What holds in every course, `common::course` checks at each step.
 
-use wsjt_rust_auto::{LeaveReason, Leaving};
-use wsjt_rust_qso::StartRefusal;
+use wsjt_rust_qso::{LeaveReason, Leaving, StartRefusal};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
