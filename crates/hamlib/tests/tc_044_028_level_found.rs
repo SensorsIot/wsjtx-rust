@@ -5,14 +5,14 @@
 //! - the ALC of the simulator is at levelMonitor::alcLimitPct or below at levelFinding::startDb
 //!   and above it from some level below audioDrive::levelMaxDb on, set by the tester when the test
 //!   says so;
-//! - its output power stays below the power target (levelMonitor::targetPct of 100: the band has
-//!   no entry of txPowers) and its SWR below levelFinding::swrFaultX10.
+//! - its output power stays below the power target (levelMonitor::targetPct of 100 percent, which a
+//!   band without an entered output power has) and its SWR below levelFinding::swrFaultX10.
 //!
 //! Without the port or an answer of the simulator the test ends as inconclusive. An ALC not above its
 //! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
-//! `0003` keeps the output power below the power target, and the ALC is the radio's own: it must
+//! `0003`, entered as 1 percent, must read below the power target, and the ALC is the radio's own: it must
 //! be at the ALC limit or below at levelFinding::startDb and rise above it below
 //! audioDrive::levelMaxDb with the radio's USB MOD level.
 //!
@@ -81,16 +81,23 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
         .collect()
 }
 
-// Proves: TC-044-028-P
+/// The operator asks for the right audio drive. It must end below the level at which the radio's ALC
+/// sets in, and say that the power was not reached: else every message after it is distorted.
+// Proves: TC-044-028
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_one_step_below() {
     let _radio = civ::keying();
     let (mut w, log) = linked_with_an_output();
-    assert!(
-        w.twin().tx_powers.is_empty(),
-        "the band has an output power, which the settings of the test do not hold"
-    );
+    // Nothing is entered on the simulator; on the real radio the test may use only this much.
+    let power_pct = if on_the_real_radio() {
+        civ::permitted_pct()
+    } else {
+        100
+    };
+    let powers = w.twin().tx_powers;
+    let of_band = powers.iter().find(|p| p.band == "20m");
+    assert_eq!(of_band.map(|p| p.power_pct), Some(power_pct), "{powers:?}");
     let mark = log.mark();
     w.find_level(A);
     w.until("the finding", 10_000, |w| w.twin().finding);
@@ -122,7 +129,7 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     assert!(
         po[..alc.len() - 1]
             .iter()
-            .all(|p| *p < level_monitor::TARGET_PCT),
+            .all(|p| *p * 100 < level_monitor::TARGET_PCT * power_pct),
         "Po {po:?}"
     );
 
@@ -149,4 +156,8 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     );
     ends(w);
     assert!(!civ::transmitting());
+    if !on_the_real_radio() {
+        // Left raised, it would lower the audio drive of the next test's sound.
+        civ::until_no_alc();
+    }
 }

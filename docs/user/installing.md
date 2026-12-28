@@ -10,6 +10,21 @@ After a restart of the PC the program does not start by itself. Start it from th
 Close it on its page. Its windows close with it. If you close only the browser, the program goes on:
 choose **wsjt-rust** in the Start menu again, and its window is back.
 
+## Before you transmit
+
+**The output power.** On each band the radio transmits at the output power you entered for that band. A band
+for which you entered none transmits at the radio's full power, 100 percent. The program sets this power at
+the radio and sets it back when it is changed by hand there. If it cannot set the power of your radio, enter the
+power you set at the radio yourself; otherwise the warning "Output power low" can stay on.
+
+**If you use an amplifier,** enter the output power of your bands before you transmit: on the page under
+**Levels**, in the field **Power** of each band.
+
+**The audio drive.** If your radio reports its ALC, the program brings the audio drive in order by itself while
+it transmits. If it reports none, you set the audio drive yourself, in the field **Drive** of each band.
+At 0 dB the sound is played at full scale. Versions that played it at half scale were 6 dB lower at the same
+number: after an update from one of them, set **Drive** 6 dB lower once on such a radio.
+
 ## What is on the PC
 
 | Place | Contents |

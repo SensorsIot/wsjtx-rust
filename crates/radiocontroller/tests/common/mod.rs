@@ -1169,7 +1169,7 @@ impl World {
         self.until_keyed();
     }
 
-    /// In a direct World: a transmission of TRANSMISSION_MS with its one reading of the meters,
+    /// In a direct World: a transmission of TRANSMISSION_MS with its readings of the meters,
     /// from its request to its confirmed release.
     #[track_caller]
     pub fn transmission(&mut self, letter: StationLetter) {

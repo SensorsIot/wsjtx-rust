@@ -31,6 +31,7 @@ use wsjt_rust_radiocontroller::{
     link_times, ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam,
     RadioControllerSeams, RegisteredRig,
 };
+use wsjt_rust_settings::{BandPower, WorkingFrequency};
 
 /// One exchange with the radio through Hamlib.
 #[derive(Debug, Clone)]
@@ -191,19 +192,35 @@ fn within_the_safety_limit(exchange: &HamlibExchange) {
     }
 }
 
+/// `civ::permitted_pct` for the bands a test may key on and those of these dials.
+fn permitted_powers(dials: &[WorkingFrequency]) -> Vec<BandPower> {
+    let mut bands: Vec<String> = ["40m", "20m", "15m", "10m"].map(String::from).to_vec();
+    bands.extend(dials.iter().map(|d| d.band.clone()));
+    bands.sort();
+    bands.dedup();
+    let permitted = |band| BandPower {
+        band,
+        power_pct: civ::permitted_pct(),
+    };
+    bands.into_iter().map(permitted).collect()
+}
+
 /// A shack whose radio is the one behind `real::port`, before it is in service. The time
 /// Hamlib gives the model is `model_ms` where given; `fill` puts in the other CodeSeams that are
-/// not TestFakes.
+/// not TestFakes. On the real radio every band has the output power the test may use.
 pub fn on_the_radio(
     setup: Setup,
     model_ms: Option<i64>,
     fill: impl FnOnce(&mut RadioControllerSeams),
 ) -> (World, Log) {
     assert_eq!(setup.serial_ports, [COM4]);
-    let setup = Setup {
+    let mut setup = Setup {
         serial_ports: vec![real::port()],
         ..setup
     };
+    if real::on_the_real_radio() {
+        setup.settings.kept_tx_powers = permitted_powers(&setup.settings.working_frequencies);
+    }
     let log = Log {
         exchanges: Rc::default(),
         hamlib: Rc::new(RefCell::new(LinkedHamlib::new())),

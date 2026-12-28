@@ -996,7 +996,7 @@ transmission:
   limits: "It starts in the next own period inside its start window. Once started it runs to its
     end: Halt QSO, the QSO's end and a changed message let it finish; only a halt of the
     station's life or the transmitter twin's refusal ends it at once. It keeps the OperatingMode
-    and the audio drive of its start."
+    of its start; its audio drive follows the transmitter twin's corrections."
   not: [Message, Tune]
   replaces: [Tx (as a transmission)]
   source: "amateur radio usage"
@@ -1411,7 +1411,8 @@ workingFrequencies:
     of the shack."
   for: "Every station finds its frequency by one table: from band and mode, or the one of them the
     operator chooses."
-  limits: "The settings own them; the slice twins read them."
+  limits: "The settings own them; the slice twins read them, and the transmitter twin takes from them
+    the bands that have an output power."
   source: "WSJT-X (Working Frequencies)"
 
 rxOffset:
@@ -1569,9 +1570,10 @@ audio drive:
   for: "Each band gets the drive its radio needs without overdriving, one for all stations."
   limits: "The transmitter twin owns it, one level for each band; the settings keep it from one
     run to the next. In manual LevelMode only the operator sets it; in automatic a level finding
-    finds it and each transmission's reading corrects it, towards the power target. A transmission
-    keeps the level of its start; a Tune tone follows a change at once. No station has a level of
-    its own."
+    finds it and the meters correct it during each transmission, towards the power target. A
+    transmission follows a correction made for it at once, a change by the operator counts from the
+    next one; a Tune tone follows every change at once. 0 dB is full scale. No station has a level
+    of its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
@@ -1590,10 +1592,11 @@ rememberTuneLevel:
 output power:
   group: value
   is: "The output power the transmitter twin keeps at the radio for a band."
-  for: "The radio transmits each band at the power the operator set, whichever station sends."
-  limits: "The transmitter twin owns it, one for each band; a band without one leaves the radio's
-    power as it is. It is kept from one run to the next. It is not the station's Tx power, the
-    value its QSOs are logged with."
+  for: "The radio transmits each band at that band's power, entered or not, whichever station
+    sends."
+  limits: "The transmitter twin owns it, one for each band: the one the operator entered, else the
+    radio's maximum. Only an entered one is kept from one run to the next. It is not the station's
+    Tx power, the value its QSOs are logged with."
   not: [audio drive]
   source: "ours: WSJT-X has only its audio attenuation"
 
@@ -1609,11 +1612,12 @@ LevelMode:
 
 LevelWarning:
   group: value
-  is: "A trouble of the transmit signal: one that lasts over several readings (ALC high, output
-    power low, SWR high), an SWR fault, or a level finding that met the ALC limit before the
-    power target (power not reached)."
-  for: "The operator learns of a lasting fault without watching the meters."
-  limits: "The transmitter twin judges and owns them; the ShackUI shows them. A warning halts
+  is: "A trouble of the transmit signal: ALC high, SWR high, output power low, an SWR fault, or a
+    level finding that met the ALC limit before the power target (power not reached)."
+  for: "The operator learns of a fault without watching the meters."
+  limits: "ALC high and SWR high last over several transmissions; output power low shows at once,
+    but only while the audio drive cannot go up.
+    The transmitter twin judges and owns them; the ShackUI shows them. A warning halts
     nothing; only an SWR fault, or a fault the twin cannot clear, is a cause of the emergency
     halt."
   source: "ours"
@@ -1923,10 +1927,9 @@ level finding:
 
 power target:
   group: value
-  is: "The output power the audio drive aims at on a band: a share of the band's output power,
-    or of the radio's maximum while the band has none."
-  for: "The transmitter gives the power the operator set, at a low ALC, so its signal does not
-    splatter."
+  is: "The output power the audio drive aims at on a band: a share of the band's output power."
+  for: "The transmitter gives the band's output power, entered or not, at a low ALC, so its signal
+    does not splatter."
   limits: "The ALC limit comes first: a level finding stops below it, and the correction lowers
     the drive above it, also with the target not reached."
   source: "ours"

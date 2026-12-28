@@ -20,7 +20,9 @@
 
 use wsjt_rust_auto::NextStation;
 use wsjt_rust_qso::StartCQ;
-use wsjt_rust_radiocontroller::{audio_drive, level_finding, link_times, HaltCause, RadioNotReady};
+use wsjt_rust_radiocontroller::{
+    audio_drive, level_finding, link_times, HaltCause, RadioNotReady, SetTxPower,
+};
 use wsjt_rust_receive::coarse_rule;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
@@ -28,7 +30,7 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shack::ShackLife;
 use wsjt_rust_transmit::start_window;
-use wsjt_rust_ui::{ActAnswer, StationAct};
+use wsjt_rust_ui::{ActAnswer, ShackAct, StationAct};
 
 use super::adif::{adif_records, field, AdifRecord};
 use super::program::{
@@ -399,10 +401,10 @@ impl Course {
     }
 
     /// The SWR at the radio goes to the fault level during a transmission. The shack reads it at
-    /// half of the audio left ('CL-044-14').
+    /// least every tuneReadMs ('CL-044-14').
     #[track_caller]
     pub fn swr_rises(&mut self) {
-        let read_within = signal_ms(self.mode) / 2 + audio_drive::METER_READ_MAX_MS;
+        let read_within = audio_drive::TUNE_READ_MS + audio_drive::METER_READ_MAX_MS;
         let fault = level_finding::SWR_FAULT_X10 as f64 / 10.0;
         self.program.cat.set(|c| c.swr = fault);
         self.cut_within(read_within + CUT_WITHIN_MS);
@@ -515,6 +517,28 @@ impl Course {
             p.band_of(A).as_deref() == Some(band)
                 && p.operating_mode(A) == Some(mode)
                 && p.dial_shown(A) == Some(dial)
+        });
+    }
+
+    /// The operator gives the band this output power, and the page shows it at once.
+    #[track_caller]
+    pub fn sets_power(&self, band: &str, power_pct: i64) {
+        let set = SetTxPower {
+            band: band.into(),
+            power_pct,
+        };
+        let answer = self.program.shack_act(ShackAct::SetTxPower(set));
+        assert!(taken(&answer), "the output power of {band}: {answer:?}");
+        self.run_until("the output power on the page", 5 * STEP_MS, |p| {
+            p.tx_power(band) == Some(power_pct)
+        });
+    }
+
+    /// The radio has this output power, on Hamlib's scale, within this many ms.
+    #[track_caller]
+    pub fn power_at_the_radio(&self, power: f64, within_ms: i64) {
+        self.run_until("the output power at the radio", within_ms, |p| {
+            p.cat.get(|c| c.output_power) == power
         });
     }
 

@@ -1371,9 +1371,9 @@ package WsjtRustUIRequirements {
              carries the revision of the values it was made from, raised by the page's own changes
              of the same order taken since. So no request that was answered makes the settings
              refuse a later one of its order with revisionConflict. A change made elsewhere
-             meanwhile, or one a part has kept, the transmitter twin's after an output power or an
-             audio drive ('CL-044-12') among them, still can; and such a list or header changed
-             elsewhere after the page last had it is not overwritten: the request is refused.
+             meanwhile, or a part's own that raises the revision, still can; and such a list or
+             header changed elsewhere after the page last had it is not overwritten: the request
+             is refused.
              Each member of a collection ('CL-039-01') created, changed by a button or deleted is a
              request of its own: two that wait, as two 'Wanted', are never put together as one, and
              neither takes the place of the other.

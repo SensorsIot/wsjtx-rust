@@ -139,6 +139,18 @@ package WsjtRustNeeds {
         }
     }
 
+    verification <'TC-000-021'> 'The audio drive brought in order during a transmission' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustRadioControllerRequirements::'CL-044-12' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-14' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        }
+    }
+
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
@@ -515,24 +527,35 @@ package WsjtRustNeeds {
             enum bandAndOperatingMode {
                 doc /* Another band and OperatingMode are selected: the radio follows, the decoded
                        messages of before are gone from Band Activity, and the output power of that
-                       band is set. */
+                       band is set. A band for which nothing was entered shows 100 percent and is
+                       set so at the radio, and an output power changed by hand at the radio is set
+                       back. */
             }
             enum settingThenNextStart {
-                doc /* A setting is changed, and the closing is confirmed during a transmission with
-                       Auto on: the transmitter goes off, and the upload to LoTW fails. After the
-                       next start the setting, the band, the OperatingMode and the shack log are as
-                       before, and Auto is off. */
+                doc /* The output power of a band is set and kept; then a change of a setting, made
+                       from the revision before the output power was set, is taken. The closing is
+                       confirmed during a transmission with Auto on: the transmitter goes off, and
+                       the upload to LoTW fails. After the next start the output power, the
+                       setting, the band, the OperatingMode and the shack log are as before, and
+                       Auto is off. */
             }
         }
         in course : Course default Course::bandAndOperatingMode {
             ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
+            ref :> shack.shackUI.transmitterStatusPort.txPowers;
             ref :> shack.settings.keptTxPowers; ref :> shack.settings.settingsPort.saveShack;
             ref :> shack.settings.stationRecords; ref :> shack.shackLifePort.shackCloseAnswer;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.autoOn;
             ref :> shack.shackLog.lotwUploadFailures; ref :> shack.shackLog.records; }
-        objective { verify 'FR-033'; }
+        objective {
+            verify 'FR-033';
+            verify WsjtRustRadioControllerRequirements::'CL-044-10' {
+                subject :>> radioController = shack.radioController; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-12' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        }
     }
 
     requirement <'FR-034'> 'The shack log updated from a file' {

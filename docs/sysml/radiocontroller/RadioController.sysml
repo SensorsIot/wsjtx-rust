@@ -136,6 +136,7 @@ package WsjtRustRadioController {
         bind transmitterTwin.keptTuneLevels = settingsPort.keptTuneLevels;
         bind transmitterTwin.keptTxPowers = settingsPort.keptTxPowers;
         bind transmitterTwin.keptCommonAudioDrive = settingsPort.keptCommonAudioDrive;
+        bind transmitterTwin.workingFrequencies = settingsPort.workingFrequencies;
 
         exhibit state life {
             entry; then idle;
@@ -307,9 +308,12 @@ package WsjtRustRadioController {
         }
         attribute txPowers : BandPower[0..*] {
             doc /* The output power of each band, at most one entry for a band, which the
-                   transmitter twin keeps at the radio; a band without one leaves the radio's power
-                   as it is. The transmitter twin owns it; it starts the shack's run with the kept
-                   ones. */
+                   transmitter twin keeps at the radio: the one the operator entered, else 100
+                   percent. Which bands have an entry says 'CL-044-12'. The transmitter twin owns
+                   it; it starts the shack's run with the kept ones. */
+        }
+        attribute workingFrequencies : WorkingFrequency[*] ordered {
+            doc /* The shack's working frequencies, whose bands have an entry in txPowers. */
         }
         attribute rememberTuneLevel : Boolean;
         attribute keptAudioDrives : BandLevel[0..*];
@@ -639,12 +643,11 @@ package WsjtRustRadioController {
     }
 
     attribute def AudioDrive {
-        doc /* The range, the step and the scale of the audio drive, and the times of a reading of
-               the meters. */
+        doc /* The range and the step of the audio drive, in dB relative to full scale, and the
+               times of a reading of the meters. */
         attribute levelMinDb : Integer = -40;
         attribute levelMaxDb : Integer = 0;
         attribute stepDb : Integer = 1;
-        attribute playbackScale : Real = 0.5;
         attribute tuneReadMs : Integer = 1000;
         attribute meterReadMaxMs : Integer = 400;
     }
@@ -660,19 +663,16 @@ package WsjtRustRadioController {
     attribute def LevelMonitor {
         doc /* The limits of the watch of a transmission by the radio's meters, and the power
                target and the ALC limit a level finding keeps too. */
-        attribute meterMinRemainingMs : Integer = 2000;
         attribute alcLimitPct : Integer = 2 {
             doc /* Just above the knee of the ALC: an IC-7300 at 40 m reaches 93 percent output
-                   power at an ALC of 1.7 percent, and each further dB of drive adds about 10
+                   power at an ALC of 1.7 percent, and each further dB of drive adds 6 to 7
                    percent ALC and 0.3 percent output power. */
         }
         attribute alcHighPct : Integer = 50;
         attribute targetPct : Integer = 90 {
             @CoderChoice { what = "the power target at 90 percent of the band's output power"; }
         }
-        attribute poLowPct : Integer = 50;
         attribute swrHighX10 : Integer = 20;
-        attribute consecutiveReadings : Integer = 3;
     }
 
     attribute def SplitRule {

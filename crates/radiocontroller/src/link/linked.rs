@@ -5,10 +5,10 @@ use wsjt_rust_settings::{SplitOperation, StationLetter};
 use wsjt_rust_transmit::TransmitterRefusal;
 
 use super::{again, By, Fail, Kept, Link, Stop, Until, OTHER};
-use crate::core::{Core, Fault};
+use crate::core::{index, Core, Fault};
 use crate::hamlib::HamlibExchange;
 use crate::limits::{audio_drive, keying_limits, link_times};
-use crate::transmitter::{MeterReading, ReadingOf};
+use crate::transmitter::MeterReading;
 use crate::values::RadioAbility;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +189,11 @@ impl Link {
 
     async fn key(&self, number: u64) -> Result<(), Stop> {
         let by = By::Approval(number);
+        self.with(|core| {
+            let letter = core.transmitter.approval.as_ref().map(|a| a.letter);
+            let band = letter.and_then(|l| core.slices[index(l)].band());
+            core.levels.radio_keyed(band);
+        });
         let end = match self.prepare_key(by).await {
             Ok(()) => self.key_command(by).await,
             Err(stop) => Err(stop),
@@ -416,13 +421,10 @@ impl Link {
         let Some(mut reading) = due else {
             return Ok(());
         };
-        // The readings of a tone that fell due before this one could be made are this one
-        // ('CL-044-21').
-        if reading.of == ReadingOf::Tone {
-            let now = self.now();
-            while reading.due_ms + audio_drive::TUNE_READ_MS <= now {
-                reading.due_ms += audio_drive::TUNE_READ_MS;
-            }
+        // The readings that fell due before this one could be made are this one ('CL-044-21').
+        let now = self.now();
+        while reading.due_ms + audio_drive::TUNE_READ_MS <= now {
+            reading.due_ms += audio_drive::TUNE_READ_MS;
         }
         let until = Until::At(self.now() + audio_drive::METER_READ_MAX_MS);
         let meters = self.ask_meters(until).await;
@@ -430,7 +432,7 @@ impl Link {
             if meters == Err(Stop::Closing) {
                 return;
             }
-            core.meters_read(reading, meters.ok());
+            core.meters_read(reading, now, meters.ok());
             core.settle();
         });
         match meters {

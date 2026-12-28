@@ -6,7 +6,7 @@ use std::mem;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
-    audio_drive, output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
     AudioOutputState, AudioOutputStream, NativeFormat, PcSerialPort, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable,
 };
@@ -174,9 +174,9 @@ impl Drop for OutputHandle {
     }
 }
 
-/// What a sample is multiplied by at this level ('CL-009-06').
+/// What a sample is multiplied by at this level, 0 dB being full scale ('CL-009-06').
 pub fn scale(drive_db: i64) -> f32 {
-    (audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)) as f32
+    10_f64.powf(drive_db as f64 / 20.0) as f32
 }
 
 // ---------------------------------------------------------------------------------------------

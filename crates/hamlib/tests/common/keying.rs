@@ -1,13 +1,14 @@
 //! The keying of the test of the product's Windows sound at the real IC-7300 (windows_output.rs): a
 //! free frequency is found on the radio's receive audio, a sound of a few seconds is played with
-//! the radio keyed, and the output power is read meanwhile. An output power above 5 % ends the
-//! keying at once.
+//! the radio keyed, and the product reads the radio's meters meanwhile. An output power above 5 %
+//! ends the keying at once.
 
 use std::io::{stderr, Write};
+use std::time::{Duration, Instant};
 
 use wsjt_rust_radiocontroller::{
-    AudioCondition, HamlibAnswer, HamlibExchange, Meter, RadioControllerSeams, RadioNotReady,
-    WindowsAudio,
+    audio_drive, AudioCondition, HamlibAnswer, HamlibExchange, Meter, RadioControllerSeams,
+    RadioNotReady, WindowsAudio,
 };
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_transmit::TransmitterUse::ForMessage;
@@ -16,11 +17,13 @@ use wsjt_rust_transmit::Waveform;
 use super::heard::{heard_at, samples_of, LISTEN_MS};
 use super::shack::radio::X;
 use super::shack::{working_frequency, Event, Setup, World, A};
-use super::{civ, ends, on_the_radio, until_linked, Log};
+use super::{civ, ends, on_the_radio, until_linked, Exchanged, Log};
 
 pub const TONE_HZ: f64 = 1561.8;
+/// How long the silence and the tones sound that show the output power and the end on time alone.
 pub const TONE_MS: usize = 3000;
-pub const AUDIO_DRIVE_DB: i64 = -6;
+/// How long the tone sounds in which the ALC comes within its limit: as an FT4 message.
+pub const ALC_TONE_MS: usize = 4480;
 /// How much sooner and later than its length the end of the sound may be told.
 const SOONER_MS: i64 = 50;
 const LATER_MS: i64 = 1000;
@@ -70,7 +73,7 @@ pub fn setup(codec: &Codec) -> Setup {
     Setup::cat().direct().with(|s| {
         s.input_audio_endpoint = Some(codec.input.clone());
         s.output_audio_endpoint = Some(codec.output.clone());
-        s.kept_common_audio_drive = AUDIO_DRIVE_DB;
+        s.kept_common_audio_drive = audio_drive::LEVEL_MAX_DB;
         assert!(s.kept_audio_drives.is_empty(), "no entry for the band");
         // The shack goes to the first of them by itself, so FT8's own is not among them.
         s.working_frequencies = DIALS
@@ -79,7 +82,8 @@ pub fn setup(codec: &Codec) -> Setup {
     })
 }
 
-/// A new radio controller at the radio, its output opened so, at rest and with AUDIO_DRIVE_DB.
+/// A new radio controller at the radio, its output opened so, at rest, with an audio drive of 0 dB
+/// and the permitted output power for every band of DIALS.
 #[track_caller]
 fn linked(codec: &Codec, output: Course) -> (World, Log) {
     let windows = |seams: &mut RadioControllerSeams| {
@@ -98,7 +102,14 @@ fn linked(codec: &Codec, output: Course) -> (World, Log) {
         w.until_ready();
     }
     w.until("the receive audio", 10_000, |w| w.audio_ready(A));
-    assert_eq!(w.twin().common_audio_drive, AUDIO_DRIVE_DB);
+    assert_eq!(w.twin().common_audio_drive, audio_drive::LEVEL_MAX_DB);
+    let powers = w.twin().tx_powers;
+    let permitted = civ::permitted_pct();
+    for (band, _) in DIALS {
+        let of_band = powers.iter().find(|p| p.band == band);
+        let power_pct = of_band.map(|p| p.power_pct);
+        assert_eq!(power_pct, Some(permitted), "the output power of {band}");
+    }
     (w, log)
 }
 
@@ -151,29 +162,41 @@ pub fn on_a_free_frequency(w: &mut World, listen: impl Fn(&mut World) -> Vec<f32
     panic!("inconclusive: no free frequency: {used:?}");
 }
 
-/// The output power read since `mark`, as Hamlib's level.
-fn output_power(log: &Log, mark: usize) -> Vec<f64> {
-    let read = log.of(mark, X::ReadMeter);
-    let po = read
-        .iter()
-        .filter(|e| e.exchange == HamlibExchange::ReadMeter(Meter::Po));
-    po.filter_map(|e| match e.answer() {
-        Some(HamlibAnswer::Level(level)) => Some(*level),
+/// What a meter read since `mark`, as Hamlib's levels, each with the end of its reading.
+fn levels(log: &Log, mark: usize, meter: Meter) -> Vec<(Instant, f64)> {
+    let mut read = log.of(mark, X::ReadMeter);
+    read.retain(|e| e.exchange == HamlibExchange::ReadMeter(meter));
+    let level = |e: &Exchanged| match (e.answer(), &e.end) {
+        (Some(HamlibAnswer::Level(level)), Some((ended, _))) => Some((*ended, *level)),
         _ => None,
-    })
-    .collect()
+    };
+    read.iter().filter_map(level).collect()
 }
 
-/// One keying with this sound of TONE_MS, from its request to its confirmed release; `power` gives
-/// the output power read in it. At one above PO_LIMIT the key is released at once. Gives the output
-/// power, or why the keying fails: the end of the sound is told once and on time.
+/// What the radio's meters said during one sound, as Hamlib's levels.
+#[derive(Debug)]
+pub struct Metered {
+    /// The first output power: the audio drive comes down after it, and the output power with it.
+    pub first_po: f64,
+    /// Every ALC, in order.
+    pub alc: Vec<f64>,
+    /// The lowest audio drive in dB up to the end of the sound: the one found. After the last
+    /// reading it can go up by one dB for the next transmission.
+    pub lowest_drive_db: i64,
+}
+
+/// One keying with this sound at 48 kHz, from its request to its confirmed release. At an output
+/// power above PO_LIMIT the key is released at once. Gives what the meters said during the sound,
+/// or why the keying fails: the end of the sound is told once and on time.
 #[track_caller]
-pub fn keying(
-    w: &mut World,
-    sound: &[f32],
-    power: impl Fn(&World) -> Vec<f64>,
-) -> Result<f64, String> {
+fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
+    let length = (sound.len() / 48) as i64;
     let mark = w.mark();
+    let log_mark = log.mark();
+    let power = || -> Vec<f64> {
+        let read = levels(log, log_mark, Meter::Po).into_iter();
+        read.map(|(_, po)| po).collect()
+    };
     w.keyed_for(A, ForMessage);
     w.rc.waveform(
         A,
@@ -184,27 +207,42 @@ pub fn keying(
     );
     w.pump();
     let ended = Event::AudioEnded(A);
-    let given_up = w.clock.passed_ms() + TONE_MS as i64 + LATER_MS + 500;
-    let too_much = |w: &World| power(w).iter().any(|po| *po > PO_LIMIT);
+    let given_up = w.clock.passed_ms() + length + LATER_MS + 500;
+    let too_much = || power().iter().any(|po| *po > PO_LIMIT);
+    let mut began = None;
+    let mut lowest_drive_db = audio_drive::LEVEL_MAX_DB;
     while w.happened(mark, &ended) == 0 && w.clock.passed_ms() < given_up {
         w.step();
-        if too_much(w) {
+        lowest_drive_db = lowest_drive_db.min(w.twin().common_audio_drive);
+        if began.is_none() && w.happened(mark, &Event::AudioStarted(A)) > 0 {
+            began = Some(Instant::now());
+        }
+        if too_much() {
             w.halt_audio(A);
             w.release(A, true);
             w.until_released();
             break;
         }
     }
-    if !too_much(w) {
+    if !too_much() {
         w.release(A, false);
         w.until_released();
         w.run_ms(1000);
     }
-    let power = power(w);
+    let power = power();
+    // After the sound the ALC reads 0, whatever the audio drive.
+    let sound_ends = began.map(|at| at + Duration::from_millis(length as u64));
+    let mut alc = levels(log, log_mark, Meter::Alc);
+    alc.retain(|(read, _)| sound_ends.is_some_and(|end| *read < end));
+    let alc: Vec<f64> = alc.into_iter().map(|(_, alc)| alc).collect();
     let started = w.when(mark, &Event::AudioStarted(A));
     let told = w.when(mark, &ended);
     let dial = w.slice(A).actual_dial_frequency_hz;
-    let seen = format!("{dial:?} Hz, output power {power:?}, audio {started:?} to {told:?} ms");
+    let seen = format!(
+        "{dial:?} Hz, output power {power:?}, ALC {alc:?}, audio {started:?} to {told:?} ms, audio \
+         drive down to {lowest_drive_db} dB, now {} dB",
+        w.twin().common_audio_drive
+    );
     let _ = writeln!(stderr(), "{seen}");
     if power.iter().any(|po| *po > PO_LIMIT) {
         return Err(format!("SAFETY: output power above {PO_LIMIT}: {seen}"));
@@ -213,24 +251,31 @@ pub fn keying(
     if faults != (vec![], vec![], vec![]) {
         return Err(format!("{faults:?}: {seen}"));
     }
-    let length = TONE_MS as i64;
     let on_time = length - SOONER_MS..=length + LATER_MS;
-    match (&started[..], &told[..], &power[..]) {
-        ([started], [told], [po]) if on_time.contains(&(told - started)) => Ok(*po),
-        _ => Err(format!("not each once, or not on time: {seen}")),
+    match (&started[..], &told[..], power.first()) {
+        ([started], [told], Some(first_po)) if on_time.contains(&(told - started)) => Ok(Metered {
+            first_po: *first_po,
+            alc,
+            lowest_drive_db,
+        }),
+        _ => Err(format!(
+            "not started and ended once each, not on time, or no output power read: {seen}"
+        )),
     }
 }
 
-/// One keying at the radio, on a free frequency: the output power read in it.
+/// One keying at the radio, on a free frequency and from an audio drive of 0 dB: what the meters
+/// said in it.
 #[track_caller]
-pub fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> f64 {
+pub fn keyed_with(codec: &Codec, output: Course, sound: &[f32]) -> Metered {
     let (mut w, log) = linked(codec, output);
     on_a_free_frequency(&mut w, received);
-    let mark = log.mark();
-    let po = keying(&mut w, sound, |_| output_power(&log, mark));
+    let actual = w.twin().actual_power_pct;
+    assert_eq!(actual, Some(civ::permitted_pct()), "before the key");
+    let metered = keying(&mut w, &log, sound);
     let dial = w.slice(A).actual_dial_frequency_hz;
     ends(w);
     assert!(!civ::transmitting(), "the key is released");
     assert_eq!(Some(civ::dial_hz()), dial);
-    po.unwrap_or_else(|why| panic!("{output:?}: {why}"))
+    metered.unwrap_or_else(|why| panic!("{output:?}: {why}"))
 }

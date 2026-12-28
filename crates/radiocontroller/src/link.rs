@@ -533,8 +533,8 @@ impl Core {
             Kept::Power => {
                 let band = self.current_slice.and_then(|l| self.slice_of(l).band());
                 let keeps = !self.flex.linked && self.can(RadioAbility::SetPower);
-                let power = self.levels.power_pct(band).filter(|_| keeps);
-                power.map(Value::Percent)
+                let band = band.filter(|_| keeps);
+                band.map(|band| Value::Percent(self.levels.power_pct(band)))
             }
             Kept::SecondVfo => None,
         }
