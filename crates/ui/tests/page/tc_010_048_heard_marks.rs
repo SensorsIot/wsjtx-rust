@@ -115,7 +115,7 @@ fn reason(page: &mut Page, content: &str) -> String {
 }
 
 /// The operator looks for the direction in which the band is open for his own signal. The marks show him
-/// the stations near a receiver that heard him, and go when that is no longer so.
+/// the stations near a receiver that heard him, and go when that ends.
 // Proves: TC-010-048
 #[test]
 fn the_rows_near_a_receiver_are_marked_with_the_reason_until_its_spot_goes() {

@@ -255,9 +255,9 @@ fn receivers(b: &Bench) -> Vec<SpotReceiver> {
     receivers
 }
 
-/// The operator turns his attention to a region because a receiver there heard him. A receiver without a
-/// usable locator must still count as one that heard him, and none may stay once its spot no longer
-/// counts, or he calls in a direction that is closed.
+/// The operator turns his attention to the surroundings of a receiver that heard him. A receiver without
+/// a usable locator must still count as one that heard him, and none may stay once its spot has stopped
+/// counting, or he calls in a direction from which nothing shows that he is heard.
 // Proves: TC-039-068
 #[test]
 fn receivers_come_with_their_square_and_go_with_their_spots() {
