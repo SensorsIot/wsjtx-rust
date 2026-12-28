@@ -44,6 +44,8 @@ fn first_poll_unanswered(times: usize) -> (World, usize) {
     (w, link)
 }
 
+// Tune must wait for the first poll so a failed dial read cannot let the tone out on the
+// wrong frequency.
 // Proves: TC-009-022
 #[test]
 fn a_check_waits_for_the_end_of_a_first_poll_whose_reading_got_no_answer() {

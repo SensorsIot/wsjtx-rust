@@ -169,7 +169,7 @@ pub enum AudioInputEvent {
     Opened(NativeFormat),
     /// One buffer.
     Buffer(NativeBuffer),
-    /// Buffers were dropped because no call took them within captureStream::QUEUE_MS. It stands in
+    /// Buffers were dropped because no call took them within capture_stream::QUEUE_MS. It stands in
     /// their place, before the next buffer.
     BuffersLost,
     /// It is missing or gone, or it is in use elsewhere; the stream has ended.

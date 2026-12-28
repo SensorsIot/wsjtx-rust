@@ -151,7 +151,7 @@ fn asked(exchange: &HamlibExchange) -> String {
     }
 }
 
-/// CatLink::radioLinkLog.
+/// The local CAT failure log ('CL-008-21').
 pub trait RadioLinkLogSeam {
     /// Takes a line and returns at once; a line that cannot be written is lost.
     fn line(&mut self, line: RadioLinkLine);

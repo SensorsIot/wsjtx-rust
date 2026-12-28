@@ -66,7 +66,9 @@ fn not_confirmed(w: &World) -> bool {
     w.not_ready().contains(&RadioNotReady::KeyNotConfirmed)
 }
 
-// Proves: TC-009-007-P
+// The station needs confirmation of both PTT changes to know when the radio can send and
+// receive.
+// Proves: TC-009-007
 #[test]
 fn a_key_and_a_release_are_each_a_command_and_then_its_reading() {
     let mut w = direct();
@@ -99,8 +101,9 @@ fn a_key_and_a_release_are_each_a_command_and_then_its_reading() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseOnly
-// Proves: TC-009-007-P
+// Giving back an idle radio must avoid a needless PTT operation that can delay the next
+// station.
+// Proves: TC-009-007
 #[test]
 fn a_release_of_a_radio_confirmed_released_sends_nothing() {
     let mut w = direct();
@@ -110,8 +113,8 @@ fn a_release_of_a_radio_confirmed_released_sends_nothing() {
     assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), []);
 }
 
-// Factor: switchEvent=releaseBeforeKeyOut
-// Proves: TC-009-007-P
+// Withdrawing a queued request must prevent a late key after the operator has stopped.
+// Proves: TC-009-007
 #[test]
 fn a_key_whose_command_has_not_gone_out_is_dropped_by_the_release() {
     let mut w = direct();
@@ -127,8 +130,8 @@ fn a_key_whose_command_has_not_gone_out_is_dropped_by_the_release() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseOfOtherStation
-// Proves: TC-009-007-P
+// Another station must never cut off the message that holds the transmitter.
+// Proves: TC-009-007
 #[test]
 fn a_release_of_another_station_leaves_the_radio_keyed() {
     let mut w = World::linked(Setup::flex(2).direct());
@@ -143,8 +146,8 @@ fn a_release_of_another_station_leaves_the_radio_keyed() {
     assert_eq!(w.flex_count(mark, |c| *c == FlexCommand::Release), 0);
 }
 
-// Factor: switchEvent=haltTransmitter
-// Proves: TC-009-007-P
+// A halt must withdraw approval and release PTT immediately to stop the signal.
+// Proves: TC-009-007
 #[test]
 fn a_halt_takes_the_approval_back_and_releases_at_once() {
     let mut w = World::linked(Setup::cat());
@@ -159,8 +162,8 @@ fn a_halt_takes_the_approval_back_and_releases_at_once() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=radioSettingsChanged
-// Proves: TC-009-007-P
+// Changing radio settings must release the old radio before losing control of it.
+// Proves: TC-009-007
 #[test]
 fn a_change_of_the_radio_settings_releases_a_radio_that_may_be_keyed_and_then_closes() {
     let mut w = World::linked(Setup::cat());
@@ -176,8 +179,8 @@ fn a_change_of_the_radio_settings_releases_a_radio_that_may_be_keyed_and_then_cl
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=shackEnds
-// Proves: TC-009-007-P
+// Shutdown must release PTT within its bound while the shack can still reach the radio.
+// Proves: TC-009-007
 #[test]
 fn the_shacks_end_releases_the_radio_before_the_link_closes() {
     let mut w = World::linked(Setup::cat());
@@ -192,8 +195,8 @@ fn the_shacks_end_releases_the_radio_before_the_link_closes() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=shackEndsReleaseUnanswered
-// Proves: TC-009-007-P
+// An unanswered final release must not trap shutdown in a loop of commands.
+// Proves: TC-009-007
 #[test]
 fn an_unanswered_release_at_the_shacks_end_is_no_fault_and_is_not_repeated() {
     let mut w = World::linked(Setup::cat());
@@ -206,6 +209,7 @@ fn an_unanswered_release_at_the_shacks_end_is_no_fault_and_is_not_repeated() {
     no_fault(&w, mark);
 }
 
+// A release without a link must not become a stray command on the next connection.
 // Proves: TC-009-007
 #[test]
 fn a_release_without_a_link_sends_nothing() {
@@ -219,8 +223,9 @@ fn a_release_without_a_link_sends_nothing() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=confirmedLater
-// Proves: TC-009-007-P
+// A slow PTT switch deserves a second reading so a working radio does not trigger a false
+// halt.
+// Proves: TC-009-007
 #[test]
 fn the_second_reading_confirms_a_key_and_a_release() {
     let mut w = direct();
@@ -240,8 +245,9 @@ fn the_second_reading_confirms_a_key_and_a_release() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=keyNotAnswered
-// Proves: TC-009-007-P
+// A stuck key call must be followed by a release as soon as Hamlib can reach the radio
+// again.
+// Proves: TC-009-007
 #[test]
 fn after_an_unanswered_key_one_release_waits_for_hamlibs_call_and_the_link_closes() {
     let mut w = direct();
@@ -258,8 +264,8 @@ fn after_an_unanswered_key_one_release_waits_for_hamlibs_call_and_the_link_close
     key_not_confirmed(&w, mark);
 }
 
-// Factor: switchEvent=releaseDuringKey
-// Proves: TC-009-007-P
+// A stop during key confirmation must give release priority over another PTT reading.
+// Proves: TC-009-007
 #[test]
 fn a_release_ends_a_key_that_is_being_confirmed() {
     let mut w = direct();
@@ -276,8 +282,8 @@ fn a_release_ends_a_key_that_is_being_confirmed() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseWhileKeyUnanswered
-// Proves: TC-009-007-P
+// Cancelling an unanswered key must still release the radio in case it did transmit.
+// Proves: TC-009-007
 #[test]
 fn a_release_while_the_key_gets_no_answer_goes_out_once_and_is_no_fault() {
     let mut w = direct();
@@ -292,8 +298,8 @@ fn a_release_while_the_key_gets_no_answer_goes_out_once_and_is_no_fault() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseUnanswered
-// Proves: TC-009-007-P
+// An unanswered closing release must warn the operator that the radio may still be keyed.
+// Proves: TC-009-007
 #[test]
 fn a_release_that_gets_no_answer_either_is_a_fault_and_is_not_repeated() {
     let mut w = direct();
@@ -309,8 +315,9 @@ fn a_release_that_gets_no_answer_either_is_a_fault_and_is_not_repeated() {
     key_not_confirmed(&w, mark);
 }
 
-// Factor: switchEvent=portFailsWhileKeyed
-// Proves: TC-009-007-P
+// A failed port must raise the alarm because the shack cannot release a keyed radio through
+// it.
+// Proves: TC-009-007
 #[test]
 fn a_port_that_fails_while_the_radio_is_keyed_lets_no_release_out() {
     let mut w = World::linked(Setup::cat());
@@ -335,6 +342,7 @@ fn port_fails_while_keyed(w: &mut World) {
     assert!(w.radio.transmitting());
 }
 
+// An isolated poll failure must not delay a ready message until the next poll.
 // Proves: TC-009-007
 #[test]
 fn a_key_that_waits_for_a_reading_of_a_poll_without_an_answer_goes_out_after_it() {
@@ -355,6 +363,7 @@ fn a_key_that_waits_for_a_reading_of_a_poll_without_an_answer_goes_out_after_it(
     no_fault(&w, mark);
 }
 
+// A poll that loses the link must cancel a waiting key because PTT cannot be checked.
 // Proves: TC-009-007
 #[test]
 fn a_key_that_waits_for_the_reading_that_ends_the_link_never_goes_out() {
@@ -375,7 +384,7 @@ fn a_key_that_waits_for_the_reading_that_ends_the_link_never_goes_out() {
     no_fault(&w, mark);
 }
 
-/// The first poll of a link made anew, with the slice still live and the radio at another dial.
+// A missed first reading must delay a waiting key until the dial has been restored.
 // Proves: TC-009-007
 #[test]
 fn a_key_waits_for_the_end_of_a_first_poll_whose_reading_gets_no_answer() {
@@ -438,6 +447,7 @@ fn first_reading_fails_with_a_release_owed(does: Does, release: Option<Does>) ->
     (w, mark)
 }
 
+// A missed first PTT report must give an outstanding release priority over all other work.
 // Proves: TC-009-007
 #[test]
 fn an_owed_release_goes_out_next_when_the_first_reading_gets_no_answer() {
@@ -463,7 +473,8 @@ fn an_owed_release_goes_out_next_when_the_first_reading_gets_no_answer() {
     assert_eq!(w.not_ready(), []);
 }
 
-/// An owed release that is refused leaves the link and is repeated; one without an answer ends it.
+// A failed recovery release must get the same protection as a failed release during
+// operation.
 // Proves: TC-009-007
 #[test]
 fn an_owed_release_that_fails_is_judged_like_any_other() {
@@ -486,7 +497,7 @@ fn an_owed_release_that_fails_is_judged_like_any_other() {
     assert!(!w.radio.transmitting(), "the last one is taken");
 }
 
-/// A Tune check that waits for the first poll fails with any release made meanwhile.
+// A failed outstanding release must prevent Tune from keying a radio in an unknown state.
 // Proves: TC-009-007
 #[test]
 fn an_owed_release_that_fails_ends_the_tune_check_that_waits() {
@@ -507,8 +518,8 @@ fn an_owed_release_that_fails_ends_the_tune_check_that_waits() {
     }
 }
 
-// Factor: switchEvent=haltTransmitter haltMoment=duringTuneCheck
-// Proves: TC-009-007-P
+// A halt must cancel a pending Tune check so the tone cannot start afterwards.
+// Proves: TC-009-007
 #[test]
 fn a_halt_ends_a_tune_check() {
     let mut w = direct();
@@ -523,8 +534,9 @@ fn a_halt_ends_a_tune_check() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=haltTransmitter haltMoment=beforeKeyOut
-// Proves: TC-009-007-P
+// A halt must cancel a key still waiting for CAT so the radio cannot start transmitting
+// later.
+// Proves: TC-009-007
 #[test]
 fn a_halt_before_the_key_goes_out_releases_and_keys_nothing() {
     let mut w = direct();
@@ -540,8 +552,8 @@ fn a_halt_before_the_key_goes_out_releases_and_keys_nothing() {
     no_fault(&w, mark);
 }
 
-/// A reading of a setting back has ended without an answer, and Hamlib's call of it runs on. The
-/// halt comes before the new reading is due, when it is due, and well after that.
+// A halt must put release ahead of a delayed readback so a stuck call cannot postpone it
+// again.
 // Proves: TC-009-007
 #[test]
 fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_reading() {
@@ -582,8 +594,8 @@ fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_readi
     }
 }
 
-// Factor: switchEvent=haltTransmitter haltMoment=requestBeforeItsRelease
-// Proves: TC-009-007-P
+// A station must acknowledge its halt before another request can put it back on air.
+// Proves: TC-009-007
 #[test]
 fn after_a_halt_a_station_is_held_back_until_its_own_halt() {
     let mut w = direct();
@@ -601,8 +613,9 @@ fn after_a_halt_a_station_is_held_back_until_its_own_halt() {
     w.until_keyed();
 }
 
-// Factor: switchEvent=shackEnds haltMoment=whileKeyInWork
-// Proves: TC-009-007-P
+// Shutdown must follow an unfinished key with a release because the radio may have taken the
+// key.
+// Proves: TC-009-007
 #[test]
 fn a_key_in_work_at_the_shacks_end_runs_out_and_one_release_follows() {
     let mut w = direct();
@@ -620,8 +633,8 @@ fn a_key_in_work_at_the_shacks_end_runs_out_and_one_release_follows() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=radioSettingsChanged haltMoment=whileReleaseInWork
-// Proves: TC-009-007-P
+// Closing must send its own release because an earlier release in progress can still fail.
+// Proves: TC-009-007
 #[test]
 fn a_release_in_work_when_the_closing_begins_counts_for_nothing() {
     let mut w = direct();
@@ -638,8 +651,8 @@ fn a_release_in_work_when_the_closing_begins_counts_for_nothing() {
     no_fault(&w, mark);
 }
 
-// Factor: firstReading=transmittingWithoutKey
-// Proves: TC-009-007-P
+// A radio found transmitting must be released before the shack takes control.
+// Proves: TC-009-007
 #[test]
 fn a_radio_found_transmitting_is_released_and_never_keyed_for_it() {
     let mut w = World::new(Setup::cat());
@@ -653,8 +666,8 @@ fn a_radio_found_transmitting_is_released_and_never_keyed_for_it() {
     no_fault(&w, mark);
 }
 
-// Factor: firstReading=transmittingAfterLinkMissing
-// Proves: TC-009-007-P
+// Reconnection must release a radio left on air before the station can send another message.
+// Proves: TC-009-007
 #[test]
 fn the_next_link_releases_a_radio_left_keyed() {
     let mut w = World::linked(Setup::cat());
@@ -670,8 +683,9 @@ fn the_next_link_releases_a_radio_left_keyed() {
     assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), [X::Release]);
 }
 
-// Factor: firstReading=transmittingAfterLinkMissing switchEvent=radioSettingsChanged
-// Proves: TC-009-007-P
+// Changing settings during recovery must still release the old radio before closing its
+// port.
+// Proves: TC-009-007
 #[test]
 fn a_change_during_the_first_release_sends_one_more_before_the_close() {
     let mut w = World::linked(Setup::cat());
@@ -685,8 +699,8 @@ fn a_change_during_the_first_release_sends_one_more_before_the_close() {
     assert!(!w.radio.transmitting());
 }
 
-// Factor: firstReading=cannotBeAsked
-// Proves: TC-009-007-P
+// A rig without PTT readback must accept a release before the shack can rely on it.
+// Proves: TC-009-007
 #[test]
 fn a_radio_that_cannot_be_asked_confirms_by_taking_the_command() {
     let mut w = World::new(Setup::cat().direct());
@@ -713,8 +727,8 @@ fn a_radio_that_cannot_be_asked_confirms_by_taking_the_command() {
     no_fault(&w, mark);
 }
 
-// Factor: firstReading=cannotBeKeyed switchEvent=haltTransmitter
-// Proves: TC-009-007-P
+// Without control of PTT the shack must leave a manually keyed radio to its operator.
+// Proves: TC-009-007
 #[test]
 fn a_radio_that_cannot_be_keyed_is_sent_nothing_also_at_a_halt() {
     let mut w = World::new(Setup::cat());
@@ -742,7 +756,9 @@ fn a_radio_that_cannot_be_keyed_is_sent_nothing_also_at_a_halt() {
     no_fault(&w, mark);
 }
 
-// Proves: TC-009-007-P
+// A radio with separate PTT inputs must use the data input so microphone audio stays off
+// air.
+// Proves: TC-009-007
 #[test]
 fn the_key_is_that_of_the_data_input_where_hamlib_offers_both() {
     for data_input in [true, false] {
@@ -758,8 +774,8 @@ fn the_key_is_that_of_the_data_input_where_hamlib_offers_both() {
     }
 }
 
-// Factor: switchEvent=confirmedLater
-// Proves: TC-009-007-E
+// A slow key must have time to settle but a missing confirmation must stop transmission.
+// Proves: TC-009-007
 #[test]
 fn a_key_fails_only_once_its_longest_time_has_passed() {
     for (shows_after, confirmed) in [(MAX_MS - 200, true), (MAX_MS + 200, false)] {
@@ -782,7 +798,9 @@ fn a_key_fails_only_once_its_longest_time_has_passed() {
     }
 }
 
-// Proves: TC-009-007-N
+// A refused key needs an immediate release in case the rig changed state despite the
+// refusal.
+// Proves: TC-009-007
 #[test]
 fn a_key_the_radio_refuses_is_released_without_a_reading_and_the_link_stays() {
     let mut w = direct();
@@ -798,7 +816,9 @@ fn a_key_the_radio_refuses_is_released_without_a_reading_and_the_link_stays() {
     key_not_confirmed(&w, mark);
 }
 
-// Proves: TC-009-007-N
+// A failed release must be retried one at a time so the radio cannot stay keyed through a
+// transient fault.
+// Proves: TC-009-007
 #[test]
 fn a_release_that_fails_is_repeated_one_at_a_time_until_confirmed() {
     let refused = Does::Fails(ExchangeFailure::Rejected);
@@ -818,8 +838,9 @@ fn a_release_that_fails_is_repeated_one_at_a_time_until_confirmed() {
     }
 }
 
-// Factor: switchEvent=haltTransmitter
-// Proves: TC-009-007-N
+// Unexpected PTT during operation must be released to protect the radio from an unattended
+// carrier.
+// Proves: TC-009-007
 #[test]
 fn a_transmission_without_the_twins_key_is_released_while_the_link_is_there() {
     let mut w = direct();

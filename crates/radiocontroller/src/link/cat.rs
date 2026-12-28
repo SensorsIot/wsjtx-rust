@@ -232,10 +232,9 @@ impl Link {
         self.exchange(exchange, until).await.map(|_| ())
     }
 
-    /// Sets a value. A RadioMode the radio does not take with its passband width is set once more
-    /// without one, and that end alone counts: a width it cannot have is no fault ('CL-044-09').
-    /// Gives the end with the time the exchange that counts began, from which the readback's
-    /// switchMaxMs runs.
+    /// Some rigs accept the mode but reject a filter width. The fallback uses the same
+    /// RIG_PASSBAND_NOCHANGE as WSJT-X's HamlibTransceiver::do_mode, so those rigs still
+    /// get the data mode. Its own start time sets the confirmation deadline.
     async fn set_command(
         &self,
         setting: HamlibExchange,
@@ -271,7 +270,7 @@ impl Link {
     }
 
     /// Reads a value. One that is unavailable is not read again on this link. Each reading of a kept
-    /// value counts as its reading of the period, also one of a setting ('CL-044-10').
+    /// value counts as its reading of the period, including a readback.
     pub(super) async fn read(&self, reading: HamlibExchange, until: Until) -> Result<Value, Fail> {
         if self.with(|core| core.cat.unreadable.contains(&reading)) {
             return Err(Fail::Unavailable);
@@ -303,7 +302,7 @@ impl Link {
     /// Closes the serial port where a Close is owed; true once it is closed. `over` ends the wait
     /// for it, and the port stays to be closed. The Close's latest end counts from when it was
     /// first asked for; once that has passed, it still goes out when the call before has
-    /// returned, with closingReleaseMaxMs for its answer ('CL-008-06').
+    /// returned, with keying_limits::CLOSING_RELEASE_MAX_MS for its answer.
     pub(super) async fn close_port(&self, over: impl Fn(&Core) -> bool) -> bool {
         let asked = self.with(|core| *core.cat.close_asked_ms.get_or_insert(core.now()));
         loop {
@@ -560,9 +559,8 @@ impl Link {
         self.judged(by, read).map(|read| read.is_ok())
     }
 
-    /// Makes a reading of a setting. Where the radio gives no answer, it is made again after
-    /// switchSettleMs until the row of failed readings is full ('CL-008-06'); in the shift before a
-    /// key it is not, and nothing counts in that row.
+    /// Retrying a missed read can save a link without repeating the write. A shift before
+    /// PTT needs a definite answer now, so it gets no such retry.
     async fn read_in_setting(&self, kept: Kept, by: By) -> Result<Result<Value, Fail>, Stop> {
         let before_key = matches!(by, By::Approval(_));
         loop {
@@ -607,7 +605,7 @@ impl Link {
         Ok(())
     }
 
-    /// Sets one value by the five steps of 'CL-044-09'; true where it was set.
+    /// Returns true if the radio took a setting ('CL-044-09').
     pub(super) async fn set_value(&self, kept: Kept, desired: Value, by: By) -> Result<bool, Stop> {
         let mut readable = !self.with(|core| core.is_unreadable(kept));
         if readable {
@@ -657,7 +655,7 @@ impl Link {
                 return Ok(());
             }
             let Some(wait) = again(self.now(), begun) else {
-                // Only once switchMaxMs has passed since the value was set ('CL-044-09').
+                // Give a slow radio the rest of the confirmation window.
                 let left = begun + keying_limits::SWITCH_MAX_MS - self.now();
                 self.wait(left, by).await?;
                 return Err(Stop::NotSet);
@@ -734,6 +732,8 @@ impl Link {
         let before = self.with(|core| core.slice_of(SLICE).actual_dial_hz);
         // From here on what the radio reports may be the shifted dial. Where nothing is set, the
         // dial has not moved.
+        // A missing answer need not mean the dial stayed put. Remember the old frequency
+        // before the write so even a cancelled or failed key can undo the shift.
         let shifting = self.with(|core| {
             let shifting = core.transmitter.shifted.is_none();
             if let (true, Some(before)) = (shifting, before) {

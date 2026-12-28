@@ -1,4 +1,4 @@
-//! The slice audio made of AudioPackets: channel 0 at captureStream::RATE_HZ, with losses given as
+//! The slice audio made of AudioPackets: channel 0 at capture_stream::RATE_HZ, with losses given as
 //! gaps ('CL-008-02', 'CL-008-19') and tied to the PC clock ('CL-007-11').
 //!
 //! Output sample n stands at the input frame n * step / phases. Each is a windowed sinc centred at
@@ -189,7 +189,7 @@ impl Run {
     }
 }
 
-/// The low-pass filter from the packets' rate to captureStream::RATE_HZ.
+/// The low-pass filter from the packets' rate to capture_stream::RATE_HZ.
 struct Filter {
     /// An output sample stands `step / phases` input frames after the one before.
     step: u64,

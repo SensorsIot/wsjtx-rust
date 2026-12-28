@@ -24,8 +24,9 @@ fn until_power(w: &mut World, pct: i64) {
     });
 }
 
-// Factor: changedValue=outputPower
-// Proves: TC-044-012-P
+// The station must confirm the selected power at the radio even at either end of the allowed
+// range.
+// Proves: TC-044-012
 #[test]
 fn the_output_power_is_read_set_and_read_back() {
     let mut w = World::linked(Setup::cat());
@@ -67,7 +68,7 @@ fn missing_without_a_fault(w: &World, mark: usize) {
     assert_eq!(w.halt_causes(mark), []);
 }
 
-/// The new reading comes after keyingLimits::switchSettleMs, also when switchMaxMs has passed.
+// A lost readback must repeat the read alone so the shack does not change the dial twice.
 // Proves: TC-044-012
 #[test]
 fn a_readback_without_an_answer_is_made_again_and_confirms_the_value_set_once() {
@@ -91,6 +92,8 @@ fn a_readback_without_an_answer_is_made_again_and_confirms_the_value_set_once() 
     assert_eq!(w.halt_causes(mark), []);
 }
 
+// Repeated missing readbacks must force reconnection before the shack relies on an unknown
+// frequency.
 // Proves: TC-044-012
 #[test]
 fn a_readback_without_an_answer_three_times_in_a_row_ends_the_link_and_is_no_fault() {

@@ -26,6 +26,8 @@ enum Job {
 }
 
 impl Core {
+    /// WSJT-X leaves a radio alone that transmits without its PTT command. Here such a key is
+    /// released, since nobody may be at the station to notice it.
     fn next_job(&self) -> Option<Job> {
         let transmitter = &self.transmitter;
         let can_key = self.can(RadioAbility::KeyOverLink);
@@ -93,7 +95,7 @@ impl Link {
     }
 
     /// Waits until the radio takes the next command. A call of Hamlib that has not returned
-    /// connectMaxMs after its exchange has ended ends the link ('CL-008-06').
+    /// within link_times::CONNECT_MAX_MS of the exchange ending costs the link.
     pub(super) async fn radio_free(&self) -> Result<(), Stop> {
         let since = self.with(|core| {
             if core.flex.linked {
@@ -421,7 +423,7 @@ impl Link {
         let Some(mut reading) = due else {
             return Ok(());
         };
-        // The readings that fell due before this one could be made are this one ('CL-044-21').
+        // Catching up with a burst would measure the same instant several times.
         let now = self.now();
         while reading.due_ms + audio_drive::TUNE_READ_MS <= now {
             reading.due_ms += audio_drive::TUNE_READ_MS;
@@ -444,7 +446,7 @@ impl Link {
 
     // The Tune check.
 
-    /// Steps 2 to 4 of the check ('CL-009-11').
+    /// The release and value checks for Tune ('CL-009-11').
     async fn check(&self) -> Result<(), Stop> {
         let end = self.check_steps().await;
         self.with(|core| {

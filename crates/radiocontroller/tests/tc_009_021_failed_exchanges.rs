@@ -16,7 +16,8 @@ fn until_missing(w: &mut World) {
     });
 }
 
-/// Refused, not understood and not answered count alike in the row.
+// Mixed CAT failures must still expose a dead link so the shack stops relying on stale
+// readings.
 // Proves: TC-009-021
 #[test]
 fn failed_readings_of_different_ends_count_in_one_row() {
@@ -40,6 +41,8 @@ fn stayed(w: &World, mark: usize) {
     assert_eq!(w.halt_causes(mark), []);
 }
 
+// An answered poll must break the run of failures so isolated losses do not disconnect a
+// working radio.
 // Proves: TC-009-021
 #[test]
 fn an_answered_reading_begins_the_row_of_failed_ones_anew() {
@@ -56,6 +59,7 @@ fn an_answered_reading_begins_the_row_of_failed_ones_anew() {
     stayed(&w, mark);
 }
 
+// A failed port must be closed promptly so the shack can reconnect to the radio.
 // Proves: TC-009-021
 #[test]
 fn a_port_that_fails_under_a_poll_ends_the_link_and_is_closed() {
@@ -84,7 +88,7 @@ fn missing_without_a_fault(w: &World, mark: usize) {
     assert_eq!(w.halt_causes(mark), []);
 }
 
-/// A set command is made once: the first without an answer or not understood ends the link.
+// An unanswered dial change must stop the link because the radio may have changed frequency.
 // Proves: TC-009-021
 #[test]
 fn a_set_command_that_gets_no_answer_ends_the_link_at_its_first_failure() {
@@ -110,6 +114,8 @@ fn until_its_end(w: &mut World, mark: usize, of: X) -> i64 {
     w.ends_of(mark, of)[0].0
 }
 
+// A stuck Hamlib call must make the radio unavailable before the shack sends another
+// command.
 // Proves: TC-009-021
 #[test]
 fn a_call_that_never_returns_ends_the_link_its_longest_time_after_the_exchange() {
@@ -130,7 +136,7 @@ fn a_call_that_never_returns_ends_the_link_its_longest_time_after_the_exchange()
     assert_eq!(w.kinds(held), [X::Close], "at once when the call returned");
 }
 
-/// The readings of the meters stand in no row: more of them than end a link fail during a Tune.
+// Missed meter readings alone must leave an ordinary Tune available to the operator.
 // Proves: TC-009-021
 #[test]
 fn readings_that_fail_one_after_the_other_leave_the_link_and_the_tone() {

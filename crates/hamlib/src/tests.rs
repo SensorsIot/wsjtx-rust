@@ -19,9 +19,8 @@ extern "C" {
     fn rig_get_cache_timeout_ms(rig: *mut ffi::Rig, selection: c_int) -> c_int;
 }
 
-/// With its cache on, Hamlib gives the value just set as the radio's answer: a frequency or a release
-/// the radio did not carry out would count as confirmed. No exchange stands between the opening and
-/// the readings: each one switches the cache off itself and would hide the fault.
+// A cached setting could falsely confirm a frequency change or a release that the rig never
+// made.
 // Proves: TC-009-023
 #[test]
 fn the_cache_stays_off_after_a_radio_is_opened() {
