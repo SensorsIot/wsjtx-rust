@@ -34,11 +34,17 @@ const JSON_FILES: [&str; 7] = [
 ];
 
 /// The former members in the sets, each as its files write it, with the files that hold it.
-const FORMER_MEMBERS: [(&str, &[&str]); 3] = [
+const FORMER_MEMBERS: [(&str, &[&str]); 5] = [
     (r#""call_first":false,"#, &[SHACK_SETTINGS]),
     (r#""repetition_limit":9,"#, &[SHACK_SETTINGS]),
     (
         r#","calling_stations_first":false"#,
+        &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
+    // Another number than that of leave_calls beside it.
+    (r#","leave_calls_heard":9"#, &[OPERATING_STRATEGIES]),
+    (
+        r#","leave_for_calling_stations":false"#,
         &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
     ),
 ];
@@ -205,7 +211,7 @@ fn select_none_for(bench: &mut Bench, file: &str) {
     }
 }
 
-/// The files hold the three former members, which are passed over.
+/// The files hold the former members, which are passed over.
 // Proves: TC-022-014
 #[test]
 fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
