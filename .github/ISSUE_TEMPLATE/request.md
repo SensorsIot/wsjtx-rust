@@ -17,7 +17,7 @@ labels: ProposalBuffer
 
 **Not included:** <what stays as it is, or nothing>
 
-**Decision:** <`approved.` or what else is decided; then the principal's answer, in the principal's words and in double quotes>
+**Decision:** <`approved.` or what else is decided; then `the expert:` with the reason, or the principal's words in double quotes>
 
 <!-- Only if needed, each on a line of its own:
      **After:** #<an issue that must ship first>: <what this one uses of it, or why it may not ship before it>

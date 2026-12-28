@@ -103,7 +103,6 @@ model:
   # The TestSuites that compare the SysmlModel with a change of the code, and those that check a change of the SysmlModel.
   with_code: [source-model-traces, product-knows-no-test]
   with_model: [sysml-checkout-tests, sysml-documentation, model-drawing, product-ontology]
-  protected: 2
   # What the model tool sysml.py reads (the template config.yaml of the harness describes each key).
   folder: docs/sysml
   oracle: tools/sysml/architecture-oracle.json
