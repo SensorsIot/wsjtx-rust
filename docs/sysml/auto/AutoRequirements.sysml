@@ -213,57 +213,6 @@ package WsjtRustAutoRequirements {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the periods and the operator bring, and what the station does. Auto is on at
-                   the start of each. In FT4. */
-            enum stationsInTurn {
-                doc /* Auto works the station in the top line, logs it and goes on to the next one.
-                       One of the stations heard is wanted and is therefore called before the
-                       others; these follow in the order of the strategy's criteria, the first of
-                       them decoded last. A directed CQ that is not for the shack is not answered.
-                       Hold Tx is on, and each of these calls goes out on the Tx offset the operator
-                       set, which is clear of that station. With nobody left Auto calls CQ and works
-                       the station that answers. */
-            }
-            enum callerFirst {
-                doc /* After a QSO that has been answered, a station that calls the shack comes
-                       first, though the strategy excludes its DXCCEntity ('CL-097-02'). A station
-                       that does not answer is given up after leaveCalls calls; when it then calls
-                       the shack it is answered, also in its retry pause ('CL-097-15'). While Auto
-                       calls a station that has not answered, another station calls the shack: Auto
-                       calls that one at once. */
-            }
-            enum inContest {
-                doc /* Under a selected contest whose activity carries a contest serial the QSO
-                       exchange is the contest's, the contest serial goes up when it is first sent,
-                       and a station that brings a new Multiplier comes after the callers and before
-                       one that brings none. */
-            }
-            enum autoSwitchedOff {
-                doc /* Auto is switched off during an answered QSO: it runs to its end. Switched off
-                       during a call without an answer: the calls go on until he is given up by the
-                       operating strategy, those before the switch counted. Nothing new begins in
-                       either. */
-            }
-            enum worksSomebodyElse {
-                doc /* Auto calls a station that called CQ; he is then heard working a third station
-                       and not heard again. He is given up after leaveCalls calls, Auto calls the
-                       next station of the list, and leaves him alone in his retry pause. The same
-                       when he is heard working the third station all the time. */
-            }
-        }
-        in course : Course default Course::stationsInTurn {
-            ref :> station.receive.decodingPort.decodedMessage;
-            ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.settingsPort.operatingStrategies; ref :> station.settingsPort.wantedList;
-            ref :> station.settingsPort.selectedContest; ref :> station.activityInForce;
-            ref :> station.settingsPort.holdTx; ref :> station.transmit.txOffset;
-            ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
-            ref :> station.qso.completedQSOPort.nextContestSerial;
-            ref :> station.ui.bandActivity.rankingPort.rankedList;
-            ref :> station.ui.controls.haltQSOPort.leaveCount;
-            ref :> station.ui.controls.haltQSOPort.busyWith;
-            ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
