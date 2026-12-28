@@ -480,6 +480,15 @@ impl Active {
         furthest
     }
 
+    /// The state before the first counted message of a period of his, from which every message of
+    /// that period is judged.
+    pub fn step_before_period(&self, period_start_ms: i64) -> Step {
+        match self.counted_period {
+            Some(counted) if counted.period_start_ms == period_start_ms => counted.from,
+            _ => self.step,
+        }
+    }
+
     /// The received message of a start counts as the first of its period: it gave the state the
     /// QSO starts in.
     pub fn started_by(&mut self, period_start_ms: i64) {

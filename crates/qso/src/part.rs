@@ -18,7 +18,7 @@ use crate::port::{
     LeaveReason, Leaving, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset,
     StartCQ, StartRefusal, StartRefused, TransmissionStarted,
 };
-use crate::reading::{within_report_range, Class, Reading, Said};
+use crate::reading::{free_text_says_73, within_report_range, Class, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
 use crate::seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
@@ -58,6 +58,11 @@ const GRID_CHARACTERS: usize = 4;
 const HOUND_LOWEST_HZ: f64 = 999.0;
 const HOUND_DRAWN_FROM_HZ: u64 = 1000;
 const HOUND_DRAWN_OFFSETS: u64 = 1999;
+
+/// How far from the Rx or the Tx offset a free text with 73 is still the other station's, the limit
+/// included: startTolerance of WSJT-X, `auto_sequence (decodedtext, 25, 50)` in
+/// widgets/mainwindow.cpp.
+const FREE_TEXT_73_TOLERANCE_HZ: i64 = 25;
 
 /// WsjtRustQSO::QSO of one station.
 ///
@@ -268,11 +273,21 @@ impl QSO {
                 active.follow_busy(message, &reading);
             }
             if from_other_parity {
-                self.count(message, &reading);
+                let own_callsign = self.active.as_ref().map(|active| &active.own.callsign);
+                if let Some(said) = own_callsign.and_then(|callsign| reading.said_to(callsign)) {
+                    self.count(message, said);
+                }
             }
-        } else if from_other_parity && matches!(message.fields, Some(PayloadFields::FreeText(_))) {
+        } else if let (true, Some(PayloadFields::FreeText(free_text))) =
+            (from_other_parity, &message.fields)
+        {
             if let Some(active) = &mut self.active {
                 active.follow_free_text(message);
+            }
+            if free_text_says_73(&free_text.value) && self.takes_free_text_73(message) {
+                // WSJT-X answers it with one more 73, also after its RRR. Here it counts as his
+                // 73 with the callsigns does: after an RRR on the air nothing more is sent.
+                self.count(message, &Said::SeventyThree);
             }
         }
         self.make_messages();
@@ -842,14 +857,32 @@ impl QSO {
             .is_some_and(|other| reading.from.is(&other.callsign))
     }
 
-    /// Counts a message of the other station in his parity, where it is to the shack's callsign.
-    fn count(&mut self, message: &DecodedMessage, reading: &Reading) {
+    /// Whether a free text with 73, which names nobody, is taken as the other station's: from the
+    /// shack's R and signal report on, near the Rx or the Tx offset. Never under the Hound, for
+    /// which WSJT-X runs no auto sequence in FT8.
+    fn takes_free_text_73(&self, message: &DecodedMessage) -> bool {
+        let Some(active) = &self.active else {
+            return false;
+        };
+        let has_his_report = matches!(
+            active.step_before_period(message.period_start_ms),
+            Step::RogerSignalReport | Step::Rogers | Step::Signoff
+        );
+        let rx_offset_hz = self.seams.receive.rx_offset_hz();
+        let tx_offset_hz = self.seams.transmit.tx_offset_hz().round() as i64;
+        let frequency_hz = message.frequency_hz.round() as i64;
+        let is_near =
+            |offset_hz: i64| (frequency_hz - offset_hz).abs() <= FREE_TEXT_73_TOLERANCE_HZ;
+        self.activity != Activity::Hound
+            && has_his_report
+            && (is_near(rx_offset_hz) || is_near(tx_offset_hz))
+    }
+
+    /// Counts what a message of the other station in his parity says to the shack.
+    fn count(&mut self, message: &DecodedMessage, said: &Said) {
         let now_ms = self.now_ms();
         let activity = self.activity;
         let Some(active) = &self.active else {
-            return;
-        };
-        let Some(said) = reading.said_to(&active.own.callsign) else {
             return;
         };
         let Some(class) = said.class(activity) else {

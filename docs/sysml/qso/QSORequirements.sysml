@@ -325,6 +325,13 @@ package WsjtRustQSORequirements {
              periodStartMs, not counted before (a second decoded message of the same period and
              text is the same message), while the QSO is active. Messages of other stations and of
              the own parity change nothing.
+             One message counts without the callsigns: in rogerSignalReport, rogers or signoff,
+             while activityInForce is not hound, a decoded free text with the word 73 or RR73 is
+             taken as his 73 when it is decoded in a period of the parity opposite ownParity and
+             its frequency is within the tolerance of WSJT-X of the Rx offset
+             (qsoReceivePort.rxOffset) or of the Tx offset (messageToSendPort.txOffset). The state
+             meant is the one before that period's first counted message, as for every message of
+             the period. Every rule of a counted 73 holds for it. No other free text counts.
              The classing of his messages, taken alike by the first message (CL-010-01): his grid
              locator is a GridReceived, his signal report a SignalReportReceived, his R and signal
              report a RogerSignalReportReceived, his RRR or RR73 a RogersReceived, his 73 a
@@ -379,6 +386,11 @@ package WsjtRustQSORequirements {
                 + "branch for a grid in the fourth word and its EU VHF, RTTY and Field Day "
                 + "branches";
         }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
+                + "isAcceptableFreeText73 and withinTolerance of planAutoSequence, for a 73 in a "
+                + "free text and its tolerance";
+        }
         @DiffersFromSource {
             what = "WSJT-X sequences the messages while a checkbox is on, and with it off the "
                 + "operator chooses each; the station has no such setting and the QSO always goes "
@@ -419,6 +431,11 @@ package WsjtRustQSORequirements {
         }
         enum def MessageKind {
             enum seventyThree; enum grid; enum report; enum rogerReport; enum roger; enum other;
+            enum freeText73 {
+                doc /* A free text with 73, far from the Rx offset: at the exact limit of the
+                       tolerance from the Tx offset the QSO goes to signoff, 1 Hz further away
+                       nothing changes; its run: qsoState inRogerSignalReport. */
+            }
         }
         enum def ClassingActivity {
             enum withoutActivity; enum gridQSOExchange; enum qsoExchangeFamily; enum euVHF;
@@ -455,7 +472,8 @@ package WsjtRustQSORequirements {
             ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.aPrioriContext; }
         in messageKind : MessageKind default MessageKind::seventyThree {
-            ref :> qso.decodedMessagePort.decodedMessage; }
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.qsoReceivePort.rxOffset; ref :> qso.messageToSendPort.txOffset; }
         in tx4 : WsjtRustQSO::QSO::Tx4Form default WsjtRustQSO::QSO::Tx4Form::rrr { ref :> qso.tx4Form; }
         in messageBefore : MessageBefore default MessageBefore::present {
             ref :> qso.messageToSend; }
@@ -668,9 +686,10 @@ package WsjtRustQSORequirements {
              his to the shack's callsign among them he is not busy, whatever else they say; else
              the last of them that begins or ends a busy decides it. A period without a message
              of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
-             A free text counts as his when it is decoded in a period of his parity within
-             busyOtherStationLimits::freeTextHz of his last decoded message. busyWith gives the
-             callsign he works as decoded, at most 13 characters, "<...>" for an unresolved hash.
+             For busyWith a free text counts as his when it is decoded in a period of his parity
+             within busyOtherStationLimits::freeTextHz of his last decoded message. busyWith gives
+             the callsign he works as decoded, at most 13 characters, "<...>" for an unresolved
+             hash.
              Under the Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
