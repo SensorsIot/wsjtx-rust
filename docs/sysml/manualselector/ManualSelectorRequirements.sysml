@@ -102,8 +102,10 @@ package WsjtRustManualSelectorRequirements {
             enum repeatsAfterLogged {
                 doc /* The shack's RR73 has logged the QSO. Then he sends his R and signal report
                        again: while Auto is off RR73 goes to him once at the double-click, and
-                       nothing before it; while Auto is on RR73 goes to him without one. The shack
-                       log keeps one record of his QSO. */
+                       nothing before it; while Auto is on RR73 goes to him without one, once for
+                       each repeat, leaveCalls times in all, the one at the double-click counted.
+                       Then nothing more is sent to him though he goes on. The shack log keeps one
+                       record of his QSO. */
             }
         }
         in course : Course default Course::noAnswer {
@@ -123,6 +125,8 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
+            verify WsjtRustRankingRequirements::'CL-097-02' {
+                subject :>> ranking = station.ranking; }
         }
     }
 
