@@ -12,11 +12,28 @@ const PERIOD_MS: i64 = 15_000;
 
 /// The period of this number after T0, with one CQ of its own station, or without a decode.
 fn give(page: &mut Page, number: u32, callsign: Option<&str>) {
+    let content = callsign.map(|call| format!("CQ {call} FN42"));
+    let heard: Vec<_> = content.iter().map(|cq| (number + 1, cq.as_str())).collect();
+    give_ranked(page, number, &heard);
+}
+
+/// The period of this number after T0 with these messages, each with its message number, in the
+/// order of the RankedList. By themselves they come before it, in the order of their decoding.
+fn give_ranked(page: &mut Page, number: u32, heard: &[(u32, &str)]) {
     let start = T0 + PERIOD_MS * i64::from(number);
-    let heard = callsign.map(|call| ranked(number + 1, &format!("CQ {call} FN42"), start));
-    for item in period(start, heard.into_iter().collect()) {
-        page.item(A, item);
+    let mut list = Vec::new();
+    for (rank, (message_number, content)) in (1..).zip(heard) {
+        let mut message = ranked(*message_number, content, start);
+        message.rank = Some(rank);
+        list.push(message);
     }
+    let mut decoded = list.clone();
+    decoded.sort_by_key(|message| message.decoded_message.message_number);
+    for message in decoded {
+        page.item(A, sourced(StationItem::RankedMessage(Box::new(message))));
+    }
+    let list = ranked_list(start, list);
+    page.item(A, sourced(StationItem::RankedList(Box::new(list))));
     page.settle();
 }
 
@@ -35,11 +52,16 @@ fn rows(kind: &str) -> String {
 
 #[track_caller]
 fn assert_shown(page: &mut Page, message: &str, transmitted: usize) {
+    assert_all_shown(page, &[message], transmitted);
+}
+
+/// These messages from the top down, and no other.
+#[track_caller]
+fn assert_all_shown(page: &mut Page, messages: &[&str], transmitted: usize) {
     let shown = page.texts(&format!("{} [data-column=\"message\"]", rows("received")));
     assert_eq!(
-        shown,
-        [message],
-        "Band Activity shows the last receive period alone"
+        shown, messages,
+        "Band Activity shows the last receive period alone, in the order of its RankedList"
     );
     let sent = page.count(&rows("tx_period"));
     assert_eq!(
@@ -85,6 +107,17 @@ fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission
         text.contains("No stations decoded"),
         "a period without a decode says so: {text}"
     );
+    // The top line is the first of the RankedList, the station Auto calls, not the first decoded.
+    let heard = [
+        (12, "CQ DL1XYZ JO62"),
+        (10, "CQ K1ABC FN42"),
+        (11, "CQ JA1AAA PM95"),
+    ];
+    let in_order = heard.map(|(_, message)| message);
+    give_ranked(&mut page, 9, &heard);
+    assert_all_shown(&mut page, &in_order, 0);
+    transmits(&mut page, 10);
+    assert_all_shown(&mut page, &in_order, 1);
 }
 
 /// Why: a new period comes every 15 s, also between the two clicks. The operator would call a
