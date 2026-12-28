@@ -1101,7 +1101,7 @@ package WsjtRustRadioControllerRequirements {
                 + "(handle_transceiver_update, startTxAudioAfterPttDelay), for a Tune and a "
                 + "message alike";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
@@ -1275,13 +1275,12 @@ package WsjtRustRadioControllerRequirements {
              output power goes out, and raises it in the running transmission while much less than
              the band's output power goes out and the audio drive can go up. After the audio drive
              has gone down in a transmission, an ALC above the ALC limit lowers it again only when
-             the ALC has stopped falling, so that the audio drive does not end far lower than the
-             ALC limit needs: a radio's ALC meter can follow the audio drive down slowly, an
-             IC-7300's in up to 2.3 s. When the last good reading of a transmission shows an output
-             power only a little below the power target and the audio drive can go up, it raises the
-             audio drive by one audioDrive::stepDb for the next transmission. The audio drive stays
-             from audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the
-             band.
+             the ALC has followed that change and has stopped falling, so that the audio drive does
+             not end far lower than the ALC limit needs: a radio's ALC meter can follow the audio
+             drive down slowly. When the last good reading of a transmission shows an output power
+             only a little below the power target and the audio drive can go up, it raises the audio
+             drive by one audioDrive::stepDb for the next transmission. The audio drive stays from
+             audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the band.
              The audio drive cannot go up while the ALC is at or above the ALC limit, while it is at
              levelMaxDb, while the audio drive one stepDb up would reach the ceiling of the band,
              and while levelMode is manual.
@@ -1333,7 +1332,7 @@ package WsjtRustRadioControllerRequirements {
                 + "by band, Transmit, is on, off at its first start; the transmitter twin always "
                 + "keeps one for each band and has no such setting.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-032'>
@@ -1417,7 +1416,7 @@ package WsjtRustRadioControllerRequirements {
              at the start of the next finding, and at a SetAudioDrive taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-028'> 'An audio drive found on request and set' {
@@ -1471,7 +1470,7 @@ package WsjtRustRadioControllerRequirements {
              From an SWR fault the transmitter twin refuses every request for a message with
              swrFaultLasts, on every band, and shows the warning swrFault, until a Tune tone runs
              clean (CL-044-21). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-033'>
