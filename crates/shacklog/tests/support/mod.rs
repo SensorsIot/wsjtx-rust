@@ -44,7 +44,7 @@ pub const ALL_MESSAGES: [UDPMessage; 7] = [
     UDPMessage::Close,
 ];
 
-/// LogLimits::fileWaitSeconds in ms.
+/// How long the shack log waits at most for a file another program has locked, in ms.
 pub const FILE_WAIT_MS: i64 = log_limits::FILE_WAIT_SECONDS * 1000;
 
 // ---------------------------------------------------------------------------------------------
@@ -98,7 +98,7 @@ impl StationReportsSeam for Reports {
 }
 
 /// A station's Status with values of its own.
-fn status(letter: &str) -> bp::StationStatus {
+pub fn status(letter: &str) -> bp::StationStatus {
     bp::StationStatus {
         station_letter: letter.into(),
         dial_frequency_hz: Some(14_074_000.0),
@@ -596,8 +596,8 @@ impl Bench {
     }
 }
 
-/// The file as another program has it open: others read it, and until this is dropped it cannot be
-/// replaced, so that it counts as locked for a write ('CL-010-23').
+/// The file as another program has it open: others read it, and until this is dropped Windows lets
+/// nobody replace it, so that a write of the shack log finds it locked.
 #[cfg(windows)]
 pub fn open_in_another_program(path: &Path) -> std::fs::File {
     use std::os::windows::fs::OpenOptionsExt;

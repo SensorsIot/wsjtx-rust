@@ -14,8 +14,8 @@ use wsjt_rust_shacklog::*;
 
 /// The import of a file that is taken.
 #[track_caller]
-fn taken(b: &mut Bench, file: &str) -> ImportResult {
-    match b.import(file.as_bytes()).as_slice() {
+fn taken(b: &mut Bench, file: &(impl AsRef<[u8]> + ?Sized)) -> ImportResult {
+    match b.import(file.as_ref()).as_slice() {
         [UiItem::Result(result)] => result.clone(),
         other => panic!("one ImportResult: {other:?}"),
     }
@@ -45,6 +45,15 @@ fn assert_kept(b: &mut Bench, expected: &[ShackLogRecord]) {
     assert_eq!(b.records(), expected, "in the next run");
 }
 
+/// The record as a line of another log program's file, only with the fields that have a value.
+fn line_of(r: &ShackLogRecord) -> String {
+    let fields = fields_of(r).into_iter();
+    let fields = fields.filter_map(|(n, v)| Some(field(n, &v.filter(|v| !v.is_empty())?)));
+    fields.collect::<Vec<_>>().join(" ") + " <eor>\n"
+}
+
+/// A QSO that another program logged with a slightly different start does not get into the log
+/// twice, and a second QSO with the same station a little later is not lost.
 // Proves: TC-011-002
 #[test]
 fn start_consolidation_seconds_away_is_the_same_qso_and_one_second_more_is_another() {
@@ -61,12 +70,7 @@ fn start_consolidation_seconds_away_is_the_same_qso_and_one_second_more_is_anoth
     };
     let same = starting(log_limits::CONSOLIDATION_SECONDS);
     let other = starting(log_limits::CONSOLIDATION_SECONDS + 1);
-    let lines = [&same, &other].map(|r| {
-        let fields = fields_of(r).into_iter();
-        let fields = fields.filter_map(|(n, v)| Some(field(n, &v.filter(|v| !v.is_empty())?)));
-        fields.collect::<Vec<_>>().join(" ") + " <eor>\n"
-    });
-    let result = taken(&mut b, &file(&lines));
+    let result = taken(&mut b, &file(&[&same, &other].map(line_of)));
 
     assert_eq!(counts(&result), (1, 1, 0));
     assert_eq!(result.faults, []);
@@ -77,6 +81,45 @@ fn start_consolidation_seconds_away_is_the_same_qso_and_one_second_more_is_anoth
         ..other
     };
     assert_kept(&mut b, &[kept, other]);
+}
+
+/// A station worked again within two minutes on another band or in another mode is another QSO, which
+/// the operator must not lose when he takes in the log of another program.
+// Proves: TC-011-002
+#[test]
+fn qso_with_the_same_station_a_minute_later_on_another_band_or_in_another_mode_is_added() {
+    let kept = record_of(&qso(1));
+    let mut b = Bench::keeping(&[qso(1)]);
+    let (qso_date, time_on) = adif_date_time(T0 + 2 * MINUTE_MS);
+    let a_minute_later = ShackLogRecord {
+        qso_date,
+        time_on,
+        app_wsjtrust_contact_id: String::new(),
+        ..kept.clone()
+    };
+    let on_another_band = ShackLogRecord {
+        band: Some("40m".into()),
+        freq: Some("7.075500".into()),
+        ..a_minute_later.clone()
+    };
+    let in_another_mode = ShackLogRecord {
+        mode: "MFSK".into(),
+        submode: Some("FT4".into()),
+        ..a_minute_later
+    };
+    let mut new = [on_another_band, in_another_mode];
+    let result = taken(&mut b, &file(&new.each_ref().map(line_of)));
+
+    assert_eq!(
+        counts(&result),
+        (2, 0, 0),
+        "each is a QSO of its own: {result:?}"
+    );
+    for (at, record) in (1..).zip(&mut new) {
+        record.app_wsjtrust_contact_id = id_at(&mut b, at);
+    }
+    let [on_another_band, in_another_mode] = new;
+    assert_kept(&mut b, &[kept, on_another_band, in_another_mode]);
 }
 
 /// LoTW's report, as LoTW writes it, of `qso(1)` with these fields on its confirmation.
@@ -91,6 +134,8 @@ fn lotw_report(confirmation: &str) -> String {
     )
 }
 
+/// The operator sees which QSOs LoTW has confirmed, and no file he takes in later makes him lose a
+/// confirmation.
 // Proves: TC-011-002
 #[test]
 fn lotws_report_confirms_a_kept_record_and_a_later_file_takes_that_not_away() {
@@ -110,11 +155,13 @@ fn lotws_report_confirms_a_kept_record_and_a_later_file_takes_that_not_away() {
     assert_kept(&mut b, &expected);
 }
 
-/// The length of the comment reaches beyond the end tag of its QSO.
+/// One wrong length in another program's file costs the operator no QSO, and he is told which value
+/// was put right.
 // Proves: TC-011-002
 #[test]
 fn value_with_a_faulty_length_is_named_and_swallows_neither_its_qso_nor_the_next() {
     let mut b = Bench::started();
+    // The length of the first comment reaches beyond the end tag of its QSO.
     let records = [
         record(1, "<band:3>20m <comment:60>tnx"),
         record(2, "<comment:3>tnx"),
@@ -138,6 +185,8 @@ fn value_with_a_faulty_length_is_named_and_swallows_neither_its_qso_nor_the_next
     assert_kept(&mut b, &[first, second]);
 }
 
+/// Two QSOs that a damaged file runs together never become one false QSO in the log: the file is
+/// refused, and the log stays as it was.
 // Proves: TC-011-002
 #[test]
 fn file_that_lost_an_end_tag_between_two_qsos_is_refused_and_changes_nothing() {
@@ -162,11 +211,13 @@ fn file_that_lost_an_end_tag_between_two_qsos_is_refused_and_changes_nothing() {
     assert_kept(&mut b, &[record_of(&qso(1))]);
 }
 
-/// A comment stands behind one of the values.
+/// Names and comments with letters such as "ü" come whole out of a file of a program that counts
+/// lengths in bytes, since one cut or altered at the import stays so for good.
 // Proves: TC-011-002
 #[test]
 fn file_that_counts_its_lengths_in_bytes_is_taken_with_its_letters() {
     let mut b = Bench::started();
+    // Text that is no value stands behind the first comment.
     let records = [
         record(1, "<name:13>Jürg Müßli <comment:7>Zürich // QTH"),
         record(2, "<qth:7>Zürich <name:4>Zoë <comment:6>日本"),
@@ -180,4 +231,23 @@ fn file_that_counts_its_lengths_in_bytes_is_taken_with_its_letters() {
     let second = [("name", "Zoë"), ("comment", "日本")];
     let expected = [added(1, &first, &ids[0]), added(2, &second, &ids[1])];
     assert_kept(&mut b, &expected);
+}
+
+/// Names and comments keep letters and signs such as "ü" and "€" out of the file of an older
+/// Windows log program, since those altered at the import stay so for good.
+// Proves: TC-011-002
+#[test]
+fn file_in_windows_1252_is_taken_with_its_letters() {
+    let mut b = Bench::started();
+    // In Windows-1252 the byte 80 is "€", 8A "Š" and 96 "–"; ISO 8859-1 has no character there.
+    let values = b"<name:10>J\xFCrg M\xFC\xDFli <comment:11>5 \x80 \x96 \x8Akoda <eor>\n";
+    let mut content = file(&[open_record(1, "")]).into_bytes();
+    content.extend_from_slice(values);
+    let result = taken(&mut b, &content);
+
+    assert_eq!(counts(&result), (1, 0, 0));
+    assert_eq!(result.faults, [], "no value is corrected or left out");
+    let id = id_at(&mut b, 0);
+    let expected = [("name", "Jürg Müßli"), ("comment", "5 € – Škoda")];
+    assert_kept(&mut b, &[added(1, &expected, &id)]);
 }
