@@ -426,8 +426,8 @@ package WsjtRustRankingRequirements {
              continent of the DXCCEntity of the shack's callsign; else that of the DXCCEntity of
              the CountryFile whose position is nearest to the centre of the shack's grid locator;
              else it is unknown.
-             It follows every change of the setting, of the shack's callsign and grid locator and
-             of the CountryFile; ranking gives it over rankingPort. */
+             It follows every change of the setting, of the shack's grid locator and of the
+             CountryFile; ranking gives it over rankingPort. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -500,9 +500,8 @@ package WsjtRustRankingRequirements {
              of the latest evaluation of its message, alone or in a RankedList. So another
              operating strategy with other CQ words changes the grey from the next evaluation on
              (CL-039-02). The facts of an older period, and those of a decoded message
-             ranking has dropped, stay as they were given. A change of the shack's grid locator, of
-             distanceInMiles or of the shack's callsign gives no RankedMessage again: the next
-             decoded message uses it. */
+             ranking has dropped, stay as they were given. A change of the shack's grid locator or
+             of distanceInMiles gives no RankedMessage again: the next decoded message uses it. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
