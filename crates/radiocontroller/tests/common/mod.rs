@@ -29,20 +29,12 @@ use std::time::{Duration, Instant};
 
 use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-<<<<<<< HEAD
-    AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
-    FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
-    LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
-    RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam, RegisteredRig, SetAudioDrive,
-    SetTxPower, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues,
-    SplitOperation, StationValues, TransmitSeam, TransmitterTwinValues,
-=======
-    AudioBlock, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexSetup,
-    HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange, NamedAudioEndpoints,
-    RadioController, RadioControllerSeams, RadioControllerSettings, RadioNotReady, ReceiveSeam,
-    SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation,
-    StationValues, TransmitSeam, TransmitterTwinValues,
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
+    AudioBlock, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
+    FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
+    NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
+    RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam, SettingsSeam, ShackSeam,
+    SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
+    TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -443,6 +435,11 @@ pub fn flex_settings(slice_count: i64) -> RadioControllerSettings {
         slice_count,
         ..cat_settings()
     }
+}
+
+pub fn power(band: &str, power_pct: i64) -> BandPower {
+    let band = band.into();
+    BandPower { band, power_pct }
 }
 
 /// What a World is made of.

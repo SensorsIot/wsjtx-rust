@@ -355,8 +355,7 @@ fn a_slice_gone_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
-// Proves: TC-009-015-N
-// Factor: occasion=linkMissing
+// Proves: TC-009-015
 #[test]
 fn a_radio_link_gone_missing_is_no_cause() {
     let folder = TestFolder::new();
@@ -371,8 +370,7 @@ fn a_radio_link_gone_missing_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
-// Proves: TC-009-015-N
-// Factor: occasion=linkDoesNotClose
+// Proves: TC-009-015
 #[test]
 fn a_missing_link_that_does_not_close_is_no_cause() {
     let folder = TestFolder::new();

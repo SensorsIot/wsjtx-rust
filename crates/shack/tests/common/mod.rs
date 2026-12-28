@@ -26,14 +26,9 @@ pub mod web;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
-<<<<<<< HEAD
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, Weak};
-use std::thread::{self, ThreadId};
-=======
 use std::sync::Arc;
 use std::thread;
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 use std::time::{Duration, Instant};
 
 use wsjt_rust_shack::{PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
@@ -45,26 +40,6 @@ pub const HANGS: Duration = Duration::from_secs(60);
 
 /// Noon UTC, the start of an even FT8 and FT4 period, in ms since the Unix epoch.
 pub const T0: i64 = 1_797_249_600_000;
-
-<<<<<<< HEAD
-/// The base64 text of the bytes (RFC 4648 section 4), with its padding.
-pub fn base64(bytes: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::new();
-    for three in bytes.chunks(3) {
-        let at = |i: usize| u32::from(*three.get(i).unwrap_or(&0));
-        let word = at(0) << 16 | at(1) << 8 | at(2);
-        for place in 0..4 {
-            if place <= three.len() {
-                let digit = (word >> (18 - 6 * place)) & 63;
-                text.push(char::from(DIGITS[digit as usize]));
-            } else {
-                text.push('=');
-            }
-        }
-    }
-    text
-}
 
 /// The hang guard of a wait that looks again and again. Where the PC gives this process no time, the
 /// thread that is waited for stands still as the one that waits does: of the time between two looks
@@ -106,8 +81,6 @@ impl HangGuard {
     }
 }
 
-=======
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 /// Waits until `look` gives something.
 #[track_caller]
 pub fn wait_for<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
@@ -212,6 +185,17 @@ impl TestFolder {
     /// A path in the folder.
     pub fn join(&self, name: &str) -> PathBuf {
         self.0.join(name)
+    }
+
+    /// The names of what the folder holds, in order.
+    pub fn names(&self) -> Vec<String> {
+        let entries = fs::read_dir(&self.0).expect("the test's folder");
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.into_string().expect("a name"))
+            .collect();
+        names.sort();
+        names
     }
 }
 

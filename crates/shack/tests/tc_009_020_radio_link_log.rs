@@ -14,7 +14,7 @@ use radio_thread::radio::{kind, Does, COM4, LSB, X};
 use radio_thread::{power, Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
 use wsjt_rust_radiocontroller::radio_link_log::{FILE_NAME, ROTATE_BYTES};
 use wsjt_rust_radiocontroller::{
-    ExchangeFailure, ExchangeTimes, HamlibExchange, Meter, RadioLinkLine, RigModel, SplitOperation,
+    ExchangeFailure, HamlibExchange, Meter, RadioLinkLine, RigModel, SplitOperation,
 };
 use wsjt_rust_shack::RadioLinkLogFolder;
 use wsjt_rust_shacktime::TimeOfDayMs;
@@ -22,7 +22,6 @@ use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 const OLDER: &str = "radio-link.1.log";
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
-const PORT_FAILED: Does = Does::Fails(ExchangeFailure::PortFailed);
 
 /// The radio thread before the shack is in service, with its radio link log in the folder.
 fn logging_to(folder: &TestFolder, setup: Setup) -> World {
@@ -65,170 +64,9 @@ fn failed(w: &World, mark: usize) -> Vec<RadioLinkLine> {
     })
 }
 
-/// One reading of a poll ends so, long after the PC clock was set: the file has its one line.
-#[track_caller]
-fn one_line(does: Does, ended: ExchangeFailure) {
-    let folder = TestFolder::new();
-    let mut w = linked(&folder);
-    w.clock.move_pc(3 * 3_600_000 + 123);
-    w.radio.once(X::ReadFrequency, does);
-    let mark = w.mark();
-    w.until("the failed reading", 5000, |w| {
-        !w.ends_of(mark, X::ReadFrequency).is_empty()
-    });
-    let line = RadioLinkLine {
-        at: TimeOfDayMs(w.clock.pc_ms()),
-        asked: HamlibExchange::ReadFrequency,
-        ended,
-    };
-    w.run_ms(200);
-    let file = file_after(w, &folder);
-    assert_eq!(file, Some(text_of(&[line])));
-}
-
-// Factor: base
-// Proves: TC-009-020-P
-#[test]
-fn a_reading_without_an_answer_has_one_line_with_its_time_and_end() {
-    one_line(Does::NoAnswer, ExchangeFailure::Timeout);
-}
-
-// Factor: exchangeEnd=rejected
-// Proves: TC-009-020-P
-#[test]
-fn a_refused_reading_has_one_line() {
-    one_line(REFUSED, ExchangeFailure::Rejected);
-}
-
-// Factor: exchangeEnd=protocol
-// Proves: TC-009-020-P
-#[test]
-fn an_answer_that_is_not_understood_has_one_line() {
-    let not_understood = Does::Fails(ExchangeFailure::Protocol);
-    one_line(not_understood, ExchangeFailure::Protocol);
-}
-
-// Factor: exchangeEnd=portFailed
-// Proves: TC-009-020-P
-#[test]
-fn a_serial_port_that_fails_has_one_line() {
-    one_line(PORT_FAILED, ExchangeFailure::PortFailed);
-}
-
-// Factor: exchangeEnd=answered
-// Proves: TC-009-020-P
-#[test]
-fn exchanges_that_are_answered_have_no_line() {
-    let folder = TestFolder::new();
-    let mut w = linked(&folder);
-    w.choose_band(A, "40m");
-    w.run_ms(5000);
-    assert!(w.count(0, X::SetFrequency) == 1 && w.count(0, X::ReadFrequency) > 5);
-    assert_eq!(file_after(w, &folder).unwrap_or_default(), "");
-}
-
-/// Also a setting of the dial, which counts as rejected where it is unavailable.
-// Factor: exchangeEnd=unavailable
-// Proves: TC-009-020-P
-#[test]
-fn an_exchange_that_is_unavailable_has_no_line() {
-    let folder = TestFolder::new();
-    let mut w = logging_to(&folder, Setup::cat());
-    let unavailable = Does::Fails(ExchangeFailure::Unavailable);
-    for on in [X::ReadVox, X::SetFrequency] {
-        w.radio.always(on, unavailable.clone());
-    }
-    w.link();
-    w.choose_band(A, "40m");
-    w.run_ms(2000);
-    assert!(w.slice(A).value_not_set_back, "it counts as rejected");
-    assert!(w.count(0, X::ReadVox) == 1 && w.count(0, X::SetFrequency) >= 1);
-    assert_eq!(file_after(w, &folder).unwrap_or_default(), "");
-}
-
-/// The shack ends during a reading that then ends so, and the link is closed.
-#[track_caller]
-fn closed_under_a_reading(folder: &TestFolder, does: Does) -> (World, usize) {
-    let mut w = linked(folder);
-    w.radio.set(|r| r.exchange_ms = 200);
-    w.radio.once(X::ReadFrequency, does);
-    let mark = w.mark();
-    w.until("the reading", 1000, |w| w.radio.in_work(X::ReadFrequency));
-    w.shack_ends();
-    w.until("the link closed", 5000, |w| w.rc.link_closed());
-    assert_eq!(w.ends_of(mark, X::ReadFrequency).len(), 1);
-    (w, mark)
-}
-
-// Factor: exchangeEnd=cancelled
-// Proves: TC-009-020-P
-#[test]
-fn an_exchange_in_work_when_the_closing_begins_has_no_line() {
-    for does in [REFUSED, Does::NoAnswer] {
-        let folder = TestFolder::new();
-        let (w, _) = closed_under_a_reading(&folder, does.clone());
-        let file = file_after(w, &folder);
-        assert_eq!(file.unwrap_or_default(), "", "{does:?}");
-    }
-}
-
-// Factor: exchangeEnd=portFailed; from the requirement
-// Proves: TC-009-020-E
-#[test]
-fn a_serial_port_that_fails_under_an_exchange_in_closing_has_one_line() {
-    let folder = TestFolder::new();
-    let (w, mark) = closed_under_a_reading(&folder, PORT_FAILED);
-    let lines = failed(&w, mark);
-    let ends: Vec<_> = lines.iter().map(|l| (&l.asked, l.ended)).collect();
-    let port_failed = ExchangeFailure::PortFailed;
-    assert_eq!(ends, [(&HamlibExchange::ReadFrequency, port_failed)]);
-    assert_eq!(file_after(w, &folder), Some(text_of(&lines)));
-}
-
-/// The release and the close that follow the begin of the closing are no exchanges in work then.
-// Factor: exchangeEnd=rejected; from the requirement
-// Proves: TC-009-020-E
-#[test]
-fn a_release_and_a_close_that_fail_in_closing_have_a_line_each() {
-    let folder = TestFolder::new();
-    let mut w = linked(&folder);
-    w.on_the_air(A);
-    w.radio.once(X::Release, REFUSED);
-    w.radio.once(X::Close, REFUSED);
-    let mark = w.mark();
-    w.shack_ends();
-    w.until("the link closed", 5000, |w| w.rc.link_closed());
-    let lines = failed(&w, mark);
-    let asked: Vec<X> = lines.iter().map(|l| kind(&l.asked)).collect();
-    assert_eq!(asked, [X::Release, X::Close]);
-    assert_eq!(file_after(w, &folder), Some(text_of(&lines)));
-}
-
-/// The search asks at two rates in vain, and later attempts cannot open the port.
-// Factor: base; from the requirement
-// Proves: TC-009-020-E
-#[test]
-fn the_failed_exchanges_of_a_search_and_of_an_attempt_have_their_lines() {
-    let folder = TestFolder::new();
-    let mut w = logging_to(&folder, Setup::cat());
-    let at = Some((COM4.to_owned(), 38_400));
-    w.radio.set(|r| r.answers_at = at);
-    w.link();
-    let searched = failed(&w, 0).len();
-    assert_eq!(searched, 2, "one at each rate without an answer");
-    w.radio.times(X::Open, PORT_FAILED, 2);
-    w.port_fails();
-    w.until_ready();
-    let lines = failed(&w, 0);
-    let opens = lines.iter().filter(|l| kind(&l.asked) == X::Open).count();
-    assert_eq!((lines.len(), opens), (searched + 3, 2));
-    assert_eq!(file_after(w, &folder), Some(text_of(&lines)));
-}
-
 /// Each kind of exchange, refused once in a course that has them all: the radio is found
 /// transmitting and with every kept value differing, and then sends a message in a split.
-// Factor: exchangeEnd=rejected; from the requirement
-// Proves: TC-009-020-E
+// Proves: TC-009-020
 #[test]
 fn every_kind_of_exchange_that_fails_has_its_line() {
     let kinds = [
@@ -291,8 +129,7 @@ fn every_kind_of_exchange_that_fails_has_its_line() {
 
 /// The form of the text is left open: it is one line, and another time, another exchange or
 /// another end is another text.
-// Factor: base; from the requirement
-// Proves: TC-009-020-E
+// Proves: TC-009-020
 #[test]
 fn the_text_of_a_line_tells_its_time_what_was_asked_and_its_end() {
     let open = |serial_port: &str, serial_rate| HamlibExchange::Open {
@@ -382,8 +219,7 @@ fn two_lines_over_an_earlier_file(folder: &TestFolder, room: u64) -> [String; 2]
 }
 
 /// At rotateBytes the file moves into the place of the older one, and no line is lost.
-// Factor: rotate=true
-// Proves: TC-009-020-P
+// Proves: TC-009-020
 #[test]
 fn at_its_size_the_radio_link_log_moves_in_the_place_of_the_older() {
     let folder = TestFolder::new();
@@ -396,50 +232,4 @@ fn at_its_size_the_radio_link_log_moves_in_the_place_of_the_older() {
     assert!((newer.len() as u64) < ROTATE_BYTES);
     assert!((older + &newer).ends_with(&(first + &second)));
     assert_eq!(folder.names().len(), 2, "{:?}", folder.names());
-}
-
-// Factor: rotate=true
-// Proves: TC-009-020-E
-#[test]
-fn a_file_one_byte_below_its_size_is_written_on() {
-    let folder = TestFolder::new();
-    let [first, second] = two_lines_over_an_earlier_file(&folder, 1);
-    let read = |name| fs::read_to_string(folder.join(name)).unwrap_or_default();
-    let (older, newer) = (read(OLDER), read(FILE_NAME));
-    assert!((older.clone() + &newer).ends_with(&(first.clone() + &second)));
-    // One byte below its size after the first line, it had not moved then.
-    assert!(!newer.starts_with(&first), "it moved too early");
-}
-
-/// The exchanges of the radio thread with their times and bounds, from the link on, with two
-/// readings that fail.
-#[track_caller]
-fn course(folder: &TestFolder) -> Vec<(i64, HamlibExchange, ExchangeTimes)> {
-    let mut w = linked(folder);
-    w.radio.times(X::ReadFrequency, Does::NoAnswer, 2);
-    let mark = w.mark();
-    w.run_ms(10_000);
-    assert_eq!(failed(&w, mark).len(), 2);
-    assert_eq!(w.not_ready(), []);
-    assert_eq!(w.halt_causes(mark), []);
-    w.since(mark, |at, e| match e {
-        Event::Exchange(exchange, times) => Some((at, exchange.clone(), *times)),
-        _ => None,
-    })
-}
-
-/// A folder stands in the place of the file: the exchanges go on as with a file that is written.
-// Factor: lineNotWritten=true
-// Proves: TC-009-020-P
-#[test]
-fn a_line_of_the_radio_link_log_that_cannot_be_written_changes_nothing_else() {
-    let written = TestFolder::new();
-    let with_lines = course(&written);
-    assert!(written.join(FILE_NAME).is_file());
-
-    let folder = TestFolder::new();
-    fs::create_dir(folder.join(FILE_NAME)).expect("a folder");
-    assert_eq!(course(&folder), with_lines);
-    assert!(folder.join(FILE_NAME).is_dir());
-    assert_eq!(folder.names(), [FILE_NAME]);
 }

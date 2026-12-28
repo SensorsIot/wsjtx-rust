@@ -481,8 +481,7 @@ fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
 
 /// Needed beside the above: when the test says so, the simulator answers nothing more with its
 /// port still open, and later answers again.
-// Factor: radioDoes=noAnswer
-// Proves: TC-009-019-P
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_radio_that_stops_answering_ends_each_exchange_and_then_the_link_is_closed() {

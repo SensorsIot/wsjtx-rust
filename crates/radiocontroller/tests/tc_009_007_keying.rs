@@ -206,8 +206,7 @@ fn an_unanswered_release_at_the_shacks_end_is_no_fault_and_is_not_repeated() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseWithoutLink
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn a_release_without_a_link_sends_nothing() {
     let mut w = direct();
@@ -336,8 +335,7 @@ fn port_fails_while_keyed(w: &mut World) {
     assert!(w.radio.transmitting());
 }
 
-// Factor: switchEvent=pollUnansweredWhileKeyWaits
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn a_key_that_waits_for_a_reading_of_a_poll_without_an_answer_goes_out_after_it() {
     let mut w = direct();
@@ -357,8 +355,7 @@ fn a_key_that_waits_for_a_reading_of_a_poll_without_an_answer_goes_out_after_it(
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=lastFailedReadingWhileKeyWaits
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn a_key_that_waits_for_the_reading_that_ends_the_link_never_goes_out() {
     let mut w = direct();
@@ -379,8 +376,7 @@ fn a_key_that_waits_for_the_reading_that_ends_the_link_never_goes_out() {
 }
 
 /// The first poll of a link made anew, with the slice still live and the radio at another dial.
-// Factor: switchEvent=firstPollUnansweredWhileKeyWaits
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn a_key_waits_for_the_end_of_a_first_poll_whose_reading_gets_no_answer() {
     let mut w = direct();
@@ -442,8 +438,7 @@ fn first_reading_fails_with_a_release_owed(does: Does, release: Option<Does>) ->
     (w, mark)
 }
 
-// Factor: firstReading=unansweredWithReleaseOwed
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn an_owed_release_goes_out_next_when_the_first_reading_gets_no_answer() {
     let (mut w, mark) = first_reading_fails_with_a_release_owed(Does::NoAnswer, None);
@@ -469,8 +464,7 @@ fn an_owed_release_goes_out_next_when_the_first_reading_gets_no_answer() {
 }
 
 /// An owed release that is refused leaves the link and is repeated; one without an answer ends it.
-// Factor: firstReading=unansweredWithReleaseOwed; from the requirement
-// Proves: TC-009-007-N
+// Proves: TC-009-007
 #[test]
 fn an_owed_release_that_fails_is_judged_like_any_other() {
     let refused = Does::Fails(ExchangeFailure::Rejected);
@@ -493,8 +487,7 @@ fn an_owed_release_that_fails_is_judged_like_any_other() {
 }
 
 /// A Tune check that waits for the first poll fails with any release made meanwhile.
-// Factor: firstReading=unansweredWithReleaseOwed; from the requirement
-// Proves: TC-009-007-N
+// Proves: TC-009-007
 #[test]
 fn an_owed_release_that_fails_ends_the_tune_check_that_waits() {
     let refused = Does::Fails(ExchangeFailure::Rejected);
@@ -549,8 +542,7 @@ fn a_halt_before_the_key_goes_out_releases_and_keys_nothing() {
 
 /// A reading of a setting back has ended without an answer, and Hamlib's call of it runs on. The
 /// halt comes before the new reading is due, when it is due, and well after that.
-// Factor: switchEvent=haltTransmitter; from the requirement
-// Proves: TC-009-007-E
+// Proves: TC-009-007
 #[test]
 fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_reading() {
     for halt_after in [SETTLE_MS / 2, SETTLE_MS, 5 * SETTLE_MS] {

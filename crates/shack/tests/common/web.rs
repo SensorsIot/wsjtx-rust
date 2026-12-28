@@ -2,21 +2,13 @@
 //! written for the tests, so that the product's HTTP is judged by another.
 
 use std::collections::VecDeque;
-<<<<<<< HEAD
-use std::io::{self, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
-=======
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Condvar, Mutex};
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 use std::thread;
-use std::time::Duration;
 
 use super::json::Json;
-use super::{HangGuard, HANGS};
+use super::HANGS;
 
 /// The opcodes of RFC 6455.
 const TEXT: u8 = 1;
@@ -65,71 +57,6 @@ impl PageEnd {
         !inbox.ended
     }
 
-<<<<<<< HEAD
-    fn write(&self, opcode: u8, payload: &[u8]) -> io::Result<()> {
-        write_frame(
-            &mut self.stream.lock().expect("the socket"),
-            opcode,
-            payload,
-        )
-    }
-
-    /// The inbox once it no longer `waits`, or once a HangGuard of HANGS is over.
-    fn wait_while(&self, waits: impl Fn(&Inbox) -> bool) -> MutexGuard<'_, Inbox> {
-        let mut guard = HangGuard::new(HANGS);
-        let mut inbox = self.inbox.lock().expect("the inbox");
-        while waits(&inbox) && !guard.is_over() {
-            let waited = self.came.wait_timeout(inbox, Duration::from_millis(20));
-            inbox = waited.expect("the inbox").0;
-        }
-        inbox
-    }
-
-    /// Sends a ping and waits for its pong: how many had arrived by then, or None once the
-    /// connection has ended.
-    #[track_caller]
-    fn round_trip(&self) -> Option<u64> {
-        let ping = self.pings.fetch_add(1, Ordering::SeqCst) + 1;
-        // A connection that has ended takes none; its end arrives.
-        let _ = self.write(PING, &ping.to_be_bytes());
-        let answered = |inbox: &Inbox| inbox.answered.filter(|(of, _)| *of == ping);
-        let inbox = self.wait_while(|i| !i.ended && answered(i).is_none());
-        let count = answered(&inbox).map(|(_, count)| count);
-        assert!(count.is_some() || inbox.ended, "the ping is answered");
-        count.filter(|_| !inbox.ended)
-    }
-
-    /// Waits until the link has worked off all it was given before the call and what it sent has
-    /// arrived, or the connection has ended.
-    ///
-    /// The link answers a ping before it sends more, sends all that is due at the time on the
-    /// clock, and only then takes in the changes it was given. So what was given before a ping is
-    /// taken in after its pong at the latest and arrives before the pong of the ping after the
-    /// next; a round trip that brings something may leave more, and the count begins anew.
-    #[track_caller]
-    fn settle(&self) {
-        let (mut before, mut quiet) = (None, 0);
-        while quiet < 2 {
-            let Some(count) = self.round_trip() else {
-                return;
-            };
-            quiet = if before == Some(count) { quiet + 1 } else { 0 };
-            before = Some(count);
-        }
-    }
-}
-
-/// A socket to settle whoever holds it; nothing happens once it is gone.
-pub struct Settling(Weak<PageEnd>);
-
-impl Settling {
-    /// `Socket::settle`.
-    #[track_caller]
-    pub fn settle(&self) {
-        if let Some(end) = self.0.upgrade() {
-            end.settle();
-        }
-=======
     /// The payload of a ping is 125 bytes at most.
     fn pong(&self, payload: &[u8]) -> std::io::Result<()> {
         const MASK: [u8; 4] = [0x37, 0xFA, 0x21, 0x3D];
@@ -137,7 +64,6 @@ impl Settling {
         frame.extend(MASK);
         frame.extend(payload.iter().zip(MASK.iter().cycle()).map(|(b, m)| b ^ m));
         self.stream.lock().expect("the socket").write_all(&frame)
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
     }
 }
 
@@ -189,59 +115,6 @@ impl Socket {
 
     /// The next text message, as JSON.
     #[track_caller]
-<<<<<<< HEAD
-    pub fn settle(&self) {
-        self.0.settle();
-    }
-
-    /// The same for another holder.
-    pub fn settling(&self) -> Settling {
-        Settling(Arc::downgrade(&self.0))
-    }
-
-    #[track_caller]
-    pub fn send(&self, text: &str) {
-        self.frame(TEXT, text.as_bytes());
-    }
-
-    #[track_caller]
-    pub fn send_binary(&self, bytes: &[u8]) {
-        self.frame(BINARY, bytes);
-    }
-
-    #[track_caller]
-    fn frame(&self, opcode: u8, payload: &[u8]) {
-        let sent = self.0.write(opcode, payload);
-        sent.expect("the message goes out");
-    }
-
-    /// The next that comes; Ended again and again once the connection has ended.
-    #[track_caller]
-    pub fn next(&self) -> Arrived {
-        let mut inbox = self.0.wait_while(|i| i.waiting.is_empty() && !i.ended);
-        let next = inbox.waiting.pop_front();
-        assert!(next.is_some() || inbox.ended, "something comes");
-        next.unwrap_or(Arrived::Ended)
-    }
-
-    /// Everything that comes at the time on the clock, once the link has settled.
-    #[track_caller]
-    pub fn arrived_settled(&self) -> Vec<Arrived> {
-        self.settle();
-        self.arrived()
-    }
-
-    /// The next text message, as JSON; the pings before it are passed over.
-    #[track_caller]
-    pub fn message(&self) -> Json {
-        loop {
-            match self.next() {
-                Arrived::Text(text) => return Json::read(&text),
-                Arrived::Ping => {}
-                other => panic!("no message: {other:?}"),
-            }
-        }
-=======
     fn message(&self) -> Json {
         let inbox = self.0.inbox.lock().expect("the inbox");
         let (mut inbox, _) = self
@@ -250,7 +123,6 @@ impl Socket {
             .wait_timeout_while(inbox, HANGS, |i| i.waiting.is_empty() && !i.ended)
             .expect("the inbox");
         Json::read(&inbox.waiting.pop_front().expect("a message comes"))
->>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
     }
 
     /// The next message of this type, and those before it are passed over.

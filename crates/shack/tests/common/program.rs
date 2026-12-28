@@ -49,8 +49,8 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
@@ -2740,6 +2740,14 @@ impl TestProgram {
     pub fn slice_live(&self, letter: StationLetter) -> bool {
         self.station_value(letter, StationValueName::SliceLive)
             == Some(StationValue::SliceLive(true))
+    }
+
+    /// What the ShackUI shows as radioNotReady.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady given: {other:?}"),
+        }
     }
 
     pub fn on_air(&self, letter: StationLetter) -> bool {
