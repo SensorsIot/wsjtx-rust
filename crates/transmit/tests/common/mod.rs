@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
+use wsjt_rust_qso::{Message, PeriodParity, TransmissionCompleted, TransmissionStarted};
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_shacktime as sh;
@@ -51,6 +51,7 @@ pub enum Call {
     Tone { hz: f64 },
     HaltAudio,
     Started(Message),
+    Completed(Message),
     Packed(String),
     Sent(Message),
 }
@@ -71,6 +72,9 @@ impl Record {
 impl QsoSeam for Record {
     fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
         self.push(Call::Started(transmission_started.sent_message));
+    }
+    fn transmission_completed(&mut self, transmission_completed: TransmissionCompleted) {
+        self.push(Call::Completed(transmission_completed.sent_message));
     }
 }
 

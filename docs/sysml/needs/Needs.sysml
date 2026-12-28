@@ -26,7 +26,7 @@ package WsjtRustNeeds {
              attaches to the station of that letter.
              No station is started or shut down by a slice that becomes live or is gone. A station
              without its slice keeps everything for the shack's run but its QSO in progress, which
-             is halted and not logged, and its transmission and its Tune, which end at once; when
+             ends ('CL-011-04'), and its transmission and its Tune, which end at once; when
              the slice of its letter is live again it is active again. A station without its
              slice changes nothing in another station.
              The stations start by themselves at the program's start, and the radio is connected,

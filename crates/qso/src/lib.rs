@@ -47,7 +47,7 @@ pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
     FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, Message,
     MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset, StartCQ, StartRefusal,
-    StartRefused, TransmissionStarted,
+    StartRefused, TransmissionCompleted, TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
