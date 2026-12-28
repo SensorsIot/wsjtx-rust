@@ -145,11 +145,18 @@ package WsjtRustNeeds {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def RadioLink { enum cat; enum flexApi; }
-        enum def LinkEvent { enum linkLost; enum linkBack; enum errorNotCured; }
+        enum def LinkEvent {
+            enum linkLost {
+                doc /* When a radio through CAT falls silent, the radio link log in the folder Logs
+                       of the dataDirectory has the lines of the readings that failed. */
+            }
+            enum linkBack; enum errorNotCured;
+        }
         in radioLink : RadioLink default RadioLink::cat { ref :> environment.radio; }
         in linkEvent : LinkEvent default LinkEvent::linkLost {
             ref :> environment.shack.radioController.retryAfterMs;
-            ref :> environment.shack.radioHaltPort.haltCauseSeen; }
+            ref :> environment.shack.radioHaltPort.haltCauseSeen;
+            ref :> environment.cat.radioLinkLog; }
         objective { verify 'FR-030'; }
     }
 

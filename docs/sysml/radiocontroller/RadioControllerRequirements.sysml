@@ -1632,6 +1632,11 @@ package WsjtRustRadioControllerRequirements {
                 doc /* A working frequency that is not the band's dial frequency is chosen, and then
                        the radio settings change: the radio gets the chosen one. */
             }
+            enum programStartDialUnanswered {
+                doc /* At the program's start the reading of the dial in the first poll gets no
+                       answer: the slice is not live until that reading has been answered and the
+                       first poll has ended; its run: radioKind cat. */
+            }
         }
         enum def DialBefore { enum wanted; enum otherBand; enum noBand; }
         in radioKind : RadioKind default RadioKind::flexRadio {
@@ -2205,10 +2210,10 @@ package WsjtRustRadioControllerRequirements {
         subject link : WsjtRustRadioController::CatLink;
         doc /* Each kind of exchange with the radio (the opening, each reading, each setting, a key,
                a release, a meter reading, the close) is refused once: the radio link log has one
-               line for it, with its time of day, what was asked and how it ended. Exchanges that
-               are all answered have no line. Two readings of a poll get no answer, and the first
-               line brings the file to rotateBytes: the file moves in the place of the older one,
-               and no line is lost. */
+               line for the refused exchange, with its time of day, what was asked and how it
+               ended, and none for the answered ones of the same run. Two readings of a poll get no
+               answer, and the first line brings the file to rotateBytes: the file moves in the
+               place of the older one, and no line is lost. */
         objective { verify 'CL-008-21'; }
     }
 
