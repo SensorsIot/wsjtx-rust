@@ -511,8 +511,11 @@ impl Auto {
     }
 
     /// Makes the Tx offset choice and asks transmit for it ('CL-039-09'); says whether it changes
-    /// the Tx offset.
+    /// the Tx offset. The Hound's Tx offset follows its own rules ('CL-024-04').
     fn choose_offset(&mut self, purpose: ChoicePurpose, signals_hz: &[f64]) -> bool {
+        if self.seams.station.activity_in_force() == Activity::Hound {
+            return false;
+        }
         let current_hz = self.tx_offset_hz();
         let signals_hz: Vec<i64> = signals_hz.iter().map(|hz| hz.round() as i64).collect();
         let choice = (self.choice)(
