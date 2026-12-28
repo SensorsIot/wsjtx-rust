@@ -388,16 +388,17 @@ package WsjtRustSettings {
                    keep its own. Each band once, as keptAudioDrives. */
         }
         attribute keptTxPowers : BandPower[0..*] {
-            doc /* The output powers of the bands as the settings keep them between runs of the
-                   shack. The settings own it; the transmitter twin takes them as its txPowers at
-                   the shack's start and asks the settings to keep its own. Each band once, as
+            doc /* The output powers the operator entered for the bands, as the settings keep them
+                   between runs of the shack; a band for which he entered none has no entry. The
+                   settings own it; the transmitter twin takes them into its txPowers at the
+                   shack's start and asks the settings to keep those entered. Each band once, as
                    keptAudioDrives; its powerPct from 1 to 100, as a SetTxPower takes it. */
         }
         attribute keptCommonAudioDrive : Integer default 0 {
             doc /* The last audio drive set outside a Tune tone, which a band without an entry
                    starts from, as the settings keep it from one run to the next, in dB as the
                    radio controller's AudioDrive gives it (0 dB plays a waveform of peak 1 at
-                   AudioDrive::playbackScale): a whole number from AudioDrive::levelMinDb to
+                   full scale): a whole number from AudioDrive::levelMinDb to
                    AudioDrive::levelMaxDb; 0 at first. The settings own it; the transmitter twin
                    takes it at the shack's start and asks the settings to keep its own. */
             @FollowsSource {

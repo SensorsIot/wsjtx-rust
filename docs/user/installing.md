@@ -42,6 +42,21 @@ A message on the PC says why. Only one wsjt-rust runs on a PC, whichever Windows
 | Page not served · a cause · an address | The program has ended. Either another program uses the address: end that one. Or the address, the origin or the certificate files are wrong: see [Other devices](other-devices.md#if-the-program-does-not-start-any-more). |
 | Data folder not ready | The folder that the message names could not be created. Move away a file that stands in its place, or make sure that you may write in the folder above it. Then start again. |
 
+## Before you transmit
+
+**The output power.** On each band the radio transmits at the output power you entered for that band. A band
+for which you entered none transmits at the radio's full power, 100 percent. The program sets this power at
+the radio and sets it back when it is changed by hand there. If it cannot set the power of your radio, enter the
+power you set at the radio yourself; otherwise the warning "Output power low" can stay on.
+
+**If you use an amplifier,** enter the output power of your bands before you transmit: on the page under
+**Levels**, in the field **Power** of each band.
+
+**The audio drive.** If your radio reports its ALC, the program brings the audio drive in order by itself while
+it transmits. If it reports none, you set the audio drive yourself, in the field **Drive** of each band.
+At 0 dB the sound is played at full scale. Versions that played it at half scale were 6 dB lower at the same
+number: after an update from one of them, set **Drive** 6 dB lower once on such a radio.
+
 ## What is on the PC
 
 | Place | Contents |

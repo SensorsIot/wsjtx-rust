@@ -25,7 +25,9 @@
 //! ```
 //!
 //! On the real radio a test that keys does so only after RF POWER (CI-V `14 0A`) is `0003` by
-//! read-back, or `0012` (4.7 %) in windows_output.rs, and only on 10, 15, 20 or 40 m; every test that
+//! read-back, or `0012` (4.7 %) in windows_output.rs, and only on 10, 15, 20 or 40 m; the settings
+//! it gives the product hold the whole percent within that for each band
+//! (`civ::permitted_pct`), as the product sets 100 percent where nothing is entered; every test that
 //! opens it sets back the dial, the mode, the data mode, split, VOX and RF POWER it found, also
 //! when it fails (`civ::kept` and `civ::keying`). A setting that could not be set back is named in
 //! a line `SAFETY:`.

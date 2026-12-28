@@ -12,12 +12,11 @@ use crate::levels::Levels;
 use crate::limits::{audio_drive, level_finding, level_monitor, output_limits, reopen_wait};
 use crate::transmitter::{MeterReading, ReadingOf};
 
-/// How far the frames of a waveform are written ahead, and those of a tone, whose level follows a
-/// change from the next frame written. Both count from the AudioEndpoint's position, which in shared
-/// mode lies some 30 ms behind what it has taken; a tone's lead leaves it enough beyond that, so
-/// that it does not run dry, and a change still plays well within level_finding::SETTLE_MS.
-const WAVEFORM_AHEAD_MS: i64 = 200;
-const TONE_AHEAD_MS: i64 = 100;
+/// How far the frames of the audio are written ahead; a change of its level counts from the next
+/// frame written. It counts from the AudioEndpoint's position, which in shared mode lies some 30 ms
+/// behind what it has taken: the lead leaves it enough beyond that, so that it does not run dry, and
+/// the radio's meters still show a change within level_monitor::SETTLE_MS.
+const AHEAD_MS: i64 = 100;
 
 #[derive(Default)]
 pub(crate) struct Output {
@@ -54,8 +53,6 @@ struct Playing {
     audio: Audio,
     /// Given before the key is confirmed, at this time: nothing of it is written yet.
     waiting_since_ms: Option<i64>,
-    /// A waveform's reading of the meters is due when this frame has played.
-    read_at_frame: Option<u64>,
     /// The frames played at the last progress, and when it was.
     progress: (u64, i64),
 }
@@ -64,7 +61,6 @@ enum Audio {
     Waveform {
         samples: Vec<f32>,
         next: usize,
-        scale: f64,
     },
     Tone {
         step: f64,
@@ -73,9 +69,9 @@ enum Audio {
     },
 }
 
-/// The scale of the audio at a level.
+/// The scale of the audio at a level: 0 dB is full scale.
 fn scale(drive_db: i64) -> f64 {
-    audio_drive::PLAYBACK_SCALE * 10_f64.powf(drive_db as f64 / 20.0)
+    10_f64.powf(drive_db as f64 / 20.0)
 }
 
 fn frames_of(ms: i64) -> u64 {
@@ -93,32 +89,30 @@ impl Output {
 }
 
 impl Playing {
-    /// The next sample; none after the last of a waveform.
-    fn sample(&mut self, levels: &Levels) -> Option<f32> {
-        match &mut self.audio {
-            Audio::Waveform {
-                samples,
-                next,
-                scale,
-            } => {
-                let sample = samples.get(*next)?;
-                *next += 1;
-                Some((f64::from(*sample) * *scale).clamp(-1.0, 1.0) as f32)
-            }
-            Audio::Tone { step, phase, .. } => {
-                let level = scale(levels.tone_level().unwrap_or(audio_drive::LEVEL_MIN_DB));
-                let sample = phase.sin() * level;
-                *phase = (*phase + *step) % TAU;
-                Some(sample as f32)
-            }
-        }
+    /// The scale at which its next samples play.
+    fn scale(&self, levels: &Levels) -> f64 {
+        let level = match self.audio {
+            Audio::Waveform { .. } => levels.transmission_level(),
+            Audio::Tone { .. } => levels.tone_level(),
+        };
+        scale(level.unwrap_or(audio_drive::LEVEL_MIN_DB))
     }
 
-    fn ahead_ms(&self) -> i64 {
-        match self.audio {
-            Audio::Waveform { .. } => WAVEFORM_AHEAD_MS,
-            Audio::Tone { .. } => TONE_AHEAD_MS,
-        }
+    /// The next sample; none after the last of a waveform.
+    fn sample(&mut self, scale: f64) -> Option<f32> {
+        let sample = match &mut self.audio {
+            Audio::Waveform { samples, next } => {
+                let sample = samples.get(*next)?;
+                *next += 1;
+                f64::from(*sample)
+            }
+            Audio::Tone { step, phase, .. } => {
+                let sample = phase.sin();
+                *phase = (*phase + *step) % TAU;
+                sample
+            }
+        };
+        Some((sample * scale).clamp(-1.0, 1.0) as f32)
     }
 }
 
@@ -234,7 +228,7 @@ impl Core {
         }
     }
 
-    /// What has played of the audio: its start, its end, its reading of the meters and its stall.
+    /// What has played of the audio: its end and its stall.
     fn follow_audio(&mut self) {
         let now = self.now();
         let output = &mut self.output;
@@ -265,25 +259,15 @@ impl Core {
         } else if now - at > output_limits::STALL_MS {
             return self.output_missing();
         }
-        let reads = playing.read_at_frame.is_some_and(|frame| played >= frame);
-        if reads {
-            playing.read_at_frame = None;
-        }
         let ended = match &playing.audio {
             Audio::Waveform { samples, next, .. } => {
                 *next >= samples.len() && played >= output.written
             }
             Audio::Tone { .. } => false,
         };
-        if reads {
-            let band = self.slice_of(letter).band().map(str::to_owned);
-            self.transmitter.meter_reading = Some(MeterReading {
-                of: ReadingOf::Transmission(band),
-                due_ms: now,
-            });
-        }
         if ended {
             self.output.playing = None;
+            self.levels_of_audio_end();
             self.seams.transmit.audio_ended(letter, AudioEnded);
         }
     }
@@ -300,16 +284,18 @@ impl Core {
             .playing
             .as_mut()
             .filter(|p| p.waiting_since_ms.is_none());
-        let ahead = playing
+        let (ahead, scale) = playing
             .as_ref()
-            .map_or(output_limits::SILENCE_PREFILL_MS, |p| p.ahead_ms());
+            .map_or((output_limits::SILENCE_PREFILL_MS, 0.0), |p| {
+                (AHEAD_MS, p.scale(&self.levels))
+            });
         // After a pause the AudioEndpoint has played more than was written of nothing; what comes
         // follows from where it is.
         let missing = (played + frames_of(ahead)).saturating_sub(output.written);
         let mut data = Vec::new();
         for _ in 0..missing {
             let sample = match &mut playing {
-                Some(playing) => playing.sample(&self.levels),
+                Some(playing) => playing.sample(scale),
                 None => Some(0.0),
             };
             let Some(sample) = sample else { break };
@@ -341,7 +327,6 @@ impl Core {
             letter,
             audio,
             waiting_since_ms: Some(now),
-            read_at_frame: None,
             progress: (stream.frames_played(), now),
         });
         self.audio_keyed();
@@ -365,7 +350,6 @@ impl Core {
         if !keyed.is_some_and(|a| a.letter == playing.letter) {
             return;
         }
-        let mut read_after = None;
         if let Audio::Waveform { samples, next, .. } = &mut playing.audio {
             *next =
                 next.saturating_add(usize::try_from(frames_of(now - since)).unwrap_or(usize::MAX));
@@ -373,34 +357,31 @@ impl Core {
                 output.playing = None;
                 return;
             }
-            let left = (samples.len() - *next) as u64;
-            if left >= frames_of(level_monitor::METER_MIN_REMAINING_MS) {
-                read_after = Some(left / 2);
-            }
         }
         stream.drop_unplayed();
         output.written = stream.frames_played();
         playing.waiting_since_ms = None;
-        playing.read_at_frame = read_after.map(|frames| output.written + frames);
         playing.progress = (output.written, now);
         let letter = playing.letter;
         let of_finding = match &playing.audio {
             Audio::Waveform { .. } => None,
             Audio::Tone { of_finding, .. } => Some(*of_finding),
         };
+        let (of, settles) = match of_finding {
+            None => {
+                let band = self.slice_of(letter).band().map(str::to_owned);
+                let number = self.levels.transmission_begins(band);
+                (ReadingOf::Transmission(number), level_monitor::SETTLE_MS)
+            }
+            Some(true) => (ReadingOf::Tone, level_finding::SETTLE_MS),
+            Some(false) => (ReadingOf::Tone, 0),
+        };
         self.write_frames();
         self.seams.transmit.audio_started(letter, AudioStarted);
-        if let Some(of_finding) = of_finding {
-            let settles = if of_finding {
-                level_finding::SETTLE_MS
-            } else {
-                0
-            };
-            self.transmitter.meter_reading = Some(MeterReading {
-                of: ReadingOf::Tone,
-                due_ms: now + settles,
-            });
-        }
+        self.transmitter.meter_reading = Some(MeterReading {
+            of,
+            due_ms: now + settles,
+        });
     }
 
     pub(crate) fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
@@ -408,11 +389,9 @@ impl Core {
             return;
         }
         self.end_audio();
-        let level = self.levels.counting_db(self.slice_of(letter).band());
         let audio = Audio::Waveform {
             samples: waveform.samples,
             next: waveform.skip_samples,
-            scale: scale(level),
         };
         self.audio_begins(letter, audio);
     }
@@ -454,10 +433,14 @@ impl Core {
                 output.written = stream.frames_played();
             }
         }
+        self.levels_of_audio_end();
+    }
+
+    /// The audio that played has ended: what the levels make of it, and no reading of it begins.
+    fn levels_of_audio_end(&mut self) {
         self.levels.tone_ended();
-        if self.transmitter.meter_reading.as_ref().map(|r| &r.of) == Some(&ReadingOf::Tone) {
-            self.transmitter.meter_reading = None;
-        }
+        self.levels.transmission_ended();
+        self.transmitter.meter_reading = None;
     }
 
     pub(crate) fn halt_audio(&mut self, letter: StationLetter) {

@@ -35,7 +35,8 @@
       ["transmitterTwin.keptTxPowers", "settingsPort.keptTxPowers"],
       ["transmitterTwin.outputAudioEndpoint", "settingsPort.outputAudioEndpoint"],
       ["transmitterTwin.rememberTuneLevel", "settingsPort.rememberTuneLevel"],
-      ["transmitterTwin.retryAfterMs", "retryAfterMs"]
+      ["transmitterTwin.retryAfterMs", "retryAfterMs"],
+      ["transmitterTwin.workingFrequencies", "settingsPort.workingFrequencies"]
     ],
     "ShackEnvironment.shack.radioController.sliceTwins": [
       ["bandChoicePort.actualDialFrequency", "actualDialFrequency"],
