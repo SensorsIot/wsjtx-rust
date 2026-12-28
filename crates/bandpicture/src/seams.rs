@@ -25,7 +25,6 @@ pub trait SettingsSeam {
     /// SettingsPort::radio, its RadioChoice::model.
     fn radio_model(&self) -> Option<String>;
     fn psk_spots_read(&self) -> bool;
-    fn psk_spots_used(&self) -> bool;
     fn shack_id(&self) -> String;
     fn psk_spots_broker(&self) -> Option<String>;
     fn reception_reports_sent(&self) -> bool;
@@ -36,7 +35,6 @@ pub trait SettingsSeam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
     PskSpotsRead,
-    PskSpotsUsed,
     ReceptionReportsSent,
 }
 
@@ -194,8 +192,8 @@ pub trait AcceptedRootsSeam {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RootCertificate(pub Vec<u8>);
 
-/// The PC's random source, from which the observation domain is drawn ('CL-039-28'). The SysmlModel
-/// has no port or part for it. OperatingSystemRandom fills it.
+/// The PC's random source, from which the observation domain is drawn (ReceptionReportLink). The
+/// SysmlModel has no port or part for it. OperatingSystemRandom fills it.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely. BandPicture draws once, in
     /// BandPicture::new, and the number is the observation domain.

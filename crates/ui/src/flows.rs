@@ -239,7 +239,6 @@ flows! {
         question_directory => QuestionDirectory(Option<String>),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
-        psk_spots_used => PskSpotsUsed(bool),
         psk_spots_broker => PskSpotsBroker(Option<String>),
         reception_reports_sent => ReceptionReportsSent(bool),
         revision => Revision(i64),
