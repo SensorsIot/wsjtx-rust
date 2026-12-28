@@ -57,8 +57,8 @@ package WsjtRustManualSelectorRequirements {
                        shack sends its signal report, a free text with 73 on the Rx offset changes
                        nothing. After his R and signal report the shack sends RRR; a free text with
                        73 far from both offsets, and one without the word 73 on the Rx offset,
-                       change nothing, and RRR goes on. Then a free text with 73 comes on the Rx offset: the QSO is
-                       logged once, and nothing more is sent ('CL-010-02'). */
+                       change nothing, and RRR goes on. Then a free text with 73 comes on the Rx
+                       offset: the QSO is logged once, and nothing more is sent ('CL-010-02'). */
             }
         }
         in course : Course default Course::noAnswer {
