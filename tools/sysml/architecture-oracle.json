@@ -103,7 +103,6 @@
       ["settingsPort.radioList", "radioList"],
       ["settingsPort.receptionReportsSent", "receptionReportsSent"],
       ["settingsPort.rememberTuneLevel", "rememberTuneLevel"],
-      ["settingsPort.renamedStrategies", "renamedStrategies"],
       ["settingsPort.retainPropagationMode", "retainPropagationMode"],
       ["settingsPort.retainQSOComment", "retainQSOComment"],
       ["settingsPort.retainTxPower", "retainTxPower"],

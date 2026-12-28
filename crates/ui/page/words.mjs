@@ -105,10 +105,6 @@ export const ERROR_ENTRIES = Object.freeze({
     severity: "warn",
     text: "Saved data not usable · <parts in words> · first values in use",
   },
-  strategy_renamed: {
-    severity: "warn",
-    text: "Operating strategy <savedName> is now <readName>",
-  },
 });
 
 const OPERATING_MODES = { ft8: "FT8", ft4: "FT4" };

@@ -110,7 +110,7 @@ package WsjtRustSettingsRequirements {
              run (the settings, the saved operating strategies, the wanted list, the
              MostWantedList, the ContestFile, the CountryFile, each station's StationRecord and
              what the parts asked them to keep) from the settingsDirectory, and name what they
-             could not use (unusableSaved, renamedStrategies).
+             could not use (unusableSaved).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the dataDirectory
              ('CL-005-19') names, and the dataDirectory while there is no such file or it
@@ -146,14 +146,11 @@ package WsjtRustSettingsRequirements {
              the kept contest keys are values of shackSettings. A shackSettings that cannot be used
              gives every setting of it its value at the first start, and shackId is drawn anew.
              The saved operating strategies are read so: one with exactly a built-in's name is
-             that built-in changed ('CL-216-01'); one whose name is a built-in's in another
-             letter case is read under that name, a blank and "copy", else "copy 2", "copy 3" and
-             so on, the first that is neither a built-in's nor another saved one, and
-             renamedStrategies gives its saved and its
-             read name until the next change of the strategies. They are taken when, read so,
-             they are at most strategyLimits::operatingStrategiesMax of the operator's own, each
-             within the rules of OperatingStrategy and each name once without regard to letter
-             case; else none is taken, and unusableSaved names them.
+             that built-in changed ('CL-216-01'), every other one is the operator's own. They are
+             taken when they are at most strategyLimits::operatingStrategiesMax of the operator's
+             own, each within the rules of OperatingStrategy, each name once and none of the
+             operator's own a built-in's, both without regard to letter case; else none is taken,
+             and unusableSaved names operatingStrategies.
              A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
              In a run with a missing directory, to its end and also once the directory is there
@@ -852,11 +849,10 @@ package WsjtRustSettingsRequirements {
              Each request sends one CountryFileQuery (countryFilePort); the settings send none by
              themselves.
              The settings read the body's bytes (CountryFileDownload::body) as UTF-8.
-             A download fails with downloadFailed and a detail, the first that holds: without
-             status and body, "no connection"; without a status, "no status line"; another status
-             than 200, a redirect among them, "status", a blank and the status (status 404);
-             without a body, "no body"; a body that is not UTF-8, "not UTF-8". No answer before
-             CountryFileQuery::answerMaxSeconds pass fails with downloadFailed and "no answer".
+             A download fails with downloadFailed and a detail: for another status than 200, a
+             redirect among them, "status", a blank and the status (status 404); else "no answer",
+             which is without a status, without a body, with a body that is not UTF-8, and when no
+             download comes before CountryFileQuery::answerMaxSeconds pass.
              A download that comes when they have passed, or later, is not taken
              (CountryFilePort) and changes nothing: it answers no request, is not kept and is not
              the CountryFile in use.
@@ -905,12 +901,12 @@ package WsjtRustSettingsRequirements {
              digits only, without sign and without a leading 0; an ADIF number as a JSON number
              is written the same way, without fraction and exponent, so 3.0, 3e0, "03", "+3" and
              "3.0" make no list. Every other outcome fails with downloadFailed
-             and a detail, the first that holds: without status and body, "no connection";
-             without a status, "no status line"; another status than 200, a redirect among them,
-             "status", a blank and the status (status 404); without a body, "no body"; a body
-             that is no list, one not UTF-8 among them, "the reply is not a Most Wanted list".
-             No answer before MostWantedQuery::answerMaxSeconds pass fails with downloadFailed
-             and "no answer". A download that comes when they have passed, or later, is not taken
+             and a detail: for another status than 200, a redirect among them, "status", a blank
+             and the status (status 404); for a body of status 200 that is no list, one not UTF-8
+             among them, "the reply is not a Most Wanted list"; else "no answer", which is without
+             a status, without a body, and when no download comes before
+             MostWantedQuery::answerMaxSeconds pass.
+             A download that comes when they have passed, or later, is not taken
              (MostWantedListPort) and changes nothing: it answers no request, is not kept and is
              not the list in use.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
