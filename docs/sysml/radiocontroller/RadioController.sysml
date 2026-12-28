@@ -642,8 +642,8 @@ package WsjtRustRadioController {
     }
 
     attribute def AudioDrive {
-        doc /* The range and the step of the audio drive, in dB below full scale, and the times of
-               a reading of the meters. */
+        doc /* The range and the step of the audio drive, in dB relative to full scale, and the
+               times of a reading of the meters. */
         attribute levelMinDb : Integer = -40;
         attribute levelMaxDb : Integer = 0;
         attribute stepDb : Integer = 1;

@@ -543,7 +543,13 @@ package WsjtRustNeeds {
             ref :> shack.settings.stationRecords; ref :> shack.shackLifePort.shackCloseAnswer;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.autoOn;
             ref :> shack.shackLog.lotwUploadFailures; ref :> shack.shackLog.records; }
-        objective { verify 'FR-033'; }
+        objective {
+            verify 'FR-033';
+            verify WsjtRustRadioControllerRequirements::'CL-044-10' {
+                subject :>> radioController = shack.radioController; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-12' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        }
     }
 
     requirement <'FR-034'> 'The shack log updated from a file' {

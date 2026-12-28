@@ -244,7 +244,8 @@ package WsjtRustShack {
             doc /* The settings give the radio controller for its slice twins the working
                    frequencies, the split operation, the input AudioEndpoint and the
                    StationRecords, from which each slice twin takes its station's band at the
-                   shack's start; for its transmitter twin the Tune memory setting, the kept
+                   shack's start; for its transmitter twin the working frequencies, from which it
+                   takes the bands that have an output power, the Tune memory setting, the kept
                    audio drives, Tune levels and output powers and the output AudioEndpoint; and for
                    the cat connection the radio named, the place where it last answered through CAT,
                    the slice count, the GUIClient named and the FlexRadio's addresses; the

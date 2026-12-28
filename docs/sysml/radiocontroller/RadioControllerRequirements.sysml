@@ -1077,8 +1077,8 @@ package WsjtRustRadioControllerRequirements {
              The audio goes out as transmit gives it, scaled by the audio drive, whose 0 dB is full
              scale, and limited to full scale, each sample to every channel of the output
              AudioEndpoint (CL-009-08). A tone follows a change of what it plays at (toneLevel), and
-             a transmission a correction of its audio drive ('CL-044-12'), from the next sample,
-             without a gap and keeping its phase.
+             a transmission a correction made for it ('CL-044-12'), from the next sample, without a
+             gap and keeping its phase.
              While the output AudioEndpoint is open and nothing plays, the twin writes silence to
              it, at most OutputLimits::silencePrefillMs ahead of what it has played.
              An audio of the transmitter that goes missing while audio plays, a loss of the
@@ -1247,8 +1247,9 @@ package WsjtRustRadioControllerRequirements {
              commonAudioDrive as its entry when a station's band becomes that band, as WSJT-X does
              at a change of band.
              A transmission starts at the audio drive that counts for its station and follows each
-             correction at once, without a gap; a SetAudioDrive taken meanwhile counts from the
-             next transmission.
+             correction at once, without a gap, but for the raise for a little less output power:
+             that one counts from the next transmission, and so does a SetAudioDrive taken
+             meanwhile.
              The Tune tone follows a change of the audio drive at once; the one it plays at is
              toneLevel, absent while no tone plays.
              While rememberTuneLevel is on, the tone of a SetTune has a level of its own on each
@@ -1273,23 +1274,33 @@ package WsjtRustRadioControllerRequirements {
              ALC within the ALC limit during the first transmission. It lowers the audio drive in
              the running transmission while the ALC is above the ALC limit or more than the band's
              output power goes out, and raises it in the running transmission while much less than
-             the band's output power goes out and the ALC is below the ALC limit. While the output
-             power is only a little below the power target and the ALC is below the ALC limit, it
-             raises the audio drive for the next transmission. The audio drive stays from
+             the band's output power goes out and the audio drive can go up. While the output power
+             is only a little below the power target and the audio drive can go up, it raises the
+             audio drive for the next transmission. The audio drive stays from
              audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the band.
-             A reading of a transmission that arrives during a level finding corrects nothing.
-             While that station's band is unknown a reading corrects nothing.
-             The power target of a band is an output power of levelMonitor::targetPct percent of
-             the band's output power (its entry of txPowers); the ALC limit is
-             levelMonitor::alcLimitPct. Both hold for a correction and for a finding (CL-044-23).
+             The audio drive cannot go up while the ALC is at or above the ALC limit, while it is at
+             levelMaxDb, while the next step up would reach the ceiling of the band, and while
+             levelMode is manual.
+             At an output power of a band so low that the radio's meter reads it too low, the
+             output power of a transmission is not judged: the audio drive follows the ALC alone.
+             A reading that is an SWR fault (CL-044-14) corrects no audio drive, nor does a reading
+             of a transmission that arrives during a level finding or while that station's band is
+             unknown.
+             A SetTxPower taken while the radio is keyed changes txPowers at once, but the radio
+             gets the new output power only after the release ('CL-044-10'). So the readings of a
+             transmission and of a level finding are judged by the output power the band had when
+             the radio was keyed for it, and by the new one from the next key.
+             The power target of a band is levelMonitor::targetPct percent of the output power its
+             readings are judged by; the ALC limit is levelMonitor::alcLimitPct. Both hold for a
+             correction and for a finding (CL-044-23).
              A ceiling belongs to one band: an audio drive of a band that the reading directly after
              the one that raised it lowers, both readings made on that band, is that band's ceiling,
              and the band's audio drive does not go up to it again. Each band has at most one
              ceiling; a ceiling caps no other band, and a change of a station's band does not end
              it.
-             A band's ceiling ends when a finding sets the audio drive of that band, when the band's
-             output power becomes another than the one the ceiling was made under, and at a start
-             of the shack.
+             A band's ceiling ends when a finding sets the audio drive of that band, at the key from
+             which the band's readings are judged by another output power than the one the ceiling
+             was made under, and at a start of the shack.
              A correction leaves result and the ceilings as they are. A SetAudioDrive taken is an
              audio drive the operator has set: it makes result absent.
              The transmitter twin gives the ShackUI audioDrives, tuneLevels, toneLevel, txPowers,
@@ -1327,6 +1338,14 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-12'; }
     }
 
+    verification <'TC-044-034'>
+    'An output power changed during a transmission counts from the next one'
+    {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-044-12'; }
+    }
+
     verification <'TC-044-031'> 'The LevelMode follows the ALC of the last reading' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-12'; }
@@ -1361,8 +1380,9 @@ package WsjtRustRadioControllerRequirements {
              an SWR fault (CL-044-14).
              With an ALC above the ALC limit the audio drive one step below the present one, and not
              below audioDrive::levelMinDb, is found, for the result alcBeforeTarget.
-             With an output power above the band's output power the audio drive one step below the
-             present one, and not below levelMinDb, is found, for the result levelSet.
+             With an output power above the one the finding is judged by (CL-044-12) the audio drive
+             one step below the present one, and not below levelMinDb, is found, for the result
+             levelSet.
              With an output power at or above the power target the present audio drive is found, for
              the result levelSet.
              At audioDrive::levelMaxDb that audio drive is found, for the result maxWithoutALC.
@@ -1391,7 +1411,7 @@ package WsjtRustRadioControllerRequirements {
              at the start of the next finding, and at a SetAudioDrive taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-028'> 'An audio drive found on request and set' {
@@ -1406,6 +1426,8 @@ package WsjtRustRadioControllerRequirements {
              by reading its meters all through every transmission, in both LevelModes, show its
              trouble, and halt the transmitter at an SWR fault and approve no transmission from
              then until a Tune tone runs clean (levelMonitor).
+             While the audio of a transmission plays, a reading is made at least every
+             audioDrive::tuneReadMs, as in a Tune: that decides how soon an SWR fault is seen.
              The readings of a tone are those of CL-044-21 and CL-044-23. Each reading has
              audioDrive::meterReadMaxMs; one reading is open at a time.
              The transmission, its audio and its release wait for no reading, and a reading that
@@ -1421,19 +1443,16 @@ package WsjtRustRadioControllerRequirements {
              This applies to every reading the transmitter twin judges: of a transmission, of a
              tone (CL-044-21) and of a finding (CL-044-23).
              In both LevelModes alcHigh and swrHigh are shown from the third transmission in a row
-             with their condition, each transmission counted once, until the first transmission
-             without it. The row counts transmissions only: a reading of a tone or of a finding
-             neither adds to it nor ends it. It runs over the transmissions of every band and
-             starts anew at a start of the shack. alcHigh is shown for an ALC of
-             levelMonitor::alcHighPct or more, swrHigh for an SWR of levelMonitor::swrHighX10 or
-             more.
-             poLow is shown at once when much less than the band's output power goes out in a
-             transmission and the audio drive cannot go up (CL-044-12), until a reading of a
-             transmission without that. While the audio drive can go up there is no warning. poLow
-             halts nothing.
-             At an output power of a band so low that the radio's meter reads it too low, the
-             output power of a transmission is not judged: the audio drive follows the ALC alone,
-             and poLow is not shown.
+             with their condition, each transmission counted once, by its last reading that did not
+             fail, until the first transmission without it. The row counts transmissions only: a
+             reading of a tone or of a finding neither adds to it nor ends it. It runs over the
+             transmissions of every band and starts anew at a start of the shack. alcHigh is shown
+             for an ALC of levelMonitor::alcHighPct or more, swrHigh for an SWR of
+             levelMonitor::swrHighX10 or more.
+             In both LevelModes poLow is shown at once when much less than the band's output power
+             goes out in a transmission and the audio drive cannot go up (CL-044-12), until a
+             reading of a transmission without that. It is not shown at an output power so low that
+             it is not judged (CL-044-12). poLow halts nothing.
              In both LevelModes an SWR of levelFinding::swrFaultX10 or more is an SWR fault, also
              by a late reading of an earlier transmission. The transmitter twin halts the
              transmitter at once, without waiting for the shack ('CL-008-09'). The SWR fault is a
@@ -1446,11 +1465,11 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-044-033'>
-    'A low reading at a very low output power neither raises the audio drive nor warns'
+    'A low reading at a very low output power: no audio drive raised at the ALC limit, no poLow'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
-        objective { verify 'CL-044-14'; }
+        objective { verify 'CL-044-12'; verify 'CL-044-14'; }
     }
 
     requirement <'CL-044-21'> 'A fault of the transmitter corrected by a tune' {
