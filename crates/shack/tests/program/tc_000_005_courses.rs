@@ -3,7 +3,9 @@
 //! `common::course` checks at each step. A key not confirmed is tested with the radio controller
 //! (`tc_009_007_keying.rs`) and with Hamlib (`tc_009_019_exchanges.rs`).
 
-use wsjt_rust_radiocontroller::{link_times, HaltCause, RadioNotReady};
+use std::fs;
+
+use wsjt_rust_radiocontroller::{link_times, radio_link_log, HaltCause, RadioNotReady};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::UiChange;
@@ -12,7 +14,7 @@ use wsjt_rust_ui::{ShackValue, StationValue, StationValueName};
 
 use crate::common::course::Course;
 use crate::common::program::{period_ms, RadioSetup, Start, TestProgram, DIAL_20M_FT4, STEP_MS};
-use crate::common::TestFolder;
+use crate::common::{wait_for, TestFolder};
 
 const CQ: &str = "CQ K1ABC FN42";
 /// Where the operator turns the dial of the radio.
@@ -38,6 +40,21 @@ fn station_is_back(course: &Course) {
             && p.cat.get(|c| c.dial_hz) == DIAL_20M_FT4
             && p.dial_shown(A) == Some(DIAL_20M_FT4)
     });
+}
+
+/// The radio link log has one line for each exchange that has failed since the program's start, in
+/// their order, and no other. It is written on a thread of its own, so its lines are waited for.
+#[track_caller]
+fn link_log_has_what_failed(program: &TestProgram) {
+    let failed = program.cat.failures().into_iter();
+    let expected: Vec<String> = failed.map(|line| line.text()).collect();
+    let file = program.data_directory.join("Logs");
+    let file = file.join(radio_link_log::FILE_NAME);
+    let text = wait_for("a line for each failed exchange", || {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        (text.matches('\n').count() >= expected.len()).then_some(text)
+    });
+    assert_eq!(text.lines().collect::<Vec<_>>(), expected);
 }
 
 // Proves: TC-000-005
@@ -67,6 +84,7 @@ fn the_audio_then_the_cat_link_lost_on_the_air_end_the_tone_and_only_the_second_
     course.begins(CQ);
     course.run(1000);
     let shown_before = waits(&course.program).len();
+    let failed_before = course.program.cat.failures().len();
     course.cat_link_goes();
     course.fault_halts(HaltCause::RadioError, own_period);
     let reasons = course.program.radio_not_ready();
@@ -91,6 +109,9 @@ fn the_audio_then_the_cat_link_lost_on_the_air_end_the_tone_and_only_the_second_
     course.cat_link_comes_back();
     course.run_until("the radio released", 5 * STEP_MS, |p| !p.keyed());
     station_is_back(&course);
+    let failed = course.program.cat.failures().len();
+    assert!(failed > failed_before, "exchanges failed by the loss");
+    link_log_has_what_failed(&course.program);
     // The station receives, and the fault holds back the CQ still to send.
     course.hears("CQ N5KO EM12");
     course.run(own_period);

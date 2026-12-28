@@ -51,8 +51,8 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
-    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioLinkLine, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities,
+    RigModel, SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::RankedMessage;
@@ -278,6 +278,7 @@ pub struct Keying {
 pub struct CatRadio {
     state: Arc<Mutex<Cat>>,
     keyings: Arc<Mutex<Vec<Keying>>>,
+    failures: Arc<Mutex<Vec<RadioLinkLine>>>,
     clock: TestClock,
     record: Record,
 }
@@ -345,9 +346,15 @@ impl CatRadio {
         CatRadio {
             state: Arc::new(Mutex::new(cat)),
             keyings: Arc::default(),
+            failures: Arc::default(),
             clock,
             record,
         }
+    }
+
+    /// Every exchange that has failed, in order, each at the clock's time of its end.
+    pub fn failures(&self) -> Vec<RadioLinkLine> {
+        lock(&self.failures).clone()
     }
 
     pub fn set(&self, change: impl FnOnce(&mut Cat)) {
@@ -454,6 +461,7 @@ impl HamlibSeam for CatRadio {
         let mut cat = lock(&self.state);
         let work = cat.in_work.take()?;
         let waited = now - work.began_ms;
+        let asked = work.exchange.clone();
         let exchange = &work.exchange;
         let end = match exchange {
             HamlibExchange::Open { serial_port, .. } if serial_port != COM4 => {
@@ -491,6 +499,13 @@ impl HamlibSeam for CatRadio {
             }
         };
         self.note_keying(&cat);
+        if let Err(ended) = end {
+            lock(&self.failures).push(RadioLinkLine {
+                at: TimeOfDayMs(now),
+                asked,
+                ended,
+            });
+        }
         Some(end)
     }
 
@@ -3592,14 +3607,6 @@ impl TestProgram {
             _ => None,
         });
         ranked.collect()
-    }
-
-    /// Why the radio cannot transmit, as the ShackUI shows it.
-    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
-        match self.shack_value(ShackValueName::RadioNotReady) {
-            Some(ShackValue::RadioNotReady(reasons)) => reasons,
-            other => panic!("radioNotReady: {other:?}"),
-        }
     }
 
     /// The last ranking of this message, with what is known of the station that sent it.

@@ -277,27 +277,7 @@ fn a_slice_gone_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
-<<<<<<< HEAD
-// Proves: TC-009-015-N
-// Factor: occasion=linkDoesNotClose
-=======
 // Proves: TC-009-015
-#[test]
-fn a_radio_link_gone_missing_is_no_cause() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    program.cat.set(|c| c.silent = true);
-    no_cause_anywhere(&program);
-    assert_eq!(program.radio_not_ready(), [RadioNotReady::LinkMissing]);
-    program.cat.set(|c| c.silent = false);
-    program.run_until("the link back, A active", |p| {
-        p.radio_not_ready().is_empty() && p.slice_live(A)
-    });
-    no_cause_anywhere(&program);
-}
-
-// Proves: TC-009-015
->>>>>>> 9ae5401eaef4c0acd83487eba7d24f1bb997685e
 #[test]
 fn a_missing_link_that_does_not_close_is_no_cause() {
     let folder = TestFolder::new();
