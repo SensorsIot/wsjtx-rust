@@ -3,6 +3,8 @@
 //! Auto calls; an older period beside it would give a second order.
 
 use crate::prelude::*;
+use wsjt_rust_auto::{DropNextStation, NextStation};
+use wsjt_rust_shacklog::DXCallGiven;
 use wsjt_rust_ui::{
     ActAnswer, ActId, LinksSeam, SourcedItem, StationAct, StationLinksSeam, StationOwnersSeam,
     StationUI, StationUISeams,
@@ -137,6 +139,58 @@ fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_b
         [1],
         "the station of the first click is called"
     );
+}
+
+/// Why: with Auto on a double-click still means "call him". The operator must see that his choice
+/// waits and be able to take it back, and a mere click must start nothing.
+// Proves: TC-010-044
+#[test]
+fn with_auto_on_a_click_starts_nothing_a_double_click_chooses_once_and_cancel_drops_him_once() {
+    let mut page = open(base_with(StationValue::AutoOn(true)));
+    let text = a(&value("next_station"));
+    let cancel = a(&act("drop_next_station"));
+    assert!(!page.visible(&cancel), "nobody waits");
+    give(&mut page, 0, Some("K1ABC"));
+    page.click(&rows("received"));
+    let posts = page.posts();
+    assert_eq!(posts.len(), 1, "a click gives the DX call alone: {posts:?}");
+    let expected = StationAct::DxCallGiven(DXCallGiven {
+        station_letter: "A".into(),
+        callsign: "K1ABC".into(),
+    });
+    assert_eq!(posts[0].station_act(), expected);
+
+    give(&mut page, 1, Some("DL1XYZ"));
+    let [left, top, right, bottom] = place(&mut page, &rows("received"));
+    let (x, y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+    page.click_at(x, y, "left", 0);
+    give(&mut page, 2, Some("JA1AAA"));
+    page.second_click_at(x, y);
+    assert_eq!(
+        called(&mut page),
+        [2],
+        "the station of the first click is chosen, once"
+    );
+
+    let next = |callsign: &str| NextStation {
+        callsign: callsign.into(),
+        start_refusal: None,
+    };
+    page.station(A, vec![StationValue::NextStation(Some(next("DL1XYZ")))]);
+    page.settle();
+    assert_eq!(page.shown_text(&text), "Next: DL1XYZ");
+    assert!(page.visible(&cancel), "a Cancel beside the next station");
+    let before = page.posts().len();
+    page.click(&cancel);
+    let posts = page.posts().split_off(before);
+    assert_eq!(posts.len(), 1, "Cancel drops him once: {posts:?}");
+    let drop = StationAct::DropNextStation(DropNextStation);
+    assert_eq!(posts[0].station_act(), drop);
+
+    page.station(A, vec![StationValue::NextStation(None)]);
+    page.settle();
+    assert!(!page.visible(&text), "nobody waits any more");
+    assert!(!page.visible(&cancel), "no Cancel without a next station");
 }
 
 /// Takes what a StationUI gives and drops it: only what it kept counts here.

@@ -18,6 +18,7 @@
 //! The other stations transmit in the even periods and the shack in the odd ones, its own parity at
 //! the shack's start ('CL-010-11').
 
+use wsjt_rust_auto::NextStation;
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{audio_drive, level_finding, link_times, HaltCause, RadioNotReady};
 use wsjt_rust_receive::coarse_rule;
@@ -232,6 +233,23 @@ impl Course {
         }
     }
 
+    /// The same, and the operator acts once all of them are decoded and before the list of their
+    /// period comes.
+    #[track_caller]
+    pub fn hears_all_and_before_the_list(
+        &mut self,
+        signals: &[Signal],
+        acts: impl FnOnce(&mut Course),
+    ) {
+        let start = self.next_period(0);
+        self.program.pace.hold_run_end(start);
+        self.hears_all(signals);
+        acts(self);
+        let is_listed = self.program.is_listed(A, start);
+        assert!(!is_listed, "inconclusive: the list came before the acts");
+        self.program.pace.release_run_end();
+    }
+
     /// The other station calls CQ in its next period, and the clock goes on until the CQ is ranked:
     /// with the list that ranks it Band Activity shows its period and no older one.
     #[track_caller]
@@ -296,6 +314,16 @@ impl Course {
         let ranked = self.program.ranked(A, content);
         let ranked = ranked.unwrap_or_else(|| panic!("{content} in Band Activity"));
         self.program.double_click(A, ranked)
+    }
+
+    /// The page shows this station as Auto's next one, waiting for his call, or none.
+    #[track_caller]
+    pub fn next_is(&self, callsign: Option<&str>) {
+        let expected = callsign.map(|callsign| NextStation {
+            callsign: callsign.into(),
+            start_refusal: None,
+        });
+        assert_eq!(self.program.next_station(A), expected, "Next on the page");
     }
 
     #[track_caller]

@@ -39,6 +39,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
+use wsjt_rust_auto::{DropNextStation, NextStation};
 use wsjt_rust_bandpicture::reception_report_link::{COLLECTOR_HOST, COLLECTOR_PORT};
 use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::{
@@ -79,8 +80,8 @@ use wsjt_rust_shack::{
     ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam, UdpLink,
-    UdpOpening, UdpSeam,
+    DXCallGiven, LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess,
+    TqslSeam, UdpLink, UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::{SetTune, SetTxOffset};
@@ -1199,6 +1200,9 @@ pub struct TestPace {
     /// The decoder runs at work, each by its decoder's thread. Nobody waits while holding it, so
     /// that a decoder never waits for a step of the clock.
     decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
+    /// The start of the period whose decoder run waits before it gives its end.
+    run_end_held: Mutex<Option<i64>>,
+    run_end_changed: Condvar,
 }
 
 /// The rounds of the threads and their rests.
@@ -1427,6 +1431,17 @@ impl TestPace {
         ends.collect()
     }
 
+    /// The decoder run of this period gives its messages and then waits before its end, so that the
+    /// list of the period does not come, until `release_run_end`. The clock goes on meanwhile.
+    pub fn hold_run_end(&self, period_start_ms: i64) {
+        *lock(&self.run_end_held) = Some(period_start_ms);
+    }
+
+    pub fn release_run_end(&self) {
+        *lock(&self.run_end_held) = None;
+        self.run_end_changed.notify_all();
+    }
+
     /// The thread waits before its next events until `release`.
     pub fn hold(&self, thread: ShackThread) {
         lock(&self.held).insert(thread_name(thread));
@@ -1461,6 +1476,7 @@ impl TestPace {
         lock(&self.held).clear();
         lock(&self.passes).clear();
         self.changed.notify_all();
+        self.release_run_end();
     }
 
     /// The held thread takes the events that wait for it in one round, then waits again; returns
@@ -1529,6 +1545,13 @@ impl DecoderPaceSeam for TestPace {
             DecoderPoint::BeforeEnd => {
                 lock(&self.decoding).remove(&thread);
                 self.rounds.came.notify_all();
+                let mut held = lock(&self.run_end_held);
+                while *held == Some(step.period_start_ms) {
+                    held = self
+                        .run_end_changed
+                        .wait(held)
+                        .unwrap_or_else(|p| p.into_inner());
+                }
             }
             DecoderPoint::MessageGiven | DecoderPoint::HaltPoint | DecoderPoint::EndGiven => {}
         }
@@ -3539,6 +3562,38 @@ impl TestProgram {
             _ => None,
         });
         ranked.is_some_and(|ranked| ranked.rank.is_some())
+    }
+
+    /// Whether the station has shown the list of the period that starts then.
+    pub fn is_listed(&self, letter: StationLetter, period_start_ms: i64) -> bool {
+        let shown = self.seen();
+        shown.iter().any(|change| {
+            matches!(&**change, UiChange::StationItem(at, sourced)
+                if *at == letter && matches!(&sourced.item, StationItem::RankedList(list)
+                    if list.period_decoded.period_start_ms == period_start_ms))
+        })
+    }
+
+    /// The station the page shows as Auto's next one.
+    pub fn next_station(&self, letter: StationLetter) -> Option<NextStation> {
+        match self.station_value(letter, StationValueName::NextStation) {
+            Some(StationValue::NextStation(next)) => next,
+            other => panic!("nextStation given: {other:?}"),
+        }
+    }
+
+    /// The operator presses the Cancel beside the next station.
+    pub fn drop_next_station(&self, letter: StationLetter) -> ActAnswer {
+        self.station_act(letter, StationAct::DropNextStation(DropNextStation))
+    }
+
+    /// The operator clicks once on a row of station A of this callsign.
+    pub fn click(&self, callsign: &str) -> ActAnswer {
+        let given = DXCallGiven {
+            station_letter: "A".into(),
+            callsign: callsign.into(),
+        };
+        self.station_act(StationLetter::A, StationAct::DxCallGiven(given))
     }
 
     /// Whether the station was given a QsoKept: a QSO of it was logged.

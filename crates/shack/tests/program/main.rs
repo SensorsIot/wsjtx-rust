@@ -28,4 +28,6 @@ mod tc_010_030_courses;
 mod tc_010_031_endings;
 mod tc_010_042_late_repeat;
 mod tc_039_062_courses;
+mod tc_039_063_courses;
+mod tc_039_064_ft4_simulator;
 mod tc_124_003_wanted_entry;
