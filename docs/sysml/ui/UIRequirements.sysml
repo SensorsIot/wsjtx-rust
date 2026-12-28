@@ -603,6 +603,13 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        objective {
+            verify 'CL-113-01' { subject :>> bandActivity = bandActivity; }
+        }
+    }
+
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show, oldest first and newest at the bottom, every decoded message
