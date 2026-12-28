@@ -21,6 +21,7 @@ pub struct RankedMessage {
     pub contest_result: Option<ContestRankingResult>,
     pub dxcc_entity: Option<DisplayedDXCCEntity>,
     pub grid_distance: Option<GridDistance>,
+    pub grid_square: Option<String>,
     pub flags: Vec<NotWorkedBeforeFlag>,
     pub callsign_standing: Option<WorkedBeforeResult>,
     /// Of the form of HighlightEntry::background.

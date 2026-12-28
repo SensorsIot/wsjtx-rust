@@ -188,6 +188,7 @@ impl StationValue {
                 OperatorAlertHistory,
                 HeardBy,
                 HeardByCount,
+                HeardByReceivers,
                 OtherStationHearing,
                 FeedCondition,
                 ReceptionReportLost,

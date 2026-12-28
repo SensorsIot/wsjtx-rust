@@ -20,7 +20,7 @@ use crate::port::{
     TransmitCondition,
 };
 use wsjt_rust_auto::{DropNextStation, NextStation, WaitReason};
-use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
+use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, NoFreeSlot,
     SetTxOffset, StartCQ, StartRefused, TxChoice,
@@ -298,6 +298,7 @@ flows! {
         operator_alert_history => OperatorAlertHistory(Vec<OperatorAlertEntry>),
         heard_by => HeardBy(Vec<String>),
         heard_by_count => HeardByCount(Option<usize>),
+        heard_by_receivers => HeardByReceivers(Vec<SpotReceiver>),
         other_station_hearing => OtherStationHearing(Option<OtherStationHearing>),
         feed_condition => FeedCondition(FeedCondition),
         reception_report_lost => ReceptionReportLost(bool),

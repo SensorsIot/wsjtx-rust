@@ -1,7 +1,7 @@
 // WsjtRustUI::BandActivity and WsjtRustUI::RxFrequency on the page. The functions without a DOM stand first,
 // so that node runs them alone.
 
-import { make, setHighlight, setMark, setRows, setText } from "./dom.mjs";
+import { make, setHighlight, setMark, setRows, setText, sizeOf } from "./dom.mjs";
 import { messageKey } from "./link.mjs";
 import { utc, words } from "./words.mjs";
 
@@ -18,6 +18,7 @@ const COLUMNS = Object.freeze([
   { name: "message", header: "Message", rx: true },
   { name: "dxcc", header: "DXCC", rx: false },
   { name: "distance", header: "Dist", rx: false },
+  { name: "heard_mark", header: "Heard", rx: false },
 ]);
 
 /** The callsign that transmitted a decoded message, else null.
@@ -56,6 +57,71 @@ export function distanceText(ranked) {
   }
   if (Number.isFinite(entity?.miles)) return `~${entity.miles} mi`;
   return Number.isFinite(entity?.km) ? `~${entity.km} km` : "";
+}
+
+/** The help of the mark of who heard the own station ('CL-010-49'). */
+export const HEARD_HELP =
+  "Who heard us a short time ago, by PSK Reporter. A ring: a receiver in the grid square of the row's station or in " +
+  "the eight squares around it. A filled disc: the row's station itself. Point at the mark or tap it to see why. It " +
+  "is an aid only: a row without a mark says nothing about its region.";
+
+/** How many squares lie around the earth, and how many between the poles. */
+const SQUARES_AROUND = 180;
+const SQUARES_UP = 180;
+
+/** The place of a grid square, counted from 180° west and from the south pole; null for none.
+ * @param {string|null|undefined} square
+ * @returns {{east: number, north: number}|null} */
+function placeOf(square) {
+  if (!/^[A-R]{2}[0-9]{2}$/.test(square ?? "")) return null;
+  const field = (at) => square.charCodeAt(at) - "A".charCodeAt(0);
+  return { east: field(0) * 10 + Number(square[2]), north: field(1) * 10 + Number(square[3]) };
+}
+
+/** Whether a grid square is another one or one of the eight around it, also across the 180th
+ * meridian; beyond a pole there is none.
+ * @param {string|null|undefined} square
+ * @param {string|null|undefined} other */
+export function isInSurroundings(square, other) {
+  const [one, two] = [placeOf(square), placeOf(other)];
+  if (!one || !two) return false;
+  const apart = Math.abs(one.east - two.east);
+  return Math.min(apart, SQUARES_AROUND - apart) <= 1 && Math.abs(one.north - two.north) <= 1;
+}
+
+/** Who heard the own station, for the row of a station ('CL-010-49').
+ * @param {{callsign: string, grid_square?: string, spot_seconds: number, snr_db?: number}[]} receivers
+ *   heard_by_receivers
+ * @param {string|null} callsign the row's station
+ * @param {string|null|undefined} square its grid square
+ * @returns {{kind: "station"|"surroundings", receivers: object[]}|null} */
+export function heardFor(receivers, callsign, square) {
+  const own = receivers.find((one) => one.callsign === callsign?.toUpperCase());
+  if (own) return { kind: "station", receivers: [own] };
+  const near = receivers.filter((one) => isInSurroundings(one.grid_square, square));
+  return near.length > 0 ? { kind: "surroundings", receivers: near } : null;
+}
+
+/** Why a row has its mark.
+ * @param {{kind: string, receivers: object[]}} heard
+ * @param {string|null|undefined} square the grid square of the row's station
+ * @param {unknown} timeMs the shack time as last given */
+export function heardText({ kind, receivers }, square, timeMs) {
+  const levels = receivers.map((one) => one.snr_db).filter(Number.isFinite);
+  const best = levels.length > 0 ? Math.max(...levels) : null;
+  const parts = [];
+  if (kind === "station") {
+    parts.push("Hears us");
+    if (best !== null) parts.push(`${best} dB`);
+  } else {
+    parts.push(`Around ${square}: heard by ${receivers.length}`);
+    if (best !== null) parts.push(`best ${best} dB`);
+  }
+  if (Number.isFinite(timeMs)) {
+    const newest = Math.max(...receivers.map((one) => one.spot_seconds));
+    parts.push(`${Math.max(0, Math.floor((timeMs / 1000 - newest) / 60))} min ago`);
+  }
+  return parts.join(", ");
 }
 
 /** The time offset: signed, one decimal, +0.0 for zero. */
@@ -129,7 +195,8 @@ function buildHeader(document, isRx) {
   const header = make(document, "div", { class: "row head", "aria-hidden": "true" });
   for (const column of COLUMNS) {
     if (isRx && !column.rx) continue;
-    header.append(make(document, "span", { class: `cell ${column.name}`, text: column.header }));
+    const title = column.name === "heard_mark" ? HEARD_HELP : undefined;
+    header.append(make(document, "span", { class: `cell ${column.name}`, title, text: column.header }));
   }
   return header;
 }
@@ -159,6 +226,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
   if (!isRx) {
     texts.dxcc = ranked?.dxcc_entity?.shown_name ?? "";
     texts.distance = distanceText(ranked ?? {});
+    texts.heard_mark = "";
   }
   const row = buildRow(
     document,
@@ -221,13 +289,62 @@ function hearClicks(list, first, second) {
   });
 }
 
+/** Shows the reason of a mark beside it on a click or a tap, since a touch screen shows no title. It
+ * goes with the next press, key or scroll.
+ * @param {HTMLElement} place where it is built
+ * @returns {{open(cell: HTMLElement): void, renew(): void}} renew shows what the title of the cell says
+ *   now, and nothing once the cell has no mark */
+function buildReason(place) {
+  const document = place.ownerDocument;
+  const view = document.defaultView;
+  const tip = make(document, "div", { class: "focus-help", role: "status", "data-text": "heard_reason", hidden: true });
+  place.append(tip);
+  let of = null;
+  const close = () => {
+    of = null;
+    tip.hidden = true;
+    for (const name of ["pointerdown", "keydown"]) view.removeEventListener(name, close, true);
+    view.removeEventListener("scroll", scrolled, true);
+  };
+  // Another list that scrolls, as Rx Frequency does by itself, moves no mark.
+  const scrolled = (event) => {
+    if (event.target.contains(of)) close();
+  };
+  const renew = () => {
+    if (!of) return;
+    if (of.isConnected && of.title) setText(tip, of.title);
+    else close();
+  };
+  return {
+    renew,
+    open(cell) {
+      close();
+      if (!cell.title) return;
+      of = cell;
+      renew();
+      tip.hidden = false;
+      const size = sizeOf(document);
+      const by = cell.getBoundingClientRect();
+      const own = tip.getBoundingClientRect();
+      const left = Math.max(4, Math.min(by.left, view.innerWidth - own.width - 4));
+      const isRoom = by.bottom + 4 + own.height < view.innerHeight;
+      const top = isRoom ? by.bottom + 4 : Math.max(4, by.top - own.height - 4);
+      tip.style.left = `${left / size}px`;
+      tip.style.top = `${top / size}px`;
+      for (const name of ["pointerdown", "keydown"]) view.addEventListener(name, close, true);
+      view.addEventListener("scroll", scrolled, true);
+    },
+  };
+}
+
 /** Builds BandActivity.
  * @param {HTMLElement} place
  * @param {object} with_
  * @param {(callsign: string) => void} with_.giveDxCall
  * @param {(met: object) => void} with_.call
  * @param {(callsign: string, event: MouseEvent) => void} with_.offerChoices
- * @returns {{show(shown: object, shack: object): void, erase(): void}} */
+ * @returns {{show(shown: object, shack: object): void, showTime(shack: object): void, erase(): void}}
+ *   showTime shows the ages of the marks anew at a tick of the shack time */
 export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   const document = place.ownerDocument;
   const header = make(document, "div", { class: "list-title", "data-text": "header" });
@@ -237,8 +354,11 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   const rows = make(document, "div", { class: "rows", role: "presentation" });
   list.append(rows);
   place.append(header, list);
+  const reason = buildReason(place);
 
   let shown = null;
+  /** The shack time as last given. */
+  let timeMs;
   let hidden = null;
   let topKey = null;
   let band;
@@ -249,6 +369,11 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     if (callsign) giveDxCall(callsign);
   };
   hearClicks(list, giveSender, call);
+  // Beside what a click on the row does.
+  list.addEventListener("click", (event) => {
+    const cell = event.target.closest("[data-row=received] [data-column=heard_mark]");
+    if (cell && event.button === 0) reason.open(cell);
+  });
   list.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.repeat) return;
     const met = event.target.wsjtRustMessage;
@@ -308,6 +433,23 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     build: () => make(document, "div", { class: "empty", "data-empty": true, text }),
   });
 
+  /** Shows the marks of the rows in place, so that no row is built again for a spot or an age. */
+  function showMarks() {
+    const receivers = shown.values.get("heard_by_receivers") ?? [];
+    for (const row of rows.children) {
+      const cell = row.querySelector("[data-column=heard_mark]");
+      if (!cell) continue;
+      const { message, ranked } = row.wsjtRustMessage;
+      const heard = heardFor(receivers, senderOf(message), ranked?.grid_square);
+      const text = heard && heardText(heard, ranked?.grid_square, timeMs);
+      setMark(cell, "data-heard", heard?.kind);
+      setMark(cell, "role", heard && "img");
+      setMark(cell, "aria-label", text);
+      setMark(cell, "title", text);
+    }
+    reason.renew();
+  }
+
   function draw(values, display) {
     const modeText = mode ? words("operating_mode", mode) : "";
     const time = (period) => utc(period.start, mode === "ft4");
@@ -331,6 +473,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
       });
     }
     setRows(rows, built);
+    showMarks();
     // At each new period to the top, wherever the operator had scrolled it ('CL-113-01').
     const top = sent ?? received;
     const key = top ? `${top.start}/${top.source}` : null;
@@ -354,8 +497,13 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
       if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = hiddenUpTo(shown, hidden, true);
       band = nextBand ?? (nextBand === null ? null : band);
       mode = nextMode ?? mode;
+      timeMs = shack.values.get("current_time_ms");
       redraw = () => draw(values, shack.values.get("display_settings"));
       redraw();
+    },
+    showTime(shack) {
+      timeMs = shack.values.get("current_time_ms");
+      if (shown) showMarks();
     },
     erase() {
       if (!shown) return;

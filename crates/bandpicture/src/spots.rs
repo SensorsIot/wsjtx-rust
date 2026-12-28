@@ -12,11 +12,12 @@ use crate::port::PSKSpot;
 /// The band and the OperatingMode a spot names.
 type Place = (Option<String>, Option<OperatingMode>);
 
-/// The time and the SNR of a spot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What is kept of a spot beside its receiver and its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heard {
     pub seconds: i64,
     pub snr_db: Option<i32>,
+    pub grid_square: Option<String>,
 }
 
 #[derive(Default)]
@@ -39,20 +40,19 @@ impl KeptSpots {
         let heard = Heard {
             seconds: spot.sent_seconds.min(now_seconds),
             snr_db: spot.snr_db,
+            grid_square: spot.receiver_grid_square,
         };
         let place = (spot.band, spot.operating_mode);
         if spot.heard_callsign == callsign {
             if !self.of_shack.contains_key(&spot.receiver) {
                 self.make_room(now_seconds);
             }
-            let newest = self
-                .of_shack
-                .entry(spot.receiver)
-                .or_default()
-                .entry(place)
-                .or_insert(heard);
-            if heard.seconds >= newest.seconds {
-                *newest = heard;
+            let of_receiver = self.of_shack.entry(spot.receiver).or_default();
+            let is_newest = of_receiver
+                .get(&place)
+                .is_none_or(|newest| heard.seconds >= newest.seconds);
+            if is_newest {
+                of_receiver.insert(place, heard);
             }
         } else if other_callsign == Some(spot.receiver.as_str()) {
             let newest = self
@@ -94,15 +94,16 @@ impl KeptSpots {
         self.of_others_at_other_station.clear();
     }
 
-    /// The receivers at which a spot of the shack's callsign counts.
+    /// The receivers at which a spot of the shack's callsign counts, each with the newest.
     pub(crate) fn heard_by<'a>(
         &'a self,
         place: &'a Place,
         now_seconds: i64,
-    ) -> impl Iterator<Item = &'a String> {
-        self.of_shack
-            .keys()
-            .filter(move |receiver| self.heard_at(receiver, place, now_seconds).is_some())
+    ) -> impl Iterator<Item = (&'a String, &'a Heard)> {
+        self.of_shack.keys().filter_map(move |receiver| {
+            let heard = self.heard_at(receiver, place, now_seconds)?;
+            Some((receiver, heard))
+        })
     }
 
     /// The newest counting spot of the shack's callsign at a receiver.
@@ -111,9 +112,9 @@ impl KeptSpots {
         receiver: &str,
         place: &Place,
         now_seconds: i64,
-    ) -> Option<Heard> {
+    ) -> Option<&Heard> {
         let heard = self.of_shack.get(receiver)?.get(place)?;
-        (counts_at(place) && is_recent(heard.seconds, now_seconds)).then_some(*heard)
+        (counts_at(place) && is_recent(heard.seconds, now_seconds)).then_some(heard)
     }
 
     /// A spot of another callsign counts at the QSO's other station.

@@ -85,3 +85,13 @@ PSK Reporter is a web site that collects who hears whom. Open **Settings**, tab 
   It is on from the start. Leave **Broker** empty.
 - **Enable PSK Reporter Spotting:** the program sends the stations that you hear, with your callsign and locator,
   to the web site, where everybody can see them. It is off until you switch it on.
+
+With the spots in use, the column **Heard** of Band Activity shows where you were heard on this band and in this
+mode in the last ten minutes:
+
+- **A ring:** a receiver near this station heard you, in the same grid square, such as JN37, or in one of the
+  eight squares around it.
+- **A filled disc:** this station itself heard you.
+
+Point at the mark or tap it to see how many heard you, how strong, and how long ago. The mark is an aid only: a row
+without one says nothing about its region, since not every station reports to PSK Reporter.

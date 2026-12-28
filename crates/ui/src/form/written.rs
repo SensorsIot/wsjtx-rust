@@ -4,7 +4,7 @@ use super::Features;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{NextStation, WaitReason};
-use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
+use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message, NoFreeSlot,
     StartRefusal, StartRefused, TxChoice,
@@ -402,6 +402,12 @@ item!(OperatorAlertEntry {
     dxcc_entity_name,
     sound,
 });
+item!(SpotReceiver {
+    callsign,
+    grid_square,
+    spot_seconds,
+    snr_db
+});
 item!(OtherStationHearing {
     callsign,
     condition,
@@ -649,6 +655,7 @@ item!(RankedMessage {
     contest_result,
     dxcc_entity,
     grid_distance,
+    grid_square,
     flags,
     callsign_standing,
     highlight,
