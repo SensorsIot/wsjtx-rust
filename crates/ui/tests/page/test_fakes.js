@@ -137,9 +137,16 @@
   // The answer as scripted: at once, or held until `release`.
   function give(answer) {
     if (answer.hold) {
-      return new Promise((resolve) => held.push({ resolve, answer: answer.then }));
+      return new Promise((resolve, reject) => held.push({ resolve, reject, answer: answer.then }));
     }
     return response(answer);
+  }
+
+  const letGo = (one) => one.resolve(response(one.answer || { status: 200, body: { v: 1 } }));
+
+  function takeOldest() {
+    if (held.length === 0) throw new Error("no answer is held");
+    return held.shift();
   }
 
   async function fakeFetch(input, init) {
@@ -285,7 +292,15 @@
     },
     // The held answers come now.
     release() {
-      for (const h of held.splice(0)) h.resolve(response(h.answer || { status: 200, body: { v: 1 } }));
+      held.splice(0).forEach(letGo);
+    },
+    // The answer held longest comes now, the others stay held.
+    releaseOldest() {
+      letGo(takeOldest());
+    },
+    // The link of the request held longest fails: no answer comes to it.
+    failOldest() {
+      takeOldest().reject(new TypeError("Failed to fetch"));
     },
 
     // What the page shows. A selector names one element; null where there is none.
