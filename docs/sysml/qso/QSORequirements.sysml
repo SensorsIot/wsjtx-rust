@@ -596,9 +596,12 @@ package WsjtRustQSORequirements {
              While activityInForce is hound nothing is counted, since only the Hound's limits hold
              then (CL-111-10).
              qsoCounts (startPort) gives the counts as they stand once the QSO has judged the
-             list (CL-010-41). */
+             list (CL-010-41), with one exception: hasAnswered is true at once, from a CallStation
+             on a message to the shack's callsign, and from the decoded message that gives
+             messageToSend another text than at the last list taken, or before the first list than
+             at the CallStation. */
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {

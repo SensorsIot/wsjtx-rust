@@ -7,9 +7,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST show the values its owners give and turn each act of the operator into
-             one request to the owner of what the act changes, given as CL-073-01 says; a
-             StationUI shows its station on one screen of its four parts, the ShackUI the shack
-             as CL-010-30 says.
+             one request to the owner of what the act changes, given as CL-073-01 says, but for Halt
+             QSO while Auto is on, which gives two (CL-037-04); a StationUI shows its station on one
+             screen of its four parts, the ShackUI the shack as CL-010-30 says.
              In a StationUI the waterfall stands across the width at the top; below it Band
              Activity, and Rx Frequency to its right; the controls below the two lists.
              Each part shows the latest value each owner gives it. A value not given yet shows as
@@ -43,10 +43,10 @@ package WsjtRustUIRequirements {
              (CL-039-04), or in the question for new settings (CL-010-40), while that is open and
              until the next request given in it, but at a value of the strategies' editor as long
              as CL-097-12 says; one its owner gives as a value shows only where the rule on that
-             value says (CL-050-05, CL-111-04, CL-037-02, CL-227-02), the band's as said below;
-             every other, and one that comes with the act that closes its place, after that or while
-             another tab is open, shows in the result line until the next request. In each of these
-             places the outcome of a change shows as CL-073-01 says where a change has waited or was
+             value says (CL-050-05, CL-111-04, CL-037-02, CL-039-31, CL-227-02), the band's as said
+             below; every other, and one that comes with the act that closes its place, after that
+             or while another tab is open, shows in the result line until the next request. In each
+             of these places the outcome of a change shows as CL-073-01 says where a change has waited or was
              changed again. A request taken shows nothing more there. Each UI on a page has its own
              result line, and only a request given in that UI counts for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
@@ -91,9 +91,9 @@ package WsjtRustUIRequirements {
              not, so that a line that comes or goes changes the size of nothing. Only while a line
              shown needs more room than is kept for it, as a long result line or several 'Logged'
              lines can, the layout needs that room too, and in a window without it everything
-             becomes smaller until that line is whole as well. A question (CL-010-31, CL-010-32, CL-010-40), every other
-             overlay and the second Emergency halt (CL-037-03) lie over the screen, may cover it
-             and change the size of nothing.
+             becomes smaller until that line is whole as well. A question (CL-010-31, CL-010-32,
+             CL-010-40), every other overlay and the second Emergency halt (CL-037-03) lie over the
+             screen, may cover it and change the size of nothing.
              In a window with room for this everything has its full size, and nothing is ever
              larger; one of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has
              this room while the waterfall has its default height and the browser its default text
@@ -776,9 +776,10 @@ package WsjtRustUIRequirements {
              during a QSO in progress ('CL-111-02'). Auto as CL-039-31 says. Tune gives transmit a
              SetTune on, and off while tunePort::tuneOn; while on it shows
              tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
-             below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
-             HaltQSO, and while Auto is on first Auto the DropNextStation (autoStatusPort); it is
-             offered at all times.
+             below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO is offered at
+             all times. At one Halt QSO, given on its page or by an agent ('CL-012-02'), the
+             StationUI itself gives the QSO the HaltQSO (haltQSOPort) and, while Auto is on, before
+             it Auto the DropNextStation (autoStatusPort); the page never gives two requests.
              Log again gives the shack log its request (LogAgain); its answer shows in the result
              line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
              kept in this run'; it logs nothing. Erase as CL-010-16 says.
@@ -826,9 +827,10 @@ package WsjtRustUIRequirements {
              offset. While Auto is on it shows each retry pause of ranking (retryPauses,
              'CL-097-15') with its end too, and the QSO's leaveCount and left (haltQSOPort) show in
              it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them.
-             While Auto gives a nextStation (autoStatusPort), a line of its own, apart from the QSO
-             in progress, reads 'Next: <callsign>', with its startRefusal in words where it has one,
-             and a Cancel beside it, which gives Auto the DropNextStation. */
+             While Auto gives a nextStation (autoStatusPort), which it does until the call of him
+             begins ('CL-039-37'), a line of its own, apart from the QSO in progress, reads
+             'Next: <callsign>', with its startRefusal in words where it has one, and a Cancel
+             beside it, which gives Auto the DropNextStation. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

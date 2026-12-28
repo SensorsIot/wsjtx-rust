@@ -4,8 +4,9 @@ package WsjtRustManualSelectorRequirements {
 
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
-        doc /* The manual selector MUST give the QSO at once each start the operator chooses, and
-             give him back the reason of one that begins nothing.
+        doc /* The manual selector MUST give the QSO at once each start the operator chooses while
+             Auto is off, and give him back the reason of one that begins nothing. While Auto is on
+             no start reaches it ('CL-039-35', 'CL-039-37').
              It gives its starts over startPort: a CallStation for the RankedMessage he
              double-clicks in Band Activity or in Rx Frequency (StationChosen via manualChoicePort
              or rxFrequencyChoicePort), with the RankedMessage's decodedMessage as its

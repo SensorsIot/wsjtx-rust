@@ -54,8 +54,8 @@ package WsjtRustAuto {
                    with a station until Auto moves it there. Auto owns it. */
         }
         attribute nextStation : NextStation[0..1] {
-            doc /* The station the operator chose ('CL-039-37'); absent without one. Auto owns it.
-                   */
+            doc /* The station the operator chose, while he waits for his call and after one that
+                   began nothing ('CL-039-37'); absent from the call that begins. Auto owns it. */
         }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;

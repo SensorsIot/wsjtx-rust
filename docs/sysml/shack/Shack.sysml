@@ -1181,8 +1181,8 @@ package WsjtRustShack {
         connection autoChoice connect [1] ui.bandActivity.autoChoicePort
             to [0..1] auto.bandActivityChoicePort {
             doc /* The operator's double-click on a RankedMessage in Band Activity while Auto is on
-                   asks Auto to call its station next; Auto gives back the QSO's StartRefused to a
-                   choice it calls at once that begins nothing. It flows both ways. */
+                   asks Auto to call its station next; Auto gives back a StartRefused to a choice
+                   refused at once ('CL-039-37'). It flows both ways. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         connection manualCQ connect [1] ui.controls.manualCQPort

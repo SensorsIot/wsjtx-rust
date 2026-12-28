@@ -658,23 +658,23 @@ Auto:
   for: "The station works QSOs without the operator."
   limits: "It gives the QSO its starts as the operator does, never a HaltQSO, and adds only its own
     rules. The operator switches it on and off, and an emergency halt off; the QSO in progress stays
-    as it is at either switch. While it is on, only a double-click and what halts or reads pass from
-    the operator. It calls the NextStation first, leaves a station that has not answered for one
-    that calls, and moves the Tx offset between the calls. It changes no setting and selects no
-    band or OperatingMode."
+    as it is at either switch. While it is on, only the acts autoOn names pass from the operator. It
+    calls the NextStation first, leaves a station that has not answered for one that calls, and
+    moves the Tx offset between the calls. It changes no setting and selects no band or
+    OperatingMode."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
 
 NextStation:
   group: value
-  is: "The one station the operator has chosen by a double-click while Auto is on and that Auto calls
-    before its own next choice."
+  is: "The one station the operator has chosen by a double-click while Auto is on and that Auto has
+    still to call, before its own next choice, or whose call began nothing."
   for: "The operator picks a station and leaves the rest to Auto."
   limits: "Auto owns it and keeps at most one. It comes before the top line and before a station that
     calls, but an answered QSO is finished first. Another double-click replaces it; the operator's
-    cancel, Halt QSO, an emergency halt and Auto switched off drop it. It is called as every other
-    station. Where its call begins nothing it waits no more, and the controls show why."
+    cancel, Halt QSO, an emergency halt and Auto switched off drop it. Once its call begins it is
+    the OtherStation. Where its call begins nothing it waits no more, and the controls show why."
   not: [OtherStation]
   source: "ours"
 
@@ -1630,8 +1630,9 @@ SWR fault:
 autoOn:
   group: value
   is: "Whether Auto is on at a station."
-  for: "Every owner of the station knows that only a double-click and what halts or reads pass from
-    the operator, and the station knows whether it has its Auto."
+  for: "Every owner of the station knows that only a double-click, the cancel of the NextStation, a
+    click's DX call, a change of the wantedList and what halts or reads pass from the operator, and
+    the station knows whether it has its Auto."
   limits: "The station owns it, off at its start and not kept from one run to the next; only the
     operator switches it on, and the operator and an emergency halt switch it off. The parts that
     refuse an act, hold it back or give it to Auto by it are bound to it, not the QSO; the slice
@@ -1861,11 +1862,11 @@ HaltQSO:
   is: "The end of the QSO in progress, not logged: the station carries on, just not with this
     QSO."
   for: "The operator leaves a QSO without halting his station."
-  limits: "The operator gives it with Halt QSO; an emergency halt, a slice that is gone and the
-    station's end give it too, Auto never. It ends a CQ too. It
-    lets a transmission on the air run to its end, and nothing is sent after it without a new
-    start. It changes nothing in another station. The QSO it ends goes on at a start that soon calls
-    its other station again, on the same band in the same OperatingMode."
+  limits: "The operator gives it with Halt QSO, which also drops the NextStation; an emergency halt,
+    a slice that is gone and the station's end give it too, Auto never. It ends a CQ too. It lets
+    a transmission on the air run to its end, and nothing is sent after it without a new start. It
+    changes nothing in another station. The QSO it ends goes on at a start that soon calls its other
+    station again, on the same band in the same OperatingMode."
   not: [EmergencyHalt]
   also: Halt QSO
   replaces: [Cancel contact, StopQSO, stop (as the end of a QSO)]
