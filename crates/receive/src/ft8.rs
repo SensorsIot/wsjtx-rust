@@ -205,6 +205,8 @@ impl Ft8Decoder {
         let mut begun = false;
         for heard in &mut period.heard {
             if heard.start_s - NOMINAL_START_S < LATEST_DT_S {
+                // WSJT-X checks time after each early message, even one it skips.
+                // Here a halt point separates two actual subtractions.
                 if begun && host.halts() {
                     break;
                 }

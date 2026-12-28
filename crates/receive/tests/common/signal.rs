@@ -2,7 +2,7 @@
 //! and 2 of docs/reference/Protocol.md, independently of the product's decoder.
 //!
 //! A transmission is the noise-free output of WSJT-X's ft8sim or ft4sim for its message, lowest
-//! tone and DT, scaled to its level ('CL-007-06'): made in the single-precision order of
+//! tone and DT, scaled to its level in the single-precision order of
 //! Protocol.md 2.7.
 //!
 //! All audio is rounded to steps of 1/32768 of full scale, so that a WAV file of it holds exactly
@@ -394,9 +394,13 @@ fn generator() -> &'static Vec<Vec<u8>> {
 }
 
 /// The 174 bits of the 77.
-pub fn codeword(bits77: &[u8; 77]) -> Vec<u8> {
+fn codeword(bits77: &[u8; 77], corrupt_crc: bool) -> Vec<u8> {
     let mut word = bits77.to_vec();
     word.extend(crc14(bits77));
+    // Change the checksum before adding parity so only the CRC can reject the word.
+    if corrupt_crc {
+        word[77] ^= 1;
+    }
     let parity: Vec<u8> = generator()
         .iter()
         .map(|row| row.iter().zip(&word).fold(0, |sum, (g, w)| sum ^ (g & w)))
@@ -407,11 +411,15 @@ pub fn codeword(bits77: &[u8; 77]) -> Vec<u8> {
 
 /// The tones: FT8 79, FT4 the 103 without the ramp symbols.
 pub fn tones(mode: OperatingMode, bits77: &[u8; 77]) -> Vec<u8> {
+    encoded_tones(mode, bits77, false)
+}
+
+fn encoded_tones(mode: OperatingMode, bits77: &[u8; 77], corrupt_crc: bool) -> Vec<u8> {
     match mode {
         Ft8 => {
             const COSTAS: [u8; 7] = [3, 1, 4, 0, 6, 5, 2];
             const GRAY: [u8; 8] = [0, 1, 3, 2, 5, 6, 4, 7];
-            let word = codeword(bits77);
+            let word = codeword(bits77, corrupt_crc);
             let data: Vec<u8> = word
                 .chunks(3)
                 .map(|c| GRAY[usize::from(c[0] << 2 | c[1] << 1 | c[2])])
@@ -422,7 +430,7 @@ pub fn tones(mode: OperatingMode, bits77: &[u8; 77]) -> Vec<u8> {
             const GRAY: [u8; 4] = [0, 1, 3, 2];
             let rvec = digits(RVEC);
             let scrambled: [u8; 77] = std::array::from_fn(|n| bits77[n] ^ rvec[n]);
-            let word = codeword(&scrambled);
+            let word = codeword(&scrambled, corrupt_crc);
             let data: Vec<u8> = word
                 .chunks(2)
                 .map(|c| GRAY[usize::from(c[0] << 1 | c[1])])
@@ -669,6 +677,30 @@ impl Mix {
             })
             .collect()
     }
+}
+
+/// One strong test signal with a deliberately wrong checksum and valid parity.
+pub fn bad_crc(mode: OperatingMode, signal: &Signal) -> Vec<f32> {
+    clean_signal(mode, signal, 0, true)
+}
+
+/// Noise-free audio with the requested delay from nominal start, in milliseconds.
+pub fn clean_signal(
+    mode: OperatingMode,
+    signal: &Signal,
+    dt_ms: i64,
+    corrupt_crc: bool,
+) -> Vec<f32> {
+    let mut mix = Mix(vec![0.0; period_samples(mode)]);
+    let tones = encoded_tones(mode, &bits77(&signal.text), corrupt_crc);
+    let start = ((500 + dt_ms) * RATE as i64 / 1000 - lead_samples(mode)) as usize;
+    for (sample, x) in mix.0[start..]
+        .iter_mut()
+        .zip(waveform(mode, &tones, signal.hz))
+    {
+        *sample = 0.15 * f64::from(x);
+    }
+    mix.audio()
 }
 
 /// The audio of one period of these signals in noise of NOISE.

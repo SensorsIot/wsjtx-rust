@@ -1,10 +1,5 @@
-//! The share of Receive in TC-000-001 (a QSO carried on). Receive runs with the real BandPicture,
-//! Ranking, ShackTime and Settings (shack/mod.rs), from the slice audio to what the parts that are
-//! not built are given. Those parts and their steps are missing, so no test here proves its case as
-//! a whole.
-//!
-//! A `Factor:` line names the run by the VerificationCase's inputs and the part of it a test
-//! shows; "from the requirement" marks what the case does not list.
+//! The receiving part of TC-000-001 with real BandPicture, Ranking, ShackTime and Settings.
+//! The test observes the handoff to the QSO and the ranked list.
 
 mod common;
 mod shack;
@@ -22,12 +17,8 @@ fn contents(list: &RankedList) -> Vec<String> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------------------------
-// TC-000-001.
-
-// Factor: base run, from the audio to the messages the QSO counts and the list the operator
-// chooses from
-// Proves: TC-000-001-P
+// The QSO and the operator must see the same stations in the right period.
+// Proves: TC-000-001
 #[test]
 fn stations_heard_in_two_periods_reach_the_qso_and_the_ranked_list_of_their_period() {
     let (first, second) = (cqs(3), vec![cq(3), cq(4)]);

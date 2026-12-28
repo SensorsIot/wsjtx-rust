@@ -9,6 +9,9 @@ use super::signal::{read_text, repository_file};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expected {
     pub text: String,
+    pub snr_db: i32,
+    pub hz: f64,
+    pub doubtful: bool,
 }
 
 /// The lines jt9 prints (Protocol.md 3.1.4): time, SNR, DT, frequency, the mode's sign, the text
@@ -24,15 +27,22 @@ pub fn parse_jt9(output: &str) -> Vec<Expected> {
         if line.trim().is_empty() {
             continue;
         }
-        let (_, rest) = line
+        let (prefix, rest) = line
             .split_once(" ~  ")
             .or_else(|| line.split_once(" +  "))
             .unwrap_or_else(|| panic!("jt9 printed: {line}"));
         // The mark `?` stands in the last of the text's 37 places.
         let (text, _) = rest.split_at(rest.len().min(37));
+        let doubtful = text.ends_with(" ?");
+        let mut fields = prefix.split_whitespace();
+        let snr_db = fields.nth(1).expect("jt9 SNR").parse().expect("integer dB");
+        let hz = fields.nth(1).expect("jt9 frequency").parse().expect("Hz");
         let text = text.strip_suffix(" ?").unwrap_or(text);
         messages.push(Expected {
             text: text.trim_end().into(),
+            snr_db,
+            hz,
+            doubtful,
         });
     }
     assert!(finished, "jt9 ended its decoding");
@@ -58,8 +68,7 @@ pub fn jt9(name: &str) -> Vec<Expected> {
     parse_jt9(&output(&references().join(name)))
 }
 
-/// The names of the recordings of DecodeQuality with a reference in this folder, without their
-/// endings.
+/// The names of the recordings with a reference in this folder, without their endings.
 pub fn recorded(folder: &str) -> Vec<String> {
     let folder = references().join(folder);
     let entries =

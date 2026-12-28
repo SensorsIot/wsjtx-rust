@@ -19,7 +19,8 @@ const LEAST_AUDIO_RMS: f64 = 0.5;
 /// The samples over which WSJT-X reckons that root mean square, in both OperatingModes.
 const RMS_SAMPLES: f64 = 180_000.0;
 
-/// The quality below which a message of a-priori knowledge is in doubt.
+/// Match the '?' in WSJT-X's decoder_callbacks.f90 so a doubtful AP message
+/// cannot be reported to PSK Reporter as a reliable reception.
 const DOUBTFUL_QUALITY: f64 = 0.17;
 
 /// The a-priori knowledge of a decoder run ('CL-010-26').

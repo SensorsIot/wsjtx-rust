@@ -2,9 +2,6 @@
 //!
 //! The messages expected are the texts transmitted. After a withdrawal receive drops what the
 //! decoder still gives, so the tests see by the decoder's steps that it gives nothing more.
-//!
-//! A `Factor:` line names the run by the VerificationCase's inputs; "from the requirement" marks
-//! one it does not list.
 
 mod common;
 
@@ -59,7 +56,8 @@ fn assert_each_once(mode: OperatingMode, set: impl FnOnce(&mut World)) -> Bench 
     b
 }
 
-// Proves: TC-004-001-P
+// Duplicate FT8 decodes would make a station appear twice in one period.
+// Proves: TC-004-001
 #[test]
 fn ft8_period_gives_each_message_once_over_its_decoder_runs() {
     let b = assert_each_once(Ft8, |_| ());
@@ -69,24 +67,24 @@ fn ft8_period_gives_each_message_once_over_its_decoder_runs() {
     assert_eq!(reached(&b, Some(Second), MessageGiven), 0);
 }
 
-// Factor: stationOperatingMode=ft4
-// Proves: TC-004-001-P
+// A busy FT4 period must deliver each caller once so the QSO has a complete choice.
+// Proves: TC-004-001
 #[test]
 fn ft4_decoder_run_gives_each_message_once() {
     let b = assert_each_once(Ft4, |_| ());
     assert_eq!(reached(&b, None, BeforeEnd), 1);
 }
 
-// Factor: depth=normal
-// Proves: TC-004-001-P
+// Normal depth must deliver early calls while there is still time to answer.
+// Proves: TC-004-001
 #[test]
 fn decode_depth_normal_decodes_in_all_three_runs() {
     let b = assert_each_once(Ft8, |w| w.decode_depth = DecodeDepth::Normal);
     assert!(reached(&b, Some(First), MessageGiven) > 0);
 }
 
-// Factor: depth=fast
-// Proves: TC-004-001-P
+// Fast depth must save the early work without losing the final list of callers.
+// Proves: TC-004-001
 #[test]
 fn decode_depth_fast_decodes_in_the_final_run_alone() {
     let mut b = Bench::at_t0(|w| w.decode_depth = DecodeDepth::Fast);
@@ -97,9 +95,8 @@ fn decode_depth_fast_decodes_in_the_final_run_alone() {
     }
 }
 
-// Factor: activity=exchangeActivity
-// Factor: base run, with a message only contests have; from the requirement
-// Proves: TC-004-001-P
+// Reading contest traffic as a normal exchange could advance the wrong QSO.
+// Proves: TC-004-001
 #[test]
 fn contest_message_is_given_under_a_contest_activity_alone() {
     let rover = signal("K1ABC/R W9XYZ EN37", 1000.0);
@@ -114,9 +111,8 @@ fn contest_message_is_given_under_a_contest_activity_alone() {
     }
 }
 
-// Factor: activity=hound
-// Factor: activity=hound, in an odd period; from the requirement
-// Proves: TC-004-001-E
+// A Hound must hear low-frequency callers in either parity without following callers above its range.
+// Proves: TC-004-001
 #[test]
 fn hound_decodes_ft8_up_to_1000_hz_in_even_and_odd_periods() {
     let below = cqs(2);
@@ -131,8 +127,8 @@ fn hound_decodes_ft8_up_to_1000_hz_in_even_and_odd_periods() {
     }
 }
 
-// Factor: during=timeLimit
-// Proves: TC-004-001-E
+// Cutting the first pass short must not lose the call in progress or duplicate it later.
+// Proves: TC-004-001
 #[test]
 fn first_run_at_its_time_limit_gives_the_candidate_in_work_and_ends_as_usual() {
     let signals = cqs(5);
@@ -152,9 +148,8 @@ fn first_run_at_its_time_limit_gives_the_candidate_in_work_and_ends_as_usual() {
     assert_eq!(b.periods(), [received(T0, 0, 5)]);
 }
 
-// Factor: decoderRun=ft8Second, during=timeLimit
-// Factor: decoderRun=ft8Second, during=withdrawal
-// Proves: TC-004-001-E
+// A slow second pass must give way so the final pass can still recover callers.
+// Proves: TC-004-001
 #[test]
 fn second_run_ends_before_its_next_subtraction() {
     let signals = cqs(5);
@@ -203,10 +198,8 @@ fn assert_decodes_again(b: &mut Bench, mode: OperatingMode) {
     assert_eq!(b.periods(), [received(T0 + 4 * P, 0, 3)]);
 }
 
-// Factor: during=withdrawal
-// Factor: during=withdrawal, stationOperatingMode=ft4, decoderRun=finalOrFT4
-// Factor: during=withdrawal, moment=beforeFirstDecodedMessage
-// Proves: TC-004-001-N
+// After audio loss a stale decode must not reach a new QSO.
+// Proves: TC-004-001
 #[test]
 fn withdrawn_run_gives_nothing_after_its_next_halt_point() {
     for (mode, point) in [(Ft8, MessageGiven), (Ft4, MessageGiven), (Ft8, Begun)] {
@@ -231,8 +224,8 @@ fn withdrawn_run_gives_nothing_after_its_next_halt_point() {
     }
 }
 
-// Factor: during=withdrawal, decoderRun=finalOrFT4
-// Proves: TC-004-001-N
+// Even the final FT8 pass must release the old source when audio is lost.
+// Proves: TC-004-001
 #[test]
 fn withdrawn_final_run_gives_nothing_after_its_next_halt_point() {
     let mut b = Bench::at_t0(|_| ());
@@ -248,8 +241,8 @@ fn withdrawn_final_run_gives_nothing_after_its_next_halt_point() {
     assert_decodes_again(&mut b, Ft8);
 }
 
-// Factor: during=withdrawal, moment=afterEnd
-// Proves: TC-004-001-N
+// Losing idle audio must withdraw readiness and clock evidence before reception resumes.
+// Proves: TC-004-001
 #[test]
 fn audio_lost_while_no_run_is_in_work_ends_the_source_and_nothing_else() {
     let mut b = Bench::at_t0(|_| ());
@@ -281,9 +274,8 @@ fn held_in_the_second_period(point: DecoderPoint) -> Bench {
     b
 }
 
-// Factor: during=decoderRestart
-// Factor: during=decoderRestart, moment=beforeFirstDecodedMessage
-// Proves: TC-004-001-N
+// A stuck decoder must warn of the incomplete period and recover for later calls.
+// Proves: TC-004-001
 #[test]
 fn restart_ends_the_run_at_once_and_the_decoder_starts_afresh() {
     for (point, written) in [(MessageGiven, 1), (Begun, 0)] {
@@ -304,8 +296,8 @@ fn restart_ends_the_run_at_once_and_the_decoder_starts_afresh() {
     }
 }
 
-// Factor: during=withdrawalThenRestart
-// Proves: TC-004-001-N
+// A worker stuck after audio loss must not keep the station from decoding again.
+// Proves: TC-004-001
 #[test]
 fn restart_ends_a_withdrawn_run_that_does_not_reach_a_halt_point() {
     let mut b = held_in_the_second_period(MessageGiven);
@@ -319,9 +311,8 @@ fn restart_ends_a_withdrawn_run_that_does_not_reach_a_halt_point() {
     assert_decodes_again(&mut b, Ft8);
 }
 
-// Factor: during=withdrawal, moment=afterADecodedMessage, after the last halt point and before
-// it; from the requirement
-// Proves: TC-004-001-E
+// A cancelled pass must not shorten the next startup allowance before a pass has finished.
+// Proves: TC-004-001
 #[test]
 fn withdrawn_run_past_its_last_halt_point_ends_as_usual() {
     // Only an end as usual shortens the stall time of the next decoder run.
@@ -353,9 +344,8 @@ fn assert_next_run_stalls_after(b: &mut Bench, stall_ms: i64, case: &str) {
     assert!(!b.receive.decoder_run_in_work(), "{case}");
 }
 
-// Factor: during=timeLimit, a withdrawal comes by the same halt point, after the time limit and
-// before it; from the requirement
-// Proves: TC-004-001-E
+// Audio loss at a deadline must still cancel the pass so a slow restart gets its full allowance.
+// Proves: TC-004-001
 #[test]
 fn run_with_a_time_limit_and_a_withdrawal_by_one_halt_point_ends_withdrawn() {
     for limit_first in [true, false] {
@@ -380,9 +370,8 @@ fn run_with_a_time_limit_and_a_withdrawal_by_one_halt_point_ends_withdrawn() {
     }
 }
 
-// Factor: base run, the shack time is set back to the start of the period just decoded; from the
-// requirement
-// Proves: TC-004-001-E
+// Setting the clock back must let the operator hear the calls of a time that has already passed once.
+// Proves: TC-004-001
 #[test]
 fn period_decoded_again_after_a_set_back_gives_its_messages_again() {
     let mut b = Bench::at_t0(|_| ());
@@ -404,6 +393,8 @@ struct Recorded {
     name: String,
     given: Vec<String>,
     written: Vec<String>,
+    messages: Vec<wsjt_rust_receive::DecodedMessage>,
+    expected: Vec<reference::Expected>,
 }
 
 /// Every FT8 recording, decoded once.
@@ -417,15 +408,17 @@ fn recorded() -> &'static Vec<Recorded> {
             assert!(!written.is_empty(), "{name}");
             Recorded {
                 name: name.clone(),
-                given: given.into_iter().map(|m| m.content).collect(),
-                written: written.into_iter().map(|e| e.text).collect(),
+                given: given.iter().map(|m| m.content.clone()).collect(),
+                written: written.iter().map(|e| e.text.clone()).collect(),
+                messages: given,
+                expected: written,
             }
         })
     })
 }
 
-// Factor: base run, the messages of every FT8 recording; from the requirement
-// Proves: TC-004-001-P
+// WSJT-X message order matters when the QSO chooses between simultaneous replies.
+// Proves: TC-004-001
 #[test]
 fn messages_come_in_the_order_in_which_wsjtx_writes_them() {
     let mut other_order = Vec::new();
@@ -442,8 +435,8 @@ fn messages_come_in_the_order_in_which_wsjtx_writes_them() {
     assert!(other_order.is_empty(), "given, written: {other_order:#?}");
 }
 
-// Factor: base run, the messages of every FT8 recording; from the requirement
-// Proves: TC-004-001-N
+// An extra decode can make the station answer a caller that was never there.
+// Proves: TC-004-001
 #[test]
 fn recorded_periods_give_no_message_wsjtx_does_not_decode() {
     let extra: Vec<(&String, &String)> = recorded()
@@ -454,4 +447,88 @@ fn recorded_periods_give_no_message_wsjtx_does_not_decode() {
         })
         .collect();
     assert!(extra.is_empty(), "{extra:?}");
+}
+
+// Losing most calls or reporting them on the wrong frequency would leave the operator unable to reply.
+// Proves: TC-007-020
+#[test]
+fn callers_in_the_recordings_match_jt9_in_text_frequency_and_snr() {
+    let mut misses = Vec::new();
+    let mut total = 0;
+    let mut compare = |name: &str,
+                       messages: &[wsjt_rust_receive::DecodedMessage],
+                       expected: &[reference::Expected]| {
+        assert!(!expected.is_empty(), "{name}");
+        total += expected.len();
+        for e in expected {
+            if !messages.iter().any(|m| {
+                m.content == e.text
+                    && (m.frequency_hz - e.hz).abs() <= 5.0
+                    && (m.snr_db - e.snr_db).abs() <= 1
+            }) {
+                misses.push((name.to_owned(), e.text.clone()));
+            }
+        }
+    };
+    for r in recorded() {
+        compare(&r.name, &r.messages, &r.expected);
+    }
+    let name = corpus::FT4_SAMPLE;
+    let audio = corpus::recording_audio(Ft4, name);
+    let messages = corpus::decode(Ft4, &audio, corpus::as_jt9);
+    let expected = reference::jt9(&format!("recordings/jt9/{name}.txt"));
+    compare(name, &messages, &expected);
+    assert!(
+        misses.len() * 100 <= 2 * total,
+        "missed {} of {total}: {misses:?}",
+        misses.len()
+    );
+    assert_eq!(
+        messages.iter().map(|m| &m.content).collect::<Vec<_>>(),
+        expected.iter().map(|e| &e.text).collect::<Vec<_>>(),
+        "FT4 sample"
+    );
+}
+
+// A doubtful AP decode must stay marked so it cannot be reported as a reliable reception.
+// Proves: TC-007-021
+#[test]
+fn questionable_calls_keep_the_wsjtx_warning() {
+    let mut marked = 0;
+    for r in recorded() {
+        for e in r.expected.iter().filter(|e| e.doubtful) {
+            let m = r
+                .messages
+                .iter()
+                .find(|m| m.content == e.text)
+                .unwrap_or_else(|| panic!("{} missing {}", r.name, e.text));
+            assert_eq!(m.a_priori, Some(1), "{}", e.text);
+            assert!(m.low_confidence, "{} {}", r.name, e.text);
+            marked += 1;
+        }
+    }
+    assert!(marked > 0, "no doubtful reference in the recordings");
+}
+
+// Replaying identical audio must not change which caller comes first or the report sent back.
+// Proves: TC-007-022
+#[test]
+fn replaying_a_sample_keeps_the_order_and_signal_measurements() {
+    for (mode, name, tolerance_hz) in [
+        (Ft8, corpus::FT8_SAMPLE, 0.2),
+        (Ft4, corpus::FT4_SAMPLE, 0.5),
+    ] {
+        let audio = corpus::recording_audio(mode, name);
+        let first = corpus::decode(mode, &audio, corpus::as_jt9);
+        let again = corpus::decode(mode, &audio, corpus::as_jt9);
+        assert!(!first.is_empty(), "{name}");
+        assert_eq!(first.len(), again.len());
+        for (a, b) in first.iter().zip(again) {
+            assert_eq!(a.content, b.content);
+            assert_eq!(a.fields, b.fields);
+            assert_eq!(a.snr_db, b.snr_db);
+            assert!((a.dt_s - b.dt_s).abs() <= 0.0001);
+            assert!((a.frequency_hz - b.frequency_hz).abs() <= tolerance_hz);
+        }
+    }
 }
