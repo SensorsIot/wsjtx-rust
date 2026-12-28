@@ -172,7 +172,8 @@ package WsjtRustQSORequirements {
              Where a QSO with him ended unlogged before, a start on a message to the shack's
              callsign lets that QSO go on, with its dialogue and what else CL-010-34 says. Where one
              with him was logged, a CallStation on his R and signal report, RRR or RR73 starts no
-             QSO but answers him once, and one on his 73 starts nothing, as CL-010-42 says.
+             QSO but answers him once, and one on his 73 starts nothing, as CL-010-42 says. This
+             does not hold where the active QSO with him goes on at that message (CL-010-34).
              A station that cannot transmit starts QSOs as any other.
              Under the Hound CL-024-04 says which CallStation starts nothing and which first
              message the others give. */
@@ -315,7 +316,9 @@ package WsjtRustQSORequirements {
              he sends in it, but where an unlogged one goes on (CL-010-34).
              keptCallsigns holds an entry with wasLogged true and the number of answers for each
              station whose RR73 to the shack's callsign a start would answer now, beside the entries
-             of CL-010-34; it changes with that number and with each of the conditions. */
+             of CL-010-34; it changes with that number and with each of the conditions. The
+             condition on the active QSO is left aside here: the entry stays while a further QSO
+             with him is active. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
