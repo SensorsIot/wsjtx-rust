@@ -19,7 +19,7 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'After an end only the operator\'s double-click starts, and with Auto on a repeat is answered'
+    'After an end only the operator\'s double-click starts, with Auto on a repeat is answered, and a 73 in free text completes a QSO'
     {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 3; }
@@ -56,8 +56,8 @@ package WsjtRustManualSelectorRequirements {
                 doc /* In FT8. He answers, and the operator double-clicks his message. While the
                        shack sends its signal report, a free text with 73 on the Rx offset changes
                        nothing. After his R and signal report the shack sends RRR; a free text with
-                       73 far from both offsets, and one without 73 on the Rx offset, change nothing,
-                       and RRR goes on. Then a free text with 73 comes on the Rx offset: the QSO is
+                       73 far from both offsets, and one without the word 73 on the Rx offset,
+                       change nothing, and RRR goes on. Then a free text with 73 comes on the Rx offset: the QSO is
                        logged once, and nothing more is sent ('CL-010-02'). */
             }
         }

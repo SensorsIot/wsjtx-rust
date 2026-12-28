@@ -326,12 +326,12 @@ package WsjtRustQSORequirements {
              text is the same message), while the QSO is active. Messages of other stations and of
              the own parity change nothing.
              One message counts without the callsigns: in rogerSignalReport, rogers or signoff,
-             while activityInForce is not hound, a decoded free text of two words or more is taken
-             as his 73 when one of its words, separated by blanks, is exactly 73 or RR73, it is
-             decoded in a period of the parity opposite ownParity, and its frequency is within the
-             tolerance of WSJT-X of the Rx offset (qsoReceivePort.rxOffset) or of the Tx offset
-             (messageToSendPort.txOffset). Every rule of a counted 73 holds for it. No other free
-             text counts, and a 73 or RR73 alone, without callsigns, counts as nothing.
+             while activityInForce is not hound, a decoded free text with the word 73 or RR73 is
+             taken as his 73 when it is decoded in a period of the parity opposite ownParity and
+             its frequency is within the tolerance of WSJT-X of the Rx offset
+             (qsoReceivePort.rxOffset) or of the Tx offset (messageToSendPort.txOffset). The state
+             meant is the one before that period's first counted message, as for every message of
+             the period. Every rule of a counted 73 holds for it. No other free text counts.
              The classing of his messages, taken alike by the first message (CL-010-01): his grid
              locator is a GridReceived, his signal report a SignalReportReceived, his R and signal
              report a RogerSignalReportReceived, his RRR or RR73 a RogersReceived, his 73 a
@@ -418,7 +418,7 @@ package WsjtRustQSORequirements {
             reference = "WSJT-X at the behaviour baseline: QsoProgress.hpp (QSOProgress), "
                 + "Protocol.md 3.5.7";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
