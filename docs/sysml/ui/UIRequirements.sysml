@@ -1413,7 +1413,6 @@ package WsjtRustUIRequirements {
         subject shack : WsjtRustShack::Shack;
         objective {
             verify 'CL-073-01' { subject :>> ui = shack.shackUI; }
-            verify 'CL-073-01' { subject :>> ui = shack.stations.ui; }
         }
     }
 
