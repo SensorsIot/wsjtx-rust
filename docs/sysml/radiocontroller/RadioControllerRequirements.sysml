@@ -72,9 +72,11 @@ package WsjtRustRadioControllerRequirements {
              every other value its twins keep once in each period (CL-044-10); each of them where
              the radio can be asked for it (CL-008-06); while the radio may be keyed nothing but
              the meters ('CL-008-17'). What follows a reading that fails stands in CL-008-06.
-             Nothing else waits for these readings. What the radio controller sends to the radio by
-             itself are these readings, the settings back of CL-044-10 and the releases of
-             CL-008-09.
+             Nothing else waits for these readings but, on a radio through CAT, what waits for the
+             end of the first poll of a new link: a slice to become live (CL-008-06), a key with
+             the shift before it (CL-008-09) and a Tune check (CL-009-11).
+             What the radio controller sends to the radio by itself are these readings, the
+             settings back of CL-044-10 and the releases of CL-008-09.
              The shack's slices are the slices attached to its stations, and no other: a slice
              SmartSDR or another client holds is never attached, changed or closed (CL-013-04).
              The radio controller keeps as many of them open as the slice count (sliceCount of
@@ -2126,6 +2128,7 @@ package WsjtRustRadioControllerRequirements {
 
     verification <'TC-009-021'> 'Failed exchanges and the radio link' {
         subject link : WsjtRustRadioController::CatLink;
+        in ref transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* Three readings of a poll fail in a row, one refused, one not understood, one without
                an answer: the link is there after the first and the second, goes missing at the
                third, and no fault begins. Two readings of a poll get no answer, the next is
@@ -2213,7 +2216,10 @@ package WsjtRustRadioControllerRequirements {
                line for the refused exchange, with its time of day, what was asked and how it
                ended, and none for the answered ones of the same run. Two readings of a poll get no
                answer, and the first line brings the file to rotateBytes: the file moves in the
-               place of the older one, and no line is lost. */
+               place of the older one, and no line is lost. Lines that differ only in their time of
+               day, only in what was asked (also only in the port, the rate or the value set) or
+               only in how they ended (rejected, timeout, protocol, a serial port that failed) have
+               different texts, and each text is one line. */
         objective { verify 'CL-008-21'; }
     }
 

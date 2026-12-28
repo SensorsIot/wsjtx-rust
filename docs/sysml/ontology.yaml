@@ -1660,9 +1660,11 @@ sliceLive:
     gone."
   limits: "The slice twin owns it from what the radio reports; the station reads it through its
     receive, the ShackUI of every slice. After a change of the radio settings no slice is live
-    until the new radio has been given its dial frequency and the other values kept for it. A
-    station whose slice is not live is in startup, its controls show it, and a transmission on it
-    ends at once; the station keeps everything else."
+    until the new radio has been given its dial frequency and the other values kept for it. The
+    exception: with the radio settings unchanged, a slice live when the radio link goes missing
+    stays live without it, and on the new link before its first poll has ended, unless the close
+    of the old one does not end. A station whose slice is not live is in startup, its controls
+    show it, and a transmission on it ends at once; the station keeps everything else."
   source: "ours"
 
 slice count:
