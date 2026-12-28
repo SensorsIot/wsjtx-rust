@@ -465,7 +465,7 @@ package WsjtRustSettings {
         attribute udpTargets : UDPTarget[0..*] ordered {
             doc /* The UDPTargets, at most WsjtRustShackLog::ProtocolValues::udpTargetsMax: at first
                    one, 127.0.0.1 at port 2237, enabled, selecting every UDPMessage, with
-                   multicastTtl 1 and no multicastInterface ('CL-040-01'). WSJT-X's UDP Server. */
+                   multicastTtl 1 and no multicastInterface. WSJT-X's UDP Server. */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: UDPServer and UDPServerPort of "
                     + "Configuration.cpp, 127.0.0.1 and 2237 at the first start";
@@ -473,8 +473,8 @@ package WsjtRustSettings {
         }
         attribute tqslPath : String[0..1] {
             doc /* The path of ARRL's program TQSL on the shack's PC, by which the shack log
-                   uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
-                   given by an empty path. */
+                   uploads to LoTW ('CL-010-33'); absent at first, and then TQSL is taken
+                   from the PC's search path. Else not empty; none is given by an empty path. */
         }
         attribute lotwStationLocations : LoTWStationLocation[0..*] ordered {
             doc /* The LoTWStationLocation of each callsign of the shack, by which the shack log

@@ -104,7 +104,9 @@ impl LogFolder {
     }
 }
 
-/// Puts a file of `content` at `path`, in one step.
+/// Puts a file of `content` at `path`, in one step: it is written beside it and then renamed. A
+/// run that ends within a write, as at a power cut, leaves the file as it was and never half
+/// written.
 fn put(path: &Path, content: &[u8]) -> io::Result<()> {
     // Beside the file until it takes its place.
     let mut new = path.to_owned().into_os_string();
@@ -194,6 +196,9 @@ fn store_error(error: io::Error) -> StoreError {
     }
 }
 
+/// Unlike WorkedBefore::add of WSJT-X (logbook/WorkedBefore.cpp) it creates no directory, and it
+/// does not write into a log file that has appeared since the start: that file can hold QSOs the
+/// shack log has not read.
 impl StoreSeam for LogFolder {
     fn path(&self, file: &ShackLogFile) -> PathBuf {
         self.folder.join(stem_of(file) + ENDING)
@@ -281,8 +286,9 @@ impl Default for OperatingSystemUdp {
 
 impl UdpSeam for OperatingSystemUdp {
     /// An IP address opens its link in the call. A host name is resolved by the PC's resolver
-    /// on a thread of its own, and the link opens to the first address it gives; the opening
-    /// runs as long as the resolver takes.
+    /// on a thread of its own, and the link opens to the first address it gives, as WSJT-X does.
+    /// The opening runs as long as the resolver takes: nothing waits for it, so that a time limit
+    /// would only give up a name that still resolves.
     fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
         if let Ok(ip) = opening.address.parse::<IpAddr>() {
             let link = open_link(SocketAddr::new(ip, opening.port), &opening.multicast);

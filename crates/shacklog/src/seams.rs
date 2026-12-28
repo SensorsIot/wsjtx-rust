@@ -56,8 +56,8 @@ pub trait ShackTimeSeam {
 pub struct PassedTimeMs(pub i64);
 
 /// The passed time of the heartbeat's pulse, the decode hold, the wait for a locked log file and
-/// TQSL's time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). The SysmlModel has no
-/// port or part for it. OperatingSystemPassedTime fills it.
+/// TQSL's time limit. The SysmlModel has no port or part for it. OperatingSystemPassedTime fills
+/// it.
 pub trait PassedTimeSeam {
     /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
     fn read(&self) -> PassedTimeMs;
@@ -189,7 +189,7 @@ pub struct LinkOpening {
     pub multicast: MulticastOptions,
 }
 
-/// The options of a link to a multicast address ('CL-040-01').
+/// The options of a link to a multicast address.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MulticastOptions {
     /// UDPTarget::multicastTtl: the TTL, or the hop limit for IPv6, from 0 to 255.
@@ -231,7 +231,7 @@ pub trait TqslProcess {
 pub struct TqslCommand {
     /// The program.
     pub program: TqslProgram,
-    /// Its arguments, as LoTWUploadLink gives them, the file last.
+    /// Its arguments, the file last.
     pub arguments: Vec<OsString>,
 }
 
@@ -261,8 +261,8 @@ pub trait UploadFileSeam {
     fn remove(&mut self, path: &Path) -> io::Result<()>;
 }
 
-/// The path of the signed file of the run of TQSL that is given the ADIF file at `path`
-/// (LoTWUploadLink).
+/// The path of the signed file of the run of TQSL that is given the ADIF file at `path`. No other
+/// path will do: TQSL up to 2.8.1 ignores -o and writes there.
 pub(crate) fn signed_path(path: &Path) -> PathBuf {
     path.with_extension("tq8")
 }
@@ -277,8 +277,8 @@ pub struct FileNotWritten {
 }
 
 /// The PC's random source, from which the shack log draws the 'app_wsjtrust_contact_id' of a
-/// record added by a log import ('CL-010-18'). The SysmlModel has no port or part for it. The
-/// product fills it with wsjt_rust_settings::OperatingSystemRandom.
+/// record added by a log import. The SysmlModel has no port or part for it. The product fills it
+/// with wsjt_rust_settings::OperatingSystemRandom.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u32(&mut self) -> u32;

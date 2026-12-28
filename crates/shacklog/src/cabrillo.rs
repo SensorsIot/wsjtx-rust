@@ -1,4 +1,6 @@
-//! The Cabrillo file of a contest's QSOs ('CL-010-21'), as WSJT-X's Export Cabrillo writes it.
+//! The Cabrillo file of a contest's QSOs ('CL-010-21'). Its header is written as
+//! widgets/ExportCabrillo.cpp of WSJT-X writes it, its QSO lines as export_qsos of
+//! models/CabrilloLog.cpp.
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_settings::CabrilloHeader;
@@ -8,7 +10,9 @@ use crate::kept::ContestSelection;
 use crate::record;
 
 /// The records of `records` in the window of `selection`, in the order of their start, those of
-/// the same start in the order of the shack log.
+/// the same start in the order of the shack log. WSJT-X exports a contest log of its own, which
+/// grows until the operator resets it. Here the one shack log holds every QSO, and the latest
+/// selection of the contest takes the place of the reset.
 pub(crate) fn window<'a>(
     records: &'a [ShackLogRecord],
     selection: &ContestSelection,

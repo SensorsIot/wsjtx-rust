@@ -35,9 +35,10 @@ use crate::seams::{
 };
 use crate::signed_file::SignedFile;
 
-/// lotwUploadMaxSeconds in ms.
+/// LOTW_UPLOAD_MAX_SECONDS in ms.
 const LOTW_UPLOAD_MAX_MS: i64 = LOTW_UPLOAD_MAX_SECONDS * 1000;
-/// TQSL's exit code for every QSO signed and, where asked, uploaded ('CL-010-33').
+/// TQSL's exit code for every QSO signed and, where asked, uploaded. The codes are those of
+/// apps/tqslapp.h of TQSL 2.8.
 const ALL_EXIT_CODE: i32 = 0;
 /// TQSL's exit code for no QSO signed.
 const NONE_EXIT_CODE: i32 = 8;
@@ -328,7 +329,7 @@ pub struct ShackLog {
     /// The callsigns whose file could not be used: a change for one meets a write error.
     unreadable: HashSet<String>,
     records_revision: u64,
-    /// ShackLog::contestSelections, those among them whose change waits.
+    /// The contest selections of the present callsign log, those among them whose change waits.
     selections: Vec<ContestSelection>,
     changes: VecDeque<Change>,
     writing: Option<Writing>,
@@ -338,7 +339,7 @@ pub struct ShackLog {
     next_contest_serial: i64,
     /// The contest selected for the shack as last told, with the moment of its selection.
     selected: Option<(Contest, String)>,
-    /// ShackLog::lastQSOOfStation, with the records.
+    /// The last record of each station's QSO kept in this run, by the station's letter.
     last_qsos: Vec<(String, ShackLogRecord)>,
     shack_ended: bool,
     uploads: Uploads,
@@ -355,8 +356,8 @@ impl ShackLog {
 
     /// WsjtRustShackLog::ShackLog at the shack's start, for the callsign the settings hold in this
     /// call. It reads the log files in this call, which tells ReadersSeam the values it changes,
-    /// logFileRead among them; where a file is locked the read ends in a later operation
-    /// ('CL-010-23'). It opens no link.
+    /// logFileRead among them; where a file is locked the read ends in a later operation. It
+    /// opens no link.
     pub fn new(seams: ShackLogSeams) -> Self {
         let present = callsign_of(&seams.settings.callsign());
         let selected = selection(seams.settings.as_ref());
@@ -412,7 +413,9 @@ impl ShackLog {
         });
     }
 
-    /// ShackLog::logAgainPort.logAgain; its LogAgainAnswer goes out through ControlsSeam.
+    /// ShackLog::logAgainPort.logAgain; its LogAgainAnswer goes out through ControlsSeam. Unlike
+    /// WSJT-X's Log QSO it logs nothing: every completed QSO is logged already, and an external
+    /// log that missed it gets it again.
     pub fn log_again(&mut self, log_again: LogAgain) {
         self.operation(|log, _| {
             log.after_read(move |log| {
@@ -435,7 +438,7 @@ impl ShackLog {
     /// through ShackUISeam.
     pub fn export_cabrillo(&mut self, export_cabrillo: ExportCabrillo) {
         self.operation(|log, _| {
-            // The file has the header as it is when the request comes ('CL-010-21').
+            // The header as it is when the request comes, also where that waits for the start.
             let header = log.seams.settings.cabrillo_header();
             log.after_read(move |log| {
                 let callsign = log.present.as_deref().unwrap_or_default();
@@ -993,6 +996,8 @@ impl ShackLog {
     }
 
     /// A record of a CompletedQSO kept: QSOKept, the station's last QSO, and the external logs.
+    /// These get only a QSO that is kept, where WSJT-X (acceptQSO) sends one also when its write
+    /// failed: an external log shall not hold a QSO that the shack log lacks.
     fn qso_kept(&mut self, qso: LogQSO, callsign: &str) {
         let log = self.logs.get(callsign);
         let record = log.and_then(|log| log.kept().records.last());
@@ -1064,7 +1069,7 @@ impl ShackLog {
     }
 
     /// The records of a log import by the callsign log each goes to, one that names no callsign
-    /// with that of the present one.
+    /// that can be read with that of the present one: its QSO is taken all the same.
     fn by_callsign_log(
         &self,
         records: Vec<ShackLogRecord>,
@@ -1113,7 +1118,7 @@ impl ShackLog {
         format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now))
     }
 
-    // contestSelections and the contest serial ('CL-010-21', 'CL-085-03').
+    // The contest selections and the contest serial ('CL-010-21', 'CL-085-03').
 
     /// The contest selected when the shack starts counts as a selection where the present callsign
     /// log does not know its moment ('CL-010-37').
@@ -1136,7 +1141,7 @@ impl ShackLog {
             return;
         }
         self.selected.clone_from(&selected);
-        // The end of a selection changes neither contestSelections nor the contest serial.
+        // The end of a selection changes nothing: its Cabrillo file can still be asked for.
         if let Some((contest, selected_at)) = selected {
             self.select(contest, selected_at);
         }
@@ -1268,7 +1273,8 @@ impl ShackLog {
         }
     }
 
-    /// Writes the ADIF file of a run and starts TQSL with it, as LoTWUploadLink says.
+    /// Writes the ADIF file of a run and starts TQSL with it. Its command line is described at
+    /// lotw.arrl.org/lotw-help/cmdline.
     fn start_tqsl(
         &mut self,
         kind: &RunKind,
@@ -1286,10 +1292,14 @@ impl ShackLog {
             }
             LoTWUploadCause::FileNotWritten
         })?;
+        // -d and -x: TQSL opens no dialog, neither for a range of dates nor for its result. Nobody
+        // would answer it at the shack's end.
         let mut arguments: Vec<OsString> = vec!["-d".into()];
         if matches!(kind, RunKind::Uploading { .. }) {
             arguments.push("-u".into());
         }
+        // -a all: with any other choice TQSL leaves out a QSO it signed before, though LoTW may
+        // never have received it.
         arguments.extend(["-a", "all", "-x", "-l", &upload.location].map(OsString::from));
         arguments.extend(["-c", &upload.callsign].map(OsString::from));
         if matches!(kind, RunKind::Signing) {
@@ -1344,6 +1354,9 @@ impl ShackLog {
             }
             RunKind::Uploading { left_out } => {
                 self.remove_files(&file);
+                // 8 and 9 fail here: TQSL left out records it had just signed, and does not say
+                // which. What LoTW may have taken unmarked, also at a time limit or a broken
+                // connection, goes again at the next end: better twice at LoTW than never.
                 let failure = match ended {
                     Ok(ALL_EXIT_CODE) => None,
                     Ok(exit_code) => Some(LoTWUploadCause::TqslFailed { exit_code }),

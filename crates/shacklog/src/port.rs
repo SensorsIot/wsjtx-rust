@@ -130,7 +130,7 @@ pub struct CabrilloFile {
     pub text: String,
 }
 
-/// WsjtRustShackLog::CabrilloRefused: the contest was never selected at a station.
+/// WsjtRustShackLog::CabrilloRefused: the contest was never selected in the present callsign log.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CabrilloRefused {
     /// exportCabrillo: the request answered.
@@ -200,7 +200,8 @@ pub enum ImportRefusalReason {
     CutOff,
     /// qsoUnreadable: what defines a QSO of the file cannot be read.
     QsoUnreadable(ADIFault),
-    /// noCallsign: the run has no present callsign log, and a record of the file names no callsign.
+    /// noCallsign: the run has no present callsign log, and a record of the file names no callsign
+    /// that can be read.
     NoCallsign,
     WriteError,
 }

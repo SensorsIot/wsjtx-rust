@@ -608,25 +608,6 @@ package WsjtRustNeeds {
 
     verification <'TC-000-011'> 'Each station given to an external log' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
-        enum def Course {
-            doc /* What a station does while an external log listens, and what that log gets. */
-            enum operating {
-                doc /* A station decodes a period, changes its band and logs a QSO. The external log
-                       gets, under the Id of the station, each decoded message of that period once
-                       as Decode, one Clear and a Status with the new dial frequency at the change
-                       of the band, and the QSO once as QSO Logged and then as Logged ADIF, both
-                       with the values its record has. */
-            }
-        }
-        in course : Course default Course::operating {
-            ref :> environment.externalLog; ref :> environment.externalLogMessages;
-            ref :> environment.shack.radioController.sliceTwins.bandChoicePort.chooseBand;
-            ref :> environment.shack.shackLog.records;
-            ref :> environment.shack.shackLog.externalLogPort.stationStatus;
-            ref :> environment.shack.shackLog.externalLogPort.stationDecode;
-            ref :> environment.shack.shackLog.externalLogPort.decodesCleared;
-            ref :> environment.shack.shackLog.externalLogPort.completedQSO; }
         objective {
             verify 'FR-036';
             verify WsjtRustShackLogRequirements::'CL-040-01' {
@@ -660,43 +641,6 @@ package WsjtRustNeeds {
 
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
-        enum def Course {
-            doc /* Which QSOs are not yet sent and what TQSL does with them, and what is sent and
-                   marked. */
-            enum twoCallsigns {
-                doc /* QSOs are logged under two callsigns, each with its station location. At the
-                       shack's end TQSL gets the QSOs of each callsign by themselves, with that
-                       callsign and its station location, and each QSO with the values its record
-                       has. Each is marked sent on the UTC day of the shack time. */
-            }
-            enum failedThenSent {
-                doc /* The upload fails after TQSL has signed the QSOs: none is marked sent, and the
-                       next start gives the lotwUploadFailure. The next end sends them, though TQSL
-                       has signed them before, and the lotwUploadFailure is gone. */
-            }
-            enum notSigned {
-                doc /* TQSL cannot sign one of the QSOs: the others are sent, and the next start
-                       gives it as not signed. Once TQSL signs it, it is sent and given no more. */
-            }
-            enum largeLog {
-                doc /* More QSOs than one end of the shack can send, and a new one logged before the
-                       next end: the first end stops at the time limit and leaves a
-                       lotwUploadFailure (timeLimit); the new one goes first at the next; after
-                       further ends all are sent, and the end that sends the last part removes the
-                       lotwUploadFailure. After each end exactly the QSOs of the parts TQSL took are
-                       marked sent. */
-            }
-        }
-        in course : Course default Course::twoCallsigns {
-            ref :> environment.lotwUpload;
-            ref :> environment.shack.shackLog.settingsPort.lotwStationLocations;
-            ref :> environment.shack.shackLog.shackTimePort;
-            ref :> environment.shack.shackLog.callsignLogs;
-            ref :> environment.shack.shackLog.records;
-            ref :> environment.shack.shackLog.lotwUploadFailures;
-            ref :> environment.shack.shackLog.logFilePort.lotwNotSigned;
-            ref :> environment.shack.shackLog.logFilePort.lotwNotSignedQSOs; }
         objective {
             verify 'FR-037';
             verify WsjtRustShackLogRequirements::'CL-010-33' {

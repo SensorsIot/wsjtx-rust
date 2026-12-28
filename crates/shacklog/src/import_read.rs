@@ -11,13 +11,16 @@ use crate::import_value::{is_space, judge, Judged};
 use crate::port::{ADIFault, ADIFaultKind, ImportRefusalReason};
 use crate::record::{self, FIELD_NAMES, PROGRAM_ID};
 
-/// What defines a QSO, in the order a fault of it is named.
+/// What defines a QSO, in the order a fault of it is named. A record must have exactly one value
+/// of each, else the file is refused: two QSOs that ran together by a lost "<eor>" must never
+/// become one, not even where their values are the same.
 const THE_FOUR: [&str; 4] = ["call", "qso_date", "time_on", "mode"];
 
 /// The programid of LoTW's report.
 const LOTW: &str = "LoTW";
 
-/// The fields LoTW's report names in its own way, with their names in ShackLogRecord.
+/// The fields LoTW's report names in its own way, with their names in ShackLogRecord: there
+/// qsl_rcvd is LoTW's own confirmation and no paper card.
 const NAMED_BY_LOTW: [(&str, &str); 2] =
     [("qsl_rcvd", "lotw_qsl_rcvd"), ("qslrdate", "lotw_qslrdate")];
 
@@ -173,8 +176,11 @@ fn read_segment(text: &FileText<'_>, start: usize, is_own: bool) -> Segment {
 }
 
 fn program_of(id: &str) -> Program {
-    // No limit of a file is one of a programid, so that only its characters are corrected.
+    // No limit of a file is one of a programid, so that only its characters are corrected. White
+    // space around it stays, so that " LoTW" is not LoTW: only what the program itself writes
+    // has its records read in a way of their own.
     let id = judge("programid", id, None).reading.unwrap_or_default();
+    // In capitals only, as the shack log writes it.
     if id == PROGRAM_ID {
         Program::Own
     } else if id.eq_ignore_ascii_case(LOTW) {
@@ -255,6 +261,8 @@ fn take(
             (None, code) => code.map(|code| (code, None)),
             (Some(reading), code) => match taken.get(name).copied() {
                 Some(first) if std::ptr::eq(first, value) => code.map(|code| (code, Some(reading))),
+                // Compared exactly, so that '20M' after '20m' is named too: the operator sees
+                // every value that is not taken as it stands.
                 Some(first) if first.reading.as_ref() != Some(reading) => {
                     Some((ADIFaultKind::RepeatedField, None))
                 }
