@@ -336,11 +336,6 @@ impl OpenRig {
                     && self.has_function(ffi::FUNCTION_SET_SPLIT_FREQ),
             ),
             (RadioAbility::ReadAlc, self.gives_level(ffi::LEVEL_ALC)),
-            (
-                RadioAbility::ReadPower,
-                self.gives_level(ffi::LEVEL_RFPOWER_METER),
-            ),
-            (RadioAbility::ReadSwr, self.gives_level(ffi::LEVEL_SWR)),
         ]
         .into_iter()
         .filter_map(|(ability, has)| has.then_some(ability))

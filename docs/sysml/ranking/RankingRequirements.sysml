@@ -194,8 +194,8 @@ package WsjtRustRankingRequirements {
              gives it WorkedBeforeResult::workedThisBandAndOperatingMode: worked. With skipWorked
              off no decoded message fails this line. While the station's band is unknown no
              callsign is worked.
-             The other station's callsign has fewer than three characters, no digit or no letter,
-             or ends in /R: callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
+             The other station's callsign has fewer than three characters, no digit or no letter:
+             callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
              RR73 or 73 to another callsign than the shack's: notCQ.
              The region fails by RegionKind: for dx unless the station's continent (CL-039-33) and
              the other station's are both known and differ; for selected unless the other
@@ -245,6 +245,17 @@ package WsjtRustRankingRequirements {
         WsjtRustRanking::WhyText::onText, WsjtRustRanking::WorkedBeforeThingNames,
         WsjtRustRanking::OperatingModeNames {
         what = "the words and separators of a candidate's why";
+    }
+
+    verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
+        subject ranking : WsjtRustRanking::Ranking;
+        doc /* A CQ of a station whose callsign ends in /R has the same rank, kind, why and contest
+               facts as the same CQ of the callsign without /R, each evaluated alone, once under an
+               operating strategy and once under a selected contest whose DuplicateQSORule is not
+               perBandGrid. A CQ of a callsign without a digit has no rank and the why
+               callsignGuard under an operating strategy. */
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-097-02'; verify 'CL-063-04'; }
     }
 
     requirement <'CL-097-15'> 'No rank in the retry pause after a QSO' {
@@ -895,9 +906,8 @@ package WsjtRustRankingRequirements {
              wanted, with the why that requirement gives it; a QSO with the station is a duplicate
              QSO by the count (CL-063-09), on the station's band, in the class of modes digital
              and from the first four characters of the grid locator in its message:
-             duplicateQSOText; the callsign fails the callsign guard of CL-097-02, under
-             DuplicateQSORule::perBandGrid the callsign without an ending /R: callsignGuard; the
-             decoded message is neither a CQ nor an RR73 or 73 to another callsign: notCQ; the
+             duplicateQSOText; the callsign fails the callsign guard of CL-097-02: callsignGuard;
+             the decoded message is neither a CQ nor an RR73 or 73 to another callsign: notCQ; the
              DXCCEntity, the US-state or the CQ directive list of the contest's rankingKeys, in
              this order, fails as CL-097-02 says: that line's why. unknownBand and
              bandNotInContest cannot both apply, since an unknown band is compared with no band;

@@ -6,16 +6,9 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-006-02'> 'Receive readiness' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST tell, while the station is active, whether it is ready and, while it is
-             not, why.
-             It is ready while its slice twin gives audio (audioReady), and not ready otherwise,
-             with the reason noSliceAudio. Its life is decoding while it is ready and a decoder
-             run of CL-007-05 is in work (decoderRunInWork), waiting while it is ready and none
-             is, and notReady otherwise. When the audio comes back while a decoder run it withdrew
-             has not ended, it is decoding until that run ends. No part switches it on or off.
-             It gives receiveReady to the band picture and the waterfall, and the reason
-             (notReadyReason) to the waterfall. */
-        require 'CL-007-05' { in :>> receive = receive; }
+        doc /* Receive MUST tell, while the station is active, whether it is ready.
+             It is ready while its slice twin gives audio (audioReady), and not ready otherwise.
+             No part switches it on or off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

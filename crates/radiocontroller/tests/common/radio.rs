@@ -118,6 +118,8 @@ pub struct Radio {
     pub vox: bool,
     pub output_power: f64,
     pub transmitting: bool,
+    /// The meter of the ALC on Hamlib's scale; none: the radio refuses to give it.
+    pub alc: Option<f64>,
     /// The meter of the SWR on Hamlib's scale; none: the radio refuses to give it.
     pub swr: Option<f64>,
     open: Option<(String, i64)>,
@@ -154,8 +156,6 @@ pub fn every_ability() -> Vec<RadioAbility> {
         RadioAbility::SetPower,
         RadioAbility::Split,
         RadioAbility::ReadAlc,
-        RadioAbility::ReadPower,
-        RadioAbility::ReadSwr,
     ]
 }
 
@@ -192,6 +192,9 @@ impl FakeRadio {
             vox: false,
             output_power: 1.0,
             transmitting: false,
+            // Below the ALC limit, and the output power at the power target of a band at 100 %: a
+            // transmission moves no level.
+            alc: Some(0.01),
             swr: Some(1.1),
             open: None,
             scripts: Vec::new(),
@@ -312,9 +315,10 @@ impl Radio {
             HamlibExchange::ReadTransmitting => Ok(HamlibAnswer::Switch(self.transmitting)),
             HamlibExchange::ReadVox => Ok(HamlibAnswer::Switch(self.vox)),
             HamlibExchange::ReadOutputPower => Ok(HamlibAnswer::Level(self.output_power)),
-            // Below the ALC limit and at the power target of a band at 100 %: a transmission
-            // moves no level.
-            HamlibExchange::ReadMeter(Meter::Alc) => Ok(HamlibAnswer::Level(0.01)),
+            HamlibExchange::ReadMeter(Meter::Alc) => self
+                .alc
+                .map(HamlibAnswer::Level)
+                .ok_or(ExchangeFailure::Rejected),
             HamlibExchange::ReadMeter(Meter::Po) => Ok(HamlibAnswer::Level(0.9)),
             HamlibExchange::ReadMeter(Meter::Swr) => self
                 .swr

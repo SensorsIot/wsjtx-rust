@@ -3,14 +3,14 @@
   real_time: true
   run: >-
     python project-settings/tools/ic7300_simulator.py --pair --
-    cargo test --locked -p wsjt-rust-hamlib
+    cargo test --locked --no-fail-fast -p wsjt-rust-hamlib
     --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found
     --test transmit_on_the_radio
     -- --ignored --show-output --test-threads=1
   filter: >-
     python project-settings/tools/ic7300_simulator.py --pair --
     python $HARNESS_PATH/core/tools/filter_run.py hamlib-simulator {filter}
-    @libtest cargo test --locked -p wsjt-rust-hamlib
+    @libtest cargo test --locked --no-fail-fast -p wsjt-rust-hamlib
     --test tc_009_019_exchanges --test tc_044_025_ports_read --test tc_044_028_level_found
     --test transmit_on_the_radio
     -- --ignored --show-output --test-threads=1

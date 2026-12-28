@@ -319,10 +319,6 @@ package WsjtRustRadioController {
             doc /* The commonAudioDrive as the settings keep it from one run to the next. */
         }
         attribute levelMode : LevelMode;
-        attribute alcKnown : ALCKnown {
-            doc /* Whether the radio gives its ALC, by the last reading of the meters. The
-                   transmitter twin owns it. */
-        }
         attribute finding : Boolean {
             doc /* The audio drive is being found. The transmitter twin owns it. */
         }
@@ -596,13 +592,6 @@ package WsjtRustRadioController {
         enum automatic;
     }
 
-    enum def ALCKnown {
-        doc /* Whether the radio gives its ALC, by the last reading of the meters. */
-        enum unknown;
-        enum available;
-        enum unavailable;
-    }
-
     enum def LevelResult {
         doc /* How a level finding ended. */
         enum levelSet;
@@ -808,8 +797,6 @@ package WsjtRustRadioController {
         enum split;
         enum dataRadioMode;
         enum readALC;
-        enum readPower;
-        enum readSWR;
     }
 
     attribute def FrequencyRange {
