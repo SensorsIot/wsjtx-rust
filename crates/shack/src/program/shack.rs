@@ -1069,7 +1069,6 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::StrategiesRevision(values.strategies_revision),
         UiValue::WantedListRevision(values.wanted_list_revision),
         UiValue::UnusableSaved(values.unusable_saved),
-        UiValue::RenamedStrategies(values.renamed_strategies),
         UiValue::MostWantedAttribution(values.most_wanted_attribution),
         UiValue::CountryFileStatus(values.country_file_status),
         UiValue::InputAudioEndpoint(values.input_audio_endpoint),

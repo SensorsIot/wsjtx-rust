@@ -136,7 +136,6 @@ impl ShackValue {
                 StrategiesRevision,
                 WantedListRevision,
                 UnusableSaved,
-                RenamedStrategies,
                 MostWantedAttribution,
                 CountryFileStatus,
                 InputAudioEndpoint,

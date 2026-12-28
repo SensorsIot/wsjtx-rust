@@ -104,7 +104,6 @@ pub fn shack_base() -> Vec<ShackValue> {
         }),
         ShackValue::DisplaySettings(display()),
         ShackValue::UnusableSaved(Vec::new()),
-        ShackValue::RenamedStrategies(Vec::new()),
         ShackValue::ShackContinent(Some(Continent::Eu)),
     ]
 }
