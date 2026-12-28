@@ -21,11 +21,11 @@ use crate::port::{
     EmergencyHaltRequest, MostWantedListDate, OffReason, SetAuto, ShackCloseAnswer, StationChosen,
     TransmitCondition,
 };
-use wsjt_rust_auto::{LeaveCount, Leaving, WaitReason};
+use wsjt_rust_auto::WaitReason;
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wsjt_rust_qso::{
-    FoxVerificationResult, HaltQSO, Message, MoveToFreeSlot, NoFreeSlot, SetTxOffset, StartCQ,
-    StartRefused, TxChoice,
+    FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, NoFreeSlot,
+    SetTxOffset, StartCQ, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -272,10 +272,8 @@ flows! {
 
 flows! {
     /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
-    /// one the station binds. A value two parts read has one row, since it has one owner. `left` and
-    /// `leave_count` are Auto's while Auto is on and the manual selector's while it is off, of which
-    /// the station has one at a time. The settings have none here: they are the shack's, and every
-    /// StationUI reads them there.
+    /// one the station binds. A value two parts read has one row, since it has one owner. The settings
+    /// have none here: they are the shack's, and every StationUI reads them there.
     /// `fox_verification_result` has every result of the periods Band Activity shows, in the order
     /// they came ('CL-057-03'), and is empty where there is none.
     StationValue,

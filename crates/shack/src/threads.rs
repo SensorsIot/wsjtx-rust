@@ -2,8 +2,8 @@
 //!
 //! - The shack's thread: Shack, ShackSettings and the ShackUI. It decides every change of a value
 //!   the stations share.
-//! - A thread for each station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto or
-//!   ManualSelector, and its StationUI. Receive's decoder has a thread of its own already.
+//! - A thread for each station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
+//!   ManualSelector and StationUI. Receive's decoder has a thread of its own already.
 //! - The radio thread: RadioController with its twins and the Transmit of every station, and
 //!   nothing else, so that neither the start nor the release of a transmission waits for a
 //!   station's decoding or ranking. What goes between a Transmit and the RadioController is a call

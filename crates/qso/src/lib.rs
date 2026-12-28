@@ -1,6 +1,6 @@
 //! WsjtRustQSO::QSO.
 //!
-//! The QSO runs on its station's thread, beside Receive, BandPicture, Ranking and Auto or the
+//! The QSO runs on its station's thread, beside Receive, BandPicture, Ranking, Auto and the
 //! ManualSelector. It is made on that thread and never leaves it, so none of its CodeSeams need be
 //! `Send`.
 //!
@@ -17,6 +17,7 @@
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod active;
+mod counts;
 mod dialogue;
 mod fox_code;
 mod fox_verification_link;
@@ -25,6 +26,7 @@ mod messages;
 mod operating_system;
 mod part;
 mod port;
+pub mod ranked_list;
 mod reading;
 mod record;
 mod seams;
@@ -32,6 +34,7 @@ mod tx_offset_choice;
 mod unlogged;
 mod utc;
 
+pub use counts::PskCase;
 pub use fox_verification_link::FoxVerificationLink;
 pub use limits::{
     busy_other_station_limits, dialogue_limits, fox_verification_limits, free_slot_choice_limits,
@@ -42,8 +45,9 @@ pub use operating_system::OperatingSystemRandom;
 pub use part::{QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, KeptCallsign, Message, MoveToFreeSlot, NoFreeSlot, QSOEnded,
-    SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionStarted,
+    FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, Message,
+    MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset, StartCQ, StartRefusal,
+    StartRefused, TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,

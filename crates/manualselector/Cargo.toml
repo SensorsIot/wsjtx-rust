@@ -9,9 +9,7 @@ publish = false
 workspace = true
 
 [dependencies]
-# The neighbours whose types cross the manual selector's ports: LeaveCount and Leaving, with the
-# counts behind them; StartCQ and QSOEnded; RankedList; OperatingStrategy and Contest.
-wsjt-rust-auto = { path = "../auto" }
+# The neighbours whose types cross the manual selector's ports: StartCQ and StartRefused;
+# RankedMessage.
 wsjt-rust-qso = { path = "../qso" }
 wsjt-rust-ranking = { path = "../ranking" }
-wsjt-rust-settings = { path = "../settings" }

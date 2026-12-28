@@ -1,5 +1,5 @@
-//! The thread of a station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto or
-//! ManualSelector, and its StationUI.
+//! The thread of a station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto,
+//! ManualSelector and StationUI.
 //!
 //! The parts call each other through `Ends`. What one gives another waits as a step until the call
 //! in which it gave it is over. Only Auto and the manual selector call the QSO at once, since they
@@ -299,18 +299,13 @@ const NO_QSO: APrioriContext = APrioriContext {
     qso_active: false,
 };
 
-/// The end of QSO::startPort: none in shutdown.
-enum Selector {
-    Auto(Box<Auto>),
-    Manual(Box<ManualSelector>),
-    None,
-}
-
 struct StationThread {
     ctx: Rc<Context>,
     place: Arc<StationPlace>,
     own: OwnStation,
-    selector: Selector,
+    /// Only while Auto is on (autoWhileOn), and none in shutdown.
+    auto: Option<Box<Auto>>,
+    manual_selector: ManualSelector,
     ui: StationUI,
     ui_ends: Rc<UiEnds<StationAct, UiChange>>,
     /// The requests at settingsUI, answered in their order.
@@ -429,7 +424,13 @@ impl StationThread {
         let ui_ends = Rc::new(UiEnds::default());
         let shown_at = ctx.shared.clock.passed_time().read();
         Self {
-            selector: manual_selector(&ctx),
+            auto: None,
+            manual_selector: ManualSelector::new(ManualSelectorSeams {
+                qso: Ends::of(&ctx),
+                manual_choice: Ends::of(&ctx),
+                rx_frequency_choice: Ends::of(&ctx),
+                manual_cq: Ends::of(&ctx),
+            }),
             ui: StationUI::new(StationUISeams {
                 owners: Box::new(StationUiEnds(letter, Rc::clone(&ui_ends))),
                 links: Box::new(StationUiEnds(letter, Rc::clone(&ui_ends))),
@@ -524,7 +525,6 @@ impl StationThread {
             }
             StationEvent::TransmissionStarted(transmission_started) => {
                 self.at_qso(|qso| qso.transmission_started(transmission_started));
-                self.at_manual_selector(ManualSelector::transmission_started);
             }
             StationEvent::PackedText(packed_text) => {
                 self.at_receive(|receive| receive.packed_text(packed_text));
@@ -619,17 +619,15 @@ impl StationThread {
     }
 
     fn at_auto(&mut self, call: impl FnOnce(&mut Auto)) {
-        if let Selector::Auto(auto) = &mut self.selector {
+        if let Some(auto) = &mut self.auto {
             call(auto);
             self.follow_qso();
         }
     }
 
     fn at_manual_selector(&mut self, call: impl FnOnce(&mut ManualSelector)) {
-        if let Selector::Manual(manual_selector) = &mut self.selector {
-            call(manual_selector);
-            self.follow_qso();
-        }
+        call(&mut self.manual_selector);
+        self.follow_qso();
     }
 
     /// Hands on what waits, in its order. A step whose call gives more leaves that to the loop that
@@ -709,7 +707,6 @@ impl StationThread {
     fn own_changed(&mut self, value: StationValue) {
         use wsjt_rust_auto::StationAttribute as ForAuto;
         use wsjt_rust_bandpicture::StationAttribute as ForBandPicture;
-        use wsjt_rust_manualselector::StationAttribute as ForManualSelector;
         use wsjt_rust_qso::StationAttribute as ForQso;
         use wsjt_rust_ranking::StationAttribute as ForRanking;
         use wsjt_rust_receive::StationAttribute as ForReceive;
@@ -728,9 +725,6 @@ impl StationThread {
             }
             StationValue::SelectedStrategy => {
                 self.at_ranking(|ranking| ranking.station_changed(ForRanking::SelectedStrategy));
-                self.at_manual_selector(|manual_selector| {
-                    manual_selector.station_changed(ForManualSelector::SelectedStrategy);
-                });
             }
             StationValue::QsoExchange => {
                 self.at_qso(|qso| qso.station_changed(ForQso::QsoExchange));
@@ -739,9 +733,6 @@ impl StationThread {
             StationValue::ActivityInForce => {
                 self.at_qso(|qso| qso.station_changed(ForQso::ActivityInForce));
                 self.at_auto(|auto| auto.station_changed(ForAuto::ActivityInForce));
-                self.at_manual_selector(|manual_selector| {
-                    manual_selector.station_changed(ForManualSelector::ActivityInForce);
-                });
             }
             StationValue::AutoOn => self.auto_changed(),
             StationValue::OwnParity => {
@@ -750,7 +741,7 @@ impl StationThread {
             StationValue::LastTransmissionStartMs => self.at_receive(|receive| {
                 receive.station_changed(ForReceive::LastTransmissionStartMs);
             }),
-            StationValue::InShutdown => self.selector = Selector::None,
+            StationValue::InShutdown => self.auto = None,
             // Only the StationUI shows them, or their readers read them when they need them.
             StationValue::SpecialActivity
             | StationValue::TxPower
@@ -763,25 +754,21 @@ impl StationThread {
         }
     }
 
-    /// autoOrManual: the one is made and the other dropped.
+    /// autoWhileOn: Auto is made or dropped. The QSO stays as it is ('CL-081-01').
     fn auto_changed(&mut self) {
         let auto_on = self.ctx.own(|own| own.auto_on);
         self.ctx.to_transmit(TransmitEvent::AutoOn(auto_on));
         self.tell_slice_twin();
         if !self.own.in_shutdown() {
-            self.selector = if auto_on {
-                Selector::Auto(Box::new(Auto::new(AutoSeams {
+            self.auto = auto_on.then(|| {
+                Box::new(Auto::new(AutoSeams {
                     qso: Ends::of(&self.ctx),
                     settings: Ends::of(&self.ctx),
                     receive: Ends::of(&self.ctx),
                     transmit: Ends::of(&self.ctx),
                     station: Ends::of(&self.ctx),
-                })))
-            } else {
-                manual_selector(&self.ctx)
-            };
-            // Either can end the QSO as it is made.
-            self.follow_qso();
+                }))
+            });
         }
         self.at_ranking(|ranking| {
             ranking.station_changed(wsjt_rust_ranking::StationAttribute::AutoOn);
@@ -790,7 +777,6 @@ impl StationThread {
 
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
         self.at_auto(|auto| auto.qso_ended(qso_ended));
-        self.at_manual_selector(|manual_selector| manual_selector.qso_ended(qso_ended));
     }
 
     fn receive_ready_changed(&mut self, receive_ready: bool) {
@@ -800,10 +786,7 @@ impl StationThread {
             ranking.band_picture_changed(wsjt_rust_ranking::BandPictureAttribute::ReceiveReady);
         });
         self.at_auto(Auto::receive_ready_changed);
-        self.at_manual_selector(|manual_selector| {
-            manual_selector
-                .station_changed(wsjt_rust_manualselector::StationAttribute::ReceiveReady);
-        });
+        self.at_qso(|qso| qso.station_changed(wsjt_rust_qso::StationAttribute::ReceiveReady));
         self.at_own(OwnStation::run);
     }
 
@@ -918,12 +901,6 @@ impl StationThread {
                 self.at_auto(|auto| auto.settings_changed(attribute));
             }
         }
-        if selected_contest {
-            self.at_manual_selector(|manual_selector| {
-                manual_selector
-                    .settings_changed(wsjt_rust_manualselector::SettingsAttribute::SelectedContest);
-            });
-        }
     }
 
     fn settings_answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
@@ -940,7 +917,9 @@ impl StationThread {
         self.ui.act_answered(id, ActAnswer::Item(Box::new(item)));
     }
 
+    /// The StationUI has the values before the act: it holds back by AutoOn ('CL-039-35').
     fn take_act(&mut self, act: StationAct, answered: Answered) {
+        self.give_values();
         let id = self.ctx.shared.draw_act();
         self.ui_ends.begun(id, answered);
         self.ui.act(id, act);
@@ -1076,10 +1055,7 @@ impl StationThread {
     fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
         // Only while receive is ready is it looked for among the kept messages ('CL-003-08').
         if !self.ctx.receive_ready.get() {
-            let refused = match &self.selector {
-                Selector::Manual(manual_selector) => manual_selector.refusal_unheard(),
-                Selector::Auto(_) | Selector::None => None,
-            };
+            let refused = Context::call(&self.ctx.qso, |qso| qso.call_refused());
             return refused.map_or(ActAnswer::Given, |refused| {
                 ActAnswer::Item(Box::new(AnswerItem::StartRefused(refused)))
             });
@@ -1153,14 +1129,7 @@ impl StationThread {
         if self.values_changed || now.0 - self.shown_at.0 >= SHOW_INTERVAL_MS {
             self.values_changed = false;
             self.shown_at = now;
-            for value in self.values_told.changes(self.values()) {
-                // Another one hides the periods shown ('CL-057-03').
-                self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
-                self.ui.value(value);
-            }
-            for value in self.slice_values_told.changes(self.slice_values()) {
-                self.ui.value(value);
-            }
+            self.give_values();
         }
         // The items go with the values, so that no page opens with a new band and the old periods.
         let changes = self.ui_ends.shown.take();
@@ -1173,6 +1142,18 @@ impl StationThread {
                 .station_changed(self.ctx.letter, &self.place, changes, items);
         }
         self.ui_ends.give_answers();
+    }
+
+    /// Gives the StationUI each value that has changed.
+    fn give_values(&mut self) {
+        for value in self.values_told.changes(self.values()) {
+            // Another one hides the periods shown ('CL-057-03').
+            self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
+            self.ui.value(value);
+        }
+        for value in self.slice_values_told.changes(self.slice_values()) {
+            self.ui.value(value);
+        }
     }
 
     /// The values the slice twin gives, none before the radio controller has it.
@@ -1229,6 +1210,8 @@ impl StationThread {
                 UiValue::OtherCallsign(qso.a_priori_context().other_callsign),
                 UiValue::BusyWith(qso.busy_with().map(str::to_owned)),
                 UiValue::HoundLimitReached(qso.hound_limit_reached()),
+                UiValue::Left(qso.left().cloned()),
+                UiValue::LeaveCount(qso.leave_count()),
                 UiValue::HoundVerified(qso.hound_verified()),
                 UiValue::FoxVerificationResult(qso.fox_verification_result().to_vec()),
             ]);
@@ -1262,33 +1245,14 @@ impl StationThread {
                 UiValue::RetryPauses(ranking.retry_pauses()),
             ]);
         });
-        let (auto, left, leave_count) = match &self.selector {
-            Selector::Auto(auto) => (Some(&**auto), auto.left(), auto.leave_count()),
-            Selector::Manual(manual_selector) => {
-                (None, manual_selector.left(), manual_selector.leave_count())
-            }
-            Selector::None => (None, None, None),
-        };
+        let auto = self.auto.as_deref();
         values.extend([
             UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
-            UiValue::Left(left.cloned()),
-            UiValue::LeaveCount(leave_count),
             UiValue::CqPauseLeft(auto.and_then(Auto::cq_pause_left)),
             UiValue::TxChoice(auto.and_then(Auto::tx_choice)),
         ]);
         values
     }
-}
-
-fn manual_selector(ctx: &Rc<Context>) -> Selector {
-    Selector::Manual(Box::new(ManualSelector::new(ManualSelectorSeams {
-        qso: Ends::of(ctx),
-        manual_choice: Ends::of(ctx),
-        rx_frequency_choice: Ends::of(ctx),
-        manual_cq: Ends::of(ctx),
-        settings: Ends::of(ctx),
-        station: Ends::of(ctx),
-    })))
 }
 
 fn ranking_refused(answer: Result<(), RankingRefused>) -> Option<AnswerItem> {

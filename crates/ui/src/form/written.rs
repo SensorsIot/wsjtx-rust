@@ -3,11 +3,11 @@
 use super::Features;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
-use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, WaitReason};
+use wsjt_rust_auto::WaitReason;
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_qso::{
-    FoxCheckResult, FoxVerificationResult, Message, NoFreeSlot, StartRefusal, StartRefused,
-    TxChoice,
+    FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message, NoFreeSlot,
+    StartRefusal, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
@@ -386,6 +386,7 @@ item!(FoxVerificationResult {
     offset_hz
 });
 choice!(StartRefusal {
+    ReceiveNotReady,
     SliceNotLive,
     CallsignOrGridUnusable,
     HoundCallsNoCq,
@@ -393,7 +394,6 @@ choice!(StartRefusal {
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
-    ReceiveNotReady,
     AlreadyLogged,
 });
 item!(OperatorAlertEntry {
@@ -470,8 +470,7 @@ item!(Leaving {
 choice!(LeaveReason {
     Repetitions,
     Gone,
-    TxChangesUsed,
-    CallingStation
+    TxChangesUsed
 });
 item!(RetryPause {
     other_callsign,
