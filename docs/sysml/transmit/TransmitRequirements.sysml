@@ -222,7 +222,7 @@ package WsjtRustTransmitRequirements {
         @CoderChoice { what = "a transmission whose AudioStarted does not come"; }
         @CoderChoice { what = "a change of ownParity or operatingMode before the waveform"; }
         @CoderChoice { what = "an approval that comes while nothing waits for it"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {

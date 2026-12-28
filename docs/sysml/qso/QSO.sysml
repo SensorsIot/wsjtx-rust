@@ -657,7 +657,6 @@ package WsjtRustQSO {
     item def TransmissionCompleted {
         doc /* A transmission has gone out to its end ('CL-009-03'), with the message of its
                TransmissionStarted. */
-        @BuildStatus { build = BuildProgress::planned; }
         item sentMessage : Message;
     }
 

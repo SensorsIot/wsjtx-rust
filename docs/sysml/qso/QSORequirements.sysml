@@ -276,7 +276,7 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "going on at a start during a CQ, without what the CQ sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
         @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-42'> 'A repeat after a logged QSO answered once' {
@@ -322,7 +322,7 @@ package WsjtRustQSORequirements {
              condition on the active QSO is left aside here: the entry stays while a further QSO
              with him is active. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -434,7 +434,7 @@ package WsjtRustQSORequirements {
             reference = "WSJT-X at the behaviour baseline: QsoProgress.hpp (QSOProgress), "
                 + "Protocol.md 3.5.7";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
@@ -555,7 +555,7 @@ package WsjtRustQSORequirements {
              foxVerifiedMinuteMs ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-045'> 'A QSO whose RRR went out is logged at its end without a 73' {
@@ -762,7 +762,7 @@ package WsjtRustQSORequirements {
              contest. It stays until the next start that begins, and is absent from then until the
              next such giving up, and before the first. */
         @CoderChoice { what = "the minutes left rounded up"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
@@ -871,7 +871,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
