@@ -143,7 +143,7 @@ package WsjtRustTransmit {
         attribute transmitterUse : TransmitterUse;
         attribute endCause : TransmitEndCause;
         attribute refusal : TransmissionRefusal[0..1] {
-            doc /* Present with refused alone. */
+            doc /* Transmit's own reason, present with refused alone, where transmit refused. */
         }
         attribute transmitterRefusal : TransmitterRefusal[0..1] {
             doc /* The transmitter twin's reason, present with refused alone, where that twin

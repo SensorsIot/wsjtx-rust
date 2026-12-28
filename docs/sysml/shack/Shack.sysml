@@ -346,8 +346,9 @@ package WsjtRustShack {
         }
         connection transmitJournal connect [1..6] stations.transmit.journalPort
             to [1] transmitJournalPort {
-            doc /* Each station's transmit tells the shack the start and the end of each transmission
-                   and each tune, and each message as it goes on the air, for the journal. */
+            doc /* Each station's transmit tells the shack the start and the end of each
+                   transmission and each tune, and each message as it goes on the air, for the
+                   journal. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         connection stationJournal connect [1..6] stations.journalPort to [1] stationJournalPort {

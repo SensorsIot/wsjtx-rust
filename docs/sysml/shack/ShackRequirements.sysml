@@ -480,9 +480,9 @@ package WsjtRustShackRequirements {
              A line has the UTC time of its event and, where the event is of a station, that
              station.
              A reason comes from the part that decided; the shack makes up none.
-             The journal never leaves the PC by itself. The lines of the last
-             journal.keptDays days are kept at least; older ones go first, so the journal does not
-             grow without end.
+             The journal never leaves the PC by itself.
+             The lines of the last journal.keptDays days are kept at least; older ones go first, so
+             the journal does not grow without end.
              Nothing waits for the journal. A line that cannot be written is lost, and nothing else
              changes: a QSO runs to its end and is logged.
              Of the settings only the band, OperatingMode, callsign and name of a strategy or a
