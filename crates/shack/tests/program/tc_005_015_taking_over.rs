@@ -686,8 +686,9 @@ fn with_a_record_of_an_unfinished_change_alone_in_the_data_directory_nothing_is_
     }
 }
 
-// Factor: programDirectory=everyFile
-// Proves: TC-005-015-E
+/// A log in the folder Logs does not keep the shack from taking over the operator's settings and
+/// QSOs, and it stays.
+// Proves: TC-005-015
 #[test]
 fn a_data_directory_with_its_folder_logs_alone_takes_everything_over() {
     let folder = TestFolder::new();
