@@ -29,7 +29,8 @@ use super::uis::Hub;
 use crate::shack::{PassedTimeMs, PassedTimeSeam, ShackLife, ShackStartRefusal, STATION_LETTERS};
 use crate::station::letter_name;
 use crate::threads::{
-    LogEvent, Published, RadioEvent, ShackEvent, StationEvent, ThreadPaceSeam, TransmitValues,
+    LogEvent, Published, RadioEvent, Rest, ShackEvent, ShackThread, StationEvent, ThreadPaceSeam,
+    TransmitValues,
 };
 
 /// The program's version, as it names itself to others.
@@ -139,10 +140,60 @@ impl Drop for EndsAllAtPanic {
     }
 }
 
-/// Every event that waits, or the first that comes within the pause with those behind it.
-pub(super) fn take_waiting<E>(events: &Receiver<E>, pause: Duration) -> Vec<E> {
-    let first = events.recv_timeout(pause);
+/// Every event that waits, or the first that comes within the pause with those behind it: the
+/// thread's rest, over the ThreadPaceSeam.
+pub(super) fn take_waiting<E>(
+    shared: &Shared,
+    thread: ShackThread,
+    events: &Receiver<E>,
+    pause: Duration,
+) -> Vec<E> {
+    let first = rest(shared, thread, events, pause, true);
     first.into_iter().chain(events.try_iter()).collect()
+}
+
+/// The thread sleeps for the pause, over the ThreadPaceSeam; the event that came meanwhile, where
+/// the seam looked for one.
+pub(super) fn sleep<E>(
+    shared: &Shared,
+    thread: ShackThread,
+    events: &Receiver<E>,
+    pause: Duration,
+) -> Option<E> {
+    rest(shared, thread, events, pause, false)
+}
+
+/// The thread rests, with no event that could end it.
+pub(super) fn sleep_without_events(shared: &Shared, thread: ShackThread, pause: Duration) {
+    let rest = Rest {
+        length: pause,
+        ends_at_event: false,
+        event_comes: &mut |_| false,
+    };
+    shared.thread_pace.rest(thread, rest);
+}
+
+fn rest<E>(
+    shared: &Shared,
+    thread: ShackThread,
+    events: &Receiver<E>,
+    length: Duration,
+    ends_at_event: bool,
+) -> Option<E> {
+    let mut first = None;
+    let rest = Rest {
+        length,
+        ends_at_event,
+        event_comes: &mut |longest| {
+            // One that has come is not lost to a second look.
+            if first.is_none() {
+                first = events.recv_timeout(longest).ok();
+            }
+            first.is_some()
+        },
+    };
+    shared.thread_pace.rest(thread, rest);
+    first
 }
 
 /// The stations of the shack, as every thread finds them.

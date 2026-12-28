@@ -32,8 +32,8 @@ use wsjt_rust_ui::{
 use super::log::{LogFillers, LogStart};
 use super::radio::RadioFillers;
 use super::shared::{
-    take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings, Shared, StationPlace,
-    Told, PAUSE,
+    sleep_without_events, take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings,
+    Shared, StationPlace, Told, PAUSE,
 };
 use super::station::{settings_answer_item, StationStart};
 use super::uis::{ShackUiEnds, UiEnds, Uis};
@@ -136,7 +136,7 @@ fn run(
         passed_time: Box::new(shared.clock.clone()),
     });
     while shack.waits_for_pc() {
-        std::thread::sleep(PAUSE);
+        sleep_without_events(shared, ShackThread::Shack, PAUSE);
         shared.thread_pace.before_events(ShackThread::Shack);
     }
     // Nothing reads the dataDirectory before it is ready, and no other shack works on it.
@@ -178,6 +178,8 @@ fn run(
             shared.origin.publish(Some(link.origin().to_owned()));
             announce(&link, fillers.standard_output.as_mut());
             thread.shack.listens(link.origin(), program_starts);
+            shared.thread_pace.starts(ShackThread::Radio);
+            shared.thread_pace.starts(ShackThread::Log);
             let others = [
                 spawn("radio", {
                     let shared = Arc::clone(shared);
@@ -213,7 +215,7 @@ fn run(
         thread.shack.listens_no_longer();
         link.end();
         while thread.shack.closes_windows() {
-            std::thread::sleep(PAUSE);
+            sleep_without_events(shared, ShackThread::Shack, PAUSE);
             shared.thread_pace.before_events(ShackThread::Shack);
         }
     }
@@ -510,6 +512,7 @@ impl crate::shack::StationsSeam for Ends {
         };
         shared.stations.set(letter, Some(place));
         shared.hub.station(letter, true);
+        shared.thread_pace.starts(ShackThread::Station(letter));
         let thread = spawn(&format!("station {}", letter_name(letter)), {
             let shared = Arc::clone(shared);
             move || station::run(shared, &events, start)
@@ -694,7 +697,7 @@ impl ShackThreadParts {
         } else {
             PAUSE
         };
-        let mut waiting = take_waiting(events, pause);
+        let mut waiting = take_waiting(&shared, ShackThread::Shack, events, pause);
         waiting.extend(self.answers.take());
         for event in halts_first(waiting) {
             self.take(event);

@@ -58,6 +58,6 @@ pub use station::{
     StationSettingsSeam, StationValue, TransmitSeam,
 };
 pub use threads::{
-    LogEvent, Published, RadioEvent, ShackEvent, ShackThread, StationEvent, ThreadPaceSeam,
-    TransmitEvent, TransmitValues,
+    LogEvent, OperatingSystemThreadPace, Published, RadioEvent, Rest, ShackEvent, ShackThread,
+    StationEvent, ThreadPaceSeam, TransmitEvent, TransmitValues,
 };

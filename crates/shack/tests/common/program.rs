@@ -66,9 +66,10 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shack::{
     socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
-    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession, OtherShackSeam,
-    PageOpening, PcSessionSeam, ProgramSeams, ShackLife, ShackProgram, ShackStartRefusal,
-    ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam, WindowPlace,
+    OperatingSystemFileMove, OperatingSystemOtherShack, OperatingSystemPcSession,
+    OperatingSystemThreadPace, OtherShackSeam, PageOpening, PcSessionSeam, ProgramSeams, Rest,
+    ShackLife, ShackProgram, ShackStartRefusal, ShackThread, StartErrorSeam, ThreadPaceSeam, UiAct,
+    UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
     LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam,
@@ -1028,8 +1029,9 @@ impl FlexSessionSeam for FlexStandIn {
 // The PC.
 
 /// The pace of the shack's threads and of the decoders: a test holds a thread of the shack, and the
-/// events sent to it wait. It also counts each thread's rounds and knows the decoder runs at work,
-/// so that the clock goes on no faster than the threads and the decoders follow it.
+/// events sent to it wait. A thread rests until an event comes or the clock goes on, and the clock
+/// goes on as soon as the threads and the decoder runs at work have done what the step before gave
+/// them.
 #[derive(Default)]
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
@@ -1043,18 +1045,55 @@ pub struct TestPace {
     decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
 }
 
-/// The rounds of the threads, by their names.
+/// The rounds of the threads and their rests.
 #[derive(Default)]
 struct Rounds {
-    of: Mutex<BTreeMap<String, Round>>,
+    now: Mutex<RoundsNow>,
+    /// Wakes who waits for the threads: a round, a rest, or the end of a thread or a decoder run.
     came: Condvar,
+    /// Wakes the threads at rest: the clock has gone on, or a thread that worked may have sent them
+    /// an event.
+    wake: Condvar,
+}
+
+#[derive(Default)]
+struct RoundsNow {
+    /// By the names of the threads.
+    of: BTreeMap<String, Round>,
+    /// The steps of the clock so far.
+    steps: u64,
+    /// How often a thread has gone from its work to its rest.
+    works: u64,
 }
 
 #[derive(Default)]
 struct Round {
     begun: u64,
+    /// Whether a thread that is started for them has not begun its first one.
+    starting: bool,
     /// The thread that takes them; none once it has ended.
     on: Option<ThreadId>,
+    /// The steps of the clock that its work since its last rest has seen.
+    step: u64,
+    /// None while it works. At rest, `RoundsNow::works` as it was before the thread last looked for
+    /// an event and found none.
+    looked: Option<u64>,
+}
+
+impl Round {
+    /// Whether a thread is there for the rounds, or is being started.
+    fn runs(&self) -> bool {
+        self.starting || self.on.is_some()
+    }
+}
+
+impl RoundsNow {
+    /// Whether the thread has done its work after the last step of the clock, and nothing any
+    /// thread sent waits for it.
+    fn has_done(&self, round: &Round) -> bool {
+        let nothing_waits = round.looked.is_some_and(|works| works == self.works);
+        !round.runs() || (round.step == self.steps && nothing_waits)
+    }
 }
 
 /// Stands in the thread's own storage, which the PC drops as the thread ends, however it ends.
@@ -1069,10 +1108,11 @@ impl Drop for RoundsEnd {
         let Some(rounds) = self.rounds.upgrade() else {
             return;
         };
-        if let Some(round) = lock(&rounds.of).get_mut(&self.name) {
+        if let Some(round) = lock(&rounds.now).of.get_mut(&self.name) {
             // The name may be another thread's already.
             if round.on == Some(self.thread) {
                 round.on = None;
+                round.looked = None;
             }
         }
         rounds.came.notify_all();
@@ -1084,14 +1124,60 @@ thread_local! {
 }
 
 impl Rounds {
+    /// How long a thread at rest waits before it looks again for an event from outside the shack's
+    /// threads, whose coming nothing tells.
+    const LOOKS: Duration = Duration::from_millis(1);
+
+    /// The rest of the thread of this name, on the thread that calls: until an event comes or the
+    /// clock goes on, and never longer than the product's rest. That last end is the wake where the
+    /// clock stands and no event comes: at an answer of the settings' fillers, and while the shack
+    /// waits for the PC or closes its windows.
+    fn rest(&self, name: &str, rest: Rest<'_>) {
+        let began = Instant::now();
+        let mut now = lock(&self.now);
+        now.works += 1;
+        self.wake.notify_all();
+        loop {
+            let works = now.works;
+            drop(now);
+            let event_came = (rest.event_comes)(Duration::ZERO);
+            now = lock(&self.now);
+            let steps = now.steps;
+            let works_now = now.works;
+            // The shack's thread rests before its first round, while it waits for the PC.
+            let round = now.of.entry(name.to_owned()).or_default();
+            if event_came || round.step != steps || began.elapsed() >= rest.length {
+                round.step = steps;
+                round.looked = None;
+                return;
+            }
+            round.looked = Some(works);
+            self.came.notify_all();
+            if works_now == works {
+                now = self
+                    .wake
+                    .wait_timeout(now, Self::LOOKS)
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0;
+            }
+        }
+    }
+
     /// The thread of this name begins a round, on the thread that calls.
     fn begin(self: &Arc<Self>, name: &str) {
         let thread = thread::current().id();
         let is_new = {
-            let mut of = lock(&self.of);
-            let round = of.entry(name.to_owned()).or_default();
+            let mut now = lock(&self.now);
+            let steps = now.steps;
+            let round = now.of.entry(name.to_owned()).or_default();
             round.begun += 1;
-            round.on.replace(thread) != Some(thread)
+            let is_new = round.on.replace(thread) != Some(thread);
+            if is_new {
+                round.starting = false;
+                round.step = steps;
+                round.looked = None;
+            }
+            is_new
         };
         if is_new {
             let end = RoundsEnd {
@@ -1111,11 +1197,11 @@ fn thread_name(thread: ShackThread) -> String {
 
 impl TestPace {
     /// Takes the step of the clock, then waits until every thread that runs and is not held has
-    /// begun a new round, which reads the clock after the step, or has ended, and until no decoder
-    /// run is at work: the decoder works in real time, and its stall time passes on the clock
-    /// ('CL-007-05'). It waits for neither once the shack is `over`: its threads begin no more
-    /// rounds then, and may wait for each other's end. With no thread to wait for the step takes
-    /// at least its own length in real time.
+    /// done its work after the step and rests with no event of another thread waiting for it, or
+    /// has ended, and until no decoder run is at work: the decoder works in real time, and its
+    /// stall time passes on the clock ('CL-007-05'). It waits for neither once the shack is
+    /// `over`: its threads begin no more rounds then, and may wait for each other's end. With no
+    /// thread to wait for the step takes at least its own length in real time.
     #[track_caller]
     pub fn follow(&self, step_ms: i64, step: impl FnOnce(), over: impl Fn() -> bool) {
         if let Err(missing) = self.try_follow(step_ms, step, over, HANGS) {
@@ -1134,22 +1220,22 @@ impl TestPace {
         step();
         let started = Instant::now();
         let held = lock(&self.held).clone();
-        let mut rounds = lock(&self.rounds.of);
-        let before: Vec<(String, u64)> = rounds
-            .iter()
-            .filter(|(name, round)| round.on.is_some() && !held.contains(*name))
-            .map(|(name, round)| (name.clone(), round.begun))
-            .collect();
-        if before.is_empty() || over() {
+        let mut rounds = lock(&self.rounds.now);
+        // Counted after the clock has gone on, so that the work that sees the step reads it.
+        rounds.steps += 1;
+        self.rounds.wake.notify_all();
+        let runs = |(name, round): &(&String, &Round)| round.runs() && !held.contains(*name);
+        let none_runs = !rounds.of.iter().any(|thread| runs(&thread));
+        if none_runs || over() {
             drop(rounds);
             thread::sleep(Duration::from_millis(step_ms as u64));
-            rounds = lock(&self.rounds.of);
+            rounds = lock(&self.rounds.now);
         }
-        let behind = |now: &BTreeMap<String, Round>| -> Vec<String> {
-            let mut behind = before.clone();
-            behind.retain(|(name, begun)| now[name].begun == *begun && now[name].on.is_some());
-            let rounds = behind.iter().map(|(name, _)| format!("a round of {name}"));
-            rounds.chain(self.decoders_at_work()).collect()
+        let behind = |now: &RoundsNow| -> Vec<String> {
+            let running = now.of.iter().filter(runs);
+            let behind = running.filter(|(_, round)| !now.has_done(round));
+            let works = behind.map(|(name, _)| format!("the end of the work of {name}"));
+            works.chain(self.decoders_at_work()).collect()
         };
         loop {
             let waited = behind(&rounds);
@@ -1159,7 +1245,7 @@ impl TestPace {
             if started.elapsed() >= max {
                 return Err(waited);
             }
-            // A round, or the end of a thread or of a decoder run, wakes it. In between it looks
+            // A rest, or the end of a thread or of a decoder run, wakes it. In between it looks
             // at `over`, and at a decoder run that ended just before the wait.
             rounds = self
                 .rounds
@@ -1234,13 +1320,21 @@ impl TestPace {
 
     /// The rounds the thread has begun so far.
     pub fn rounds(&self, thread: ShackThread) -> u64 {
-        lock(&self.rounds.of)
+        lock(&self.rounds.now)
+            .of
             .get(&thread_name(thread))
             .map_or(0, |round| round.begun)
     }
 }
 
 impl ThreadPaceSeam for TestPace {
+    fn starts(&self, thread: ShackThread) {
+        let mut now = lock(&self.rounds.now);
+        let round = now.of.entry(thread_name(thread)).or_default();
+        round.starting = true;
+        round.looked = None;
+    }
+
     fn before_events(&self, thread: ShackThread) {
         let name = thread_name(thread);
         self.rounds.begin(&name);
@@ -1257,6 +1351,10 @@ impl ThreadPaceSeam for TestPace {
                 .0;
         }
         lock(&self.waiting).remove(&name);
+    }
+
+    fn rest(&self, thread: ShackThread, rest: Rest<'_>) {
+        self.rounds.rest(&thread_name(thread), rest);
     }
 }
 
@@ -2609,10 +2707,9 @@ impl TestProgram {
     }
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
-    /// shack has begun a round after it and no decoder run is at work ('TestPace'). The threads
-    /// wait in real time between their rounds, so a wait of the product in real time stays shorter
-    /// than a step on the clock. Before each step the clock stands until no keeping of the settings
-    /// is under way ('Keepings::under_way'), as long as the shack has not ended.
+    /// shack has done its work after it and no decoder run is at work ('TestPace'). Before each
+    /// step the clock stands until no keeping of the settings is under way
+    /// ('Keepings::under_way'), as long as the shack has not ended.
     #[track_caller]
     pub fn run(&self, ms: i64) {
         let over = || self.life() == ShackLife::Ended;
@@ -3767,7 +3864,7 @@ pub fn on_the_pc_at(
         standard_error: Box::new(io::sink()),
         pc_time: Arc::new(|| Box::new(wsjt_rust_shacktime::OperatingSystemPcTime)),
         passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
-        thread_pace: Arc::new(TestPace::default()),
+        thread_pace: Arc::new(OperatingSystemThreadPace),
         decoder_pace: Arc::new(OperatingSystemDecoderPace),
         other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
         pc_session: Arc::new(move || Box::new(session.clone())),

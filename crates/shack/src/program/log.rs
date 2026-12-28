@@ -55,7 +55,7 @@ pub(super) fn run(
     log.publish();
     while !shared.ended() {
         shared.thread_pace.before_events(ShackThread::Log);
-        for event in take_waiting(events, PAUSE) {
+        for event in take_waiting(&shared, ShackThread::Log, events, PAUSE) {
             log.take(event);
             log.publish();
         }

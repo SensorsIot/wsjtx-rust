@@ -20,7 +20,7 @@ use wsjt_rust_transmit::{
     TransmitSeams, TransmitterNeed, TransmitterRefused, Waveform,
 };
 
-use super::shared::{index_of, EndsAllAtPanic, RadioValues, Shared, StationPlace};
+use super::shared::{index_of, sleep, EndsAllAtPanic, RadioValues, Shared, StationPlace};
 use super::Filler;
 use crate::shack::STATION_LETTERS;
 use crate::station::letter_name;
@@ -47,14 +47,16 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<RadioEvent>, fillers: R
     let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
     let mut radio = RadioThread::new(Arc::clone(&shared), fillers);
     radio.publish();
+    let mut first = None;
     while !shared.ended() {
         shared.thread_pace.before_events(ShackThread::Radio);
-        for event in halts_first(events.try_iter().collect()) {
+        let waiting = first.take().into_iter().chain(events.try_iter());
+        for event in halts_first(waiting.collect()) {
             radio.take(event);
         }
         radio.round();
         radio.publish();
-        std::thread::sleep(ROUND_PAUSE);
+        first = sleep(&shared, ShackThread::Radio, events, ROUND_PAUSE);
     }
 }
 

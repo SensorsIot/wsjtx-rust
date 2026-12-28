@@ -47,7 +47,7 @@ use crate::operator_link::{AppWindowSeam, UisSeam};
 use crate::shack::{
     OtherShackSeam, PassedTimeSeam, PcSessionSeam, ShackLife, ShackStartRefusal, StartErrorSeam,
 };
-use crate::threads::{Published, ShackThread, ThreadPaceSeam};
+use crate::threads::{OperatingSystemThreadPace, Published, ShackThread, ThreadPaceSeam};
 
 /// Makes the filler of a seam on the thread that uses it: at each start of the shack, since a change
 /// of its callsign starts it again in the same process ('CL-005-09').
@@ -80,7 +80,7 @@ pub struct ProgramSeams {
     /// The one passed time of every part and of the operator link; in the product
     /// OperatingSystemPassedTime.
     pub passed_time: Arc<dyn PassedTimeSeam>,
-    /// The pace of the threads; in the product one that never holds a thread.
+    /// The pace of the threads; in the product OperatingSystemThreadPace.
     pub thread_pace: Arc<dyn ThreadPaceSeam>,
     /// The pace of the decoder of every station; in the product OperatingSystemDecoderPace.
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
@@ -217,6 +217,7 @@ impl ShackProgram {
         };
         let (shared, mut queued) = run_seams.begin();
         let run = Published::new(Arc::clone(&shared));
+        shared.thread_pace.starts(ShackThread::Shack);
         let shack = shack::spawn("shack", {
             let run = run.clone();
             let mut shared = shared;
@@ -308,7 +309,7 @@ fn product() -> ProgramSeams {
         standard_error: Box::new(std::io::stderr()),
         pc_time: Arc::new(|| Box::new(OperatingSystemPcTime)),
         passed_time: Arc::new(OperatingSystemPassedTime::new()),
-        thread_pace: Arc::new(NeverHolds),
+        thread_pace: Arc::new(OperatingSystemThreadPace),
         decoder_pace: Arc::new(OperatingSystemDecoderPace),
         other_shack: Arc::new(|| Box::new(OperatingSystemOtherShack::new())),
         pc_session: Arc::new(|| Box::new(OperatingSystemPcSession::new())),
@@ -340,11 +341,4 @@ fn product() -> ProgramSeams {
         udp: Arc::new(|| Box::new(OperatingSystemUdp::new())),
         tqsl: Arc::new(|| Box::new(OperatingSystemTqsl::new())),
     }
-}
-
-/// The product's pace.
-struct NeverHolds;
-
-impl ThreadPaceSeam for NeverHolds {
-    fn before_events(&self, _thread: ShackThread) {}
 }

@@ -60,6 +60,7 @@
 //!   for the shack's thread reaches the new station as an EmergencyHalt, and so is counted once.
 
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Duration;
 
 use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
 use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
@@ -96,13 +97,50 @@ pub enum ShackThread {
 }
 
 /// The pace at which the PC lets the shack's threads go on. The SysmlModel has no port or part for
-/// it. The product's filler never holds one.
+/// it. The product's filler is OperatingSystemThreadPace.
 pub trait ThreadPaceSeam: Send + Sync {
+    /// The thread is about to be started. It comes on the thread that starts it.
+    fn starts(&self, thread: ShackThread);
+
     /// The thread is about to take the events that wait for it, and takes them when the call
     /// returns. It comes on that thread, each time before it looks for events, the first time
     /// before its first event. While it holds, the events sent to the thread wait together and
     /// none of its parts runs; every other thread goes on.
     fn before_events(&self, thread: ShackThread);
+
+    /// The thread has nothing to do until its next round, and begins it when the call returns. It
+    /// comes on that thread.
+    fn rest(&self, thread: ShackThread, rest: Rest<'_>);
+}
+
+/// The rest of a thread between two rounds.
+pub struct Rest<'a> {
+    /// How long it is.
+    pub length: Duration,
+    /// Whether an event that comes ends it before that. Else the thread sleeps for the whole
+    /// length, since the PC wakes a wait for an event only at its coarse clock.
+    pub ends_at_event: bool,
+    /// Waits for an event of the thread, for this long at most; gives whether one is there. The
+    /// thread takes that event after the rest.
+    pub event_comes: &'a mut dyn FnMut(Duration) -> bool,
+}
+
+/// The pace of the product: it never holds a thread, and each rest is as long as it says.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OperatingSystemThreadPace;
+
+impl ThreadPaceSeam for OperatingSystemThreadPace {
+    fn starts(&self, _thread: ShackThread) {}
+
+    fn before_events(&self, _thread: ShackThread) {}
+
+    fn rest(&self, _thread: ShackThread, rest: Rest<'_>) {
+        if rest.ends_at_event {
+            (rest.event_comes)(rest.length);
+        } else {
+            std::thread::sleep(rest.length);
+        }
+    }
 }
 
 /// A value its one owner publishes and every other thread reads as it was last published, without

@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
 use wsjt_rust_auto::{Auto, AutoSeams};
 use wsjt_rust_bandpicture::{
@@ -45,13 +44,14 @@ use super::uis::{StationUiEnds, UiEnds};
 use super::Filler;
 use crate::convert::Convert;
 use crate::operator_link::{Answered, UiChange};
+use crate::shack::PassedTimeMs;
 use crate::station::{letter_name, OwnStation, StationSeams, StationValue};
 use crate::threads::{
     LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
 };
 
-/// How often the StationUI is given the values that no event tells of.
-const SHOW_INTERVAL: Duration = Duration::from_millis(100);
+/// How often the StationUI is given the values that no event tells of, in ms of the passed time.
+const SHOW_INTERVAL_MS: i64 = 100;
 
 /// What a station starts with.
 pub(super) struct StationStart {
@@ -77,11 +77,14 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
     let place = Arc::clone(&start.place);
     let mut station = StationThread::new(Arc::clone(&shared), start);
     station.begin();
-    while !shared.ended() && !place.ends() {
-        shared
-            .thread_pace
-            .before_events(ShackThread::Station(letter));
-        let waiting = take_waiting(events, PAUSE);
+    let thread = ShackThread::Station(letter);
+    loop {
+        // Also the thread of a station that ends before its first round reaches the seam.
+        shared.thread_pace.before_events(thread);
+        if shared.ended() || place.ends() {
+            break;
+        }
+        let waiting = take_waiting(&shared, thread, events, PAUSE);
         for event in halts_first(drop_halted(waiting)) {
             station.take(event);
             station.publish();
@@ -325,7 +328,7 @@ struct StationThread {
     /// Whether what StationUI::shown gives of items may have changed.
     items_changed: bool,
     values_changed: bool,
-    shown_at: Instant,
+    shown_at: PassedTimeMs,
 }
 
 impl StationThread {
@@ -424,6 +427,7 @@ impl StationThread {
         });
         ctx.ranking.replace(Some(ranking));
         let ui_ends = Rc::new(UiEnds::default());
+        let shown_at = ctx.shared.clock.passed_time().read();
         Self {
             selector: manual_selector(&ctx),
             ui: StationUI::new(StationUISeams {
@@ -445,7 +449,7 @@ impl StationThread {
             slice_values_told: Told::default(),
             items_changed: false,
             values_changed: true,
-            shown_at: Instant::now(),
+            shown_at,
         }
     }
 
@@ -1145,9 +1149,10 @@ impl StationThread {
 
     /// Gives the StationUI what changed, the links what it shows, and then each act its answer.
     fn show(&mut self) {
-        if self.values_changed || self.shown_at.elapsed() >= SHOW_INTERVAL {
+        let now = self.ctx.shared.clock.passed_time().read();
+        if self.values_changed || now.0 - self.shown_at.0 >= SHOW_INTERVAL_MS {
             self.values_changed = false;
-            self.shown_at = Instant::now();
+            self.shown_at = now;
             for value in self.values_told.changes(self.values()) {
                 // Another one hides the periods shown ('CL-057-03').
                 self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
