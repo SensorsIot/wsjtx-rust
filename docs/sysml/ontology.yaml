@@ -227,7 +227,7 @@ RxFrequency:
 Waterfall:
   group: thing
   is: "The picture of a station's slice audio over time, with the receive level, the free
-    slots, the Rx and Tx offsets and why receive is not ready."
+    slots, the Rx and Tx offsets and whether receive is ready."
   for: "The operator sees where the band is busy and where his offsets stand, and moves them by
     a click."
   limits: "A view of receive's and transmit's values. A click asks receive for a new Rx offset,

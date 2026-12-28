@@ -1311,14 +1311,11 @@ package WsjtRustRadioControllerRequirements {
         @CoderChoice {
             what = "the power target of a band without an output power taken against 100 percent";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-031'> 'The LevelMode by the ALC of the last reading' {
+    verification <'TC-044-031'> 'The LevelMode follows the ALC of the last reading' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* Whether the radio gives its ALC in the last reading of the meters decides levelMode:
-               where it gives it, levelMode is automatic; where it gives none, manual. */
-        @CaseLevel { level = 1; }
         objective { verify 'CL-044-12'; }
     }
 
@@ -1456,7 +1453,7 @@ package WsjtRustRadioControllerRequirements {
              While an SWR fault lasts, a reading that fails ends the tone (TransmitterRefused
              with swrFaultLasts); at other times it changes nothing but meterReadFailed. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-029'> 'A tune under an SWR fault' {
