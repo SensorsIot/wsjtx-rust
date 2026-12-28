@@ -17,7 +17,7 @@ package WsjtRustUIRequirements {
              another. A UI keeps no value of its own and judges nothing: an order, a colour, a
              mark, a free slot, a warning and a refusal show as their owner gives them; an order is
              shown as given or, where a rule names it, read from its last entry to its first
-             (CL-042-07). There are three exceptions, the same in every UI. One is this fixed
+             (CL-042-07). There are four exceptions, the same in every UI. One is this fixed
              mapping of an owner's state to a colour or a severity: the period bar red while onAir,
              else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault or
              tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour
@@ -35,8 +35,10 @@ package WsjtRustUIRequirements {
              period bar stays as given (CL-010-14).
              The third is the UI's own check whether a typed text or a chosen file has the form its
              request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
-             nothing. Beside these, the strategies' editor of the ShackUI shows a value the
-             operator has changed before the settings give it (CL-097-12).
+             nothing.
+             The fourth is the mark of CL-010-49, in Band Activity alone. Beside these, the
+             strategies' editor of the ShackUI shows a value the operator has changed before the
+             settings give it (CL-097-12).
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
@@ -425,7 +427,25 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
+        require 'CL-010-49' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    requirement <'CL-010-49'>
+    'A row marked whose other station, or a receiver near it, heard the own station' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        doc /* Band Activity MUST mark each row where a receiver in the surroundings of the row's
+             other station has heard the own station, the one this StationUI shows, by
+             heardByReceivers as it is at the moment and the row's gridSquare.
+             Where the row's other station has itself heard the own station, a stronger mark stands
+             in its place, with or without a gridSquare.
+             The mark says why. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-048'> 'The marks come, name their reason and go with the spots' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        objective { verify 'CL-010-49'; }
     }
 
     enum def RowColumn {
@@ -450,6 +470,7 @@ package WsjtRustUIRequirements {
                  message (4523 km 285°); else dxccEntity's km, written ~n km; in miles, written
                  mi, where ranking gives miles. */
         }
+        enum heardMark { doc /* Heard: the mark of CL-010-49, in Band Activity alone. */ }
     }
 
     requirement <'CL-057-03'> 'The period shown' {

@@ -35,8 +35,8 @@ pub use operating_system::{
 };
 pub use part::{BandPicture, BandPictureSeams};
 pub use port::{
-    DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, PSKSpot, StationDecode,
-    StationStatus,
+    DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, PSKSpot, SpotReceiver,
+    StationDecode, StationStatus,
 };
 pub use psk_spot_link::{BuiltInRoots, PSKSpotLink};
 pub use seams::{

@@ -22,7 +22,7 @@ import {
 } from "./dom.mjs";
 import { LICENCE_TEXT } from "./licence.mjs";
 import { passedSince } from "./link.mjs";
-import { buildBandActivity, buildRxFrequency } from "./lists.mjs";
+import { buildBandActivity, buildRxFrequency, HEARD_HELP } from "./lists.mjs";
 import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
 import {
   ERROR_ENTRIES,
@@ -614,6 +614,7 @@ export function buildStationUI(place, letter, act, now, page) {
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
           item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends, but while Auto is on Auto calls it, as said below; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item(`Band Activity, the column Heard: ${HEARD_HELP}`),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
           item("While Auto is on, a click still gives the DX call only. A double-click chooses the station Auto calls next, before the top line and before any caller, and Auto stays on. A station that has not answered is left for it at once; a QSO whose other station has answered is finished and logged first. Until its call begins it stands as Next: <callsign>, and a further double-click replaces it."),
           item("Cancel beside Next drops that station, and Auto goes on by itself. Halt QSO drops it too and ends the QSO or the call in progress; Auto stays on. An emergency halt and Auto off also drop it."),
@@ -968,10 +969,12 @@ export function buildStationUI(place, letter, act, now, page) {
   function showAll(names) {
     if (!shown || !shack) return;
     const shackShown = shack;
-    // The ticks of the shack time and of the period touch the bar and the waterfall's clock alone.
+    // The ticks of the shack time and of the period touch the bar, the waterfall's clock and the ages in
+    // Band Activity alone.
     if (names.length > 0 && names.every((name) => name === "period_gone_pct" || name === "current_time_ms")) {
       waterfall.show(shown, shackShown, names);
       showPeriod();
+      if (names.includes("current_time_ms")) bandActivity.showTime(shackShown);
       return;
     }
     if (isAuto() && !rowChoices?.isUnderAuto) rowChoices?.close();

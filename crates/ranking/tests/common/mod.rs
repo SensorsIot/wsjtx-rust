@@ -226,12 +226,13 @@ impl StationSeam for FakeStation {
     }
 }
 
-/// The RankedLists ranking sent to Auto (RankedListPort) and to Band Activity (RankingPort), each in
-/// the order sent. No test reads the RankedMessages.
+/// The RankedLists ranking sent to Auto (RankedListPort) and to Band Activity (RankingPort), and the
+/// RankedMessages it sent Band Activity by themselves, each in the order sent.
 #[derive(Debug, Default)]
 pub struct Outputs {
     pub auto_lists: Vec<RankedList>,
     pub band_activity_lists: Vec<RankedList>,
+    pub band_activity_messages: Vec<RankedMessage>,
 }
 
 pub struct RecordingAuto(pub Rc<RefCell<Outputs>>);
@@ -248,7 +249,12 @@ impl BandActivitySeam for RecordingBandActivity {
     fn ranked_list(&mut self, ranked_list: RankedList) {
         self.0.borrow_mut().band_activity_lists.push(ranked_list);
     }
-    fn ranked_message(&mut self, _: RankedMessage) {}
+    fn ranked_message(&mut self, ranked_message: RankedMessage) {
+        self.0
+            .borrow_mut()
+            .band_activity_messages
+            .push(ranked_message);
+    }
 }
 
 /// Rx Frequency (RankedMessagePort).
@@ -953,6 +959,15 @@ pub fn exch_report(db: i32) -> QSOExchange {
         exchange_kind: QSOExchangeKind::Report,
         text_value: None,
         numeric_value: Some(db),
+    }
+}
+
+/// The end of a QSO: RRR, RR73 or 73.
+pub fn exch_roger(word: &str) -> QSOExchange {
+    QSOExchange {
+        exchange_kind: QSOExchangeKind::RogerOr73,
+        text_value: Some(word.into()),
+        numeric_value: None,
     }
 }
 

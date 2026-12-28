@@ -578,6 +578,7 @@ fn ranked(heard: &[Heard]) -> Vec<rk::RankedMessage> {
             contest_result: None,
             dxcc_entity: None,
             grid_distance: None,
+            grid_square: None,
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,

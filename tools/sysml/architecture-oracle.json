@@ -239,6 +239,7 @@
       ["ui.bandActivity.autoOn", "autoOn"],
       ["ui.bandActivity.band", "band"],
       ["ui.bandActivity.foxVerificationResult", "qso.foxVerificationResult"],
+      ["ui.bandActivity.heardByReceivers", "bandPicture.heardByReceivers"],
       ["ui.bandActivity.operatingMode", "operatingMode"],
       ["ui.bandActivity.stationLetter", "letter"],
       ["ui.controls.emergencyHaltCause", "emergencyHaltCause"],

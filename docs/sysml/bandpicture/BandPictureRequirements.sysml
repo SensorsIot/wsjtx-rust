@@ -34,8 +34,8 @@ package WsjtRustBandPictureRequirements {
 
     requirement <'CL-039-20'> 'Who hears the station' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
-        doc /* The band picture MUST tell ranking, the QSO, Auto and Rx Frequency which
-             stations hear this station, using PSK Reporter ('CL-039-27').
+        doc /* The band picture MUST tell ranking, the QSO, Auto, Rx Frequency and Band Activity
+             which stations hear this station, using PSK Reporter ('CL-039-27').
              With pskSpotsRead on, pskSpotsInUse is true and the band picture requests spots
              of the shack's callsign and spots received by the QSO's other station, if
              present (spotsWanted).
@@ -44,8 +44,10 @@ package WsjtRustBandPictureRequirements {
              Only recent spots on this band and OperatingMode count.
              heardBy: the callsigns at which a counting spot of the shack's callsign was
              received, each once.
+             heardByReceivers: for Band Activity, each callsign of heardBy once, with what its
+             newest counting spot reports (SpotReceiver).
              sendingPSKSpots: the callsigns at which a counting spot of any station was received,
-             each once. Ranking, the QSO and Auto read both lists and pskSpotsInUse.
+             each once. Ranking, the QSO and Auto read heardBy, sendingPSKSpots and pskSpotsInUse.
              Rx Frequency gets heardBy and its count even if the feed disconnects. With no
              listeners heardByCount is zero only with reading on, a connected feed, a band
              and a valid shack callsign, otherwise absent.
@@ -55,7 +57,7 @@ package WsjtRustBandPictureRequirements {
              otherwise. Without that evidence it gives unknown.
              Rx Frequency gets feedCondition and otherStationHearing, the latter absent
              without an other station or with reading off. With reading off pskSpotsInUse is
-             false, both lists are empty and the count is absent. */
+             false, every list is empty and the count is absent. */
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";

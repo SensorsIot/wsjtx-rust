@@ -473,6 +473,11 @@ package WsjtRustRankingRequirements {
              While the setting distanceInMiles is on (settingsPort.displaySettings), km and
              gridDistance carry miles too: the distance in kilometres before it is rounded,
              divided by 1.609344 and rounded to the nearest, as WSJT-X's azdist.
+             gridSquare: the grid square of the other station, from the grid locator in the
+             message, else from the last one this station has received from the same callsign, as
+             it was sent, since the program started, whatever the band, the OperatingMode or the
+             source was; what another station of the shack received does not count; absent without
+             one. It serves Band Activity's mark alone ('CL-010-49').
              flags: those of NotWorkedBeforeFlag that apply, from the worked set of every record
              of the shack log (CL-010-13). A flag applies when not WorkedBefore is true for its
              WorkedBeforeThing by the basis notWorked: without the ending Band in the scope ever,
@@ -529,6 +534,12 @@ package WsjtRustRankingRequirements {
                 + "one shack log during a period ('CL-010-23').";
         }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-055-012'>
+    'A grid locator sent earlier places the station for the mark and changes nothing in ranking' {
+        subject ranking : WsjtRustRanking::Ranking;
+        objective { verify 'CL-055-02'; }
     }
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {

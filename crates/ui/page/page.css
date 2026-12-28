@@ -434,7 +434,7 @@ body.detached {
 
 .list .row {
   display: grid;
-  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr) minmax(4em, 9em) 9em;
+  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr) minmax(4em, 9em) 9em 3em;
   gap: 0 6px;
   flex-wrap: nowrap;
   padding: 0 4px;
@@ -450,7 +450,7 @@ body.detached {
   flex: none;
   height: calc(27 * 1.35em + 1px + var(--spare));
   /* The columns, their gaps, the row's padding and a scroll bar. */
-  min-width: calc(118ch + 6 * 6px + 8px + 17px);
+  min-width: calc(123ch + 7 * 6px + 8px + 17px);
 }
 
 :root[data-fitted] .rx-frequency .list {
@@ -459,9 +459,9 @@ body.detached {
 }
 
 /* Each column as wide as its longest text: a message of 37 characters with ' a7 ?', a shown name of
-   40, and a distance of 5 digits with its azimuth. */
+   40, a distance of 5 digits with its azimuth, and the header of the mark. */
 :root[data-fitted] .band-activity .list .row {
-  grid-template-columns: 10ch 3ch 5ch 4ch minmax(43ch, 1fr) 40ch 13ch;
+  grid-template-columns: 10ch 3ch 5ch 4ch minmax(43ch, 1fr) 40ch 13ch 5ch;
   white-space: nowrap;
 }
 
@@ -486,6 +486,28 @@ body.detached {
 .list .cell.dt,
 .list .cell.freq {
   text-align: right;
+}
+
+/* The mark of who heard the own station has the colour of the row's text. The two differ in shape, a
+   ring and a disc, both made of a border, which stays where the browser forces its own colours. */
+.list .row:not(.head) .cell.heard_mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+}
+
+.list .cell[data-heard]::before {
+  content: "";
+  box-sizing: border-box;
+  width: 0.8em;
+  height: 0.8em;
+  border: 0.13em solid;
+  border-radius: 50%;
+}
+
+.list .cell[data-heard="station"]::before {
+  border-width: 0.4em;
 }
 
 .list .row[data-row="received"]:hover {
@@ -1156,6 +1178,20 @@ body[data-layout="stacked"] .list .cell {
 body[data-layout="stacked"] .list .cell.message {
   order: 10;
   flex: 1 1 24em;
+}
+
+/* The mark stands at the end of the row, in room each row keeps, so that nothing moves for it. */
+body[data-layout="stacked"] .band-activity .list .row[data-row="received"] {
+  position: relative;
+  padding-right: 2.4em;
+}
+
+body[data-layout="stacked"] .list .row .cell.heard_mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2.4em;
 }
 
 body[data-layout="stacked"] .lists {

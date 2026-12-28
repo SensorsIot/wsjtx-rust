@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use common::{Bench, Setup, HANGS, OTHER};
+use common::{names, Bench, Setup, HANGS, OTHER};
 use reception_report_limits::{SEND_SECONDS, TEMPLATE_SEND_MOMENTS};
 use wsjt_rust_bandpicture::*;
 
@@ -190,6 +190,7 @@ fn hearing_distinguishes_a_report_from_silence_and_missing_evidence() {
     let spot = PSKSpot {
         heard_callsign: "HB9BLA".into(),
         receiver: OTHER.into(),
+        receiver_grid_square: Some("FN42".into()),
         operating_mode: Some(OperatingMode::Ft8),
         band: Some("20m".into()),
         sent_seconds: Setup::default().start_ms / 1000,
@@ -237,6 +238,121 @@ fn hearing_distinguishes_a_report_from_silence_and_missing_evidence() {
     assert_eq!(b.bp.heard_by_count(), None);
     b.read_spots(true);
     assert_eq!(b.bp.heard_by_count(), Some(0));
+}
+
+/// A spot of the shack's callsign as PSK Reporter sends it, with this text for the receiver's locator.
+fn payload(receiver: &str, locator: &str, band: &str, seconds: i64, snr_db: i32) -> PSKSpot {
+    let text = format!(
+        r#"{{"sc":"HB9BLA","sl":"JN37VL","rc":"{receiver}",{locator}"md":"FT8","b":"{band}","t":{seconds},"rp":{snr_db}}}"#
+    );
+    PSKSpot::from_payload(text.as_bytes()).expect("a valid spot")
+}
+
+/// The receivers in the order of their callsigns.
+fn receivers(b: &Bench) -> Vec<SpotReceiver> {
+    let mut receivers = b.bp.heard_by_receivers();
+    receivers.sort_by(|one, other| one.callsign.cmp(&other.callsign));
+    receivers
+}
+
+/// The operator turns his attention to the surroundings of a receiver that heard him. A receiver without
+/// a usable locator must still count as one that heard him, and none may stay once its spot has stopped
+/// counting, or he calls in a direction from which nothing shows that he is heard.
+// Proves: TC-039-068
+#[test]
+fn receivers_come_with_their_square_and_go_with_their_spots() {
+    let feed = Rc::new(RefCell::new((FeedCondition::Connected, Vec::new())));
+    let mut b = Bench::filled(Setup::default(), |seams, _| {
+        seams.psk_spots = Box::new(Feed(feed.clone()))
+    });
+    let give = |b: &mut Bench, spots: Vec<PSKSpot>| {
+        feed.borrow_mut().1.extend(spots);
+        b.bp.run();
+    };
+    let start = Setup::default().start_ms / 1000;
+    let receiver = |callsign: &str, square: Option<&str>, spot_seconds, snr_db| SpotReceiver {
+        callsign: callsign.into(),
+        grid_square: square.map(Into::into),
+        spot_seconds,
+        snr_db: Some(snr_db),
+    };
+    assert_eq!(receivers(&b), [], "nobody has heard the station yet");
+
+    give(
+        &mut b,
+        vec![
+            payload("DL1AAA", r#""rl":"JN48AB","#, "20m", start, -12),
+            payload("DL2BBB", "", "20m", start, -13),
+            payload("DL3CCC", r#""rl":"ZZ99","#, "20m", start, -14),
+            payload("DL4DDD", r#""rl":48,"#, "20m", start, -15),
+            payload("DL5EEE", r#""rl":"JN","#, "20m", start, -16),
+            payload("DL6FFF", r#""rl":"JN49","#, "40m", start, -17),
+        ],
+    );
+    let all = ["DL1AAA", "DL2BBB", "DL3CCC", "DL4DDD", "DL5EEE"];
+    assert_eq!(
+        b.heard_by(),
+        names(&all),
+        "'Heard by' keeps every receiver on the band, with or without a usable locator"
+    );
+    assert_eq!(
+        receivers(&b),
+        [
+            receiver("DL1AAA", Some("JN48"), start, -12),
+            receiver("DL2BBB", None, start, -13),
+            receiver("DL3CCC", None, start, -14),
+            receiver("DL4DDD", None, start, -15),
+            receiver("DL5EEE", None, start, -16),
+        ],
+        "a missing or faulty locator gives no square, and the receiver stays"
+    );
+
+    // One hears the station again, now elsewhere, and its older spot comes late.
+    b.advance(60_000);
+    give(
+        &mut b,
+        vec![
+            payload("DL1AAA", r#""rl":"JO62","#, "20m", start + 60, -5),
+            payload("DL1AAA", r#""rl":"JN48","#, "20m", start + 30, -20),
+        ],
+    );
+    let newest = receiver("DL1AAA", Some("JO62"), start + 60, -5);
+    assert_eq!(receivers(&b).len(), all.len(), "each receiver once");
+    assert_eq!(receivers(&b)[0], newest, "its newest spot counts");
+
+    let window_ms = psk_spot_limits::HEARD_WINDOW_SECONDS * 1000;
+    b.advance(window_ms - 60_000 - 1);
+    assert_eq!(receivers(&b).len(), all.len(), "the spots still count");
+    b.advance(1);
+    assert_eq!(b.heard_by(), names(&["DL1AAA"]));
+    assert_eq!(
+        receivers(&b),
+        [newest],
+        "a receiver goes when its spot is too old for 'Heard by'"
+    );
+
+    b.set_band(Some("40m"));
+    assert_eq!(
+        receivers(&b),
+        [],
+        "the receivers of 20 m go with the change to another band"
+    );
+    let now = start + psk_spot_limits::HEARD_WINDOW_SECONDS;
+    give(
+        &mut b,
+        vec![payload("DL7GGG", r#""rl":"JO31","#, "40m", now, -8)],
+    );
+    assert_eq!(
+        receivers(&b),
+        [receiver("DL7GGG", Some("JO31"), now, -8)],
+        "a spot on the new band counts"
+    );
+    b.read_spots(false);
+    assert_eq!(
+        receivers(&b),
+        [],
+        "no receiver stays once the PSK Reporter spots are switched off"
+    );
 }
 
 #[derive(Clone, Default)]

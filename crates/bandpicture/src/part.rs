@@ -9,8 +9,8 @@ use crate::limits::reception_report::{DECODING_SOFTWARE_NAME, NO_RIG_INFORMATION
 use crate::message::DecodedMessage;
 use crate::neighbours::{NewSource, OperatingMode, PeriodDecoded};
 use crate::port::{
-    DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, StationDecode,
-    StationStatus,
+    DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver,
+    StationDecode, StationStatus,
 };
 use crate::reports::ReceptionReports;
 use crate::seams::{
@@ -270,7 +270,23 @@ impl BandPicture {
         }
         self.spots
             .heard_by(&self.place(), self.now_seconds())
-            .cloned()
+            .map(|(receiver, _)| receiver.clone())
+            .collect()
+    }
+
+    /// BandPicture::heardByReceivers at the shack time of this read, in no order.
+    pub fn heard_by_receivers(&self) -> Vec<SpotReceiver> {
+        if !self.psk_spots_in_use() {
+            return Vec::new();
+        }
+        self.spots
+            .heard_by(&self.place(), self.now_seconds())
+            .map(|(receiver, heard)| SpotReceiver {
+                callsign: receiver.clone(),
+                grid_square: heard.grid_square.clone(),
+                spot_seconds: heard.seconds,
+                snr_db: heard.snr_db,
+            })
             .collect()
     }
 

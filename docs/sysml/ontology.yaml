@@ -163,10 +163,11 @@ UI:
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
   limits: "A view: it computes nothing but the seconds it counts between two values of their
-    owner and the text colour on a highlight, and checks nothing but the form of a typed text or a
-    chosen file; it owns no rule and no value and keeps no copy; it shows what each owner gives it
-    and turns the operator's actions into requests to that owner, which takes or refuses them. The
-    owner of anything the operator must see has a connection to a UI."
+    owner, the text colour on a highlight and Band Activity's mark of who heard the own station,
+    and checks nothing but the form of a typed text or a chosen file; beside these it owns no
+    rule, and it owns no value and keeps no copy; it shows what each owner gives it and turns the
+    operator's actions into requests to that owner, which takes or refuses them. The owner of
+    anything the operator must see has a connection to a UI."
   not: [Operator]
   replaces: [frontend, screen (as a part), view (as a part)]
   source: "ours: WSJT-X's main window, which computes much itself"
@@ -205,9 +206,11 @@ BandActivity:
     treats them: ranked, with their tip, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, highlight or alert itself. The operator changes the ignoreList here, and puts a row's
-    callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call and
-    ends no QSO; a double-click has its station called and gives the DX call too."
+    order, highlight or alert itself. It marks each row whose other station, or a receiver in the
+    surroundings of that other station, heard the own station, by what the band picture gives of
+    the spots. The operator changes the ignoreList here, and puts a row's callsign on the
+    wantedList or takes it off. A click gives the row's callsign as the DX call and ends no QSO;
+    a double-click has its station called and gives the DX call too."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -708,7 +711,7 @@ ExternalLog:
 PSKSpot:
   group: thing
   is: "One report of PSK Reporter that a station received another: the heard callsign, the
-    receiver, the mode, the band, when it was sent and its SNR."
+    receiver and its gridSquare, the mode, the band, when it was sent and its SNR."
   for: "The band picture learns who hears the station and whom the other station of its QSO hears,
     so ranking, Auto and the UI judge by the same spots."
   limits: "Only the band picture takes them, from PSK Reporter, and only those of the shack's
@@ -1355,7 +1358,30 @@ gridLocator:
   is: "Where the shack is, as a Maidenhead locator; one setting for all its stations."
   for: "Every message, record and report carries the one place of the shack."
   limits: "The settings own it; without a usable one no QSO and no CQ starts."
+  not: [gridSquare]
   source: "amateur radio usage; WSJT-X (My Grid)"
+
+gridSquare:
+  group: value
+  is: "The square that the first four characters of a grid locator name, such as JN37: where an
+    other station or a receiver of a PSKSpot is."
+  for: "The band picture, ranking and Band Activity place a station by the same measure."
+  limits: "Of a row's other station only what it sent itself counts; of a receiver, what PSK
+    Reporter reports. Without it a station has no surroundings."
+  not: [gridLocator, surroundings]
+  source: "amateur radio usage"
+
+surroundings:
+  group: value
+  is: "Of a station, its gridSquare and the eight squares around it, also across the letters, as
+    JO30 is beside JN39, and across the 180th meridian."
+  for: "The operator sees that a receiver near a station heard him, and so which way the band is
+    open for his signal."
+  limits: "At a pole there is no square beyond. That no receiver in them heard the own station
+    means unknown, never closed. They are no region: that word is for the continents a strategy
+    chooses and for the IARU's."
+  not: [gridSquare]
+  source: "ours: WSJT-X has nothing alike"
 
 OperatingMode:
   group: value

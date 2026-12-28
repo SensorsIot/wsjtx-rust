@@ -3,6 +3,7 @@
 //! ('CL-063-04'), with the facts of each ('CL-055-02').
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 use crate::band_picture::{DecodedMessage, PayloadFields};
 use crate::callsign::{
@@ -176,11 +177,19 @@ pub(crate) struct Evaluation<'a> {
     /// The count of the selected contest; absent without one.
     count: Option<&'a Count>,
     station: &'a dyn StationSeam,
+    /// The grid square each callsign gave last. For RankedMessage::gridSquare alone: nothing here
+    /// ranks or judges by it ('CL-055-02').
+    last_grid_squares: &'a HashMap<String, String>,
 }
 
 impl<'a> Evaluation<'a> {
     /// An evaluation with the sets as renewed for these inputs.
-    pub(crate) fn new(inputs: &'a Inputs, sets: &'a Sets, station: &'a dyn StationSeam) -> Self {
+    pub(crate) fn new(
+        inputs: &'a Inputs,
+        sets: &'a Sets,
+        station: &'a dyn StationSeam,
+        last_grid_squares: &'a HashMap<String, String>,
+    ) -> Self {
         let band = inputs
             .band
             .as_deref()
@@ -195,6 +204,7 @@ impl<'a> Evaluation<'a> {
             all_set: sets.all(),
             count: sets.count(),
             station,
+            last_grid_squares,
         }
     }
 
@@ -307,6 +317,7 @@ impl<'a> Evaluation<'a> {
             contest_result: outcome.contest,
             dxcc_entity: None,
             grid_distance: None,
+            grid_square: self.grid_square(view),
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,
@@ -344,6 +355,14 @@ impl<'a> Evaluation<'a> {
             number: message.message_number,
             second_of_two: view.addressee.is_some() && view.addressee != first,
         }
+    }
+
+    /// Where the other station is: by its message, else by what it sent last.
+    fn grid_square(&self, view: &View) -> Option<String> {
+        view.grid
+            .as_ref()
+            .or_else(|| self.last_grid_squares.get(view.other.as_deref()?))
+            .cloned()
     }
 
     /// Whether a message of the period of `period_start_ms` calls the station ('CL-097-02').

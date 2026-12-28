@@ -1242,9 +1242,12 @@ impl StationThread {
         Context::call(&ctx.band_picture, |band_picture| {
             let mut heard_by = band_picture.heard_by();
             heard_by.sort_unstable();
+            let mut receivers = band_picture.heard_by_receivers();
+            receivers.sort_unstable_by(|one, other| one.callsign.cmp(&other.callsign));
             values.extend([
                 UiValue::HeardByCount(band_picture.heard_by_count()),
                 UiValue::HeardBy(heard_by),
+                UiValue::HeardByReceivers(receivers),
                 UiValue::OtherStationHearing(band_picture.other_station_hearing()),
                 UiValue::FeedCondition(band_picture.feed_condition()),
                 UiValue::ReceptionReportLost(band_picture.reception_report_lost()),

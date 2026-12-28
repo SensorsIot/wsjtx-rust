@@ -46,6 +46,7 @@ pub struct StationStatus {
 pub struct PSKSpot {
     pub heard_callsign: String,
     pub receiver: String,
+    pub receiver_grid_square: Option<String>,
     pub operating_mode: Option<OperatingMode>,
     pub band: Option<String>,
     pub sent_seconds: i64,
@@ -61,6 +62,7 @@ impl PSKSpot {
         Some(PSKSpot {
             heard_callsign: callsign_of(fields.get("sc")?)?,
             receiver: callsign_of(fields.get("rc")?)?,
+            receiver_grid_square: fields.get("rl").and_then(grid_square_of),
             operating_mode: fields.get("md").and_then(operating_mode_of),
             band: fields
                 .get("b")
@@ -86,6 +88,18 @@ fn callsign_of(value: &Value) -> Option<String> {
         .then(|| text.to_ascii_uppercase())
 }
 
+fn grid_square_of(value: &Value) -> Option<String> {
+    let square = value.as_str()?.get(..4)?.to_ascii_uppercase();
+    let is_square = square.bytes().enumerate().all(|(at, byte)| {
+        if at < 2 {
+            (b'A'..=b'R').contains(&byte)
+        } else {
+            byte.is_ascii_digit()
+        }
+    });
+    is_square.then_some(square)
+}
+
 fn operating_mode_of(value: &Value) -> Option<OperatingMode> {
     match value.as_str()?.to_ascii_uppercase().as_str() {
         "FT8" => Some(OperatingMode::Ft8),
@@ -102,6 +116,15 @@ fn whole_number(value: &Value) -> Option<i64> {
         let number = value.as_f64()?;
         (number.fract() == 0.0 && number.abs() < EXACT_F64).then_some(number as i64)
     })
+}
+
+/// A receiver of BandPicture::heardByReceivers, with what its newest counting spot reports.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SpotReceiver {
+    pub callsign: String,
+    pub grid_square: Option<String>,
+    pub spot_seconds: i64,
+    pub snr_db: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

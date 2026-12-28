@@ -81,6 +81,9 @@ pub struct Ranking {
     ended_qsos: Vec<EndedQSO>,
     /// Of each callsign, the period and the kind of its newest message to the shack's callsign.
     to_shack: HashMap<String, (i64, MessageKind)>,
+    /// Of each callsign, as it was sent, the grid square of its newest message with a grid locator
+    /// ('CL-055-02').
+    last_grid_squares: HashMap<String, String>,
     /// The start of the newest period of a DecodedMessage or a PeriodDecoded.
     newest_period_ms: Option<i64>,
     /// The latest PeriodDecoded, with the drops before it was given.
@@ -113,6 +116,7 @@ impl Ranking {
             active_qso: None,
             ended_qsos: Vec::new(),
             to_shack: HashMap::new(),
+            last_grid_squares: HashMap::new(),
             newest_period_ms: None,
             latest_period: None,
             latest_list: None,
@@ -135,6 +139,7 @@ impl Ranking {
         let inputs = self.inputs();
         self.follow_periods(decoded_message.period_start_ms);
         self.follow_to_shack(&decoded_message, &inputs);
+        self.follow_grid_squares(&decoded_message);
         let entries = self.evaluate_alone(&inputs, &decoded_message);
         let first = first_of_two(&views(&decoded_message), &inputs.my_call);
         let alert = entries
@@ -249,6 +254,14 @@ impl Ranking {
                 .or_insert((message.period_start_ms, kind));
             if newest.0 <= message.period_start_ms {
                 *newest = (message.period_start_ms, kind);
+            }
+        }
+    }
+
+    fn follow_grid_squares(&mut self, message: &DecodedMessage) {
+        for view in views(message) {
+            if let (Some(other), Some(grid)) = (view.other, view.grid) {
+                self.last_grid_squares.insert(other, grid);
             }
         }
     }
@@ -595,7 +608,12 @@ impl Ranking {
     }
 
     fn evaluation<'a>(&'a self, inputs: &'a Inputs) -> Evaluation<'a> {
-        Evaluation::new(inputs, &self.sets, self.seams.station.as_ref())
+        Evaluation::new(
+            inputs,
+            &self.sets,
+            self.seams.station.as_ref(),
+            &self.last_grid_squares,
+        )
     }
 
     /// A RankedList on rankedListPort and rankingPort.

@@ -167,6 +167,7 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::OperatorAlertHistory(Vec::new()),
         StationValue::HeardBy(Vec::new()),
         StationValue::HeardByCount(Some(0)),
+        StationValue::HeardByReceivers(Vec::new()),
         StationValue::OtherStationHearing(None),
         StationValue::FeedCondition(FeedCondition::Connected),
         StationValue::ReceptionReportLost(false),
@@ -356,11 +357,25 @@ pub fn decoded(number: u32, content: &str, period_start_ms: i64) -> RankedDecode
     }
 }
 
+/// The grid locator in a message.
+fn locator_in(message: &RankedDecoded) -> Option<String> {
+    match &message.fields {
+        Some(PayloadFields::Standard(fields))
+            if fields.exchange.exchange_kind == QSOExchangeKind::Grid =>
+        {
+            fields.exchange.text_value.clone()
+        }
+        _ => None,
+    }
+}
+
 /// The RankedMessage of a decoded message, ranked first, a candidate of the United States 4523
-/// km away at 285°.
+/// km away at 285°, with the grid square its message gives.
 pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage {
+    let decoded_message = decoded(number, content, period_start_ms);
     RankedMessage {
-        decoded_message: decoded(number, content, period_start_ms),
+        grid_square: locator_in(&decoded_message),
+        decoded_message,
         dxpedition_addressee: None,
         rank: Some(1),
         result_kind: Some(wsjt_rust_ranking::RankingResultKind::Candidate),

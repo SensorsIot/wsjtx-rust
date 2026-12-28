@@ -20,7 +20,8 @@
 //   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
 //   data-text="<name>"                  a line of text made of several values: strategy, contest,
-//                                       late, and header in Band Activity;
+//                                       late, and header in Band Activity; heard_reason, why a row has
+//                                       its mark, there after a click or a tap on the mark;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
 //                                       busy_with, left, logged in the controls; result, the result
@@ -29,7 +30,10 @@
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
 //   data-dxpedition-addressee="first_callsign | second_callsign"   them where the message has two
-//   data-column="utc | db | dt | freq | message | dxcc | distance"   a cell (RowColumn)
+//   data-column="utc | db | dt | freq | message | dxcc | distance | heard_mark"   a cell (RowColumn)
+//   data-heard="surroundings | station"   on the cell heard_mark, the mark it has: a receiver near the
+//                                       row's station, or that station itself, heard the own station;
+//                                       its title says why
 //   data-highlight="<#rrggbb>"          on a received row and on the name of a HighlightClass in
 //                                       the editor, the highlight it stands on
 //   data-empty                          the line Band Activity shows in place of rows
