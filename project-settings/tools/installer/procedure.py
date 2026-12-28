@@ -143,11 +143,12 @@ class Installer:
     def _prove(self, commit, unusable_before, receiving=False):
         """The startup proof; with `receiving` also that every station only receives. NotProven where it fails or does
         not pass in its time."""
-        began, link = self.clock.now(), self._link()
+        began = self.clock.now()
         while True:
             if not self._running():
                 raise NotProven("the program ended by itself after its start")
             try:
+                link = self._link()
                 named = link.source_commit()
                 self._answered()
                 if named != commit:
@@ -203,10 +204,11 @@ class Installer:
         """Switch Auto on where it was on before the install, once the station receives. Whatever stands against it is
         said and is no failure of the install. An install that was cut off never does this: nobody knows how long ago
         that was."""
-        until, link = self.clock.now() + limits.STATION, self._link()
+        until = self.clock.now() + limits.STATION
         for letter in letters:
             while True:
                 try:
+                    link = self._link()
                     if link.source_commit() != commit:
                         why = "another version runs"
                     elif link.with_auto()[1] != contest:

@@ -19,5 +19,6 @@ WAY_BACK = CLOSE + FILES + START
 AFTER_CLOSING = CLOSE + FILES + START + RESERVE + WAY_BACK
 QUESTIONS = 60       # the questions between the build and the closing
 STATION = 30         # a program without a station by then has no radio, and its proof goes on without one
+SAVING = 5           # how long a settings file may be away or held while the program replaces it
 PAUSE = 1            # between two questions to a program that is starting or ending
 ANSWER = 10          # one answer of a program
