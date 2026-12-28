@@ -612,8 +612,9 @@ Transmit:
     in messages only."
   limits: "It sends only while its station may transmit and the transmitter twin approves, and
     halts at once when either ends. It owns the Tx offset. It packs as WSJT-X packs, refuses a
-    text it cannot pack, and tells the QSO of each transmission that has started. A message waits
-    for its period however far ahead; none starts while the shack time is not synchronized."
+    text it cannot pack, and tells the QSO of each transmission that has started and of each that
+    has gone out to its end. A message waits for its period however far ahead; none starts while
+    the shack time is not synchronized."
   not: [Receive, TransmitterTwin, transmission]
   replaces: [Tx control]
   source: "ours: WSJT-X's transmit in its main window"
@@ -625,11 +626,11 @@ QSO:
   for: "The messages go back and forth by themselves, so the operator only chooses whom to call,
     and no station is called for ever."
   limits: "One per station at a time; a CQ alone is no QSO. It ends completed and logged at once, or
-    unlogged: it gives up a station that makes no progress, as the contest or the strategy says, or
-    when receive is not ready; a HaltQSO or a start in its place ends it. It completes by its own
-    RR73 or 73 sent, the other's 73 after its RRR went out, or as a Hound the Fox's RR73. Unlogged,
-    it goes on at a start that soon calls its station again. Logged, never: a repeat gets the last
-    message once, which is no QSO."
+    unlogged. It gives up a station without progress, as contest or strategy says, or when receive
+    is not ready; a HaltQSO or a start in its place ends it. It completes by its own RR73 or 73
+    sent, his 73 after its RRR went out, as a Hound the Fox's RR73, or, still in RRR, at its end
+    once one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged,
+    never: a repeat gets the last message once, which is no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -993,9 +994,9 @@ CompletedQSO:
     names them."
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
-  limits: "Made once, at the completion; never for a QSO that only called CQ, nor for a halted
-    one that does not go on, nor again for an answer to a repeat after a logged one. Its times are
-    UTC on the shack time; a field without a value is absent."
+  limits: "Made once, at the completion; never for a QSO that only called CQ, nor for one
+    that ended unlogged and does not go on, nor again for an answer to a repeat after a logged
+    one. Its times are UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
@@ -1784,7 +1785,7 @@ QSO start:
     QSO."
   limits: "The manual selector gives the operator's, Auto its own, and the QSO does not know whose
     it is. It counts at once and takes the place of a CQ or of a QSO with a station, which ends
-    unlogged; a CQ asked for during a CQ changes nothing. A start takes the station's life to
+    as at a HaltQSO; a CQ asked for during a CQ changes nothing. A start takes the station's life to
     transmit. One that cannot be made, as a call while receive is not ready, starts nothing and
     leaves the QSO as it is."
   source: "ours"
@@ -1814,7 +1815,7 @@ double-click:
     station."
   for: "The operator picks whom to call with one act, whichever line the station stands in."
   limits: "It counts at once and asks nothing, also on a CQ that is not for the station: a QSO in
-    progress ends unlogged, and the call takes its place. While Auto is on or receive is not ready
+    progress ends, and the call takes its place. While Auto is on or receive is not ready
     it starts nothing and ends nothing."
   source: "WSJT-X (double-click on a decode)"
 
@@ -1843,14 +1844,14 @@ reply rule:
 
 HaltQSO:
   group: act
-  is: "The end of the QSO in progress, not logged: the station carries on, just not with this
-    QSO."
+  is: "The end of the QSO in progress: the station carries on, just not with this QSO."
   for: "The operator leaves a QSO without halting his station."
   limits: "The operator gives it with Halt QSO; an emergency halt, a slice that is gone and the
     station's end give it too, Auto never. It ends a CQ too. It
     lets a transmission on the air run to its end, and nothing is sent after it without a new
-    start. It changes nothing in another station. The QSO it ends goes on at a start that soon calls
-    its other station again, on the same band in the same OperatingMode."
+    start. It changes nothing in another station. The QSO it ends is logged only while it sends RRR
+    and one has gone out to its end; else it goes on at a start that soon calls its other station
+    again, on the same band in the same OperatingMode."
   not: [EmergencyHalt]
   also: Halt QSO
   replaces: [Cancel contact, StopQSO, stop (as the end of a QSO)]
@@ -1859,7 +1860,7 @@ HaltQSO:
 EmergencyHalt:
   group: act
   is: "The shack's one halt of everything its stations do with the radio: every transmission and
-    Tune ends at once, every Auto goes off and every QSO in progress ends, not logged."
+    Tune ends at once, every Auto goes off and every QSO in progress ends as at a HaltQSO."
   for: "One button halts the whole radio at once, whatever the cause, so the operator never has
     to find the station that transmits."
   limits: "The shack owns it: the operator asks for it in the ShackUI or any StationUI, a twin that
