@@ -1301,8 +1301,7 @@ export function buildShackUI(place, act, now) {
         wanted_and_contests: wantedContent,
         files: filesContent,
         psk_reporter: () => [
-          setting("psk_spots_read", "Listen to PSK Reporter spots", "check"),
-          setting("psk_spots_used", "Use PSK Reporter", "check"),
+          setting("psk_spots_read", "Use PSK Reporter spots", "check"),
           setting("psk_spots_broker", "Broker", "text", { nullable: true }),
           setting("reception_reports_sent", "Enable PSK Reporter Spotting", "check"),
         ],

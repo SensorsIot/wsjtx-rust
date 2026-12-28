@@ -129,7 +129,6 @@ impl ShackValue {
                 QuestionDirectory,
                 DisplaySettings,
                 PskSpotsRead,
-                PskSpotsUsed,
                 PskSpotsBroker,
                 ReceptionReportsSent,
                 Revision,

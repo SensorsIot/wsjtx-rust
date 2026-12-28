@@ -386,10 +386,6 @@ impl band_picture::SettingsSeam for Ends {
         self.0.settings(|settings| settings.values.psk_spots_read)
     }
 
-    fn psk_spots_used(&self) -> bool {
-        self.0.settings(|settings| settings.values.psk_spots_used)
-    }
-
     fn shack_id(&self) -> String {
         self.0.settings(|settings| settings.values.shack_id.clone())
     }

@@ -70,6 +70,7 @@ fn converted(
         if form <= LAST_FORM_OF_WHOLE_STRATEGIES {
             names_of_whole_strategies(&mut members)?;
         }
+        one_switch_of_spots(&mut members);
     }
     if form <= LAST_FORM_WITHOUT_HIGHLIGHTS {
         for (_, value) in &mut members {
@@ -105,6 +106,16 @@ fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
         if let Some(json) = take_json(members, former) {
             members.push((present.to_owned(), json));
         }
+    }
+}
+
+/// Takes `psk_spots_used`, a former second switch of the spots in every form up to the present
+/// one, together with `psk_spots_read`: the one switch is on only where both were.
+fn one_switch_of_spots(members: &mut Vec<(String, Json)>) {
+    const READ: &str = "psk_spots_read";
+    if take_json(members, "psk_spots_used") == Some(Json::Bool(false)) {
+        let _ = take_json(members, READ);
+        members.push((READ.to_owned(), Json::Bool(false)));
     }
 }
 
@@ -619,7 +630,6 @@ record!(KeptShackSettings {
     station_ui_shown,
     shack_id,
     psk_spots_read,
-    psk_spots_used,
     psk_spots_broker,
     reception_reports_sent,
     revision,
