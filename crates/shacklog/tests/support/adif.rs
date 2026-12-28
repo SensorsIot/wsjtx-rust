@@ -398,6 +398,88 @@ pub fn upload_text(created: &str, records: &[ShackLogRecord]) -> String {
     export_text(created, &[]) + &lines
 }
 
+/// The fields of a QSO, each its name and its value, in their order.
+pub type Fields = Vec<(String, String)>;
+
+/// What a file for TQSL gives of a record: the fields of FOR_TQSL alone, each only with a value.
+pub fn fields_for_tqsl(r: &ShackLogRecord) -> Fields {
+    let fields = fields_of(r).into_iter();
+    fields
+        .filter(|(name, _)| FOR_TQSL.contains(name))
+        .filter_map(|(name, value)| Some((name.to_string(), value.filter(|v| !v.is_empty())?)))
+        .collect()
+}
+
+/// The QSOs of a file for TQSL, read as TQSL reads it: each length counts bytes.
+pub fn qsos_for_tqsl(text: &str) -> Vec<Fields> {
+    let (_, mut rest) = text.split_once("<eoh>").expect("the end of the header");
+    let mut qsos = Vec::new();
+    let mut fields = Fields::new();
+    while let Some((_, after)) = rest.split_once('<') {
+        let (tag, after) = after.split_once('>').expect("the end of the tag");
+        rest = after;
+        if tag == "eor" {
+            qsos.push(std::mem::take(&mut fields));
+            continue;
+        }
+        let (name, length) = tag.split_once(':').expect("a name and a length");
+        let (value, after) = rest.split_at(length.parse().expect("a length"));
+        fields.push((name.into(), value.into()));
+        rest = after;
+    }
+    assert!(fields.is_empty(), "each QSO has its end: {text}");
+    qsos
+}
+
+/// The text of Logged ADIF for a record (WsjtRustShackLog::LoggedFields).
+pub fn logged_adif_text(r: &ShackLogRecord) -> String {
+    let fields = written_fields(r, &["lotw_qsl_sent", "lotw_qslsdate"]).join(" ");
+    format!("\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n<EOH>\n{fields} <EOR>")
+}
+
+/// Every field of ShackLogRecord beside call, date, time and mode, with a value it can take.
+pub const OTHER_FIELDS: [(&str, &str); 36] = [
+    ("gridsquare", "JO62"),
+    ("submode", "FT4"),
+    ("rst_sent", "-10"),
+    ("rst_rcvd", "-12"),
+    ("qso_date_off", "20261215"),
+    ("time_off", "121545"),
+    ("band", "20m"),
+    ("freq", "14.0755"),
+    ("station_callsign", "HB9BLA"),
+    ("my_gridsquare", "JN47PN"),
+    ("tx_pwr", "50"),
+    ("comment", "tnx"),
+    ("name", "Bob"),
+    ("operator", "HB9XYZ"),
+    ("prop_mode", "ES"),
+    ("sat_name", "AO-7"),
+    ("sat_mode", "B"),
+    ("freq_rx", "14.0765"),
+    ("stx", "1"),
+    ("stx_string", "1 JN47"),
+    ("srx", "2"),
+    ("contest_id", "ARRL-DIGI"),
+    ("srx_string", "2 JO62"),
+    ("class", "2A"),
+    ("arrl_sect", "EMA"),
+    ("state", "MA"),
+    ("lotw_qsl_sent", "R"),
+    ("lotw_qslsdate", "20261216"),
+    ("lotw_qsl_rcvd", "Y"),
+    ("lotw_qslrdate", "20261217"),
+    ("qsl_rcvd", "V"),
+    ("qslrdate", "20261218"),
+    ("qsl_rcvd_via", "B"),
+    ("eqsl_qsl_rcvd", "R"),
+    ("eqsl_qslrdate", "20261219"),
+    (
+        "app_wsjtrust_contact_id",
+        "abcdef01-2345-4678-89ab-cdef01234567",
+    ),
+];
+
 /// The records of a file for TQSL, read as TQSL reads it: each length counts bytes.
 pub fn records_for_tqsl(text: &str) -> Vec<ShackLogRecord> {
     let (_, mut rest) = text.split_once("<eoh>").expect("the end of the header");

@@ -234,45 +234,4 @@ pub fn windows_1252(text: &str) -> Vec<u8> {
     text.chars().map(byte).collect()
 }
 
-/// Every field of ShackLogRecord beside the four, with a value it can take.
-pub const OTHER_FIELDS: [(&str, &str); 36] = [
-    ("gridsquare", "JO62"),
-    ("submode", "FT4"),
-    ("rst_sent", "-10"),
-    ("rst_rcvd", "-12"),
-    ("qso_date_off", "20261215"),
-    ("time_off", "121545"),
-    ("band", "20m"),
-    ("freq", "14.0755"),
-    ("station_callsign", "HB9BLA"),
-    ("my_gridsquare", "JN47PN"),
-    ("tx_pwr", "50"),
-    ("comment", "tnx"),
-    ("name", "Bob"),
-    ("operator", "HB9XYZ"),
-    ("prop_mode", "ES"),
-    ("sat_name", "AO-7"),
-    ("sat_mode", "B"),
-    ("freq_rx", "14.0765"),
-    ("stx", "1"),
-    ("stx_string", "1 JN47"),
-    ("srx", "2"),
-    ("contest_id", "ARRL-DIGI"),
-    ("srx_string", "2 JO62"),
-    ("class", "2A"),
-    ("arrl_sect", "EMA"),
-    ("state", "MA"),
-    ("lotw_qsl_sent", "R"),
-    ("lotw_qslsdate", "20261216"),
-    ("lotw_qsl_rcvd", "Y"),
-    ("lotw_qslrdate", "20261217"),
-    ("qsl_rcvd", "V"),
-    ("qslrdate", "20261218"),
-    ("qsl_rcvd_via", "B"),
-    ("eqsl_qsl_rcvd", "R"),
-    ("eqsl_qslrdate", "20261219"),
-    (
-        "app_wsjtrust_contact_id",
-        "abcdef01-2345-4678-89ab-cdef01234567",
-    ),
-];
+pub use super::adif::OTHER_FIELDS;

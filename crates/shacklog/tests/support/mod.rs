@@ -754,6 +754,10 @@ impl SimulatorRun {
         let at = self.arguments.iter().position(|a| a == option)?;
         self.arguments.get(at + 1).map(String::as_str)
     }
+    /// The QSOs it was given, in their order.
+    pub fn qsos(&self) -> Vec<Fields> {
+        qsos_for_tqsl(&self.text)
+    }
     /// The calls of the records it was given, in their order.
     pub fn calls(&self) -> Vec<String> {
         let records = records_for_tqsl(&self.text);
@@ -1166,6 +1170,18 @@ impl Bench {
     pub fn serial_sent(&mut self, serial: i64) {
         self.log().contest_serial_sent(ContestSerialSent { serial });
     }
+}
+
+/// The file as another program has it open: others read it, and until this is dropped it cannot be
+/// replaced, so that it counts as locked for a write ('CL-010-23').
+#[cfg(windows)]
+pub fn open_in_another_program(path: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// FILE_SHARE_READ and FILE_SHARE_WRITE of CreateFileW, without FILE_SHARE_DELETE.
+    const READ_AND_WRITTEN_NOT_REPLACED: u32 = 1 | 2;
+    let mut options = std::fs::OpenOptions::new();
+    let options = options.read(true).share_mode(READ_AND_WRITTEN_NOT_REPLACED);
+    options.open(path).expect("the file opened by the test")
 }
 
 /// The file of the callsign log of this callsign.
