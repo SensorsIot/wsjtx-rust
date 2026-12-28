@@ -112,9 +112,6 @@ package WsjtRustUI {
         attribute wantedListRevision : Integer;
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute heardByReceivers : SpotReceiver[0..*];
-        attribute currentTimeMs : Integer {
-            doc /* The shack time. */
-        }
     }
 
     part def RxFrequency {

@@ -163,8 +163,9 @@ UI:
     reaches the owner as a request; so no rule and no value lives where its owner does not
     control it."
   limits: "A view: it computes nothing but the seconds it counts between two values of their
-    owner and the text colour on a highlight, and checks nothing but the form of a typed text or a
-    chosen file; it owns no rule and no value and keeps no copy; it shows what each owner gives it
+    owner, the text colour on a highlight and, in Band Activity, the mark of a row by who heard the
+    own station, and checks nothing but the form of a typed text or a chosen file; beside these it
+    owns no rule, and it owns no value and keeps no copy; it shows what each owner gives it
     and turns the operator's actions into requests to that owner, which takes or refuses them. The
     owner of anything the operator must see has a connection to a UI."
   not: [Operator]
@@ -205,11 +206,11 @@ BandActivity:
     treats them: ranked, with their tip, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, highlight or alert itself. It marks the stations that heard the station, or in whose
-    surroundings a receiver did, by the band picture's spots. The operator changes the ignoreList
-    here, and puts a row's callsign on the wantedList or takes it off. A click gives the row's
-    callsign as the DX call and ends no QSO; a double-click has its station called and gives the
-    DX call too."
+    order, highlight or alert itself. It marks each row whose other station, or a receiver in the
+    surroundings of that other station, heard the own station, by what the band picture gives of
+    the spots. The operator changes the ignoreList here, and puts a row's callsign on the
+    wantedList or takes it off. A click gives the row's callsign as the DX call and ends no QSO;
+    a double-click has its station called and gives the DX call too."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -1365,8 +1366,8 @@ gridSquare:
   is: "The square that the first four characters of a grid locator name, such as JN37: where an
     other station or a receiver of a PSKSpot is."
   for: "The band picture, ranking and Band Activity place a station by the same measure."
-  limits: "Known only from what the station sent or PSK Reporter reports; without it the station
-    has no surroundings."
+  limits: "Of a row's other station only what it sent itself counts; of a receiver, what PSK
+    Reporter reports. Without it a station has no surroundings."
   not: [gridLocator, surroundings]
   source: "amateur radio usage"
 
@@ -1376,9 +1377,9 @@ surroundings:
     JO30 is beside JN39, and across the 180th meridian."
   for: "The operator sees that a receiver near a station heard him, and so which way the band is
     open for his signal."
-  limits: "At a pole there is no square beyond. That no receiver in them heard the station means
-    unknown, never closed. They are no region: that word is for the continents a strategy chooses
-    and for the IARU's."
+  limits: "At a pole there is no square beyond. That no receiver in them heard the own station
+    means unknown, never closed. They are no region: that word is for the continents a strategy
+    chooses and for the IARU's."
   not: [gridSquare]
   source: "ours: WSJT-X has nothing alike"
 

@@ -199,8 +199,7 @@ package WsjtRustBandPicture {
     }
 
     attribute def SpotReceiver {
-        doc /* A receiver that heard the station, with the grid square, the time and the SNR of its
-               newest counting spot. */
+        doc /* A receiver that heard the station, as PSK Reporter reports it. */
         attribute callsign : String;
         attribute gridSquare : String[0..1];
         attribute spotSeconds : Integer;

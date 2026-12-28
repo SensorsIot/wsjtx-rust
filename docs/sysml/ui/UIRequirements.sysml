@@ -17,7 +17,7 @@ package WsjtRustUIRequirements {
              another. A UI keeps no value of its own and judges nothing: an order, a colour, a
              mark, a free slot, a warning and a refusal show as their owner gives them; an order is
              shown as given or, where a rule names it, read from its last entry to its first
-             (CL-042-07). There are three exceptions, the same in every UI. One is this fixed
+             (CL-042-07). There are four exceptions, the same in every UI. One is this fixed
              mapping of an owner's state to a colour or a severity: the period bar red while onAir,
              else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault or
              tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour
@@ -32,11 +32,14 @@ package WsjtRustUIRequirements {
              the time passed since the last one came, in two places: the shack time, which runs on
              (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
              at once. A value that is stale ('CL-003-04') or not given does not run, and the
-             period bar stays as given (CL-010-14).
+             period bar stays as given (CL-010-14). The age in the reason of the mark of CL-010-49
+             is taken from the shack time as last given and does not run on either.
              The third is the UI's own check whether a typed text or a chosen file has the form its
              request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
-             nothing. Beside these, the strategies' editor of the ShackUI shows a value the
-             operator has changed before the settings give it (CL-097-12).
+             nothing.
+             The fourth is the mark of CL-010-49, which Band Activity finds from heardByReceivers
+             and the row's gridSquare. Beside these, the strategies' editor of the ShackUI shows a
+             value the operator has changed before the settings give it (CL-097-12).
              A refusal, by the owner or by the UI's own check, or a failure shows in words at the
              field or in the list it came from, in a tab of Settings (CL-227-01), the station's
              Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
@@ -429,17 +432,15 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-010-49'> 'The stations marked where the station was heard' {
+    requirement <'CL-010-49'>
+    'A row marked whose other station, or a receiver near it, heard the own station' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST mark each row whose other station has heard the station, or in
-             whose surroundings a receiver has, by the counting spots of the band picture as they
-             are at the moment (heardByReceivers) and the row's gridSquare.
-             An other station that itself heard the station has a stronger mark in its place, with
-             or without a grid square.
-             The mark says why, with the age of the spot on the shack time (currentTimeMs), on the
-             pointer and on a tap, which stays a tap on its row (CL-037-05). A row without a mark
-             says nothing about its surroundings, and nothing on the page says that they are
-             closed. The mark changes neither the order nor the highlight. */
+        doc /* Band Activity MUST mark each row where a receiver in the surroundings of the row's
+             other station has heard the own station, the one this StationUI shows, by
+             heardByReceivers as it is at the moment and the row's gridSquare.
+             Where the row's other station has itself heard the own station, a stronger mark stands
+             in its place, with or without a gridSquare.
+             The mark says why. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -470,7 +471,7 @@ package WsjtRustUIRequirements {
                  message (4523 km 285°); else dxccEntity's km, written ~n km; in miles, written
                  mi, where ranking gives miles. */
         }
-        enum heardMark { doc /* The mark of CL-010-49, in Band Activity alone. */ }
+        enum heardMark { doc /* Heard: the mark of CL-010-49, in Band Activity alone. */ }
     }
 
     requirement <'CL-057-03'> 'The period shown' {

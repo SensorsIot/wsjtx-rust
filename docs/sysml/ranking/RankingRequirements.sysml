@@ -474,10 +474,10 @@ package WsjtRustRankingRequirements {
              gridDistance carry miles too: the distance in kilometres before it is rounded,
              divided by 1.609344 and rounded to the nearest, as WSJT-X's azdist.
              gridSquare: the grid square of the other station, from the grid locator in the
-             message, else from the one the same callsign, as it was sent, sent last since the
-             program started, whatever the band, the OperatingMode or the source was; absent
-             without one. It serves Band Activity's mark alone ('CL-010-49'): gridDistance, the
-             grid flags, the rank and the order use only the grid locator in the message itself.
+             message, else from the last one this station has received from the same callsign, as
+             it was sent, since the program started, whatever the band, the OperatingMode or the
+             source was; what another station of the shack received does not count; absent without
+             one. It serves Band Activity's mark alone ('CL-010-49').
              flags: those of NotWorkedBeforeFlag that apply, from the worked set of every record
              of the shack log (CL-010-13). A flag applies when not WorkedBefore is true for its
              WorkedBeforeThing by the basis notWorked: without the ending Band in the scope ever,

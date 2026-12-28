@@ -238,7 +238,6 @@
       ["ui.bandActivity.activityInForce", "activityInForce"],
       ["ui.bandActivity.autoOn", "autoOn"],
       ["ui.bandActivity.band", "band"],
-      ["ui.bandActivity.currentTimeMs", "receive.receiveShackTimePort.currentTimeMs"],
       ["ui.bandActivity.foxVerificationResult", "qso.foxVerificationResult"],
       ["ui.bandActivity.heardByReceivers", "bandPicture.heardByReceivers"],
       ["ui.bandActivity.operatingMode", "operatingMode"],
