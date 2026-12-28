@@ -215,6 +215,8 @@ impl BandPicture {
             StationAttribute::SliceLive => {
                 self.told.slice_live = self.seams.station.slice_live();
             }
+            // WSJT-X also sends its reports at once when the operator picks another frequency on
+            // the same band. We do not, on purpose: only a change of the band sends them early.
             StationAttribute::Band => {
                 let band = self.seams.station.band();
                 if band != self.told.band {

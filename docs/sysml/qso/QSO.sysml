@@ -105,6 +105,10 @@ package WsjtRustQSO {
             doc /* A Tx4 of the QSO has gone on the air: its TransmissionStarted came
                    ('CL-010-02'). The QSO owns it. */
         }
+        attribute tx4Completed : Boolean {
+            doc /* A Tx4 of the QSO has gone out to its end before the QSO ended: its
+                   TransmissionCompleted came ('CL-010-02'). The QSO owns it. */
+        }
 
         attribute activityInForce : Activity;
         attribute qsoExchange : String[0..1] {
@@ -251,7 +255,9 @@ package WsjtRustQSO {
 
         exhibit state life {
             doc /* The transitions by the counted messages of one period of the other station are
-                   taken together, as 'CL-010-02' says. */
+                   taken together, as 'CL-010-02' says. Where a transition from rogers and one from
+                   active both apply, the one from rogers is taken. What a start in place of a QSO
+                   with a station does to that QSO, 'CL-011-04' says. */
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
@@ -447,6 +453,16 @@ package WsjtRustQSO {
             transition loggedAfterSignoff first active.signoff accept TransmissionStarted
                 via messageToSendPort
                 do send new CompletedQSO() via completedQSOPort then logged;
+            transition loggedAtGivingUp first active.rogers accept given : RankedList
+                via rankedListPort
+                if tx4Completed and GivenUpAt(given)
+                do send new CompletedQSO() via completedQSOPort then logged;
+            transition loggedAtHaltQSO first active.rogers accept HaltQSO via haltQSOPort
+                if tx4Completed
+                do send new CompletedQSO() via completedQSOPort then logged;
+            transition loggedAtReceiveNotReady first active.rogers accept when not receiveReady
+                if tx4Completed
+                do send new CompletedQSO() via completedQSOPort then logged;
 
             transition qsoHalted first active accept HaltQSO via haltQSOPort then halted;
             transition stationGivenUp first active accept given : RankedList via rankedListPort
@@ -470,8 +486,8 @@ package WsjtRustQSO {
                    ('CL-010-42'); else it ended unlogged and can go on ('CL-010-34'). */
         }
         attribute answers : Integer[0..1] {
-            doc /* The number of answers sent for the logged QSO; absent while wasLogged is false.
-                   */
+            doc /* The number of answers counted for the logged QSO ('CL-010-42'); absent while
+                   wasLogged is false. */
         }
     }
 
@@ -615,8 +631,9 @@ package WsjtRustQSO {
 
     port def MessageToSendPort {
         doc /* Written from the QSO's side: the message to send, the other station, the own parity
-               the message goes in and requests for a new Tx offset go out; the Tx offset and the
-               start of each transmission come back. Transmit uses the conjugate. */
+               the message goes in and requests for a new Tx offset go out; the Tx offset, the
+               start of each transmission and the end of each that has gone out to its end come
+               back. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute otherCallsign : String[0..1];
         out attribute ownParity : PeriodParity;
@@ -627,10 +644,19 @@ package WsjtRustQSO {
         in item transmissionStarted : TransmissionStarted {
             doc /* A transmission of the message to send started. */
         }
+        in item transmissionCompleted : TransmissionCompleted {
+            doc /* A transmission of the message to send has gone out to its end. */
+        }
     }
 
     item def TransmissionStarted {
         doc /* The start of a transmission, with the message as it goes on the air. */
+        item sentMessage : Message;
+    }
+
+    item def TransmissionCompleted {
+        doc /* A transmission has gone out to its end ('CL-009-03'), with the message of its
+               TransmissionStarted. */
         item sentMessage : Message;
     }
 
