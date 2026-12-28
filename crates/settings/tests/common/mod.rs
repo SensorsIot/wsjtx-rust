@@ -55,10 +55,8 @@ pub struct ShackState {
     pub qso_active_at_stations: Vec<bool>,
     pub slices_offered: i64,
     pub hamlib_rigs: Vec<HamlibRig>,
-    pub radio_place: Option<RadioPlace>,
     pub on_air_at_stations: Vec<bool>,
     pub tune_on_at_stations: Vec<bool>,
-    pub selected_strategies: Vec<OperatingStrategy>,
 }
 
 impl Default for ShackState {
@@ -68,10 +66,8 @@ impl Default for ShackState {
             qso_active_at_stations: vec![false],
             slices_offered: 1,
             hamlib_rigs: vec![rig("Icom", "IC-7300", true)],
-            radio_place: None,
             on_air_at_stations: vec![false],
             tune_on_at_stations: vec![false],
-            selected_strategies: Vec::new(),
         }
     }
 }
@@ -92,7 +88,7 @@ impl ShackSeam for FakeShack {
         self.0.borrow().hamlib_rigs.clone()
     }
     fn radio_place(&self) -> Option<RadioPlace> {
-        self.0.borrow().radio_place.clone()
+        None
     }
     fn on_air_at_stations(&self) -> Vec<bool> {
         self.0.borrow().on_air_at_stations.clone()
@@ -101,7 +97,7 @@ impl ShackSeam for FakeShack {
         self.0.borrow().tune_on_at_stations.clone()
     }
     fn selected_strategies(&self) -> Vec<OperatingStrategy> {
-        self.0.borrow().selected_strategies.clone()
+        Vec::new()
     }
 }
 
@@ -153,8 +149,6 @@ impl CountryFileSeam for FakeCountryFiles {
 pub struct StorageState {
     pub named_directory: Option<String>,
     pub parts: HashMap<(Option<String>, KeptPartKind), KeptRead>,
-    /// The parts kept aside under another name, as they were.
-    pub set_aside: Vec<(Option<String>, KeptPartKind, KeptRead)>,
     /// The keepings begun and not yet ended.
     pub pending: Vec<(KeepingId, KeepStep)>,
     /// Every keeping begun, in order.
@@ -195,16 +189,8 @@ impl StorageState {
             .unwrap_or(KeptRead::Absent)
     }
 
-    /// Keeps a part aside under another name; under its own it is absent.
-    fn put_aside(&mut self, directory: &Option<String>, kind: KeptPartKind) {
-        let was = self
-            .parts
-            .remove(&(directory.clone(), kind))
-            .unwrap_or(KeptRead::Absent);
-        self.set_aside.push((directory.clone(), kind, was));
-    }
-
-    /// Applies a keeping that ended Kept.
+    /// Applies a keeping that ended Kept. A part kept aside under another name is absent under its
+    /// own.
     pub fn apply(&mut self, step: &KeepStep) {
         match step {
             KeepStep::Parts {
@@ -213,10 +199,7 @@ impl StorageState {
                 removed,
                 parts,
             } => {
-                for kind in set_aside {
-                    self.put_aside(directory, *kind);
-                }
-                for kind in removed {
+                for kind in set_aside.iter().chain(removed) {
                     self.parts.remove(&(directory.clone(), *kind));
                 }
                 for part in parts {
@@ -231,7 +214,7 @@ impl StorageState {
                 current_parts,
             } => {
                 for kind in set_aside {
-                    self.put_aside(current_directory, *kind);
+                    self.parts.remove(&(current_directory.clone(), *kind));
                 }
                 for part in current_parts {
                     self.put(current_directory.as_deref(), part.clone());

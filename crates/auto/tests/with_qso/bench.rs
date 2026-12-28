@@ -4,7 +4,7 @@
 //! A test gives the items and values Auto's ports take: each period's decoded messages and then its
 //! PeriodDecoded, which the QSO gets first, as the shack gives them ('CL-008-03'), and the
 //! RankedList made of them; the selection with the
-//! keys of the test; the free slots; and what the station binds. TestFakes stand at the station,
+//! keys of the test; and what the station binds. TestFakes stand at the station,
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
 
@@ -129,7 +129,7 @@ pub const CONTEST: &str = "ft8_activity";
 
 /// What the settings, the station and the band picture give Auto. What the QSO reads too stands in
 /// the values of its Bench: the OperatingMode, the activity, the QSO exchange, the own parity, the
-/// last transmission, the Tx offset and the free slots.
+/// last transmission and the Tx offset.
 #[derive(Debug, Clone)]
 pub struct Values {
     pub strategy: OperatingStrategy,
@@ -137,9 +137,6 @@ pub struct Values {
     pub callsign: String,
     pub grid_locator: String,
     pub receive_ready: bool,
-    pub psk_spots_in_use: bool,
-    pub heard_by: Vec<String>,
-    pub sending_psk_spots: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -232,7 +229,7 @@ impl ReceiveSeam for Around {
         self.values.borrow().receive_ready
     }
     fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        self.of_shack(|v| v.free_slots.clone())
+        None
     }
 }
 
@@ -267,13 +264,13 @@ impl StationSeam for Around {
         self.of_shack(|v| v.qso_exchange.clone())
     }
     fn psk_spots_in_use(&self) -> bool {
-        self.values.borrow().psk_spots_in_use
+        false
     }
     fn heard_by(&self) -> Vec<String> {
-        self.values.borrow().heard_by.clone()
+        Vec::new()
     }
     fn sending_psk_spots(&self) -> Vec<String> {
-        self.values.borrow().sending_psk_spots.clone()
+        Vec::new()
     }
 }
 
@@ -336,9 +333,6 @@ impl Bench {
             callsign: OWN.into(),
             grid_locator: shack::OWN_GRID.into(),
             receive_ready: true,
-            psk_spots_in_use: false,
-            heard_by: Vec::new(),
-            sending_psk_spots: Vec::new(),
         };
         values(&mut station);
         let mut bench = shack::Bench::with(|s| {

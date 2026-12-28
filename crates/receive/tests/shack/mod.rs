@@ -305,10 +305,10 @@ impl bp::StationSeam for StationOfBandPicture {
         None
     }
     fn auto_on(&self) -> bool {
-        self.world.borrow().auto_on
+        false
     }
     fn on_air(&self) -> bool {
-        self.world.borrow().on_air
+        false
     }
     fn decoding(&self) -> bool {
         self.station.borrow().decoding.get()
@@ -503,7 +503,7 @@ impl rk::StationSeam for StationOfRanking {
         self.world.borrow().mode.to()
     }
     fn auto_on(&self) -> bool {
-        self.world.borrow().auto_on
+        false
     }
     fn other_callsign(&self) -> Option<String> {
         self.world.borrow().context.other_callsign.clone()

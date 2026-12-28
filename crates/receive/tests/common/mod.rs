@@ -40,7 +40,7 @@ pub const T0: i64 = 1_797_249_600_000;
 const PASSED0: i64 = 7_000_000;
 /// How long after its last sample a block of the slice audio is taken.
 pub const LATENCY_MS: f64 = 30.0;
-/// The samples of a block, where a test names no other.
+/// The samples of a block.
 pub const BLOCK: usize = 1200;
 /// The longest a test waits for the decoder: a protection against hanging.
 const HANGS: Duration = Duration::from_secs(300);
@@ -99,23 +99,13 @@ pub struct World {
     pub pc_ms: f64,
     pub clock_correction_ms: i64,
     pub passed_ms: f64,
-    /// The shack time takes each request at once.
-    pub takes_requests: bool,
     pub audio_ready: bool,
     pub dial: Option<f64>,
     pub callsign: String,
-    pub enable_ap: bool,
     pub decode_depth: DecodeDepth,
-    pub flatten: bool,
     pub mode: OperatingMode,
     pub activity: Activity,
-    pub transmit_allowed: bool,
-    pub auto_on: bool,
-    pub own_parity: PeriodParity,
-    pub last_transmission_start_ms: Option<i64>,
     pub tx_offset_hz: f64,
-    pub on_air: bool,
-    pub latest_start_pct: i64,
     pub context: APrioriContext,
     pub events: Vec<Event>,
 }
@@ -126,22 +116,13 @@ impl Default for World {
             pc_ms: (T0 - 2000) as f64,
             clock_correction_ms: 0,
             passed_ms: PASSED0 as f64,
-            takes_requests: false,
             audio_ready: false,
             dial: Some(DIAL),
             callsign: SHACK.into(),
-            enable_ap: true,
             decode_depth: DecodeDepth::Deep,
-            flatten: false,
             mode: Ft8,
             activity: Activity::None,
-            transmit_allowed: true,
-            auto_on: false,
-            own_parity: PeriodParity::Even,
-            last_transmission_start_ms: None,
             tx_offset_hz: 2400.0,
-            on_air: false,
-            latest_start_pct: 50,
             context: no_qso(),
             events: Vec::new(),
         }
@@ -195,12 +176,8 @@ impl ShackTimeSeam for Neighbours {
         self.0.borrow_mut().events.push(event);
     }
     fn clock_correction_request(&mut self, request: ClockCorrectionRequest) {
-        let mut world = self.0.borrow_mut();
-        let asked = request.clock_correction.0;
-        world.events.push(Event::Request(asked));
-        if world.takes_requests {
-            world.clock_correction_ms = asked;
-        }
+        let event = Event::Request(request.clock_correction.0);
+        self.0.borrow_mut().events.push(event);
     }
 }
 
@@ -209,13 +186,13 @@ impl SettingsSeam for Neighbours {
         self.0.borrow().callsign.clone()
     }
     fn enable_ap(&self) -> bool {
-        self.0.borrow().enable_ap
+        true
     }
     fn decode_depth(&self) -> DecodeDepth {
         self.0.borrow().decode_depth
     }
     fn flatten(&self) -> bool {
-        self.0.borrow().flatten
+        false
     }
 }
 
@@ -227,25 +204,25 @@ impl StationSeam for Neighbours {
         self.0.borrow().activity
     }
     fn transmit_allowed(&self) -> bool {
-        self.0.borrow().transmit_allowed
+        true
     }
     fn auto_on(&self) -> bool {
-        self.0.borrow().auto_on
+        false
     }
     fn own_parity(&self) -> PeriodParity {
-        self.0.borrow().own_parity
+        PeriodParity::Even
     }
     fn last_transmission_start_ms(&self) -> Option<i64> {
-        self.0.borrow().last_transmission_start_ms
+        None
     }
     fn tx_offset_hz(&self) -> f64 {
         self.0.borrow().tx_offset_hz
     }
     fn on_air(&self) -> bool {
-        self.0.borrow().on_air
+        false
     }
     fn latest_start_pct(&self) -> i64 {
-        self.0.borrow().latest_start_pct
+        50
     }
 }
 
@@ -411,8 +388,6 @@ pub struct Bench {
     new_start: bool,
     /// The samples of a gap before the next block.
     gap: u64,
-    /// The samples of each block.
-    pub block: usize,
 }
 
 impl Drop for Bench {
@@ -464,7 +439,6 @@ impl Bench {
             since_start: 0,
             new_start: true,
             gap: 0,
-            block: BLOCK,
         };
         bench.run();
         bench
@@ -569,7 +543,7 @@ impl Bench {
     /// Gives the samples in blocks, and after each lets the decoder come to its end or to where
     /// the pace holds it.
     pub fn feed(&mut self, audio: &[f32]) {
-        for samples in audio.chunks(self.block) {
+        for samples in audio.chunks(BLOCK) {
             self.give(samples);
             self.settle();
         }

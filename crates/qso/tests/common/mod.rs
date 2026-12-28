@@ -4,9 +4,8 @@
 //!
 //! TestFakes stand at the PC clock, the PC's random source, the Fox verifier, and at the parts
 //! that stand above the QSO: the station and its selector. Transmit is a recorder too: this crate
-//! does not depend on it. The free slots are given by the
-//! test, since no audio makes the real Receive give the values of a run. All write to one record,
-//! so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
+//! does not depend on it. There are no free slots, since no audio makes the real Receive give the
+//! values of a run. All write to one record, so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
 //! period's PeriodDecoded after that period's decoded messages, also of a period without one.
 
 #![allow(
@@ -26,7 +25,6 @@ pub mod real;
 mod real_port;
 
 use std::cell::{Cell, RefCell};
-use std::mem::discriminant;
 use std::rc::Rc;
 
 use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
@@ -43,7 +41,6 @@ pub use messages::*;
 pub use real::SharedMs;
 pub use wsjt_rust_qso::Activity;
 pub use wsjt_rust_qso::PeriodParity::{Even, Odd};
-pub use wsjt_rust_qso::StartRefusal;
 pub use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
 /// The start of an even period in FT8 and in FT4, and of a minute, in ms since the Unix epoch.
@@ -84,29 +81,18 @@ pub struct Values {
     pub activity: Activity,
     pub qso_exchange: Option<String>,
     pub auto_on: bool,
-    pub tx_power: Option<String>,
-    pub propagation_mode: Option<String>,
     pub own_parity: PeriodParity,
     pub last_transmission_start_ms: Option<i64>,
     pub previous_rr73_ms: Option<i64>,
     pub fox_verified_minute_ms: Option<i64>,
-    pub slice_live: bool,
-    pub dial_hz: Option<f64>,
-    pub free_slots: Option<rx::FreeSlotStatus>,
     pub tx_offset_hz: f64,
-    /// The answers of the Fox verifier that have come.
-    pub fox_answers: Vec<FoxVerificationAnswer>,
 }
 
 /// The shack before the QSO starts.
 pub struct Start {
     pub values: Values,
-    /// The operator's values; one a test adds takes the place of an earlier one of its setting.
+    /// The operator's values.
     pub settings: Vec<SettingChange>,
-    pub contest: Option<&'static str>,
-    pub random_seed: u64,
-    /// The filler of the connection to the Fox verifier; none: a recorder.
-    pub fox_verification: Option<Box<dyn FoxVerificationSeam>>,
 }
 
 #[derive(Clone)]
@@ -168,10 +154,10 @@ impl StationSeam for Around {
         self.values.borrow().auto_on
     }
     fn tx_power(&self) -> Option<String> {
-        self.values.borrow().tx_power.clone()
+        None
     }
     fn propagation_mode(&self) -> Option<String> {
-        self.values.borrow().propagation_mode.clone()
+        None
     }
     fn own_parity(&self) -> PeriodParity {
         self.values.borrow().own_parity
@@ -224,13 +210,13 @@ impl TransmitSeam for Around {
 
 impl ReceiveSeam for Around {
     fn slice_live(&self) -> bool {
-        self.values.borrow().slice_live
+        true
     }
     fn actual_dial_frequency_hz(&self) -> Option<f64> {
         self.receive.borrow().actual_dial_frequency_hz()
     }
     fn free_slot_status(&self) -> Option<rx::FreeSlotStatus> {
-        self.values.borrow().free_slots.clone()
+        None
     }
     fn set_rx_offset(&mut self, set_rx_offset: rx::SetRxOffset) {
         self.push(Call::SetRxOffset(set_rx_offset.frequency_hz));
@@ -263,7 +249,7 @@ impl FoxVerificationSeam for Around {
         self.push(Call::Query(url.into(), query));
     }
     fn answers(&mut self) -> Vec<FoxVerificationAnswer> {
-        std::mem::take(&mut self.values.borrow_mut().fox_answers)
+        Vec::new()
     }
 }
 
@@ -282,8 +268,7 @@ impl RandomSeam for Around {
 /// A state of an active QSO, with the step of its aPrioriContext.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
-    Calling,
-    Replying,
+    Replying = 1,
     SignalReport,
     RogerSignalReport,
     Rogers,
@@ -306,7 +291,6 @@ impl State {
     /// The message of HIS whose CallStation starts the QSO in this state, without an activity.
     pub fn start_message(self) -> DecodedMessage {
         match self {
-            State::Calling => panic!("StartCQ starts it"),
             State::Replying => his_cq(),
             State::SignalReport => to_me("FN42"),
             State::RogerSignalReport => to_me("-12"),
@@ -328,8 +312,6 @@ pub struct Bench {
     context: Rc<RefCell<rx::APrioriContext>>,
     context_told: Rc<Cell<bool>>,
     pub log: Rc<RefCell<ShackLog>>,
-    /// The reason of each StartRefused given since the last `refused`.
-    refused: Vec<StartRefusal>,
     /// The latest messageToSend and otherCallsign transmit was given.
     given: (Option<String>, Option<String>),
     clock: SharedMs,
@@ -373,37 +355,24 @@ impl Bench {
                 activity: Activity::None,
                 qso_exchange: None,
                 auto_on: false,
-                tx_power: None,
-                propagation_mode: None,
                 own_parity: Odd,
                 last_transmission_start_ms: None,
                 previous_rr73_ms: None,
                 fox_verified_minute_ms: None,
-                slice_live: true,
-                dial_hz: Some(DIAL_HZ),
-                free_slots: None,
                 tx_offset_hz: TX_HZ,
-                fox_answers: Vec::new(),
             },
             settings: vec![
                 SettingChange::Callsign(OWN.into()),
                 SettingChange::GridLocator(OWN_GRID.into()),
                 SettingChange::HoldTx(false),
             ],
-            contest: None,
-            random_seed: 1,
-            fox_verification: None,
         };
         change(&mut start);
         let folder = TestFolder::new();
         let clock = SharedMs::new(T0);
         let passed = SharedMs::new(5_000_000);
         let shack_time = real::shack_time(clock.clone());
-        let values = each_setting_once(start.settings);
-        let settings = RealSettings::start(shack_time.clone(), folder.path(), values);
-        if let Some(contest) = start.contest {
-            settings.select_contest(contest);
-        }
+        let settings = RealSettings::start(shack_time.clone(), folder.path(), start.settings);
         let values = Rc::new(RefCell::new(start.values));
         let context = Rc::new(RefCell::new(rx::APrioriContext {
             other_callsign: None,
@@ -421,7 +390,7 @@ impl Bench {
             receive: Rc::new(RefCell::new(receive)),
             log: Rc::new(RefCell::new(log)),
             context_told: Rc::default(),
-            random: Rc::new(Cell::new(start.random_seed)),
+            random: Rc::new(Cell::new(1)),
         };
         let qso = QSO::new(QSOSeams {
             settings: Box::new(around.clone()),
@@ -431,10 +400,7 @@ impl Bench {
             receive: Box::new(around.clone()),
             shack_log: Box::new(around.clone()),
             shack_time: Box::new(around.clone()),
-            fox_verification: match start.fox_verification {
-                Some(link) => link,
-                None => Box::new(around.clone()),
-            },
+            fox_verification: Box::new(around.clone()),
             random: Box::new(around.clone()),
         });
         let mut bench = Bench {
@@ -447,7 +413,6 @@ impl Bench {
             context,
             context_told: around.context_told,
             log: around.log,
-            refused: Vec::new(),
             given: (None, None),
             clock,
             passed,
@@ -460,17 +425,14 @@ impl Bench {
         bench
     }
 
-    /// A QSO with HIS in this state, or a CQ, without an activity.
+    /// A QSO with HIS in this state, without an activity.
     pub fn in_state(state: State) -> Bench {
         Bench::in_state_with(state, |_| {})
     }
 
     pub fn in_state_with(state: State, change: impl FnOnce(&mut Start)) -> Bench {
         let mut b = Bench::with(change);
-        match state {
-            State::Calling => b.start_cq(),
-            _ => b.call(state.start_message()),
-        }
+        b.call(state.start_message());
         assert_eq!(b.step(), state.step(), "the QSO of the test: {state:?}");
         assert!(b.active(), "the QSO of the test");
         b.take();
@@ -542,7 +504,6 @@ impl Bench {
         match &answer {
             Some(StartRefused { reason }) => {
                 assert_eq!(after, before, "{reason:?} begins nothing");
-                self.refused.push(*reason);
             }
             None => assert!(
                 after.0.qso_active,
@@ -783,20 +744,6 @@ impl Bench {
         assert_eq!(self.other(), None);
         assert_eq!(self.step(), 0);
     }
-}
-
-/// Each setting with the last value given for it, in the place of its first: a SaveShack that
-/// names one twice is refused. The display settings, which the QSO does not read, count as one.
-fn each_setting_once(given: Vec<SettingChange>) -> Vec<SettingChange> {
-    let mut once: Vec<SettingChange> = Vec::new();
-    for change in given {
-        let kind = discriminant(&change);
-        match once.iter_mut().find(|c| discriminant(*c) == kind) {
-            Some(earlier) => *earlier = change,
-            None => once.push(change),
-        }
-    }
-    once
 }
 
 /// The CompletedQSOs among these calls.

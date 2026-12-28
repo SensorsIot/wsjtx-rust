@@ -1,8 +1,7 @@
-//! The PC's AudioEndpoints at AudioInputSeam and AudioOutputSeam, and its serial ports at
-//! SerialPortsSeam, whose answers a test writes.
+//! The PC's AudioEndpoints at AudioInputSeam and AudioOutputSeam, which open in Float32 with two
+//! channels, and its serial ports at SerialPortsSeam.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::mem;
 use std::rc::Rc;
 
@@ -20,86 +19,27 @@ pub const FLOAT_STEREO: NativeFormat = NativeFormat {
     encoding: SampleEncoding::Float32,
 };
 
-/// How an AudioEndpoint answers its opening.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Opens {
-    With(NativeFormat),
-    Missing,
-    Refused,
-    /// The answer waits for the test.
-    Waits,
-}
+/// The bytes of a frame of FLOAT_STEREO.
+const FRAME_BYTES: usize = 8;
 
 // ---------------------------------------------------------------------------------------------
 // Input.
 
-pub struct InputStream {
-    pub id: String,
-    pub dropped: bool,
-    events: Vec<AudioInputEvent>,
-}
-
-#[derive(Default)]
-pub struct Inputs {
-    /// How each AudioEndpoint opens; one not named here opens with FLOAT_STEREO.
-    pub opens: BTreeMap<String, Opens>,
-    pub streams: Vec<InputStream>,
-}
-
-#[derive(Clone)]
-pub struct FakeInput {
-    pub state: Rc<RefCell<Inputs>>,
-    events: Events,
-}
-
-impl FakeInput {
-    pub fn new(events: Events) -> FakeInput {
-        FakeInput {
-            state: Rc::default(),
-            events,
-        }
-    }
-}
+pub struct FakeInput(pub Events);
 
 impl AudioInputSeam for FakeInput {
     fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream> {
-        self.events.push(Event::InputOpens(audio_endpoint.into()));
-        let mut state = self.state.borrow_mut();
-        let opens = state.opens.get(audio_endpoint).copied();
-        let events = match opens.unwrap_or(Opens::With(FLOAT_STEREO)) {
-            Opens::With(format) => vec![AudioInputEvent::Opened(format)],
-            Opens::Missing => vec![AudioInputEvent::Missing],
-            Opens::Refused => vec![AudioInputEvent::Refused],
-            Opens::Waits => Vec::new(),
-        };
-        state.streams.push(InputStream {
-            id: audio_endpoint.into(),
-            dropped: false,
-            events,
-        });
-        Box::new(InputHandle {
-            at: state.streams.len() - 1,
-            input: self.clone(),
-        })
+        self.0.push(Event::InputOpens(audio_endpoint.into()));
+        Box::new(InputHandle(vec![AudioInputEvent::Opened(FLOAT_STEREO)]))
     }
 }
 
-struct InputHandle {
-    at: usize,
-    input: FakeInput,
-}
+/// The events it has not given yet.
+struct InputHandle(Vec<AudioInputEvent>);
 
 impl AudioInputStream for InputHandle {
     fn events(&mut self) -> Vec<AudioInputEvent> {
-        mem::take(&mut self.input.state.borrow_mut().streams[self.at].events)
-    }
-}
-
-impl Drop for InputHandle {
-    fn drop(&mut self) {
-        if let Ok(mut state) = self.input.state.try_borrow_mut() {
-            state.streams[self.at].dropped = true;
-        }
+        mem::take(&mut self.0)
     }
 }
 
@@ -107,56 +47,29 @@ impl Drop for InputHandle {
 // Output.
 
 pub struct OutputStream {
-    pub id: String,
-    pub dropped: bool,
-    pub state: AudioOutputState,
+    id: String,
+    dropped: bool,
     /// The bytes written and not dropped before they played.
-    pub data: Vec<u8>,
-    pub played: u64,
-    /// It plays nothing while this is true, and stays open.
-    pub stalls: bool,
-    /// How often what was not played was dropped.
-    pub drops: usize,
+    data: Vec<u8>,
+    played: u64,
     /// The frames of silence the AudioEndpoint itself played because none was there.
     pub starved: u64,
 }
 
 impl OutputStream {
-    fn frame_bytes(&self) -> usize {
-        let AudioOutputState::Open(format) = self.state else {
-            return 8;
-        };
-        let sample = match format.encoding {
-            SampleEncoding::Pcm16 => 2,
-            SampleEncoding::Pcm24 => 3,
-            _ => 4,
-        };
-        sample * usize::from(format.channels)
-    }
-
-    /// The frames it has been given and not dropped; none in a format without channels.
-    pub fn frames(&self) -> u64 {
-        match self.frame_bytes() {
-            0 => 0,
-            bytes => (self.data.len() / bytes) as u64,
-        }
-    }
-
-    /// Whether these bytes are whole frames; in a format without channels only no bytes are.
-    fn whole_frames(&self, bytes: usize) -> bool {
-        match self.frame_bytes() {
-            0 => bytes == 0,
-            frame => bytes.is_multiple_of(frame),
-        }
+    /// The frames it has been given and not dropped.
+    fn frames(&self) -> u64 {
+        (self.data.len() / FRAME_BYTES) as u64
     }
 
     /// The Float32 samples of one channel of the frames it has played.
     pub fn heard(&self, channel: usize) -> Vec<f32> {
-        let bytes = self.frame_bytes();
-        if bytes == 0 {
-            return Vec::new();
-        }
-        let frames = self.data.chunks_exact(bytes).take(self.played as usize);
+        let frames = self
+            .data
+            .as_chunks::<FRAME_BYTES>()
+            .0
+            .iter()
+            .take(self.played as usize);
         frames
             .map(|f| {
                 let at = channel * 4;
@@ -166,47 +79,37 @@ impl OutputStream {
     }
 }
 
-#[derive(Default)]
-pub struct Outputs {
-    /// How each AudioEndpoint opens; one not named here opens with FLOAT_STEREO.
-    pub opens: BTreeMap<String, Opens>,
-    pub streams: Vec<OutputStream>,
-}
-
 #[derive(Clone)]
 pub struct FakeOutput {
-    pub state: Rc<RefCell<Outputs>>,
+    streams: Rc<RefCell<Vec<OutputStream>>>,
     events: Events,
 }
 
 impl FakeOutput {
     pub fn new(events: Events) -> FakeOutput {
         FakeOutput {
-            state: Rc::default(),
+            streams: Rc::default(),
             events,
         }
     }
 
     /// The last opening, also when it was dropped since.
     pub fn last<T>(&self, of: impl FnOnce(&mut OutputStream) -> T) -> T {
-        let mut state = self.state.borrow_mut();
-        of(state.streams.last_mut().expect("an opening"))
+        let mut streams = self.streams.borrow_mut();
+        of(streams.last_mut().expect("an opening"))
     }
 
-    pub fn at<T>(&self, opening: usize, of: impl FnOnce(&mut OutputStream) -> T) -> T {
-        of(&mut self.state.borrow_mut().streams[opening])
+    fn at<T>(&self, opening: usize, of: impl FnOnce(&mut OutputStream) -> T) -> T {
+        of(&mut self.streams.borrow_mut()[opening])
     }
 
     /// The time goes on: every open AudioEndpoint plays what it has.
     pub fn plays(&self, ms: i64) {
-        for stream in &mut self.state.borrow_mut().streams {
-            let AudioOutputState::Open(format) = stream.state else {
-                continue;
-            };
-            if stream.dropped || stream.stalls {
+        for stream in self.streams.borrow_mut().iter_mut() {
+            if stream.dropped {
                 continue;
             }
-            let due = u64::from(format.rate_hz) * ms as u64 / 1000;
+            let due = u64::from(FLOAT_STEREO.rate_hz) * ms as u64 / 1000;
             let left = stream.frames() - stream.played;
             stream.played += due.min(left);
             stream.starved += due - due.min(left);
@@ -218,26 +121,16 @@ impl AudioOutputSeam for FakeOutput {
     fn open(&mut self, audio_endpoint: &str, rate_hz: u32) -> Box<dyn AudioOutputStream> {
         assert_eq!(rate_hz, output_limits::SAMPLE_RATE_HZ);
         self.events.push(Event::OutputOpens(audio_endpoint.into()));
-        let mut outputs = self.state.borrow_mut();
-        let opens = outputs.opens.get(audio_endpoint).copied();
-        let state = match opens.unwrap_or(Opens::With(FLOAT_STEREO)) {
-            Opens::With(format) => AudioOutputState::Open(format),
-            Opens::Missing => AudioOutputState::Missing,
-            Opens::Refused => AudioOutputState::Refused,
-            Opens::Waits => AudioOutputState::Opening,
-        };
-        outputs.streams.push(OutputStream {
+        let mut streams = self.streams.borrow_mut();
+        streams.push(OutputStream {
             id: audio_endpoint.into(),
             dropped: false,
-            state,
             data: Vec::new(),
             played: 0,
-            stalls: false,
-            drops: 0,
             starved: 0,
         });
         Box::new(OutputHandle {
-            at: outputs.streams.len() - 1,
+            at: streams.len() - 1,
             output: self.clone(),
         })
     }
@@ -250,14 +143,13 @@ struct OutputHandle {
 
 impl AudioOutputStream for OutputHandle {
     fn state(&mut self) -> AudioOutputState {
-        self.output.at(self.at, |s| s.state)
+        AudioOutputState::Open(FLOAT_STEREO)
     }
 
     fn write(&mut self, data: &[u8]) {
         self.output.at(self.at, |s| {
-            let open = matches!(s.state, AudioOutputState::Open(_));
-            assert!(open, "written to {} while {:?}", s.id, s.state);
-            assert!(s.whole_frames(data.len()), "whole frames to {}", s.id);
+            let whole = data.len().is_multiple_of(FRAME_BYTES);
+            assert!(whole, "whole frames to {}", s.id);
             s.data.extend_from_slice(data);
         });
     }
@@ -268,17 +160,16 @@ impl AudioOutputStream for OutputHandle {
 
     fn drop_unplayed(&mut self) {
         self.output.at(self.at, |s| {
-            let played = s.played as usize * s.frame_bytes();
+            let played = s.played as usize * FRAME_BYTES;
             s.data.truncate(played);
-            s.drops += 1;
         });
     }
 }
 
 impl Drop for OutputHandle {
     fn drop(&mut self) {
-        if let Ok(mut state) = self.output.state.try_borrow_mut() {
-            state.streams[self.at].dropped = true;
+        if let Ok(mut streams) = self.output.streams.try_borrow_mut() {
+            streams[self.at].dropped = true;
         }
     }
 }
@@ -291,9 +182,8 @@ pub fn scale(drive_db: i64) -> f32 {
 // ---------------------------------------------------------------------------------------------
 // The serial ports.
 
-#[derive(Clone)]
 pub struct FakePorts {
-    pub list: Rc<RefCell<Result<Vec<PcSerialPort>, SerialPortsUnreadable>>>,
+    list: Vec<PcSerialPort>,
     reading: bool,
     events: Events,
 }
@@ -302,14 +192,14 @@ impl FakePorts {
     /// The ports of these names, each with facts of its own.
     pub fn new(events: Events, names: &[&str]) -> FakePorts {
         FakePorts {
-            list: Rc::new(RefCell::new(Ok(ports(names)))),
+            list: names.iter().map(|name| port(name)).collect(),
             reading: false,
             events,
         }
     }
 }
 
-pub fn port(name: &str) -> PcSerialPort {
+fn port(name: &str) -> PcSerialPort {
     PcSerialPort {
         name: name.into(),
         friendly_name: Some(format!("Serial port ({name})")),
@@ -320,10 +210,6 @@ pub fn port(name: &str) -> PcSerialPort {
     }
 }
 
-pub fn ports(names: &[&str]) -> Vec<PcSerialPort> {
-    names.iter().map(|name| port(name)).collect()
-}
-
 impl SerialPortsSeam for FakePorts {
     fn begin_reading(&mut self) {
         assert!(!self.reading, "a reading begun in another");
@@ -332,9 +218,6 @@ impl SerialPortsSeam for FakePorts {
     }
 
     fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
-        if !mem::take(&mut self.reading) {
-            return None;
-        }
-        Some(self.list.borrow().clone())
+        mem::take(&mut self.reading).then(|| Ok(self.list.clone()))
     }
 }

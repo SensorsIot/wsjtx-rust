@@ -2,7 +2,6 @@
 //! controller breaks what HamlibSeam asks of its caller.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use wsjt_rust_radiocontroller::{
@@ -21,9 +20,10 @@ pub const LSB: RadioMode = RadioMode {
     sideband: Some(Sideband::Lsb),
     data: false,
 };
-/// The passband width the radio has at first, of the test alone: another than the one a twin
-/// gives, so that a test sees whether a width came.
-pub const OWN_WIDTH_HZ: i64 = 2400;
+/// Where the radio answers: serial port and rate.
+const ANSWERS_AT: (&str, i64) = (COM4, 115_200);
+/// The time of an exchange.
+const EXCHANGE_MS: i64 = 5;
 
 /// An exchange by its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,18 +33,12 @@ pub enum X {
     ReadFrequency,
     SetFrequency,
     ReadRadioMode,
-    /// Every RadioMode set of the slice, with a width or without one.
     SetRadioMode,
-    /// In a script only: a RadioMode set of the slice with a width.
-    SetRadioModeWithWidth,
     ReadSplit,
     SetSplit,
     ReadSecondVfo,
     SetSecondVfo,
-    /// Every RadioMode set of the second VFO, with a width or without one.
     SetSecondVfoRadioMode,
-    /// In a script only: a RadioMode set of the second VFO with a width.
-    SetSecondVfoRadioModeWithWidth,
     ReadTransmitting,
     Key,
     Release,
@@ -79,21 +73,6 @@ pub fn kind(exchange: &HamlibExchange) -> X {
     }
 }
 
-/// Whether a script on `on` applies to the exchange: a script on a kind applies to each exchange
-/// of it, one on a kind with a width only to a RadioMode set with a width.
-pub fn applies(on: X, exchange: &HamlibExchange) -> bool {
-    match (on, exchange) {
-        (X::SetRadioModeWithWidth, HamlibExchange::SetRadioMode { passband_hz, .. }) => {
-            passband_hz.is_some()
-        }
-        (
-            X::SetSecondVfoRadioModeWithWidth,
-            HamlibExchange::SetSecondVfoRadioMode { passband_hz, .. },
-        ) => passband_hz.is_some(),
-        _ => on == kind(exchange),
-    }
-}
-
 /// What the radio does with an exchange in place of answering it at once.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Does {
@@ -110,8 +89,6 @@ pub enum Does {
     TakesOnly,
     /// It takes the command, and the change shows after this time.
     ShowsAfter(i64),
-    /// It answers this.
-    Says(HamlibAnswer),
 }
 
 struct Script {
@@ -133,31 +110,17 @@ struct InWork {
 }
 
 pub struct Radio {
-    /// The serial ports it can be opened on.
-    pub ports_that_open: BTreeSet<String>,
-    /// Where it answers: serial port and rate.
-    pub answers_at: Option<(String, i64)>,
     pub capabilities: RigCapabilities,
     pub dial_hz: f64,
     pub radio_mode: RadioMode,
-    /// The passband width of the slice, which a RadioMode set with a width changes.
-    pub width_hz: i64,
     pub split: bool,
     pub second_vfo_hz: f64,
-    pub second_radio_mode: Option<RadioMode>,
-    /// The passband width of the second VFO; none before one is set.
-    pub second_width_hz: Option<i64>,
     pub vox: bool,
     pub output_power: f64,
     pub transmitting: bool,
-    /// The meters on Hamlib's scale; none: the radio refuses to give it.
-    pub alc: Option<f64>,
-    pub po: Option<f64>,
+    /// The meter of the SWR on Hamlib's scale; none: the radio refuses to give it.
     pub swr: Option<f64>,
-    /// The time of an exchange.
-    pub exchange_ms: i64,
     open: Option<(String, i64)>,
-    rigs: Vec<RegisteredRig>,
     scripts: Vec<Script>,
     in_work: Option<InWork>,
     later: Vec<(i64, HamlibExchange)>,
@@ -219,29 +182,18 @@ pub fn capabilities() -> RigCapabilities {
 
 impl FakeRadio {
     /// A radio that answers on COM4 at 115200 baud and has every value a station on 20 m keeps.
-    pub fn new(clock: Clock, events: Events, rigs: Vec<RegisteredRig>) -> FakeRadio {
+    pub fn new(clock: Clock, events: Events) -> FakeRadio {
         let radio = Radio {
-            ports_that_open: BTreeSet::from([COM4.to_owned()]),
-            answers_at: Some((COM4.into(), 115_200)),
             capabilities: capabilities(),
             dial_hz: super::DIAL_20M_FT8,
             radio_mode: USB_DATA,
-            width_hz: OWN_WIDTH_HZ,
             split: false,
             second_vfo_hz: 7_000_000.0,
-            second_radio_mode: None,
-            second_width_hz: None,
             vox: false,
             output_power: 1.0,
             transmitting: false,
-            // Below the ALC limit and at the power target of a band at 100 %: a transmission
-            // moves no level.
-            alc: Some(0.01),
-            po: Some(0.9),
             swr: Some(1.1),
-            exchange_ms: 5,
             open: None,
-            rigs,
             scripts: Vec::new(),
             in_work: None,
             later: Vec::new(),
@@ -305,7 +257,7 @@ impl Radio {
     }
 
     fn script_of(&mut self, exchange: &HamlibExchange) -> Option<Does> {
-        let at = self.scripts.iter().position(|s| applies(s.on, exchange))?;
+        let at = self.scripts.iter().position(|s| s.on == kind(exchange))?;
         let does = self.scripts[at].does.clone();
         if let Some(times) = &mut self.scripts[at].times {
             *times -= 1;
@@ -318,17 +270,15 @@ impl Radio {
 
     /// What it does with no script: nothing where it is not asked at its port and rate.
     fn by_itself(&self, exchange: &HamlibExchange) -> Does {
-        match exchange {
-            HamlibExchange::Open { serial_port, .. } => {
-                if self.ports_that_open.contains(serial_port) {
-                    Does::AnswersAfter(self.exchange_ms)
-                } else {
-                    Does::Fails(ExchangeFailure::PortFailed)
-                }
-            }
-            HamlibExchange::Close => Does::AnswersAfter(self.exchange_ms),
-            _ if self.open == self.answers_at => Does::AnswersAfter(self.exchange_ms),
-            _ => Does::NoAnswer,
+        let answers = match (exchange, &self.open) {
+            (HamlibExchange::Open { .. } | HamlibExchange::Close, _) => true,
+            (_, Some((port, rate))) => (port.as_str(), *rate) == ANSWERS_AT,
+            (_, None) => false,
+        };
+        if answers {
+            Does::AnswersAfter(EXCHANGE_MS)
+        } else {
+            Does::NoAnswer
         }
     }
 
@@ -336,20 +286,9 @@ impl Radio {
     fn take(&mut self, exchange: &HamlibExchange) {
         match exchange {
             HamlibExchange::SetFrequency(hz) => self.dial_hz = *hz,
-            HamlibExchange::SetRadioMode { mode, passband_hz } => {
-                self.radio_mode = *mode;
-                if let Some(width) = passband_hz {
-                    self.width_hz = *width;
-                }
-            }
+            HamlibExchange::SetRadioMode { mode, .. } => self.radio_mode = *mode,
             HamlibExchange::SetSplit(split) => self.split = *split,
             HamlibExchange::SetSecondVfo(hz) => self.second_vfo_hz = *hz,
-            HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz } => {
-                self.second_radio_mode = Some(*mode);
-                if passband_hz.is_some() {
-                    self.second_width_hz = *passband_hz;
-                }
-            }
             HamlibExchange::Key { .. } => self.transmitting = true,
             HamlibExchange::Release => self.transmitting = false,
             HamlibExchange::SetVox(vox) => self.vox = *vox,
@@ -359,10 +298,6 @@ impl Radio {
     }
 
     fn answer(&self, exchange: &HamlibExchange) -> Result<HamlibAnswer, ExchangeFailure> {
-        let level = |level: Option<f64>| match level {
-            Some(level) => Ok(HamlibAnswer::Level(level)),
-            None => Err(ExchangeFailure::Rejected),
-        };
         match exchange {
             HamlibExchange::Open { .. } => Ok(HamlibAnswer::Opened(self.capabilities.clone())),
             HamlibExchange::ReadFrequency => Ok(HamlibAnswer::Frequency(self.dial_hz)),
@@ -372,9 +307,14 @@ impl Radio {
             HamlibExchange::ReadTransmitting => Ok(HamlibAnswer::Switch(self.transmitting)),
             HamlibExchange::ReadVox => Ok(HamlibAnswer::Switch(self.vox)),
             HamlibExchange::ReadOutputPower => Ok(HamlibAnswer::Level(self.output_power)),
-            HamlibExchange::ReadMeter(Meter::Alc) => level(self.alc),
-            HamlibExchange::ReadMeter(Meter::Po) => level(self.po),
-            HamlibExchange::ReadMeter(Meter::Swr) => level(self.swr),
+            // Below the ALC limit and at the power target of a band at 100 %: a transmission
+            // moves no level.
+            HamlibExchange::ReadMeter(Meter::Alc) => Ok(HamlibAnswer::Level(0.01)),
+            HamlibExchange::ReadMeter(Meter::Po) => Ok(HamlibAnswer::Level(0.9)),
+            HamlibExchange::ReadMeter(Meter::Swr) => self
+                .swr
+                .map(HamlibAnswer::Level)
+                .ok_or(ExchangeFailure::Rejected),
             _ => Ok(HamlibAnswer::Done),
         }
     }
@@ -382,7 +322,7 @@ impl Radio {
 
 impl HamlibSeam for FakeRadio {
     fn rigs(&self) -> Vec<RegisteredRig> {
-        self.state.borrow().rigs.clone()
+        vec![rig(3073, "IC-7300", 1000), rig(3085, "IC-705", 1000)]
     }
 
     fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
@@ -413,7 +353,7 @@ impl HamlibSeam for FakeRadio {
             Does::AnswersAfter(ms) => (*ms, false),
             Does::NoAnswer => (by_bound, true),
             Does::CallHangs => (times.exchange_max_ms, true),
-            _ => (radio.exchange_ms, false),
+            _ => (EXCHANGE_MS, false),
         };
         match &exchange {
             HamlibExchange::Open {
@@ -450,7 +390,6 @@ impl HamlibSeam for FakeRadio {
         } else {
             match does {
                 Does::Fails(failure) => Err(failure),
-                Does::Says(answer) => Ok(answer),
                 Does::TakesOnly => Ok(HamlibAnswer::Done),
                 Does::ShowsAfter(ms) => {
                     radio.later.push((now + ms, exchange.clone()));

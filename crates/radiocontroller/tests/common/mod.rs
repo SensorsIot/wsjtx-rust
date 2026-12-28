@@ -32,8 +32,8 @@ use wsjt_rust_radiocontroller::{
     AudioBlock, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexSetup,
     HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange, NamedAudioEndpoints,
     RadioController, RadioControllerSeams, RadioControllerSettings, RadioNotReady, ReceiveSeam,
-    RegisteredRig, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues,
-    SplitOperation, StationValues, TransmitSeam, TransmitterTwinValues,
+    SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation,
+    StationValues, TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -432,10 +432,8 @@ pub fn flex_settings(slice_count: i64) -> RadioControllerSettings {
 pub struct Setup {
     pub settings: RadioControllerSettings,
     pub stations: Vec<StationLetter>,
-    pub operating_mode: OperatingMode,
     /// False: no station has a Transmit, and the test gives its items itself.
     pub real_transmit: bool,
-    pub rigs: Vec<RegisteredRig>,
     pub serial_ports: Vec<&'static str>,
     /// The clocks are the PC's own, and a step takes its time.
     pub real_time: bool,
@@ -446,12 +444,7 @@ impl Setup {
         Setup {
             settings: cat_settings(),
             stations: vec![A],
-            operating_mode: OperatingMode::Ft8,
             real_transmit: true,
-            rigs: vec![
-                radio::rig(3073, "IC-7300", 1000),
-                radio::rig(3085, "IC-705", 1000),
-            ],
             serial_ports: vec![radio::COM4],
             real_time: false,
         }
@@ -487,14 +480,8 @@ pub struct World {
     pub events: Events,
     pub radio: FakeRadio,
     pub flex: FakeFlex,
-    pub input: FakeInput,
     pub output: FakeOutput,
-    pub ports: FakePorts,
     pub settings: RadioControllerSettings,
-    /// The settings take each SaveShack; false: it is only written down.
-    pub settings_take: bool,
-    /// The shack gives every Transmit its halt at a cause of an emergency halt.
-    pub shack_halts: bool,
     to_transmit: Queue<(StationLetter, FromTwin)>,
     for_transmit: ForTransmit,
     halts: Rc<Cell<usize>>,
@@ -522,9 +509,8 @@ impl World {
             halts: Rc::default(),
             saves: Queue::default(),
         };
-        let radio = FakeRadio::new(clock.clone(), events.clone(), setup.rigs);
+        let radio = FakeRadio::new(clock.clone(), events.clone());
         let flex = FakeFlex::new(clock.clone(), events.clone());
-        let input = FakeInput::new(events.clone());
         let output = FakeOutput::new(events.clone());
         let ports = FakePorts::new(events.clone(), &setup.serial_ports);
         let mut seams = RadioControllerSeams {
@@ -535,8 +521,8 @@ impl World {
             slice_twin_time: Box::new(shack_time.clone()),
             passed_time: Box::new(clock.clone()),
             hamlib: Box::new(radio.clone()),
-            serial_ports: Box::new(ports.clone()),
-            audio_input: Box::new(input.clone()),
+            serial_ports: Box::new(ports),
+            audio_input: Box::new(FakeInput(events.clone())),
             audio_output: Box::new(output.clone()),
             flex_session: Box::new(flex.clone()),
         };
@@ -552,9 +538,9 @@ impl World {
             let seams = || for_transmit.seams(letter);
             let transmit = setup
                 .real_transmit
-                .then(|| Transmit::new(seams(), setup.operating_mode, Some(1500)));
+                .then(|| Transmit::new(seams(), OperatingMode::Ft8, Some(1500)));
             let values = StationValues {
-                operating_mode: setup.operating_mode,
+                operating_mode: OperatingMode::Ft8,
                 auto_on: false,
                 qso_active: false,
             };
@@ -577,12 +563,8 @@ impl World {
             events,
             radio,
             flex,
-            input,
             output,
-            ports,
             settings: setup.settings,
-            settings_take: true,
-            shack_halts: true,
             to_transmit: end.to_transmit,
             for_transmit,
             halts: end.halts,
@@ -683,9 +665,7 @@ impl World {
         loop {
             if self.halts_taken < self.halts.get() {
                 self.halts_taken += 1;
-                if self.shack_halts {
-                    self.halt_every_transmit();
-                }
+                self.halt_every_transmit();
                 continue;
             }
             let item = self.to_transmit.borrow_mut().pop_front();
@@ -700,9 +680,7 @@ impl World {
             }
             let save = self.saves.borrow_mut().pop_front();
             let Some(save) = save else { break };
-            if self.settings_take {
-                self.take(save);
-            }
+            self.take(save);
         }
     }
 

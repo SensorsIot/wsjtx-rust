@@ -341,110 +341,32 @@ impl StoreSeam for Store {
 // ---------------------------------------------------------------------------------------------
 // UDP.
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum UdpEvent {
-    Opened(usize, LinkOpening),
-    Sent(usize, Vec<u8>),
-    Closed(usize),
-}
+/// The TestFake of the PC's UDP: each opening ends at once with a link, which takes every datagram,
+/// sends none on any network and receives none.
+struct Udp;
 
-/// A UDPTarget as the UDP TestFake tells them apart: its address and its port.
-pub type Endpoint = (String, i64);
+struct Opening;
 
-fn endpoint_of(opening: &LinkOpening) -> Endpoint {
-    (opening.address.clone(), i64::from(opening.port))
-}
-
-#[derive(Debug, Default)]
-pub struct UdpState {
-    pub events: Vec<UdpEvent>,
-    /// Each opening begun, in order, whether it has ended or not.
-    pub begun: Vec<LinkOpening>,
-    /// The endpoints whose opening has not ended while they stand here, as a host name whose
-    /// lookup has not answered.
-    pub pending: Vec<Endpoint>,
-    /// The endpoints whose link cannot be opened.
-    pub refuse_open: Vec<Endpoint>,
-    /// The endpoints to which a datagram cannot be sent.
-    pub fail_send: Vec<Endpoint>,
-    /// The endpoint of each link, by its number.
-    pub links: Vec<Endpoint>,
-    /// What arrives on each link next, by its number.
-    pub incoming: HashMap<usize, Vec<Vec<u8>>>,
-}
-
-/// The TestFake of the PC's UDP: it records each opening, link, datagram and closing, ends an
-/// opening at once or when the test lets it, and gives a link the datagrams a test puts there.
-/// It sends nothing on any network.
-#[derive(Clone, Default)]
-pub struct Udp(pub Rc<RefCell<UdpState>>);
-
-struct Link {
-    number: usize,
-    udp: Udp,
-}
-
-/// One opening of the UDP TestFake: it has ended unless its endpoint is pending.
-struct Opening {
-    opening: LinkOpening,
-    udp: Udp,
-    ended: bool,
-}
+struct Link;
 
 impl UdpSeam for Udp {
-    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
-        self.0.borrow_mut().begun.push(opening.clone());
-        Box::new(Opening {
-            opening: opening.clone(),
-            udp: self.clone(),
-            ended: false,
-        })
+    fn open(&mut self, _: &LinkOpening) -> Box<dyn UdpOpening> {
+        Box::new(Opening)
     }
 }
 
 impl UdpOpening for Opening {
     fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
-        assert!(!self.ended, "an opening is asked no more after its end");
-        let key = endpoint_of(&self.opening);
-        let mut s = self.udp.0.borrow_mut();
-        if s.pending.contains(&key) {
-            return None;
-        }
-        self.ended = true;
-        if s.refuse_open.contains(&key) {
-            return Some(Err(io::Error::other("the link cannot be opened")));
-        }
-        let number = s.links.len();
-        s.links.push(key);
-        s.events
-            .push(UdpEvent::Opened(number, self.opening.clone()));
-        Some(Ok(Box::new(Link {
-            number,
-            udp: self.udp.clone(),
-        })))
+        Some(Ok(Box::new(Link)))
     }
 }
 
 impl UdpLink for Link {
-    fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
-        let mut s = self.udp.0.borrow_mut();
-        if s.fail_send.contains(&s.links[self.number]) {
-            return Err(io::Error::other("it cannot be sent"));
-        }
-        s.events
-            .push(UdpEvent::Sent(self.number, datagram.to_vec()));
+    fn send(&mut self, _: &[u8]) -> io::Result<()> {
         Ok(())
     }
     fn received(&mut self) -> Vec<Vec<u8>> {
-        let mut s = self.udp.0.borrow_mut();
-        s.incoming.remove(&self.number).unwrap_or_default()
-    }
-}
-
-impl Drop for Link {
-    fn drop(&mut self) {
-        let mut s = self.udp.0.borrow_mut();
-        s.events.push(UdpEvent::Closed(self.number));
+        Vec::new()
     }
 }
 
@@ -553,8 +475,6 @@ pub struct TqslState {
     pub started_at: Vec<i64>,
     /// The calls of TqslProcess::end.
     pub ended: usize,
-    /// Whether a process runs now.
-    pub running: bool,
 }
 
 /// The TestFake of TQSL's running: it starts nothing; its process ends as the test says. It reads
@@ -649,7 +569,6 @@ impl TqslSeam for Tqsl {
         }
         let started_at = self.passed.0.get();
         s.started_at.push(started_at);
-        s.running = true;
         let file = command.arguments.last().map(PathBuf::from);
         let text = file.and_then(|f| self.files.text_at(&f));
         let records = text.map(|t| records_for_tqsl(&t)).unwrap_or_default();
@@ -691,18 +610,13 @@ impl TqslProcess for TqslRun {
         if self.tqsl.passed.0.get() < self.started_at + after_ms {
             return None;
         }
-        self.tqsl.state.borrow_mut().running = false;
         if [0, 9].contains(&code) {
             self.leave(self.done.1.clone());
         }
         Some(code)
     }
     fn end(&mut self) {
-        {
-            let mut s = self.tqsl.state.borrow_mut();
-            s.ended += 1;
-            s.running = false;
-        }
+        self.tqsl.state.borrow_mut().ended += 1;
         self.leave(SignedFile::Of(b"a part".to_vec()));
         self.ended_by_shack_log = true;
     }
@@ -904,7 +818,6 @@ pub struct Bench {
     pub ui: Ui,
     pub readers: Readers,
     pub store: StoreControl,
-    pub udp: Udp,
     pub tqsl: Tqsl,
     pub upload: UploadFile,
     /// The PC's own fillers in place of TestFakes, for the tests on a simulator.
@@ -985,7 +898,6 @@ impl Bench {
             ui: Ui::default(),
             readers: Readers::default(),
             store: StoreControl::default(),
-            udp: Udp::default(),
             tqsl: Tqsl {
                 state: Rc::new(RefCell::new(TqslState {
                     sign: TqslEnds::done_after_2_s(),
@@ -997,7 +909,6 @@ impl Bench {
                     commands: Vec::new(),
                     started_at: Vec::new(),
                     ended: 0,
-                    running: false,
                 })),
                 passed,
                 files: upload.clone(),
@@ -1113,7 +1024,7 @@ impl Bench {
                     inner: Box::new(OperatingSystemUdp::new()),
                     taken: self.pc.udp_taken.clone(),
                 }),
-                false => Box::new(self.udp.clone()),
+                false => Box::new(Udp),
             },
             tqsl: match &self.pc.tqsl_upload_folder {
                 Some(_) => Box::new(OperatingSystemTqsl::new()),

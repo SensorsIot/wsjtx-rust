@@ -2,7 +2,7 @@
 //!
 //! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
 //! - `gzip`: a reader of gzip of the tests' own.
-//! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
+//! - `web`: the far end of the operator link, a WebSocket client of the tests' own.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 

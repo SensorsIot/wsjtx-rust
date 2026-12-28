@@ -60,7 +60,6 @@ struct Record {
     calls: Rc<RefCell<Vec<Call>>>,
     waveforms: Rc<RefCell<Vec<Waveform>>>,
     packed: Rc<RefCell<VecDeque<rx::PackedText>>>,
-    started: Rc<RefCell<VecDeque<TransmissionStarted>>>,
 }
 
 impl Record {
@@ -71,8 +70,7 @@ impl Record {
 
 impl QsoSeam for Record {
     fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
-        self.push(Call::Started(transmission_started.sent_message.clone()));
-        self.started.borrow_mut().push_back(transmission_started);
+        self.push(Call::Started(transmission_started.sent_message));
     }
 }
 

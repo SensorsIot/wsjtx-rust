@@ -9,13 +9,6 @@ use super::signal::{read_text, repository_file};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Expected {
     pub text: String,
-    pub snr_db: i32,
-    pub dt_s: f64,
-    pub hz: f64,
-    /// The N of jt9's aN.
-    pub a_priori: Option<u8>,
-    /// jt9's `?`.
-    pub low_confidence: bool,
 }
 
 /// The lines jt9 prints (Protocol.md 3.1.4): time, SNR, DT, frequency, the mode's sign, the text
@@ -31,30 +24,15 @@ pub fn parse_jt9(output: &str) -> Vec<Expected> {
         if line.trim().is_empty() {
             continue;
         }
-        let (values, rest) = line
+        let (_, rest) = line
             .split_once(" ~  ")
             .or_else(|| line.split_once(" +  "))
             .unwrap_or_else(|| panic!("jt9 printed: {line}"));
-        let values: Vec<&str> = values.split_whitespace().collect();
-        let [_, snr, dt, hz] = values[..] else {
-            panic!("jt9 printed: {line}");
-        };
-        // The `?` stands in the last of the text's 37 places.
-        let (text, marks) = rest.split_at(rest.len().min(37));
-        let (text, low_confidence) = match text.strip_suffix(" ?") {
-            Some(text) => (text, true),
-            None => (text, false),
-        };
+        // The mark `?` stands in the last of the text's 37 places.
+        let (text, _) = rest.split_at(rest.len().min(37));
+        let text = text.strip_suffix(" ?").unwrap_or(text);
         messages.push(Expected {
             text: text.trim_end().into(),
-            snr_db: snr.parse().unwrap(),
-            dt_s: dt.parse().unwrap(),
-            hz: hz.parse().unwrap(),
-            a_priori: marks
-                .split_whitespace()
-                .find_map(|m| m.strip_prefix('a'))
-                .map(|n| n.parse().unwrap()),
-            low_confidence,
         });
     }
     assert!(finished, "jt9 ended its decoding");

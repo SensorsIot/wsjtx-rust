@@ -364,14 +364,10 @@ fn generator() -> &'static Vec<Vec<u8>> {
     })
 }
 
-/// The 174 bits of the 77; with `wrong_crc` the checksum is wrong under a valid code.
-pub fn codeword(bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
+/// The 174 bits of the 77.
+pub fn codeword(bits77: &[u8; 77]) -> Vec<u8> {
     let mut word = bits77.to_vec();
     word.extend(crc14(bits77));
-    if wrong_crc {
-        word[80] ^= 1;
-        word[87] ^= 1;
-    }
     let parity: Vec<u8> = generator()
         .iter()
         .map(|row| row.iter().zip(&word).fold(0, |sum, (g, w)| sum ^ (g & w)))
@@ -381,12 +377,12 @@ pub fn codeword(bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
 }
 
 /// The tones: FT8 79, FT4 the 103 without the ramp symbols.
-pub fn tones(mode: OperatingMode, bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
+pub fn tones(mode: OperatingMode, bits77: &[u8; 77]) -> Vec<u8> {
     match mode {
         Ft8 => {
             const COSTAS: [u8; 7] = [3, 1, 4, 0, 6, 5, 2];
             const GRAY: [u8; 8] = [0, 1, 3, 2, 5, 6, 4, 7];
-            let word = codeword(bits77, wrong_crc);
+            let word = codeword(bits77);
             let data: Vec<u8> = word
                 .chunks(3)
                 .map(|c| GRAY[usize::from(c[0] << 2 | c[1] << 1 | c[2])])
@@ -397,7 +393,7 @@ pub fn tones(mode: OperatingMode, bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8>
             const GRAY: [u8; 4] = [0, 1, 3, 2];
             let rvec = digits(RVEC);
             let scrambled: [u8; 77] = std::array::from_fn(|n| bits77[n] ^ rvec[n]);
-            let word = codeword(&scrambled, wrong_crc);
+            let word = codeword(&scrambled);
             let data: Vec<u8> = word
                 .chunks(2)
                 .map(|c| GRAY[usize::from(c[0] << 1 | c[1])])
@@ -582,13 +578,8 @@ pub fn amplitude(snr_db: f64, std_dev: f64) -> f64 {
 pub struct Signal {
     pub text: String,
     pub hz: f64,
-    pub dt: f64,
-    /// Its level over the noise NOISE; with `amplitude` that amplitude.
+    /// Its level over the noise NOISE.
     pub snr_db: f64,
-    pub amplitude: Option<f64>,
-    pub wrong_crc: bool,
-    /// Of the 21 sync symbols of FT8 only 9 have their tone.
-    pub bad_sync: bool,
 }
 
 /// This text at this lowest tone, loud and at DT 0.
@@ -596,11 +587,7 @@ pub fn signal(text: &str, hz: f64) -> Signal {
     Signal {
         text: text.into(),
         hz,
-        dt: 0.0,
         snr_db: 0.0,
-        amplitude: None,
-        wrong_crc: false,
-        bad_sync: false,
     }
 }
 
@@ -630,19 +617,11 @@ impl Mix {
 
     /// Adds the signal of a period that starts at this sample; what lies outside is cut.
     pub fn add(&mut self, mode: OperatingMode, period_start: i64, signal: &Signal) {
-        let mut tones = tones(mode, &bits77(&signal.text), signal.wrong_crc);
-        if signal.bad_sync {
-            assert_eq!(mode, Ft8);
-            for symbol in [0, 36, 72].iter().flat_map(|a| [0, 2, 4, 6].map(|n| a + n)) {
-                tones[symbol] = (tones[symbol] + 4) % 8;
-            }
-        }
+        let tones = tones(mode, &bits77(&signal.text));
         let wave = waveform(mode, &tones, signal.hz);
-        let level = signal
-            .amplitude
-            .unwrap_or_else(|| amplitude(signal.snr_db, NOISE));
+        let level = amplitude(signal.snr_db, NOISE);
         // Both modes have their nominal start at 0.5 s (Protocol.md 2.8).
-        let start = period_start + ((0.5 + signal.dt) * RATE as f64).round() as i64;
+        let start = period_start + RATE as i64 / 2;
         for (k, x) in (start - lead_samples(mode)..).zip(wave) {
             if let Some(y) = usize::try_from(k).ok().and_then(|k| self.0.get_mut(k)) {
                 *y += level * f64::from(x);

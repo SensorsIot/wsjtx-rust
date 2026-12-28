@@ -20,7 +20,7 @@
 //!   stands while the settings' files are being written, which takes the PC's own time.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -495,8 +495,6 @@ impl SerialPortsSeam for OnlyPort {
 #[derive(Clone, Default)]
 pub struct Band {
     periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
-    /// The first of each `Calls` is not on the band, as one the decoder has lost.
-    pub first_calls_lost: Arc<AtomicBool>,
 }
 
 impl Band {
@@ -562,9 +560,7 @@ impl<'a> Calls<'a> {
         mode: OperatingMode,
         signals: &'a [Signal],
     ) -> Self {
-        if !band.first_calls_lost.load(Ordering::SeqCst) {
-            band.put(period_start_ms, mode, signals);
-        }
+        band.put(period_start_ms, mode, signals);
         Calls {
             band,
             mode,
@@ -607,12 +603,6 @@ pub struct TestAudio {
     clock: TestClock,
     band: Band,
     record: Record,
-    /// The input is gone, as after its cable is pulled.
-    pub input_missing: Arc<AtomicBool>,
-    /// The frames written to an output, in all.
-    written: Arc<Mutex<u64>>,
-    /// What an output has played since `listen`, of its first channel; none while nobody listens.
-    heard: Arc<Mutex<Option<Vec<f32>>>>,
 }
 
 impl TestAudio {
@@ -621,9 +611,6 @@ impl TestAudio {
             clock,
             band,
             record,
-            input_missing: Arc::default(),
-            written: Arc::default(),
-            heard: Arc::default(),
         }
     }
 }
@@ -657,7 +644,7 @@ impl AudioInputStream for InputHandle {
         if self.told_missing {
             return Vec::new();
         }
-        if self.id != INPUT || self.audio.input_missing.load(Ordering::SeqCst) {
+        if self.id != INPUT {
             self.told_missing = true;
             return vec![AudioInputEvent::Missing];
         }
@@ -701,8 +688,6 @@ struct OutputHandle {
     written: u64,
     played: u64,
     tick_ms: i64,
-    /// The samples written and not yet played, of the first channel.
-    unplayed: VecDeque<f32>,
 }
 
 impl AudioOutputSeam for TestAudio {
@@ -721,7 +706,6 @@ impl AudioOutputSeam for TestAudio {
             written: 0,
             played: 0,
             tick_ms: self.clock.now(),
-            unplayed: VecDeque::new(),
         })
     }
 }
@@ -731,12 +715,7 @@ impl OutputHandle {
         let now = self.audio.clock.now();
         let due = ((now - self.tick_ms).max(0) * 48) as u64;
         self.tick_ms = now;
-        let played = (self.played + due).min(self.written);
-        let samples = self.unplayed.drain(..(played - self.played) as usize);
-        if let Some(heard) = &mut *lock(&self.audio.heard) {
-            heard.extend(samples);
-        }
-        self.played = played;
+        self.played = (self.played + due).min(self.written);
     }
 }
 
@@ -751,12 +730,7 @@ impl AudioOutputStream for OutputHandle {
             // Nothing waited: it plays from now on.
             self.tick_ms = self.audio.clock.now();
         }
-        let frames = (data.len() / 8) as u64;
-        let (each_frame, _) = data.as_chunks::<8>();
-        let first_channel = each_frame.iter().map(|f| [f[0], f[1], f[2], f[3]]);
-        self.unplayed.extend(first_channel.map(f32::from_le_bytes));
-        self.written += frames;
-        *lock(&self.audio.written) += frames;
+        self.written += (data.len() / 8) as u64;
     }
 
     fn frames_played(&mut self) -> u64 {
@@ -767,7 +741,6 @@ impl AudioOutputStream for OutputHandle {
     fn drop_unplayed(&mut self) {
         self.play();
         self.written = self.played;
-        self.unplayed.clear();
         self.audio.record.push(Happened::OutputDropped);
     }
 }
@@ -782,14 +755,6 @@ impl Drop for OutputHandle {
 
 // ---------------------------------------------------------------------------------------------
 // The stand-in FlexRadio at FlexSessionSeam.
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FlexWork {
-    Nothing,
-    Search,
-    Attempt,
-    Session,
-}
 
 pub struct Flex {
     /// There is a FlexRadio on the network; else a search and an attempt find none.
@@ -807,7 +772,6 @@ pub struct Flex {
     /// The letters of the slices that are the shack's.
     ours: BTreeSet<char>,
     streams: BTreeMap<char, (i64, u64)>,
-    work: FlexWork,
     /// When the search under way answers.
     search_answers_at: Option<i64>,
     reports: Vec<FlexReport>,
@@ -849,7 +813,6 @@ impl FlexStandIn {
             search_takes_ms: 0,
             ours: BTreeSet::new(),
             streams: BTreeMap::new(),
-            work: FlexWork::Nothing,
             search_answers_at: None,
             reports: Vec::new(),
         };
@@ -869,7 +832,6 @@ impl FlexStandIn {
     /// slices, and no session, search or report of the one before it.
     fn linked_anew(&self) -> FlexStandIn {
         self.set(|f| {
-            f.work = FlexWork::Nothing;
             f.search_answers_at = None;
             f.reports.clear();
             f.streams.clear();
@@ -911,7 +873,6 @@ impl FlexSessionSeam for FlexStandIn {
         self.record.push(Happened::FlexSearch);
         let now = self.clock.now();
         self.set(|f| {
-            f.work = FlexWork::Search;
             if f.search_takes_ms > 0 {
                 f.search_answers_at = Some(now + f.search_takes_ms);
                 return;
@@ -924,7 +885,6 @@ impl FlexSessionSeam for FlexStandIn {
     fn begin_attempt(&mut self, setup: FlexSetup) {
         self.record.push(Happened::FlexAttempt);
         self.set(|f| {
-            f.work = FlexWork::Attempt;
             if !f.present {
                 f.reports.push(not_found());
                 return;
@@ -1022,7 +982,6 @@ impl FlexSessionSeam for FlexStandIn {
     fn close(&mut self) {
         self.record.push(Happened::FlexClose);
         self.set(|f| {
-            f.work = FlexWork::Nothing;
             f.transmitting = false;
             f.streams.clear();
             f.search_answers_at = None;
@@ -1039,17 +998,7 @@ impl FlexSessionSeam for FlexStandIn {
             let answer = flex.search_answer();
             flex.reports.push(answer);
         }
-        let reports = std::mem::take(&mut flex.reports);
-        for report in &reports {
-            match report {
-                FlexReport::RadioFound(_) | FlexReport::Ended(_) | FlexReport::Closed => {
-                    flex.work = FlexWork::Nothing;
-                }
-                FlexReport::SessionOpened { .. } => flex.work = FlexWork::Session,
-                _ => {}
-            }
-        }
-        reports
+        std::mem::take(&mut flex.reports)
     }
 
     fn audio_packets(&mut self, letter: char, now: TimeOfDayMs) -> Vec<AudioPacket> {
@@ -1533,9 +1482,6 @@ pub struct TestWindow {
     pub origin: String,
     pub kind: WindowKind,
     pub place: WindowPlace,
-    pub minimised: bool,
-    /// When a program first asked it to close, on that program's clock.
-    pub asked_to_close: Option<i64>,
     /// It takes no request to close, as one whose browser asks the operator first.
     stays: bool,
     link: PageLink,
@@ -1584,15 +1530,14 @@ impl TestDesktop {
         maximised: false,
     };
 
-    /// The seam of one program with this clock, what it does written down in this record.
-    pub fn seam(&self, record: Record, clock: TestClock) -> Box<dyn AppWindowSeam> {
+    /// The seam of one program, what it does written down in this record.
+    pub fn seam(&self, record: Record) -> Box<dyn AppWindowSeam> {
         let mut desktop = lock(&self.0);
         desktop.seams_made += 1;
         Box::new(TestAppWindow {
             number: desktop.seams_made,
             desktop: self.clone(),
             record,
-            clock,
         })
     }
 
@@ -1606,8 +1551,6 @@ impl TestDesktop {
             origin: origin.into(),
             kind,
             place: Self::FIRST_PLACE,
-            minimised: false,
-            asked_to_close: None,
             stays: false,
             link: PageLink::Follows,
         };
@@ -1711,7 +1654,6 @@ struct TestAppWindow {
     number: u32,
     desktop: TestDesktop,
     record: Record,
-    clock: TestClock,
 }
 
 impl AppWindowSeam for TestAppWindow {
@@ -1757,8 +1699,7 @@ impl AppWindowSeam for TestAppWindow {
         self.record.push(Happened::WindowToFront(window));
         let mut desktop = lock(&self.desktop.0);
         if let Some(at) = desktop.windows.iter().position(|w| w.id == window) {
-            let mut window = desktop.windows.remove(at);
-            window.minimised = false;
+            let window = desktop.windows.remove(at);
             desktop.windows.insert(0, window);
         }
     }
@@ -1767,9 +1708,6 @@ impl AppWindowSeam for TestAppWindow {
         self.record.push(Happened::WindowToClose(window));
         let mut desktop = lock(&self.desktop.0);
         desktop.windows.retain(|w| w.id != window || w.stays);
-        if let Some(window) = desktop.windows.iter_mut().find(|w| w.id == window) {
-            window.asked_to_close.get_or_insert(self.clock.now());
-        }
     }
 
     fn place(&self, window: AppWindowId) -> Option<WindowPlace> {
@@ -2156,18 +2094,16 @@ pub struct TestStorage {
     web_bind: String,
     /// The callsign of the settings of `first_settings` it gives; the operator's first start has none.
     pub first_callsign: String,
-    pub hold: Arc<AtomicBool>,
     keepings: Arc<Keepings>,
 }
 
-/// How many keepings the settings have asked for, how many of them the files have ended, the ends of
-/// how many the settings were given, and how often anything was read of the files.
+/// How many keepings the settings have asked for, how many of them the files have ended, and the ends
+/// of how many the settings were given.
 #[derive(Default)]
 pub struct Keepings {
     begun: AtomicUsize,
     ended: AtomicUsize,
     given: AtomicUsize,
-    read: AtomicUsize,
 }
 
 impl Keepings {
@@ -2199,23 +2135,22 @@ impl Keepings {
 }
 
 impl TestStorage {
-    /// `web_bind`: the listener's address the test gives; none, a free port of the loopback.
+    /// `web_bind`: the listener's address the test gives.
     pub fn new(
         data_directory: PathBuf,
         ends: Sender<(KeepingId, KeepOutcome)>,
         hold: Arc<AtomicBool>,
         ends_held: Arc<AtomicUsize>,
         keepings: Arc<Keepings>,
-        web_bind: Option<String>,
+        web_bind: String,
     ) -> Self {
         let (own, kept) = mpsc::channel::<(KeepingId, KeepOutcome)>();
-        let held = Arc::clone(&hold);
         let counted = Arc::clone(&keepings);
         thread::spawn(move || {
             for end in kept {
                 counted.ended.fetch_add(1, Ordering::SeqCst);
                 let mut waited = false;
-                while held.load(Ordering::SeqCst) {
+                while hold.load(Ordering::SeqCst) {
                     if !waited {
                         waited = true;
                         ends_held.fetch_add(1, Ordering::SeqCst);
@@ -2231,9 +2166,8 @@ impl TestStorage {
         });
         TestStorage {
             files: FileStorage::new(data_directory, own),
-            web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
+            web_bind,
             first_callsign: CALLSIGN.into(),
-            hold,
             keepings,
         }
     }
@@ -2241,12 +2175,10 @@ impl TestStorage {
 
 impl StorageSeam for TestStorage {
     fn named_directory(&self) -> NamedDirectory {
-        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.named_directory()
     }
 
     fn holds_settings(&self, directory: Option<&str>) -> bool {
-        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         self.files.holds_settings(directory)
     }
 
@@ -2255,7 +2187,6 @@ impl StorageSeam for TestStorage {
     }
 
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
-        self.keepings.read.fetch_add(1, Ordering::SeqCst);
         let read = self.files.read(directory, part);
         if part != KeptPartKind::ShackSettings {
             return read;
@@ -2414,7 +2345,6 @@ pub struct TestProgram {
     pub band: Band,
     pub cat: CatRadio,
     pub flex: FlexStandIn,
-    pub audio: TestAudio,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
     window: Arc<Mutex<Option<MadeSession>>>,
@@ -2424,7 +2354,6 @@ pub struct TestProgram {
     pub storage_ends_held: Arc<AtomicUsize>,
     pub keepings: Arc<Keepings>,
     pub standard_output: Text,
-    pub standard_error: Text,
     pub data_directory: PathBuf,
     pub radio: RadioSetup,
     shown: Arc<Mutex<Shown>>,
@@ -2510,7 +2439,6 @@ impl TestProgram {
         let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let keepings: Arc<Keepings> = Arc::default();
         let standard_output = Text::default();
-        let standard_error = Text::default();
         let directory = start.data_directory.clone();
         let program_directory = start.program_directory.clone();
         let file_move = TestFileMove::new(start.file_moves, record.clone());
@@ -2533,7 +2461,6 @@ impl TestProgram {
             let first_callsign = start.first_callsign.clone();
             let desktop = start.desktop.clone();
             let linked_desktop = start.desktop.clone();
-            let window_clock = clock.clone();
             let (product_session, made) = (start.product_session, window.clone());
             ProgramSeams {
                 data_directory: directory.clone(),
@@ -2542,7 +2469,7 @@ impl TestProgram {
                 tls_cert: None,
                 tls_key: None,
                 standard_output: Box::new(standard_output.clone()),
-                standard_error: Box::new(standard_error.clone()),
+                standard_error: Box::new(io::sink()),
                 pc_time: Arc::new(move || Box::new(pc_time.clone())),
                 passed_time: Arc::new(clock.clone()),
                 thread_pace: pace.clone(),
@@ -2562,7 +2489,7 @@ impl TestProgram {
                     Box::new(ProductSession { product, test })
                 }),
                 start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
-                app_window: Arc::new(move || desktop.seam(r2.clone(), window_clock.clone())),
+                app_window: Arc::new(move || desktop.seam(r2.clone())),
                 settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Arc::new(move |ends| {
                     let mut storage = TestStorage::new(
@@ -2571,7 +2498,7 @@ impl TestProgram {
                         hold.clone(),
                         ends_held.clone(),
                         counted.clone(),
-                        Some(web_bind.clone()),
+                        web_bind.clone(),
                     );
                     storage.first_callsign = first_callsign.clone();
                     Box::new(storage)
@@ -2601,7 +2528,6 @@ impl TestProgram {
             band,
             cat,
             flex,
-            audio,
             pace,
             session,
             window,
@@ -2610,7 +2536,6 @@ impl TestProgram {
             storage_ends_held,
             keepings,
             standard_output,
-            standard_error,
             data_directory: directory,
             radio: start.radio,
             shown,
@@ -3610,8 +3535,8 @@ pub fn wait_answer<T>(program: &TestProgram, answered: &Receiver<T>) -> T {
 pub fn page(program: &TestProgram) -> web::Socket {
     let origin = program.program().origin().expect("the origin");
     let address = origin.trim_start_matches("http://").to_owned();
-    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
-    let socket = web::Socket::open(&address, &opening).expect("the page's socket");
+    let (path, subprotocol) = (socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
+    let socket = web::Socket::open(&address, &origin, path, subprotocol);
     socket.message_of("values.whole");
     socket
 }
@@ -3753,8 +3678,6 @@ impl HamlibSeam for WrittenDown {
 pub struct OnThePc {
     pub seams: ProgramSeams,
     pub hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>>,
-    pub standard_output: Text,
-    pub standard_error: Text,
     /// Set, the PC's session ends: the shack ends without the operator's closing.
     pub pc_session_ends: Arc<AtomicBool>,
 }
@@ -3824,8 +3747,6 @@ pub fn on_the_pc_at(
     std::fs::create_dir_all(&program_directory).expect("the program's directory");
     let record = Record::default();
     let hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>> = Arc::default();
-    let standard_output = Text::default();
-    let standard_error = Text::default();
     let session = TestSession {
         ends: Arc::default(),
         record: record.clone(),
@@ -3842,8 +3763,8 @@ pub fn on_the_pc_at(
         file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: None,
         tls_key: None,
-        standard_output: Box::new(standard_output.clone()),
-        standard_error: Box::new(standard_error.clone()),
+        standard_output: Box::new(io::sink()),
+        standard_error: Box::new(io::sink()),
         pc_time: Arc::new(|| Box::new(wsjt_rust_shacktime::OperatingSystemPcTime)),
         passed_time: Arc::new(wsjt_rust_shack::OperatingSystemPassedTime::new()),
         thread_pace: Arc::new(TestPace::default()),
@@ -3851,7 +3772,7 @@ pub fn on_the_pc_at(
         other_shack: Arc::new(move || Box::new(OperatingSystemOtherShack::at(lock_file.clone()))),
         pc_session: Arc::new(move || Box::new(session.clone())),
         start_error: Arc::new(move || Box::new(TestStartError(r1.clone()))),
-        app_window: Arc::new(move || TestDesktop::default().seam(r2.clone(), TestClock::at(T0))),
+        app_window: Arc::new(move || TestDesktop::default().seam(r2.clone())),
         settings_timer: Arc::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
         settings_storage: Arc::new(move |ends| {
             Box::new(FileStorage::new(storage_directory.clone(), ends))
@@ -3880,8 +3801,6 @@ pub fn on_the_pc_at(
     OnThePc {
         seams,
         hamlib_ends,
-        standard_output,
-        standard_error,
         pc_session_ends,
     }
 }
