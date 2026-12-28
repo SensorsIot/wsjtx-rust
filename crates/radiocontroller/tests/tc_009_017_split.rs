@@ -8,7 +8,7 @@ use common::{Setup, World, A};
 use wsjt_rust_radiocontroller::{ExchangeFailure, RadioNotReady, SplitOperation};
 use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
-/// A Tx offset whose shift is SHIFT_HZ.
+/// A Tx offset that calls for a nonzero shift.
 const TX_OFFSET_HZ: f64 = 2400.0;
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
 
@@ -24,8 +24,8 @@ fn ask(w: &mut World) {
     w.request_at(A, ForMessage, TX_OFFSET_HZ);
 }
 
-// Factor: shiftCourse=notConfirmed
-// Proves: TC-009-017-N
+// A wrong second VFO frequency or mode must prevent keying on the wrong channel.
+// Proves: TC-009-017
 #[test]
 fn a_second_vfo_not_set_as_asked_keys_nothing() {
     // A RadioMode of the second VFO refused with its width is set once more without one
@@ -46,8 +46,7 @@ fn a_second_vfo_not_set_as_asked_keys_nothing() {
     }
 }
 
-/// A reading of the shift before a key is not made again: the first one without an answer, or not
-/// understood, ends the link, before the set and after it.
+// A lost split readback must prevent a key on an unverified transmit frequency.
 // Proves: TC-009-017
 #[test]
 fn a_failed_reading_of_the_shift_before_a_key_ends_the_link_and_keys_nothing() {

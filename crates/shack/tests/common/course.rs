@@ -408,7 +408,7 @@ impl Course {
     }
 
     /// The SWR at the radio goes to the fault level during a transmission. The shack reads it at
-    /// least every tuneReadMs ('CL-044-14').
+    /// least every audio_drive::TUNE_READ_MS.
     #[track_caller]
     pub fn swr_rises(&mut self) {
         let read_within = audio_drive::TUNE_READ_MS + audio_drive::METER_READ_MAX_MS;

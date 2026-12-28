@@ -98,7 +98,7 @@ struct Captured {
 }
 
 impl Captured {
-    /// Adds a buffer and drops those that waited longer than captureStream::QUEUE_MS.
+    /// Adds a buffer and drops those that waited longer than capture_stream::QUEUE_MS.
     fn buffer(&mut self, now: Instant, buffer: NativeBuffer) {
         let waited = |since: &Instant| {
             now.saturating_duration_since(*since).as_millis() > capture_stream::QUEUE_MS as u128

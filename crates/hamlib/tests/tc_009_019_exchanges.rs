@@ -62,7 +62,8 @@ fn none_failed(log: &Log) {
     assert_eq!(failed_since.count(), 0, "{failed:#?}");
 }
 
-// Proves: TC-009-019-P
+// A poll must read the radio's own dial so the operator can see a change made at the rig.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_poll_reads_the_dial_the_radio_has() {
@@ -85,8 +86,8 @@ fn a_poll_reads_the_dial_the_radio_has() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
-// Factor: exchange=setting
-// Proves: TC-009-019-P
+// A selected band must reach the physical dial so the station hears the intended signals.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn a_dial_that_is_set_is_the_radios() {
@@ -108,9 +109,9 @@ fn a_dial_that_is_set_is_the_radios() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
-/// The station goes from 14.074 to 14.090 MHz, both working frequencies of FT8 on 20 m.
-// Factor: exchange=setting
-// Proves: TC-009-019-P
+// A second frequency on the same band must move the rig so the operator hears the selected
+// channel.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn another_working_frequency_chosen_on_the_band_is_the_radios_dial() {
@@ -135,8 +136,9 @@ fn another_working_frequency_chosen_on_the_band_is_the_radios_dial() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
-// Factor: exchange=keyAndRelease
-// Proves: TC-009-019-P
+// The rig must confirm both key and release so the shack knows when the transmission really
+// ends.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_radio_is_keyed_and_released_and_read_so() {
@@ -165,8 +167,8 @@ fn the_radio_is_keyed_and_released_and_read_so() {
     assert!(!civ::transmitting());
 }
 
-/// The page shows what the radio's own meters say: else the operator and the audio drive follow
-/// values that are not there.
+// The displayed meters must match the radio because they guide the operator and drive
+// correction.
 // Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
@@ -210,8 +212,7 @@ fn the_meters_of_a_transmission_are_the_radios() {
     assert!(!civ::transmitting());
 }
 
-/// The shack finds the operator's radio by itself and learns what it can do: a function the radio
-/// has but does not report would be disabled on the page.
+// Discovery must identify the rig and its abilities so the operator can use its controls.
 // Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
@@ -245,10 +246,11 @@ fn the_search_finds_the_radio_named_by_its_dial() {
     ends(w);
 }
 
-/// Needed beside the above: when the test says so, the simulator takes the key command and does
-/// not transmit, and reads as not transmitting; when it says so again, that fault is cleared.
-// Factor: exchange=keyAndRelease radioDoes=keyNotCarriedOut
-// Proves: TC-009-019-P
+// Needed beside the above: when the test says so, the simulator takes the key command and does
+// not transmit, and reads as not transmitting; when it says so again, that fault is cleared.
+
+// A rig that accepts PTT but stays in receive must never be reported as transmitting.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_key_the_radio_does_not_carry_out_is_read_as_not_transmitting() {
@@ -296,10 +298,12 @@ fn until_a_key_gives(transmitting: bool) {
     }
 }
 
-/// Needed beside the above: when the test says so, the dial of the simulator is turned to
-/// 14.076500 MHz at the simulator, not over CAT.
-// Factor: radioDoes=dialChangedAtRadio
-// Proves: TC-009-019-P
+// Needed beside the above: when the test says so, the dial of the simulator is turned to
+// 14.076500 MHz at the simulator, not over CAT.
+
+// A dial turned at the rig must be detected on the next poll so the station can restore its
+// frequency.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
@@ -397,7 +401,7 @@ fn until_only_read(w: &mut World, log: &Log) {
 /// of Hamlib can send several commands, each waiting the model's time, so it can last after the
 /// exchange has ended with timeout; the next exchange, and the close, goes out when it has returned
 /// ('CL-008-06'). The link goes missing at the last failed reading of the row, or before it when a
-/// call has not returned connectMaxMs after its exchange has ended.
+/// call has not returned link_times::CONNECT_MAX_MS after its exchange has ended.
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
     civ::the_simulator_answers_before_the_start();
@@ -479,7 +483,7 @@ fn in_work_or_mark(log: &Log) -> usize {
 }
 
 /// Until the link is closed. A call that outlasts its exchange can send several commands, each
-/// waiting up to connectMaxMs (12.7 s were measured for one call on the IC-7300), and the close
+/// waiting up to link_times::CONNECT_MAX_MS (12.7 s were measured for one call on the IC-7300), and the close
 /// comes only after it.
 #[track_caller]
 fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
@@ -490,8 +494,10 @@ fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
     });
 }
 
-/// Needed beside the above: when the test says so, the simulator answers nothing more with its
-/// port still open, and later answers again.
+// Needed beside the above: when the test says so, the simulator answers nothing more with its
+// port still open, and later answers again.
+
+// An unresponsive radio must lose its link before the operator relies on stale reports.
 // Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
@@ -502,9 +508,10 @@ fn a_radio_that_stops_answering_ends_each_exchange_and_then_the_link_is_closed()
     stops_answering(None);
 }
 
-/// Needed as the test above.
-// Factor: radioDoes=noAnswer
-// Proves: TC-009-019-E
+// Needed as the test above.
+
+// Even a rig with a long timeout must close in time for the shack to recover control.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
 fn a_model_with_a_time_above_half_of_the_longest_is_closed_in_time_too() {

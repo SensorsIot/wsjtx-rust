@@ -26,7 +26,8 @@ fn message_refused(w: &mut World, letter: StationLetter) {
     assert!(w.approvals(mark, letter).is_empty());
 }
 
-// Proves: TC-009-010-P
+// No message may start on a new link until the radio is known to be released.
+// Proves: TC-009-010
 #[test]
 fn the_radio_is_ready_once_its_link_is_there_and_it_counts_as_released() {
     let mut w = World::new(Setup::cat().direct());
