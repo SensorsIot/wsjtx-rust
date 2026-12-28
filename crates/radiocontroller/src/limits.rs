@@ -4,7 +4,6 @@ pub mod audio_drive {
     /// levelMinDb and levelMaxDb, the range the settings keep commonAudioDrive in too.
     pub use wsjt_rust_settings::audio_drive::{LEVEL_MAX_DB, LEVEL_MIN_DB};
     pub const STEP_DB: i64 = 1;
-    pub const PLAYBACK_SCALE: f64 = 0.5;
     pub const TUNE_READ_MS: i64 = 1000;
     pub const METER_READ_MAX_MS: i64 = 400;
 }
@@ -16,13 +15,24 @@ pub mod level_finding {
 }
 
 pub mod level_monitor {
-    pub const METER_MIN_REMAINING_MS: i64 = 2000;
+    /// From the first sample of a transmission to its first reading, and from a change of its audio
+    /// drive to the next one. An IC-7300 shows a change in its meters 0.34 s after it has played,
+    /// and the start of a transmission after 0.41 s.
+    pub const SETTLE_MS: i64 = 500;
     pub const ALC_LIMIT_PCT: i64 = 2;
     pub const ALC_HIGH_PCT: i64 = 50;
     pub const TARGET_PCT: i64 = 90;
+    /// Less than this share of the band's output power is much less.
     pub const PO_LOW_PCT: i64 = 50;
+    /// Up to this output power of a band the meter of an IC-7300 reads it too low to be judged.
+    pub const PO_NOT_JUDGED_PCT: i64 = 5;
+    /// The ALC an IC-7300 takes off for each dB less, at the least.
+    pub const ALC_PCT_PER_DB: i64 = 6;
+    /// The step up in a running transmission: it doubles the output power, so that less than half of
+    /// the band's does not pass it.
+    pub const UP_STEP_DB: i64 = 3;
     pub const SWR_HIGH_X10: i64 = 20;
-    pub const CONSECUTIVE_READINGS: i64 = 3;
+    pub const CONSECUTIVE_TRANSMISSIONS: i64 = 3;
 }
 
 pub mod split_rule {

@@ -1,15 +1,15 @@
 //! The transmitter twin: who has the transmitter, what halts it, and what its meters say. The
 //! commands to the radio that follow from it are the link's.
 
-use wsjt_rust_settings::{SplitOperation, StationLetter};
+use wsjt_rust_settings::{BandPower, SplitOperation, StationLetter};
 use wsjt_rust_transmit::{
     ReleaseTransmitter, RequestTransmitter, TransmitterNeed, TransmitterRefusal,
     TransmitterRefused, TransmitterUse,
 };
 
 use crate::core::{index, Core, Fault, Life, LETTERS};
-use crate::levels::ToneGoes;
-use crate::limits::{audio_drive, level_finding, output_limits, split_rule};
+use crate::levels::AudioGoes;
+use crate::limits::{audio_drive, level_finding, level_monitor, output_limits, split_rule};
 use crate::port::{HaltCause, HaltCauseSeen};
 use crate::values::{
     LevelMode, LevelResult, MeterReadings, RadioAbility, RadioNotReady, TransmitterTwinValues,
@@ -103,10 +103,10 @@ pub(crate) struct MeterReading {
     pub(crate) due_ms: i64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ReadingOf {
-    /// A transmission of a station on this band.
-    Transmission(Option<String>),
+    /// The transmission with this number.
+    Transmission(u64),
     Tone,
 }
 
@@ -498,33 +498,31 @@ impl Core {
 
     /// The reading that was made has ended, with its values or failed.
     pub(crate) fn meters_read(&mut self, reading: MeterReading, meters: Option<MeterReadings>) {
-        let goes = match (&reading.of, meters) {
-            (ReadingOf::Transmission(band), Some(meters)) => {
-                if self.levels.transmission_read(meters, band.as_deref()) {
-                    self.swr_fault();
-                }
-                return;
+        self.levels.meter_read_failed = meters.is_none();
+        let goes = match (reading.of, meters) {
+            (ReadingOf::Transmission(number), Some(meters)) => {
+                self.levels.transmission_read(meters, number)
             }
-            (ReadingOf::Transmission(_), None) => {
-                self.levels.meter_read_failed = true;
-                return;
-            }
+            (ReadingOf::Transmission(_), None) => AudioGoes::On,
             (ReadingOf::Tone, Some(meters)) => self.levels.tone_read(meters),
-            (ReadingOf::Tone, None) => {
-                self.levels.meter_read_failed = true;
-                self.levels.tone_read_failed()
+            (ReadingOf::Tone, None) => self.levels.tone_read_failed(),
+        };
+        let (plays, settle_ms) = match reading.of {
+            ReadingOf::Transmission(number) => {
+                (self.levels.transmits(number), level_monitor::SETTLE_MS)
             }
+            ReadingOf::Tone => (self.levels.tone_level().is_some(), level_finding::SETTLE_MS),
         };
         let now = self.now();
         let due_ms = match goes {
-            ToneGoes::On => (reading.due_ms + audio_drive::TUNE_READ_MS).max(now),
-            ToneGoes::OnSettling => now + level_finding::SETTLE_MS,
-            ToneGoes::Ends(reason) => return self.take_approval_back(reason),
-            ToneGoes::SwrFault => return self.swr_fault(),
+            AudioGoes::On => (reading.due_ms + audio_drive::TUNE_READ_MS).max(now),
+            AudioGoes::OnSettling => now + settle_ms,
+            AudioGoes::Ends(reason) => return self.take_approval_back(reason),
+            AudioGoes::SwrFault => return self.swr_fault(),
         };
-        if self.levels.tone_level().is_some() {
+        if plays {
             self.transmitter.meter_reading = Some(MeterReading {
-                of: ReadingOf::Tone,
+                of: reading.of,
                 due_ms,
             });
         }
@@ -558,6 +556,15 @@ impl Core {
         self.fault_begins(Fault::KeyNotConfirmed);
     }
 
+    /// txPowers: of the bands of the working frequencies, of those the stations are on, and of those
+    /// with an entered output power.
+    fn tx_powers(&self) -> Vec<BandPower> {
+        let working = self.settings.working_frequencies.iter();
+        let working = working.map(|f| f.band.as_str());
+        let stations = self.slices.iter().filter_map(|s| s.band());
+        self.levels.tx_powers(working.chain(stations))
+    }
+
     pub(crate) fn transmitter_twin(&self) -> TransmitterTwinValues {
         let (transmitter, levels) = (&self.transmitter, &self.levels);
         TransmitterTwinValues {
@@ -566,7 +573,7 @@ impl Core {
             common_audio_drive: levels.common_audio_drive,
             tone_level: levels.tone_level(),
             tune_levels: levels.tune_levels.clone(),
-            tx_powers: levels.tx_powers.clone(),
+            tx_powers: self.tx_powers(),
             level_mode: levels.level_mode(),
             finding: levels.finding,
             result: levels.result,
