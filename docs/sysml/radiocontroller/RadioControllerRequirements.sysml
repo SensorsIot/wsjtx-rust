@@ -1395,9 +1395,9 @@ package WsjtRustRadioControllerRequirements {
              showed, an ALC above the ALC limit too, and no audio drive is found.
              If the output power the meter reads is not judged (CL-044-12), this takes precedence
              over the list above: levelSet and maxWithoutALC go by the ALC limit alone, and
-             alcBeforeTarget does not occur. With an ALC above the ALC limit the audio drive one step below is found,
-             for the result levelSet; where the highest audio drive reaches no such ALC, it is
-             found, for the result maxWithoutALC. noALC and highSWR hold as above.
+             alcBeforeTarget does not occur. With an ALC above the ALC limit the audio drive one
+             step below is found, for the result levelSet; where the highest audio drive reaches no
+             such ALC, it is found, for the result maxWithoutALC. noALC and highSWR hold as above.
              A reading of the meters that fails ends the finding with metersNotRead.
              A Tune check that fails ends the finding with interrupted, and so does an end of its
              tone that the finding did not make: the control link or the audio of the transmitter
