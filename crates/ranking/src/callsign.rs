@@ -410,13 +410,11 @@ pub(crate) fn named_entry<'a>(
     best
 }
 
-/// The callsign guard of 'CL-097-02': at least three characters, a digit, a letter, no
-/// ending /R.
+/// The callsign guard of 'CL-097-02'.
 pub(crate) fn passes_guard(callsign: &str) -> bool {
     callsign.chars().count() >= 3
         && callsign.chars().any(|c| c.is_ascii_digit())
         && callsign.chars().any(|c| c.is_ascii_alphabetic())
-        && !callsign.ends_with("/R")
 }
 
 /// The prefix key of a callsign ('CL-010-13'); none when no part is left.
