@@ -488,8 +488,8 @@ impl Course {
         self.log_changed();
     }
 
-    /// The records in the log now are not those of the course: it was changed by something else than
-    /// a QSO.
+    /// The records the log holds now count as there before the course: something else than a QSO
+    /// brings them.
     pub fn log_changed(&mut self) {
         self.records_before = self.records().len();
     }
