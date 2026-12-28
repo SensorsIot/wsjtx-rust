@@ -5,13 +5,12 @@
 use wsjt_rust_qso::{LeaveReason, Leaving};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-    contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
-    MultiplierRule, OperatingMode, PointsRule, SettingChange,
+    Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode, SettingChange,
 };
 use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::adif::field;
-use crate::common::course::{Course, Other};
+use crate::common::course::{contest_with_serial, rst_for, Course, Other};
 use crate::common::program::{period_ms, taken, RadioSetup, Start};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
@@ -186,32 +185,6 @@ fn given_up(course: &Course, other: &Other) {
         course.program.station_value(A, StationValueName::Left),
         Some(StationValue::Left(Some(left)))
     );
-}
-
-/// A contest with a contest serial and Multipliers, which no shipped one has.
-fn contest_with_serial() -> Contest {
-    let shipped = contest_table().swap_remove(0);
-    let mut contest = Contest {
-        id: "test_rtty".into(),
-        adif_contest_id: None,
-        name: "Test RTTY".into(),
-        contest_special_activity: Activity::Rtty,
-        cq_words: vec!["RU".into()],
-        bands: vec!["20m".into()],
-        points_rule: PointsRule::OnePlusPer500KmUp,
-        multiplier_rule: MultiplierRule::FieldPerBand,
-        ..shipped
-    };
-    contest.auto_keys.cq_when_idle = false;
-    contest
-}
-
-/// The RST the shack gives in the contest for this message: 5, then (report + 36) / 6 cut to a
-/// whole number from 2 to 9, then 9.
-#[track_caller]
-fn rst_for(course: &Course, content: &str) -> String {
-    let heard = course.program.heard(A, content).expect("heard before");
-    format!("5{}9", ((heard.snr_db + 36) / 6).clamp(2, 9))
 }
 
 // Proves: TC-039-062

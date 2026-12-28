@@ -243,6 +243,8 @@ pub struct Cat {
     pub swr: f64,
     /// It answers no exchange after the opening: the link is missing.
     pub silent: bool,
+    /// Its serial port is gone from the PC, as with the cable pulled: every exchange fails at once.
+    pub port_gone: bool,
     /// The exchanges it takes without any effect: a difference that cannot be set back.
     pub takes_only: Vec<ExchangeMatch>,
     /// The exchanges it refuses.
@@ -330,6 +332,7 @@ impl CatRadio {
             transmitting: false,
             swr: 1.1,
             silent: false,
+            port_gone: false,
             takes_only: Vec::new(),
             refuses: Vec::new(),
             close_hangs: false,
@@ -461,6 +464,7 @@ impl HamlibSeam for CatRadio {
             HamlibExchange::Open { serial_port, .. } if serial_port != COM4 => {
                 Err(ExchangeFailure::PortFailed)
             }
+            HamlibExchange::Open { .. } if cat.port_gone => Err(ExchangeFailure::PortFailed),
             HamlibExchange::Open { .. } => {
                 cat.open = true;
                 Ok(Self::answer(&cat, exchange))
@@ -478,6 +482,7 @@ impl HamlibSeam for CatRadio {
                 Self::effect(&mut cat, exchange);
                 Ok(HamlibAnswer::Done)
             }
+            _ if cat.port_gone => Err(ExchangeFailure::PortFailed),
             _ if cat.silent => {
                 if waited < work.times.answer_max_ms.min(work.times.exchange_max_ms) {
                     cat.in_work = Some(work);
