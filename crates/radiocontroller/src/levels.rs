@@ -79,6 +79,8 @@ pub(crate) enum AudioGoes {
     On,
     /// On; the next reading comes once the meters show the level as it is after this answer.
     OnSettling,
+    /// On; the ALC still follows the audio drive down, and the next reading comes soon.
+    OnAlcFalling,
     /// It ends: the approval is taken back with this reason.
     Ends(TransmitterRefusal),
     /// An SWR fault: the transmitter is halted.
@@ -117,10 +119,19 @@ fn below_alc_limit(reading: MeterReadings) -> bool {
         .is_some_and(|alc| alc < level_monitor::ALC_LIMIT_PCT)
 }
 
-/// How far the level goes down by a reading in a transmission; 0 where nothing is too high.
-fn steps_down(reading: MeterReadings, power: Option<i64>) -> i64 {
+/// The ALC is above its limit and lower than in the reading before it in the same transmission. That
+/// one, above the limit too, has lowered the level or waited for the ALC itself.
+fn alc_falls(reading: MeterReadings, before: Option<MeterReadings>) -> bool {
+    let before = before.and_then(|b| b.alc);
+    matches!((before, reading.alc), (Some(before), Some(alc))
+        if alc > level_monitor::ALC_LIMIT_PCT && before - alc > level_monitor::ALC_STEADY_PCT)
+}
+
+/// How far the level goes down by a reading in a transmission; 0 where nothing is too high. An ALC
+/// that falls does not say yet how far it is too high.
+fn steps_down(reading: MeterReadings, alc_falls: bool, power: Option<i64>) -> i64 {
     let above = reading.alc.unwrap_or(0) - level_monitor::ALC_LIMIT_PCT;
-    if above > 0 {
+    if above > 0 && !alc_falls {
         return (above + level_monitor::ALC_PCT_PER_DB - 1) / level_monitor::ALC_PCT_PER_DB;
     }
     let is_over = matches!((reading.po_pct, power), (Some(po), Some(power)) if po > power);
@@ -489,7 +500,7 @@ impl Levels {
                 AudioGoes::On
             };
         };
-        transmission.last_good = Some(reading);
+        let falls = alc_falls(reading, transmission.last_good.replace(reading));
         let (band, level) = (transmission.band.clone(), transmission.level_db);
         let raised = self.raised.take();
         self.po_low = false;
@@ -502,7 +513,7 @@ impl Levels {
         };
         let judged = Some(power).filter(|p| *p > level_monitor::PO_NOT_JUDGED_PCT);
 
-        let down = steps_down(reading, judged) * STEP_DB;
+        let down = steps_down(reading, falls, judged) * STEP_DB;
         if down > 0 {
             let lowered = (level - down).max(LEVEL_MIN_DB);
             // In manual the audio drive is the operator's.
@@ -520,6 +531,9 @@ impl Levels {
             self.set_level(Some(band), lowered);
             self.transmission_follows(lowered);
             return AudioGoes::OnSettling;
+        }
+        if falls {
+            return AudioGoes::OnAlcFalling;
         }
 
         let much_less = matches!(

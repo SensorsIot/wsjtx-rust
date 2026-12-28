@@ -16,9 +16,16 @@ pub mod level_finding {
 
 pub mod level_monitor {
     /// From the first sample of a transmission to its first reading, and from a change of its audio
-    /// drive to the next one. An IC-7300 shows a change in its meters 0.34 s after it has played,
-    /// and the start of a transmission after 0.41 s.
+    /// drive to the next one. A change plays after some 0.1 s, and the ALC of an IC-7300 begins to
+    /// fall some 0.1 s after that: read earlier, it could look as if it had stopped falling.
     pub const SETTLE_MS: i64 = 500;
+    /// From the beginning of a reading in which the ALC still falls to the next one. The ALC of an
+    /// IC-7300 takes up to 2.3 s to follow the audio drive down.
+    pub const ALC_FALLS_READ_MS: i64 = 250;
+    /// The ALC has stopped falling when it is at most this much lower than in the reading before: a
+    /// steady one moves by one step of the IC-7300's meter, 0.8 percent, a falling one loses some 8
+    /// percent in ALC_FALLS_READ_MS.
+    pub const ALC_STEADY_PCT: i64 = 1;
     pub const ALC_LIMIT_PCT: i64 = 2;
     pub const ALC_HIGH_PCT: i64 = 50;
     pub const TARGET_PCT: i64 = 90;

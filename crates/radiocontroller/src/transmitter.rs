@@ -496,8 +496,13 @@ impl Core {
         reading.is_some_and(|r| r.due_ms <= self.now())
     }
 
-    /// The reading that was made has ended, with its values or failed.
-    pub(crate) fn meters_read(&mut self, reading: MeterReading, meters: Option<MeterReadings>) {
+    /// The reading that was made, begun at this time, has ended, with its values or failed.
+    pub(crate) fn meters_read(
+        &mut self,
+        reading: MeterReading,
+        began_ms: i64,
+        meters: Option<MeterReadings>,
+    ) {
         self.levels.meter_read_failed = meters.is_none();
         let goes = match (reading.of, meters) {
             (ReadingOf::Transmission(number), Some(meters)) => {
@@ -517,6 +522,7 @@ impl Core {
         let due_ms = match goes {
             AudioGoes::On => (reading.due_ms + audio_drive::TUNE_READ_MS).max(now),
             AudioGoes::OnSettling => now + settle_ms,
+            AudioGoes::OnAlcFalling => (began_ms + level_monitor::ALC_FALLS_READ_MS).max(now),
             AudioGoes::Ends(reason) => return self.take_approval_back(reason),
             AudioGoes::SwrFault => return self.swr_fault(),
         };
