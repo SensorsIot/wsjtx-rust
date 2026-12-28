@@ -16,7 +16,9 @@ use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::link::LinkCourse;
 use crate::port::{ChooseBand, HaltTransmitter, SetAudioDrive, SetTxPower, SliceLostAnswer};
-use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
+use crate::seams::{
+    RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam,
+};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
     FrequencyRange, NamedAudioEndpoints, RadioAbility, RadioControllerSettings, SliceTwinValues,
@@ -39,6 +41,8 @@ pub struct RadioControllerSeams {
     pub passed_time: Box<dyn PassedTimeSeam>,
     /// CatLink of a radio through CAT; in the product the linked Hamlib.
     pub hamlib: Box<dyn HamlibSeam>,
+    /// CatLink::radioLinkLog.
+    pub radio_link_log: Box<dyn RadioLinkLogSeam>,
     /// The PC's serial ports; in the product WindowsSerialPorts.
     pub serial_ports: Box<dyn SerialPortsSeam>,
     /// The PC's input AudioEndpoints; in the product WindowsAudio.

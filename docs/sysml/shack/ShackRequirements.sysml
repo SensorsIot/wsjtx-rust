@@ -435,15 +435,17 @@ package WsjtRustShackRequirements {
              working directory of the process, and give it to all that uses it: the settings
              ('CL-005-01'), the shack log ('CL-010-23') by the settings' runDirectory, so that a
              settingsDirectory the operator names counts for it too, the link byte log
-             ('CL-003-05') and the listener for the relative paths of its TLS files ('CL-003-07').
+             ('CL-003-05'), the radio link log ('CL-008-21') and the listener for the relative paths
+             of its TLS files ('CL-003-07').
              The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
-             application data of the user who runs the program; the link byte log stands in its
-             folder Logs. The shack asks Windows for the folder of the local application data and
-             builds no path from a drive or a user name.
+             application data of the user who runs the program; the link byte log and the radio link
+             log stand in its folder Logs. The shack asks Windows for the folder of the local
+             application data and builds no path from a drive or a user name.
              Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
              read anything, the shack creates the dataDirectory and its folder Logs where they do
              not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
-             without its folder Logs only lines of the link byte log are lost ('CL-003-05').
+             without its folder Logs only lines of these two logs are lost ('CL-003-05',
+             'CL-008-21').
              The program writes, changes and removes nothing in the program's directory, the one in
              which the file of the running program stands, nor in the working directory, and
              takes nothing from them but what 'CL-005-20' takes over; excepted are the dataDirectory

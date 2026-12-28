@@ -34,6 +34,7 @@ pub mod web;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -48,16 +49,70 @@ pub const HANGS: Duration = Duration::from_secs(60);
 /// Noon UTC, the start of an even FT8 and FT4 period, in ms since the Unix epoch.
 pub const T0: i64 = 1_797_249_600_000;
 
+/// The hang guard of a wait that looks again and again. Where the PC gives this process no time, the
+/// thread that is waited for stands still as the one that waits does: of the time between two looks
+/// no more than LOOK_COUNTS_MAX counts, so that such a stop is not taken for a hang.
+pub struct HangGuard {
+    max: Duration,
+    counted: Duration,
+    began: Instant,
+    looked: Instant,
+}
+
+impl HangGuard {
+    /// Longer than a wait between two looks takes on a PC that has time for it.
+    pub const LOOK_COUNTS_MAX: Duration = Duration::from_millis(100);
+
+    pub fn new(max: Duration) -> Self {
+        let now = Instant::now();
+        HangGuard {
+            max,
+            counted: Duration::ZERO,
+            began: now,
+            looked: now,
+        }
+    }
+
+    /// Whether the time that counts is over. Called once for each look that found nothing.
+    pub fn is_over(&mut self) -> bool {
+        let now = Instant::now();
+        self.counted += (now - self.looked).min(Self::LOOK_COUNTS_MAX);
+        self.looked = now;
+        self.counted >= self.max
+    }
+
+    /// The time counted and the time that passed, for the message of a test that fails: far more
+    /// passed than counted says that the process stood still.
+    pub fn times(&self) -> String {
+        let passed = self.began.elapsed();
+        format!("{:.1?} counted of {passed:.1?}", self.counted)
+    }
+}
+
 /// Waits until `look` gives something.
 #[track_caller]
 pub fn wait_for<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
+    let mut guard = HangGuard::new(HANGS);
     loop {
         if let Some(found) = look() {
             return found;
         }
-        assert!(start.elapsed() < HANGS, "{what} did not come");
+        assert!(!guard.is_over(), "{what} did not come: {}", guard.times());
         thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// What comes over the channel; none where its sender is gone, or nothing came within `max` of a
+/// HangGuard.
+pub fn receive<T>(from: &Receiver<T>, max: Duration) -> Option<T> {
+    let mut guard = HangGuard::new(max);
+    loop {
+        match from.recv_timeout(Duration::from_millis(20)) {
+            Ok(came) => return Some(came),
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) if guard.is_over() => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
     }
 }
 
@@ -138,6 +193,17 @@ impl TestFolder {
     /// A path in the folder.
     pub fn join(&self, name: &str) -> PathBuf {
         self.0.join(name)
+    }
+
+    /// The names of what the folder holds, in order.
+    pub fn names(&self) -> Vec<String> {
+        let entries = fs::read_dir(&self.0).expect("the test's folder");
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.into_string().expect("a name"))
+            .collect();
+        names.sort();
+        names
     }
 }
 

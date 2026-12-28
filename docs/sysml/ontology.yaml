@@ -102,7 +102,7 @@ OwnStation:
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
   limits: "It lives while the radio offers a slice of its letter. It is active while that slice is
-    attached and its parts work only then. Its life says whether it may transmit, not when:
+    live and its parts work only then. Its life says whether it may transmit, not when:
     startup until its slice is live; transmit while a QSO is in progress, a Tune is on or it is
     on the air; else receive, and at an emergency halt; startup when its slice is gone, its QSO
     in progress halted and everything else kept; shutdown when the shack ends. It owns the
@@ -341,7 +341,7 @@ Slice:
   for: "Each station has its own band through its own slice."
   limits: "The radio gives it its letter, which no client chooses. A slice of the shack is one
     the radio controller opened and attached to the station of its letter; a slice another client
-    holds is never the shack's. It is live while the radio has it."
+    holds is never the shack's. Whether it is live, sliceLive says."
   not: [OwnStation, band]
   source: "amateur radio usage (a FlexRadio's slice receiver)"
 
@@ -371,6 +371,16 @@ radio link:
   also: link
   source: "ours: WSJT-X's rig control and its sound devices, which wait for the operator after a
     failure"
+
+radio link log:
+  group: thing
+  is: "The file in which the radio controller writes each exchange with a radio through CAT that
+    failed: when, what was asked and how it ended."
+  for: "After a disturbance of the radio link its cause can be read."
+  limits: "It stands with the other logs in the dataDirectory and never leaves the PC. An exchange
+    that did not fail is not in it. Nothing waits for it, and no part reads it."
+  not: [ShackLog, radio link]
+  source: "ours"
 
 Transmitter:
   group: thing
@@ -1645,14 +1655,15 @@ onAir:
 sliceLive:
   group: value
   is: "Whether a slice is live: the radio has it and has been given the station's dial and the
-    other values kept for it."
+    other values kept for it. With the radio settings unchanged it can stay live without the radio
+    link, and until the new one's first poll has ended."
   for: "A station works exactly while its slice is live, so no station works a slice that is
     gone."
   limits: "The slice twin owns it from what the radio reports; the station reads it through its
     receive, the ShackUI of every slice. After a change of the radio settings no slice is live
-    until the new radio has been given its dial frequency. A station whose slice is not live is
-    in startup, its controls show it, and a transmission on it ends at once; the station keeps
-    everything else."
+    until the new radio has been given its dial frequency and the other values kept for it. A
+    station whose slice is not live is in startup, its controls show it, and a transmission on it
+    ends at once; the station keeps everything else."
   source: "ours"
 
 slice count:

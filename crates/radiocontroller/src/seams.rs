@@ -11,7 +11,9 @@ use wsjt_rust_settings::{SaveShack, StationLetter};
 use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::{AudioEnded, AudioStarted, TransmitterRefused};
 
+use crate::hamlib::{ExchangeFailure, HamlibExchange, Meter};
 use crate::port::HaltCauseSeen;
+use crate::values::{RadioMode, Sideband};
 
 /// The ends of TransmitterTwin::transmitterSlicePort and transmissionAudioPort at the transmit of
 /// the station `letter`.
@@ -54,6 +56,105 @@ pub trait ShackSeam {
 /// controller takes no answer: what the settings take comes with RadioController::settings_changed.
 pub trait SettingsSeam {
     fn save_shack(&mut self, save_shack: SaveShack);
+}
+
+/// One line of the radio link log: a CAT exchange that failed ('CL-008-21').
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadioLinkLine {
+    /// SliceTwinTimePort::timeOfDayMs when it had failed.
+    pub at: TimeOfDayMs,
+    /// What was asked.
+    pub asked: HamlibExchange,
+    /// How it ended; never Unavailable, which is no failure.
+    pub ended: ExchangeFailure,
+}
+
+impl RadioLinkLine {
+    /// The line as it stands in the file, without its line feed: the time of day in UTC, what was
+    /// asked and how it ended, as `<date> 14:03:05.120Z reading the dial frequency: timeout`.
+    pub fn text(&self) -> String {
+        let ended = match self.ended {
+            ExchangeFailure::Rejected => "rejected",
+            ExchangeFailure::Protocol => "protocol",
+            ExchangeFailure::Timeout => "timeout",
+            ExchangeFailure::PortFailed => "port failed",
+            ExchangeFailure::Unavailable => "unavailable",
+        };
+        format!("{} {}: {ended}", utc(self.at), asked(&self.asked))
+    }
+}
+
+fn utc(TimeOfDayMs(ms): TimeOfDayMs) -> String {
+    const DAY_MS: i64 = 86_400_000;
+    // The days are counted from 1 March of the year 0, so that a leap day ends its year.
+    let days = ms.div_euclid(DAY_MS) + 719_468;
+    let (era, day) = (days.div_euclid(146_097), days.rem_euclid(146_097));
+    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let from_march = (5 * day + 2) / 153;
+    let day = day - (153 * from_march + 2) / 5 + 1;
+    let month = (from_march + 2) % 12 + 1;
+    let year = era * 400 + year + i64::from(month <= 2);
+    let ms = ms.rem_euclid(DAY_MS);
+    let (hour, minute, second) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60);
+    let ms = ms % 1000;
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}.{ms:03}Z")
+}
+
+fn asked(exchange: &HamlibExchange) -> String {
+    let switch = |on: &bool| if *on { "on" } else { "off" };
+    let radio_mode = |mode: &RadioMode, passband_hz: &Option<i64>| {
+        let sideband = match mode.sideband {
+            Some(Sideband::Lsb) => "LSB",
+            Some(Sideband::Usb) => "USB",
+            None => "another mode",
+        };
+        let data = if mode.data { " with data" } else { "" };
+        let width = passband_hz.map_or("no width".to_owned(), |hz| format!("width {hz} Hz"));
+        format!("{sideband}{data}, {width}")
+    };
+    match exchange {
+        HamlibExchange::Open {
+            serial_port,
+            serial_rate,
+            ..
+        } => format!("opening {serial_port} at {serial_rate} baud"),
+        HamlibExchange::Close => "closing the serial port".to_owned(),
+        HamlibExchange::ReadFrequency => "reading the dial frequency".to_owned(),
+        HamlibExchange::SetFrequency(hz) => format!("setting the dial frequency to {hz} Hz"),
+        HamlibExchange::ReadRadioMode => "reading the mode".to_owned(),
+        HamlibExchange::SetRadioMode { mode, passband_hz } => {
+            format!("setting the mode to {}", radio_mode(mode, passband_hz))
+        }
+        HamlibExchange::ReadSplit => "reading split".to_owned(),
+        HamlibExchange::SetSplit(on) => format!("setting split {}", switch(on)),
+        HamlibExchange::ReadSecondVfo => "reading the second VFO's frequency".to_owned(),
+        HamlibExchange::SetSecondVfo(hz) => {
+            format!("setting the second VFO's frequency to {hz} Hz")
+        }
+        HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz } => {
+            let mode = radio_mode(mode, passband_hz);
+            format!("setting the second VFO's mode to {mode}")
+        }
+        HamlibExchange::ReadTransmitting => "reading whether the radio transmits".to_owned(),
+        HamlibExchange::Key { .. } => "key".to_owned(),
+        HamlibExchange::Release => "release".to_owned(),
+        HamlibExchange::ReadVox => "reading VOX".to_owned(),
+        HamlibExchange::SetVox(on) => format!("setting VOX {}", switch(on)),
+        HamlibExchange::ReadOutputPower => "reading the output power".to_owned(),
+        HamlibExchange::SetOutputPower(level) => {
+            format!("setting the output power to {:.0} %", level * 100.0)
+        }
+        HamlibExchange::ReadMeter(Meter::Alc) => "reading the ALC meter".to_owned(),
+        HamlibExchange::ReadMeter(Meter::Po) => "reading the output power meter".to_owned(),
+        HamlibExchange::ReadMeter(Meter::Swr) => "reading the SWR meter".to_owned(),
+    }
+}
+
+/// CatLink::radioLinkLog.
+pub trait RadioLinkLogSeam {
+    /// Takes a line and returns at once; a line that cannot be written is lost.
+    fn line(&mut self, line: RadioLinkLine);
 }
 
 /// SliceTwin::sliceTwinTimePort (~WsjtRustShackTime::SliceTwinTimePort).

@@ -226,6 +226,11 @@ impl FakeRadio {
         self.set(|r| r.scripts.push(Script { on, does, times }));
     }
 
+    /// The radio answers every exchange from now on.
+    pub fn cure(&self) {
+        self.set(|r| r.scripts.clear());
+    }
+
     /// The call of Hamlib that hangs returns.
     pub fn call_returns(&self) {
         let mut radio = self.state.borrow_mut();

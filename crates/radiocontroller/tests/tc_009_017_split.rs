@@ -45,3 +45,33 @@ fn a_second_vfo_not_set_as_asked_keys_nothing() {
         assert_eq!(w.not_ready(), fault, "{on:?}");
     }
 }
+
+/// A reading of the shift before a key is not made again: the first one without an answer, or not
+/// understood, ends the link, before the set and after it.
+// Proves: TC-009-017
+#[test]
+fn a_failed_reading_of_the_shift_before_a_key_ends_the_link_and_keys_nothing() {
+    let not_understood = Does::Fails(ExchangeFailure::Protocol);
+    let shifts = [
+        (SplitOperation::Rig, X::ReadSecondVfo, X::SetSecondVfo),
+        (SplitOperation::FakeIt, X::ReadFrequency, X::SetFrequency),
+    ];
+    for (split, read, set) in shifts {
+        for does in [Does::NoAnswer, not_understood.clone()] {
+            for sets in [0, 1] {
+                let shown = format!("{split:?} {does:?} after {sets} sets");
+                let mut w = linked(split);
+                let mark = w.mark();
+                ask(&mut w);
+                if sets == 1 {
+                    w.until("the set", 1000, |w| w.count(mark, set) == 1);
+                }
+                w.radio.once(read, does.clone());
+                w.until("the link missing", 3000, |w| w.link_missing());
+                assert_eq!(w.count(mark, set), sets, "{shown}");
+                assert_eq!(w.count(mark, X::Key), 0, "{shown}");
+                assert_eq!(w.logged(mark).len(), 1, "{shown}");
+            }
+        }
+    }
+}

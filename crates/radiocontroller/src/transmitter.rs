@@ -423,6 +423,9 @@ impl Core {
                 }
                 return self.check_fails(TransmitterRefusal::RadioNotReady);
             }
+            if !self.first_poll_done {
+                return;
+            }
         }
         self.transmitter.link_errors = [None; 3];
         if let Some(check) = &mut self.transmitter.check {

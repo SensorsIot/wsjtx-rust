@@ -41,6 +41,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_ENDSESSION, WM_QUERYENDSESSION, WNDCLASSW, WS_OVERLAPPED,
 };
 
+use wsjt_rust_radiocontroller::{radio_link_log, RadioLinkLine, RadioLinkLogSeam};
+
 mod app_windows;
 
 pub use app_windows::OperatingSystemAppWindow;
@@ -592,23 +594,75 @@ impl StartErrorSeam for OperatingSystemStartError {
     }
 }
 
+/// The files of a log.
+struct LogFiles {
+    file_name: &'static str,
+    /// What the file becomes at `rotate_bytes`, in the place of the older one.
+    older_file_name: &'static str,
+    rotate_bytes: u64,
+}
+
+const LINK_TRAFFIC_LOG: LogFiles = LogFiles {
+    file_name: link_traffic_log::FILE_NAME,
+    older_file_name: OLDER_FILE_NAME,
+    rotate_bytes: link_traffic_log::ROTATE_BYTES,
+};
+
+const RADIO_LINK_LOG: LogFiles = LogFiles {
+    file_name: radio_link_log::FILE_NAME,
+    older_file_name: "radio-link.1.log",
+    rotate_bytes: radio_link_log::ROTATE_BYTES,
+};
+
 /// TrafficLogSeam by the file LinkTrafficLog::fileName in a folder of the PC, in the product the
-/// folder Logs of the dataDirectory ('CL-005-19'), written on a thread of its own: each TrafficLine::text with a line feed. The bytes of a file that is already
-/// there count towards LinkTrafficLog::rotateBytes. Dropping the log writes the lines that still
-/// wait and returns once they are written or lost.
-pub struct TrafficLogFolder {
+/// folder Logs of the dataDirectory ('CL-005-19'): each TrafficLine::text with a line feed. The
+/// bytes of a file that is already there count towards LinkTrafficLog::rotateBytes. Dropping the
+/// log writes the lines that still wait and returns once they are written or lost.
+pub struct TrafficLogFolder(LogWriter);
+
+impl TrafficLogFolder {
+    /// The log in the folder, which it does not create.
+    pub fn new(folder: PathBuf) -> Self {
+        Self(LogWriter::new(folder, &LINK_TRAFFIC_LOG))
+    }
+}
+
+impl TrafficLogSeam for TrafficLogFolder {
+    fn line(&mut self, line: TrafficLine) {
+        self.0.write(line.text());
+    }
+}
+
+/// RadioLinkLogSeam by the file CatLink::radioLinkLog::fileName, as TrafficLogFolder: each
+/// RadioLinkLine::text with a line feed.
+pub struct RadioLinkLogFolder(LogWriter);
+
+impl RadioLinkLogFolder {
+    /// The log in the folder, which it does not create.
+    pub fn new(folder: PathBuf) -> Self {
+        Self(LogWriter::new(folder, &RADIO_LINK_LOG))
+    }
+}
+
+impl RadioLinkLogSeam for RadioLinkLogFolder {
+    fn line(&mut self, line: RadioLinkLine) {
+        self.0.write(line.text());
+    }
+}
+
+/// A log written on a thread of its own.
+struct LogWriter {
     /// None only while it is dropped.
     lines: Option<Sender<String>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl TrafficLogFolder {
-    /// The log in the folder, which it does not create.
-    pub fn new(folder: PathBuf) -> Self {
+impl LogWriter {
+    fn new(folder: PathBuf, files: &'static LogFiles) -> Self {
         let (lines, waiting) = channel();
         let thread = std::thread::Builder::new()
-            .name("link-traffic-log".to_owned())
-            .spawn(move || write_lines(&folder, &waiting))
+            .name(files.file_name.to_owned())
+            .spawn(move || write_lines(&folder, files, &waiting))
             .ok();
         Self {
             lines: Some(lines),
@@ -623,13 +677,7 @@ impl TrafficLogFolder {
     }
 }
 
-impl TrafficLogSeam for TrafficLogFolder {
-    fn line(&mut self, line: TrafficLine) {
-        self.write(line.text());
-    }
-}
-
-impl Drop for TrafficLogFolder {
+impl Drop for LogWriter {
     fn drop(&mut self) {
         self.lines = None;
         if let Some(thread) = self.thread.take() {
@@ -641,12 +689,12 @@ impl Drop for TrafficLogFolder {
 /// The name of the file that link-traffic.log becomes ('CL-003-05').
 pub(crate) const OLDER_FILE_NAME: &str = "link-traffic.1.log";
 
-fn write_lines(folder: &Path, waiting: &Receiver<String>) {
+fn write_lines(folder: &Path, files: &LogFiles, waiting: &Receiver<String>) {
     let mut open = None;
     for mut line in waiting {
         line.push('\n');
         if open.is_none() {
-            open = open_log(folder).ok();
+            open = open_log(folder, files).ok();
         }
         let Some((file, size)) = &mut open else {
             continue;
@@ -656,26 +704,26 @@ fn write_lines(folder: &Path, waiting: &Receiver<String>) {
             continue;
         }
         *size += line.len() as u64;
-        if *size >= link_traffic_log::ROTATE_BYTES {
+        if *size >= files.rotate_bytes {
             open = None;
-            let _ = move_log(folder);
+            let _ = move_log(folder, files);
         }
     }
 }
 
 /// The file moves in the place of the older one.
-fn move_log(folder: &Path) -> io::Result<()> {
+fn move_log(folder: &Path, files: &LogFiles) -> io::Result<()> {
     fs::rename(
-        folder.join(link_traffic_log::FILE_NAME),
-        folder.join(OLDER_FILE_NAME),
+        folder.join(files.file_name),
+        folder.join(files.older_file_name),
     )
 }
 
 /// The file and the bytes it has; one that is full already moves first.
-fn open_log(folder: &Path) -> io::Result<(File, u64)> {
-    let path = folder.join(link_traffic_log::FILE_NAME);
-    if fs::metadata(&path).is_ok_and(|there| there.len() >= link_traffic_log::ROTATE_BYTES) {
-        let _ = move_log(folder);
+fn open_log(folder: &Path, files: &LogFiles) -> io::Result<(File, u64)> {
+    let path = folder.join(files.file_name);
+    if fs::metadata(&path).is_ok_and(|there| there.len() >= files.rotate_bytes) {
+        let _ = move_log(folder, files);
     }
     let file = OpenOptions::new().append(true).create(true).open(path)?;
     let size = file.metadata()?.len();

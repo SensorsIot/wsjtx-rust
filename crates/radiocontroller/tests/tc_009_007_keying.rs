@@ -4,9 +4,9 @@
 mod common;
 
 use common::radio::{Does, X};
-use common::{Setup, World, A, B, STEP_MS};
+use common::{Setup, World, A, B, DIAL_20M_FT8, DIAL_40M_FT8, STEP_MS};
 use wsjt_rust_radiocontroller::{
-    keying_limits, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange, RadioAbility,
+    cat_link, keying_limits, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange, RadioAbility,
     RadioNotReady,
 };
 use wsjt_rust_transmit::TransmitterNeed::ForQso;
@@ -206,15 +206,11 @@ fn an_unanswered_release_at_the_shacks_end_is_no_fault_and_is_not_repeated() {
     no_fault(&w, mark);
 }
 
-// Factor: switchEvent=releaseWithoutLink
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
 fn a_release_without_a_link_sends_nothing() {
     let mut w = direct();
-    w.radio.once(X::ReadFrequency, Does::NoAnswer);
-    w.until("the link missing", 5000, |w| {
-        w.rc.retry_after_ms().is_some()
-    });
+    w.port_fails();
     until_closed(&mut w);
     let mark = w.mark();
     w.release(A, false);
@@ -339,19 +335,176 @@ fn port_fails_while_keyed(w: &mut World) {
     assert!(w.radio.transmitting());
 }
 
-// Factor: switchEvent=pollUnansweredWhileKeyWaits
-// Proves: TC-009-007-P
+// Proves: TC-009-007
 #[test]
-fn a_key_that_waits_for_a_poll_without_an_answer_never_goes_out() {
+fn a_key_that_waits_for_a_reading_of_a_poll_without_an_answer_goes_out_after_it() {
     let mut w = direct();
     w.radio.once(X::ReadFrequency, Does::NoAnswer);
     until_in_work(&mut w, X::ReadFrequency);
     let mark = w.mark();
     w.request(A, ForMessage);
+    w.until_keyed();
+    assert_eq!(w.ends_of(mark, X::ReadFrequency).len(), 1, "its end first");
+    assert_eq!(w.kinds(mark)[0], X::Key, "before the reading made anew");
+    assert_eq!(w.refusals(mark, A), []);
+    w.release(A, false);
+    w.until_released();
+    w.run_ms(5000);
+    assert_eq!(w.count(mark, X::Close), 0, "the link stays");
+    assert_eq!(w.not_ready(), []);
+    no_fault(&w, mark);
+}
+
+// Proves: TC-009-007
+#[test]
+fn a_key_that_waits_for_the_reading_that_ends_the_link_never_goes_out() {
+    let mut w = direct();
+    let last = cat_link::FAILED_READINGS as usize;
+    w.radio.times(X::ReadFrequency, Does::NoAnswer, last);
+    let polls = w.mark();
+    w.until("the reading that fills the row", 10_000, |w| {
+        w.count(polls, X::ReadFrequency) == last
+    });
+    let mark = w.mark();
+    w.request(A, ForMessage);
+    assert_eq!(w.approvals(mark, A).len(), 1);
     until_closed(&mut w);
     assert_eq!(w.kinds(mark), [X::Close]);
     assert_eq!(w.refusals(mark, A), [NotReady]);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
     no_fault(&w, mark);
+}
+
+/// The first poll of a link made anew, with the slice still live and the radio at another dial.
+// Proves: TC-009-007
+#[test]
+fn a_key_waits_for_the_end_of_a_first_poll_whose_reading_gets_no_answer() {
+    let mut w = direct();
+    w.port_fails();
+    w.radio.set(|r| r.dial_hz = DIAL_40M_FT8);
+    let link = w.mark();
+    // The attempt reads the dial once, and then the first poll does.
+    w.radio.once(X::ReadFrequency, Does::AnswersAfter(5));
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.until("the first reading", 10_000, |w| {
+        !w.ends_of(link, X::ReadTransmitting).is_empty()
+    });
+    w.until("a radio that is ready", 100, |w| w.not_ready().is_empty());
+    assert!(w.slice(A).slice_live, "live since the link before");
+    let mark = w.mark();
+    w.request(A, ForMessage);
+    assert_eq!(w.approvals(mark, A).len(), 1);
+    w.until_keyed();
+    let reads = w.ends_of(link, X::ReadFrequency);
+    assert!(reads[1].1.is_err() && reads[2].1.is_ok(), "{reads:?}");
+    let key = w.times_of(mark, X::Key)[0];
+    for read in [X::ReadRadioMode, X::ReadSplit, X::ReadVox] {
+        let ended = w.ends_of(mark, read);
+        assert!(!ended.is_empty() && ended[0].0 <= key, "{read:?}");
+    }
+    let kinds = w.kinds_of(mark, &[X::SetFrequency, X::Key]);
+    assert_eq!(kinds, [X::SetFrequency, X::Key], "set back before it");
+    assert_eq!(w.radio.state.borrow().dial_hz, DIAL_20M_FT8);
+    assert_eq!(w.count(link, X::Open), 1);
+    assert_eq!(w.refusals(mark, A), []);
+    no_fault(&w, mark);
+}
+
+/// The next link of a radio whose release before the last close was not taken: it still transmits,
+/// and the first reading of the new link gets no answer. The station has made its own halt since.
+/// Gives the end of that first reading.
+#[track_caller]
+fn first_reading_fails_with_a_release_owed(does: Does, release: Option<Does>) -> (World, usize) {
+    let mut w = direct();
+    keyed_for_a_message(&mut w);
+    // The key is ended by a release the radio does not answer, which ends the link, and the one
+    // before the close is not answered either.
+    w.radio.times(X::Release, Does::NoAnswer, 2);
+    w.release(A, false);
+    until_closed(&mut w);
+    w.until("the fault", 100, not_confirmed);
+    assert!(w.radio.transmitting());
+    w.radio.cure();
+    w.release(A, true);
+    w.radio.once(X::ReadTransmitting, does);
+    if let Some(release) = release {
+        w.radio.once(X::Release, release);
+    }
+    let link = w.mark();
+    w.until("the first reading", 10_000, |w| {
+        !w.ends_of(link, X::ReadTransmitting).is_empty()
+    });
+    let mark = w.mark();
+    (w, mark)
+}
+
+// Proves: TC-009-007
+#[test]
+fn an_owed_release_goes_out_next_when_the_first_reading_gets_no_answer() {
+    let (mut w, mark) = first_reading_fails_with_a_release_owed(Does::NoAnswer, None);
+    w.until("the radio confirmed released", 1000, |w| {
+        w.twin().transmitting == Some(false)
+    });
+    let release = [X::Release, X::ReadTransmitting];
+    assert_eq!(w.kinds(mark)[..2], release, "before any other reading");
+    assert!(not_confirmed(&w), "the fault lasts from the earlier close");
+    w.request(A, ForMessage);
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+    let tune = w.mark();
+    w.request(A, ForTune);
+    w.until_keyed();
+    assert_eq!(w.approvals(tune, A).len(), 1);
+    w.release(A, false);
+    w.until_released();
+    let switches = [X::Release, X::Release, X::Key, X::Release];
+    assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), switches);
+    assert_eq!(w.count(mark, X::Close), 0, "on the same link");
+    assert_eq!(w.halt_causes(mark), []);
+    assert_eq!(w.not_ready(), []);
+}
+
+/// An owed release that is refused leaves the link and is repeated; one without an answer ends it.
+// Proves: TC-009-007
+#[test]
+fn an_owed_release_that_fails_is_judged_like_any_other() {
+    let refused = Does::Fails(ExchangeFailure::Rejected);
+    let owed = first_reading_fails_with_a_release_owed(Does::NoAnswer, Some(refused));
+    let (mut w, mark) = owed;
+    w.until("the radio confirmed released", 2000, |w| {
+        w.twin().transmitting == Some(false)
+    });
+    let course = [X::Release, X::Release, X::ReadTransmitting];
+    assert_eq!(w.kinds(mark)[..3], course);
+    assert_eq!(w.count(mark, X::Close), 0);
+
+    let owed = first_reading_fails_with_a_release_owed(Does::NoAnswer, Some(Does::NoAnswer));
+    let (mut w, mark) = owed;
+    until_closed(&mut w);
+    assert!(w.link_missing());
+    let course = [X::Release, X::Release, X::Close];
+    assert_eq!(w.kinds(mark), course, "and one release before the close");
+    assert!(!w.radio.transmitting(), "the last one is taken");
+}
+
+/// A Tune check that waits for the first poll fails with any release made meanwhile.
+// Proves: TC-009-007
+#[test]
+fn an_owed_release_that_fails_ends_the_tune_check_that_waits() {
+    let refused = Does::Fails(ExchangeFailure::Rejected);
+    for release in [refused, Does::NoAnswer] {
+        let does = release.clone();
+        let owed = first_reading_fails_with_a_release_owed(Does::NoAnswer, Some(does));
+        let (mut w, mark) = owed;
+        w.request(A, ForTune);
+        w.until("the end of the check", 3000, |w| {
+            !w.refusals(mark, A).is_empty()
+        });
+        assert_eq!(w.refusals(mark, A), [NotReady], "{release:?}");
+        assert_eq!(w.ends_of(mark, X::Release).len(), 1, "{release:?}");
+        w.run_ms(10_000);
+        assert!(w.approvals(mark, A).is_empty(), "{release:?}");
+        assert_eq!(w.count(mark, X::Key), 0, "{release:?}");
+    }
 }
 
 // Factor: switchEvent=haltTransmitter haltMoment=duringTuneCheck
@@ -385,6 +538,48 @@ fn a_halt_before_the_key_goes_out_releases_and_keys_nothing() {
     assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), [X::Release]);
     assert_eq!(w.kinds(mark)[0], X::Release);
     no_fault(&w, mark);
+}
+
+/// A reading of a setting back has ended without an answer, and Hamlib's call of it runs on. The
+/// halt comes before the new reading is due, when it is due, and well after that.
+// Proves: TC-009-007
+#[test]
+fn a_halt_while_the_call_of_a_setting_back_runs_on_releases_before_the_new_reading() {
+    for halt_after in [SETTLE_MS / 2, SETTLE_MS, 5 * SETTLE_MS] {
+        let mut w = direct();
+        let setting = w.mark();
+        w.choose_band(A, "40m");
+        until_in_work(&mut w, X::SetFrequency);
+        w.radio.once(X::ReadFrequency, Does::CallHangs);
+        until_in_work(&mut w, X::ReadFrequency);
+        let reading = w.mark();
+        w.until("the end of the reading", 40_000, |w| {
+            !w.ends_of(reading, X::ReadFrequency).is_empty()
+        });
+        w.run_ms(halt_after);
+        w.halt_transmitter();
+        w.run_ms(5 * SETTLE_MS);
+        assert_eq!(w.kinds(reading), [], "{halt_after}: the call runs on");
+        w.radio.call_returns();
+        w.until("the dial read anew", 2000, |w| {
+            !w.ends_of(reading, X::ReadFrequency)[1..].is_empty()
+        });
+        let kinds = w.kinds(reading);
+        let release = [X::Release, X::ReadTransmitting];
+        assert_eq!(kinds[..2], release, "{halt_after}: {kinds:?}");
+        w.run_ms(2000);
+        assert_eq!(w.count(reading, X::Release), 1, "{halt_after}");
+        assert_eq!(w.count(setting, X::SetFrequency), 1, "{halt_after}");
+        let dial = w.slice(A).actual_dial_frequency_hz;
+        assert_eq!(dial, Some(DIAL_40M_FT8), "{halt_after}");
+        assert_eq!(
+            w.count(setting, X::Close),
+            0,
+            "{halt_after}: the link stays"
+        );
+        assert_eq!(w.not_ready(), [], "{halt_after}");
+        no_fault(&w, setting);
+    }
 }
 
 // Factor: switchEvent=haltTransmitter haltMoment=requestBeforeItsRelease

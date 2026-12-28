@@ -95,7 +95,7 @@ use wsjt_rust_ui::{
 use super::band_sound::BandSound;
 use super::json::Json;
 use super::signal::{self, Signal, RATE};
-use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
+use super::{receive, wait_for, wait_until, web, HangGuard, TestClock, TestFolder, HANGS, T0};
 
 pub const CALLSIGN: &str = "K1ABC";
 pub const GRID: &str = "FN42";
@@ -1351,12 +1351,15 @@ impl TestPace {
     /// thread to wait for the step takes at least its own length in real time.
     #[track_caller]
     pub fn follow(&self, step_ms: i64, step: impl FnOnce(), over: impl Fn() -> bool) {
+        let began = Instant::now();
         if let Err(missing) = self.try_follow(step_ms, step, over, HANGS) {
-            panic!("after a step of the clock did not come: {missing:?}");
+            // Far more than HANGS says that the process stood still ('HangGuard').
+            let passed = began.elapsed();
+            panic!("after a step of the clock did not come: {missing:?}, in {passed:.1?}");
         }
     }
 
-    /// The same; what did not come within `max`, where anything did not.
+    /// The same; what did not come within `max` of a HangGuard, where anything did not.
     pub fn try_follow(
         &self,
         step_ms: i64,
@@ -1365,7 +1368,7 @@ impl TestPace {
         max: Duration,
     ) -> Result<(), Vec<String>> {
         step();
-        let started = Instant::now();
+        let mut guard = HangGuard::new(max);
         let held = lock(&self.held).clone();
         let mut rounds = lock(&self.rounds.now);
         // Counted after the clock has gone on, so that the work that sees the step reads it.
@@ -1389,7 +1392,7 @@ impl TestPace {
             if waited.is_empty() || over() {
                 return Ok(());
             }
-            if started.elapsed() >= max {
+            if guard.is_over() {
                 return Err(waited);
             }
             // A rest, or the end of a thread or of a decoder run, wakes it. In between it looks
@@ -2531,7 +2534,7 @@ pub fn put_settings(directory: &Path, kept: KeptShackSettings) {
         parts: vec![KeptPart::ShackSettings(Box::new(kept))],
     };
     files.keep(KeepingId(1), step);
-    let (_, outcome) = done.recv_timeout(HANGS).expect("the keeping's end");
+    let (_, outcome) = receive(&done, HANGS).expect("the keeping's end");
     assert_eq!(outcome, KeepOutcome::Kept, "the test's settings kept");
 }
 
@@ -3045,6 +3048,14 @@ impl TestProgram {
     pub fn slice_live(&self, letter: StationLetter) -> bool {
         self.station_value(letter, StationValueName::SliceLive)
             == Some(StationValue::SliceLive(true))
+    }
+
+    /// What the ShackUI shows as radioNotReady.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady given: {other:?}"),
+        }
     }
 
     pub fn on_air(&self, letter: StationLetter) -> bool {
@@ -3849,11 +3860,11 @@ impl TestProgram {
         self.ends_within(HANGS)
     }
 
-    /// The program ends within this real time, the clock standing still.
+    /// The program ends within this real time of a HangGuard, the clock standing still.
     #[track_caller]
     pub fn ends_within(&mut self, max: Duration) -> ExitCode {
         let ended = waited_for(self.program.take().expect("the program"));
-        ended.recv_timeout(max).unwrap_or_else(|_| {
+        receive(&ended, max).unwrap_or_else(|| {
             // The run that goes on is ended, so that it holds nothing of the test's.
             self.end_what_runs(&ended);
             panic!("the program did not end with the shack")
@@ -3917,7 +3928,7 @@ impl TestProgram {
     #[track_caller]
     pub fn runs_again(&mut self) {
         self.run_until("the end of the run before", |p| p.run_ended());
-        let started = Instant::now();
+        let mut guard = HangGuard::new(HANGS);
         loop {
             // Only a run that has not ended takes a follower, so one that is taken is the new run's.
             let uis = self.program().uis();
@@ -3928,8 +3939,9 @@ impl TestProgram {
                 return;
             }
             assert!(
-                started.elapsed() < HANGS,
-                "the shack did not start again after its end"
+                !guard.is_over(),
+                "the shack did not start again after its end: {}",
+                guard.times()
             );
             thread::sleep(Duration::from_millis(5));
         }
@@ -3993,12 +4005,12 @@ impl TestProgram {
 /// of the product.
 #[track_caller]
 pub fn wait_answer<T>(program: &TestProgram, answered: &Receiver<T>) -> T {
-    let started = Instant::now();
+    let mut guard = HangGuard::new(HANGS);
     loop {
         match answered.recv_timeout(Duration::from_millis(5)) {
             Ok(answer) => return answer,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                assert!(started.elapsed() < HANGS, "no answer came");
+                assert!(!guard.is_over(), "no answer came: {}", guard.times());
                 program.run(STEP_MS);
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the act was dropped"),

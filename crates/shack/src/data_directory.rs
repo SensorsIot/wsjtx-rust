@@ -17,7 +17,7 @@ use wsjt_rust_shacklog::is_log_file;
 use crate::limits::link_traffic_log;
 use crate::operating_system::OLDER_FILE_NAME;
 
-/// The dataDirectory's folder of the link byte log.
+/// The dataDirectory's folder of the link byte log and the radio link log.
 const LOGS: &str = "Logs";
 /// The folder in the dataDirectory where the files wait to be put into their places.
 const STAGING: &str = "taking_over";
@@ -46,7 +46,7 @@ impl FileMoveSeam for OperatingSystemFileMove {
     }
 }
 
-/// The folder of the link byte log in the dataDirectory.
+/// The folder of the link byte log and the radio link log in the dataDirectory.
 pub(crate) fn logs(data_directory: &Path) -> PathBuf {
     data_directory.join(LOGS)
 }
@@ -59,7 +59,7 @@ pub(crate) fn make_ready(
 ) -> Result<(), FileFailure> {
     let at_data = FileFailure::at(data_directory);
     fs::create_dir_all(data_directory).map_err(&at_data)?;
-    // Without it only lines of the link byte log are lost.
+    // Without it only lines of these two logs are lost.
     let _ = fs::create_dir(logs(data_directory));
     let mut taking_over = TakingOver {
         data: data_directory,

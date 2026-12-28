@@ -22,6 +22,8 @@ use wsjt_rust_transmit::{
 
 use super::shared::{index_of, sleep, EndsAllAtPanic, RadioValues, Shared, StationPlace};
 use super::Filler;
+use crate::data_directory;
+use crate::operating_system::RadioLinkLogFolder;
 use crate::shack::STATION_LETTERS;
 use crate::station::letter_name;
 use crate::threads::{
@@ -137,6 +139,9 @@ impl RadioThread {
                 slice_twin_time: Box::new(shared.clock.clone()),
                 passed_time: Box::new(shared.clock.clone()),
                 hamlib: (fillers.hamlib)(),
+                radio_link_log: Box::new(RadioLinkLogFolder::new(data_directory::logs(
+                    &shared.data_directory,
+                ))),
                 serial_ports: (fillers.serial_ports)(),
                 audio_input: (fillers.audio_input)(),
                 audio_output: (fillers.audio_output)(),

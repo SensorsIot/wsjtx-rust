@@ -3,12 +3,13 @@
 
 use wsjt_rust_settings::{at_same_place, CatPlace, RadioPlace, StationLetter, SERIAL_RATES};
 
-use super::{again, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
+use super::{again, stopped, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
 use crate::core::{Core, Port};
 use crate::hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, Meter, RegisteredRig,
 };
-use crate::limits::{keying_limits, link_times, radio_mode_limits};
+use crate::limits::{cat_link, keying_limits, link_times, radio_mode_limits};
+use crate::seams::RadioLinkLine;
 use crate::serial_ports::{entries, SerialPortEntry};
 use crate::values::{MeterReadings, RadioAbility};
 
@@ -37,6 +38,15 @@ enum Asked {
 fn percent(level: f64) -> i64 {
     (level * 100.0).round() as i64
 }
+
+/// What a poll reads besides whether the radio transmits.
+const READ_IN_POLLS: [Kept; 5] = [
+    Kept::Dial,
+    Kept::RadioMode,
+    Kept::Split,
+    Kept::Vox,
+    Kept::Power,
+];
 
 /// What the twins keep.
 const KEPT: [Kept; 6] = [
@@ -84,6 +94,56 @@ impl Core {
     pub(super) fn transmitting_unreadable(&self) -> bool {
         let unreadable = &self.cat.unreadable;
         !self.flex.linked && unreadable.contains(&HamlibExchange::ReadTransmitting)
+    }
+
+    /// Gives the radio link log its line ('CL-008-21'). A cancelled exchange, one in work when the
+    /// closing began, has one only where the serial port failed.
+    fn log_failure(&mut self, asked: &HamlibExchange, ended: ExchangeFailure, cancelled: bool) {
+        let logged = match ended {
+            ExchangeFailure::PortFailed => true,
+            ExchangeFailure::Unavailable => false,
+            ExchangeFailure::Rejected | ExchangeFailure::Protocol | ExchangeFailure::Timeout => {
+                !cancelled
+            }
+        };
+        if logged {
+            let at = self.seams.slice_twin_time.time_of_day();
+            let asked = asked.clone();
+            self.seams
+                .radio_link_log
+                .line(RadioLinkLine { at, asked, ended });
+        }
+    }
+
+    /// Counts a reading that failed in the link's row ('CL-008-06'); true where that ends the link.
+    fn row_is_full(&mut self) -> bool {
+        self.cat.failed_readings += 1;
+        self.cat.failed_readings >= cat_link::FAILED_READINGS
+    }
+
+    /// The next reading of the poll in work: the one that failed last, then whether the radio
+    /// transmits, the dial frequency and the RadioMode, and the others where they are kept, once in
+    /// a period.
+    fn next_poll_reading(&self) -> Option<HamlibExchange> {
+        let cat = &self.cat;
+        let to_make = |reading: &HamlibExchange| {
+            !cat.poll_made.contains(reading) && !cat.unreadable.contains(reading)
+        };
+        let failed = cat.failed_reading.clone().filter(to_make);
+        let transmitting = Some(HamlibExchange::ReadTransmitting).filter(to_make);
+        failed.or(transmitting).or_else(|| {
+            let due = READ_IN_POLLS.into_iter().filter(|k| self.is_due(*k));
+            due.map(reading_of).find(to_make)
+        })
+    }
+
+    fn is_due(&self, kept: Kept) -> bool {
+        if matches!(kept, Kept::Dial | Kept::RadioMode) {
+            return true;
+        }
+        let last = self.cat.read_at.iter().find(|(k, _)| *k == kept);
+        let period = self.reading_period_ms();
+        self.desired(kept, SLICE).is_some() && last.is_none_or(|(_, at)| self.now() - at >= period)
     }
 
     /// The radio's report of a value ('CL-008-05'). A dial that is shifted is not the slice's.
@@ -150,13 +210,20 @@ impl Link {
         if !goes_out {
             return Err(Fail::NoAnswer);
         }
+        let begun_in_closing = self.with(|core| core.closing());
         let end = self.until(|core| core.seams.hamlib.ended()).await;
-        self.with(|core| match &end {
-            Err(ExchangeFailure::PortFailed) => core.cat.gone = true,
-            Err(_) => {}
-            // In closing the outcome counts for nothing.
-            Ok(_) if core.closing() => {}
-            Ok(answer) => core.reported(&exchange, answer),
+        self.with(|core| {
+            core.cat.exchange_ended_ms = core.now();
+            match &end {
+                Err(failure) => {
+                    let cancelled = core.closing() && !begun_in_closing;
+                    core.log_failure(&exchange, *failure, cancelled);
+                    core.cat.gone |= *failure == ExchangeFailure::PortFailed;
+                }
+                // In closing the outcome counts for nothing.
+                Ok(_) if core.closing() => {}
+                Ok(answer) => core.reported(&exchange, answer),
+            }
         });
         end.map_err(Fail::from)
     }
@@ -453,26 +520,82 @@ impl Link {
 
     // The values.
 
-    /// Reads what the twins keep: the dial frequency and the RadioMode, and the others where they
-    /// are kept, once in a period or, in a check, now.
-    pub(super) async fn read_values(&self, every: bool, by: By) -> Result<(), Stop> {
-        let values = [
-            Kept::Dial,
-            Kept::RadioMode,
-            Kept::Split,
-            Kept::Vox,
-            Kept::Power,
-        ];
-        for kept in values {
-            let due = self.with(|core| {
-                let each_poll = matches!(kept, Kept::Dial | Kept::RadioMode);
-                let last = core.cat.read_at.iter().find(|(k, _)| *k == kept);
-                let period = core.reading_period_ms();
-                let gone_by = last.is_none_or(|(_, at)| core.now() - at >= period);
-                !core.is_unreadable(kept)
-                    && (each_poll || (core.desired(kept, SLICE).is_some() && (every || gone_by)))
+    /// Makes the readings of a poll that are left. One that fails ends the poll, and the link where
+    /// the row of failed readings is full ('CL-008-06').
+    pub(super) async fn poll_cat(&self, by: By) -> Result<(), Stop> {
+        while let Some(reading) = self.with(|core| core.next_poll_reading()) {
+            self.read_in_poll(reading, by).await?;
+        }
+        Ok(())
+    }
+
+    /// Makes one reading of a poll; true where it was answered, false where it is unavailable. The
+    /// next poll makes one that failed first.
+    pub(super) async fn read_in_poll(&self, reading: HamlibExchange, by: By) -> Result<bool, Stop> {
+        let read = self.read(reading.clone(), OTHER).await;
+        self.with(|core| {
+            if core.closing() {
+                return Err(Stop::Closing);
+            }
+            match read {
+                Ok(_) => {
+                    core.cat.failed_readings = 0;
+                    core.cat.poll_made.push(reading);
+                }
+                Err(Fail::Unavailable) => {}
+                Err(Fail::Gone) => return Err(Stop::Lost),
+                Err(Fail::Refused | Fail::Mismatch | Fail::NoAnswer) => {
+                    core.cat.failed_reading = Some(reading);
+                    let full = core.row_is_full();
+                    return Err(if full {
+                        Stop::Lost
+                    } else {
+                        Stop::ReadingFailed
+                    });
+                }
+            }
+            core.cat.failed_reading = None;
+            Ok(())
+        })?;
+        self.judged(by, read).map(|read| read.is_ok())
+    }
+
+    /// Makes a reading of a setting. Where the radio gives no answer, it is made again after
+    /// switchSettleMs until the row of failed readings is full ('CL-008-06'); in the shift before a
+    /// key it is not, and nothing counts in that row.
+    async fn read_in_setting(&self, kept: Kept, by: By) -> Result<Result<Value, Fail>, Stop> {
+        let before_key = matches!(by, By::Approval(_));
+        loop {
+            let read = self.read(reading_of(kept), OTHER).await;
+            if before_key {
+                return self.judged(by, read);
+            }
+            let again = self.with(|core| {
+                if read.is_ok() {
+                    core.cat.failed_readings = 0;
+                }
+                read == Err(Fail::NoAnswer) && !core.row_is_full()
             });
-            if !due {
+            if !again {
+                return self.judged(by, read);
+            }
+            self.wait(keying_limits::SWITCH_SETTLE_MS, by).await?;
+            self.radio_free().await?;
+            // What fell due while Hamlib's call ran on goes out before the new reading.
+            if let Some(stop) = self.with(|core| stopped(core, by)) {
+                return Err(stop);
+            }
+        }
+    }
+
+    /// Reads for a check the dial frequency and the RadioMode, and the others where they are kept.
+    pub(super) async fn read_values(&self, by: By) -> Result<(), Stop> {
+        for kept in READ_IN_POLLS {
+            let is_read = self.with(|core| {
+                let always = matches!(kept, Kept::Dial | Kept::RadioMode);
+                !core.is_unreadable(kept) && (always || core.desired(kept, SLICE).is_some())
+            });
+            if !is_read {
                 continue;
             }
             match self.judged(by, self.read(reading_of(kept), OTHER).await)? {
@@ -488,7 +611,7 @@ impl Link {
     pub(super) async fn set_value(&self, kept: Kept, desired: Value, by: By) -> Result<bool, Stop> {
         let mut readable = !self.with(|core| core.is_unreadable(kept));
         if readable {
-            match self.judged(by, self.read(reading_of(kept), OTHER).await)? {
+            match self.read_in_setting(kept, by).await? {
                 Ok(has) if has.is(desired) => return Ok(false),
                 Ok(_) => {}
                 Err(Fail::Unavailable) => readable = false,
@@ -527,7 +650,7 @@ impl Link {
     async fn read_back(&self, kept: Kept, desired: Value, begun: i64, by: By) -> Result<(), Stop> {
         loop {
             // No answer and a refused reading alike leave open what the radio has.
-            let Ok(has) = self.judged(by, self.read(reading_of(kept), OTHER).await)? else {
+            let Ok(has) = self.read_in_setting(kept, by).await? else {
                 return Err(Stop::Lost);
             };
             if has.is(desired) {
@@ -567,8 +690,7 @@ impl Link {
             if self.with(|core| core.is_unreadable(kept)) {
                 continue;
             }
-            let read = self.read(reading_of(kept), OTHER).await;
-            match self.judged(by, read)? {
+            match self.read_in_setting(kept, by).await? {
                 Ok(has) if has.is(desired) => {}
                 Ok(_) => {
                     self.wait(keying_limits::SWITCH_SETTLE_MS, by).await?;

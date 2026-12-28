@@ -2,9 +2,11 @@
 //! urgent first.
 
 use wsjt_rust_settings::{SplitOperation, StationLetter};
+use wsjt_rust_transmit::TransmitterRefusal;
 
 use super::{again, By, Fail, Kept, Link, Stop, Until, OTHER};
 use crate::core::{Core, Fault};
+use crate::hamlib::HamlibExchange;
 use crate::limits::{audio_drive, keying_limits, link_times};
 use crate::transmitter::{MeterReading, ReadingOf};
 use crate::values::RadioAbility;
@@ -66,15 +68,8 @@ impl Link {
     pub(super) async fn linked(&self) -> Stop {
         self.with(Core::link_there);
         loop {
-            let since = self.now();
-            let waits =
-                |core: &Core| core.closing() || core.now() >= since + link_times::CONNECT_MAX_MS;
-            if !self.radio_ready(waits).await {
-                let closing = self.with(|core| core.closing());
-                return if closing { Stop::Closing } else { Stop::Lost };
-            }
-            if self.with(|core| core.closing()) {
-                return Stop::Closing;
+            if let Err(stop) = self.radio_free().await {
+                return stop;
             }
             self.with(Core::settle);
             let job = self.with(|core| core.next_job());
@@ -94,6 +89,30 @@ impl Link {
                 return stop;
             }
             self.next_run().await;
+        }
+    }
+
+    /// Waits until the radio takes the next command. A call of Hamlib that has not returned
+    /// connectMaxMs after its exchange has ended ends the link ('CL-008-06').
+    pub(super) async fn radio_free(&self) -> Result<(), Stop> {
+        let since = self.with(|core| {
+            if core.flex.linked {
+                core.now()
+            } else {
+                core.cat.exchange_ended_ms
+            }
+        });
+        let over = |core: &Core| {
+            let late = core.now() >= since + link_times::CONNECT_MAX_MS;
+            core.closing() || (late && !core.radio_ready())
+        };
+        let free = self.radio_ready(over).await;
+        if self.with(|core| core.closing()) {
+            Err(Stop::Closing)
+        } else if free {
+            Ok(())
+        } else {
+            Err(Stop::Lost)
         }
     }
 
@@ -157,6 +176,11 @@ impl Link {
                     core.transmitter.unconfirmed = true;
                     core.transmitter.release_wanted = true;
                     core.key_fails();
+                    // A keyNotConfirmed that lasts already halts nothing: a Tune check that waits
+                    // for the first poll fails all the same ('CL-009-11').
+                    if !core.first_poll_done {
+                        core.check_fails(TransmitterRefusal::RadioNotReady);
+                    }
                     Err(confirmed.err().unwrap_or(Stop::NotSet))
                 }
             }
@@ -251,16 +275,17 @@ impl Link {
     // The readings and the settings back.
 
     /// The first reading of the link, which counts the radio released, and its first poll with
-    /// what that finds set back. Then the slices are live.
+    /// what that finds set back. Then the slices are live. After a failed reading, and after a
+    /// release, it is called again and goes on with what is left ('CL-008-06').
     async fn first_poll(&self) -> Result<(), Stop> {
         let by = By::Release;
-        if !self.with(|core| core.transmitter.released_on_link) {
-            let unreadable = match self.judged(by, self.ask_transmitting(OTHER).await)? {
-                Ok(_) => false,
-                Err(Fail::Unavailable) => true,
-                Err(_) => return Err(Stop::Lost),
-            };
-            if unreadable {
+        let to_ask = self.with(|core| {
+            let asked = &core.cat.poll_made;
+            !core.transmitter.released_on_link && !asked.contains(&HamlibExchange::ReadTransmitting)
+        });
+        if to_ask {
+            let answered = self.first_reading(by).await?;
+            if !answered {
                 if self.with(|core| core.can(RadioAbility::KeyOverLink)) {
                     self.release().await?;
                 } else {
@@ -283,25 +308,63 @@ impl Link {
                     core.slice(letter).live = true;
                 }
                 core.settle();
+            } else {
+                core.cat.poll_made.clear();
             }
         });
         Ok(())
     }
 
-    async fn poll(&self, by: By) -> Result<(), Stop> {
+    /// Reads for the first time on the link whether the radio transmits; false where it cannot be
+    /// asked.
+    async fn first_reading(&self, by: By) -> Result<bool, Stop> {
+        if !self.on_cat() {
+            return match self.judged(by, self.ask_transmitting(OTHER).await)? {
+                Ok(_) => Ok(true),
+                Err(Fail::Unavailable) => Ok(false),
+                Err(_) => Err(Stop::Lost),
+            };
+        }
         let begun = self.now();
-        self.read_kept(false, by).await.map_err(|stop| match stop {
-            // A reading of a poll that is refused ends the link too.
-            Stop::NotSet => Stop::Lost,
-            stop => stop,
-        })?;
-        self.with(|core| core.next_poll_ms = begun + link_times::POLL_MS);
-        Ok(())
+        let read = self
+            .read_in_poll(HamlibExchange::ReadTransmitting, by)
+            .await;
+        if read == Err(Stop::ReadingFailed) {
+            self.with(|core| {
+                core.next_poll_ms = begun + link_times::POLL_MS;
+                // The release an earlier link still owes waits for no answer ('CL-008-09').
+                let owed = core.transmitter.unconfirmed && core.can(RadioAbility::KeyOverLink);
+                core.transmitter.release_wanted |= owed;
+            });
+        }
+        read
     }
 
-    /// Reads whether the radio transmits and what the twins keep: in a poll the dial frequency and
-    /// the RadioMode, the others once in a period; `every` of them in a check.
-    async fn read_kept(&self, every: bool, by: By) -> Result<(), Stop> {
+    async fn poll(&self, by: By) -> Result<(), Stop> {
+        let begun = self.now();
+        let end = if self.on_cat() {
+            self.with(|core| {
+                if core.first_poll_done {
+                    core.cat.poll_made.clear();
+                }
+            });
+            self.poll_cat(by).await
+        } else {
+            self.read_kept(by).await.map_err(|stop| match stop {
+                // A reading of a poll that is refused ends the link too.
+                Stop::NotSet => Stop::Lost,
+                stop => stop,
+            })
+        };
+        if matches!(end, Ok(()) | Err(Stop::ReadingFailed)) {
+            self.with(|core| core.next_poll_ms = begun + link_times::POLL_MS);
+        }
+        end
+    }
+
+    /// Reads whether the radio transmits and every value the twins keep: in a check, and in a poll
+    /// of a FlexRadio.
+    async fn read_kept(&self, by: By) -> Result<(), Stop> {
         if !self.with(|core| core.transmitting_unreadable()) {
             match self.judged(by, self.ask_transmitting(OTHER).await)? {
                 Ok(_) | Err(Fail::Unavailable) => {}
@@ -311,7 +374,7 @@ impl Link {
         }
         let slices = self.with(|core| core.attached());
         if self.on_cat() {
-            self.read_values(every, by).await
+            self.read_values(by).await
         } else {
             for letter in slices {
                 self.read_slice(letter, by).await?;
@@ -386,8 +449,8 @@ impl Link {
             match end {
                 Ok(()) => core.check_passed(),
                 Err(Stop::Closing | Stop::Interrupted) => {}
-                Err(Stop::NotSet | Stop::Lost) => {
-                    core.check_fails(wsjt_rust_transmit::TransmitterRefusal::RadioNotReady);
+                Err(Stop::NotSet | Stop::Lost | Stop::ReadingFailed) => {
+                    core.check_fails(TransmitterRefusal::RadioNotReady);
                 }
             }
             core.settle();
@@ -405,7 +468,7 @@ impl Link {
         }) else {
             return Err(Stop::Interrupted);
         };
-        match self.read_kept(true, by).await {
+        match self.read_kept(by).await {
             Err(Stop::NotSet) => {
                 self.with(|core| core.fault_begins(Fault::SliceValue(letter)));
                 return Err(Stop::NotSet);

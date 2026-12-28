@@ -56,9 +56,9 @@ pub use hamlib::{
     RigCapabilities, RigModel,
 };
 pub use limits::{
-    audio_drive, capture_clock, capture_stream, keying_limits, level_finding, level_monitor,
-    link_times, output_limits, radio_mode_limits, reopen_wait, session_life, slice_mode,
-    split_rule, stream_intake,
+    audio_drive, capture_clock, capture_stream, cat_link, keying_limits, level_finding,
+    level_monitor, link_times, output_limits, radio_link_log, radio_mode_limits, reopen_wait,
+    session_life, slice_mode, split_rule, stream_intake,
 };
 pub use part::{RadioController, RadioControllerSeams};
 pub use port::{
@@ -66,7 +66,8 @@ pub use port::{
     SliceLostAnswer,
 };
 pub use seams::{
-    ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,
+    RadioLinkLine, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues,
+    SliceTwinTimeSeam, TransmitSeam,
 };
 pub use serial_ports::{
     PcSerialPort, SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,

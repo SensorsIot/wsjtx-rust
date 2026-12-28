@@ -43,7 +43,9 @@ lost. A page in a tab of a browser or on another device stays open.
 ## Where the program keeps its files
 
 The settings and the shack log stand in the data folder, `%LOCALAPPDATA%\wsjt-rust`, and the link
-byte log in the folder `Logs` in it. The shack log is one file for each callsign,
+byte log and the radio link log in the folder `Logs` in it. The radio link log, `radio-link.log`,
+has a line for each exchange with a radio through CAT that failed: what was asked, and how it ended.
+The shack log is one file for each callsign,
 `wsjt-rust-shacklog-<callsign>.adi`, with "/" written as "_": `wsjt-rust-shacklog-HB9BLA_P.adi`
 is that of HB9BLA/P. Every version of the program uses the data folder, wherever its own file
 stands. A settings directory named in the settings holds the settings and all these logs instead.

@@ -37,6 +37,15 @@ pub mod link_times {
     pub const MAX_RETRY_SECONDS: i64 = 8;
 }
 
+pub mod cat_link {
+    pub const FAILED_READINGS: i64 = 3;
+}
+
+pub mod radio_link_log {
+    pub const FILE_NAME: &str = "radio-link.log";
+    pub const ROTATE_BYTES: u64 = 4_194_304;
+}
+
 pub mod keying_limits {
     pub const SWITCH_MAX_MS: i64 = 1000;
     pub const SWITCH_SETTLE_MS: i64 = 100;

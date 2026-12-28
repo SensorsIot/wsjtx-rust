@@ -98,6 +98,8 @@ enum Stop {
     Interrupted,
     /// The radio refuses the value or shows another one.
     NotSet,
+    /// A reading of a poll failed and the link stays: the next poll makes it anew.
+    ReadingFailed,
 }
 
 /// What interrupts a step, besides the closing.

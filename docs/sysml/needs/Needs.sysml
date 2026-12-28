@@ -147,7 +147,8 @@ package WsjtRustNeeds {
              transmitter twin keeps it, and set back whatever differs, whoever changed it, the
              dial too ('CL-044-10', 'CL-008-11'); make the radio link
              anew by itself after every loss, without end ('CL-008-04'); and meanwhile refuse the
-             transmitter and show why (radioNotReady, 'CL-009-09').
+             transmitter and show why (radioNotReady, 'CL-009-09'). It logs each exchange with a
+             radio through CAT that fails ('CL-008-21').
              The radio controller is the only part connected to the radio (cat, receiveAudio,
              transmitAudio); a radio it cannot control is not used. How the radio is reached
              stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an
@@ -171,6 +172,7 @@ package WsjtRustNeeds {
         require WsjtRustRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
+        require WsjtRustRadioControllerRequirements::'CL-008-21' { in :>> link = environment.cat; }
         require WsjtRustRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
@@ -192,14 +194,17 @@ package WsjtRustNeeds {
                        station is back by itself with its dial frequency. While the CAT link is gone
                        the dial is changed at the radio: on the next link the station's dial
                        frequency is set at the radio again without an act of the operator
-                       ('CL-044-10'). Where the release is confirmed, no emergency halt comes. Where
-                       it is not, it is one (radioError), a radio still keyed is released on the
-                       next link, and nothing is sent until a Tune check has cleared the fault. */
+                       ('CL-044-10'). After the loss of the CAT link the radio link log in the
+                       folder Logs of the dataDirectory has the lines of the exchanges with the
+                       radio that failed ('CL-008-21'). Where the release is confirmed, no emergency
+                       halt comes. Where it is not, it is one (radioError), a radio still keyed is
+                       released on the next link, and nothing is sent until a Tune check has cleared
+                       the fault. */
             }
         }
         in course : Course default Course::audioThenCatLost {
             ref :> environment.cat; ref :> environment.transmitAudio;
-            ref :> environment.receiveAudio;
+            ref :> environment.receiveAudio; ref :> environment.cat.radioLinkLog;
             ref :> environment.shack.shackUI.transmitterStatusPort.radioNotReady;
             ref :> environment.shack.radioController.retryAfterMs;
             ref :> environment.shack.radioHaltPort.haltCauseSeen;

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::radio::{kind, LSB, X};
+use common::radio::{kind, Does, LSB, X};
 use common::{
     working_frequency, Event, Setup, World, A, DIAL_20M_FT8, DIAL_20M_FT8_OTHER, DIAL_40M_FT8,
     DIAL_80M_FT8,
@@ -83,6 +83,32 @@ fn a_radio_over_cat_has_the_wanted_dial_before_its_slice_is_live() {
     assert_eq!(w.radio.state.borrow().dial_hz, DIAL_20M_FT8);
     assert_eq!(w.slice(A).band.as_deref(), Some("20m"));
     assert_eq!(keys(&w, mark), 0);
+}
+
+/// The reading of the dial fails in the first poll at the program's start.
+// Proves: TC-005-013
+#[test]
+fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended() {
+    let mut w = World::new(Setup::cat());
+    // The search and the attempt read the dial once each, and then the first poll does.
+    w.radio.times(X::ReadFrequency, Does::AnswersAfter(5), 2);
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the failed reading", 10_000, |w| {
+        w.ends_of(mark, X::ReadFrequency).len() == 3
+    });
+    let failed = w.mark();
+    assert!(w.not_ready().is_empty(), "the link is there");
+    let first_poll = [X::ReadFrequency, X::ReadRadioMode, X::ReadSplit, X::ReadVox];
+    w.until("the readings of the first poll", 5000, |w| {
+        let ended = first_poll.iter().all(|x| !w.ends_of(failed, *x).is_empty());
+        assert!(ended || !w.slice(A).slice_live, "live before its end");
+        ended
+    });
+    assert_eq!(w.kinds(failed)[0], X::ReadFrequency, "the failed one first");
+    w.until("the slice live", 200, |w| w.slice(A).slice_live);
+    assert_eq!(w.count(mark, X::Open), 2, "a search, one attempt");
 }
 
 // Factor: startMoment=radioSettingsChanged

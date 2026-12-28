@@ -947,6 +947,15 @@ package WsjtRustRadioController {
             doc /* The serial ports of the shack's PC as the last reading for a search or an
                    attempt gave them ('CL-044-22'); empty while they could not be read. */
         }
+        attribute failedReadings : Integer = 3 {
+            doc /* The number of failed readings in a row that ends the link of a radio through CAT
+                   ('CL-008-06'). */
+        }
+        attribute radioLinkLog {
+            doc /* The file of the radio link log and its size ('CL-008-21'). */
+            attribute fileName : String = "radio-link.log";
+            attribute rotateBytes : Integer = 4194304;
+        }
     }
 
     attribute def SerialPortEntry {
