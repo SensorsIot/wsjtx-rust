@@ -425,7 +425,27 @@ package WsjtRustUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        require 'CL-010-49' { in :>> bandActivity = bandActivity; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-49'> 'The stations marked where the station was heard' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        doc /* Band Activity MUST mark each row whose other station has heard the station, or in
+             whose surroundings a receiver has, by the counting spots of the band picture as they
+             are at the moment (heardByReceivers) and the row's gridSquare.
+             An other station that itself heard the station has a stronger mark in its place, with
+             or without a grid square.
+             The mark says why, with the age of the spot on the shack time (currentTimeMs), on the
+             pointer and on a tap, which stays a tap on its row (CL-037-05). A row without a mark
+             says nothing about its surroundings, and nothing on the page says that they are
+             closed. The mark changes neither the order nor the highlight. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-010-048'> 'The marks come, name their reason and go with the spots' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        objective { verify 'CL-010-49'; }
     }
 
     enum def RowColumn {
@@ -450,6 +470,7 @@ package WsjtRustUIRequirements {
                  message (4523 km 285°); else dxccEntity's km, written ~n km; in miles, written
                  mi, where ranking gives miles. */
         }
+        enum heardMark { doc /* The mark of CL-010-49, in Band Activity alone. */ }
     }
 
     requirement <'CL-057-03'> 'The period shown' {

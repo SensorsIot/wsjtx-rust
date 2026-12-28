@@ -1112,6 +1112,8 @@ package WsjtRustShack {
         bind ui.bandActivity.activityInForce = activityInForce;
         bind ui.bandActivity.autoOn = autoOn;
         bind ui.bandActivity.foxVerificationResult = qso.foxVerificationResult;
+        bind ui.bandActivity.heardByReceivers = bandPicture.heardByReceivers;
+        bind ui.bandActivity.currentTimeMs = receive.receiveShackTimePort.currentTimeMs;
         bind ui.rxFrequency.autoOn = autoOn;
         bind ui.waterfall.operatingMode = operatingMode;
         bind ui.waterfall.band = band;

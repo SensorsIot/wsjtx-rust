@@ -29,6 +29,7 @@ package WsjtRustUI {
     private import WsjtRustManualSelector::ManualChoicePort;
     private import WsjtRustManualSelector::ManualCQPort;
     private import WsjtRustBandPicture::RxFrequencyPort;
+    private import WsjtRustBandPicture::SpotReceiver;
     private import WsjtRustAuto::AutoStatusPort;
     private import WsjtRustShackLog::LogFilePort;
     private import WsjtRustShackLog::LogAgainPort;
@@ -110,6 +111,10 @@ package WsjtRustUI {
         attribute wantedList : WantedEntry[0..*] ordered;
         attribute wantedListRevision : Integer;
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
+        attribute heardByReceivers : SpotReceiver[0..*];
+        attribute currentTimeMs : Integer {
+            doc /* The shack time. */
+        }
     }
 
     part def RxFrequency {

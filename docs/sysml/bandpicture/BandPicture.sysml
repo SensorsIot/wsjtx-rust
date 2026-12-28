@@ -78,6 +78,10 @@ package WsjtRustBandPicture {
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
         attribute heardByCount : Integer[0..1];
+        attribute heardByReceivers : SpotReceiver[0..*] {
+            doc /* The receivers of heardBy ('CL-039-20'). The band picture owns it; Band Activity
+                   is bound to it. */
+        }
         attribute sendingPSKSpots : String[0..*];
         bind bandPicturePort.receiveReady = decodingPort.receiveReady;
         bind bandPicturePort.pskSpotsInUse = pskSpotsInUse;
@@ -174,6 +178,10 @@ package WsjtRustBandPicture {
             doc /* From rc, a text of 1 to PSKSpotLimits::maxFieldLength characters, taken in
                    capital letters. */
         }
+        attribute receiverGridSquare : String[0..1] {
+            doc /* From rl: its first four characters, taken in capital letters, two letters A to R
+                   and two digits; absent for anything else. */
+        }
         attribute operatingMode : OperatingMode[0..1] {
             doc /* From md, taken in capital letters: FT8 or FT4; absent for anything else. */
         }
@@ -188,6 +196,15 @@ package WsjtRustBandPicture {
             doc /* From rp, a whole number from -99 to 99; absent for anything else. */
         }
         assert constraint snrRange { snrDb == null or (snrDb >= -99 and snrDb <= 99) }
+    }
+
+    attribute def SpotReceiver {
+        doc /* A receiver that heard the station, with the grid square, the time and the SNR of its
+               newest counting spot. */
+        attribute callsign : String;
+        attribute gridSquare : String[0..1];
+        attribute spotSeconds : Integer;
+        attribute snrDb : Integer[0..1];
     }
 
     attribute def OtherStationHearing {

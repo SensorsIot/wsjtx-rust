@@ -142,6 +142,9 @@ package WsjtRustRanking {
             doc /* The distance and the azimuth to the grid locator of its message; absent
                    without one and while the shack has no grid locator. */
         }
+        attribute gridSquare : String[0..1] {
+            doc /* Where its other station is ('CL-055-02'); absent while unknown. */
+        }
         attribute flags : NotWorkedBeforeFlag[0..12];
         attribute callsignStanding : WorkedBeforeResult[0..1];
         attribute highlight : String[0..1] {
