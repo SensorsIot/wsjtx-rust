@@ -79,7 +79,6 @@ pub struct BandPicture {
 struct Told {
     callsign: String,
     psk_spots_read: bool,
-    psk_spots_used: bool,
     reception_reports_sent: bool,
     slice_live: bool,
     band: Option<String>,
@@ -98,7 +97,6 @@ impl BandPicture {
         let told = Told {
             callsign: seams.settings.callsign(),
             psk_spots_read: seams.settings.psk_spots_read(),
-            psk_spots_used: seams.settings.psk_spots_used(),
             reception_reports_sent: seams.settings.reception_reports_sent(),
             slice_live: seams.station.slice_live(),
             band: seams.station.band(),
@@ -194,9 +192,6 @@ impl BandPicture {
                     self.spots.forget_all();
                 }
             }
-            SettingsAttribute::PskSpotsUsed => {
-                self.told.psk_spots_used = self.seams.settings.psk_spots_used();
-            }
             SettingsAttribute::ReceptionReportsSent => {
                 let sent = self.seams.settings.reception_reports_sent();
                 if sent != self.told.reception_reports_sent {
@@ -263,7 +258,7 @@ impl BandPicture {
     }
 
     pub fn psk_spots_in_use(&self) -> bool {
-        self.told.psk_spots_read && self.told.psk_spots_used
+        self.told.psk_spots_read
     }
 
     /// BandPicture::heardBy at the shack time of this read, in no order.
@@ -416,7 +411,7 @@ impl BandPicture {
                     .told
                     .other_callsign
                     .clone()
-                    .filter(|_| self.psk_spots_in_use())
+                    .filter(|_| self.told.psk_spots_read)
                     .filter(asked_for),
             },
         }

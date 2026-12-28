@@ -111,9 +111,6 @@ impl bp::SettingsSeam for SettingsPort {
     fn psk_spots_read(&self) -> bool {
         self.0.values(|v| v.psk_spots_read)
     }
-    fn psk_spots_used(&self) -> bool {
-        self.0.values(|v| v.psk_spots_used)
-    }
     fn shack_id(&self) -> String {
         self.0.values(|v| v.shack_id.clone())
     }

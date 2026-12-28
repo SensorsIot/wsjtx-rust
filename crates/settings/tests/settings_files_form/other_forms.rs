@@ -6,7 +6,8 @@
 //! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 the present form. All hold the values of `json_files(0)`, a value for
 //! each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they
-//! keep. All hold the former members too (`FORMER_MEMBERS`), which every form passes over.
+//! keep. All hold the former members too (`FORMER_MEMBERS`), which every form passes over, but for a
+//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -34,9 +35,10 @@ const JSON_FILES: [&str; 7] = [
 ];
 
 /// The former members in the sets, each as its files write it, with the files that hold it.
-const FORMER_MEMBERS: [(&str, &[&str]); 5] = [
+const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
     (r#""call_first":false,"#, &[SHACK_SETTINGS]),
     (r#""repetition_limit":9,"#, &[SHACK_SETTINGS]),
+    (r#""psk_spots_used":false,"#, &[SHACK_SETTINGS]),
     (
         r#","calling_stations_first":false"#,
         &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
@@ -826,6 +828,53 @@ fn faulty_setting_under_the_name_of_its_form_makes_the_shack_settings_unusable()
                 assert_eq!(v.callsign, ShackSettings::CALLSIGN, "{row}");
                 assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, &row);
             }
+        }
+    }
+}
+
+/// An operator who had switched the spots of PSK Reporter off, by either of the two former switches,
+/// finds them off after the update, one who had both on finds them on, and nobody loses another
+/// setting.
+// Proves: TC-022-014
+#[test]
+fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_the_next_change() {
+    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+        for (read, used) in [(false, false), (false, true), (true, false), (true, true)] {
+            let row = format!("form {form}, psk_spots_read {read}, psk_spots_used {used}");
+            println!("{row}");
+            let is_on = read && used;
+            let set = with_members(form, |members| {
+                for (member, value) in [("psk_spots_read", read), ("psk_spots_used", used)] {
+                    let before = members.insert(member.into(), Json::Bool(value));
+                    assert!(before.is_some(), "inconclusive: {row}: no {member}");
+                }
+            });
+            let files = set.files();
+            let mut bench = set.start();
+            let v = bench.values();
+            assert_eq!(v.unusable_saved, vec![], "{row}");
+            assert_eq!(v.psk_spots_read, is_on, "{row}: the one switch");
+            let mut expected = highlights_of(form).shack_settings(0);
+            expected.psk_spots_read = is_on;
+            // contestKeys is no value of settingsPort; the file written below shows them.
+            expected.contest_keys = Vec::new();
+            assert_eq!(
+                kept_from(&v),
+                expected,
+                "{row}: every other setting as saved"
+            );
+            assert_eq!(set.files(), files, "{row}: reading writes nothing");
+
+            assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+            let [(file, mut expected), ..] = highlights_of(form).json_files(0);
+            assert_eq!(file, SHACK_SETTINGS);
+            *expected.at(&["psk_spots_read"]) = Json::Bool(is_on);
+            *expected.at(&["hold_tx"]) = Json::Bool(false);
+            *expected.at(&["revision"]) = Json::Number("42".into());
+            let written = read_json(&set.settings, SHACK_SETTINGS);
+            assert_eq!(written, expected, "{row}: written without psk_spots_used");
+            let next = set.start().values();
+            assert_eq!(next.psk_spots_read, is_on, "{row}: after the next start");
         }
     }
 }

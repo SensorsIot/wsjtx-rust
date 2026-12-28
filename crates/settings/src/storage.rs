@@ -73,7 +73,6 @@ pub struct KeptShackSettings {
     pub station_ui_shown: Option<String>,
     pub shack_id: String,
     pub psk_spots_read: bool,
-    pub psk_spots_used: bool,
     pub psk_spots_broker: Option<String>,
     pub reception_reports_sent: bool,
     pub revision: i64,

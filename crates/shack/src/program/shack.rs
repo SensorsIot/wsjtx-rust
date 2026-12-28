@@ -1055,7 +1055,6 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::QuestionDirectory(values.question_directory),
         UiValue::DisplaySettings(values.display_settings),
         UiValue::PskSpotsRead(values.psk_spots_read),
-        UiValue::PskSpotsUsed(values.psk_spots_used),
         UiValue::PskSpotsBroker(values.psk_spots_broker),
         UiValue::ReceptionReportsSent(values.reception_reports_sent),
         UiValue::Revision(values.revision),
