@@ -44,6 +44,7 @@ pub use json::Json;
 pub use kept_form::{FaultyField, FromJson, ToJson};
 pub use most_wanted::{
     MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedQueryId, MostWantedRow,
+    NOT_A_LIST,
 };
 pub use neighbours::{
     audio_drive, display_levels, log_limits, protocol_values, Activity, BandLevel, BandPower,

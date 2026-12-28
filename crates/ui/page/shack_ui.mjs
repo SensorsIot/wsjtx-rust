@@ -687,16 +687,19 @@ export function buildShackUI(place, act, now) {
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
     }
+    const withoutLocation = value("logs_without_station_location") ?? [];
     for (const failure of value("lotw_upload_failures") ?? []) {
       const cause = words("lotw_upload_failure", failure.cause) + (Number.isFinite(failure.exit_code) ? ` (exit code ${failure.exit_code})` : "");
-      add("lotw_upload_failed", filled(ERROR_ENTRIES.lotw_upload_failed.text, failure.callsign, failure.not_sent, cause));
+      const { text, with_location, without_location } = ERROR_ENTRIES.lotw_upload_failed;
+      const whether = withoutLocation.some((log) => log.callsign === failure.callsign) ? without_location : with_location;
+      add("lotw_upload_failed", filled(text, failure.callsign, failure.not_sent, cause, whether));
     }
     for (const log of value("lotw_not_signed") ?? []) {
       add("lotw_qs_os_not_signed", filled(ERROR_ENTRIES.lotw_qs_os_not_signed.text, log.count, log.callsign));
     }
     // An operator who uploads nothing to LoTW names no station location and is not warned.
     if ((value("lotw_station_locations") ?? []).length > 0) {
-      for (const log of value("logs_without_station_location") ?? []) {
+      for (const log of withoutLocation) {
         add("lotw_station_location_missing", filled(ERROR_ENTRIES.lotw_station_location_missing.text, log.callsign, log.not_sent));
       }
     }

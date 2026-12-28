@@ -66,9 +66,9 @@ package WsjtRustUIRequirements {
              A text of the station, a callsign or a message, shows as text. Lists, frequencies and
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
-             request is refused or held back then ('CL-039-35') is disabled, titled 'Auto
-             is on: only the halts act'; a row of Band Activity offers 'Wanted' or 'Not wanted'
-             alone (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
+             request is refused or held back then ('CL-039-35') is disabled, and its title
+             says that Auto holds it; a row of Band Activity offers 'Wanted' or 'Not wanted' alone
+             (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
@@ -755,9 +755,11 @@ package WsjtRustUIRequirements {
         }
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
-                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
-                 the exit code> · they go when the server next stops'; an exit code shows only
-                 where the failure has one. */
+                 order. It names the callsign, the number of QSOs not sent and the cause in words,
+                 with the exit code where the failure has one, and says that they go when the server
+                 next stops or, where the callsign is among
+                 logFilePort::logsWithoutStationLocation, that they do not go without a station
+                 location. */
         }
         enum lotwQSOsNotSigned {
             doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:

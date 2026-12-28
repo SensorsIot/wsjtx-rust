@@ -939,7 +939,7 @@ fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
 }
 
 /// The text a control disabled by Auto carries ('CL-010-16').
-const AUTO_TITLE: &str = "Auto is on: only the halts act";
+const AUTO_TITLE: &str = "Auto is on and holds this control";
 
 // Proves: TC-007-002-P
 // Factor: autoOn=true
