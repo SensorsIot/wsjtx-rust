@@ -93,7 +93,8 @@ package WsjtRustReceiveRequirements {
              (sliceAudioPort.actualDialFrequency) is another than the period's dial frequency of
              the moment the decoder run was made, which receive finds for itself by the rule of
              'CL-039-28', or activityInForce is another than that of its knowledge (CL-010-26). An
-             absent dial frequency, the station's or the period's, is no other one. No other change of the station, of its QSO or of the settings changes it.
+             absent dial frequency, the station's or the period's, is no other one. No other change
+             of the station, of its QSO or of the settings changes it.
              Dropping a message does not withdraw its decoder run; what the decoder holds
              (CL-007-03) and the table of hashed callsigns (CL-024-01) keep what they have of it.
              A decoded message's periodStartMs is the period start of its decoder run; its dt is

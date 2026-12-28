@@ -198,7 +198,8 @@ package WsjtRustBandPictureRequirements {
              feedCondition is the literal of FeedCondition of the name of its state. What happens
              in a state that has no transition for it leaves the state as it is. Of several that
              come at one moment the feed not wanted goes first, then the end by itself, then the
-             acceptance of the CONNECT; the last two do nothing once one before them has ended the attempt or the session. */
+             acceptance of the CONNECT; the last two do nothing once one before them has ended the
+             attempt or the session. */
         ref link : WsjtRustBandPicture::PSKSpotLink;
         ref part bandPicture : WsjtRustBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
@@ -386,9 +387,9 @@ package WsjtRustBandPictureRequirements {
              ReceptionReport is the shack's callsign, and its grid locator and rigInformation as the
              settings give these two at the send moment, also for SenderRecords kept before a
              change of them; such a change is no send moment and drops no SenderRecord. While
-             none waits the band picture sends one ReceptionReport with the receiver alone, except at a send moment of sendSeconds that
-             carries no templates and whose number is no multiple of
-             ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
+             none waits the band picture sends one ReceptionReport with the receiver alone,
+             except at a send moment of sendSeconds that carries no templates and whose number is
+             no multiple of ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
              moment counts every one since the shack's start, whatever its cause. The first
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
