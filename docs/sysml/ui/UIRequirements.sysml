@@ -1336,25 +1336,30 @@ package WsjtRustUIRequirements {
              A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
              several changes of one field that come while the earlier waits, the UI gives only the
              last. After one left without an answer the later one goes with the values the owner
-             has given by then and their revision, and can be refused with revisionConflict where
-             the owner has taken the earlier one unseen. When the later one is refused its reason
-             shows, and the value stays as its owner gives it.
+             has given by then, and can be refused with revisionConflict where the owner has taken
+             the earlier one unseen. When the later one is refused its reason shows, and the value
+             stays as its owner gives it.
              The requests to the settings of one BrowserPage, from the ShackUI and from every
-             StationUI it shows, a detached one too, that carry an expectedRevision counted by the
-             same revision ('CL-005-07') are given one after the other in the order the operator
-             made them, whatever value each is of, each once the one before it has been answered,
-             taken or not, or its link has failed. Each carries the revision of the values it is
-             made of, raised by the page's own changes of this order taken since, so that no
-             request of this order that was answered makes the settings refuse a later one of it
-             with revisionConflict. A change made elsewhere meanwhile, or one a part has kept, the
-             transmitter twin's after an output power or an audio drive ('CL-044-12') among them,
-             still can: so a change of a list that was changed elsewhere after the page last had it
-             is refused and overwrites nothing.
-             A request that waits for this, a StationUI's too, holds the load of a new build
-             ('CL-051-02'), brings the browser's question before the page is left (CL-227-01) and
-             is not given once shackClosing is true: for the ShackUI's CL-227-01 stands; a
-             StationUI's counts as refused, with the reason that the server stops, in its result
-             line. A request without expectedRevision waits for none of these.
+             StationUI it shows, a detached one too, that carry an expectedRevision stand in one
+             order for each revision that counts them ('CL-005-07'), the order in which the
+             operator made them, whatever value each is of: each is given once the one before it in
+             the order of its revision has been answered, taken or not, or its link has failed.
+             A request for one value or one member carries the newest revision the page knows when
+             it is given, the one the settings gave last or the higher one the page's own changes
+             led to. One that gives cabrilloHeader, udpTargets or lotwStationLocations whole
+             carries the revision of the values it was made from, raised by the page's own changes
+             of the same order taken since. So no request that was answered makes the settings
+             refuse a later one of its order with revisionConflict. A change made elsewhere
+             meanwhile, or one a part has kept, the transmitter twin's after an output power or an
+             audio drive ('CL-044-12') among them, still can; and such a list or header changed
+             elsewhere after the page last had it is not overwritten: the request is refused.
+             Each member of a collection ('CL-039-01') created, changed by a button or deleted is a
+             request of its own: two that wait, as two 'Wanted', are never put together as one, and
+             neither takes the place of the other.
+             A request that waits for this, a StationUI's too, brings the browser's question before
+             the page is left (CL-227-01). A StationUI's that waits when shackClosing turns true is
+             not given either and counts as refused, with the reason that the server stops, in its
+             result line. A request without expectedRevision waits for none of these.
              Neither the answer to the earlier change nor a value given meanwhile takes away a
              text typed since.
              Where one request carries several fields together, as a SetLogFields, a
@@ -1374,17 +1379,16 @@ package WsjtRustUIRequirements {
              dropped, so that the last act holds.
              The editor of CL-097-12 differs: it gives every change made in it, not only the last
              of a field, in the order and at the time CL-097-12 says. A request of it takes its
-             place in the page's order only once the editor can give it. The page's other requests
-             wait only for the answer to a request given, neither for the settings' values nor for
-             a change of the editor that itself still waits for them. What each of the editor's
-             carries, what stays at its control after a refusal, and what becomes of one that still
-             waits when the shack closes, is as CL-097-12 says.
-             A change that waits is not given yet: it holds the load of a new build ('CL-051-02'),
-             and one made in Settings or in a station's Settings is dropped with what was typed
-             there when the question for new settings shows (CL-010-40). The path given in that
-             question stands in the page's order, behind an earlier request; but from the press
-             for one of the question's two requests until its outcome, a second press there gives
-             nothing, as CL-010-40 says, and does not wait.
+             place in the order of its revision only once the editor can give it. The page's other
+             requests wait for those before them in that order, but not for the settings' values.
+             Which values each of the editor's carries, what stays at its control after a refusal,
+             and what becomes of one that still waits when the shack closes, is as CL-097-12 says.
+             A change or a request that waits is not given yet: it holds the load of a new build
+             ('CL-051-02'), and one made in Settings or in a station's Settings is dropped with
+             what was typed there when the question for new settings shows (CL-010-40). The path
+             given in that question stands in the order of its revision, behind an earlier request;
+             but from the press for one of the question's two requests until its outcome, a second
+             press there gives nothing, as CL-010-40 says, and does not wait.
              A change given after it has waited is no next request for any place that shows a
              refusal (CL-010-16), a field, a list or the result line: the reason of a refused
              change of another field stays. Where a further change of the field has been given
@@ -1405,10 +1409,11 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-073-004'> 'Changes made quickly one after the other all saved' {
+    verification <'TC-073-004'> 'Changes made quickly one after the other given in order' {
         subject shack : WsjtRustShack::Shack;
         objective {
             verify 'CL-073-01' { subject :>> ui = shack.shackUI; }
+            verify 'CL-073-01' { subject :>> ui = shack.stations.ui; }
         }
     }
 
@@ -1477,10 +1482,10 @@ package WsjtRustUIRequirements {
              form of the DXCC entities, gives nothing and stays as long as a refused value, its
              reason at that field, whatever is answered for the rest of its group; a request for
              another change carries the settings' value of that key.
-             The editor gives one request at a time, in order, each only once the settings' values
-             after the answer to its own request before have come, also when Settings has been
-             closed meanwhile. While the socket alone is lost, its changes wait until the values
-             come again.
+             The editor gives one request at a time, in order, each only once its own one before
+             has been answered or its link has failed and, where that one was taken, the settings'
+             values after its answer have come too, also when Settings has been closed meanwhile.
+             While the socket alone is lost, its changes wait until the values come again.
              What still waits when shackClosing turns true is given neither then nor after the new
              start: a change counts as one without an answer and stays at its control with that
              reason (CL-073-01); where Settings is closed, the reason shows in the result line.
