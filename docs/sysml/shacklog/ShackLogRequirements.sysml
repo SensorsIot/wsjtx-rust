@@ -71,7 +71,7 @@ package WsjtRustShackLogRequirements {
                 + "log keeps one for each, since LoTW takes a QSO only signed for the callsign it "
                 + "was worked under ('CL-010-37').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-38'> 'The log file without a callsign taken over' {
@@ -147,7 +147,12 @@ package WsjtRustShackLogRequirements {
              leaves it out as a duplicate QSO. Under perBandGrid it does so for its grid locator
              only (gridLocators), one without a grid locator for every one.
              It counts whichever station of the shack logged the QSO, also one of a log import; a
-             QSO not logged (CL-010-04) does not count. */
+             QSO not logged (CL-010-04) does not count.
+             An entry of stationsInLog holds for a station when it has his callsign and the band and
+             the OperatingMode asked for, and, where its gridLocators names some and the message or
+             the QSO asked about has a grid locator of his, the first four characters of that one
+             are among them, without regard to letter case. Without a grid locator of his it
+             holds. */
         require 'CL-010-04' { in :>> shackLog = shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }

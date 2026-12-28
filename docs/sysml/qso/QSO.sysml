@@ -264,8 +264,8 @@ package WsjtRustQSO {
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
-                       one go on ('CL-010-34'). An answer to a repeat after a logged QSO waits here
-                       ('CL-010-42'). */
+                       one go on ('CL-010-34'). An answer to a repeat of a station in the log
+                       already waits here ('CL-010-42'). */
             }
             state active {
                 state calling;
@@ -685,7 +685,7 @@ package WsjtRustQSO {
     }
 
     calc def GivesAnswer {
-        doc /* Whether a CallStation gives an answer to a repeat after a logged QSO
+        doc /* Whether a CallStation gives an answer to a repeat of a station in the log already
                ('CL-010-42'). */
         in item startGiven : CallStation;
         return : Boolean;

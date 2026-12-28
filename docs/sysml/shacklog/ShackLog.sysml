@@ -252,8 +252,8 @@ package WsjtRustShackLog {
         attribute band : String;
         attribute operatingMode : OperatingMode;
         attribute gridLocators : String[0..*] {
-            doc /* Under a contest with perBandGrid the first four characters of each grid locator
-                   with which he is; empty: whatever his grid locator. */
+            doc /* The first four characters of each grid locator he is there for; empty: he is
+                   there for every one. */
         }
         attribute endMs : Integer {
             doc /* The end of the latest QSO that puts him there, its start where the record has

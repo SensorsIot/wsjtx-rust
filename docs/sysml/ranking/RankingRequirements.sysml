@@ -160,21 +160,23 @@ package WsjtRustRankingRequirements {
              cannotBeCalled. While that activity is hound this is not asked.
              The other station calls the station: a rank of the kind callsOwnCallsign, why
              callsOwnCallsignText. It calls the station with a decoded message that goes to the
-             shack's callsign and is no RR73 and no 73, or is an RR73 of a station in keptCallsigns,
-             or a 73 of one with an entry there whose wasLogged is false, which can go on
-             ('CL-010-34'). An RR73 of a DXpedition message is none.
-             The other station is in the log already when an entry of his there has wasLogged true;
-             where that entry has gridLocators and the decoded message carries a grid locator, only
-             when it is among them. While he has no entry with wasLogged false beside it, each
-             message of his to the shack's callsign but his 73 is a call, which gets one answer
+             shack's callsign and is no RR73 and no 73, or is an RR73 or a 73 of a station with an
+             entry in keptCallsigns whose wasLogged is false, which can go on ('CL-010-34'). An RR73
+             of a DXpedition message is none.
+             The other station is in the log already when an entry of his in keptCallsigns, which
+             are those of the station's band and operatingMode, has wasLogged true and its
+             gridLocators hold for the grid locator in the decoded message ('CL-010-50').
+             While he is, and has no entry with wasLogged false beside it, each message of his to
+             the shack's callsign but his 73 is a call, his RR73 too, which gets one answer
              ('CL-010-42'), only while the answers of that entry are fewer than the LeaveMode of the
              selection (CL-039-02) allows for a message that stays the same: with calls leaveCalls;
              with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4 in FT4; with
              contest txChanges and 1, times the moveEvery value of his PSK case ('CL-010-45'), a
              value of 0 counting as 1. Once they are not fewer, none of them is a call, in his retry
              pause and after it, while keptCallsigns holds that entry. A period without a message of
-             his changes nothing in it. While activityInForce is hound, which answers no repeat, his
-             RR73 is no call.
+             his changes nothing in it. While activityInForce is hound the number of answers is not
+             asked: a message of his is a call only where that of a station not in the log already
+             is one.
              A decoded message of a station with whom the station's QSO has ended is no call when
              its period starts no later than the newest period at that end (CL-097-15). Unless the
              number of answers decides, it is no call either, during his retry pause, when it is of
@@ -185,7 +187,7 @@ package WsjtRustRankingRequirements {
              report, R and signal report, RRR or RR73, 73; a message of none of them counts as the
              grid locator.
              The other station is in the log already: no rank, why worked, whatever skipWorked and
-             workedSince are.
+             workedSince are, under the Hound too.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at
              this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement

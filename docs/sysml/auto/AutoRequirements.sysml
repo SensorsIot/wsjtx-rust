@@ -142,8 +142,8 @@ package WsjtRustAutoRequirements {
              nothing itself: ranking alone says who has a rank and who stands first ('CL-097-02',
              'CL-097-03', 'CL-063-04'), and that is the top line Band Activity shows. Auto gives
              CallStation with the decoded message of that first RankedMessage (startPort). Where it
-             begins nothing ('CL-111-02'), or gives an answer to a repeat after a logged QSO
-             ('CL-010-42'), Auto waits for the next list.
+             begins nothing ('CL-111-02'), or gives an answer to a repeat of a station in the log
+             already ('CL-010-42'), Auto waits for the next list.
              At a list with nothing to call it follows CL-097-08. While it does not wait Auto calls
              a station of a list only from the CQ (CL-097-08) and as CL-039-36 says.
              The context reasons (WaitReason), in this order: noReceive while receive is not
@@ -336,8 +336,8 @@ package WsjtRustAutoRequirements {
              calls it, and the call takes the place of the CQ ('CL-111-02'); a station answering
              the CQ stands in that list as every station that calls the station. With nothing to
              call the CQ goes on. A list of the CQ's own parity changes nothing. A call that gives
-             an answer to a repeat after a logged QSO ('CL-010-42') ends the CQ too, with no
-             QSOEnded: Auto waits, and the next list is the first of the CQ wait.
+             an answer to a repeat of a station in the log already ('CL-010-42') ends the CQ too,
+             with no QSOEnded: Auto waits, and the next list is the first of the CQ wait.
              The CQ ends by the QSO's own rule ('CL-010-41'), at the start of its last transmission.
              A station that answers this one stands in the list of the period after it, and Auto,
              waiting by then, calls him as at every list. */
@@ -362,12 +362,11 @@ package WsjtRustAutoRequirements {
              context reason applies counts nothing, and a list whose PeriodDecoded is not complete
              is not taken. During it Auto calls no CQ and still calls as CL-039-05 says, and the
              station the operator chose (CL-039-37); the QSO either call starts ends the pause, and
-             the CQ wait follows the QSO's end; a call that gives an answer to a repeat after a
-             logged QSO ('CL-010-42') does not end it. After
-             the last list of the pause Auto gives StartCQ at the next list with nothing to call,
-             as CL-097-08 does at a count that has reached cqWaitPeriods: the pause takes the place
-             of the CQ wait, and the two do not add. With cqQuietPeriods 0 there is no pause, and
-             the CQ wait follows.
+             the CQ wait follows the QSO's end; a call that gives an answer to a repeat of a station
+             in the log already ('CL-010-42') does not end it. After the last list of the pause Auto
+             gives StartCQ at the next list with nothing to call, as CL-097-08 does at a count that
+             has reached cqWaitPeriods: the pause takes the place of the CQ wait, and the two do not
+             add. With cqQuietPeriods 0 there is no pause, and the CQ wait follows.
              cqPauseLeft gives the lists left of the pause, one less at each list that counts for
              it. It is absent once the last list of the pause is counted, and with cqQuietPeriods
              0. */

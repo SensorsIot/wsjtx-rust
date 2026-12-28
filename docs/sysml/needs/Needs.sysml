@@ -691,7 +691,7 @@ package WsjtRustNeeds {
             in :>> ranking = shack.stations.ranking;
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-020'>
