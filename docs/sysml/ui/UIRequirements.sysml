@@ -741,10 +741,11 @@ package WsjtRustUIRequirements {
         }
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
-                 order. It names the callsign, the number of QSOs not sent and the cause, with the
-                 exit code where the failure has one, and says that they go when the server next
-                 stops or, where the callsign is among logFilePort::logsWithoutStationLocation,
-                 that they do not go without a station location. */
+                 order. It names the callsign, the number of QSOs not sent and the cause in words,
+                 with the exit code where the failure has one, and says that they go when the server
+                 next stops or, where the callsign is among
+                 logFilePort::logsWithoutStationLocation, that they do not go without a station
+                 location. */
         }
         enum lotwQSOsNotSigned {
             doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:
