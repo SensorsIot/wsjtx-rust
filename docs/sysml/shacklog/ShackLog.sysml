@@ -131,12 +131,14 @@ package WsjtRustShackLog {
         attribute callsign : String {
             doc /* In capitals: 1 to 32 characters of A to Z, 0 to 9 and "/". */
         }
-        attribute records : ShackLogRecord[0..*] ordered;
+        attribute records : ShackLogRecord[0..*] ordered {
+            doc /* The records of this callsign, in the order the shack log took them. */
+        }
     }
 
     attribute def LogFile {
         doc /* The names of the shack log's files in the settings' runDirectory ('CL-010-23'). Each
-               file carries the number of its form in its header.
+               file carries the number of its form in its header; one without it has form 1.
                A copy of a file of an earlier form ('CL-010-39') is named as SettingsFiles names one
                (wsjt-rust-shacklog-HB9BLA.form-3-1.adi), and the file without a callsign that is
                kept aside ('CL-010-38') as SettingsFiles names a part kept aside
@@ -200,7 +202,7 @@ package WsjtRustShackLog {
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
             doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once LoTW has taken
-                   the record in an upload. */
+                   the record in an upload, or where a log import brings it so. */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
             doc /* The day LoTW took the record in an upload, YYYYMMDD. */
@@ -585,8 +587,8 @@ package WsjtRustShackLog {
             doc /* The name of the field in lower case, as ShackLogRecord names it. */
         }
         attribute call : String[0..1] {
-            doc /* The record's call as the file gives it, at most its first 32 characters; absent
-                   when the file gives none. */
+            doc /* The record's call as read; where it cannot be read, as the file first gives it.
+                   At most its first 32 characters; absent when the file gives none. */
         }
         attribute qsoDate : String[0..1] {
             doc /* The record's 'qso_date', given as call is. */

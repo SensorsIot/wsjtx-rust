@@ -26,8 +26,10 @@ package WsjtRustShackLogRequirements {
              are. Every station of the shack logs to this one shack log.
              A record kept is never changed and never removed; only a log import adds a
              confirmation to it ('CL-010-18'), and an upload to LoTW marks it sent ('CL-010-33').
-             A change is made whole or not at all. A write error ends only the change it meets;
-             the shack goes on, and the next change is written as ever.
+             A change of a file is made whole or not at all. A write error ends only the change it
+             meets; the shack goes on, and the next change is written as ever. A contest selection
+             or contest serial that meets one holds for the run all the same, and is kept with the
+             next change written.
              At the shack's start the shack log reads its files before it takes anything else; what
              comes meanwhile is taken after the read. logFileRead says how the read ended. At a
              readError the shack's start ends ('CL-005-09'), and unusableLogFile names the file. A
@@ -38,7 +40,7 @@ package WsjtRustShackLogRequirements {
              An export (ExportLog via logFilePort) gives every record of the present callsign log
              as the text of an ADIF file in UTF-8, each length counting characters (ADIFFile). A
              log import of it into an empty log of that callsign gives the same records in the same
-             order. */
+             order, but for records that a log import takes for one QSO ('CL-010-18'). */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @DiffersFromSource {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
@@ -92,9 +94,8 @@ package WsjtRustShackLogRequirements {
     requirement <'CL-010-39'> 'A kept log file of every earlier version' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST read each log file that an earlier version of the program kept,
-             with every record it holds, and keep that file unchanged beside the new one: as a copy
-             before its first change ('CL-005-21'), or, the file without a callsign, aside
-             ('CL-010-38').
+             with every record it holds, and keep a copy of it, unchanged, before its first change
+             ('CL-005-21'), but for the file without a callsign, which 'CL-010-38' keeps.
              A log file of a newer version, or one that cannot be converted, is one that cannot be
              used ('CL-010-23'). */
         @BuildStatus { build = BuildProgress::built; }
@@ -111,11 +112,11 @@ package WsjtRustShackLogRequirements {
              always, without a question to the operator, keep it as one record, and say what became
              of it: a QSOKept to every station's controls when it is kept, an entry in
              notLoggedQSOs when its write met a write error ('CL-010-23').
-             A QSO handed again that is kept already adds nothing. One not logged is not tried
-             again, and its entry stands for the rest of the run.
+             A QSO handed again that is kept already adds nothing. The shack log does not try one
+             not logged again by itself; its entry stands for the rest of the run.
              The record has the fields the QSO gives, named as ADIF names them ('CL-085-02',
-             ShackLogRecord). Its call has 3 to 13 characters of A to Z, 0 to 9 and "/" with at
-             least one digit.
+             ShackLogRecord), and 'lotw_qsl_sent' N. Its call has 3 to 13 characters of A to Z,
+             0 to 9 and "/" with at least one digit.
              The ADIF mode of a record is its submode in capitals when its mode is MFSK and it has
              a submode, else its mode in capitals. Its effective band is its band in lower case,
              else the band that holds freq, else unknown. */
@@ -131,9 +132,9 @@ package WsjtRustShackLogRequirements {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* At a log import of another log program's ADIF file (LogImport via logFilePort) the
              shack log MUST take each QSO of the file once into the callsign log its
-             'station_callsign' names, or the present one where it names none, and answer with
-             what was corrected or left out (ImportResult), or refuse the file whole, but for the
-             callsign logs written before a write error (ImportRefused).
+             'station_callsign' names, or the present one where it names none that can be read, and
+             answer with what was corrected or left out (ImportResult), or refuse the file whole,
+             but for the callsign logs written before a write error (ImportRefused).
              A QSO its callsign log has already adds nothing but a confirmation that log lacks; no
              confirmation is taken away.
              A log import that comes after ShackEnds is refused (shackClosing). */
@@ -151,11 +152,13 @@ package WsjtRustShackLogRequirements {
         doc /* At the shack's end the shack log MUST upload the records not yet sent to LoTW of
              every callsign log whose callsign has a LoTWStationLocation (lotwUpload), and mark as
              sent only those LoTW took; every other stays not yet sent for the next end.
-             A record is not yet sent until LoTW has taken it in an upload or has confirmed it.
+             A record is not yet sent while its 'lotw_qsl_sent' is not Y and LoTW has not confirmed
+             it.
              The uploads begin at ShackEnds, once everything handed to the shack log before it has
              been carried out. Each callsign log goes by itself, and one that fails holds no other
              back. Each upload is bounded in time. lotwUploadDone turns true once the last has
-             ended, or at once where there is none; the shack ends only then ('CL-005-09').
+             ended and its marks are written or have met a write error, or, where there is none,
+             when the first would have begun; the shack ends only then ('CL-005-09').
              The shack log tells the ShackUI (logFilePort) why the last upload of a callsign log
              failed, until one succeeds or none of its records is left not yet sent
              (lotwUploadFailures); which callsign logs cannot be uploaded for want of a
@@ -176,7 +179,8 @@ package WsjtRustShackLogRequirements {
              the present one to every station's QSO (nextContestSerial via completedQSOPort).
              At a ContestSerialSent it becomes one higher than the serial sent, unless it is higher
              already: a serial is used once it is on the air, also when its QSO is halted later.
-             Each selection of a contest for the shack ('CL-063-10') sets it to 1. */
+             Each selection of a contest for the shack ('CL-063-10') sets it to 1, and at a start
+             of the shack without a contest selected it is 1. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -186,6 +190,8 @@ package WsjtRustShackLogRequirements {
              once, when it is kept; give it again the last record of a station when the operator
              asks with Log again in that station's controls; and give it each DX call a click in
              Band Activity gives (externalLogPort).
+             Each record goes as QSO Logged and then Logged ADIF over the externalLogMessages
+             connection to each open UDPTarget that selects them.
              No record of a log import and no QSO not logged is given.
              Log again (LogAgain via logAgainPort) is for an external log that missed the QSO and
              adds nothing to the shack log. Its answer (LogAgainAnswer) says whether the station
@@ -209,9 +215,9 @@ package WsjtRustShackLogRequirements {
              No link opens before the shack is in service, so a start that ends refused sends
              nothing. When the shack goes out of service every link closes at once, a UDPTarget
              that selects Close getting it first.
-             Nothing is taken from an external log but the header schema of the protocol: the shack
-             acts on no command. A message that cannot be sent is not sent later. The controls get
-             the condition of each UDPTarget whose link has a trouble (udpConditions). */
+             Nothing is taken from an external log but the header schema of the protocol. A message
+             that cannot be sent is not sent later. The controls get the condition of each
+             UDPTarget whose link has a trouble (udpConditions). */
         @DiffersFromSource {
             what = "WSJT-X sends to one UDP server and acts on Reply, Free Text and its other "
                 + "commands while Accept UDP requests is on; the shack sends to a list of "
