@@ -231,7 +231,7 @@ class AddressWhileSaving(Folder):
         with mock.patch.object(kept_files.time, "sleep", side_effect=AssertionError("waited")):
             self.assertEqual(kept_files.web_bind(self.places.data), kept_files.WEB_BIND)
         self.journal.write_text("{}", encoding="utf-8")
-        with mock.patch.object(kept_files.limits, "SAVING", 0.1), self.assertRaisesRegex(Unreachable, "is not known"):
+        with mock.patch.object(kept_files.limits, "SAVING", 0.1), self.assertRaisesRegex(Unreachable, "are not known"):
             kept_files.web_bind(self.places.data)
 
 

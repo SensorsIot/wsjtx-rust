@@ -91,12 +91,12 @@ class ProgramLink:
                 pass
         return False
 
-    def radio_port(self):
-        """The serial port of the program's place of the radio, None while its link to the radio is missing."""
-        missing, place = self.read("radio_not_ready"), self.read("cat_place")
-        if not isinstance(missing, list) or not isinstance(place, (dict, type(None))):
+    def has_radio(self):
+        """Whether the program has its link to the radio."""
+        missing = self.read("radio_not_ready")
+        if not isinstance(missing, list):
             raise Unreadable("the link to the radio is not told in the form expected")
-        return None if "link_missing" in missing or place is None else place.get("serial_port")
+        return "link_missing" not in missing
 
     def reasons_to_wait(self, auto_counts=True):
         """Why the program is not to be closed now, in words; empty where nothing speaks against it. An error where a
