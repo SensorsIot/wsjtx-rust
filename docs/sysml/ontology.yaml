@@ -634,7 +634,7 @@ QSO:
     is not ready; a HaltQSO ends it, or a start in its place unless it goes on. It completes by its
     RR73 or 73 sent, his 73 after its RRR, as a Hound the Fox's RR73, or, in RRR, at its end once
     one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged, never:
-    a repeat gets the last message once, as no QSO."
+    a repeat gets an answer, as no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -1011,8 +1011,8 @@ CompletedQSO:
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
   limits: "Made at most once, at the completion; never for a QSO that only called CQ, nor for one
-    that ended unlogged and does not go on, nor again for an answer to a repeat after a logged
-    one. Its times are UTC on the shack time; a field without a value is absent."
+    that ended unlogged and does not go on, for one with a station in the log already, or for an
+    answer to a repeat. Its times are UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
@@ -1222,7 +1222,22 @@ WorkedBefore:
   for: "Ranking keeps a station already worked from being called again and judges what is new."
   limits: "Read from the shack log only, for every station alike; no part keeps its own list of
     worked stations, Auto neither. A QSO under another callsign of the shack does not count."
+  not: [in the log already]
   source: "WSJT-X (worked before)"
+
+in the log already:
+  group: value
+  is: "Said of a station with which the present CallsignLog holds a QSO on the band and in the
+    OperatingMode that ended a short time ago or, while a contest is selected, that it counts."
+  for: "A station is worked and logged once, and one that did not copy the shack's last message
+    gets it again instead of a second QSO."
+  limits: "The shack log judges it from its records, for every station of the shack alike, so it
+    holds after a new start too. A callsign with an addition is another station. While a contest
+    is selected, its rule on the duplicate QSO decides in place of the time. Ranking gives such a
+    station no rank unless it calls, and its message to the shack begins no QSO. One the operator
+    begins on its CQ gives no second log entry."
+  not: [WorkedBefore, duplicate QSO]
+  source: "ours"
 
 RankedMessage:
   group: value

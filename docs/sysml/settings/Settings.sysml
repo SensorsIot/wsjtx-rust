@@ -1537,8 +1537,9 @@ package WsjtRustSettings {
         }
         attribute skipWorked : Boolean[0..1] {
             doc /* true: a station whose callsign is worked on the station's band in the
-                   OperatingMode gets no rank ('CL-097-02'); present under every operating
-                   strategy. A contest has none: it has its duplicate QSO ('CL-063-04'). */
+                   OperatingMode gets no rank; false: only one in the log already gets none
+                   ('CL-097-02'). Present under every operating strategy. A contest has none: it has
+                   its duplicate QSO ('CL-063-04'). */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
             doc /* Each once; empty: none is asked. */
@@ -1554,7 +1555,10 @@ package WsjtRustSettings {
             doc /* -50 to 49; present under every operating strategy. A contest has none
                    ('CL-097-02'). */
         }
-        attribute workedSince : WorkedSince[0..1];
+        attribute workedSince : WorkedSince[0..1] {
+            doc /* Which QSOs ranking counts as worked ('CL-010-13'); it says nothing of who is in
+                   the log already ('CL-010-50'). */
+        }
         attribute treat73AsCQ : Boolean[0..1];
         attribute dxccEntities : DXCCEntityList;
         attribute states : USStateFilter;
@@ -1693,8 +1697,7 @@ package WsjtRustSettings {
                points and cqCalls are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
                ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
                moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
-               ranking also limits the answers to a station that repeats after a logged QSO
-               ('CL-097-02'). Of leaveCalls, goneMinutes and txChanges only the one of its
+               ranking also limits the answers to a station in the log already ('CL-097-02'). Of leaveCalls, goneMinutes and txChanges only the one of its
                leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {

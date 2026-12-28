@@ -170,10 +170,8 @@ package WsjtRustQSORequirements {
              entry of the dialogue, which else starts empty, and gives its signal report or its
              QSO exchange as qsoExchangeRcvd.
              Where a QSO with him ended unlogged before, a start on a message to the shack's
-             callsign lets that QSO go on, with its dialogue and what else CL-010-34 says. Where one
-             with him was logged, a CallStation on his R and signal report, RRR or RR73 starts no
-             QSO but answers him once, and one on his 73 starts nothing, as CL-010-42 says. This
-             does not hold where the active QSO with him goes on at that message (CL-010-34).
+             callsign lets that QSO go on, with its dialogue and what else CL-010-34 says. At a
+             repeat of a station in the log already a CallStation starts no QSO (CL-010-42).
              A station that cannot transmit starts QSOs as any other.
              Under the Hound CL-024-04 says which CallStation starts nothing and which first
              message the others give. */
@@ -200,10 +198,10 @@ package WsjtRustQSORequirements {
              (CL-011-04), for unloggedQSOLimits::keptMinutes by the shack time from that end; at
              exactly that time it still goes on, later no more.
              Several are kept at the same time, none beyond the shack's run. A CQ without an
-             other station is not kept, and a logged QSO never goes on. Where one with him is
-             remembered after which his repeat could be answered now (CL-010-42), and it ended no
-             earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
-             kept one go on; an active one is not held back by it.
+             other station is not kept, and a logged QSO never goes on. Where he is in the log
+             already with a QSO that ended no earlier than the kept one, his repeat (CL-010-42) does
+             not let the kept one go on, nor does one counted in a new QSO; an active one is not
+             held back by it.
              A kept QSO goes on at a start by CallStation, and so does the active one whose place
              the start takes, also where its end would complete it (CL-010-02), when all of these
              hold: the received message is to the shack's callsign and from the callsign of the
@@ -248,12 +246,10 @@ package WsjtRustQSORequirements {
              Of the QSOs with the same other station, band, OperatingMode, activityInForce and
              contest one is kept: the one that ended last, but an earlier one, with the time from
              its own end, where its dialogue holds a message of his and that of the last holds
-             none. When a QSO is logged, the one kept with all five the same is dropped.
+             none. When a QSO completes, the one kept with all five the same is dropped.
              keptCallsigns holds an entry with wasLogged false for each other station whose kept QSO
              would go on at a start now on a message of his to the shack's callsign; it changes with
-             each of the conditions, the time among them. A callsign stands in it once: where his
-             repeat after a logged QSO could be answered too (CL-010-42), the QSO of the two that
-             ended later counts alone, and the logged one where both ended at the same time. */
+             each of the conditions, the time among them. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
                 + "appendReactedTail (the grid cleared and the DX call set only where the base "
@@ -275,34 +271,32 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "keptMinutes, and going on at exactly its end"; }
         @CoderChoice { what = "going on at a start during a CQ, without what the CQ sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
-        @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @CoderChoice { what = "a kept QSO dropped when a QSO with the same station completes"; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-010-42'> 'A repeat after a logged QSO answered once' {
+    requirement <'CL-010-42'> 'A repeat of a station in the log already answered once' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* At a CallStation on a message by which the other station of a logged QSO shows that
-             he did not copy the shack's last one, the QSO MUST send him that message once more, as
-             an answer that is no QSO.
-             He shows it by his R and signal report, RRR or RR73 to the shack's callsign, by the
-             classing of CL-010-02: here his repeat. The answer is Tx4 at his R and signal report
-             and Tx5 at his RRR or RR73 (CL-010-12).
-             The QSO remembers each logged QSO until the shack ends: the other station's
-             callsign, the band and the OperatingMode, and with them the number of answers for it.
-             The number begins at 0; for a QSO completed at its end because a Tx4 RRR of it had
-             gone out to its end (tx4Completed, CL-010-02), at the number of its Tx4 transmissions:
-             the first counts in any case, each later one only when his R and signal report was
-             decoded in the period directly before it. A new logged QSO with the same three takes
-             the place of the earlier one. One completed under the Hound is not remembered: the
-             Hound sends no RR73 or 73.
-             A repeat is answered, however long after that QSO it comes, when all of these hold: it
-             is from the callsign of the remembered QSO's other station; the band and
-             operatingMode are those of that QSO, the band judged as CL-010-34 judges it;
-             activityInForce is not hound; no active QSO with him goes on at it (CL-010-34),
-             whenever the logged one ended; and no kept unlogged QSO with him that would go on at
-             it ended later. Where one of the last two fails, that QSO goes on instead. A
-             CallStation on his 73 at which all of them hold begins nothing: its StartRefused has
-             the reason alreadyLogged (CL-111-02).
+        doc /* At a CallStation on a message to the shack's callsign of a station that is in the log
+             already, the QSO MUST begin no QSO, but send him the last message of a QSO once more,
+             as an answer that is no QSO.
+             He is in the log already when the shack log says so ('CL-010-50',
+             completedQSOPort.stationsInLog) for his callsign, the station's band, judged as
+             CL-010-34 judges it, and its operatingMode; where gridLocators names some and the
+             message carries a grid locator, that one must be among them. Each message of his to the
+             shack's callsign is then his repeat, whatever it says.
+             The answer, by the classing of CL-010-02, is Tx4 at his R and signal report and Tx5 at
+             every other repeat (CL-010-12). His 73 gets none: the CallStation begins nothing, and
+             its StartRefused has the reason alreadyLogged (CL-111-02).
+             No repeat is answered while activityInForce is hound. Where the active QSO with him
+             goes on at his message (CL-010-34), or a kept unlogged one that ended later than the
+             QSO in the log (endMs) would, that QSO goes on instead.
+             The QSO counts its answers for each other station, band and OperatingMode, for all his
+             repeats together. The number is 0 at the shack's start and begins anew at each
+             completed QSO with him: at 0, but for one completed at its end because a Tx4 RRR of it
+             had gone out to its end (tx4Completed, CL-010-02), at the number of its Tx4
+             transmissions: the first counts in any case, each later one only when his R and signal
+             report was decoded in the period directly before it.
              The offsets, the own parity and the refusals are those of every start with a station
              (CL-010-11, CL-111-02). As every start, the answer takes the place of a CQ or of a QSO
              with a station (answerInPlace, CL-011-04).
@@ -314,15 +308,12 @@ package WsjtRustQSORequirements {
              it is kept. While it waits aPrioriContext.qsoActive is true, by which the station may
              transmit, and qsoInProgress is false: nothing is counted for it, and CL-010-41 does not
              end it.
-             A QSO begun on any other message of his is a new one, but where an unlogged one goes on
-             (CL-010-34); whether it is logged at its completion, CL-085-02 says.
-             keptCallsigns holds an entry with wasLogged true and the number of answers for each
-             station whose RR73 to the shack's callsign a start would answer now, beside the entries
-             of CL-010-34; it changes with that number and with each of the conditions. The
-             condition on the active QSO is left aside here: the entry stays while a further QSO
-             with him is active. */
+             keptCallsigns holds an entry with wasLogged true for each station in the log already on
+             the station's band and in its operatingMode, with the number of answers and its
+             gridLocators, beside the entries of CL-010-34, also under the Hound and while a QSO
+             with him is active; it changes with each of these. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -535,8 +526,8 @@ package WsjtRustQSORequirements {
              lets it go on (CL-010-34). HaltQSO in starting changes nothing but that it takes away
              an answer that waits (CL-010-42).
              A start that begins while a QSO with a station is active, and at which it does not go
-             on (CL-010-34), ends that QSO as HaltQSO does, the CompletedQSO of one it completes,
-             if any (CL-085-02), sent first, but without logged or halted and without a QSOEnded,
+             on (CL-010-34), ends that QSO as HaltQSO does, what CL-085-02 has one it completes give
+             sent first, but without logged or halted and without a QSOEnded,
              since what it begins stands in its place. A CallStation that begins while the QSO
              calls CQ takes the place of the CQ likewise.
              At every other end the QSO sends QSOEnded to each part that gives it starts
@@ -550,8 +541,7 @@ package WsjtRustQSORequirements {
              From logged, givenUp, cqCallsMade and halted its life goes to starting at once, before
              its QSOEnded arrives, so that the next start can be given; it has then nothing of the
              QSO that ended but left (CL-010-46), its foxVerificationResult ('CL-024-07'), the
-             unlogged QSOs it keeps to go on (CL-010-34), the logged ones it remembers (CL-010-42)
-             and what the station keeps: lastTransmissionStartMs and previousRr73Ms (CL-010-12),
+             unlogged QSOs it keeps to go on (CL-010-34), its numbers of answers (CL-010-42) and what the station keeps: lastTransmissionStartMs and previousRr73Ms (CL-010-12),
              foxVerifiedMinuteMs ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
@@ -575,10 +565,17 @@ package WsjtRustQSORequirements {
         }
     }
 
-    verification <'TC-010-049'> 'A late message of a logged QSO gives no second log entry' {
+    verification <'TC-010-049'>
+    'A station in the log already is answered, not worked and logged a second time'
+    {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
         objective {
+            verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustShackLogRequirements::'CL-010-50' {
+                subject :>> shackLog = shack.shackLog; }
+            verify WsjtRustRankingRequirements::'CL-097-02' {
+                subject :>> ranking = shack.stations.ranking; }
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
@@ -750,16 +747,16 @@ package WsjtRustQSORequirements {
     requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At its completion (CL-010-02) the QSO MUST give the shack log one CompletedQSO with a
-             complete record, unless a logged QSO with the same other station, band and
-             OperatingMode is remembered (CL-010-42) and neither a Tx2 nor a Tx3 of the completing
-             QSO has gone on the air (its TransmissionStarted), those of an earlier QSO it goes on
-             as (CL-010-34) included.
-             A QSO that completes without a CompletedQSO is neither kept as an unlogged QSO
-             (CL-010-34) nor remembered as a logged one: the logged QSO stays remembered as it is.
+             complete record, unless its other station is in the log already, which it then tells
+             the controls in its place (QSOInLogAlready via haltQSOPort).
+             He is in the log already when the shack log says so at the completion ('CL-010-50',
+             completedQSOPort.stationsInLog) for his callsign and the band and OperatingMode of the
+             record; where gridLocators names some and the QSO has his grid locator, that one must
+             be among them. This holds under every activityInForce, hound too.
+             A QSO that completes without a CompletedQSO is not kept as an unlogged one (CL-010-34).
              All else is as at every completion, also what it sends and its howEnded logged.
              A QSO that only called CQ, and one that ended unlogged and does not go on
-             (CL-010-34), is never given; nor is the answer to a repeat after a logged QSO
-             (CL-010-42).
+             (CL-010-34), is never given; nor is the answer to a repeat (CL-010-42).
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
              'app_wsjtrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
              case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
@@ -830,7 +827,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
@@ -857,8 +854,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST begin sending only at its start, a StartCQ or a CallStation, and answer
              a start that begins nothing with its reason.
              StartCQ starts calling CQ (cqStarted); a CallStation starts a QSO with the station of
-             its received message (CL-010-01), or begins the one answer to his repeat after a logged
-             QSO (CL-010-42). From the start messageToSend is present (CL-010-03). Nothing else
+             its received message (CL-010-01), or begins the one answer to his repeat
+             (CL-010-42). From the start messageToSend is present (CL-010-03). Nothing else
              makes the QSO send: no decoded message, no setting, no halt, no end of a QSO; how the
              sending of a Hound begins again after a limit, CL-010-03 says.
              A start that begins while the QSO is active takes the place of what runs at once,
@@ -888,7 +885,7 @@ package WsjtRustQSORequirements {
              stationNotCallable at a CallStation whose received message names no other station,
              the shack's own callsign or one the shack log's record does not allow (CL-010-01),
              or that the Hound does not take (CL-024-04); alreadyLogged at a CallStation on a 73 of
-             the other station of a logged QSO, as CL-010-42 says; noQSOExchange under fieldDay or
+             a station in the log already, as CL-010-42 says; noQSOExchange under fieldDay or
              rtty without a qsoExchange or with one that is none of the activity's forms;
              contestSerialTooHigh only where a message of the QSO carries the contest serial, under
              euVHF and under rtty with the qsoExchange DX or #, and the serial is above what that

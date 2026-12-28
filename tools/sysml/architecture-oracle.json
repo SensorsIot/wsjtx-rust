@@ -132,6 +132,7 @@
     ],
     "ShackEnvironment.shack.shackLog": [
       ["completedQSOPort.nextContestSerial", "nextContestSerial"],
+      ["completedQSOPort.stationsInLog", "stationsInLog"],
       ["logAgainPort.udpConditions", "udpConditions"],
       ["logFilePort.logFileRead", "logFileRead"],
       ["logFilePort.logsWithoutStationLocation", "logsWithoutStationLocation"],
@@ -441,7 +442,7 @@
     "WsjtRustQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WsjtRustQSO::CompletedQSO"], "contestSerialSent": ["out", "WsjtRustQSO::ContestSerialSent"]}},
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
     "WsjtRustQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WsjtRustQSO::MoveToFreeSlot"], "noFreeSlot": ["in", "WsjtRustQSO::NoFreeSlot"]}},
-    "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"]}},
+    "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "qsoInLogAlready": ["in", "WsjtRustQSO::QSOInLogAlready"]}},
     "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionCompleted": ["in", "WsjtRustQSO::TransmissionCompleted"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
     "WsjtRustQSO::StartPort": {"items": {"callStation": ["out", "WsjtRustQSO::CallStation"],"qsoEnded": ["in", "WsjtRustQSO::QSOEnded"], "startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
     "WsjtRustRadioController::AudioFramePort": {"items": {"audioFrames": ["out", "WsjtRustRadioController::AudioFrames"]}},

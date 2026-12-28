@@ -281,7 +281,9 @@ package WsjtRustUIRequirements {
                    meets that control. */
             ref :> ui.controls; }
         in lines : LinesShown default LinesShown::'none' {
-            ref :> ui.controls; ref :> ui.bandActivity; }
+            ref :> ui.controls; ref :> ui.bandActivity;
+            ref :> ui.controls.logAgainPort.qsoKept;
+            ref :> ui.controls.haltQSOPort.qsoInLogAlready; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
             ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
         in selection : SelectionChange default SelectionChange::'none' {
@@ -301,7 +303,10 @@ package WsjtRustUIRequirements {
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
             ref :> ui.controls.settingsPort.displaySettings; }
-        objective { verify 'CL-010-16'; }
+        objective {
+            verify 'CL-010-16';
+            verify 'CL-050-05' { subject :>> controls = ui.controls; }
+        }
     }
 
     requirement <'CL-037-03'> 'One Emergency halt always on screen' {
@@ -834,7 +839,7 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
              Hound's limit has halted the sending, how far the QSO is from giving up its station and
              whom it gave up last, whom the other station works instead, and each QSO of their
-             station logged.
+             station logged, or completed with a station in the log already.
              The message to send (haltQSOPort.messageToSend) shows while it is present. While the
              QSO gives a leaveCount (haltQSOPort), ' · ' and that count in words follow the
              message; without it the message stands alone.
@@ -847,9 +852,10 @@ package WsjtRustUIRequirements {
              whatever stands in the message's place; the callsign he works
              shows as given, also '<...>' ('CL-010-28').
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
-             messageLines::loggedSeconds.
+             messageLines::loggedSeconds. For each QSOInLogAlready (haltQSOPort, 'CL-085-02') there
+             stands '<call> is in the log already' instead, for as long.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {

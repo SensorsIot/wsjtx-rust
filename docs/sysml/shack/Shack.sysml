@@ -284,8 +284,9 @@ package WsjtRustShack {
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
-                   callsign, the contest selected with the moment of its selection, the Cabrillo
-                   header, the UDPTargets, the TQSL path and the LoTWStationLocations. */
+                   callsign, the contest selected with its rules and the moment of its selection,
+                   the Cabrillo header, the UDPTargets, the TQSL path and the LoTWStationLocations.
+                   */
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
@@ -308,7 +309,7 @@ package WsjtRustShack {
             doc /* A station's QSO hands the shack log its CompletedQSO at its completion, where
                    'CL-085-02' gives one, with its station's letter, and so is logged, and each
                    contest serial as it goes on the air; the shack log gives every QSO the contest
-                   serial next. It flows both ways. */
+                   serial next and the stations in the log already. It flows both ways. */
         }
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
@@ -378,7 +379,8 @@ package WsjtRustShack {
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
             doc /* The shack time gives the shack log the shack time, by which it dates an export
-                   and the records an upload to LoTW marks sent. */
+                   and the records an upload to LoTW marks sent, and judges who is in the log
+                   already. */
         }
 
         exhibit state life {
@@ -1239,7 +1241,8 @@ package WsjtRustShack {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send, whether a Hound's limit has halted the sending,
                    its other station, whom that station is busy with, how far it is from giving him
-                   up, and whom it gave up last and why. It flows both ways. */
+                   up, whom it gave up last and why, and each QSO completed with a station in the
+                   log already. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {

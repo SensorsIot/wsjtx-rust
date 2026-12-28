@@ -58,9 +58,10 @@ package WsjtRustShackLogRequirements {
              Two callsigns are the same only when all their characters are, without regard to
              letter case: HB9BLA and HB9BLA/P have two logs.
              The present callsign log gives ranking the records (workedBeforePort) and the
-             stations' QSOs the contest serial (completedQSOPort), and answers the exports. A run
-             that starts with an empty callsign has none: no record is given, nextContestSerial is
-             1, an ExportLog gives a file without a record, and an ExportCabrillo is refused.
+             stations' QSOs the contest serial and who is in the log already (completedQSOPort,
+             CL-010-50), and answers the exports. A run that starts with an empty callsign has none:
+             no record is given, nextContestSerial is 1, an ExportLog gives a file without a record,
+             and an ExportCabrillo is refused.
              A contest is selected in the present callsign log only. The contest the settings take
              up at the shack's start ('CL-063-10') counts as selected anew only where this log does
              not know that selection, so a change of the callsign and the change back go on with
@@ -126,6 +127,30 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-001'> 'A completed QSO kept once' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         objective { verify 'CL-010-04'; }
+    }
+
+    requirement <'CL-010-50'> 'Who is in the log already' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        doc /* The shack log MUST tell every station's QSO which stations are in the log already, so
+             that each is worked and logged once on a band and in an OperatingMode (stationsInLog
+             via completedQSOPort).
+             A station is in the log already on a band and in an OperatingMode while the present
+             callsign log (CL-010-37) has a record of a QSO with its callsign, of that effective
+             band and that ADIF mode (CL-010-04), that ended less than logLimits::inLogHours ago by
+             the shack time ('qso_date_off' and 'time_off'); of a record that lacks a field of its
+             end the start counts ('qso_date' and 'time_on'). Two callsigns are the same only when
+             all their characters are, without regard to letter case: K1ABC and K1ABC/P are two
+             stations.
+             While a contest is selected (settingsPort.selectedContest), its own rule decides in the
+             place of that time: such a record counts only when it is counted for the contest
+             ('CL-063-09') and a new QSO on that band and in that OperatingMode would be a duplicate
+             QSO of it by the contest's DuplicateQSORule. So a QSO logged before the contest was
+             selected does not count, and under perBandGrid gridLocators names the grid locators
+             that do, unless a counted record has none.
+             It counts whichever station of the shack logged the QSO, also one of a log import; a
+             QSO not logged (CL-010-04) does not count. */
+        require 'CL-010-04' { in :>> shackLog = shackLog; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-010-18'> 'The shack log updated from a file' {

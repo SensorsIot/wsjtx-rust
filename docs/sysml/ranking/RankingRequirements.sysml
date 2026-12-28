@@ -141,9 +141,9 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking evaluates a decoded message under a selected operating strategy, it
              MUST give it a rank only on the strategy's bands and only while its station can be
-             called, there whenever that station calls the station, and else only to a wanted one
-             or one that passes every line asked of it, and name in its RankedMessage the line that
-             fails. These tests are made in this order, and the first that applies decides; the
+             called, there whenever that station calls the station, and else only to one that is not
+             in the log already and is wanted or passes every line asked of it, and name in its
+             RankedMessage the line that fails. These tests are made in this order, and the first that applies decides; the
              order counts. A decoded message that none halts has a rank.
              The other station is ignored (CL-042-09): no rank.
              The decoded message is a CQ that CL-039-03 leaves to others: no rank, grey, with that
@@ -161,30 +161,30 @@ package WsjtRustRankingRequirements {
              The other station calls the station: a rank of the kind callsOwnCallsign, why
              callsOwnCallsignText. It calls the station with a decoded message that goes to the
              shack's callsign and is no RR73 and no 73, or is an RR73 of a station in keptCallsigns,
-             or a 73 of one there whose QSO was not logged (wasLogged false), which can go on
+             or a 73 of one with an entry there whose wasLogged is false, which can go on
              ('CL-010-34'). An RR73 of a DXpedition message is none.
-             Of a station whose entry there has wasLogged true, the R and signal report, RRR or RR73
-             is a call, which gets one answer ('CL-010-42'), only while the answers of that entry
-             are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
+             The other station is in the log already when an entry of his there has wasLogged true;
+             where that entry has gridLocators and the decoded message carries a grid locator, only
+             when it is among them. While he has no entry with wasLogged false beside it, each
+             message of his to the shack's callsign but his 73 is a call, which gets one answer
+             ('CL-010-42'), only while the answers of that entry are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
              stays the same: with calls leaveCalls; with untilLogged the own periods in
              goneMinutes, 2 a minute in FT8 and 4 in FT4; with contest txChanges and 1, times the
              moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they
              are not fewer, none of them is a call, in his retry pause and after it, while
              keptCallsigns holds that entry. A period without a message of his changes nothing
-             in it.
+             in it. While activityInForce is hound, which answers no repeat, his RR73 is no call.
              A decoded message of a station with whom the station's QSO has ended is no call when
-             its period starts no later than the newest period at that end (CL-097-15). Where that
-             QSO ended unlogged, it is no call either, during his retry pause, when it is of the
-             same kind as his newest decoded message to the shack's callsign of that QSO: of the
+             its period starts no later than the newest period at that end (CL-097-15). Unless the
+             number of answers decides, it is no call either, during his retry pause, when it is of
+             the same kind as his newest decoded message to the shack's callsign of that QSO: of the
              newest period at its beginning, when otherCallsign became his, or a later one, up to
              its end. One of another kind is a call, and so is each where he had sent the shack none
              of those. The kinds are those of the classing of 'CL-010-02': grid locator, signal
              report, R and signal report, RRR or RR73, 73; a message of none of them counts as the
-             grid locator. After a logged QSO a later grid locator or signal report of his to the
-             shack's callsign is a call, also when it repeats his last one. The QSO ended logged
-             when his entry in keptCallsigns, as ranking reads it at that end, has wasLogged true,
-             else it counts as unlogged; this is judged once, at that end, and stays for that
-             pause.
+             grid locator.
+             The other station is in the log already: no rank, why worked, whatever skipWorked and
+             workedSince are.
              The other station is in its retry pause (CL-097-15): no rank, why retryPauseText.
              The decoded message is of a wanted station, by the wanted list of the settings at
              this evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
@@ -237,7 +237,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -711,7 +711,7 @@ package WsjtRustRankingRequirements {
         doc /* In each evaluation it makes, ranking MUST give a wanted station on whose decoded
              message it can be called a rank before every station that neither calls the station
              nor is wanted, under every operating strategy and contest, until a QSO with it is
-             logged.
+             logged, but not while it is in the log already.
              The wanted list is the settings' (settingsPort.wantedList) as ranking reads it for
              the evaluation. An entry matches a callsign as an entry of the ignore list matches it
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
@@ -721,8 +721,8 @@ package WsjtRustRankingRequirements {
              ('qso_date' and 'time_on').
              A decoded message of a wanted station has this rank when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
-             contest), its callsign passes the callsign guard of CL-097-02, and it is a CQ, an
-             RR73, an RRR or a 73 to another callsign than the shack's, under an operating
+             contest), the station is not in the log already, as CL-097-02 judges it, its callsign
+             passes the callsign guard of CL-097-02, and the message is a CQ, an RR73, an RRR or a 73 to another callsign than the shack's, under an operating
              strategy with an SNR not below its minimumSnrDb, or a message to the shack's
              callsign. So a wanted station that calls the station is ranked as one that calls,
              with that kind and why, and one in its retry pause has no rank. No test after the
@@ -732,7 +732,7 @@ package WsjtRustRankingRequirements {
              and of several patterns the first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
