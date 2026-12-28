@@ -386,4 +386,19 @@ package WsjtRustQSORequirements {
             verify 'CL-010-47';
         }
     }
+
+    verification <'TC-010-054'> 'Invented courses of a QSO keep the general rules' {
+        subject qso : WsjtRustQSO::QSO;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-111-02';
+            verify 'CL-010-03';
+            verify 'CL-010-02';
+            verify 'CL-010-11';
+            verify 'CL-010-01';
+            verify 'CL-011-04';
+            verify 'CL-085-02';
+            verify 'CL-010-42';
+        }
+    }
 }
