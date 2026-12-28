@@ -209,7 +209,7 @@ package WsjtRustQSO {
 
         attribute def BusyOtherStationLimits {
             doc /* How near to his last decoded message a free text must be to count as the other
-                   station's. */
+                   station's for busyWith ('CL-010-28'). */
             attribute freeTextHz : Integer = 10;
         }
 

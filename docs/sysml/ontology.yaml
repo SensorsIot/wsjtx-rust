@@ -1837,7 +1837,8 @@ reply rule:
   limits: "No setting switches it off, and no one chooses the next message by hand. Of one period
     of his the furthest step counts; an earlier message he repeats in a later period steps the
     QSO back; his early signoff is answered once. Messages of other stations or of the own parity
-    change nothing."
+    change nothing, but a free text with 73 near the Rx or the Tx offset counts as the other
+    station's 73."
   source: "WSJT-X (Auto Seq); ours is always on"
 
 HaltQSO:

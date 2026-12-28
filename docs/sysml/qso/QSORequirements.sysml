@@ -326,12 +326,12 @@ package WsjtRustQSORequirements {
              text is the same message), while the QSO is active. Messages of other stations and of
              the own parity change nothing.
              One message counts without the callsigns: in rogerSignalReport, rogers or signoff,
-             while activityInForce is not hound, a decoded free text is taken as his 73 when one of
-             its words, separated by blanks, is exactly 73 or RR73, it is decoded in a period of
-             the parity opposite ownParity, and its frequency is within the tolerance of WSJT-X of
-             the Rx offset (qsoReceivePort.rxOffset) or of the Tx offset
+             while activityInForce is not hound, a decoded free text of two words or more is taken
+             as his 73 when one of its words, separated by blanks, is exactly 73 or RR73, it is
+             decoded in a period of the parity opposite ownParity, and its frequency is within the
+             tolerance of WSJT-X of the Rx offset (qsoReceivePort.rxOffset) or of the Tx offset
              (messageToSendPort.txOffset). Every rule of a counted 73 holds for it. No other free
-             text counts.
+             text counts, and a 73 or RR73 alone, without callsigns, counts as nothing.
              The classing of his messages, taken alike by the first message (CL-010-01): his grid
              locator is a GridReceived, his signal report a SignalReportReceived, his R and signal
              report a RogerSignalReportReceived, his RRR or RR73 a RogersReceived, his 73 a
@@ -686,9 +686,10 @@ package WsjtRustQSORequirements {
              his to the shack's callsign among them he is not busy, whatever else they say; else
              the last of them that begins or ends a busy decides it. A period without a message
              of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
-             A free text counts as his when it is decoded in a period of his parity within
-             busyOtherStationLimits::freeTextHz of his last decoded message. busyWith gives the
-             callsign he works as decoded, at most 13 characters, "<...>" for an unresolved hash.
+             For busyWith a free text counts as his when it is decoded in a period of his parity
+             within busyOtherStationLimits::freeTextHz of his last decoded message. busyWith gives
+             the callsign he works as decoded, at most 13 characters, "<...>" for an unresolved
+             hash.
              Under the Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
