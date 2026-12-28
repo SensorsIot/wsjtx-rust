@@ -9,7 +9,8 @@ One run of TQSL in batch mode as the shack log starts it: its command line, its 
 
 | What | Source |
 |---|---|
-| the command line, and that TQSL does not empty a file that stands where it writes | `WsjtRustShackLog::LoTWUploadLink`, `'CL-010-33'` |
+| the command line | ARRL, TQSL's command line (`lotw.arrl.org/lotw-help/cmdline`) |
+| that TQSL does not empty a file that stands where it writes | the source of TQSL 2.8.1 (`apps/tqsl.cpp`) |
 | the exit codes 0, 8 and 9 and the form of the signed file | `WsjtRustCarriers::TQSL` and the references named there |
 | a QSO signed before that stands in the signed file twice | TQSL 2.8.2 and later (`WsjtRustCarriers::TQSL`, `signedFile`) |
 

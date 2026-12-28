@@ -15,7 +15,7 @@ use crate::limits::log_limits::{
 };
 use crate::seams::{PassedTimeMs, ShackLogFile, StoreError, StoreSeam};
 
-/// fileWaitSeconds in ms.
+/// FILE_WAIT_SECONDS in ms.
 pub(crate) const FILE_WAIT_MS: i64 = FILE_WAIT_SECONDS * 1000;
 /// The most characters of CallsignLog::callsign.
 const CALLSIGN_CHARACTERS_MAX: usize = 32;
@@ -61,7 +61,7 @@ pub(crate) struct CallsignLog {
     kept: Kept,
     not_sent: usize,
     /// Its records not yet sent with the mark not signed: their number, and the places of the first
-    /// lotwNotSignedShownMax of them, the latest start first.
+    /// LOTW_NOT_SIGNED_SHOWN_MAX of them, the latest start first.
     not_signed: (usize, Vec<usize>),
     standing: Standing,
 }
@@ -117,8 +117,9 @@ impl CallsignLog {
         [unmarked, marked]
     }
 
-    /// The parts of an upload to LoTW that begins now, each the places of its records
-    /// ('CL-010-33').
+    /// The parts of an upload to LoTW that begins now, each the places of its records. Those with
+    /// the mark not signed come last, in parts of their own, and the latest QSO first: neither a
+    /// QSO TQSL cannot sign nor a large old log holds back a new QSO.
     pub(crate) fn upload_parts(&self) -> VecDeque<Vec<usize>> {
         let mut parts = VecDeque::new();
         for places in self.places_not_sent() {
@@ -147,7 +148,7 @@ impl CallsignLog {
         self.not_signed.0
     }
 
-    /// Of these the first lotwNotSignedShownMax, the latest start first.
+    /// Of these the first LOTW_NOT_SIGNED_SHOWN_MAX, the latest start first.
     pub(crate) fn not_signed_shown(&self) -> impl Iterator<Item = &ShackLogRecord> {
         self.not_signed.1.iter().map(|at| &self.kept.records[*at])
     }
@@ -223,7 +224,9 @@ enum Step {
     /// The callsigns whose files are still to be read.
     Read(VecDeque<String>),
     ReadWithoutCallsign,
-    /// Writes the callsign logs left that took records over, then keeps the file aside.
+    /// Writes the callsign logs left that took records over, then keeps the file aside. In this
+    /// order a run that ends in between loses no record, and the next start finds those already
+    /// taken by their 'app_wsjtrust_contact_id'.
     Write {
         left: BTreeSet<String>,
         waiting: Option<Vec<u8>>,
@@ -367,6 +370,7 @@ impl Start {
                 added.entry(callsign).or_default().push(record);
             }
         }
+        // Nothing to take: the file stays, so that no start keeps one more copy of it aside.
         if has_only_records && !waiting.is_empty() && waiting.len() == records {
             return Some(Step::End);
         }
