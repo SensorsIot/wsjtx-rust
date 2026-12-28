@@ -20,7 +20,10 @@ use super::shack::{working_frequency, Event, Setup, World, A};
 use super::{civ, ends, on_the_radio, until_linked, Exchanged, Log};
 
 pub const TONE_HZ: f64 = 1561.8;
+/// How long the silence and the tones sound that show the output power and the end on time alone.
 pub const TONE_MS: usize = 3000;
+/// How long the tone sounds in which the ALC comes within its limit: as an FT4 message.
+pub const ALC_TONE_MS: usize = 4480;
 /// How much sooner and later than its length the end of the sound may be told.
 const SOONER_MS: i64 = 50;
 const LATER_MS: i64 = 1000;
@@ -177,13 +180,17 @@ pub struct Metered {
     pub first_po: f64,
     /// Every ALC, in order.
     pub alc: Vec<f64>,
+    /// The lowest audio drive in dB up to the end of the sound: the one found. After the last
+    /// reading it can go up by one dB for the next transmission.
+    pub lowest_drive_db: i64,
 }
 
-/// One keying with this sound of TONE_MS, from its request to its confirmed release. At an output
+/// One keying with this sound at 48 kHz, from its request to its confirmed release. At an output
 /// power above PO_LIMIT the key is released at once. Gives what the meters said during the sound,
 /// or why the keying fails: the end of the sound is told once and on time.
 #[track_caller]
 fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
+    let length = (sound.len() / 48) as i64;
     let mark = w.mark();
     let log_mark = log.mark();
     let power = || -> Vec<f64> {
@@ -200,11 +207,13 @@ fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
     );
     w.pump();
     let ended = Event::AudioEnded(A);
-    let given_up = w.clock.passed_ms() + TONE_MS as i64 + LATER_MS + 500;
+    let given_up = w.clock.passed_ms() + length + LATER_MS + 500;
     let too_much = || power().iter().any(|po| *po > PO_LIMIT);
     let mut began = None;
+    let mut lowest_drive_db = audio_drive::LEVEL_MAX_DB;
     while w.happened(mark, &ended) == 0 && w.clock.passed_ms() < given_up {
         w.step();
+        lowest_drive_db = lowest_drive_db.min(w.twin().common_audio_drive);
         if began.is_none() && w.happened(mark, &Event::AudioStarted(A)) > 0 {
             began = Some(Instant::now());
         }
@@ -222,7 +231,7 @@ fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
     }
     let power = power();
     // After the sound the ALC reads 0, whatever the audio drive.
-    let sound_ends = began.map(|at| at + Duration::from_millis(TONE_MS as u64));
+    let sound_ends = began.map(|at| at + Duration::from_millis(length as u64));
     let mut alc = levels(log, log_mark, Meter::Alc);
     alc.retain(|(read, _)| sound_ends.is_some_and(|end| *read < end));
     let alc: Vec<f64> = alc.into_iter().map(|(_, alc)| alc).collect();
@@ -231,7 +240,7 @@ fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
     let dial = w.slice(A).actual_dial_frequency_hz;
     let seen = format!(
         "{dial:?} Hz, output power {power:?}, ALC {alc:?}, audio {started:?} to {told:?} ms, audio \
-         drive {} dB",
+         drive down to {lowest_drive_db} dB, now {} dB",
         w.twin().common_audio_drive
     );
     let _ = writeln!(stderr(), "{seen}");
@@ -242,12 +251,12 @@ fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
     if faults != (vec![], vec![], vec![]) {
         return Err(format!("{faults:?}: {seen}"));
     }
-    let length = TONE_MS as i64;
     let on_time = length - SOONER_MS..=length + LATER_MS;
     match (&started[..], &told[..], power.first()) {
         ([started], [told], Some(first_po)) if on_time.contains(&(told - started)) => Ok(Metered {
             first_po: *first_po,
             alc,
+            lowest_drive_db,
         }),
         _ => Err(format!(
             "not started and ended once each, not on time, or no output power read: {seen}"

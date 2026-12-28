@@ -264,13 +264,18 @@ pub struct Cat {
 pub enum Alc {
     /// This, whatever plays.
     Shows(f64),
-    /// What `alc_of` gives for the sound that plays at the moment.
+    /// What `alc_of` gives for the sound that plays: it rises to it at once and falls to it by
+    /// ALC_FALLS_PER_S at the most.
     FollowsTheSound,
 }
 
+/// How far the ALC falls in a second, however low the new audio drive is. Measured on the IC-7300:
+/// from 0.84 to 0 in 2.3 s after a change from 0 to -25 dB.
+const ALC_FALLS_PER_S: f64 = 0.36;
+
 /// The ALC of an IC-7300 for a sound of this peak, in dB relative to full scale, as measured on the
 /// radio: 0.78 from -5 dB up, 0.05 at -16 dB and 0 from -17 dB down.
-pub fn alc_of(peak_db: i64) -> f64 {
+fn alc_of(peak_db: i64) -> f64 {
     const FULL: (i64, f64) = (-5, 0.78);
     const LEAST: (i64, f64) = (-16, 0.05);
     let per_db = (FULL.1 - LEAST.1) / (FULL.0 - LEAST.0) as f64;
@@ -452,11 +457,14 @@ impl CatRadio {
     fn alc_now(&self, cat: &Cat) -> f64 {
         match cat.alc {
             Alc::Shows(level) => level,
-            Alc::FollowsTheSound => {
-                let peak_db = self.audio.peak_db_at(self.clock.now());
-                peak_db.map_or(0.0, alc_of)
-            }
+            Alc::FollowsTheSound => self.audio.alc(),
         }
+    }
+
+    /// What the meter of the ALC shows at the moment, on Hamlib's scale, whether or not the program
+    /// reads it.
+    pub fn alc_shown(&self) -> f64 {
+        self.get(|c| self.alc_now(c))
     }
 
     fn answer(&self, cat: &Cat, exchange: &HamlibExchange) -> HamlibAnswer {
@@ -803,12 +811,26 @@ impl TestAudio {
         lock(&self.tones).clone()
     }
 
-    /// The peak in dB of what has played last before this time; none in silence. The output plays in
-    /// steps of the clock, so the last block can be a step old.
-    fn peak_db_at(&self, now_ms: i64) -> Option<i64> {
+    /// The start of the block that plays at the moment; none in silence. The output plays in steps of
+    /// the clock, so the last block can be a step old.
+    fn playing_ms(&self, peaks: &[Peak]) -> Option<i64> {
+        let last_ms = peaks.last()?.from_ms;
+        (self.clock.now() - last_ms <= STEP_MS + Peak::BLOCK_MS).then_some(last_ms)
+    }
+
+    /// Whether a sound plays at the moment.
+    pub fn plays(&self) -> bool {
+        self.playing_ms(&lock(&self.peaks)).is_some()
+    }
+
+    /// The ALC of the radio that plays this ('Alc::FollowsTheSound'): the highest of what each block
+    /// so far has left of its own.
+    fn alc(&self) -> f64 {
         let peaks = lock(&self.peaks);
-        let last = peaks.last()?;
-        (now_ms - last.from_ms <= STEP_MS + Peak::BLOCK_MS).then(|| last.db())
+        let at_ms = self.playing_ms(&peaks).unwrap_or(self.clock.now());
+        let fallen = |p: &Peak| ALC_FALLS_PER_S * (at_ms - p.from_ms) as f64 / 1000.0;
+        let last = peaks.iter().rev().take_while(|p| fallen(p) < alc_of(0));
+        last.map(|p| alc_of(p.db()) - fallen(p)).fold(0.0, f64::max)
     }
 
     /// The peaks in dB the sound had, each once where it stays, in order. Its first and its last
