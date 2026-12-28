@@ -658,7 +658,7 @@ Auto:
   limits: "It gives the QSO its starts as the operator does, never a HaltQSO, and adds only its own
     rules. The operator switches it on and off, and an emergency halt off; the QSO in progress stays
     as it is at either switch. While it is on, only what halts or reads passes from the operator. It
-    can leave a station that has not answered for one that calls, and moves the Tx offset between
+    leaves a station that has not answered for one that calls, and moves the Tx offset between
     the calls. It changes no setting and selects no band or OperatingMode."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]

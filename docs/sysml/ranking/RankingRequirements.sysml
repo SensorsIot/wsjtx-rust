@@ -166,10 +166,9 @@ package WsjtRustRankingRequirements {
              Of a station whose entry there has wasLogged true, the R and signal report, RRR or RR73
              is a call, which gets one answer ('CL-010-42'), only while the answers of that entry
              are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
-             stays the same: with calls leaveCalls, or leaveCallsHeard while he hears the station
-             ('CL-010-45'); with untilLogged the own periods in goneMinutes, 2 a minute in FT8 and 4
-             in FT4; with contest txChanges and 1, times the moveEvery value of his PSK case
-             ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none of them is a
+             stays the same: with calls leaveCalls; with untilLogged the own periods in
+             goneMinutes, 2 a minute in FT8 and 4 in FT4; with contest txChanges and 1, times the
+             moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none of them is a
              call, in his retry pause and after it, while keptCallsigns holds that entry. A period
              without a message of his changes nothing in it.
              A decoded message of a station with whom the station's QSO has ended is no call when
@@ -237,7 +236,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
