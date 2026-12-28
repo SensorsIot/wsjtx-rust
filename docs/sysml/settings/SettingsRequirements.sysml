@@ -596,8 +596,8 @@ package WsjtRustSettingsRequirements {
              revision, passes 'CL-119-09', and counts as one change of the settings, but for
              four: a station's update of its StationRecord and the radio controller's SaveShack
              of catPlace and that of the transmitter twin's values count as none, so that no
-             change the operator or an agent asks for is refused for a StationRecord updated, a
-             radio found, or a level or an output power kept meanwhile;
+             change the operator or an agent asks for is refused for a StationRecord updated, or
+             the place of a radio, a level or an output power kept meanwhile;
              ranking's WantedWorked counts as one change of the wanted list.
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection
