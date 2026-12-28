@@ -577,7 +577,7 @@ package WsjtRustQSORequirements {
              qsoCounts (startPort) gives the counts as they stand once the QSO has judged the
              list (CL-010-41). */
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {

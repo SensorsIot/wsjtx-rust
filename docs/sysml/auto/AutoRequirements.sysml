@@ -381,7 +381,7 @@ package WsjtRustAutoRequirements {
              in a QSO that has had progress and while he is busy. A list with progress moves
              nothing. That he is busy moves nothing by itself. */
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-13'> 'Auto moves off another station on its Tx offset' {
