@@ -507,7 +507,7 @@ package WsjtRustSettingsRequirements {
         in keptCatPlace : KeptCatPlace default KeptCatPlace::notLooked {
             ref :> settings.catPlace; ref :> settings.radio;
             ref :> settings.settingsPort.saveShack; }
-        objective { verify 'CL-005-02'; }
+        objective { verify 'CL-005-02'; verify 'CL-005-07'; }
     }
 
     requirement <'CL-005-24'> 'New settings only at the operator\'s word' {
@@ -577,8 +577,8 @@ package WsjtRustSettingsRequirements {
              revision counts the changes taken: 0 while the settings were never kept, but for the
              exception ShackSettings::revision gives, one higher with each change, kept with
              them; a view change, a SelectContest, a station's update
-             of its StationRecord and the radio controller's SaveShack of catPlace leave it as it
-             is (below).
+             of its StationRecord and the radio controller's SaveShack of catPlace or of the
+             transmitter twin's values leave it as it is (below).
              The connection a request comes over decides who sends it. The operator's and an
              agent's requests are exactly those over settingsUI and shackSettingsUI: an agent
              works through the ShackUI and the StationUIs (AgentLink), so no other connection
@@ -588,15 +588,16 @@ package WsjtRustSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
              'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
-             keptAudioDrives, keptTuneLevels, keptTxPowers and keptCommonAudioDrive (the
-             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             the transmitter twin's values (keptAudioDrives, keptTuneLevels, keptTxPowers and
+             keptCommonAudioDrive); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
              revision, passes 'CL-119-09', and counts as one change of the settings, but for
-             three: a station's update of its StationRecord and the radio controller's SaveShack
-             of catPlace count as none, so that no change the operator or an agent asks for is
-             refused for a StationRecord updated or a radio found meanwhile;
+             four: a station's update of its StationRecord and the radio controller's SaveShack
+             of catPlace and that of the transmitter twin's values count as none, so that no
+             change the operator or an agent asks for is refused for a StationRecord updated, or
+             the place of a radio, a level or an output power kept meanwhile;
              ranking's WantedWorked counts as one change of the wanted list.
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection

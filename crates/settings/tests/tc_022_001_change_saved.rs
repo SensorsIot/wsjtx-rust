@@ -1,4 +1,4 @@
-//! TC-022-001 'A change of the settings', verifying CL-005-02.
+//! TC-022-001 'A change of the settings', verifying CL-005-02 and CL-005-07.
 //!
 //! Base run: the operator's SaveShack over shackSettingsUI of a value of the shack, made from
 //! the revision as it stands; no earlier change; Hamlib registers serial rigs and rigs of
@@ -454,6 +454,78 @@ fn stale_revision_is_refused_with_revision_conflict() {
     );
     assert_eq!(refusal(&answer), (SettingsRefusal::RevisionConflict, None));
     assert_eq!(bench.values(), before);
+}
+
+/// The operator's change is not refused because the program kept a level or an output power
+/// meanwhile: else he must enter it again. His own change of such a value still counts, so that
+/// a change made from before it is refused.
+// Proves: TC-022-001
+#[test]
+fn a_level_or_power_the_radio_controller_keeps_leaves_the_revision_and_the_operators_counts() {
+    let level = || {
+        vec![BandLevel {
+            band: s("20m"),
+            drive_db: audio_drive::LEVEL_MIN_DB,
+        }]
+    };
+    let power = BandPower {
+        band: s("20m"),
+        power_pct: 40,
+    };
+    let rows = [
+        SettingChange::KeptAudioDrives(level()),
+        SettingChange::KeptTuneLevels(level()),
+        SettingChange::KeptTxPowers(vec![power]),
+        SettingChange::KeptCommonAudioDrive(audio_drive::LEVEL_MIN_DB),
+    ];
+    let twins_values = |v: &SettingsValues| {
+        (
+            v.kept_audio_drives.clone(),
+            v.kept_tune_levels.clone(),
+            v.kept_tx_powers.clone(),
+            v.kept_common_audio_drive,
+        )
+    };
+    // Every row is judged, so that a failure names each value that is wrong.
+    let mut wrong = Vec::new();
+    for kept in rows {
+        let mut operators = Bench::new();
+        let before = operators.values().revision;
+        assert_taken(&operators.save(vec![kept.clone()]));
+        let risen = operators.values().revision - before;
+        assert_eq!(risen, 1, "{kept:?} named by the operator is one change");
+
+        let mut bench = Bench::new();
+        let before = bench.values();
+        assert_taken(&bench.ask(
+            SettingsConnection::RadioControllerSettings,
+            save(None, vec![kept.clone()]),
+        ));
+        let with_kept = twins_values(&bench.values());
+        assert_ne!(with_kept, twins_values(&before), "{kept:?} is a change");
+
+        let his = vec![SettingChange::Callsign("HB9BLA".into())];
+        let answer = bench.ask(op(), save(Some(before.revision), his));
+        if !matches!(answer, SettingsAnswer::Taken(_)) {
+            let reason = refusal(&answer).0;
+            let risen = bench.values().revision - before.revision;
+            wrong.push(format!(
+                "{kept:?}: his change refused with {reason:?}, revision risen by {risen}"
+            ));
+            continue;
+        }
+        let risen = bench.values().revision - before.revision;
+        if risen != 1 {
+            wrong.push(format!("{kept:?}: revision risen by {risen}, not by 1"));
+        }
+        let next = bench.restart().values();
+        assert_eq!(next.callsign, "HB9BLA", "{kept:?}: his change kept");
+        assert_eq!(twins_values(&next), with_kept, "{kept:?}: kept");
+    }
+    assert!(
+        wrong.is_empty(),
+        "a level or an output power kept meanwhile counts as a change of the operator's: {wrong:#?}"
+    );
 }
 
 /// What runs at a station and refuses a radio setting, in the order of WhatRuns.

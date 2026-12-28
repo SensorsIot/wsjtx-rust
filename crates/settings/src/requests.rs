@@ -371,6 +371,20 @@ fn view_value(change: &SettingChange) -> bool {
     )
 }
 
+/// Whether the radio controller's keeping of this value counts as no change of the settings, so
+/// that it refuses no change the operator makes meanwhile ('CL-005-07').
+fn kept_uncounted(change: &SettingChange) -> bool {
+    use SettingChange as C;
+    matches!(
+        change,
+        C::CatPlace(_)
+            | C::KeptAudioDrives(_)
+            | C::KeptTuneLevels(_)
+            | C::KeptTxPowers(_)
+            | C::KeptCommonAudioDrive(_)
+    )
+}
+
 /// Whether a connection carries a change of this value in a SaveShack.
 fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
     use DisplaySettingChange as D;
@@ -454,11 +468,9 @@ fn save_shack(
     if after.values.radio != ctx.store.values.radio {
         after.values.cat_place = None;
     }
-    // The radio controller's keeping of catPlace is no change of the settings ('CL-005-07').
-    let cat_place_only = changes
-        .iter()
-        .all(|c| matches!(c, SettingChange::CatPlace(_)));
-    if !view && !cat_place_only {
+    let uncounted = connection == SettingsConnection::RadioControllerSettings
+        && changes.iter().all(kept_uncounted);
+    if !view && !uncounted {
         after.values.revision += 1;
     }
     after.derive();

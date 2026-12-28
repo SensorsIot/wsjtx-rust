@@ -5,14 +5,14 @@
 use std::sync::atomic::Ordering;
 
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{OperatingMode, SettingChange};
+use wsjt_rust_settings::{BandPower, OperatingMode, SaveShack, SettingChange};
 use wsjt_rust_shacklog::{LoTWUploadCause, LoTWUploadFailure};
-use wsjt_rust_ui::{ShackValue, ShackValueName};
+use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName};
 
 use crate::common::course::{Course, Other, OTHER_HZ};
 use crate::common::program::{
-    period_ms, station_locations, taken, RadioSetup, Start, TestProgram, CALLSIGN, OTHER, STEP_MS,
-    TQSL_FAILS,
+    kept_settings, period_ms, station_locations, taken, RadioSetup, Start, TestProgram, CALLSIGN,
+    OTHER, STEP_MS, TQSL_FAILS,
 };
 use crate::common::TestFolder;
 
@@ -77,24 +77,42 @@ fn another_band_and_mode_move_the_radio_empty_band_activity_and_set_the_bands_po
     course.ends();
 }
 
-/// What the operator set is there again at the next start, the output power he entered among it, and
-/// nothing is sent by itself: else he transmits with settings he did not choose.
+/// What the operator set is there again at the next start, the output power he entered and a setting
+/// he changed right after it among it, and nothing is sent by itself: else his entry is refused or
+/// lost, or he transmits with settings he did not choose.
 // Proves: TC-000-018
 #[test]
 fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto_does_not() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut course = Course::start(&start, OperatingMode::Ft4);
+    // The start's own saves are kept by now: only the output power's keeping comes after this.
+    let shown_before = course.program.revision();
+    assert!(shown_before.is_some(), "the revision shown");
     course.sets_power("40m", 40);
+    let power = BandPower {
+        band: "40m".into(),
+        power_pct: 40,
+    };
+    course.program.run_until("the output power kept", |p| {
+        kept_settings(&p.data_directory).is_some_and(|k| k.kept_tx_powers.contains(&power))
+    });
+    // Only a comment retained is there at the next start. Given once: `TestProgram::save` would
+    // try again after a revisionConflict.
+    let save = SaveShack {
+        expected_revision: shown_before,
+        changes: vec![
+            SettingChange::RetainQsoComment(true),
+            SettingChange::QsoComment(Some("tnx".into())),
+            station_locations(&[(CALLSIGN, "Home")]),
+        ],
+    };
+    let answer = course.program.shack_act(ShackAct::SaveShack(save));
+    assert!(
+        taken(&answer),
+        "settings changed right after an output power are taken at the first try: {answer:?}"
+    );
     course.selects(OperatingMode::Ft4, "40m");
-    // Only a comment retained is there at the next start.
-    let changes = vec![
-        SettingChange::RetainQsoComment(true),
-        SettingChange::QsoComment(Some("tnx".into())),
-        station_locations(&[(CALLSIGN, "Home")]),
-    ];
-    let answer = course.program.save(changes);
-    assert!(taken(&answer), "the settings: {answer:?}");
 
     course.sets_auto(true);
     course.hears("CQ W9XYZ EN37");

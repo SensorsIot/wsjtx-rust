@@ -532,10 +532,12 @@ package WsjtRustNeeds {
                        back. */
             }
             enum settingThenNextStart {
-                doc /* A setting is changed, and the closing is confirmed during a transmission with
-                       Auto on: the transmitter goes off, and the upload to LoTW fails. After the
-                       next start the setting, the band, the OperatingMode and the shack log are as
-                       before, and Auto is off. */
+                doc /* The output power of a band is set and kept; then a change of a setting, made
+                       from the revision before the output power was set, is taken. The closing is
+                       confirmed during a transmission with Auto on: the transmitter goes off, and
+                       the upload to LoTW fails. After the next start the output power, the
+                       setting, the band, the OperatingMode and the shack log are as before, and
+                       Auto is off. */
             }
         }
         in course : Course default Course::bandAndOperatingMode {
