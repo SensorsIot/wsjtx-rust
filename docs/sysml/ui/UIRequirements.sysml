@@ -66,9 +66,9 @@ package WsjtRustUIRequirements {
              A text of the station, a callsign or a message, shows as text. Lists, frequencies and
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
-             request is refused or held back then ('CL-039-35') is disabled, titled 'Auto
-             is on: only the halts act'; a row of Band Activity offers 'Wanted' or 'Not wanted'
-             alone (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
+             request is refused or held back then ('CL-039-35') is disabled, and its title
+             says that Auto holds it; a row of Band Activity offers 'Wanted' or 'Not wanted' alone
+             (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
@@ -514,10 +514,9 @@ package WsjtRustUIRequirements {
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
              with "*" or "?" matches it. 'Wanted' gives the settings one CreateEntry of wantedList
              with that callsign as WantedEntry::pattern, 'Not wanted' one DeleteEntry of
-             wantedList with that callsign as its key; each carries as expectedRevision the
-             wantedListRevision the settings gave last when the choice is pressed, and goes over
-             the controls' settingsPort (settingsUI). Neither changes a QSO, a transmission or the
-             ignore list. A refusal or a failure shows in the result line (CL-010-16).
+             wantedList with that callsign as its key; each goes over the controls' settingsPort
+             (settingsUI). Neither changes a QSO, a transmission or the ignore list. A refusal or a
+             failure shows in the result line (CL-010-16).
              What the other button opened stays open while values come, and as it was then: a
              change of wantedList meanwhile does not turn a choice into its opposite, and the
              settings refuse a request the list does not fit by then (entryExists, entryUnknown,
@@ -601,6 +600,13 @@ package WsjtRustUIRequirements {
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        objective {
+            verify 'CL-113-01' { subject :>> bandActivity = bandActivity; }
+        }
     }
 
     requirement <'CL-050-09'> 'Rx Frequency' {
@@ -748,9 +754,11 @@ package WsjtRustUIRequirements {
         }
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
-                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
-                 the exit code> · they go when the server next stops'; an exit code shows only
-                 where the failure has one. */
+                 order. It names the callsign, the number of QSOs not sent and the cause in words,
+                 with the exit code where the failure has one, and says that they go when the server
+                 next stops or, where the callsign is among
+                 logFilePort::logsWithoutStationLocation, that they do not go without a station
+                 location. */
         }
         enum lotwQSOsNotSigned {
             doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:
@@ -916,10 +924,11 @@ package WsjtRustUIRequirements {
              failure, an audio drive or an output power also where the transmitter twin did not
              take it ('CL-044-12'). A refusal, a failure or a missing answer that does not show, as
              CL-073-01 says, holds back no tab, nor does an Update, the Reset of the working
-             frequencies, a Refresh or a file chosen. After every other refusal, the field's own
-             among them, failure or missing answer the tab shown stays, and the next click opens
-             the other tab; a setting's field left shows its owner's value again, but in the editor
-             of CL-097-12 it keeps the text as said there.
+             frequencies, a Refresh, a file chosen or a 'Wanted' or 'Not wanted' on a row
+             (CL-037-05). After every other refusal, the field's own among them, failure or missing
+             answer the tab shown stays, and the next click opens the other tab; a setting's field
+             left shows its owner's value again, but in the editor of CL-097-12 it keeps the text
+             as said there.
              A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
              or one the tab does not show (revisionConflict, storageUnavailable), at the field or
              the list its change was made in; a change refused while something that uses its value
@@ -933,10 +942,10 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number, or empty, says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, or a change, typed or chosen, waits to be
-             given (CL-073-01), a close or a reload of the window brings the browser's own
-             question whether to leave the page, but not from shackClosing true until the ShackUI
-             is given it as false; none comes otherwise.
+             While a typed change has not been given, or a change waits to be given (CL-073-01), a
+             close or a reload of the window brings the browser's own question whether to leave the
+             page, but not from shackClosing true until the ShackUI is given it as false; none
+             comes otherwise.
              The audio drives, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; an audio drive or an output power changed gives it
              SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While
@@ -1342,11 +1351,31 @@ package WsjtRustUIRequirements {
              holds.
              A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
              several changes of one field that come while the earlier waits, the UI gives only the
-             last. An earlier one that was answered never makes the owner refuse the later one, as
-             by the revision ('CL-005-07'); after one left without an answer the later one goes
-             with the values and the revision the owner has given by then, and can be refused with
-             revisionConflict where the owner has taken the earlier one unseen. When the later one
-             is refused its reason shows, and the value stays as its owner gives it.
+             last. After one left without an answer the later one goes with the values the owner
+             has given by then, and can be refused with revisionConflict where the owner has taken
+             the earlier one unseen. When the later one is refused its reason shows, and the value
+             stays as its owner gives it.
+             The requests to the settings of one BrowserPage, from the ShackUI and from every
+             StationUI it shows, a detached one too, that carry an expectedRevision stand in one
+             order for each revision that counts them ('CL-005-07'), the order in which the
+             operator made them, whatever value each is of: each is given once the one before it in
+             the order of its revision has been answered, taken or not, or its link has failed.
+             A request for one value or one member carries the newest revision the page knows when
+             it is given, the one the settings gave last or the higher one the page's own changes
+             led to. One that gives cabrilloHeader, udpTargets or lotwStationLocations whole
+             carries the revision of the values it was made from, raised by the page's own changes
+             of the same order taken since. So no request that was answered makes the settings
+             refuse a later one of its order with revisionConflict. A change made elsewhere
+             meanwhile, or one a part has kept, the transmitter twin's after an output power or an
+             audio drive ('CL-044-12') among them, still can; and such a list or header changed
+             elsewhere after the page last had it is not overwritten: the request is refused.
+             Each member of a collection ('CL-039-01') created, changed by a button or deleted is a
+             request of its own: two that wait, as two 'Wanted', are never put together as one, and
+             neither takes the place of the other.
+             A request that waits for this, a StationUI's too, brings the browser's question before
+             the page is left (CL-227-01). A StationUI's that waits when shackClosing turns true is
+             not given either and counts as refused, with the reason that the server stops, in its
+             result line. A request without expectedRevision waits for none of these.
              Neither the answer to the earlier change nor a value given meanwhile takes away a
              text typed since.
              Where one request carries several fields together, as a SetLogFields, a
@@ -1360,18 +1389,22 @@ package WsjtRustUIRequirements {
              refused, failed or left without an answer is not carried on.
              No other press of a button, no step by a button, the wheel or a key and no click in
              the waterfall or on the bar of a free slot waits for an earlier change, a halt least
-             of all. When such an act sets the same value, as a step, Free, Tx=Rx, Rx=Tx or such a
-             click sets an offset, the change of that value that still waits is dropped, so that
-             the last act holds.
-             The editor of CL-097-12 differs: it gives its requests one after the other, whatever
-             value they are of, each of them and in order, those of its Copy, Delete and Factory
-             reset among them. What each carries, what stays at its control after a refusal, and
-             what becomes of one that still waits when the shack closes, is as CL-097-12 says.
-             A change that waits is not given yet: it holds the load of a new build ('CL-051-02'),
-             and one made in Settings or in a station's Settings is dropped with what was typed
-             there when the question for new settings shows (CL-010-40). That question is the
-             exception: while the answer to one of its two requests is awaited, a press there
-             gives nothing, as CL-010-40 says, and nothing waits.
+             of all, but for a button whose request carries an expectedRevision: it waits as said
+             above. When an act that does not wait sets the same value, as a step, Free, Tx=Rx,
+             Rx=Tx or such a click sets an offset, the change of that value that still waits is
+             dropped, so that the last act holds.
+             The editor of CL-097-12 differs: it gives every change made in it, not only the last
+             of a field, in the order and at the time CL-097-12 says. A request of it takes its
+             place in the order of its revision only once the editor can give it. The page's other
+             requests wait for those before them in that order, but not for the settings' values.
+             Which values each of the editor's carries, what stays at its control after a refusal,
+             and what becomes of one that still waits when the shack closes, is as CL-097-12 says.
+             A change or a request that waits is not given yet: it holds the load of a new build
+             ('CL-051-02'), and one made in Settings or in a station's Settings is dropped with
+             what was typed there when the question for new settings shows (CL-010-40). The path
+             given in that question stands in the order of its revision, behind an earlier request;
+             but from the press for one of the question's two requests until its outcome, a second
+             press there gives nothing, as CL-010-40 says, and does not wait.
              A change given after it has waited is no next request for any place that shows a
              refusal (CL-010-16), a field, a list or the result line: the reason of a refused
              change of another field stays. Where a further change of the field has been given
@@ -1390,6 +1423,13 @@ package WsjtRustUIRequirements {
                 + "'No answer from the server'";
         }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-073-004'> 'Changes made quickly one after the other given in order' {
+        subject shack : WsjtRustShack::Shack;
+        objective {
+            verify 'CL-073-01' { subject :>> ui = shack.shackUI; }
+        }
     }
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
@@ -1457,12 +1497,10 @@ package WsjtRustUIRequirements {
              form of the DXCC entities, gives nothing and stays as long as a refused value, its
              reason at that field, whatever is answered for the rest of its group; a request for
              another change carries the settings' value of that key.
-             The editor gives one request at a time: a change made while the one before waits for
-             its answer, or before the settings' values after that answer have come, is given after
-             it, in order and with the revision they then have, also when Settings has been closed
-             meanwhile; so a change of the editor that was answered refuses none after it with
-             revisionConflict.
-             While the socket alone is lost, a change waits until the settings' values come again.
+             The editor gives one request at a time, in order, each only once its own one before
+             has been answered or its link has failed and, where that one was taken, the settings'
+             values after its answer have come too, also when Settings has been closed meanwhile.
+             While the socket alone is lost, its changes wait until the values come again.
              What still waits when shackClosing turns true is given neither then nor after the new
              start: a change counts as one without an answer and stays at its control with that
              reason (CL-073-01); where Settings is closed, the reason shows in the result line.

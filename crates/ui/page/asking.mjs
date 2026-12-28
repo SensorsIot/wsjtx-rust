@@ -7,6 +7,15 @@ import { ERROR_ENTRIES, words } from "./words.mjs";
 /** What shows where a refusal would, when the link fails before the answer comes ('CL-073-01'). */
 export const NO_ANSWER = "No answer from the server";
 
+/** Why Settings takes no change while the server stops, nor a change that waits is given
+ * ('CL-227-01'). */
+export const STOPPING = "The server is stopping";
+
+/** The revision that counts a collection of the settings; `revision` counts every other one, and every
+ * value ('CL-005-07'). */
+const COLLECTION_REVISIONS = Object.freeze({ wanted_list: "wanted_list_revision", operating_strategies: "strategies_revision" });
+export const revisionNameOf = (collection) => COLLECTION_REVISIONS[collection] ?? "revision";
+
 /** A text put into a place. isShown says whether it still stands there; clear takes it away, but no
  * text that has come in its place.
  * @typedef {{isShown(): boolean, clear(): void}} Said */
@@ -54,38 +63,117 @@ export function buildKnown(shownNow) {
   };
 }
 
+/** A request that waits in an order: `give` gives it when its turn comes, and its promise ends with the
+ * outcome; `close` ends it as the shack closes.
+ * @typedef {{give(): Promise<void>|void, close?: () => void}} Place */
+
+/** Builds the orders of the requests to the settings that carry a revision, one for each revision by its
+ * name, and what the page knows of these revisions. The page has them once, for all its UIs: the
+ * settings refuse a request made from the revision before the last change, whichever UI gave that
+ * ('CL-073-01').
+ * @param {(name: string) => unknown} shackValue a value of the ShackUI
+ * @returns {{enter(name: string, place: Place): void, leave(place: Place): void,
+ *   isFree(name: string): boolean, isWaiting(): boolean, isStopping(): boolean, close(): void,
+ *   counting(act: Function): Function, revisionOf(name: string): object, isBehind(name: string): boolean,
+ *   connected(): void}} enter gives a place its turn once those before it have their outcome, at once
+ *   where there is none; leave takes one away that waits; close closes all that wait. counting makes
+ *   an act count the changes taken. revisionOf gives the newest revision as `expected_revision`, for a
+ *   request given now; isBehind says whether the settings have taken a change of this page and what
+ *   they give is still from before it; connected tells of a new socket */
+export function buildOrders(shackValue) {
+  /** The revisions by this page's own changes taken on this socket, which the settings may give only
+   * after their answer. */
+  const counted = new Map();
+  const orders = new Map();
+  const orderOf = (name) => {
+    if (!orders.has(name)) orders.set(name, { isGiving: false, places: [] });
+    return orders.get(name);
+  };
+  const goOn = async (order) => {
+    if (order.isGiving || order.places.length === 0) return;
+    order.isGiving = true;
+    try {
+      await order.places.shift().give();
+    } finally {
+      order.isGiving = false;
+      goOn(order);
+    }
+  };
+  return {
+    enter(name, place) {
+      const order = orderOf(name);
+      order.places.push(place);
+      goOn(order);
+    },
+    leave(place) {
+      for (const order of orders.values()) order.places = order.places.filter((one) => one !== place);
+    },
+    isFree(name) {
+      const { isGiving, places } = orderOf(name);
+      return !isGiving && places.length === 0;
+    },
+    isWaiting: () => [...orders.values()].some(({ places }) => places.length > 0),
+    isStopping: () => shackValue("shack_closing") === true,
+    close() {
+      for (const order of orders.values()) for (const place of order.places.splice(0)) place.close?.();
+    },
+    counting: (act) => async (name, features) => {
+      const answer = await act(name, features);
+      const from = features.expected_revision;
+      if (answer.taken && Number.isInteger(from)) counted.set(revisionNameOf(features.collection), from + 1);
+      return answer;
+    },
+    revisionOf(name) {
+      const given = shackValue(name);
+      return Number.isInteger(given) ? { expected_revision: Math.max(given, counted.get(name) ?? 0) } : {};
+    },
+    isBehind(name) {
+      const given = shackValue(name);
+      return Number.isInteger(given) && (counted.get(name) ?? 0) > given;
+    },
+    connected: () => counted.clear(),
+  };
+}
+
 /** A change of a value, for `change` of buildAsking.
  * @typedef {object} Change
  * @property {(changes: Change[], request: (name: string, features: object) => Promise<object>) =>
  *   Promise<object>|null} give gives its request, called when it is given; `changes` are all those of
  *   the value it is given with, the oldest first. null where nothing is left to change
  * @property {string} [field] the field it changes, where the value has several; else the value itself
+ * @property {string} [order] the revision its request carries: it stands in the order of that one
  * @property {boolean} [isAtOnce] it waits for nothing, and the changes of the value that wait are
  *   dropped
  * @property {boolean} [isTypedWith] the question for new settings drops it while it waits
  * @property {() => void} [clear] takes the refusals away that end with the next request; not called
  *   where the change has waited
- * @property {(text: string, answer: object) => Said} [refused] shows its refusal, else the line does
+ * @property {(text: string, answer: object) => Said|void} [refused] shows its refusal, else the line does
  * @property {() => boolean} [takeBack] puts its text back into its field as typed and not given, where
  *   the shack closes; false where it cannot */
 
 /** Builds the result line and the way every request of a UI takes ('CL-010-16', 'CL-073-01').
  * @param {Document} document
  * @param {(name: string, features: object) => Promise<object>} act
- * @param {() => string|null} [closingNow] why no change is given after it has waited, else null
+ * @param {ReturnType<typeof buildOrders>} orders those of the page
+ * @param {() => boolean} [isClosing] whether no change without an order is given after it has waited;
+ *   for one in an order `orders` says it
  * @returns {{line: HTMLElement, say(text: string): Said, follow(textNow: () => string): void,
  *   showFollowed(): void, endFollowed(): void,
  *   give(name: string, features: object, refused?: (text: string, answer: object) => void,
- *   isLater?: boolean): Promise<object>, change(key: string, change: Change): Promise<object>,
+ *   isLater?: boolean): Promise<object>, change(key: string|null, change: Change): Promise<object>,
+ *   changeMember(name: string, collection: string, features: () => object, of?: object): Promise<object>,
  *   isWaiting(): boolean, drop(): void, close(): void}} give and change never reject. give gives a
  *   request at once; `refused` shows a refusal elsewhere than in the line, and a request given later
  *   than the operator made it leaves the line as it is. change gives a change of the value of this key
- *   once those before it are answered; isHidden of its answer says that it was dropped, or that a
+ *   once those before it are answered, and those before it in its order; at null it is one of its own,
+ *   which no other takes the place of. changeMember gives so the request `name` that creates or
+ *   deletes a member of a collection of the settings, with what `features` gives then and `of` as
+ *   further members of the Change. isHidden of its answer says that it was dropped, or that a
  *   refusal does not show since a further change of its field has come. isWaiting says whether a change
  *   waits; drop drops those of isTypedWith that wait, and close all, as the shack closes.
  *   After follow the line shows what textNow gives, anew at each showFollowed, until the next
  *   request or say; endFollowed empties it of that and leaves any other text */
-export function buildAsking(document, act, closingNow = () => null) {
+export function buildAsking(document, act, orders, isClosing = () => false) {
   const line = make(document, "output", { class: "result", "data-text": "result" });
   /** Gives the text of a value the line follows; null while it follows none. */
   let followed = null;
@@ -111,10 +199,11 @@ export function buildAsking(document, act, closingNow = () => null) {
   };
 
   /** The changes of each value by its key: `given` those whose answer is awaited, `waiting` those not
-   * given yet, `last` the change of each field that counts, `said` its refusal shown. */
+   * given yet, `place` theirs in an order, null for none, `last` the change of each field that counts,
+   * `said` its refusal shown. */
   const courses = new Map();
   const courseOf = (key) => {
-    if (!courses.has(key)) courses.set(key, { given: [], waiting: [], last: new Map(), said: new Map() });
+    if (!courses.has(key)) courses.set(key, { given: [], waiting: [], place: null, last: new Map(), said: new Map() });
     return courses.get(key);
   };
   const refuse = (course, change, text, answer) => {
@@ -130,8 +219,28 @@ export function buildAsking(document, act, closingNow = () => null) {
       forget(course, change, false);
       return;
     }
-    refuse(course, change, closingNow(), {});
+    refuse(course, change, STOPPING, {});
     change.end({ taken: false, isHidden: false });
+  };
+  const leaveOrder = (course) => {
+    if (course.place !== null) orders.leave(course.place);
+    course.place = null;
+  };
+  const closeCourse = (course) => {
+    leaveOrder(course);
+    for (const change of course.waiting.splice(0)) endByClosing(course, change);
+  };
+  /** What waits of a value has one place in the order, that of the oldest change of it. */
+  const enterOrder = (course, name, hasWaited) => {
+    if (course.place !== null) return;
+    course.place = {
+      give() {
+        course.place = null;
+        return run(course, course.waiting.splice(0), hasWaited);
+      },
+      close: () => closeCourse(course),
+    };
+    orders.enter(name, course.place);
   };
 
   async function run(course, changes, hasWaited) {
@@ -147,7 +256,32 @@ export function buildAsking(document, act, closingNow = () => null) {
       if (!answer.taken && !isHidden) refuse(course, change, textOf(answer), answer);
       change.end({ ...answer, isHidden });
     }
-    if (course.given.length === 0 && course.waiting.length > 0) run(course, course.waiting.splice(0), true);
+    if (course.place === null && course.given.length === 0 && course.waiting.length > 0) run(course, course.waiting.splice(0), true);
+  }
+
+  function giveInTurn(key, given) {
+    const id = key ?? Symbol(given.order);
+    const course = courseOf(id);
+    const answering = new Promise((end) => {
+      const change = { ...given, field: given.field ?? id, end };
+      const isReplaced = (one) => change.isAtOnce || one.field === change.field;
+      const replaced = course.waiting.filter(isReplaced);
+      course.waiting = course.waiting.filter((one) => !isReplaced(one));
+      if (course.waiting.length === 0) leaveOrder(course);
+      for (const one of replaced) one.end({ taken: false, isHidden: true });
+      course.said.get(change.field)?.clear();
+      course.last.set(change.field, change);
+      const { order } = change;
+      const isFree = order ? orders.isFree(order) : change.isAtOnce || course.given.length === 0;
+      if (!isFree && (order ? orders.isStopping() : isClosing())) {
+        endByClosing(course, change);
+      } else if (order) {
+        course.waiting.push(change);
+        enterOrder(course, order, !isFree);
+      } else if (isFree) run(course, [change], false);
+      else course.waiting.push(change);
+    });
+    return key === null ? answering.finally(() => courses.delete(id)) : answering;
   }
 
   return {
@@ -167,31 +301,23 @@ export function buildAsking(document, act, closingNow = () => null) {
       if (!answer.taken) refused(textOf(answer), answer);
       return answer;
     },
-    change(key, given) {
-      const course = courseOf(key);
-      return new Promise((end) => {
-        const change = { ...given, field: given.field ?? key, end };
-        const isReplaced = (one) => change.isAtOnce || one.field === change.field;
-        const replaced = course.waiting.filter(isReplaced);
-        course.waiting = course.waiting.filter((one) => !isReplaced(one));
-        for (const one of replaced) one.end({ taken: false, isHidden: true });
-        course.said.get(change.field)?.clear();
-        course.last.set(change.field, change);
-        if (change.isAtOnce || course.given.length === 0) run(course, [change], false);
-        else if (closingNow() !== null) endByClosing(course, change);
-        else course.waiting.push(change);
-      });
+    change: giveInTurn,
+    changeMember(name, collection, features, of = {}) {
+      const order = revisionNameOf(collection);
+      const give = (_, request) => request(name, { collection, ...orders.revisionOf(order), ...features() });
+      return giveInTurn(null, { ...of, order, give });
     },
     isWaiting: () => [...courses.values()].some((course) => course.waiting.length > 0),
     drop() {
       for (const course of courses.values()) {
         const dropped = course.waiting.filter((one) => one.isTypedWith);
         course.waiting = course.waiting.filter((one) => !one.isTypedWith);
+        if (course.waiting.length === 0) leaveOrder(course);
         for (const change of dropped) forget(course, change, true);
       }
     },
     close() {
-      for (const course of courses.values()) for (const change of course.waiting.splice(0)) endByClosing(course, change);
+      for (const course of courses.values()) closeCourse(course);
     },
   };
 }

@@ -21,7 +21,8 @@ answers the CI-V commands Hamlib uses that it lacks: 25 and 26 (the frequency an
 VFO), 07 00, 07 01 and 07 B0 (choose and exchange the VFO), 16 46 (VOX), 1A 03 (filter width) and
 14 0C (keying speed). Every line of COMMAND's output and error stream passes through; a line
 holding `TESTER:` is done (the dial turned, the transport made silent or answering again, a key
-command taken but not followed, the ALC raised for 60 s) and answered by a line `ic7300_simulator:`.
+command taken but not followed, the ALC raised, for 60 s
+or until it is lowered) and answered by a line `ic7300_simulator:`.
 
 At the end, also after an error or Ctrl-C, COMMAND and all it started are ended and the
 simulator is stopped; at Ctrl-C the simulator's process gets 30 s for that before it is killed.
@@ -52,7 +53,7 @@ TESTS_PORT = "WSJT_RUST_TEST_SIMULATOR_PORT"   # the port the tests open, for CO
 GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
 NETWORK = "network"   # in place of a serial port: a free port of 127.0.0.1
-ALC_SECONDS = 60      # how long a raised ALC stays
+ALC_SECONDS = 60      # how long a raised ALC stays that no line lowers
 
 
 class Fault(Exception):
@@ -101,7 +102,7 @@ class Tester:
     """What the tester does for a line `TESTER:`, on the simulator `sim`."""
 
     def __init__(self, sim):
-        self.sim, self.key_taken = sim, threading.Event()
+        self.sim, self.key_taken, self.lowers = sim, threading.Event(), None
         plain = sim.radio.configure
 
         def configure(**fields):    # a key taken while key_taken is set is not followed
@@ -126,10 +127,14 @@ class Tester:
         elif "answers again" in text:
             self.sim.clear_fault("civ_timeout")
         elif "raise the alc" in text:
+            self.stay()
             self.sim.configure({"alc_raw": 40})
-            timer = threading.Timer(ALC_SECONDS, lambda: self.sim.configure({"alc_raw": None}))
-            timer.daemon = True
-            timer.start()
+            self.lowers = threading.Timer(ALC_SECONDS, lambda: self.sim.configure({"alc_raw": None}))
+            self.lowers.daemon = True
+            self.lowers.start()
+        elif "lower the alc" in text:
+            self.stay()
+            self.sim.configure({"alc_raw": None})
         elif "transport_start" in text:
             # A test before may have left it silent; a key it takes stays so until its test says.
             self.sim.clear_fault("civ_timeout")
@@ -137,6 +142,11 @@ class Tester:
         else:
             return "NOT KNOWN"
         return "done"
+
+    def stay(self):
+        """The ALC raised before is not lowered by its time any more."""
+        if self.lowers:
+            self.lowers.cancel()
 
 
 def add_civ(radio, bcd, unbcd):

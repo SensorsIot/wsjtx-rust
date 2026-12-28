@@ -86,6 +86,7 @@
 //                                       where no row lies under it
 
 import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, setMark, tell } from "./dom.mjs";
+import { buildOrders } from "./asking.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
@@ -378,7 +379,9 @@ export function start(document, window, browser) {
 
   const shackPlace = make(document, "div", { class: "shack-place" });
   document.body.append(shackPlace);
-  const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features), now);
+  const orders = buildOrders((name) => shackShown?.values.get(name));
+  const actOf = (letter) => orders.counting((name, features) => giveAct(fetch, letter, name, features));
+  const shackUI = buildShackUI(shackPlace, actOf(null), now, orders);
   prepare(document, window, shackPlace);
   answerAll(document.body);
   showLink();
@@ -424,7 +427,7 @@ export function start(document, window, browser) {
     answerTo(element, "radio_list", () => getRadioList(fetch));
     answerTo(element, "settings_tab", ({ section }) => link.settings(section));
     answerTo(element, "drop_typed", () => documents().forEach(dropTyped));
-    answerTo(element, "has_typed", () => documents().some(hasTyped));
+    answerTo(element, "has_typed", () => orders.isWaiting() || documents().some(hasTyped));
     answerTo(element, "upload_log", ({ file, progress }) => uploadLogFile(fetch, file, progress));
     answerTo(element, "save_file", ({ name, text }) => browser.saveFile(name, text));
     answerTo(element, "play_sound", ({ name }) => browser.playSound(name));
@@ -455,6 +458,7 @@ export function start(document, window, browser) {
     connected(isOpen) {
       isConnected = isOpen;
       showLink();
+      if (isOpen) orders.connected();
       // Of the socket before nothing decides: the whole opening of the next one does.
       otherBuild = null;
       shackUI.stale(!isOpen);
@@ -491,6 +495,8 @@ export function start(document, window, browser) {
       for (const open of windows.values()) showTheme(open.window.document);
       placeStations();
       for (const one of stations.values()) one.ui.show(link.shown(one.letter), shackShown, names);
+      // Also what waits of a StationUI that has been built anew since.
+      if (orders.isStopping()) orders.close();
     } else {
       const one = stations.get(station);
       if (one && item) tell(one.place, "item", { name: names[0], item });
@@ -522,7 +528,8 @@ export function start(document, window, browser) {
       if (known?.place === where) continue;
       if (known) known.place.replaceChildren();
       const place = where;
-      const ui = buildStationUI(place, letter, (name, features) => giveAct(fetch, letter, name, features), now);
+      const say = (text) => stations.get(letter)?.ui.say(text);
+      const ui = buildStationUI(place, letter, actOf(letter), now, { orders, say });
       stations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
       if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);
@@ -628,7 +635,7 @@ export function start(document, window, browser) {
     // ('CL-010-40').
     const docs = documents();
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]:not([data-overlay=settings_question])") !== null);
-    if (isBusy || isAsking || docs.some(holdsLoad)) return;
+    if (isBusy || isAsking || orders.isWaiting() || docs.some(holdsLoad)) return;
     storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
     browser.reload();
   }
