@@ -73,6 +73,8 @@ fn time_condition(program: &TestProgram) -> ShackTimeCondition {
 /// period, so that the nearer way round is the right one ('CL-043-04').
 const PC_CLOCK_BEHIND_MS: i64 = 2000;
 
+// After the PC clock was far off, the operator's CQ goes out only once the page shows the shack time as
+// synchronized again; otherwise it would stay held back, or go out at the wrong time.
 // Proves: TC-000-017
 #[test]
 fn with_the_pc_clock_far_off_a_cq_waits_until_the_shack_time_is_synchronized() {
