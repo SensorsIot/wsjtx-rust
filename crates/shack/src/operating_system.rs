@@ -687,7 +687,7 @@ impl Drop for LogWriter {
 }
 
 /// The name of the file that link-traffic.log becomes ('CL-003-05').
-pub(crate) const OLDER_FILE_NAME: &str = "link-traffic.1.log";
+const OLDER_FILE_NAME: &str = "link-traffic.1.log";
 
 fn write_lines(folder: &Path, files: &LogFiles, waiting: &Receiver<String>) {
     let mut open = None;

@@ -40,9 +40,14 @@ version takes its place and starts. The last line says how it ended:
 | 3 | Not now. The line names the reason and what runs now. Run the same command later: it goes on from there. |
 | any other | It failed. The line names the reason and what runs now. |
 
-The install ends with "not now" and closes nothing while a station has Auto on, transmits, tunes, has a
-QSO or has a message to send. It does the same while a running program does not answer: close that program
-yourself, then run the command again.
+The install ends with "not now" and closes nothing while a station transmits, tunes, has a QSO or has a
+message to send. It does the same while a running program does not answer: close that program yourself,
+then run the command again.
+
+**Auto on does not hold an install up.** The install switches Auto on again at each station where it was
+on, as soon as that station receives, also when the version before it comes back. A line for each of these
+stations says that Auto is on again, or why not: then switch it on yourself. After every other start of
+the program Auto is off.
 
 **If the new version does not work,** the version before it comes back with your files as they were. What
 the new version wrote is set aside, not deleted; the last line names the folder. If the last line also says
@@ -51,20 +56,10 @@ that the logs there hold QSOs that your logs lack, import every log file in that
 your logs have already is not added again.
 
 **If an install was cut off,** for example by a power failure, run the same command again. It finishes the
-install or brings the version before it back.
-
-## The first install after an earlier station
-
-If the station "WSTX Rust" is on the PC, the first install closes it, switches its scheduled task off and
-takes over its settings, its TLS files and its log. Its own files are only read and stay where they are.
-The report `%LOCALAPPDATA%\wsjt-rust\Install\take-over.txt` lists what came over and what has no counterpart.
-Later installs leave it as it is.
-Choose your strategy once on the page of the program: which one was active is not known.
-
-Nothing is taken over where your data folder already holds a file of the program.
-
-If Windows refuses to switch the scheduled task off, nothing is changed. The last line then names one
-command: run it once in a PowerShell window opened as administrator, and repeat the install.
+install or brings the version before it back. It does not bring back the Auto that the cut-off install
+switched off: switch it on yourself afterwards. If you have switched Auto on before you run the command
+again, it can end with "not now" and name the station that has Auto on: switch Auto off there and run it
+once more.
 
 ## Reach the program from another device
 
