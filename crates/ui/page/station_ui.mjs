@@ -396,7 +396,11 @@ export function buildStationUI(place, letter, act, now) {
     const box = ui.getBoundingClientRect();
     const size = sizeOf(ui.ownerDocument);
     panel.style.left = `${Math.max(0, event.clientX - box.left) / size}px`;
-    panel.style.top = `${Math.max(0, event.clientY - box.top) / size}px`;
+    // Above the pointer where they would reach the controls: they never lie over the Emergency halt there.
+    const height = panel.getBoundingClientRect().height;
+    const isRoomBelow = event.clientY + height <= controls.getBoundingClientRect().top;
+    const top = isRoomBelow ? event.clientY : event.clientY - height;
+    panel.style.top = `${Math.max(0, top - box.top) / size}px`;
   }
 
   /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
