@@ -2001,5 +2001,5 @@ Log again:
   is: "The operator's request in a station's controls that the shack log sends that station's
     last QSO to the external log again."
   for: "A QSO reaches the external log also when that was not running."
-  limits: "It logs nothing new: a completed QSO is logged at its completion only."
+  limits: "It logs nothing new: a QSO is logged at its completion only."
   source: "ours: WSJT-X's Log QSO, which here only resends"

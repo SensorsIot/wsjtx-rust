@@ -305,10 +305,10 @@ package WsjtRustShack {
         }
         connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
-            doc /* A station's QSO hands the shack log its CompletedQSO at its completion, with its
-                   station's letter, and so is logged, and each contest serial as it goes on the
-                   air; the shack log gives every QSO the contest serial next. It flows both
-                   ways. */
+            doc /* A station's QSO hands the shack log its CompletedQSO at its completion, where
+                   'CL-085-02' gives one, with its station's letter, and so is logged, and each
+                   contest serial as it goes on the air; the shack log gives every QSO the contest
+                   serial next. It flows both ways. */
         }
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {

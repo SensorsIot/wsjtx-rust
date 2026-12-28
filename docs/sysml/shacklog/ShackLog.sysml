@@ -320,7 +320,7 @@ package WsjtRustShackLog {
     }
 
     port def ExternalLogPort {
-        doc /* Written from the shack log's side: each completed QSO, each DX call, each decoded
+        doc /* Written from the shack log's side: each CompletedQSO kept, each DX call, each decoded
                message of a station, each clearing of a station's decoded messages and the status
                of each station go out, the header schema of what arrives from the external log
                comes in. The external log uses the conjugate. */

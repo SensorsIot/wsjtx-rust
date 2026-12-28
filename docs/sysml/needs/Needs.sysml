@@ -317,16 +317,17 @@ package WsjtRustNeeds {
              how many calls a CQ ends ('CL-010-41').
              The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
-             'CL-011-04' says; at its completion it hands the shack log its CompletedQSO
-             ('CL-085-02'), which the shack log always takes ('CL-010-04'). When the other station
-             of a logged QSO shows that he did not copy the shack's last message, a start sends it
-             again ('CL-010-42').
-             When a QSO is completed, an exact entry of the wanted list with the other station's
-             callsign, added before the second in which the QSO ends, is off the list, and a pattern
-             stays on it: ranking reports the worked exact entry ('CL-124-03'), and the settings
-             take it off the list ('CL-039-01'). The one exception is a write error of the shack
-             log: the QSO is then not logged, an exact entry stays on the list, and the ShackUI
-             shows it ('CL-010-04'). */
+             'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where
+             'CL-085-02' gives one, and the shack log always takes it ('CL-010-04'). When the other
+             station of a logged QSO shows that he did not copy the shack's last message, a start
+             sends it again ('CL-010-42').
+             When a QSO is logged as a new record, an exact entry of the wanted list with the other
+             station's callsign, added before the second in which the QSO ends, is off the list, and
+             a pattern stays on it: ranking reports the worked exact entry ('CL-124-03'), and the
+             settings take it off the list ('CL-039-01'). A QSO in which the other station only
+             repeated a logged one ('CL-085-02') makes no record and leaves the entry on the list.
+             At a write error of the shack log the QSO is not logged, an exact entry stays on the
+             list, and the ShackUI shows it ('CL-010-04'). */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }

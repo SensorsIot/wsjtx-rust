@@ -199,8 +199,8 @@ package WsjtRustShackLogRequirements {
              has a record kept in this run. */
         @DiffersFromSource {
             what = "WSJT-X's Log QSO logs the QSO in progress; Log again only gives the "
-                + "station's last record again, since every completed QSO is logged at its "
-                + "completion ('CL-112-05').";
+                + "station's last record again, since a completed QSO is logged by itself at its "
+                + "completion, as 'CL-085-02' says ('CL-112-05').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
