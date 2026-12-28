@@ -445,11 +445,10 @@ body.detached {
   grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
 }
 
-/* 25 rows of one line, the head and the Tx row, and the divider in its smaller text
-   ('CL-113-01'). */
+/* 25 rows of one line, the head and the Tx row ('CL-113-01'). */
 :root[data-fitted] .band-activity .list {
   flex: none;
-  height: calc(28 * 1.35em + 3px + var(--spare));
+  height: calc(27 * 1.35em + 1px + var(--spare));
   /* The columns, their gaps, the row's padding and a scroll bar. */
   min-width: calc(118ch + 6 * 6px + 8px + 17px);
 }
@@ -518,13 +517,6 @@ body.detached {
 
 .list .row[data-row="fox_result"] {
   display: grid;
-}
-
-.period-divider {
-  border-top: 1px dashed var(--line);
-  color: var(--dim);
-  padding: 0 4px;
-  font-size: 12px;
 }
 
 .empty {
@@ -1176,11 +1168,11 @@ body[data-layout="stacked"] .list {
 }
 
 /* Band Activity keeps 25 rows here too (CL-113-01): room for 25 rows of two lines, each high enough
-   to tap, with the Tx row and the divider, and the page scrolls instead of the list. */
+   to tap, with the Tx row, and the page scrolls instead of the list. */
 body[data-layout="stacked"] .band-activity .list {
   flex: none;
   max-height: none;
-  min-height: calc(25 * max(40px, 2 * 1.35em) + 2 * 1.35em + 2px);
+  min-height: calc(25 * max(40px, 2 * 1.35em) + 1.35em + 1px);
 }
 
 body[data-layout="stacked"] .list .row.head {

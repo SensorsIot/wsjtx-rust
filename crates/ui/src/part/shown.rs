@@ -8,7 +8,6 @@ use crate::port::RankedMessageRef;
 use std::collections::{HashMap, HashSet, VecDeque};
 use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
-use wsjt_rust_settings::OperatingMode;
 
 /// The RankedMessages held before those that nobody can name or show are dropped: more than the two
 /// a decoded message can have of every one the band picture keeps.
@@ -53,7 +52,6 @@ struct Ranked {
 pub(super) struct ShownItems {
     /// The source that counts; 0 until the first one begins.
     source: u64,
-    operating_mode: Option<OperatingMode>,
     ranked: HashMap<RankedMessageRef, Ranked>,
     /// The number after the latest of the source.
     next_number: usize,
@@ -68,11 +66,6 @@ impl ShownItems {
     pub(super) fn new_source(&mut self) {
         self.source += 1;
         self.next_number = 0;
-    }
-
-    /// The OperatingMode, by which a period has its parity.
-    pub(super) fn set_operating_mode(&mut self, mode: OperatingMode) {
-        self.operating_mode = Some(mode);
     }
 
     /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03').
@@ -204,35 +197,21 @@ impl ShownItems {
             return;
         }
         let ranked = known.map_or_else(Vec::new, |at| self.periods.remove(at).ranked);
-        let parity = self.parity(start_ms);
-        let length_ms = self.period_ms();
-        self.periods.retain(|shown| {
-            let shown_parity = shown.start_ms.div_euclid(length_ms).rem_euclid(2);
-            shown.list.is_none() || (shown_parity != parity && !shown.transmit)
-        });
+        // One the station transmitted in takes no received one away.
+        let transmit = list.period_decoded.transmit_period;
+        self.periods
+            .retain(|shown| shown.list.is_none() || (transmit && !shown.transmit));
         let come = Period {
             source: period_source,
             start_ms,
             ranked,
             list: Some(item.clone()),
-            transmit: list.period_decoded.transmit_period,
+            transmit,
         };
         // A later period whose RankedMessages have begun to come stays the latest.
         let waits = self.periods.iter().position(|period| period.list.is_none());
         self.periods
             .insert(waits.unwrap_or(self.periods.len()), come);
-    }
-
-    /// OperatingModeFigures: 15 s in FT8 and 7.5 s in FT4.
-    fn period_ms(&self) -> i64 {
-        match self.operating_mode {
-            Some(OperatingMode::Ft4) => 7_500,
-            Some(OperatingMode::Ft8) | None => 15_000,
-        }
-    }
-
-    fn parity(&self, start_ms: i64) -> i64 {
-        start_ms.div_euclid(self.period_ms()).rem_euclid(2)
     }
 
     fn hold(

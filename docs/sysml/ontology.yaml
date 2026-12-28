@@ -201,7 +201,7 @@ StationUI:
 
 BandActivity:
   group: thing
-  is: "The list of the messages a station receives on its band, period by period, as ranking
+  is: "The list of the messages a station received on its band in the last period, as ranking
     treats them: ranked, with their tip, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
