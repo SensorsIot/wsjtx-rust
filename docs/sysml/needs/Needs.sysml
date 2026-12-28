@@ -301,7 +301,7 @@ package WsjtRustNeeds {
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
         doc /* When a station's QSO takes a QSO start, the shack MUST carry the QSO on message by
-             message, by itself, until it is completed and in the shack log, given up or halted.
+             message, by itself, until it is completed, given up or halted.
              For every station holds: manual is the standard operation. It is always there, whether
              Auto is on or off, and it is complete without Auto. Auto is an additional function:
              while it is on it does by itself what the operator does in manual, and it adds only its
