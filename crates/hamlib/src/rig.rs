@@ -76,7 +76,7 @@ unsafe fn text(p: *const c_char) -> String {
 
 /// One rig made by `rig_init`. It stays on the thread that made it.
 pub(crate) struct OpenRig {
-    rig: *mut ffi::Rig,
+    pub(crate) rig: *mut ffi::Rig,
     model: u32,
     /// `rig_open` has succeeded.
     open: bool,
@@ -495,7 +495,3 @@ pub(crate) fn passband_width(passband_hz: Option<i64>) -> Result<c_long, Exchang
             .ok_or(ExchangeFailure::Rejected),
     }
 }
-
-#[cfg(test)]
-#[path = "tests.rs"]
-mod tests;

@@ -14,6 +14,9 @@
 mod ffi;
 #[allow(unsafe_code, reason = "it calls the functions of Hamlib, a C library")]
 mod rig;
+#[cfg(test)]
+#[allow(unsafe_code, reason = "it calls a function of Hamlib, a C library")]
+mod tests;
 
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
