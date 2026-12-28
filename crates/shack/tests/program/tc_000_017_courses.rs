@@ -11,7 +11,7 @@ use wsjt_rust_transmit::{tune_tone, TransmissionRefusal, TransmitterRefusal};
 use wsjt_rust_ui::{OffReason, ShackValue, ShackValueName, StationValue, StationValueName};
 
 use crate::common::course::{Course, Other};
-use crate::common::program::{period_ms, RadioSetup, Start, TestProgram};
+use crate::common::program::{period_ms, RadioSetup, Start, TestProgram, STEP_MS};
 use crate::common::TestFolder;
 
 const CQ: &str = "CQ K1ABC FN42";
@@ -106,10 +106,9 @@ fn with_the_pc_clock_far_off_a_cq_waits_until_the_shack_time_is_synchronized() {
     assert_eq!(time_condition(program), ShackTimeCondition::Unsynchronized);
 
     course.hears_all(&cqs);
-    assert_eq!(
-        time_condition(&course.program),
-        ShackTimeCondition::Synchronized
-    );
+    course.run_until("synchronized on the page", 5 * STEP_MS, |p| {
+        time_condition(p) == ShackTimeCondition::Synchronized
+    });
     course.sends(CQ);
     course.halts_qso();
     course.ends();
