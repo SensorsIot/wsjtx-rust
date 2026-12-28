@@ -3,7 +3,7 @@
 use super::Features;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
-use wsjt_rust_auto::WaitReason;
+use wsjt_rust_auto::{NextStation, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
 use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message, NoFreeSlot,
@@ -474,6 +474,10 @@ item!(LeaveCount { remaining, staying });
 item!(TxChoice {
     tx_offset_hz,
     level_db
+});
+item!(NextStation {
+    callsign,
+    start_refusal
 });
 item!(UDPTargetCondition {
     address,

@@ -3,8 +3,8 @@
 //! its owner ('CL-010-16').
 //!
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
-//! came; only what the operator starts while Auto is on a StationUI holds back ('CL-039-35'). A call
-//! returns at once and waits for no owner.
+//! came. While Auto is on, a StationUI holds back a CQ and Free ('CL-039-35') and gives two requests
+//! at a Halt QSO ('CL-037-04'). A call returns at once and waits for no owner.
 
 mod shown;
 
@@ -12,6 +12,7 @@ use crate::flows::{ShackAct, ShackValue, StationAct, StationItem, StationValue};
 use crate::port::{ActAnswer, ActId, RankedMessageRef};
 use shown::ShownItems;
 use std::collections::BTreeMap;
+use wsjt_rust_auto::DropNextStation;
 use wsjt_rust_ranking::RankedMessage;
 
 /// The ports of WsjtRustUI::ShackUI, filled by the entry point.
@@ -114,6 +115,9 @@ pub struct StationUI {
     /// The values given so far, by their place in the list.
     values: BTreeMap<usize, StationValue>,
     items: ShownItems,
+    /// The Halt QSO whose DropNextStation is not answered yet: the act has the answer of its
+    /// HaltQSO alone.
+    halting: Option<ActId>,
 }
 
 impl StationUI {
@@ -123,6 +127,7 @@ impl StationUI {
             seams,
             values: BTreeMap::new(),
             items: ShownItems::default(),
+            halting: None,
         }
     }
 
@@ -157,6 +162,12 @@ impl StationUI {
             self.seams.links.act_answer(id, ActAnswer::Given);
             return;
         }
+        if self.is_auto_on() && matches!(act, StationAct::HaltQso(_)) {
+            // Before the HaltQSO, at whose end Auto would call the next station ('CL-037-04').
+            self.halting = Some(id);
+            let drop_next = StationAct::DropNextStation(DropNextStation);
+            self.seams.owners.request(id, drop_next);
+        }
         self.seams.owners.request(id, act);
     }
 
@@ -167,6 +178,9 @@ impl StationUI {
 
     /// The owner of an act answers it.
     pub fn act_answered(&mut self, id: ActId, answer: ActAnswer) {
+        if self.halting.take_if(|halting| *halting == id).is_some() {
+            return;
+        }
         self.seams.links.act_answer(id, answer);
     }
 
@@ -188,18 +202,21 @@ impl StationUI {
         (self.values.values().collect(), self.items.shown())
     }
 
-    /// The RankedMessage ranking last gave under the reference, for the StationChosen of the manual
-    /// selector; none of an earlier source. It is there for every decoded message the band picture
-    /// keeps (wsjt_rust_bandpicture::kept_messages); whether it keeps this one, the caller checks.
+    /// The RankedMessage ranking last gave under the reference, for a StationChosen; none of an
+    /// earlier source. It is there for every decoded message the band picture keeps
+    /// (wsjt_rust_bandpicture::kept_messages); whether it keeps this one, the caller checks.
     pub fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         self.items.ranked_message(named)
+    }
+
+    /// The same also of an earlier source, whose rows the lists still show: for the station Auto lets
+    /// wait while receive is not ready ('CL-003-08').
+    pub fn ranked_message_of_any_source(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
+        self.items.ranked_message_of_any_source(named)
     }
 }
 
 /// Whether the act leaves no StationUI while Auto is on ('CL-039-35').
 fn is_held_back(act: &StationAct) -> bool {
-    matches!(
-        act,
-        StationAct::StationChosen(_) | StationAct::StartCq(_) | StationAct::MoveToFreeSlot(_)
-    )
+    matches!(act, StationAct::StartCq(_) | StationAct::MoveToFreeSlot(_))
 }

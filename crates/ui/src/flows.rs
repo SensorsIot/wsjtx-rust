@@ -19,7 +19,7 @@ use crate::port::{
     EmergencyHaltRequest, MostWantedListDate, OffReason, SetAuto, ShackCloseAnswer, StationChosen,
     TransmitCondition,
 };
-use wsjt_rust_auto::WaitReason;
+use wsjt_rust_auto::{DropNextStation, NextStation, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wsjt_rust_qso::{
     FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, NoFreeSlot,
@@ -161,6 +161,7 @@ flows! {
         emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
         start_cq => StartCq(StartCQ),
         set_auto => SetAuto(SetAuto),
+        drop_next_station => DropNextStation(DropNextStation),
         log_again => LogAgain(LogAgain),
         save_shack => SaveShack(SaveShack),
         create_entry => CreateEntry(Box<CreateEntry>),
@@ -317,6 +318,7 @@ flows! {
         leave_count => LeaveCount(Option<LeaveCount>),
         cq_pause_left => CqPauseLeft(Option<i64>),
         tx_choice => TxChoice(Option<TxChoice>),
+        next_station => NextStation(Option<NextStation>),
         udp_conditions => UdpConditions(Vec<UDPTargetCondition>),
         actual_dial_frequency => ActualDialFrequency(Option<f64>),
         band_refusal => BandRefusal(Option<BandRefusal>),
