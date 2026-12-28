@@ -38,7 +38,6 @@ use self::no_flex_radio::NoFlexRadio;
 use self::shack::Queued;
 use self::shared::{Clock, Queues, Shared, PROGRAM_VERSION};
 use self::uis::Uis;
-use crate::data_directory::{FileMoveSeam, OperatingSystemFileMove};
 use crate::operating_system::{
     self, OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
     OperatingSystemPcSession, OperatingSystemStartError, OperatingSystemStartProgram,
@@ -62,11 +61,6 @@ pub struct ProgramSeams {
     /// shack log while the settings name no directory, the radio link log, and the base of the
     /// relative paths of the TLS files. In the product `data_directory()`.
     pub data_directory: PathBuf,
-    /// The program's directory, from which the files of an earlier version are taken over
-    /// ('CL-005-20') and nothing else. In the product `program_directory()`.
-    pub program_directory: PathBuf,
-    /// The moves of the files taken over; in the product OperatingSystemFileMove.
-    pub file_move: Filler<dyn FileMoveSeam>,
     /// WSJT_RUST_TLS_CERT; in the product as the environment gives it.
     pub tls_cert: Option<OsString>,
     /// WSJT_RUST_TLS_KEY; in the product as the environment gives it.
@@ -184,8 +178,6 @@ impl ShackProgram {
                 pc_session: seams.pc_session,
                 start_error: seams.start_error,
                 app_window: seams.app_window,
-                program_directory: seams.program_directory,
-                file_move: seams.file_move,
             },
             settings: shack::SettingsFillers {
                 timer: seams.settings_timer,
@@ -279,15 +271,6 @@ pub fn data_directory() -> PathBuf {
     operating_system::data_directory().expect("Windows names the folder of the local app data")
 }
 
-/// The directory in which the file of the running program stands, whatever the working directory
-/// ('CL-005-19').
-pub fn program_directory() -> PathBuf {
-    let mut program =
-        std::env::current_exe().expect("the PC names the file of the running program");
-    program.pop();
-    program
-}
-
 /// Runs the shack until it has ended: ShackProgram with the product's fillers, the environment's
 /// WSJT_RUST_TLS_CERT and WSJT_RUST_TLS_KEY, and the standard output and error of the process. Its
 /// list of serial ports names every one of the PC, so no test calls it or starts the program.
@@ -301,8 +284,6 @@ fn product() -> ProgramSeams {
     let settings_directory = directory.clone();
     ProgramSeams {
         data_directory: directory,
-        program_directory: program_directory(),
-        file_move: Arc::new(|| Box::new(OperatingSystemFileMove)),
         tls_cert: std::env::var_os("WSJT_RUST_TLS_CERT"),
         tls_key: std::env::var_os("WSJT_RUST_TLS_KEY"),
         standard_output: Box::new(std::io::stdout()),

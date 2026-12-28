@@ -152,32 +152,6 @@ fn file_of(stem: &str) -> Option<ShackLogFile> {
     Some(ShackLogFile::OfCallsign(callsign))
 }
 
-/// Whether a file of this name is one the shack log keeps, one it has kept aside or a copy of one of
-/// an earlier form: with one in the dataDirectory no file of an earlier version is taken over
-/// ('CL-005-20').
-pub fn is_log_file(file_name: &str) -> bool {
-    let name = file_name.to_ascii_lowercase();
-    let Some(name) = name.strip_suffix(ENDING) else {
-        return false;
-    };
-    let (stem, kept_beside) = match name.split_once('.') {
-        Some((stem, word)) => (stem, Some(word)),
-        None => (name, None),
-    };
-    let Some(file) = file_of(stem) else {
-        return false;
-    };
-    let Some(word) = kept_beside else {
-        return true;
-    };
-    let is_number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-    match word.split('-').collect::<Vec<_>>()[..] {
-        [ASIDE, n] => file == ShackLogFile::WithoutCallsign && is_number(n),
-        [FORM, form, n] => is_number(form) && is_number(n),
-        _ => false,
-    }
-}
-
 /// Whether the PC's operating system answers that the file or its directory does not exist: on
 /// Windows ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND, else ENOENT. io::ErrorKind::NotFound
 /// also holds a network share that is not reached.

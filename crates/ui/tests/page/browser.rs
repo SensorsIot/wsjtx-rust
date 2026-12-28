@@ -63,16 +63,8 @@ use wsjt_rust_settings::Json;
 /// long enough for a busy PC.
 const HANGS: Duration = Duration::from_secs(120);
 
-/// The variable the harness sets for a TestRun without the diff, where many tests fail together.
-const WITHOUT_DIFF: &str = "HARNESS_WITHOUT_DIFF";
-
 /// How long a test waits for its loaded page before it gives up: a guard against a hang, no promise.
-pub fn page_limit() -> Duration {
-    Duration::from_secs(match env::var_os(WITHOUT_DIFF) {
-        Some(_) => 5,
-        None => 30,
-    })
-}
+pub const PAGE_LIMIT: Duration = Duration::from_secs(30);
 
 /// How long a test waits for its turn while no other gives one back: longer than one test, with
 /// the last resorts of its own waits, holds a turn.
@@ -912,7 +904,7 @@ pub struct Browser {
     /// The browser's name of the context; empty until it is made.
     context: String,
     next_id: u64,
-    /// How long each wait for the browser lasts at the most: `page_limit` while a test has the page,
+    /// How long each wait for the browser lasts at the most: PAGE_LIMIT while a test has the page,
     /// else HANGS.
     pub limit: Duration,
     /// The events of the tab that no wait has taken, oldest first.

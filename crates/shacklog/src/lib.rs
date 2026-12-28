@@ -27,8 +27,7 @@ mod signed_file;
 pub use limits::{log_limits, protocol_values};
 pub use neighbours::{CompletedQSO, ContestSerialSent};
 pub use operating_system::{
-    is_log_file, LogFolder, OperatingSystemPassedTime, OperatingSystemTqsl, OperatingSystemUdp,
-    UploadFolder,
+    LogFolder, OperatingSystemPassedTime, OperatingSystemTqsl, OperatingSystemUdp, UploadFolder,
 };
 pub use part::{ShackLog, ShackLogSeams};
 pub use port::{

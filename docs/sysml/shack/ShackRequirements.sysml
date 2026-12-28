@@ -171,10 +171,10 @@ package WsjtRustShackRequirements {
              One shack runs on a PC, whichever of its users starts it: a start while another shack
              holds the PC starts nothing. It ends for that shack (startRefusal otherShack), or goes
              on as an ordinary start once that one has gone ('CL-005-22').
-             Once the start holds the PC, the shack makes the dataDirectory ready ('CL-005-19',
-             'CL-005-20'); where it cannot, the start ends (dataDirectoryNotReady), and before it
+             Once the start holds the PC, the shack makes the dataDirectory ready ('CL-005-19');
+             where it cannot be created, the start ends (dataDirectoryNotReady), and before it
              ends the program tells the operator, on the PC it runs on:
-             'Data folder not ready · <path>', the path of the directory or file that caused it. The
+             'Data folder not ready · <path>', the path of the dataDirectory. The
              listener and the shack log come after it, so of these refusals the first that applies
              decides.
              The start waits until the shack log has read its files (logFileRead of the shack log,
@@ -258,7 +258,7 @@ package WsjtRustShackRequirements {
              whoever asked for it; one kept with the value it has changes nothing. The shack in
              service then closes as at a confirmed closing, without a question, and starts again
              (startsAgain): the same end and a start like any other, with the steps of 'CL-005-19'
-             and 'CL-005-20' too, now with the callsign the settings hold; for one that changed
+             too, now with the callsign the settings hold; for one that changed
              before the shack was in service, as soon as it is. A confirmed closing while the shack
              closes for it, the end of the PC's session among them, takes the new start away. The
              run before it refuses the new start nothing: it counts neither as another shack nor
@@ -277,11 +277,6 @@ package WsjtRustShackRequirements {
                 + "the operator on the PC: the log file read error, the data folder not ready and "
                 + "those of 'CL-003-07', 'CL-005-22' and 'CL-103-01', as long as the operator sees "
                 + "it without opening a file";
-        }
-        @CoderChoice {
-            what = "the path told for a file 'CL-005-20' takes over: that of its place in the "
-                + "dataDirectory where it cannot be written there, as on a full disk, and that of "
-                + "the file in the program's directory where it cannot be read there";
         }
         @LeftOpen {
             what = "whether the new start after a change of the callsign is a new process, as long "
@@ -447,8 +442,7 @@ package WsjtRustShackRequirements {
              without its folder Logs only lines of the radio link log are lost ('CL-008-21').
              The program writes, changes and removes nothing in the program's directory, the one in
              which the file of the running program stands, nor in the working directory, and
-             takes nothing from them but what 'CL-005-20' takes over; excepted are the dataDirectory
-             itself, from which nothing is taken over where the program's file stands in it, and a
+             takes nothing from them; excepted are the dataDirectory itself and a
              directory the operator names, as the settingsDirectory or by the absolute path of a TLS
              file. The files by which a change is made in one step stand beside the file they
              replace, the record of a change of the settings in the dataDirectory, also when the
@@ -511,7 +505,7 @@ package WsjtRustShackRequirements {
              error. A second start ends in no other way, or goes on.
              A second start starts no station, keys nothing, does not listen, neither reads nor
              changes a file of the settings or of the shack log, and makes no dataDirectory ready:
-             it creates, takes over and removes nothing there ('CL-005-19', 'CL-005-20'). */
+             it creates and removes nothing there ('CL-005-19'). */
         @CoderChoice {
             what = "where several main windows stand and none is connected, the second start "
                 + "brings the foremost of them to the front";
@@ -535,114 +529,6 @@ package WsjtRustShackRequirements {
                 + "wsjtx in CMakeLists.txt, a program without a console window";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    requirement <'CL-005-20'> 'The files of an earlier version taken over' {
-        subject shack : WsjtRustShack::Shack;
-        doc /* When the program starts and the dataDirectory holds nothing that counts in step 2
-             below, the shack MUST take over the files an earlier version kept in the program's
-             directory, all of them or none, so that the shack works on with every setting and
-             every QSO.
-             The files are the small file, that of each SavedPart and of audioLastNames, every part
-             kept aside and every copy of an earlier form (SettingsFiles); and of the shack log the
-             file of every callsign log, the file without a callsign, every one kept aside and every
-             copy of an earlier form (LogFile). Each goes byte for byte, whether or not it can be
-             used. A TLS file is not taken over.
-             Once the dataDirectory is there ('CL-005-19'), and before the settings and the shack
-             log read anything, the shack takes these steps in this order, and waits in none for a
-             file another program holds:
-             1. A taking over is unfinished when the program ended in the middle of it or could not
-             remove the files of one that failed. It counts as not made: the shack removes the
-             files it had put into the dataDirectory, and no other.
-             2. Where the dataDirectory holds one of these files, usable or not, or a record of an
-             unfinished change ('CL-005-02'), whether it can be read and is of its form or not,
-             nothing is taken over; the folder Logs and what stands in it do not count.
-             3. Else the shack takes over the files the program's directory holds, if any. It
-             overwrites nothing in the dataDirectory and changes nothing in the program's directory,
-             which it looks at in this step only. Where the program's directory holds the record of
-             an unfinished change, its files there are taken over as they were before that change;
-             for its files in a settingsDirectory elsewhere, or in the program's directory where the
-             small file, as it was before that change, names it, the shack takes over what the
-             record says of them, so that 'CL-005-02' holds for them at this and every later start.
-             But what the record says of files in the dataDirectory is not taken over, since the
-             files taken over stand there.
-             The dataDirectory is not ready and the start ends (dataDirectoryNotReady, 'CL-005-09')
-             where the shack cannot read the dataDirectory, cannot tell whether a taking over is
-             unfinished, cannot remove a file in step 1, or fails to take over in step 3: there
-             a file it cannot take over, a record of an unfinished change that cannot be
-             read, and a program's directory that cannot be read are a failure, after which the
-             shack removes the files it had put into the dataDirectory. A file or directory outside
-             these two is never a cause, held or missing: the shack does not look at it here. The
-             next start takes the steps anew; a shack that started empty instead would fill the
-             dataDirectory and leave the QSOs behind for good. */
-        @CoderChoice {
-            what = "each file taken over stands in the folder taking_over of the dataDirectory "
-                + "until it is put into its place; the folder goes when the taking over is done or "
-                + "undone, but a file in it with a name no taking over uses stays, and the folder "
-                + "with it";
-        }
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def ProgramDirectoryHolds {
-            enum nothingKept;
-            enum everyFile {
-                doc /* The small file names the dataDirectory, so that the files taken over are
-                       those in use. Of the shack log there are a file without a callsign, the file
-                       of a callsign log, a file kept aside and a copy of a file of an earlier form;
-                       after a start that takes them over the records of the file without a callsign
-                       are in the logs of their callsigns. */
-            }
-            enum unfinishedChangeThere {
-                doc /* The files of an earlier version that ended in the middle of a change of the
-                       settings, with the settings in the program's directory, which no small file
-                       names: the settings are those before the change. */
-            }
-            enum unfinishedChangeElsewhere {
-                doc /* As unfinishedChangeThere, but with the settings in a settingsDirectory
-                       elsewhere, which the small file in the program's directory names: the
-                       settings there are those before the change, at this start and at the next
-                       one. */
-            }
-        }
-        enum def DataDirectoryHolds {
-            enum nothingKept;
-            enum fileOfItsOwn {
-                doc /* Nothing is taken over and nothing overwritten; its run: programDirectory
-                       everyFile. */
-            }
-            enum cannotBeRead {
-                doc /* The start ends with its text on the PC and no station started. */
-            }
-        }
-        enum def TakingOver {
-            enum succeeds;
-            enum fails {
-                doc /* The start ends with its text on the PC, no station started and none of the
-                       files in the dataDirectory, and the next start takes them over; its run:
-                       programDirectory everyFile. */
-            }
-            enum programEndsInMiddle {
-                doc /* The next start removes the files put there, leaves every other file in the
-                       dataDirectory, none of them one 'CL-005-20' names, and takes over again; its
-                       run: programDirectory everyFile. */
-            }
-        }
-        in programDirectory : ProgramDirectoryHolds default ProgramDirectoryHolds::nothingKept {
-            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
-            ref :> shack.shackLog.callsignLogs; }
-        in dataDirectory : DataDirectoryHolds default DataDirectoryHolds::nothingKept {
-            ref :> shack.settings.settingsPort; ref :> shack.shackLog.records;
-            ref :> shack.startRefusal; }
-        in takingOver : TakingOver default TakingOver::succeeds { ref :> shack.startRefusal; }
-        assert constraint failureNeedsFiles {
-            takingOver == TakingOver::succeeds
-                or (programDirectory != ProgramDirectoryHolds::nothingKept
-                    and dataDirectory == DataDirectoryHolds::nothingKept) }
-        objective { verify 'CL-005-20'; }
     }
 
     requirement <'CL-045-04'> 'The state kept and taken up' {
@@ -1164,8 +1050,7 @@ package WsjtRustShackRequirements {
              the shack or a second start of that user; one on another user's desktop opens where
              Edge puts it. The shack sees to it and keeps the place in a file of its own in
              the dataDirectory ('CL-005-19'), since Edge keeps none for the origin
-             http://127.0.0.1:<port>. The file is neither a setting nor one of the files
-             'CL-005-20' takes over or counts.
+             http://127.0.0.1:<port>. The file is no setting.
              One closed while minimised opens as it stood before that. A place that is on no screen
              is moved onto one. With no place kept, or a file that cannot be read, the main window
              opens where Edge puts it; a file that cannot be written loses only the place. Neither

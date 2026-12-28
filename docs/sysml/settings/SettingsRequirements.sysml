@@ -377,9 +377,8 @@ package WsjtRustSettingsRequirements {
              with yet other content stays, is kept aside under the name SettingsFiles gives. What
              stood there before is not kept aside where its copy of an earlier form is kept
              already ('CL-005-21'). Of audioLastNames nothing is kept aside ('CL-044-07').
-             A change of an earlier version whose record is not taken over ('CL-005-20') is unknown
-             to the program, and its files count as they stand. With a missing directory 'CL-005-01'
-             holds unchanged. A record that can be read and is not of its form names no file.
+             With a missing directory 'CL-005-01' holds unchanged. A record that can be read
+             and is not of its form names no file.
              While the record is there but cannot be read, nobody can tell which files the change
              touched: the small file counts as it stands, and, without a missing directory, every
              other part, also one that has no file, counts as a kept one whose file cannot be read
