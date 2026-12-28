@@ -34,4 +34,5 @@ mod tc_039_063_courses;
 mod tc_039_064_ft4_simulator;
 mod tc_044_033_very_low_power;
 mod tc_044_034_power_changed;
+mod tc_044_035_level_finding_at_very_low_power;
 mod tc_124_003_wanted_entry;

@@ -50,9 +50,10 @@ use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
-    HamlibExchange, HamlibRig, HamlibSeam, LevelWarning, Meter, NativeBuffer, NativeFormat,
-    PcSerialPort, RadioAbility, RadioLinkLine, RadioMode, RadioNotReady, RegisteredRig,
-    RigCapabilities, RigModel, SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    HamlibExchange, HamlibRig, HamlibSeam, LevelResult, LevelWarning, Meter, NativeBuffer,
+    NativeFormat, PcSerialPort, RadioAbility, RadioLinkLine, RadioMode, RadioNotReady,
+    RegisteredRig, RigCapabilities, RigModel, SampleEncoding, SerialPortsSeam,
+    SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::RankedMessage;
@@ -3157,6 +3158,19 @@ impl TestProgram {
         match self.shack_value(ShackValueName::Warnings) {
             Some(ShackValue::Warnings(warnings)) => warnings,
             other => panic!("warnings given: {other:?}"),
+        }
+    }
+
+    /// Whether the page shows that an audio drive is being found.
+    pub fn finding(&self) -> bool {
+        self.shack_value(ShackValueName::Finding) == Some(ShackValue::Finding(true))
+    }
+
+    /// How the last finding of an audio drive ended, as the page shows it.
+    pub fn level_result(&self) -> Option<LevelResult> {
+        match self.shack_value(ShackValueName::Result) {
+            Some(ShackValue::Result(result)) => result,
+            other => panic!("result given: {other:?}"),
         }
     }
 

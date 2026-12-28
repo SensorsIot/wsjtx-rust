@@ -11,17 +11,16 @@
 //! Without the port or an answer of the simulator the test ends as inconclusive. An ALC not above its
 //! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
-//! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER
-//! `0003`, entered as 1 percent, must read below the power target, and the ALC is the radio's own: it must
-//! be at the ALC limit or below at levelFinding::startDb and rise above it below
-//! audioDrive::levelMaxDb with the radio's USB MOD level.
+//! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER is
+//! `0003`, entered as 1 percent, at which the output power is not judged ('CL-044-12'), and the ALC
+//! is the radio's own: it must be at the ALC limit or below at levelFinding::startDb and rise above
+//! it below audioDrive::levelMaxDb with the radio's USB MOD level.
 //!
 //! What it proves of 'CL-044-23' over the radio's own interface: the finding starts at startDb,
-//! reads the meters and goes one step up while neither the ALC limit nor the power target is
-//! reached, and ends where the ALC passes the limit first: one step below, alcBeforeTarget, the
-//! level set and powerNotReached shown. Neither the simulator (its output power stays at about
-//! half) nor the real radio at RF POWER `0003` reaches the power target, so the end levelSet is
-//! not met here.
+//! reads the meters and goes one step up until the ALC passes the limit, and sets the level one
+//! step below. On the simulator, whose output power stays at about half and so below the power
+//! target, it ends with alcBeforeTarget and powerNotReached shows; on the real radio it ends with
+//! levelSet, whatever output power is read, and powerNotReached does not show.
 
 mod common;
 
@@ -82,7 +81,8 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
 }
 
 /// The operator asks for the right audio drive. It must end below the level at which the radio's ALC
-/// sets in, and say that the power was not reached: else every message after it is distorted.
+/// sets in: else every message after it is distorted. It must say that the power was not reached,
+/// but not at an output power so low that the radio reads it too low: there the warning is wrong.
 // Proves: TC-044-028
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
@@ -126,12 +126,14 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     );
     assert!(*last > level_monitor::ALC_LIMIT_PCT, "ALC {alc:?}");
     assert!(po.len() as i64 >= steps - 1, "Po {po:?}");
-    assert!(
-        po[..alc.len() - 1]
-            .iter()
-            .all(|p| *p * 100 < level_monitor::TARGET_PCT * power_pct),
-        "Po {po:?}"
-    );
+    if !on_the_real_radio() {
+        assert!(
+            po[..alc.len() - 1]
+                .iter()
+                .all(|p| *p * 100 < level_monitor::TARGET_PCT * power_pct),
+            "Po {po:?}"
+        );
+    }
 
     let last_db = level_finding::START_DB + (steps - 1) * audio_drive::STEP_DB;
     if !on_the_real_radio() {
@@ -147,12 +149,18 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
         assert!((highest - scale(last_db)).abs() < 1e-4, "{played:?}");
     }
     let found = (last_db - audio_drive::STEP_DB).max(audio_drive::LEVEL_MIN_DB);
-    assert_eq!(w.twin().result, Some(LevelResult::AlcBeforeTarget));
+    let (result, is_warned) = if on_the_real_radio() {
+        (LevelResult::LevelSet, false)
+    } else {
+        (LevelResult::AlcBeforeTarget, true)
+    };
+    assert_eq!(w.twin().result, Some(result), "at {power_pct} percent");
     assert_eq!(w.twin().common_audio_drive, found);
-    assert!(
-        w.twin().warnings.contains(&LevelWarning::PowerNotReached),
-        "{:?}",
-        w.twin().warnings
+    let warnings = w.twin().warnings;
+    assert_eq!(
+        warnings.contains(&LevelWarning::PowerNotReached),
+        is_warned,
+        "powerNotReached at {power_pct} percent: {warnings:?}"
     );
     ends(w);
     assert!(!civ::transmitting());

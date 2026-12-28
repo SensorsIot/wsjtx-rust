@@ -7,7 +7,8 @@
 //! - A tone that a halt or a fault ends (`cut_now`, `cut_within`) ends at once, and nothing is sent
 //!   after an emergency halt until the operator starts it.
 //! - A Tune tone sounds only where the test has the operator tune (`tunes_until`), from the key on
-//!   until he switches it off.
+//!   until he switches it off, or where he has the audio drive found (`finds_level`), until the
+//!   finding ends.
 //! - A radio that gives no answer when the tone ends stays keyed; the next link releases it
 //!   ('CL-008-09').
 //! - What is sent is what the test names (`sends`), each message in the next own period and once.
@@ -21,7 +22,7 @@
 use wsjt_rust_auto::NextStation;
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{
-    audio_drive, level_finding, link_times, HaltCause, RadioNotReady, SetTxPower,
+    audio_drive, level_finding, link_times, HaltCause, LevelResult, RadioNotReady, SetTxPower,
 };
 use wsjt_rust_receive::coarse_rule;
 use wsjt_rust_settings::StationLetter::A;
@@ -29,7 +30,7 @@ use wsjt_rust_settings::{
     contest_table, Activity, Contest, MultiplierRule, OperatingMode, PointsRule, SettingChange,
 };
 use wsjt_rust_shack::ShackLife;
-use wsjt_rust_transmit::start_window;
+use wsjt_rust_transmit::{start_window, FindLevel};
 use wsjt_rust_ui::{ActAnswer, ShackAct, StationAct};
 
 use super::adif::{adif_records, field, AdifRecord};
@@ -112,6 +113,9 @@ impl Span {
 /// and one attempt ('CL-008-04').
 const LINKED_WITHIN_MS: i64 = link_times::MAX_RETRY_SECONDS * 1000 + link_times::CONNECT_MAX_MS;
 
+/// Longer than a finding takes that goes up by every step of the audio drive.
+const FOUND_WITHIN_MS: i64 = 4 * PERIOD_MS;
+
 pub struct Course {
     pub program: TestProgram,
     /// The callsign the shack has, whose log the course checks.
@@ -121,6 +125,8 @@ pub struct Course {
     ahead_ms: i64,
     /// Each time the operator had the Tune on.
     tunes: Vec<Span>,
+    /// Each time the operator had the audio drive found.
+    findings: Vec<Span>,
     /// Each time the radio gave no answer over CAT.
     silences: Vec<Span>,
     /// The messages told, in order.
@@ -158,6 +164,7 @@ impl Course {
             mode,
             ahead_ms: 0,
             tunes: Vec::new(),
+            findings: Vec::new(),
             silences: Vec::new(),
             told: Vec::new(),
             logged: Vec::new(),
@@ -503,6 +510,28 @@ impl Course {
         });
     }
 
+    /// The operator has the audio drive of the band found ("Set level"), and the clock goes on until
+    /// the finding has ended by itself, its tone with it; how it ended, as the page shows it.
+    #[track_caller]
+    pub fn finds_level(&mut self) -> Option<LevelResult> {
+        self.findings.push(self.span());
+        let before = self.program.audio.tones().len();
+        let answer = self
+            .program
+            .station_act(A, StationAct::FindLevel(FindLevel));
+        assert!(taken(&answer), "Set level: {answer:?}");
+        self.run_until("the tone of the finding", PERIOD_MS, |p| {
+            p.finding() && p.keyed() && p.audio.tones().len() > before
+        });
+        self.run_until("the end of the finding", FOUND_WITHIN_MS, |p| !p.finding());
+        let now = self.now() as f64;
+        self.findings.last_mut().expect("begun").to_ms = Some(now);
+        self.run_until("the end of its tone", 5 * STEP_MS, |p| {
+            !p.on_air(A) && !p.keyed()
+        });
+        self.program.level_result()
+    }
+
     /// The operator selects another OperatingMode and another band, before anything is sent.
     #[track_caller]
     pub fn selects(&mut self, mode: OperatingMode, band: &str) {
@@ -622,8 +651,11 @@ impl Course {
             !p.on_air(A) && !p.keyed()
         });
         let tones = self.program.audio.tones().len();
-        let expected = self.told.len() + self.tunes.len();
-        assert_eq!(tones, expected, "one tone for each message and each Tune");
+        let expected = self.told.len() + self.tunes.len() + self.findings.len();
+        assert_eq!(
+            tones, expected,
+            "one tone for each message, each Tune and each finding"
+        );
         self.check_log(true);
     }
 
@@ -733,6 +765,13 @@ impl Course {
                     }
                 };
                 assert!(is_right, "the tone ends with the {tune:?}: {tone:?}");
+                continue;
+            }
+            if let Some(finding) = self.findings.iter().find(|f| f.holds(from)) {
+                let ends_with_it = finding
+                    .to_ms
+                    .is_none_or(|end| tone.to_ms <= end + CUT_WITHIN_MS as f64);
+                assert!(ends_with_it, "the tone ends with the {finding:?}: {tone:?}");
                 continue;
             }
             messages += 1;
