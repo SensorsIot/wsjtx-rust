@@ -22,10 +22,8 @@ use wsjt_rust_ui::{ActAnswer, AnswerItem, StationAct};
 
 use crate::station::{letter_name, ActDone, ActOutcome, StationHalt, StationHalted};
 
-/// The values of Shack::journal.
-mod journal_values {
-    pub const KEPT_DAYS: i64 = 7;
-}
+/// Shack::journal::keptDays.
+const KEPT_DAYS: i64 = 7;
 
 const FILE_NAME: &str = "journal.log";
 /// The lines that stay, until they take the place of the file.
@@ -137,7 +135,7 @@ impl Writer {
 
     /// Drops the lines before the first one that is not older than keptDays.
     fn drop_old_lines(&self, now: CurrentTimeMs) -> io::Result<()> {
-        let kept_from = utc(CurrentTimeMs(now.0 - journal_values::KEPT_DAYS * DAY_MS));
+        let kept_from = utc(CurrentTimeMs(now.0 - KEPT_DAYS * DAY_MS));
         let kept_from = kept_from.as_bytes();
         let text = match fs::read(&self.path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
