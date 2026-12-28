@@ -87,7 +87,9 @@ export const ERROR_ENTRIES = Object.freeze({
     severity: "warn",
     text:
       "Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with the exit code> · " +
-      "they go when the server next stops",
+      "<with_location or without_location>",
+    with_location: "they go when the server next stops",
+    without_location: "they do not go without a station location",
   },
   lotw_qs_os_not_signed: {
     severity: "warn",

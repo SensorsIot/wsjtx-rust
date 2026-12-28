@@ -283,8 +283,11 @@ export function buildStationUI(place, letter, act, now) {
     { "data-act": "set_tune" },
     () => give("set_tune", { enabled: value("tune_on") !== true }),
   );
-  const haltQso = press("Halt QSO", "Halts this station's QSO at once and drops the next station; a transmission on the air runs to its end.", { "data-act": "halt_qso" }, () =>
-    give("halt_qso", {}),
+  const haltQso = press(
+    "Halt QSO",
+    "Halts this station's QSO and drops the next station. A transmission on the air runs to its end.",
+    { "data-act": "halt_qso" },
+    () => give("halt_qso", {}),
   );
   const logAgain = press(
     "Log again",

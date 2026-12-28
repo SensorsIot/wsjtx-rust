@@ -394,6 +394,8 @@ package WsjtRustNeeds {
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
                 subject :>> manualSelector = shack.stations.manualSelector; }
             verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-09' {
+                subject :>> auto = shack.stations.auto; }
         }
     }
 

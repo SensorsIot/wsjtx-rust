@@ -66,10 +66,10 @@ package WsjtRustUIRequirements {
              A text of the station, a callsign or a message, shows as text. Lists, frequencies and
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
-             request is refused or held back then ('CL-039-35') is disabled, titled 'Auto
-             is on: switch Auto off first'; the waterfall and the strip give nothing; the rows give
-             what CL-037-05 and CL-050-09 say; Halt QSO, the Cancel of the next station
-             (CL-039-31), Tune off while a Tune is on and Auto off stay.
+             request is refused or held back then ('CL-039-35') is disabled, and its title
+             says that Auto is on and is to be switched off first; the waterfall and the strip give
+             nothing; the rows give what CL-037-05 and CL-050-09 say; Halt QSO, the Cancel of the
+             next station (CL-039-31), Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
              How the parts stand depends on whether the page is shown on a touch device.
@@ -602,6 +602,13 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
+        subject bandActivity : WsjtRustUI::BandActivity;
+        objective {
+            verify 'CL-113-01' { subject :>> bandActivity = bandActivity; }
+        }
+    }
+
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show, oldest first and newest at the bottom, every decoded message
@@ -747,9 +754,11 @@ package WsjtRustUIRequirements {
         }
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
-                 order: 'Not uploaded to LoTW · <callsign> · <notSent> QSOs · <cause in words, with
-                 the exit code> · they go when the server next stops'; an exit code shows only
-                 where the failure has one. */
+                 order. It names the callsign, the number of QSOs not sent and the cause in words,
+                 with the exit code where the failure has one, and says that they go when the server
+                 next stops or, where the callsign is among
+                 logFilePort::logsWithoutStationLocation, that they do not go without a station
+                 location. */
         }
         enum lotwQSOsNotSigned {
             doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:

@@ -382,6 +382,8 @@ package WsjtRustAutoRequirements {
              ask transmit for it (TxOffsetChoice, freeSlotChoiceLimits), whatever holdTx is.
              It chooses for its CQ (forCQ), before the StartCQ, and for a move (forMove). The Tx
              offset of a call the QSO takes ('CL-010-11').
+             While activityInForce is hound Auto makes no choice: the Tx offset follows the
+             Hound's rules ('CL-024-04').
              The signals of the station worked are the offsets of every decoded message of his in
              his newest period in the list Auto took; where that list has none of his, those of his
              newest period Auto knows in this QSO, first the message Auto called him on.

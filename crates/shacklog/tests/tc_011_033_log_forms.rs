@@ -209,6 +209,49 @@ fn log_file_of_each_version_is_read_whole_and_kept_as_it_was_beside_the_first_ch
     assert!(!b.folder.join(WITHOUT_CALLSIGN).exists());
 }
 
+/// The log of an older version is not touched while no copy of it can be kept, since it is the only
+/// original the operator has; he is told of the QSO that was not logged for it.
+// Proves: TC-011-033
+#[test]
+fn log_file_of_an_earlier_version_is_left_while_its_copy_cannot_be_kept() {
+    let original = text_of(3, LOG_FILE);
+    let [_, second] = contests();
+    let mut b = started_with(LOG_FILE, &original, Some(second));
+    // The copy is first written under this name, which a folder now has.
+    let blocking = b.folder.join(&format!("{COPY_OF_FORM_3}.new"));
+    fs::create_dir(&blocking).expect("a folder of the test");
+    // The log itself can be written: a new file beside it takes its place.
+    let beside = b.folder.join("beside.txt");
+    fs::write(&beside, &original)
+        .and_then(|()| fs::rename(&beside, b.folder.join(LOG_FILE)))
+        .unwrap_or_else(|e| panic!("inconclusive: more than the copy is blocked: {e}"));
+
+    let (lost, next) = (own("Q7ABC", qso(7)), own("Q8ABC", qso(8)));
+    b.complete("A", lost.clone());
+    b.wait(FILE_WAIT_MS);
+    let untouched = [(LOG_FILE.to_string(), original.clone().into_bytes())];
+    assert_eq!(
+        b.folder.files(),
+        untouched,
+        "the only original of the log is left byte for byte without a copy"
+    );
+    assert!(blocking.is_dir(), "inconclusive: the copy was not blocked");
+    assert_eq!(b.kept(), [], "no QSOKept");
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &lost)]);
+    assert_values("without a copy", &mut b, &[]);
+
+    fs::remove_dir(&blocking).expect("the folder of the test");
+    b.complete("A", next.clone());
+    assert_eq!(b.kept(), [log_qso("A", &next)]);
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &lost)]);
+    for run in ["this run", "the next"] {
+        assert_values(run, &mut b, &[record_of(&next)]);
+        let copy = (COPY_OF_FORM_3.to_string(), original.clone());
+        assert_eq!(beside_the_log(&b), [copy], "the original, {run}");
+        b.restart();
+    }
+}
+
 /// An older version of the program does not start with the log of a newer one, so that it cannot
 /// write away what it does not know in the operator's QSOs.
 // Proves: TC-011-033
