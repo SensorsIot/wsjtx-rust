@@ -452,7 +452,7 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "Windows Known Folders: FOLDERID_LocalAppData";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-005-25'> 'The journal' {
@@ -499,7 +499,7 @@ package WsjtRustShackRequirements {
                 + "holds one event with its UTC time and, where it is of one, its station, and a "
                 + "person can read it";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-005-22'> 'A start while the shack runs' {

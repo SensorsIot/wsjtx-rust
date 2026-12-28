@@ -32,7 +32,7 @@ package WsjtRustAuto {
         port bandActivityChoicePort : ~ManualChoicePort;
         port rxFrequencyChoicePort : ~ManualChoicePort;
         port journalPort : AutoJournalPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute selectedStrategy : OperatingStrategy;
@@ -94,7 +94,7 @@ package WsjtRustAuto {
     port def AutoJournalPort {
         doc /* Written from Auto's side: what Auto does and why goes out, for the journal
                ('CL-039-38'). The shack uses the conjugate. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out attribute waitReason : WaitReason[0..1];
         out item autoStart : AutoStart;
         out item nextStationWaits : NextStationWaits;
@@ -103,7 +103,7 @@ package WsjtRustAuto {
 
     item def AutoStart {
         doc /* A call or a CQ Auto has asked the QSO for, and why. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String[0..1] {
             doc /* The station called; absent for a CQ. */
         }
@@ -119,7 +119,7 @@ package WsjtRustAuto {
 
     enum def AutoStartReason {
         doc /* Why Auto calls a station or CQ. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum chosenByOperator {
             doc /* The next station, or one called at the double-click ('CL-039-37'). */
         }
@@ -141,7 +141,7 @@ package WsjtRustAuto {
     item def NextStationWaits {
         doc /* The next station waits for his call, and for what: the QSO in progress, else the
                context reason, else the next list ('CL-039-37'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute qsoWith : String[0..1] {
             doc /* The other station of the QSO in progress he waits for. */
@@ -151,14 +151,14 @@ package WsjtRustAuto {
 
     item def NextStationDropped {
         doc /* A station the operator chose is not called, and why. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute dropReason : DropReason;
     }
 
     enum def DropReason {
         doc /* Why a station the operator chose is not called ('CL-039-37'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum droppedByOperator {
             doc /* His cancel or his Halt QSO. */
         }

@@ -48,7 +48,7 @@ package WsjtRustQSO {
         port shackTimePort : ~ShackTimePort;
         port rankedListPort : ~RankedListPort;
         port journalPort : QSOJournalPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute selectedStrategy : OperatingStrategy;
@@ -573,14 +573,14 @@ package WsjtRustQSO {
     port def QSOJournalPort {
         doc /* Written from the QSO's side: each end of a QSO or a CQ goes out, for the journal
                ('CL-010-50'). The shack uses the conjugate. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out item qsoFinished : QSOFinished;
     }
 
     item def QSOFinished {
         doc /* A QSO or a CQ has ended: what ended it, and whether it was handed to the shack
                log. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String[0..1] {
             doc /* Absent for a CQ. */
         }
@@ -595,7 +595,7 @@ package WsjtRustQSO {
 
     enum def QSOEndCause {
         doc /* What ended a QSO or a CQ ('CL-011-04', 'CL-010-41'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum completed {
             doc /* A message sent or received completed it. */
         }
@@ -617,7 +617,7 @@ package WsjtRustQSO {
 
     enum def LogHandover {
         doc /* Whether an ended QSO was handed to the shack log ('CL-085-02'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum handedOver;
         enum loggedAlready {
             doc /* It completed, and the QSO with this station is logged already. */

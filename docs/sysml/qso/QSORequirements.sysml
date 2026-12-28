@@ -563,7 +563,7 @@ package WsjtRustQSORequirements {
         doc /* At each end of a QSO or a CQ (CL-011-04), also at one by a start in its place, the
              QSO MUST give the shack one QSOFinished (journalPort) with what ended it and, of a QSO,
              whether it was handed to the shack log (CL-085-02). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-045'> 'A QSO whose RRR went out is logged at its end without a 73' {

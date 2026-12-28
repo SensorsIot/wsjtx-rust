@@ -28,7 +28,7 @@ package WsjtRustTransmit {
         port tunePort : TunePort;
         port sentMessagePort : SentMessagePort;
         port journalPort : TransmitJournalPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute operatingMode : OperatingMode;
@@ -123,7 +123,7 @@ package WsjtRustTransmit {
         doc /* Written from transmit's side: the start and the end of each transmission and each
                tune, and each Message as it goes on the air, go out, for the journal ('CL-111-12').
                The shack uses the conjugate. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out item transmitStarted : TransmitStarted;
         out item sentMessage : Message;
         out item transmitEnded : TransmitEnded;
@@ -132,14 +132,14 @@ package WsjtRustTransmit {
     item def TransmitStarted {
         doc /* The transmitter twin has approved the transmitter for a transmission or a tune, and
                keys the radio. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute transmitterUse : TransmitterUse;
     }
 
     item def TransmitEnded {
         doc /* A transmission due or a tune asked for has ended, whether it started or not, and
                how. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute transmitterUse : TransmitterUse;
         attribute endCause : TransmitEndCause;
         attribute refusal : TransmissionRefusal[0..1] {
@@ -153,7 +153,7 @@ package WsjtRustTransmit {
 
     enum def TransmitEndCause {
         doc /* What ended a transmission ('CL-009-03') or a tune ('CL-111-06'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum ranToEnd {
             doc /* Of a transmission alone. */
         }

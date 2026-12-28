@@ -57,7 +57,7 @@ package WsjtRustStationRequirements {
              The reason of a refused ChooseBand is the bandRefusal the slice twin gives for it
              ('CL-008-11'). taken says that the owner was given the act: what became of a Tune then,
              'CL-111-12' says, and of a double-click Auto took, 'CL-039-38'. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {

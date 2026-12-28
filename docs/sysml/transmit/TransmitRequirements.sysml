@@ -358,7 +358,7 @@ package WsjtRustTransmitRequirements {
              the transmitter twin's refusal that comes with it, so what is under way ends as halted;
              at a cause a twin saw it ends as refused, with that twin's reason. A halt with nothing
              under way gives no TransmitEnded. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {

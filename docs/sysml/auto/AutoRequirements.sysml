@@ -111,7 +111,7 @@ package WsjtRustAutoRequirements {
              that one's station too. NextStationWaits comes when he begins to wait and when what he
              waits for changes. A next station whose call begins nothing is dropped by that
              AutoStart, and no NextStationDropped follows. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-063'>

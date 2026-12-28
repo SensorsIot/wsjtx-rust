@@ -729,7 +729,7 @@ package WsjtRustNeeds {
         doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
              agent asked for and what its stations did, with the reason of each. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {
