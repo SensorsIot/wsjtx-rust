@@ -1,0 +1,408 @@
+//! A course on the assembled program: station A over CAT, from what starts it to what is left at its
+//! end. The test tells what it expects, step by step; at every step of the clock the `Course` checks
+//! all that has happened so far:
+//!
+//! - The transmitter is keyed only for a tone: keyed shortly before it and released shortly after it
+//!   ('CL-008-09', 'CL-009-06'), and each tone lasts to the end of its message ('CL-009-02').
+//! - A tone that a halt or a fault ends (`cut_now`, `cut_within`) ends at once, and nothing is sent
+//!   after an emergency halt until the operator starts it.
+//! - What is sent is what the test names (`sends`), each message in the next own period and once.
+//! - The shack log has one record for each QSO the test says is logged (`logs`), and no other.
+//!
+//! A deviation fails the test at the step it comes in; a course that does not reach `ends` fails too.
+//!
+//! The other stations transmit in the even periods and the shack in the odd ones, its own parity at
+//! the shack's start ('CL-010-11').
+
+use wsjt_rust_qso::StartCQ;
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_transmit::start_window;
+use wsjt_rust_ui::{ActAnswer, StationAct};
+
+use super::adif::{adif_records, field, AdifRecord};
+use super::program::{log_file, period_ms, taken, Start, TestProgram, Tone, STEP_MS};
+use super::signal::{self, signal, Signal};
+
+/// Where the other station is heard, unless the test says otherwise.
+pub const OTHER_HZ: f64 = 1200.0;
+pub const OTHER_SNR_DB: f64 = -5.0;
+
+/// How long after the last sample the release may come: the station gives the transmitter back, a
+/// reading in work ends, and the release goes out, each at most a step, with one for its end.
+const RELEASED_WITHIN_MS: f64 = 4.0 * STEP_MS as f64;
+/// At once: in the step of the halt or the fault or in the next.
+const CUT_WITHIN_MS: i64 = 2 * STEP_MS;
+
+/// A halt or a fault, and how long after it a tone may still sound.
+#[derive(Debug)]
+struct Cut {
+    at_ms: f64,
+    within_ms: f64,
+}
+
+pub struct Course {
+    pub program: TestProgram,
+    mode: OperatingMode,
+    /// The messages told, in order.
+    told: Vec<String>,
+    /// The other stations of the QSOs told logged, in order.
+    logged: Vec<String>,
+    /// The records of the shack log before the course.
+    records_before: usize,
+    cuts: Vec<Cut>,
+    halted: bool,
+    over: bool,
+}
+
+impl Course {
+    /// The program started, in this OperatingMode.
+    #[track_caller]
+    pub fn start(start: &Start, mode: OperatingMode) -> Course {
+        Self::of(TestProgram::start_active(start), mode)
+    }
+
+    /// The course of a program that runs with station A active.
+    #[track_caller]
+    pub fn of(program: TestProgram, mode: OperatingMode) -> Course {
+        if program.operating_mode(A) != Some(mode) {
+            let answer = program.set_mode(A, mode);
+            assert!(taken(&answer), "the OperatingMode: {answer:?}");
+        }
+        program.run_until("the OperatingMode at the radio", |p| {
+            let dial = p.cat.get(|c| c.dial_hz);
+            p.operating_mode(A) == Some(mode) && p.dial_shown(A) == Some(dial)
+        });
+        let mut course = Course {
+            program,
+            mode,
+            told: Vec::new(),
+            logged: Vec::new(),
+            records_before: 0,
+            cuts: Vec::new(),
+            halted: false,
+            over: false,
+        };
+        course.records_before = course.records().len();
+        course
+    }
+
+    fn now(&self) -> i64 {
+        self.program.clock.now()
+    }
+
+    fn period(&self) -> i64 {
+        period_ms(self.mode)
+    }
+
+    /// The start of the next period of this parity, 0 even and 1 odd.
+    fn next_period(&self, parity: i64) -> i64 {
+        let next = self.now().div_euclid(self.period()) + 1;
+        (next + (next + parity).rem_euclid(2)) * self.period()
+    }
+
+    // --- The clock.
+
+    /// The clock goes on by this many ms, everything checked at each step.
+    #[track_caller]
+    pub fn run(&self, ms: i64) {
+        let until = self.now() + ms;
+        while self.now() < until {
+            self.program.run(STEP_MS.min(until - self.now()));
+            self.check();
+        }
+    }
+
+    /// The clock goes on until `holds`, for `within_ms` at most.
+    #[track_caller]
+    pub fn run_until(&self, what: &str, within_ms: i64, holds: impl Fn(&TestProgram) -> bool) {
+        let limit = self.now() + within_ms;
+        while !holds(&self.program) {
+            assert!(
+                self.now() < limit,
+                "{what} did not come within {within_ms} ms"
+            );
+            self.run(STEP_MS);
+        }
+    }
+
+    // --- The other stations.
+
+    /// Another station sends this in its next period, and the clock goes on until it is decoded.
+    #[track_caller]
+    pub fn hears(&self, content: &str) {
+        self.hears_all(&[signal(content, OTHER_HZ).snr(OTHER_SNR_DB)]);
+    }
+
+    /// The same for several signals of one period.
+    #[track_caller]
+    pub fn hears_all(&self, signals: &[Signal]) {
+        let start = self.next_period(0);
+        self.program.band.put(start, self.mode, signals);
+        let within = start + self.period() - self.now();
+        for signal in signals {
+            let what = format!("{} decoded", signal.text);
+            self.run_until(&what, within, |p| {
+                p.heard(A, &signal.text)
+                    .is_some_and(|m| m.period_start_ms == start)
+            });
+        }
+    }
+
+    /// The report the shack gives for this message, heard before: its SNR with its sign and two
+    /// digits ('CL-010-12').
+    #[track_caller]
+    pub fn report_for(&self, content: &str) -> String {
+        let heard = self.program.heard(A, content).expect("heard before");
+        format!("{:+03}", heard.snr_db)
+    }
+
+    // --- The operator.
+
+    #[track_caller]
+    pub fn starts_cq(&mut self) {
+        let answer = self.program.station_act(A, StationAct::StartCq(StartCQ));
+        assert!(taken(&answer), "StartCQ: {answer:?}");
+        self.halted = false;
+    }
+
+    /// The operator double-clicks the last message of this content, and the start is taken.
+    #[track_caller]
+    pub fn double_clicks(&mut self, content: &str) {
+        let answer = self.double_click_answer(content);
+        assert!(taken(&answer), "the double-click on {content}: {answer:?}");
+        self.halted = false;
+    }
+
+    /// The answer to a double-click that may be refused.
+    #[track_caller]
+    pub fn double_click_answer(&self, content: &str) -> ActAnswer {
+        let ranked = self.program.ranked(A, content);
+        let ranked = ranked.unwrap_or_else(|| panic!("{content} in Band Activity"));
+        self.program.double_click(A, ranked)
+    }
+
+    #[track_caller]
+    pub fn sets_auto(&mut self, on: bool) {
+        let answer = self.program.set_auto(A, on);
+        assert!(taken(&answer), "Auto: {answer:?}");
+        self.run_until("Auto", self.period(), |p| p.auto_on(A) == on);
+        self.halted &= !on;
+    }
+
+    /// The operator asks for an emergency halt: what is on the air ends at once, and `sends` is
+    /// refused until he starts something.
+    #[track_caller]
+    pub fn emergency_halt(&mut self) {
+        self.cut_now();
+        self.halted = true;
+        assert_eq!(self.program.emergency_halt(), ActAnswer::Given, "the halt");
+        self.run_until("the transmitter off", 5 * STEP_MS, |p| {
+            !p.keyed() && !p.on_air(A) && p.halt_cause(A) == Some(HaltCause::OperatorAsked)
+        });
+        assert_eq!(self.program.message_to_send(A), None);
+    }
+
+    /// Now comes a halt or a fault that ends what is on the air at once.
+    pub fn cut_now(&mut self) {
+        self.cut_within(CUT_WITHIN_MS);
+    }
+
+    /// Now comes a fault the shack sees within this many ms, at a reading of the radio for example:
+    /// it ends what is on the air by then.
+    pub fn cut_within(&mut self, ms: i64) {
+        self.cuts.push(Cut {
+            at_ms: self.now() as f64,
+            within_ms: ms as f64,
+        });
+    }
+
+    // --- What the shack sends and logs.
+
+    /// The shack sends this message in its next own period, the page shows it before, and it goes
+    /// out to its end.
+    #[track_caller]
+    pub fn sends(&mut self, message: &str) {
+        self.begins(message);
+        self.transmission_ends();
+    }
+
+    /// The same up to the start of the message.
+    #[track_caller]
+    pub fn begins(&mut self, message: &str) {
+        assert!(!self.halted, "halted: only the operator starts again");
+        self.told.push(message.into());
+        let limit = self.now() + 2 * self.period() + self.audio_delay();
+        let mut shown = None;
+        while self.program.sent(A).len() < self.told.len() {
+            assert!(
+                self.now() < limit,
+                "{message} is not sent in the next own period; the page shows {shown:?} to send"
+            );
+            shown = self.program.message_to_send(A);
+            self.run(STEP_MS);
+        }
+        assert_eq!(shown.as_deref(), Some(message), "shown before it goes out");
+        assert!(self.program.on_air(A), "the page shows the transmission");
+    }
+
+    /// The message on the air goes out to its end.
+    #[track_caller]
+    pub fn transmission_ends(&self) {
+        let within = signal_ms(self.mode) + 10 * STEP_MS;
+        self.run_until("the end of the transmission", within, |p| {
+            !p.on_air(A) && !p.keyed()
+        });
+        let tones = self.program.audio.tones().len();
+        assert_eq!(tones, self.told.len(), "one tone for each message");
+        self.check_log(true);
+    }
+
+    /// Nothing is sent in this many own periods, and at their end there is nothing to send.
+    #[track_caller]
+    pub fn sends_nothing(&self, own_periods: i64) {
+        let last = self.next_period(1) + 2 * (own_periods - 1) * self.period();
+        self.run(last + self.period() - self.now());
+        assert_eq!(self.program.message_to_send(A), None, "nothing to send");
+        self.check_log(true);
+    }
+
+    /// The QSO with this station is logged by what comes next, once.
+    pub fn logs(&mut self, other: &str) {
+        self.logged.push(other.into());
+    }
+
+    /// The records of the shack log.
+    pub fn records(&self) -> Vec<AdifRecord> {
+        let text = std::fs::read_to_string(log_file(&self.program.data_directory));
+        adif_records(&text.unwrap_or_default())
+    }
+
+    /// The course is over: two more own periods bring nothing.
+    #[track_caller]
+    pub fn ends(mut self) {
+        self.sends_nothing(2);
+        assert!(!self.program.on_air(A) && !self.program.keyed());
+        self.over = true;
+    }
+
+    // --- The checks.
+
+    fn audio_delay(&self) -> i64 {
+        match self.mode {
+            OperatingMode::Ft8 => start_window::FT8_AUDIO_DELAY_MS,
+            OperatingMode::Ft4 => start_window::FT4_AUDIO_DELAY_MS,
+        }
+    }
+
+    #[track_caller]
+    fn check(&self) {
+        let sent = self.program.sent(A);
+        assert!(
+            self.told.starts_with(&sent),
+            "sent: {sent:?}; expected: {:?}",
+            self.told
+        );
+        self.check_transmitter();
+        self.check_log(false);
+    }
+
+    #[track_caller]
+    fn check_transmitter(&self) {
+        let now = self.now() as f64;
+        let tones = self.program.audio.tones();
+        let sent = self.program.sent_items(A);
+        let mut matched = 0;
+        for keying in self.program.cat.keyings() {
+            let from = keying.from_ms as f64;
+            let to = keying.to_ms.map_or(now, |ms| ms as f64);
+            let mut cuts = self.cuts.iter();
+            let cut = cuts.find(|c| from <= c.at_ms && c.at_ms <= to);
+            let inside = |t: &&Tone| from <= t.from_ms && t.to_ms <= to;
+            let Some(tone) = tones.get(matched).filter(inside) else {
+                // The request comes at the period's start, the audio at the audio delay.
+                let lead = to - from;
+                assert!(
+                    cut.is_some() || lead <= self.lead_ms(),
+                    "keyed for {lead} ms without a tone: {keying:?}"
+                );
+                continue;
+            };
+            matched += 1;
+            let lead = tone.from_ms - from;
+            assert!(lead <= self.lead_ms(), "keyed {lead} ms before the tone");
+            let trail = to - tone.to_ms;
+            assert!(
+                trail <= RELEASED_WITHIN_MS,
+                "still keyed {trail} ms after the tone"
+            );
+            let message = sent.get(matched - 1);
+            let message = message.unwrap_or_else(|| panic!("a tone without a message: {tone:?}"));
+            let due = (message.period_start_ms + self.audio_delay()) as f64;
+            let end = due + signal_ms(self.mode) as f64;
+            assert!(
+                due <= tone.from_ms && tone.from_ms < end,
+                "{message:?} at its place in the period: {tone:?}"
+            );
+            let has_ended = keying.to_ms.is_some();
+            match cut {
+                Some(cut) => assert!(
+                    tone.to_ms <= cut.at_ms + cut.within_ms,
+                    "the tone went on after the halt or the fault, {cut:?}: {tone:?}"
+                ),
+                None => assert!(
+                    !has_ended || (tone.to_ms - end).abs() <= STEP_MS as f64,
+                    "{message:?} to its end at {end}: {tone:?}"
+                ),
+            }
+        }
+        assert_eq!(matched, tones.len(), "a tone without the key: {tones:?}");
+    }
+
+    fn lead_ms(&self) -> f64 {
+        (self.audio_delay() + STEP_MS) as f64
+    }
+
+    /// No record but those told; with `all`, every one of them.
+    #[track_caller]
+    fn check_log(&self, all: bool) {
+        let records = self.records();
+        let new = records[self.records_before.min(records.len())..].iter();
+        let kept: Vec<String> = new
+            .map(|r| field(r, "call").unwrap_or_default().to_owned())
+            .collect();
+        for (what, calls) in [
+            ("the shack log", kept),
+            ("the page", self.program.logged_calls(A)),
+        ] {
+            let holds = match all {
+                true => self.logged == calls,
+                false => self.logged.starts_with(&calls),
+            };
+            assert!(
+                holds,
+                "logged in {what}: {calls:?}; expected: {:?}",
+                self.logged
+            );
+        }
+    }
+}
+
+impl Drop for Course {
+    fn drop(&mut self) {
+        assert!(
+            self.over || std::thread::panicking(),
+            "the course was left before `ends`"
+        );
+    }
+}
+
+/// How long the signal of a message is: 79 symbols in FT8; in FT4 103 and the two ramp symbols.
+fn signal_ms(mode: OperatingMode) -> i64 {
+    let (symbols, mode) = match mode {
+        OperatingMode::Ft8 => (79, wsjt_rust_receive::OperatingMode::Ft8),
+        OperatingMode::Ft4 => (105, wsjt_rust_receive::OperatingMode::Ft4),
+    };
+    (symbols * signal::symbol_samples(mode) * 1000 / signal::RATE) as i64
+}

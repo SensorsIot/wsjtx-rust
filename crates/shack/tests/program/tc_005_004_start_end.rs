@@ -1,7 +1,7 @@
 //! TC-005-004 'The start and the end of the shack' ('CL-005-09'), on the assembled program.
 //!
 //! The runs with more than one station use the stand-in FlexRadio at FlexSessionSeam
-//! ('flex-waits'); slicesOffered 1 is the IC-7300 stand-in over CAT.
+//! ('flex-waits'), the others the IC-7300 stand-in over CAT.
 //!
 //! The order at the radio is read from the record of the OutsideThings: the release of the
 //! transmitter before the close of the link, where the link can key the radio ('CL-008-09').
@@ -73,47 +73,34 @@ fn stations_are(program: &TestProgram, letters: &[StationLetter]) {
 
 // --- The start, by the slices the radio offers.
 
-fn starts_with_slices(radio: RadioSetup, letters: &[StationLetter]) {
+/// The FlexRadio stand-in reports no keyOverLink (CL-013-09 is NotStated).
+fn starts_with_slices(slices: i64, letters: &[StationLetter]) {
     let folder = TestFolder::new();
-    let mut program = active(&folder, radio);
+    let mut program = active(&folder, RadioSetup::Flex(slices));
     stations_are(&program, letters);
     program.run(PERIOD_MS);
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     let from = program.record.len();
     program.close();
-    match radio {
-        // The FlexRadio stand-in reports no keyOverLink (CL-013-09 is NotStated).
-        RadioSetup::Flex(_) => closed_without_a_release(&program, from),
-        RadioSetup::Cat => released_before_closed(&program, from),
-    }
+    closed_without_a_release(&program, from);
 }
 
-// Proves: TC-005-004-P
-// Factor: slicesOffered=2
+// Proves: TC-005-004
 #[test]
 fn two_slices_give_two_stations_and_the_end_closes_the_link() {
-    starts_with_slices(RadioSetup::Flex(2), &[A, B]);
+    starts_with_slices(2, &[A, B]);
 }
 
-// Proves: TC-005-004-P
-// Factor: slicesOffered=1
-#[test]
-fn one_slice_gives_one_station() {
-    starts_with_slices(RadioSetup::Cat, &[A]);
-}
-
-// Proves: TC-005-004-P
-// Factor: slicesOffered=4
+// Proves: TC-005-004
 #[test]
 fn four_slices_give_four_stations() {
-    starts_with_slices(RadioSetup::Flex(4), &[A, B, C, D]);
+    starts_with_slices(4, &[A, B, C, D]);
 }
 
-// Proves: TC-005-004-P
-// Factor: slicesOffered=6
+// Proves: TC-005-004
 #[test]
 fn six_slices_give_six_stations_at_most() {
-    starts_with_slices(RadioSetup::Flex(6), &LETTERS);
+    starts_with_slices(6, &LETTERS);
 }
 
 // --- A start that is refused.
@@ -299,18 +286,6 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
     let ended = program.run_to_end();
     assert_eq!(ended, ExitCode::FAILURE, "it ends with an error");
     assert_eq!(program.record.first(is_key), None);
-}
-
-// Proves: TC-005-004-P
-// Factor: shackStart=alone
-#[test]
-fn a_start_without_a_log_file_is_in_service() {
-    let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat).with_settings();
-    assert!(!log_file(&start.data_directory).exists());
-    let program = TestProgram::start(&start);
-    program.wait_in_service();
-    assert_eq!(program.start_refusal(), None);
 }
 
 // --- The radio.

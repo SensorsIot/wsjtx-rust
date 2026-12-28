@@ -1,5 +1,5 @@
-//! TC-000-001 'A QSO carried on and logged', the runs of the factor wantedEntry, on the assembled
-//! program with TestFakes at the OutsideThings and the test's clock.
+//! TC-124-003 'The wanted entry at the end of a QSO', on the assembled program with TestFakes at the
+//! OutsideThings and the test's clock.
 //!
 //! The entry is added while the QSO runs: after the start of its first report, which starts the
 //! QSO, and before the second in which it ends. It is judged by the end of the QSO ('CL-124-02',
@@ -48,8 +48,7 @@ fn qso_logged_with_an_entry_added_in_it(folder: &TestFolder, pattern: &str) -> T
     program
 }
 
-// Factor: wantedEntry=exactEntry
-// Proves: TC-000-001-P
+// Proves: TC-124-003
 #[test]
 fn an_exact_entry_added_during_the_qso_goes_when_the_qso_is_logged() {
     let folder = TestFolder::new();
@@ -59,8 +58,7 @@ fn an_exact_entry_added_during_the_qso_goes_when_the_qso_is_logged() {
     });
 }
 
-// Factor: wantedEntry=patternEntry
-// Proves: TC-000-001-P
+// Proves: TC-124-003
 #[test]
 fn a_pattern_added_during_the_qso_stays_when_the_qso_is_logged() {
     let folder = TestFolder::new();

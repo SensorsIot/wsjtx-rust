@@ -1,6 +1,9 @@
 //! What the tests of the VerificationCases of WsjtRustShack share.
 //!
+//! - `adif`: a reader of ADIF texts of the tests' own.
 //! - `band_sound`: the sound of the FT-8 Band Simulator at the seams of `program`, over a socket.
+//! - `course`: a course on `program`, checked at each step from its start to its end.
+//! - `external_log`: a reader of what an external log is given of a logged QSO.
 //! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, a WebSocket client of the tests' own.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
@@ -11,7 +14,10 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
+pub mod adif;
 pub mod band_sound;
+pub mod course;
+pub mod external_log;
 pub mod gzip;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
 /// the record of an unfinished change of the settings, as those tests write it.

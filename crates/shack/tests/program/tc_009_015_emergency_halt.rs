@@ -4,8 +4,7 @@
 //! stand-in FlexRadio at FlexSessionSeam with two slices or more ('flex-waits').
 //!
 //! What the runs observe: each station's emergency_halt_cause, on_air, tune_on, auto_on and
-//! off_reason as its StationUI shows them; the key and the release at Hamlib; the audio dropped at
-//! the output AudioEndpoint; whether a QSO was logged (QsoKept).
+//! off_reason as its StationUI shows them; the key and the release at Hamlib.
 
 use std::sync::mpsc::Receiver;
 
@@ -20,7 +19,7 @@ use wsjt_rust_ui::{
 };
 
 use crate::common::program::{
-    is_key, is_release, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, DIAL_20M_FT8,
+    is_key, is_release, taken, wait_answer, RadioSetup, Start, TestProgram, DIAL_20M_FT8,
     PERIOD_MS, USB_DATA,
 };
 use crate::common::TestFolder;
@@ -94,23 +93,6 @@ fn auto_off_by_halt(program: &TestProgram, letter: StationLetter) {
 // --- occasion operatorAsked, by the station's state at the halt.
 
 // Proves: TC-009-015-P
-// Factor: occasion=operatorAsked
-// Factor: stationAtHalt=qsoInProgress
-#[test]
-fn the_operator_halts_a_qso_in_progress_and_nothing_of_it_is_sent_or_logged() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    // Off the air the radio is released already, and the halt sends it no release ('CL-008-09');
-    // without the halt our report would go out again in the next own period.
-    program.qso_waits_for_answer(A);
-    let from = operator_halts(&program);
-    every_station_shows(&program, HaltCause::OperatorAsked);
-    program.run_until("no message to send", |p| p.message_to_send(A).is_none());
-    nothing_keyed_from(&program, from);
-    assert!(!program.logged(A), "nothing logged");
-}
-
-// Proves: TC-009-015-P
 // Factor: stationAtHalt=inStartup
 #[test]
 fn a_station_in_startup_takes_the_halt_at_once() {
@@ -136,25 +118,6 @@ fn a_station_in_receive_stays_there_with_the_cause() {
     every_station_shows(&program, HaltCause::OperatorAsked);
     nothing_keyed_from(&program, from);
     assert!(program.slice_live(A), "still in receive");
-}
-
-// Proves: TC-009-015-P
-// Factor: stationAtHalt=onTheAir
-#[test]
-fn a_transmission_on_the_air_ends_at_once_key_and_audio() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    program.calls_cq_on_air(A);
-    assert!(program.keyed());
-    let from = operator_halts(&program);
-    every_station_shows(&program, HaltCause::OperatorAsked);
-    released_after(&program, from);
-    program.run_until("off the air", |p| !p.on_air(A));
-    let dropped = program.record.first_from(from, |h| {
-        matches!(h, Happened::OutputDropped | Happened::OutputClosed(_))
-    });
-    assert!(dropped.is_some(), "the audio ended at the halt");
-    nothing_keyed_from(&program, program.record.len());
 }
 
 // Proves: TC-009-015-P

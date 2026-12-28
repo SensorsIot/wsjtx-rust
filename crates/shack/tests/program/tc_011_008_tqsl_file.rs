@@ -11,7 +11,7 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shacklog::{LoTWNotSigned, LoTWNotSignedQSO};
 use wsjt_rust_ui::{ShackValue, ShackValueName};
 
-use super::tc_000_001_ft4_simulator::{adif_records, field};
+use crate::common::adif::{adif_records, field};
 use crate::common::program::{
     log_file_of, station_locations, taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN,
     OTHER,

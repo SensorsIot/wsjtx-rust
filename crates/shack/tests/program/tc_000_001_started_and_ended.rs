@@ -3,11 +3,11 @@
 
 use wsjt_rust_settings::StationLetter::A;
 
+use crate::common::adif::{adif_mode, adif_records, field};
 use crate::common::program::{
     log_file, taken, RadioSetup, Start, TestProgram, CALLSIGN, GRID, OTHER, OTHER_GRID, PERIOD_MS,
 };
 use crate::common::{signal, TestFolder};
-use crate::tc_000_001_ft4_simulator::{adif_mode, adif_records, field};
 use crate::tc_009_015_emergency_halt::nothing_keyed_from;
 
 /// Our messages of a QSO by a call, each with what OTHER says to it.

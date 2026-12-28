@@ -13,14 +13,14 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
-//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier never
-//!   answers, and a download has no connection.
+//! - Nothing reaches the network: names do not resolve, a UDP link ends at the test ('TestUdp'),
+//!   the Fox verifier never answers, and a download has no connection.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it and for the decoder runs at work to end. It
 //!   stands while the settings' files are being written, which takes the PC's own time.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
@@ -41,7 +41,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::{
-    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
+    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, Message, StartCQ,
 };
 use wsjt_rust_radiocontroller::ChooseBand;
 use wsjt_rust_radiocontroller::{
@@ -52,14 +52,18 @@ use wsjt_rust_radiocontroller::{
     RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
-use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_receive::{
+    operating_mode_figures, DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace,
+};
 use wsjt_rust_settings::{
-    AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
-    CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
-    KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation, MostWantedDownload,
-    MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer,
-    PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack,
-    SettingChange, ShackSettings, StationLetter, StationRecord, StorageSeam, WorkingFrequency,
+    Activity, AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload,
+    CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep,
+    KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation,
+    MostWantedDownload, MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode,
+    OperatingSystemTimer, PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint,
+    ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings, StationLetter, StationRecord,
+    StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_settings::{
     Contest, CreateSettings, OperatingStrategy, SettingsQuestion, SettingsRefusal, SettingsRefused,
@@ -72,15 +76,15 @@ use wsjt_rust_shack::{
     UiChange, UisSeam, WindowPlace,
 };
 use wsjt_rust_shacklog::{
-    LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam,
+    LinkOpening, LogFolder, ShackLogFile, StoreSeam, TqslCommand, TqslProcess, TqslSeam, UdpLink,
     UdpOpening, UdpSeam,
 };
 use wsjt_rust_shacktime::TimeOfDayMs;
-use wsjt_rust_transmit::SetTune;
+use wsjt_rust_transmit::{SetTune, SetTxOffset};
 use wsjt_rust_ui::{
-    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
-    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationChosen, StationItem,
-    StationValue, StationValueName,
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
+    SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue, ShackValueName, StationAct,
+    StationChosen, StationItem, StationValue, StationValueName,
 };
 
 use super::band_sound::BandSound;
@@ -98,8 +102,10 @@ pub const COM4: &str = "COM4";
 pub const INPUT: &str = "{test-input}";
 pub const OUTPUT: &str = "{test-output}";
 pub const DIAL_20M_FT8: f64 = 14_074_000.0;
+pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
-pub const PERIOD_MS: i64 = 15_000;
+/// The period of FT8.
+pub const PERIOD_MS: i64 = operating_mode_figures::FT8_PERIOD_MS;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;
 /// The model under which the stand-in FlexRadio is found.
@@ -124,6 +130,14 @@ pub const LETTERS: [StationLetter; 6] = [
     StationLetter::F,
 ];
 
+/// The period of the OperatingMode.
+pub fn period_ms(mode: OperatingMode) -> i64 {
+    match mode {
+        OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
+        OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
@@ -144,8 +158,6 @@ pub enum Happened {
     InputOpened(String),
     InputClosed(String),
     OutputOpened(String),
-    /// Written audio was dropped before it played.
-    OutputDropped,
     OutputClosed(String),
     PcReleased,
     /// A text the operator is shown on the PC ('StartErrorSeam').
@@ -246,9 +258,20 @@ struct CatWork {
     times: ExchangeTimes,
 }
 
+/// One time the radio transmitted.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Keying {
+    pub from_ms: i64,
+    /// None while it transmits.
+    pub to_ms: Option<i64>,
+    /// Its dial when it began.
+    pub dial_hz: f64,
+}
+
 #[derive(Clone)]
 pub struct CatRadio {
     state: Arc<Mutex<Cat>>,
+    keyings: Arc<Mutex<Vec<Keying>>>,
     clock: TestClock,
     record: Record,
 }
@@ -315,13 +338,35 @@ impl CatRadio {
         };
         CatRadio {
             state: Arc::new(Mutex::new(cat)),
+            keyings: Arc::default(),
             clock,
             record,
         }
     }
 
     pub fn set(&self, change: impl FnOnce(&mut Cat)) {
-        change(&mut lock(&self.state));
+        let mut cat = lock(&self.state);
+        change(&mut cat);
+        self.note_keying(&cat);
+    }
+
+    /// Every time the radio has transmitted, in order, whoever keyed it.
+    pub fn keyings(&self) -> Vec<Keying> {
+        lock(&self.keyings).clone()
+    }
+
+    fn note_keying(&self, cat: &Cat) {
+        let mut keyings = lock(&self.keyings);
+        let now = self.clock.now();
+        match keyings.last_mut().filter(|k| k.to_ms.is_none()) {
+            Some(open) if !cat.transmitting => open.to_ms = Some(now),
+            None if cat.transmitting => keyings.push(Keying {
+                from_ms: now,
+                to_ms: None,
+                dial_hz: cat.dial_hz,
+            }),
+            _ => {}
+        }
     }
 
     pub fn get<T>(&self, read: impl FnOnce(&Cat) -> T) -> T {
@@ -439,6 +484,7 @@ impl HamlibSeam for CatRadio {
                 Ok(Self::answer(&cat, exchange))
             }
         };
+        self.note_keying(&cat);
         Some(end)
     }
 
@@ -491,8 +537,9 @@ impl SerialPortsSeam for OnlyPort {
 // ---------------------------------------------------------------------------------------------
 // The band: the audio the radio hears, by period.
 
-/// What each period brings on the band, at the 12000 Hz of the signals; a period without audio is
-/// still. The stations' audio is made from it at the rate of the AudioEndpoint.
+/// What each period brings on the band, at the 12000 Hz of the signals, by its start; a period of
+/// either OperatingMode without audio is still. The stations' audio is made from it at the rate of
+/// the AudioEndpoint.
 #[derive(Clone, Default)]
 pub struct Band {
     periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
@@ -506,7 +553,7 @@ impl Band {
 
     /// The signals in the period that begins at this time of day.
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
-        assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
+        assert_eq!(period_start_ms % period_ms(mode), 0, "a period's start");
         let mode = match mode {
             OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
             OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
@@ -517,12 +564,12 @@ impl Band {
 
     /// The sample at this time of day, in µs.
     fn sample_at(&self, us: i64) -> f32 {
-        let period = us.div_euclid(PERIOD_MS * 1000) * PERIOD_MS;
-        let at = ((us - period * 1000) * RATE as i64 / 1_000_000) as usize;
         let band = lock(&self.periods);
-        band.get(&period)
-            .and_then(|audio| audio.get(at).copied())
-            .unwrap_or(0.0)
+        let Some((start, audio)) = band.range(..=us.div_euclid(1000)).next_back() else {
+            return 0.0;
+        };
+        let at = ((us - start * 1000) * RATE as i64 / 1_000_000) as usize;
+        audio.get(at).copied().unwrap_or(0.0)
     }
 
     /// `frames` frames from the frame `first` of a stream opened at `opened_ms`, at 48000 Hz on
@@ -551,8 +598,11 @@ pub struct Calls<'a> {
 
 impl<'a> Calls<'a> {
     /// How long after the end of its period a call is taken as not heard: late enough that a call
-    /// whose decoder runs keep up with the clock is never repeated.
-    pub const UNHEARD_AFTER_MS: i64 = 10_000;
+    /// whose decoder runs keep up with the clock is never repeated, and before the next period of
+    /// its parity.
+    fn unheard_after_ms(&self) -> i64 {
+        period_ms(self.mode) * 2 / 3
+    }
 
     /// The first call, in the period that begins then.
     pub fn begin(
@@ -581,8 +631,9 @@ impl<'a> Calls<'a> {
 
     /// Not answered yet at this time of day: calls again, once the last call is not heard.
     pub fn unanswered(&mut self, now_ms: i64) {
-        if now_ms >= self.last() + PERIOD_MS + Self::UNHEARD_AFTER_MS {
-            let again = self.last() + 2 * PERIOD_MS;
+        let period = period_ms(self.mode);
+        if now_ms >= self.last() + period + self.unheard_after_ms() {
+            let again = self.last() + 2 * period;
             self.band.put(again, self.mode, self.signals);
             self.periods.push(again);
         }
@@ -604,6 +655,27 @@ pub struct TestAudio {
     clock: TestClock,
     band: Band,
     record: Record,
+    tones: Arc<Mutex<Vec<Tone>>>,
+}
+
+/// One sound the output has played, with silence before it and after it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tone {
+    pub from_ms: f64,
+    pub to_ms: f64,
+    /// How often its samples changed their sign.
+    turns: u32,
+    positive: bool,
+}
+
+impl Tone {
+    /// Silence shorter than this is a sample at zero, no gap.
+    const GAP_MS: f64 = 2.0;
+
+    /// Its mean frequency.
+    pub fn hz(&self) -> f64 {
+        f64::from(self.turns) / 2.0 / ((self.to_ms - self.from_ms) / 1000.0)
+    }
 }
 
 impl TestAudio {
@@ -612,6 +684,34 @@ impl TestAudio {
             clock,
             band,
             record,
+            tones: Arc::default(),
+        }
+    }
+
+    /// Every sound the output has played, in order. What was written and dropped before it played
+    /// is not among them.
+    pub fn tones(&self) -> Vec<Tone> {
+        lock(&self.tones).clone()
+    }
+
+    fn played(&self, at_ms: f64, sample: f32) {
+        if sample == 0.0 {
+            return;
+        }
+        let mut tones = lock(&self.tones);
+        let positive = sample > 0.0;
+        match tones.last_mut() {
+            Some(tone) if at_ms - tone.to_ms < Tone::GAP_MS => {
+                tone.to_ms = at_ms;
+                tone.turns += u32::from(tone.positive != positive);
+                tone.positive = positive;
+            }
+            _ => tones.push(Tone {
+                from_ms: at_ms,
+                to_ms: at_ms,
+                turns: 0,
+                positive,
+            }),
         }
     }
 }
@@ -686,7 +786,8 @@ struct OutputHandle {
     audio: TestAudio,
     id: String,
     state: AudioOutputState,
-    written: u64,
+    /// What its first channel is still to play.
+    unplayed: VecDeque<f32>,
     played: u64,
     tick_ms: i64,
 }
@@ -704,7 +805,7 @@ impl AudioOutputSeam for TestAudio {
             audio: self.clone(),
             id: audio_endpoint.into(),
             state,
-            written: 0,
+            unplayed: VecDeque::new(),
             played: 0,
             tick_ms: self.clock.now(),
         })
@@ -714,9 +815,14 @@ impl AudioOutputSeam for TestAudio {
 impl OutputHandle {
     fn play(&mut self) {
         let now = self.audio.clock.now();
-        let due = ((now - self.tick_ms).max(0) * 48) as u64;
+        let due = ((now - self.tick_ms).max(0) * 48) as usize;
+        let began_ms = self.tick_ms as f64;
         self.tick_ms = now;
-        self.played = (self.played + due).min(self.written);
+        let frames = due.min(self.unplayed.len());
+        for (at, sample) in self.unplayed.drain(..frames).enumerate() {
+            self.audio.played(began_ms + at as f64 / 48.0, sample);
+        }
+        self.played += frames as u64;
     }
 }
 
@@ -726,12 +832,11 @@ impl AudioOutputStream for OutputHandle {
     }
 
     fn write(&mut self, data: &[u8]) {
+        // Where nothing waits after it, what is written plays from now on.
         self.play();
-        if self.played == self.written {
-            // Nothing waited: it plays from now on.
-            self.tick_ms = self.audio.clock.now();
-        }
-        self.written += (data.len() / 8) as u64;
+        let (frames, _) = data.as_chunks::<8>();
+        let first = |frame: &[u8; 8]| f32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
+        self.unplayed.extend(frames.iter().map(first));
     }
 
     fn frames_played(&mut self) -> u64 {
@@ -741,13 +846,13 @@ impl AudioOutputStream for OutputHandle {
 
     fn drop_unplayed(&mut self) {
         self.play();
-        self.written = self.played;
-        self.audio.record.push(Happened::OutputDropped);
+        self.unplayed.clear();
     }
 }
 
 impl Drop for OutputHandle {
     fn drop(&mut self) {
+        self.play();
         self.audio
             .record
             .push(Happened::OutputClosed(self.id.clone()));
@@ -1917,19 +2022,51 @@ impl FoxVerificationSeam for NoFoxVerifier {
     }
 }
 
-struct NoUdp;
+/// The external logs: each link opens at once, what it sends is kept, and nothing arrives on it.
+#[derive(Clone, Default)]
+pub struct TestUdp(Arc<Mutex<Vec<SentDatagram>>>);
 
-struct NoUdpOpening;
+/// The port it was sent to, and its bytes.
+type SentDatagram = (u16, Vec<u8>);
 
-impl UdpSeam for NoUdp {
-    fn open(&mut self, _opening: &LinkOpening) -> Box<dyn UdpOpening> {
-        Box::new(NoUdpOpening)
+impl TestUdp {
+    /// The datagrams sent to the port, in order.
+    pub fn sent_to(&self, port: u16) -> Vec<Vec<u8>> {
+        let sent = lock(&self.0);
+        let to_it = sent.iter().filter(|(to, _)| *to == port);
+        to_it.map(|(_, datagram)| datagram.clone()).collect()
     }
 }
 
-impl UdpOpening for NoUdpOpening {
-    fn ended(&mut self) -> Option<io::Result<Box<dyn wsjt_rust_shacklog::UdpLink>>> {
-        Some(Err(io::Error::other("no UDP in a test")))
+#[derive(Clone)]
+struct TestUdpLink {
+    udp: TestUdp,
+    port: u16,
+}
+
+impl UdpSeam for TestUdp {
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        Box::new(TestUdpLink {
+            udp: self.clone(),
+            port: opening.port,
+        })
+    }
+}
+
+impl UdpOpening for TestUdpLink {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        Some(Ok(Box::new(self.clone())))
+    }
+}
+
+impl UdpLink for TestUdpLink {
+    fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
+        lock(&self.udp.0).push((self.port, datagram.to_vec()));
+        Ok(())
+    }
+
+    fn received(&mut self) -> Vec<Vec<u8>> {
+        Vec::new()
     }
 }
 
@@ -2442,6 +2579,8 @@ pub struct TestProgram {
     pub record: Record,
     pub band: Band,
     pub cat: CatRadio,
+    pub audio: TestAudio,
+    pub udp: TestUdp,
     pub flex: FlexStandIn,
     pub pace: Arc<TestPace>,
     pub session: TestSession,
@@ -2526,6 +2665,7 @@ impl TestProgram {
         };
         let flex = FlexStandIn::new(slices, clock.clone(), band.clone(), record.clone());
         let audio = TestAudio::new(clock.clone(), band.clone(), record.clone());
+        let udp = TestUdp::default();
         let pace = Arc::new(TestPace::default());
         let session = TestSession {
             ends: Arc::default(),
@@ -2554,7 +2694,7 @@ impl TestProgram {
             let ends_held = storage_ends_held.clone();
             let counted = keepings.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
-            let pc_time = clock.clone();
+            let (pc_time, links) = (clock.clone(), udp.clone());
             let storage_directory = directory.clone();
             let first_callsign = start.first_callsign.clone();
             let desktop = start.desktop.clone();
@@ -2611,7 +2751,7 @@ impl TestProgram {
                 audio_output: Arc::new(move || Box::new(audio_out.clone())),
                 name_resolution: Arc::new(TestNames),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-                udp: Arc::new(|| Box::new(NoUdp)),
+                udp: Arc::new(move || Box::new(links.clone())),
                 tqsl: Arc::new(move || Box::new(tqsl.clone())),
             }
         };
@@ -2625,6 +2765,8 @@ impl TestProgram {
             record,
             band,
             cat,
+            audio,
+            udp,
             flex,
             pace,
             session,
@@ -2762,7 +2904,8 @@ impl TestProgram {
         signals: &[Signal],
         mut holds: impl FnMut(&Self, &[i64]) -> bool,
     ) {
-        let next = self.period_start() + PERIOD_MS;
+        let period = period_ms(mode);
+        let next = (self.clock.now().div_euclid(period) + 1) * period;
         let mut calls = Calls::begin(&self.band, next, mode, signals);
         self.run_until(what, |p| {
             let answered = holds(p, calls.periods());
@@ -2774,7 +2917,7 @@ impl TestProgram {
         calls.answered(self.clock.now());
     }
 
-    /// The start of the period the clock stands in.
+    /// The start of the FT8 period the clock stands in.
     pub fn period_start(&self) -> i64 {
         self.clock.now().div_euclid(PERIOD_MS) * PERIOD_MS
     }
@@ -2851,6 +2994,22 @@ impl TestProgram {
     pub fn message_to_send(&self, letter: StationLetter) -> Option<String> {
         match self.station_value(letter, StationValueName::MessageToSend) {
             Some(StationValue::MessageToSend(message)) => message,
+            _ => None,
+        }
+    }
+
+    /// The other station of the QSO.
+    pub fn other_callsign(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::OtherCallsign) {
+            Some(StationValue::OtherCallsign(callsign)) => callsign,
+            _ => None,
+        }
+    }
+
+    /// The dial frequency the page shows.
+    pub fn dial_shown(&self, letter: StationLetter) -> Option<f64> {
+        match self.station_value(letter, StationValueName::ActualDialFrequency) {
+            Some(StationValue::ActualDialFrequency(hz)) => hz,
             _ => None,
         }
     }
@@ -3178,12 +3337,18 @@ impl TestProgram {
 
     /// The contents of the sentMessages the station has shown, in order.
     pub fn sent(&self, letter: StationLetter) -> Vec<String> {
+        let sent = self.sent_items(letter).into_iter();
+        sent.map(|message| message.content).collect()
+    }
+
+    /// The sentMessages the station has shown, in order.
+    pub fn sent_items(&self, letter: StationLetter) -> Vec<Message> {
         let shown = self.seen();
         shown
             .iter()
             .filter_map(|change| match &**change {
                 UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
-                    StationItem::SentMessage(message) => Some(message.content.clone()),
+                    StationItem::SentMessage(message) => Some(message.clone()),
                     _ => None,
                 },
                 _ => None,
@@ -3364,6 +3529,20 @@ impl TestProgram {
         })
     }
 
+    /// The last message of this content the station has decoded and ranked.
+    pub fn heard(&self, letter: StationLetter, content: &str) -> Option<DecodedMessage> {
+        let shown = self.seen();
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedMessage(ranked) => {
+                    Some(ranked.decoded_message.clone()).filter(|m| m.content == content)
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
     /// Whether the station was given a QsoKept: a QSO of it was logged.
     pub fn logged(&self, letter: StationLetter) -> bool {
         let shown = self.seen();
@@ -3425,6 +3604,41 @@ impl TestProgram {
             _ => None,
         };
         wait_for("the operating strategies", shown)
+    }
+
+    /// The operating strategy the station works by.
+    pub fn selected_strategy(&self, letter: StationLetter) -> OperatingStrategy {
+        *wait_for("the selected strategy", || {
+            match self.station_value(letter, StationValueName::SelectedStrategy) {
+                Some(StationValue::SelectedStrategy(strategy)) => Some(strategy),
+                _ => None,
+            }
+        })
+    }
+
+    pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
+        match self.station_value(letter, StationValueName::ActivityInForce) {
+            Some(StationValue::ActivityInForce(activity)) => Some(activity),
+            _ => None,
+        }
+    }
+
+    pub fn set_special_activity(
+        &self,
+        letter: StationLetter,
+        special_activity: Activity,
+        qso_exchange: Option<&str>,
+    ) -> ActAnswer {
+        let set = SetSpecialActivity {
+            special_activity,
+            qso_exchange: qso_exchange.map(str::to_owned),
+        };
+        self.station_act(letter, StationAct::SetSpecialActivity(set))
+    }
+
+    pub fn set_tx_offset(&self, letter: StationLetter, frequency_hz: f64) -> ActAnswer {
+        let set = SetTxOffset { frequency_hz };
+        self.station_act(letter, StationAct::SetTxOffset(set))
     }
 
     pub fn wanted_list_revision(&self) -> Option<i64> {
@@ -3892,7 +4106,7 @@ pub fn on_the_pc_at(
         audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         name_resolution: Arc::new(TestNames),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
-        udp: Arc::new(|| Box::new(NoUdp)),
+        udp: Arc::new(|| Box::new(TestUdp::default())),
         tqsl: Arc::new(move || Box::new(tqsl.clone())),
     };
     OnThePc {

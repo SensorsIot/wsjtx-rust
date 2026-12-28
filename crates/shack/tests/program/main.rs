@@ -12,13 +12,15 @@ mod common;
 
 mod simulators;
 
+mod tc_000_001_courses;
 mod tc_000_001_ft4_simulator;
 mod tc_000_001_started_and_ended;
-mod tc_000_001_wanted_entry;
 mod tc_000_005_radio_link;
 mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_008_simulator;
 mod tc_005_015_taking_over;
 mod tc_009_015_emergency_halt;
+mod tc_010_030_courses;
 mod tc_011_008_tqsl_file;
+mod tc_124_003_wanted_entry;
