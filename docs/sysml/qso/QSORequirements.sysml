@@ -314,15 +314,15 @@ package WsjtRustQSORequirements {
              it is kept. While it waits aPrioriContext.qsoActive is true, by which the station may
              transmit, and qsoInProgress is false: nothing is counted for it, and CL-010-41 does not
              end it.
-             A QSO begun on any other message of his is a new one, logged at its completion whatever
-             he sends in it, but where an unlogged one goes on (CL-010-34).
+             A QSO begun on any other message of his is a new one, but where an unlogged one goes on
+             (CL-010-34); whether it is logged at its completion, CL-085-02 says.
              keptCallsigns holds an entry with wasLogged true and the number of answers for each
              station whose RR73 to the shack's callsign a start would answer now, beside the entries
              of CL-010-34; it changes with that number and with each of the conditions. The
              condition on the active QSO is left aside here: the entry stays while a further QSO
              with him is active. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -380,10 +380,10 @@ package WsjtRustQSORequirements {
              The QSO completes at the TransmissionStarted of its Tx5 in signoff or of its Tx4 RR73
              in rogers, at his 73 in rogers after its Tx4 went on the air, under the Hound at
              the Fox's RR73 (CL-024-04), or, in rogers once a Tx4 RRR of it has gone out to its end
-             (tx4Completed), at its end, whatever ends it (CL-011-04): it sends CompletedQSO, is
-             logged (CL-085-02) and messageToSend is absent. A Tx4 still on the air when the QSO
-             ends does not count. A start at which the QSO goes on (CL-010-34) is no end. When a
-             completion and a new state come at one event, the QSO completes.
+             (tx4Completed), at its end, whatever ends it (CL-011-04): it sends CompletedQSO, but
+             where CL-085-02 says none, goes to logged, and messageToSend is absent. A Tx4 still on
+             the air when the QSO ends does not count. A start at which the QSO goes on (CL-010-34)
+             is no end. When a completion and a new state come at one event, the QSO completes.
              The decoded messages are those receive gives for each period ('CL-007-01'); transmit
              sends messageToSend in its periods ('CL-009-03'). */
         require 'CL-085-02' { in :>> qso = qso; }
@@ -535,12 +535,12 @@ package WsjtRustQSORequirements {
              lets it go on (CL-010-34). HaltQSO in starting changes nothing but that it takes away
              an answer that waits (CL-010-42).
              A start that begins while a QSO with a station is active, and at which it does not go
-             on (CL-010-34), ends that QSO as HaltQSO does, the CompletedQSO of one it completes
-             sent first, but without logged or halted and without a QSOEnded, since what it begins
-             stands in its place. A CallStation that begins while the QSO calls CQ takes the place
-             of the CQ likewise.
+             on (CL-010-34), ends that QSO as HaltQSO does, the CompletedQSO of one it completes,
+             if any (CL-085-02), sent first, but without logged or halted and without a QSOEnded,
+             since what it begins stands in its place. A CallStation that begins while the QSO
+             calls CQ takes the place of the CQ likewise.
              At every other end the QSO sends QSOEnded to each part that gives it starts
-             (startPort), after the CompletedQSO where it completes, and howEnded says how: logged
+             (startPort), after the CompletedQSO where it sends one, and howEnded says how: logged
              at its completion, whatever ended it; else givenUp when its station is given up
              (CL-010-45), cqCallsMade when the CQ has made its calls (CL-010-41), and
              halted at all else. Its periodStartMs is the start of the period of the list at which
@@ -593,7 +593,8 @@ package WsjtRustQSORequirements {
                        first RRR, which runs to its end: nothing is logged. At a double-click on his
                        R and signal report that QSO goes on; after a complete RRR, Halt QSO logs it
                        at once. Then the operator double-clicks that station's CQ, and a second QSO
-                       with him begins. In it he sends his R and signal report, by which it reaches
+                       with him begins. In it he answers with his grid locator, the shack sends its
+                       signal report, and then he sends his R and signal report, by which it reaches
                        RRR. After a complete RRR he repeats his R and signal report, and the
                        operator double-clicks that: the second QSO goes on, and nothing more is
                        logged. Halt QSO then logs it: the second record with that station, the third
@@ -631,6 +632,40 @@ package WsjtRustQSORequirements {
             verify 'CL-111-02' { subject :>> qso = shack.stations.qso; }
             verify WsjtRustTransmitRequirements::'CL-009-03' {
                 subject :>> transmit = shack.stations.transmit; }
+        }
+    }
+
+    verification <'TC-010-049'> 'A late message of a logged QSO gives no second log entry' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* Which message of the logged QSO comes late, and what the operator does. In FT8,
+                   Auto is off and there is no activity. Each course begins with a logged QSO with
+                   the other station, meant by he. */
+            enum rr73AfterCQ {
+                doc /* The operator double-clicks his CQ. Before the shack has sent, his RR73 comes
+                       again: 73 goes out once, and the shack log keeps one record. He calls CQ
+                       again and is double-clicked, Tx1 goes out, his RR73 comes, and the operator
+                       double-clicks that: 73 goes out, and there is still one record. Then he is
+                       called on his CQ once more, and this time both signal reports are exchanged:
+                       the second record. */
+            }
+            enum rogerReportAfterCQ {
+                doc /* The operator double-clicks his CQ, Tx1 goes out, and his R and signal report
+                       comes again: RRR goes out to its end, then Halt QSO: one record. The same
+                       again, ended by his 73: one record. */
+            }
+        }
+        in course : Course default Course::rr73AfterCQ {
+            ref :> shack.stations.receive.decodingPort.decodedMessage;
+            ref :> shack.stations.receive.decodingPort.periodDecoded;
+            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> shack.stations.ui.controls.haltQSOPort.haltQSO;
+            ref :> shack.stations.qso.messageToSend; ref :> shack.shackLog.records; }
+        objective {
+            verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
         }
     }
 
@@ -799,11 +834,18 @@ package WsjtRustQSORequirements {
     requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
         subject qso : WsjtRustQSO::QSO;
         doc /* A completed QSO MUST create one log entry, and a repeated message none.
-             The QSO gives the shack log each completed QSO once, as a CompletedQSO with a complete
-             record; how a repeat after it is answered, CL-010-42 says.
-             At its completion (CL-010-02) the QSO sends one CompletedQSO and is logged; a QSO
+             At its completion (CL-010-02) the QSO gives the shack log one CompletedQSO with a
+             complete record and is logged, unless the other station's messages in it were repeats
+             of a logged QSO; how a repeat after a logged QSO is answered, CL-010-42 says. A QSO
              that only called CQ, and one that ended unlogged and does not go on (CL-010-34), is
              never given.
+             They were repeats when a logged QSO with the same other station, band and
+             OperatingMode is remembered (CL-010-42), and neither a Tx2 nor a Tx3 of the QSO that
+             completes has gone on the air (its TransmissionStarted), those of an earlier QSO it
+             goes on as (CL-010-34) included. Then, whichever way it completes, it sends no
+             CompletedQSO, and it is neither kept as an unlogged QSO (CL-010-34) nor remembered as
+             a logged one: the logged QSO stays remembered as it is. All else is as at every
+             completion, also what it sends and its howEnded logged, since his QSO is in the log.
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
              'app_wsjtrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
              case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
@@ -865,8 +907,8 @@ package WsjtRustQSORequirements {
         @DiffersFromSource {
             what = "WSJT-X logs a completed QSO when the operator confirms it in its Log QSO "
                 + "window, and by itself only with Log automatically under a contest; the "
-                + "station has no such setting and gives every completed QSO to the shack log "
-                + "at its completion ('CL-085-02').";
+                + "station has no such setting and gives a completed QSO to the shack log by "
+                + "itself at its completion, as 'CL-085-02' says.";
         }
         @DiffersFromSource {
             what = "WSJT-X's Log QSO window lets the operator write the name, the comment, the Tx "
@@ -874,7 +916,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {

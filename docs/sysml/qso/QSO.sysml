@@ -257,7 +257,8 @@ package WsjtRustQSO {
             doc /* The transitions by the counted messages of one period of the other station are
                    taken together, as 'CL-010-02' says. Where a transition from rogers and one from
                    active both apply, the one from rogers is taken. What a start in place of a QSO
-                   with a station does to that QSO, 'CL-011-04' says. */
+                   with a station does to that QSO, 'CL-011-04' says. Where a transition to logged
+                   sends CompletedQSO, it sends none when 'CL-085-02' says so. */
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier

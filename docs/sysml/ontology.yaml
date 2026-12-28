@@ -547,9 +547,9 @@ ShackLog:
     callsign it was worked under."
   for: "No completed QSO is logged twice, whichever station worked it, and ranking learns from
     one place what is WorkedBefore."
-  limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
-    its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
-    ShackUI shows it. It passes each QSO logged to the external log at once, with the
+  limits: "It alone creates, changes and deletes its records. It takes each CompletedQSO once, at
+    the QSO's completion, unconfirmed by the operator. A QSO whose write fails is not logged, and
+    the ShackUI shows it. It passes each QSO logged to the external log at once, with the
     stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
     contest's CabrilloFile when asked. In one run it gives its readers one
     CallsignLog only. A foreign log comes in only by log import."
@@ -626,8 +626,9 @@ QSO:
     the messages that give each other the QSO exchange, until it is logged, given up or halted."
   for: "The messages go back and forth by themselves, so the operator only chooses whom to call,
     and no station is called for ever."
-  limits: "One per station at a time; a CQ alone is no QSO. It ends completed and logged at once, or
-    unlogged. It gives up a station without progress, as contest or strategy says, or when receive
+  limits: "One per station at a time; a CQ alone is no QSO. It ends completed and logged at once,
+    with no second log entry where the other station only repeated a logged one, or unlogged. It
+    gives up a station without progress, as contest or strategy says, or when receive
     is not ready; a HaltQSO ends it, or a start in its place unless it goes on. It completes by its
     RR73 or 73 sent, his 73 after its RRR, as a Hound the Fox's RR73, or, in RRR, at its end once
     one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged, never:
@@ -1009,7 +1010,8 @@ CompletedQSO:
     the form the amateur world reads."
   limits: "Made once, at the completion; never for a QSO that only called CQ, nor for one
     that ended unlogged and does not go on, nor again for an answer to a repeat after a logged
-    one. Its times are UTC on the shack time; a field without a value is absent."
+    one or a QSO in which the other station only repeated a logged one. Its times are UTC on the
+    shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
