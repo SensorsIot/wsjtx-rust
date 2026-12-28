@@ -1247,9 +1247,9 @@ package WsjtRustRadioControllerRequirements {
              commonAudioDrive as its entry when a station's band becomes that band, as WSJT-X does
              at a change of band.
              A transmission starts at the audio drive that counts for its station and follows each
-             correction at once, without a gap, but for the raise for a little less output power:
-             that one counts from the next transmission, and so does a SetAudioDrive taken
-             meanwhile.
+             correction at once, without a gap, but for the raise for a little less output power and
+             the raise by the ALC alone at a very low output power: these count from the next
+             transmission, and so does a SetAudioDrive taken meanwhile.
              The Tune tone follows a change of the audio drive at once; the one it plays at is
              toneLevel, absent while no tone plays.
              While rememberTuneLevel is on, the tone of a SetTune has a level of its own on each
@@ -1277,10 +1277,12 @@ package WsjtRustRadioControllerRequirements {
              the band's output power goes out and the audio drive can go up. While the output power
              is only a little below the power target and the audio drive can go up, it raises the
              audio drive for the next transmission. The audio drive stays from
-             audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the band.
+             audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the band: a
+             raise by more than one audioDrive::stepDb stops at levelMaxDb and one stepDb below the
+             ceiling.
              The audio drive cannot go up while the ALC is at or above the ALC limit, while it is at
-             levelMaxDb, while the next step up would reach the ceiling of the band, and while
-             levelMode is manual.
+             levelMaxDb, while the audio drive one stepDb up would reach the ceiling of the band,
+             and while levelMode is manual.
              At an output power of a band so low that the radio's meter reads it too low, the
              output power of a transmission is not judged: the audio drive follows the ALC alone.
              A reading that is an SWR fault (CL-044-14) corrects no audio drive, nor does a reading
@@ -1301,7 +1303,7 @@ package WsjtRustRadioControllerRequirements {
              A band's ceiling ends when a finding sets the audio drive of that band, at the key from
              which the band's readings are judged by another output power than the one the ceiling
              was made under, and at a start of the shack.
-             A correction leaves result and the ceilings as they are. A SetAudioDrive taken is an
+             A correction ends no ceiling and leaves result as it is. A SetAudioDrive taken is an
              audio drive the operator has set: it makes result absent.
              The transmitter twin gives the ShackUI audioDrives, tuneLevels, toneLevel, txPowers,
              levelMode, finding, result, meters and warnings at the shack's start and with every
@@ -1445,10 +1447,11 @@ package WsjtRustRadioControllerRequirements {
              In both LevelModes alcHigh and swrHigh are shown from the third transmission in a row
              with their condition, each transmission counted once, by its last reading that did not
              fail, until the first transmission without it. The row counts transmissions only: a
-             reading of a tone or of a finding neither adds to it nor ends it. It runs over the
-             transmissions of every band and starts anew at a start of the shack. alcHigh is shown
-             for an ALC of levelMonitor::alcHighPct or more, swrHigh for an SWR of
-             levelMonitor::swrHighX10 or more.
+             reading of a tone or of a finding, and a transmission without a reading that did not
+             fail, neither adds to it nor ends it. It runs over the transmissions of every band and
+             starts anew at a start of the shack. alcHigh is shown for an ALC of
+             levelMonitor::alcHighPct or more, swrHigh for an SWR of levelMonitor::swrHighX10 or
+             more.
              In both LevelModes poLow is shown at once when much less than the band's output power
              goes out in a transmission and the audio drive cannot go up (CL-044-12), until a
              reading of a transmission without that. It is not shown at an output power so low that
