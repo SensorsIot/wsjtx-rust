@@ -28,8 +28,9 @@ fn tone_ended_at_fault(w: &mut World, mark: usize) {
     assert_eq!(w.twin().tone_level, None);
 }
 
-// Factor: tuneCourse=clean
-// Proves: TC-044-029-E
+// Tune must stop at the SWR fault threshold to protect the transmitter while allowing lower
+// readings.
+// Proves: TC-044-029
 #[test]
 fn a_tone_without_a_fault_before_ends_at_a_fault_level_swr_only() {
     let mut w = linked();

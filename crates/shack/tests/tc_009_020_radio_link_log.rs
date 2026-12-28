@@ -1,6 +1,6 @@
 //! TC-009-020: one line of the radio link log for each CAT exchange that failed, the file in its
-//! folder and its rotation ('CL-008-21'). The radio controller of the radio thread writes them with
-//! the shack's own filler of RadioLinkLogSeam; the radio is the TestFake of its tests.
+//! folder and its rotation (ROTATE_BYTES). The radio controller of the radio thread writes them
+//! with the shack's own filler of RadioLinkLogSeam; the radio is the TestFake of its tests.
 
 mod common;
 /// The radio thread of the radio controller's tests, with its TestFake of a radio through CAT.
@@ -195,7 +195,7 @@ fn earlier(folder: &TestFolder, size: u64) {
 }
 
 /// Two readings that fail one after the other, over a file with room for `room` bytes more than
-/// the first line needs before it has rotateBytes. Gives both lines.
+/// the first line needs before it has ROTATE_BYTES. Gives both lines.
 #[track_caller]
 fn two_lines_over_an_earlier_file(folder: &TestFolder, room: u64) -> [String; 2] {
     // The text has the length of any other of the same exchange and end.
@@ -218,7 +218,7 @@ fn two_lines_over_an_earlier_file(folder: &TestFolder, room: u64) -> [String; 2]
     texts
 }
 
-/// At rotateBytes the file moves into the place of the older one, and no line is lost.
+/// At ROTATE_BYTES the file moves into the place of the older one, and no line is lost.
 // Proves: TC-009-020
 #[test]
 fn at_its_size_the_radio_link_log_moves_in_the_place_of_the_older() {

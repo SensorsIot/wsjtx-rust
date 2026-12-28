@@ -89,7 +89,7 @@ pub(crate) struct Approval {
 pub(crate) struct Check {
     request: RequestTransmitter,
     pub(crate) letter: StationLetter,
-    /// Step 1 is done.
+    /// The link and endpoints passed the Tune check.
     pub(crate) link_checked: bool,
     /// The output AudioEndpoint was opened for it.
     output_opened: bool,
@@ -115,6 +115,8 @@ pub(crate) fn shift_hz(split: SplitOperation, tx_offset_hz: f64) -> i64 {
     if split == SplitOperation::NoSplit {
         return 0;
     }
+    // MainWindow::setXIT in WSJT-X leaves the audio in a narrow part of the passband.
+    // Rounding up would put tones below its lower edge.
     let step = split_rule::SHIFT_STEP_HZ;
     (tx_offset_hz / step as f64).floor() as i64 * step - split_rule::TONE_LOW_HZ
 }
@@ -159,6 +161,9 @@ impl Core {
     fn stays_ready_for(&self, letter: StationLetter) -> bool {
         let slice = self.slice_of(letter);
         let reasons = self.radio_not_ready();
+        // WSJT-X goes on transmitting without its audio input. Here no new message begins.
+        // Missing receive audio makes a new reply blind. It says nothing about the
+        // signal already going out, which the other station still needs to finish hearing.
         let input_alone = reasons
             .iter()
             .all(|r| *r == RadioNotReady::AudioInputMissing);
@@ -203,6 +208,7 @@ impl Core {
         {
             return true;
         }
+        // A QSO needs its next turn even during the listening period. A CQ can wait.
         let holder = transmitter
             .last_message
             .filter(|l| transmitter.needs[index(*l)] == Some(TransmitterNeed::ForQso));
@@ -381,7 +387,7 @@ impl Core {
         self.check_fails(TransmitterRefusal::RadioNotReady);
     }
 
-    /// Takes step 1 of the check as far as it goes.
+    /// Checks the link and audio before the release and value checks.
     pub(crate) fn follow_check(&mut self) {
         let Some(check) = &self.transmitter.check else {
             return;
@@ -444,7 +450,7 @@ impl Core {
 
     /// Every step of the check has passed.
     pub(crate) fn check_passed(&mut self) {
-        // The input AudioEndpoint may have been lost since step 1.
+        // The input AudioEndpoint may have been lost while the radio was checked.
         if self.on_cat() && !self.input.is_open() {
             return self.check_fails(TransmitterRefusal::RadioNotReady);
         }

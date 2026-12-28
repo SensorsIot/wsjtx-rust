@@ -54,7 +54,9 @@ fn keys(w: &World, mark: usize) -> usize {
     w.flex_count(mark, |c| *c == FlexCommand::Key) + w.count(mark, X::Key)
 }
 
-// Proves: TC-005-013-P
+// A FlexRadio station must start on its own dial so it cannot receive the wrong band as its
+// own.
+// Proves: TC-005-013
 #[test]
 fn a_flex_radio_has_the_wanted_dial_before_its_slice_is_live() {
     let mut w = World::new(Setup::flex(1));
@@ -68,8 +70,9 @@ fn a_flex_radio_has_the_wanted_dial_before_its_slice_is_live() {
     assert_eq!(keys(&w, mark), 0);
 }
 
-// Factor: radioKind=cat
-// Proves: TC-005-013-P
+// CAT must restore the station dial before startup finishes so the first caller is on the
+// right band.
+// Proves: TC-005-013
 #[test]
 fn a_radio_over_cat_has_the_wanted_dial_before_its_slice_is_live() {
     let mut w = World::new(Setup::cat());
@@ -85,7 +88,7 @@ fn a_radio_over_cat_has_the_wanted_dial_before_its_slice_is_live() {
     assert_eq!(keys(&w, mark), 0);
 }
 
-/// The reading of the dial fails in the first poll at the program's start.
+// A missed dial reading must keep the station waiting until its frequency is known.
 // Proves: TC-005-013
 #[test]
 fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended() {
@@ -111,8 +114,9 @@ fn a_slice_is_not_live_before_a_first_poll_with_a_failed_dial_reading_has_ended(
     assert_eq!(w.count(mark, X::Open), 2, "a search, one attempt");
 }
 
-// Factor: startMoment=radioSettingsChanged
-// Proves: TC-005-013-P
+// Reconnecting must apply an edited frequency so the station does not return to a deleted
+// channel.
+// Proves: TC-005-013
 #[test]
 fn a_change_of_the_radio_settings_gives_the_edited_dial() {
     for setup in [Setup::flex(1), Setup::cat()] {
@@ -154,8 +158,9 @@ fn keeps_its_dial_at_a_change_of_the_radio_settings(w: &mut World, band: &str, d
     assert_eq!(keys(w, mark), 0);
 }
 
-// Factor: startMoment=otherChosenThenSettings
-// Proves: TC-005-013-P
+// Reconnecting must preserve a chosen frequency so the operator keeps hearing the same
+// callers.
+// Proves: TC-005-013
 #[test]
 fn a_change_of_the_radio_settings_keeps_the_frequency_chosen() {
     for setup in [Setup::flex(1), Setup::cat()] {
@@ -167,9 +172,9 @@ fn a_change_of_the_radio_settings_keeps_the_frequency_chosen() {
     }
 }
 
-/// The station has the only working frequency of its band, which is not marked preferred.
-// Factor: startMoment=radioSettingsChanged
-// Proves: TC-005-013-N
+// Adding a preferred channel must leave an explicit choice alone so the station stays with
+// its callers.
+// Proves: TC-005-013
 #[test]
 fn a_preferred_frequency_added_by_an_edit_does_not_move_the_station() {
     for setup in [Setup::flex(1), Setup::cat()] {
@@ -183,8 +188,9 @@ fn a_preferred_frequency_added_by_an_edit_does_not_move_the_station() {
     }
 }
 
-// Factor: startMoment=radioSettingsChanged
-// Proves: TC-005-013-E
+// A mode without a frequency on this band must leave the dial alone so the station stays on
+// the band.
+// Proves: TC-005-013
 #[test]
 fn a_band_without_a_frequency_for_the_mode_keeps_its_dial_at_a_change_of_the_radio_settings() {
     for setup in [Setup::flex(1), Setup::cat()] {
@@ -196,8 +202,8 @@ fn a_band_without_a_frequency_for_the_mode_keeps_its_dial_at_a_change_of_the_rad
     }
 }
 
-// Factor: dialBefore=wanted
-// Proves: TC-005-013-P
+// An already correct dial needs no command that could disturb reception.
+// Proves: TC-005-013
 #[test]
 fn a_dial_already_there_is_not_set() {
     let mut w = World::new(Setup::flex(1));
@@ -209,8 +215,8 @@ fn a_dial_already_there_is_not_set() {
     assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(DIAL_20M_FT8));
 }
 
-// Factor: dialBefore=noBand
-// Proves: TC-005-013-P
+// Without a band the shack has no target and must leave the operator's dial alone.
+// Proves: TC-005-013
 #[test]
 fn without_a_band_the_dial_of_the_radio_stays() {
     let setup = Setup::flex(1).with(|s| s.working_frequencies = Vec::new());

@@ -2,21 +2,21 @@
 //!
 //! It runs in the suite hamlib-simulator, with what tc_009_019_exchanges.rs needs. What the product
 //! plays there is taken by the FakeOutput of the radio controller's tests. The simulator has:
-//! - the ALC of the simulator is at levelMonitor::alcLimitPct or below at levelFinding::startDb
-//!   and above it from some level below audioDrive::levelMaxDb on, set by the tester when the test
+//! - the ALC of the simulator is at level_monitor::ALC_LIMIT_PCT or below at level_finding::START_DB
+//!   and above it from some level below audio_drive::LEVEL_MAX_DB on, set by the tester when the test
 //!   says so;
-//! - its output power stays below the power target (levelMonitor::targetPct of 100 percent, which a
-//!   band without an entered output power has) and its SWR below levelFinding::swrFaultX10.
+//! - its output power stays below the power target (level_monitor::TARGET_PCT of 100 percent, which a
+//!   band without an entered output power has) and its SWR below level_finding::SWR_FAULT_X10.
 //!
 //! Without the port or an answer of the simulator the test ends as inconclusive. An ALC not above its
 //! limit fails it: the test cannot tell it from a finding that ended too early.
 //!
 //! On the real IC-7300 (common::real) the product plays to the radio's USB Audio CODEC; RF POWER is
 //! `0003`, entered as 1 percent, at which the output power is not judged ('CL-044-12'), and the ALC
-//! is the radio's own: it must be at the ALC limit or below at levelFinding::startDb and rise above
-//! it below audioDrive::levelMaxDb with the radio's USB MOD level.
+//! is the radio's own: it must be at the ALC limit or below at level_finding::START_DB and rise above
+//! it below audio_drive::LEVEL_MAX_DB with the radio's USB MOD level.
 //!
-//! What it proves of 'CL-044-23' over the radio's own interface: the finding starts at startDb,
+//! The course over the radio's own interface begins at level_finding::START_DB,
 //! reads the meters and goes one step up until the ALC passes the limit, and sets the level one
 //! step below. On the simulator, whose output power stays at about half and so below the power
 //! target, it ends with alcBeforeTarget and powerNotReached shows; on the real radio it ends with
@@ -80,9 +80,8 @@ fn readings(log: &common::Log, mark: usize, meter: Meter) -> Vec<i64> {
         .collect()
 }
 
-/// The operator asks for the right audio drive. It must end below the level at which the radio's ALC
-/// sets in: else every message after it is distorted. It must say that the power was not reached,
-/// but not at an output power so low that the radio reads it too low: there the warning is wrong.
+// Finding drive must back off before ALC distorts the signal and warn only when power can be
+// judged.
 // Proves: TC-044-028
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
@@ -101,8 +100,8 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     let mark = log.mark();
     w.find_level(A);
     w.until("the finding", 10_000, |w| w.twin().finding);
-    // The ALC at levelFinding::startDb is read before the tester raises it: the first step's
-    // reading is that of startDb.
+    // The ALC at level_finding::START_DB is read before the tester raises it: the first step's
+    // reading is that of level_finding::START_DB.
     w.until("the first ALC reading", 10_000, |_| {
         !readings(&log, mark, Meter::Alc).is_empty()
     });

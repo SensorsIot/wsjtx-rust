@@ -622,39 +622,26 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST count, while it is active with a station, each call that goes unanswered
-             while the other station is in no other QSO, and begin the count anew at each progress.
-             The QSO takes the RankedList ranking gives for each PeriodDecoded (rankedListPort,
-             'CL-039-02') once, when its PeriodDecoded has complete true; at one with complete
-             false, and at one given again for a period whose list it has had, it counts and decides
-             nothing.
+        doc /* The QSO MUST count each call to its other station that goes unanswered, whether or
+             not he is in another QSO, and begin every count anew at each progress. CL-010-45 says
+             when a call is excepted.
+             The QSO takes the RankedList of each PeriodDecoded (rankedListPort, 'CL-039-02') once,
+             when its complete is true; at every other list it counts and decides nothing.
              Progress is a change of its own message: at a list taken, messageToSend has another
              text than at the last list taken before, or at the first list than at the CallStation.
-             A decoded message of his that leaves that message as it is, as a repeat does, is no
-             progress. Progress puts every count back to 0.
              He has answered once the QSO has had progress, or when he was called on a message to
              the shack's callsign (settingsPort.callsign).
              A call goes unanswered at each list taken of his parity (the opposite of ownParity)
-             whose period follows one in which a transmission of this QSO started
-             (TransmissionStarted), and that brings no progress. A transmission that started before
-             the CallStation is none of this QSO.
-             An unanswered call while he is busy (busyWith present, CL-010-28) is a paused call and
-             counts for nothing: the count stands meanwhile and goes on from there once he is not
-             busy.
-             The counts begin at 0, and with them the two times of LeaveMode::untilLogged
-             (CL-010-45) anew, at each CallStation that begins, also one for the station of the QSO
-             in progress and one at which an earlier QSO with him goes on (CL-010-34), at a change
-             of the selection (CL-010-41) and when the Hound ends. At a CallStation the QSO has no
-             progress; a change of the selection and the Hound's end leave whether he has answered
-             as it was.
-             While activityInForce is hound nothing is counted, since only the Hound's limits hold
-             then (CL-111-10).
-             qsoCounts (startPort) gives the counts as they stand once the QSO has judged the
-             list (CL-010-41), with one exception: hasAnswered is true at once, from a CallStation
-             on a message to the shack's callsign, and from the decoded message that gives
-             messageToSend another text than at the last list taken, or before the first list than
-             at the CallStation. */
-        @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
+             whose period follows one in which a transmission of this QSO started, and that brings
+             no progress.
+             The counts begin anew at each CallStation that begins, also one for the station of the
+             QSO in progress and one at which an earlier QSO with him goes on (CL-010-34), at a
+             change of the selection (CL-010-41) and when the Hound ends; the last two leave
+             whether he has answered as it was.
+             While activityInForce is hound nothing is counted (CL-010-45).
+             qsoCounts (startPort) gives the counts as they stand once the QSO has judged the list
+             (CL-010-41); only hasAnswered is true at once, from the CallStation or the decoded
+             message by which he has answered. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -663,6 +650,8 @@ package WsjtRustQSORequirements {
         doc /* At each list it takes, the QSO MUST judge by the LeaveMode of the selection whether
              its other station is given up: after a number of unanswered calls, when he is gone, or
              after a number of Tx offset changes.
+             While activityInForce is hound he is given up under none of the three; only the
+             Hound's limits (CL-111-10) hold then.
              The selection is that of CL-010-41, the list taken, the unanswered call, the progress
              and whether he has answered those of CL-010-44.
              He hears the station while pskSpotsInUse is true and heardBy holds his callsign
@@ -673,10 +662,11 @@ package WsjtRustQSORequirements {
              AutoKeys::goneMinutes or more after the period of his newest decoded message and in
              which he is not decoded. Once he has answered he is given up also, though he is decoded
              or busy, at the first list of his parity whose period starts goneMinutes or more after
-             the period of the last list that brought progress. Both times count at a CallStation
-             from the period of the decoded message he was called on, and where the counts begin
-             anew without one from that of the first list taken after it. Until he has answered, a
-             station that calls CQ is called as long as it is decoded.
+             the period of the last list that brought progress. Both times begin anew at each
+             moment that CL-010-44 lists for the counts: at a CallStation from the period of the
+             decoded message he was called on, at the others from that of the first list taken
+             after it.
+             Until he has answered, a station that calls CQ is called as long as it is decoded.
              With contest, until he has answered, while he is decoded in the list, hears the
              station and no RankedMessage with a rank of another station stands before his own in
              the list, he stays and no unanswered call counts; under a selected contest, when his
@@ -749,9 +739,9 @@ package WsjtRustQSORequirements {
              the callsign he works as decoded, at most 13 characters, "<...>" for an unresolved
              hash.
              Under the Hound busyWith stays absent.
-             The QSO goes on while he is busy. The decoded messages are those receive gives for
-             each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
-             ('CL-008-03'). */
+             That he is busy does not by itself end the QSO. The decoded messages are those receive
+             gives for each period ('CL-007-01'), and the PeriodDecoded of a period comes after
+             them ('CL-008-03'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 

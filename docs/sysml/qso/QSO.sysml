@@ -635,7 +635,7 @@ package WsjtRustQSO {
             doc /* The last list taken of the other station's parity brought progress. */
         }
         attribute hasAnswered : Boolean {
-            doc /* The other station has answered; true at once, not only at the next list. */
+            doc /* The other station has answered. */
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {

@@ -290,7 +290,7 @@ pub fn ends(w: World) {
 }
 
 /// As `ends`, where the simulator may be silent: the close waits for Hamlib's running call, which
-/// can send several commands, each waiting up to connectMaxMs.
+/// can send several commands, each waiting up to link_times::CONNECT_MAX_MS.
 #[track_caller]
 pub fn ends_beside_a_silent_radio(w: World) {
     ends_within(w, 8 * link_times::CONNECT_MAX_MS);

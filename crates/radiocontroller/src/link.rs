@@ -123,11 +123,11 @@ enum Until {
     Within(i64),
     /// This passed time.
     At(i64),
-    /// closingReleaseMaxMs after it has begun, each answer too.
+    /// keying_limits::CLOSING_RELEASE_MAX_MS for the command and for each answer.
     Closing,
 }
 
-/// The bound of every exchange without one of its own ('CL-008-06').
+/// The bound of an exchange without a narrower deadline.
 const OTHER: Until = Until::Within(link_times::CONNECT_MAX_MS);
 
 /// How a search has ended.
@@ -354,6 +354,8 @@ impl Link {
 
     /// Closes the link: the release first, where one is due, then a shifted dial and the slices,
     /// then the link itself ('CL-008-09').
+    /// WSJT-X ignores a release that fails at the close of its rig. Here it is shown, since the
+    /// radio may still be on the air.
     async fn close_link(&self, missing: bool) {
         let asked = self.now();
         let none_is_due = self.with(|core| {
@@ -381,6 +383,8 @@ impl Link {
 
         let taken =
             none_is_due || (self.radio_ready(over).await && self.send_release().await.is_ok());
+        // Moving the dial before the radio takes the release could move a live signal.
+        // After a lost link the next connection has to establish the dial from scratch.
         if taken && !missing {
             let shifted = self.with(|core| core.transmitter.shifted);
             if let Some((letter, before)) = shifted {
@@ -415,6 +419,7 @@ impl Link {
                     slice.live = false;
                 }
             }
+            // A running shack can demand a Tune check before the next transmission.
             if !taken && !core.ending {
                 core.key_fails();
             }
@@ -440,6 +445,9 @@ impl Link {
 
     async fn send_key(&self, until: Until) -> Result<(), Fail> {
         if self.on_cat() {
+            // WSJT-X's HamlibTransceiver::do_ptt follows the selected audio source.
+            // Here the station feeds the data input, so keying the microphone would send
+            // room sound instead of the station's signal.
             let data_input = self.with(|core| core.cat.ptt_mic_and_data);
             self.command(HamlibExchange::Key { data_input }, until)
                 .await
@@ -576,8 +584,10 @@ impl Core {
         !has.is_some_and(|has| has.is(desired))
     }
 
-    /// The next value to set back, in the order of RadioValue; a slice's RadioMode and its dial
-    /// frequency are set together, under the name of the dial.
+    /// WSJT-X takes over what is changed at the radio. Here it is set back, since automatic
+    /// operation needs the dial, split and power it has chosen. VOX is kept off, since room sound
+    /// could key the radio.
+    /// A change of mode can move the dial, so one correction covers both values.
     fn next_setting(&self) -> Option<(Kept, StationLetter)> {
         if self.transmitter.transmitting == Some(true) {
             return None;

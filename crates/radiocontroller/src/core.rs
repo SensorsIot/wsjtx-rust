@@ -148,7 +148,7 @@ pub(crate) enum Port {
 /// The radio through CAT.
 pub(crate) struct Cat {
     pub(crate) port: Port,
-    /// When the Close owed was first asked for: its latest end counts from then ('CL-008-06').
+    /// Time spent waiting for a previous call also counts against the close deadline.
     pub(crate) close_asked_ms: Option<i64>,
     /// The serial port has failed.
     pub(crate) gone: bool,
@@ -166,15 +166,14 @@ pub(crate) struct Cat {
     pub(crate) second_vfo_mode_set: bool,
     /// When the last exchange ended.
     pub(crate) exchange_ended_ms: i64,
-    /// The failed readings in a row, of the polls and of the settings back together ('CL-008-06').
+    /// Polls and correction reads share the failure count.
     pub(crate) failed_readings: i64,
     /// The reading of a poll that failed: the next poll makes it first.
     pub(crate) failed_reading: Option<HamlibExchange>,
     /// The readings the poll in work has made; the first poll of a link can last over several times
     /// of a poll.
     pub(crate) poll_made: Vec<HamlibExchange>,
-    /// Where the last search found the radio, at which the attempt that follows it asks
-    /// ('CL-008-04').
+    /// Reuse the port and rate that just answered instead of probing unrelated devices again.
     pub(crate) found: Option<CatPlace>,
     /// The catPlace last asked of the settings, not asked again while they have not taken it.
     pub(crate) keeping: Option<CatPlace>,
@@ -454,6 +453,7 @@ impl Core {
         self.cat.failed_readings = 0;
         self.cat.failed_reading = None;
         self.cat.poll_made.clear();
+        // The old radio may still be keyed. A new connection alone cannot clear that fault.
         let before = |since: Option<u32>| since.is_some_and(|since| since < self.changes);
         for slice in &mut self.slices {
             if before(slice.fault) {
@@ -505,7 +505,7 @@ impl Core {
         self.transmitter.forget_reports();
     }
 
-    /// The period of the station that counts for what is read once in each ('CL-044-10').
+    /// The station whose period sets the pace of the slower CAT reads.
     pub(crate) fn reading_period_ms(&self) -> i64 {
         let of = |letter: StationLetter| self.slice_of(letter).station.as_ref();
         self.current_slice
@@ -638,6 +638,7 @@ impl Core {
         }
     }
 
+    /// WSJT-X follows the dial of its rig. Here the station's band decides, and the radio gets it.
     /// At a change of the radio settings the station keeps its desired dial frequency while that is
     /// still a working frequency of its band and OperatingMode ('CL-005-15').
     fn dial_after_radio_settings(&mut self, letter: StationLetter) {
@@ -671,6 +672,8 @@ impl Core {
             }
             None => bands::dial_of(frequencies, &band, mode),
         };
+        // Even between transmissions, moving the dial would take Auto or an active QSO
+        // away from its caller. A pending check already depends on this band and its power.
         let refusal = if station.values.auto_on {
             Some(BandRefusal::AutoOn)
         } else if station.values.qso_active {

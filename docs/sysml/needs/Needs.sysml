@@ -141,7 +141,6 @@ package WsjtRustNeeds {
 
     verification <'TC-000-021'> 'The audio drive brought in order during a transmission' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
         objective {
             verify WsjtRustRadioControllerRequirements::'CL-044-12' {
@@ -153,19 +152,10 @@ package WsjtRustNeeds {
 
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
-             or a FlexRadio's own API, while the shack is in service: keep every slice at the
-             dial frequency and RadioMode its slice twin keeps and the transmitter as the
-             transmitter twin keeps it, and set back whatever differs, whoever changed it, the
-             dial too ('CL-044-10', 'CL-008-11'); make the radio link
-             anew by itself after every loss, without end ('CL-008-04'); and meanwhile refuse the
-             transmitter and show why (radioNotReady, 'CL-009-09'). It logs each exchange with a
-             radio through CAT that fails ('CL-008-21').
-             The radio controller is the only part connected to the radio (cat, receiveAudio,
-             transmitAudio); a radio it cannot control is not used. How the radio is reached
-             stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an
-             error there that trying again cannot cure reaches the shack as a cause of the
-             emergency halt (radioError, 'CL-008-20'). */
+        doc /* The shack MUST reach its one radio through the radio controller alone. In service
+             it restores the station settings after a recoverable loss, refuses transmission
+             while the radio is unavailable and tells the operator why. CAT carries control for a
+             serial radio, and the FlexRadio connection is planned. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = environment.shack.radioController; }
@@ -194,35 +184,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the radio loses while the station transmits, and what the station does until
-                   it is back. In FT4. */
-            enum audioThenCatLost {
-                doc /* During a transmission the audio of the radio goes in both directions, then in
-                       a later one its CAT link. Each time the shack's tone ends at once, the
-                       release goes out where the link still carries it, the page says why, and the
-                       station is back by itself with its dial frequency. While the CAT link is gone
-                       the dial is changed at the radio: on the next link the station's dial
-                       frequency is set at the radio again without an act of the operator
-                       ('CL-044-10'). After the loss of the CAT link the radio link log in the
-                       folder Logs of the dataDirectory has the lines of the exchanges with the
-                       radio that failed ('CL-008-21'). Where the release is confirmed, no emergency
-                       halt comes. Where it is not, it is one (radioError), a radio still keyed is
-                       released on the next link, and nothing is sent until a Tune check has cleared
-                       the fault. */
-            }
-        }
-        in course : Course default Course::audioThenCatLost {
-            ref :> environment.cat; ref :> environment.transmitAudio;
-            ref :> environment.receiveAudio; ref :> environment.cat.radioLinkLog;
-            ref :> environment.shack.shackUI.transmitterStatusPort.radioNotReady;
-            ref :> environment.shack.radioController.retryAfterMs;
-            ref :> environment.shack.radioHaltPort.haltCauseSeen;
-            ref :> environment.shack.stations.emergencyHaltCause;
-            ref :> environment.shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
-            ref :> environment.shack.stations.transmit.tunePort.setTune; }
         objective {
             verify 'FR-030';
             verify WsjtRustRadioControllerRequirements::'CL-044-10' {
