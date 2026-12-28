@@ -2,8 +2,8 @@
 
 - **4.3** A HarnessChangeRequest has its issue in `SensorsIot/harness`. The ProductSpecificHarness in this
   repository is `project-settings/` and the list `harness_paths` of its `config.yaml`; everything else is
-  product. The list declares no product path; the gate cannot see that, so the list changes on the principal's
-  word only.
+  product. The list declares no product path; the gate cannot see that, so only the planner
+  changes the list.
 - **4.4** The experiment folder is `machine:scratch/experiments/<issue>/`, never committed. Its
   scripts read the recordings under `.git/migration-data/recordings/`, the logs
   and WSJT-X at `../wsjtx`;
