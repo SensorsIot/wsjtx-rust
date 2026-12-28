@@ -642,6 +642,13 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-010-046'> 'The newest message of Rx Frequency stays in sight' {
+        subject rxFrequency : WsjtRustUI::RxFrequency;
+        objective {
+            verify 'CL-050-09' { subject :>> rxFrequency = rxFrequency; }
+        }
+    }
+
     requirement <'CL-037-02'> 'The error field' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST list in a small block below them only the problems of their station

@@ -691,9 +691,10 @@ fn assert_one_at_the_top_gives_the_request(page: &mut Page, when: &str) {
     page.eval("__wsjtRust.records.posts.length = 0");
 }
 
-/// The menu of a row has no Emergency halt of its own.
-// Proves: TC-010-021-P
-// Factor: halt=coveredOrScrolled; the menu of a row open, the bar scrolled away, from the requirement
+/// On a phone the page stays where it is as the menu of a row opens, so that the operator keeps the
+/// row he chose in sight with the whole menu; and he can still end the transmission at once, though
+/// the bar is scrolled away and the menu has no Emergency halt of its own.
+// Proves: TC-010-021
 #[test]
 fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stands_at_the_top() {
     let mut page = Window::Phone.open();
@@ -717,8 +718,20 @@ fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stand
     assert_eq!(offered, ["Ignore K20AA", "Wanted K20AA"]);
     let halts = halts_at_the_top(&mut page);
     assert_eq!(halts.len(), 1, "as the menu opens: {halts:?}");
-    // Whether the page keeps its place as the menu opens is not said; here it has that place.
-    scroll_to(&mut page, at);
+    assert_eq!(
+        number(&page.eval("window.scrollY")),
+        at,
+        "the page stays where it was as the menu opens, or the operator loses the row he chose"
+    );
+    let window = ["innerWidth", "innerHeight"].map(|side| number(&page.eval(side)));
+    for (what, selector) in [("row", &row), ("menu", &format!("{menu} > *"))] {
+        let [left, top, right, bottom] = place(&mut page, selector);
+        assert!(
+            left >= 0.0 && top >= 0.0 && right <= window[0] && bottom <= window[1],
+            "the whole {what} is in the window of {window:?}: {:?}",
+            [left, top, right, bottom]
+        );
+    }
     let bottom = halt_of_the_bar(&mut page)[3];
     assert!(bottom <= 0.0, "the bar is scrolled away: {bottom}");
     assert!(page.visible(&menu), "the menu is still open");
