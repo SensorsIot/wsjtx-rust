@@ -71,7 +71,7 @@ package WsjtRustShackLogRequirements {
                 + "log keeps one for each, since LoTW takes a QSO only signed for the callsign it "
                 + "was worked under ('CL-010-37').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-38'> 'The log file without a callsign taken over' {
@@ -155,7 +155,7 @@ package WsjtRustShackLogRequirements {
              callsigns are the same only when all their characters are, without regard to letter
              case: K1ABC and K1ABC/P are two stations. */
         require 'CL-010-04' { in :>> shackLog = shackLog; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-18'> 'The shack log updated from a file' {

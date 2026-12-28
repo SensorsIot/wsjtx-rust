@@ -274,7 +274,7 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "going on at a start during a CQ, without what the CQ sent"; }
         @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
         @CoderChoice { what = "a kept QSO dropped when a QSO with the same station completes"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-42'> 'A repeat of the station logged last answered once' {
@@ -316,7 +316,7 @@ package WsjtRustQSORequirements {
              is it on the station's band and in its operatingMode, with the number of answers and
              his gridLocator, beside the entries of CL-010-34 for others, also under the Hound and
              while a QSO with him is active; it changes with each of these. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -821,7 +821,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {

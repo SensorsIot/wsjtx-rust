@@ -239,7 +239,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -735,7 +735,7 @@ package WsjtRustRankingRequirements {
              order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {

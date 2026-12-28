@@ -495,7 +495,7 @@ package WsjtRustQSO {
         }
         attribute gridLocator : String[0..1] {
             doc /* That of his StationLoggedLast; absent while wasLogged is false. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -780,7 +780,7 @@ package WsjtRustQSO {
         out attribute stationLetter : String;
         in attribute nextContestSerial : Integer;
         in attribute stationLoggedLast : StationLoggedLast[0..1] {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -859,7 +859,7 @@ package WsjtRustQSO {
         in attribute leaveCount : LeaveCount[0..1];
         in attribute left : Leaving[0..1];
         in item qsoInLogAlready : QSOInLogAlready {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -868,7 +868,7 @@ package WsjtRustQSO {
     item def QSOInLogAlready {
         doc /* A QSO completed with the station logged last, which gave the shack log no
                CompletedQSO ('CL-085-02'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String;
     }
 

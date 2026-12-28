@@ -76,7 +76,7 @@ package WsjtRustShackLog {
         attribute stationLoggedLast : StationLoggedLast[0..1] {
             doc /* The station logged last ('CL-010-50'). The shack log owns it; each station's QSO
                    reads it. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute udpConditions : UDPTargetCondition[0..*] {
             doc /* Each UDPTarget whose link has a trouble; empty while there is none. The shack
@@ -242,7 +242,7 @@ package WsjtRustShackLog {
     attribute def StationLoggedLast {
         doc /* The other station of the last QSO in the present callsign log, with the band and the
                OperatingMode of that QSO ('CL-010-50'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute band : String;
         attribute operatingMode : OperatingMode;

@@ -239,7 +239,7 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-016'> 'The page\'s connection lost and back' {
@@ -653,7 +653,7 @@ package WsjtRustNeeds {
             in :>> ranking = shack.stations.ranking;
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-020'>

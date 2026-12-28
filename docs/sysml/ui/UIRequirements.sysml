@@ -855,7 +855,7 @@ package WsjtRustUIRequirements {
              messageLines::loggedSeconds. For each QSOInLogAlready (haltQSOPort, 'CL-085-02') there
              stands '<call> is in the log already' instead, for as long.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {
