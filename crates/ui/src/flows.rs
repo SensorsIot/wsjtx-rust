@@ -39,10 +39,10 @@ use wsjt_rust_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
     Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth, DeleteEntry,
     DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode, OperatingStrategy,
-    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
-    SavedPart, SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused,
-    SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile,
-    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
+    RadioChoice, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
+    SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused, SettingsTaken,
+    SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry,
+    UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -246,7 +246,6 @@ flows! {
         strategies_revision => StrategiesRevision(i64),
         wanted_list_revision => WantedListRevision(i64),
         unusable_saved => UnusableSaved(Vec<SavedPart>),
-        renamed_strategies => RenamedStrategies(Vec<RenamedStrategy>),
         most_wanted_attribution => MostWantedAttribution(String),
         country_file_status => CountryFileStatus(CountryFileStatus),
         input_audio_endpoint => InputAudioEndpoint(Option<String>),

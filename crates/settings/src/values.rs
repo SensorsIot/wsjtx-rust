@@ -224,9 +224,3 @@ pub enum SettingsQuestion {
     Open,
     OtherDirectoryNamed,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct RenamedStrategy {
-    pub saved_name: String,
-    pub read_name: String,
-}

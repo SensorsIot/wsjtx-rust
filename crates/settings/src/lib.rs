@@ -78,7 +78,7 @@ pub use strategy::{
 };
 pub use values::{
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    OperatingMode, RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart,
-    SettingsQuestion, StationLetter, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget,
-    WantedEntry, WaterfallRows, WorkingFrequency, SERIAL_RATES,
+    OperatingMode, RadioChoice, RadioKind, RunDirectory, SavedPart, SettingsQuestion,
+    StationLetter, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry,
+    WaterfallRows, WorkingFrequency, SERIAL_RATES,
 };
