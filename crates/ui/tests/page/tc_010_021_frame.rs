@@ -2,7 +2,7 @@
 //! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
 //! whose size stands for the window's; an act in it is a press of its element.
 
-use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, Window};
+use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, texts_of, Window};
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
 use wsjt_rust_settings::{SettingChange, StationUIPlace};
@@ -802,6 +802,179 @@ fn back_at_the_top_of_the_page_the_bars_emergency_halt_stands_alone() {
     assert_eq!(halt_of_the_bar(&mut page), own);
     let middle = ((own[0] + own[2]) / 2.0, (own[1] + own[3]) / 2.0);
     assert_eq!(halts_at_the_top(&mut page), [middle], "the bar's own alone");
+}
+
+/// The numbers a script gives in a list.
+#[track_caller]
+fn numbers(found: &Json, what: &str) -> Vec<f64> {
+    match found {
+        Json::Array(all) => all.iter().map(number).collect(),
+        other => panic!("{what}: {}", other.text()),
+    }
+}
+
+/// The operator opens the choices of the lowest row he sees, above the Emergency halt of the
+/// StationUI's controls, and then clicks that Emergency halt once.
+#[track_caller]
+fn assert_the_halt_acts_beside_the_choices_of_the_lowest_row(window: Window) {
+    let mut page = window.open();
+    give_many_rows(&mut page, T0);
+    let (left, top) = window.origin(&mut page);
+    let halt = quoted(&a(&format!(
+        "{} {}",
+        part("controls"),
+        act("emergency_halt_request")
+    )));
+    let rows = quoted(&a(&format!(
+        "{} {}",
+        part("band_activity"),
+        rows_of("received")
+    )));
+    let row = window.run(
+        &mut page,
+        &format!(
+            "const halt = box(doc.querySelector({halt})); \
+             const seen = [...doc.querySelectorAll({rows})].flatMap((row) => {{ const b = box(row); \
+               const x = Math.min(Math.max(halt.left + 2, b.left + 4), b.right - 4); \
+               for (let y = b.bottom - 2; y > b.top; y -= 1) if (isMet(row, x, y)) return [[x, y]]; \
+               return []; }}); \
+             return seen.sort((one, other) => one[1] - other[1]).pop() ?? null;"
+        ),
+    );
+    let row = numbers(&row, "the lowest place of a row in sight");
+    page.click_at(left + row[0], top + row[1], "right", 0);
+    page.assert_no_post();
+    let menu = quoted(&a(&overlay("row_choices")));
+    let offered = window.run(
+        &mut page,
+        &format!("return [...doc.querySelectorAll(`${{{menu}}} button`)].map((e) => e.textContent.trim().split(' ')[0]);"),
+    );
+    assert_eq!(
+        texts_of(offered),
+        ["Ignore", "Wanted"],
+        "{window:?}: the choices of the row are open"
+    );
+    let covering = window.run(
+        &mut page,
+        &format!(
+            "const halt = box(doc.querySelector({halt})); \
+             return [...doc.querySelectorAll(`${{{menu}}} > *, ${{{menu}}} button`)] \
+               .filter((e) => overlap(box(e), halt)).map(nameOf);"
+        ),
+    );
+    let covering = texts_of(covering);
+    assert!(
+        covering.is_empty(),
+        "{window:?}: the choices of a row lie over the Emergency halt, so a click on it would \
+         ignore or want a station and the transmission would go on: {covering:?}"
+    );
+    let middle = window.run(
+        &mut page,
+        &format!(
+            "const b = box(doc.querySelector({halt})); \
+             return [(b.left + b.right) / 2, (b.top + b.bottom) / 2];"
+        ),
+    );
+    let middle = numbers(&middle, "the Emergency halt of the controls");
+    page.click_at(left + middle[0], top + middle[1], "left", 0);
+    assert_one_halt(&mut page, &format!("{window:?}, the choices of a row open"));
+}
+
+/// The click just made on an Emergency halt gave its request, once, and nothing else.
+#[track_caller]
+fn assert_one_halt(page: &mut Page, when: &str) {
+    page.settle();
+    let given: Vec<String> = page.posts().into_iter().map(|post| post.name).collect();
+    assert_eq!(
+        given,
+        ["emergency_halt_request"],
+        "{when}: the first click on Emergency halt must end the transmission, by one request"
+    );
+}
+
+/// In a window of its own a StationUI has no other Emergency halt: where the open choices of a row
+/// took the operator's click on it, the transmission would go on although he asked for its end.
+// Proves: TC-010-021
+#[test]
+fn in_its_own_window_the_first_click_on_emergency_halt_acts_while_the_choices_of_a_row_are_open() {
+    assert_the_halt_acts_beside_the_choices_of_the_lowest_row(Window::Detached);
+}
+
+/// In a tab too, the open choices of a row must not take the operator's click on the Emergency halt
+/// of the controls: the transmission would go on although he asked for its end.
+// Proves: TC-010-021
+#[test]
+fn in_a_tab_the_first_click_on_emergency_halt_acts_while_the_choices_of_a_row_are_open() {
+    assert_the_halt_acts_beside_the_choices_of_the_lowest_row(Window::Wide);
+}
+
+/// The middle of each Emergency halt that the operator sees whole beside the panels of what is open
+/// under this name: that of the bar or the second one, and that of the controls, each by its place.
+fn halts_beside(page: &mut Page, open: &str) -> Vec<(String, f64, f64)> {
+    let halts = page.eval(&format!(
+        "(() => {{ const panels = __wsjtRust.all({}).map((e) => e.firstElementChild.getBoundingClientRect()); \
+         return __wsjtRust.all({}).filter((e) => !e.closest('[data-overlay]')).map((e) => [e, e.getBoundingClientRect()]) \
+           .filter(([, b]) => b.height > 0 && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight \
+             && panels.length > 0 && panels.every((p) => b.right <= p.left || b.left >= p.right || b.bottom <= p.top || b.top >= p.bottom)) \
+           .map(([e, b]) => [e.closest('[data-part]')?.dataset.part ?? 'top', (b.left + b.right) / 2, (b.top + b.bottom) / 2]); }})()",
+        quoted(&overlay(open)),
+        quoted(&act("emergency_halt_request"))
+    ));
+    let Json::Array(halts) = halts else {
+        panic!("the halts: {}", halts.text());
+    };
+    halts
+        .iter()
+        .map(|halt| match halt {
+            Json::Array(three) => match three.as_slice() {
+                [Json::String(place), x, y] => (place.clone(), number(x), number(y)),
+                _ => panic!("a halt: {}", halt.text()),
+            },
+            other => panic!("a halt: {}", other.text()),
+        })
+        .collect()
+}
+
+/// The page with a drawer or a question open, by its name.
+fn with_open(name: &str) -> Page {
+    let mut page = open_base();
+    match name {
+        "settings" => page.click(&shack_at(&control("settings"))),
+        "shack_close" => page.click(&shack_at(&control("close"))),
+        "slice_lost" => page.shack(vec![ShackValue::SlicesLost(vec![A])]),
+        other => panic!("nothing opens {other}"),
+    }
+    page.settle();
+    assert!(page.visible(&overlay(name)), "{name} is open");
+    page.assert_no_post();
+    page
+}
+
+/// A drawer and a question let the Emergency halts beside them show through. One that the operator
+/// sees must act at his first click: otherwise the click only closes what is open, or does nothing,
+/// and the transmission goes on.
+// Proves: TC-010-021
+#[test]
+fn the_first_click_on_an_emergency_halt_seen_beside_a_drawer_or_a_question_acts() {
+    for (name, seen) in [
+        ("settings", vec!["controls"]),
+        ("shack_close", vec!["top", "controls"]),
+        ("slice_lost", vec!["top", "controls"]),
+    ] {
+        let halts = halts_beside(&mut with_open(name), name);
+        for place in seen {
+            assert!(
+                halts.iter().any(|halt| halt.0 == place),
+                "{name}: the Emergency halt of {place} shows beside it: {halts:?}"
+            );
+        }
+        // What is open may close at the click, so each click has a page of its own.
+        for (place, x, y) in halts {
+            let mut page = with_open(name);
+            page.click_at(x, y, "left", 0);
+            assert_one_halt(&mut page, &format!("{name} open, that of {place}"));
+        }
+    }
 }
 
 // Proves: TC-010-021-P
