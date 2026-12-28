@@ -202,8 +202,7 @@ package WsjtRustQSO {
         }
 
         attribute def UnloggedQSOLimits {
-            doc /* How long after its end a QSO that ended unlogged can go on ('CL-010-34'), and a
-                   repeat after a logged one is answered ('CL-010-42'). */
+            doc /* How long after its end a QSO that ended unlogged can go on ('CL-010-34'). */
             attribute keptMinutes : Integer = 30;
         }
 
@@ -237,8 +236,8 @@ package WsjtRustQSO {
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
-                       one go on ('CL-010-34'), with Auto on or off. An answer to a repeat after a
-                       logged QSO waits here ('CL-010-42'). */
+                       one go on ('CL-010-34'). An answer to a repeat after a logged QSO waits here
+                       ('CL-010-42'). */
             }
             state active {
                 state calling;
@@ -432,8 +431,8 @@ package WsjtRustQSO {
                two. */
         attribute callsign : String;
         attribute wasLogged : Boolean {
-            doc /* His QSO was logged, and his repeat gets an answer ('CL-010-42'); else it ended
-                   unlogged and can go on ('CL-010-34'). */
+            doc /* His QSO was logged, and his repeat gets an answer as long as the program runs
+                   ('CL-010-42'); else it ended unlogged and can go on ('CL-010-34'). */
         }
         attribute answers : Integer[0..1] {
             doc /* The number of answers sent for the logged QSO; absent while wasLogged is false.
@@ -442,10 +441,10 @@ package WsjtRustQSO {
     }
 
     port def StartPort {
-        doc /* Written from the side of the selector, Auto or the manual selector: the start and
-               its HaltQSO go out; whether the QSO is active, its other station, its message to
-               send, whom he is busy with, his QSO exchange, the refusal of a start and the QSO's
-               end come back. The QSO uses the conjugate. */
+        doc /* Written from the manual selector's side: the start and its HaltQSO go out; whether
+               the QSO is active, its other station, its message to send, whom he is busy with, his
+               QSO exchange, the refusal of a start and the QSO's end come back. The QSO uses the
+               conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -475,9 +474,9 @@ package WsjtRustQSO {
 
     item def StartRefused {
         doc /* The answer to a start that began nothing: the QSO's to a StartCQ or a CallStation
-               ('CL-111-02'), which the manual selector gives on for a StartCQ or a StationChosen,
-               and the manual selector's own to a StationChosen it does not give on
-               ('CL-010-29'). */
+               ('CL-111-02'), which the manual selector gives on to where the start came from
+               ('CL-010-29', 'CL-010-43'), and the manual selector's own to a StationChosen it does
+               not give on while receive is not ready ('CL-010-29'). */
         attribute reason : StartRefusal;
     }
 
@@ -585,17 +584,16 @@ package WsjtRustQSO {
     }
 
     calc def TxOffsetChoice {
-        doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move, a call from a CQ or Free ('CL-010-35'); none for a move with no
-               candidate left, and none for Free with no free slot left.
-               Auto and the QSO ('CL-010-11', 'CL-010-35') take it. */
+        doc /* The Tx offset the choice takes from the free slots, by 'CL-010-47', for a call, a CQ,
+               a move, a call from a CQ or Free ('CL-010-35'); none for a move with no candidate
+               left, and none for Free with no free slot left. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
-            doc /* The signals of the other station: for Auto those 'CL-039-09' names, for the
-                   QSO's start with a station those of 'CL-010-11', for Free those of 'CL-010-35';
-                   none: no clearance kept. */
+            doc /* The signals of the other station, as the rule that takes the choice names them:
+                   'CL-010-11' for a start with a station, 'CL-010-35' for Free, 'CL-039-09' for
+                   Auto; none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;

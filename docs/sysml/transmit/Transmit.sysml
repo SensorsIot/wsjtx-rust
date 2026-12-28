@@ -272,7 +272,7 @@ package WsjtRustTransmit {
     enum def TransmissionRefusal {
         enum autoOn {
             doc /* Auto is on at the station: a Tune that switches on and a level finding are not
-                   taken ('CL-119-09'). */
+                   taken ('CL-039-35'). */
         }
         enum qsoActive {
             doc /* A QSO is active at the station: a Tune that switches on and a level finding

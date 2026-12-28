@@ -262,7 +262,7 @@
     ],
     "ShackEnvironment.shack.stations.auto": [
       ["autoStatusPort.cqPauseLeft", "cqPauseLeft"],
-      ["autoStatusPort.leaveCount", "leaveCount"],
+      ["autoStatusPort.leaveCount", "operationPort.leaveCount"],
       ["autoStatusPort.left", "left"],
       ["autoStatusPort.txChoice", "txChoice"],
       ["autoStatusPort.waitReason", "waitReason"]
@@ -289,7 +289,14 @@
     ],
     "ShackEnvironment.shack.stations.manualSelector": [
       ["manualCQPort.leaveCount", "leaveCount"],
-      ["manualCQPort.left", "left"]
+      ["manualCQPort.left", "left"],
+      ["operationPort.leaveCount", "leaveCount"],
+      ["operationPort.left", "left"],
+      ["operationPort.messageToSend", "startPort.messageToSend"],
+      ["operationPort.otherCallsign", "startPort.otherCallsign"],
+      ["operationPort.qsoActive", "startPort.qsoActive"],
+      ["operationPort.qsoCounts", "qsoCounts"],
+      ["operationPort.qsoExchangeRcvd", "startPort.qsoExchangeRcvd"]
     ],
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
@@ -408,7 +415,7 @@
     ],
     "ShackEnvironment.shack.stations": [
       ["auto.autoStatusPort", "ui.controls.autoStatusPort"],
-      ["auto.startPort", "qso.startPort"],
+      ["auto.operationPort", "manualSelector.operationPort"],
       ["auto.txOffsetPort", "transmit.autoTxOffsetPort"],
       ["bandPicture.bandPicturePort", "ranking.bandPicturePort"],
       ["bandPicture.decodedMessagePort", "qso.decodedMessagePort"],
@@ -447,6 +454,7 @@
     "WsjtRustBandPicture::StationReportsPort": {"items": {"decodesCleared": ["out", "WsjtRustBandPicture::DecodesCleared"], "stationDecode": ["out", "WsjtRustBandPicture::StationDecode"]}},
     "WsjtRustManualSelector::ManualCQPort": {"items": {"startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
     "WsjtRustManualSelector::ManualChoicePort": {"items": {"startRefused": ["in", "WsjtRustQSO::StartRefused"], "stationChosen": ["out", "WsjtRustManualSelector::StationChosen"]}},
+    "WsjtRustManualSelector::OperationPort": {"items": {"callStation": ["in", "WsjtRustQSO::CallStation"], "haltQSO": ["in", "WsjtRustQSO::HaltQSO"], "qsoEnded": ["out", "WsjtRustQSO::QSOEnded"], "startCQ": ["in", "WsjtRustQSO::StartCQ"], "startRefused": ["out", "WsjtRustQSO::StartRefused"]}},
     "WsjtRustPCClock::PCTimePort": {"items": {}},
     "WsjtRustQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WsjtRustQSO::CompletedQSO"], "contestSerialSent": ["out", "WsjtRustQSO::ContestSerialSent"]}},
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
@@ -525,7 +533,7 @@
     "ShackEnvironment.shack.stations.auto": {"population": "0..1", "type": "WsjtRustAuto::Auto"},
     "ShackEnvironment.shack.stations.bandPicture": {"population": "1..1", "type": "WsjtRustBandPicture::BandPicture"},
     "ShackEnvironment.shack.stations.bandPicture.otherStations": {"population": "0..*", "type": "WsjtRustBandPicture::OtherStation"},
-    "ShackEnvironment.shack.stations.manualSelector": {"population": "0..1", "type": "WsjtRustManualSelector::ManualSelector"},
+    "ShackEnvironment.shack.stations.manualSelector": {"population": "1..1", "type": "WsjtRustManualSelector::ManualSelector"},
     "ShackEnvironment.shack.stations.qso": {"population": "1..1","type": "WsjtRustQSO::QSO"},
     "ShackEnvironment.shack.stations.qso.otherStation": {"population": "0..1", "type": "WsjtRustBandPicture::OtherStation"},
     "ShackEnvironment.shack.stations.ranking": {"population": "1..1", "type": "WsjtRustRanking::Ranking"},
@@ -600,9 +608,9 @@
     "ShackEnvironment.shack.shackUI.uiPort": "WsjtRustUI::UIPort",
     "ShackEnvironment.shack.stations.auto.autoStatusPort": "WsjtRustAuto::AutoStatusPort",
     "ShackEnvironment.shack.stations.auto.freeSlotsPort": "~WsjtRustReceive::FreeSlotsPort",
+    "ShackEnvironment.shack.stations.auto.operationPort": "~WsjtRustManualSelector::OperationPort",
     "ShackEnvironment.shack.stations.auto.rankedListPort": "~WsjtRustRanking::RankedListPort",
     "ShackEnvironment.shack.stations.auto.settingsPort": "~WsjtRustSettings::SettingsPort",
-    "ShackEnvironment.shack.stations.auto.startPort": "WsjtRustQSO::StartPort",
     "ShackEnvironment.shack.stations.auto.txOffsetPort": "~WsjtRustTransmit::TxOffsetPort",
     "ShackEnvironment.shack.stations.autoPort": "WsjtRustUI::AutoPort",
     "ShackEnvironment.shack.stations.bandPicture.bandPicturePort": "WsjtRustBandPicture::BandPicturePort",
@@ -616,6 +624,7 @@
     "ShackEnvironment.shack.stations.emergencyHaltPort": "~WsjtRustShack::EmergencyHaltPort",
     "ShackEnvironment.shack.stations.manualSelector.manualCQPort": "~WsjtRustManualSelector::ManualCQPort",
     "ShackEnvironment.shack.stations.manualSelector.manualChoicePort": "~WsjtRustManualSelector::ManualChoicePort",
+    "ShackEnvironment.shack.stations.manualSelector.operationPort": "WsjtRustManualSelector::OperationPort",
     "ShackEnvironment.shack.stations.manualSelector.rankedListPort": "~WsjtRustRanking::RankedListPort",
     "ShackEnvironment.shack.stations.manualSelector.rxFrequencyChoicePort": "~WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.manualSelector.settingsPort": "~WsjtRustSettings::SettingsPort",

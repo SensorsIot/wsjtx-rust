@@ -276,7 +276,7 @@ package WsjtRustShack {
                    locator. */
         }
         connection manualSelectorSettings connect [1] settings.settingsPort
-            to [0..6] stations.manualSelector.settingsPort {
+            to [1..6] stations.manualSelector.settingsPort {
             doc /* The settings give every station's manual selector the operating strategies, the
                    contests and the one selected, by whose keys it gives up a station and ends a CQ,
                    and the shack's callsign. */
@@ -969,7 +969,7 @@ package WsjtRustShack {
         attribute selectedStrategy : OperatingStrategy {
             doc /* The station's operating strategy ('CL-063-03'), in force while no contest is
                    selected for the shack (settingsPort.selectedContest). The station owns it;
-                   ranking, Auto and the manual selector are bound to it. */
+                   ranking, the manual selector and Auto are bound to it. */
         }
         attribute operatingStrategies : OperatingStrategy[*] ordered;
         port strategySelectionPort : StrategySelectionPort;
@@ -1008,6 +1008,7 @@ package WsjtRustShack {
         bind ranking.autoOn = autoOn;
         bind qso.autoOn = autoOn;
         assert constraint autoWhileOn { autoOn == (size(auto) == 1) }
+        assert constraint choicesTaken { manualSelector.takesChoices == not autoOn }
         attribute ownParity : PeriodParity;
         attribute lastTransmissionStartMs : Integer[0..1] {
             doc /* The shack time at the start of the station's last transmission; absent before the
@@ -1045,7 +1046,7 @@ package WsjtRustShack {
             doc /* The station's Tx power in watts, which its QSOs are logged with: a positive
                    decimal of at most 16 characters; absent until the operator sets it, and at the
                    station's start the one its StationRecord keeps while retainTxPower is on. The
-                   station owns it and takes his SetLogFields at once, unless 'CL-119-09' refuses
+                   station owns it and takes his SetLogFields at once, unless 'CL-039-35' refuses
                    it; the QSO is bound to it. */
         }
         attribute propagationMode : String[0..1] {
@@ -1148,9 +1149,8 @@ package WsjtRustShack {
         part transmit : Transmit;
         part auto : Auto[0..1];
         part ranking : Ranking;
-        part manualSelector : ManualSelector[0..1];
+        part manualSelector : ManualSelector;
         part ui : StationUI;
-        assert constraint autoOrManual { size(auto) + size(manualSelector) == 1 }
         connection decodedMessages connect [1] receive.decodingPort
             to [1] bandPicture.decodingPort {
             doc /* Receive writes into the band picture each decoded message, each PeriodDecoded and
@@ -1195,20 +1195,20 @@ package WsjtRustShack {
                    It flows both ways. */
         }
         connection manualChoice connect [1] ui.bandActivity.manualChoicePort
-            to [0..1] manualSelector.manualChoicePort {
+            to [1] manualSelector.manualChoicePort {
             doc /* The operator's double-click on a RankedMessage in Band Activity asks the manual
                    selector to call its station; the manual selector answers a choice that begins
                    nothing with StartRefused. It flows both ways. */
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
-            to [0..1] manualSelector.manualCQPort {
+            to [1] manualSelector.manualCQPort {
             doc /* The operator's CQ in the controls asks the manual selector to call CQ; the
                    manual selector answers a CQ that begins nothing with StartRefused, and gives the
                    controls how far the QSO is from being given up and whom it gave up last and why.
                    It flows both ways. */
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
-            to [0..1] manualSelector.rxFrequencyChoicePort {
+            to [1] manualSelector.rxFrequencyChoicePort {
             doc /* The operator's double-click on a message in Rx Frequency asks the manual
                    selector to call its station; the manual selector answers a choice that begins
                    nothing with StartRefused. It flows both ways. */
@@ -1286,21 +1286,23 @@ package WsjtRustShack {
             doc /* Ranking gives Auto the RankedList of each period. */
         }
         connection manualRanking connect [1] ranking.rankedListPort
-            to [0..1] manualSelector.rankedListPort {
+            to [1] manualSelector.rankedListPort {
             doc /* Ranking gives the manual selector the RankedList of each period, by which it
                    knows whether the other station answers. */
         }
-        connection autoStart connect [0..1] auto.startPort to [1] qso.startPort {
-            doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
-                   station; the QSO gives Auto whether it is active, its other station, its message
-                   to send, whom that station is busy with, his QSO exchange, why a start began
-                   nothing and its end. It flows both ways. */
+        connection operation connect [0..1] auto.operationPort
+            to [1] manualSelector.operationPort {
+            doc /* Auto gives the manual selector each start, a call or CQ, and HaltQSO when it
+                   leaves a station or ends its CQ; the manual selector gives Auto how the QSO
+                   stands, its counts, how far it is from being given up, the station given up last,
+                   why a start began nothing and the QSO's end. It flows both ways. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
-        connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
-            doc /* The manual selector gives the QSO each start the operator asks for, and HaltQSO
-                   when it gives up a station or ends the CQ; the QSO gives it whether it is active,
-                   its other station, its message to send, whom that station is busy with, why a
-                   start began nothing and its end. It flows both ways. */
+        connection qsoStart connect [1] manualSelector.startPort to [1] qso.startPort {
+            doc /* The manual selector gives the QSO each start, a call or CQ, and each HaltQSO; the
+                   QSO gives it whether it is active, its other station, its message to send, whom
+                   that station is busy with, his QSO exchange, why a start began nothing and its
+                   end. It flows both ways. */
         }
 
         exhibit state life {

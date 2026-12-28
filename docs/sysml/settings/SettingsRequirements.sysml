@@ -31,8 +31,8 @@ package WsjtRustSettingsRequirements {
              without kept keys has the keys it ships with (contestTable).
              A change of a built-in's values or of a contest's keys, and its Factory reset, leave
              every station's selected strategy ('CL-063-03') and the selected contest
-             ('CL-063-10') selected; ranking, Auto and the manual selector read the new values
-             over settingsPort at once.
+             ('CL-063-10') selected; every part that works by them reads the new values over
+             settingsPort at once.
              A strategy the operator created has no shipped values and no Factory reset. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -61,7 +61,7 @@ package WsjtRustSettingsRequirements {
              Ranking reads every contest of the file in use, by which it counts and ranks under a
              contest and judges a contest's own CQ word ('CL-063-09', 'CL-063-04', 'CL-039-03');
              each station takes the selected contest's contestSpecialActivity ('CL-024-06'), and
-             its Auto reads that contest's autoKeys ('CL-039-22').
+             its manual selector works by that contest's autoKeys ('CL-010-41').
              The settings give every contest of the file in use, in the file's order, to each
              station's controls (contests via settingsPort), with no time of a contest. Every
              contest is offered at every station, whatever its place or the class of its entry.
@@ -83,7 +83,7 @@ package WsjtRustSettingsRequirements {
              a contest runs is the operator's to know: he selects it when he works it, and ends it
              or selects another when he is done.
              The first that applies decides, in this order, and the order counts: the refusal
-             inUse with auto while Auto is on at any station (autoOnAtStations, 'CL-119-09'); the
+             inUse with auto while Auto is on at any station (autoOnAtStations, 'CL-039-35'); the
              refusal entryUnknown for a contestId that no contest of contests has; the failure
              storageUnavailable where the request cannot be kept, as in every run with a missing
              directory ('CL-005-01'), or settingsNotCreated while settingsQuestion is not none
@@ -727,8 +727,8 @@ package WsjtRustSettingsRequirements {
              ContestFile it ships and answer, or refuse or fail it and change nothing; the
              ContestFile kept is kept from one run of the shack to the next ('CL-098-02').
              contestInForce refuses each of the two requests while a contest is selected
-             ('CL-119-09'), whether Auto is on or off; it is the only refusal of a
-             UseShippedContests that its connection carries ('CL-005-07').
+             ('CL-119-09'); it is the only refusal of a UseShippedContests that its connection
+             carries ('CL-005-07').
              The contests of a ReplaceContestFile are those of his file, in its order. The first
              that applies refuses it, in this order, and the order counts: contestInForce;
              invalidSettings, with the first value

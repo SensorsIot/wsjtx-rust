@@ -92,7 +92,7 @@ package WsjtRustBandPictureRequirements {
              never no; while both are on pskSpotsInUse is true. otherStationHearing is absent also
              while the QSO has no other station.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
-             (rxFrequencyPort). Ranking, Auto and the manual selector are given pskSpotsInUse,
+             (rxFrequencyPort). Ranking, the manual selector and Auto are given pskSpotsInUse,
              heardBy and sendingPSKSpots, and read all three. */
         @LeftOpen {
             what = "which of two other stations with the same oldest time is given up when the "

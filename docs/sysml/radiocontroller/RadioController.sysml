@@ -737,7 +737,7 @@ package WsjtRustRadioController {
     enum def BandRefusal {
         doc /* Why a ChooseBand was not taken. */
         enum autoOn {
-            doc /* Auto is on at the station ('CL-119-09'). */
+            doc /* Auto is on at the station ('CL-039-35'). */
         }
         enum qsoActive {
             doc /* The station's QSO is active ('CL-119-09'). */
