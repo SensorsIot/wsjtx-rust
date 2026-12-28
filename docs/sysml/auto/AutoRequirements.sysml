@@ -245,6 +245,12 @@ package WsjtRustAutoRequirements {
                        operating strategy, those before the switch counted. Nothing new begins in
                        either. */
             }
+            enum worksSomebodyElse {
+                doc /* Auto calls a station that called CQ; he is then heard working a third station
+                       and not heard again. He is given up after leaveCalls calls, Auto calls the
+                       next station of the list, and leaves him alone in his retry pause. The same
+                       when he is heard working the third station all the time. */
+            }
         }
         in course : Course default Course::stationsInTurn {
             ref :> station.receive.decodingPort.decodedMessage;
@@ -255,14 +261,18 @@ package WsjtRustAutoRequirements {
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
             ref :> station.qso.completedQSOPort.nextContestSerial;
             ref :> station.ui.bandActivity.rankingPort.rankedList;
+            ref :> station.ui.controls.haltQSOPort.leaveCount;
+            ref :> station.ui.controls.haltQSOPort.busyWith;
             ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
             verify 'CL-039-36' { subject :>> auto = station.auto; }
             verify WsjtRustQSORequirements::'CL-010-11' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-28' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-45' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-46' { subject :>> qso = station.qso; }
             verify WsjtRustStationRequirements::'CL-081-01';
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-03' {

@@ -1572,8 +1572,7 @@ holdTx:
 busyWith:
   group: value
   is: "The callsign the other station of a QSO works while he is in another QSO."
-  for: "The operator sees that he does not answer because he works someone else, and the calls he
-    cannot answer count for nothing."
+  for: "The operator sees that he does not answer because he works someone else."
   limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
     no other QSO, and always under the Hound. The QSO goes on while it is there."
   not: [OtherStation]
