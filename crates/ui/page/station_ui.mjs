@@ -88,14 +88,18 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {string} letter
  * @param {(name: string, features: object) => Promise<object>} act
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
+ * @param {object} page
+ * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} page.orders those of the page
+ * @param {(text: string) => import("./asking.mjs").Said|undefined} page.say shows a text in the result
+ *   line of the StationUI this station has then: it is built anew when it is detached or put back
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
  *   names: string[]): void, tick(): void, say(text: string): void, stale(stale: boolean): void}}
  *   tick shows the seconds that have passed since the last value ('CL-010-16'), say shows a text in
  *   the result line */
-export function buildStationUI(place, letter, act, now) {
+export function buildStationUI(place, letter, act, now, page) {
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
-  const asking = buildAsking(document, act);
+  const asking = buildAsking(document, act, page.orders);
   const give = asking.give;
 
   const ui = el("section", { class: "station", "data-ui": "station", "data-station": letter });
@@ -362,29 +366,22 @@ export function buildStationUI(place, letter, act, now) {
    * while Auto was off close when it goes on ('CL-037-05'). */
   let rowChoices = null;
   function offerChoices(callsign, event) {
-    const choice = (label, help, name, features) =>
+    const choice = (label, help, name, press) =>
       button(document, `${label} ${callsign}`, help, { "data-act": name }, () => {
         rowChoices.close();
-        give(name, features());
+        press(name);
       });
-    const ofWantedList = () => ({
-      collection: "wanted_list",
-      expected_revision: shackValue("wanted_list_revision"),
-    });
+    const changeWanted = (features) => (name) => asking.changeMember(name, "wanted_list", () => features, { refused: page.say });
     const isEntry = (shackValue("wanted_list") ?? []).some((entry) => entry.pattern === callsign);
     const ignore = choice(
       "Ignore",
       `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
       "ignore_command",
-      () => ({ ignore_entry: callsign, ignore: true }),
+      (name) => give(name, { ignore_entry: callsign, ignore: true }),
     );
     const wanted = isEntry
-      ? choice("Not wanted", `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", () => ({
-          ...ofWantedList(),
-          key: callsign,
-        }))
-      : choice("Wanted", `Puts ${callsign} on the shack's wanted list.`, "create_entry", () => ({
-          ...ofWantedList(),
+      ? choice("Not wanted", `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", changeWanted({ key: callsign }))
+      : choice("Wanted", `Puts ${callsign} on the shack's wanted list.`, "create_entry", changeWanted({
           // The settings set the moment it was added.
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
