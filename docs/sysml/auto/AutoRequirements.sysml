@@ -251,9 +251,9 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-36'> 'Auto leaves a station for one that calls the station' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* While it is on and the selection's AutoKeys::leaveForCallingStations is true, Auto
-             MUST leave the other station of the QSO in progress, when he has not answered, at once
-             for a station that calls the station and stands first in the list.
+        doc /* While it is on, under every operating strategy and contest, Auto MUST leave the other
+             station of the QSO in progress, when he has not answered, at once for a station that
+             calls the station and stands first in the list.
              It does so at a list it takes whose first RankedMessage is of the kind
              callsOwnCallsign, has a rank and is of another station ('CL-097-02'), while he has not
              answered, that list counted (qsoCounts, 'CL-010-44'), and no context reason applies

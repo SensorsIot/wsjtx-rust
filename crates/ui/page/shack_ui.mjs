@@ -131,10 +131,8 @@ const RANKING_KEYS = Object.freeze([
 const AUTO_KEYS = Object.freeze([
   { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "until_logged", "contest"] },
   { key: "leave_calls", label: "Leave after calls", kind: "number?" },
-  { key: "leave_calls_heard", label: "Leave after calls while heard", kind: "number?" },
   { key: "gone_minutes", label: "Gone after minutes", kind: "number?" },
   { key: "tx_changes", label: "Tx offset changes", kind: "number?" },
-  { key: "leave_for_calling_stations", label: "Leave at once for a calling station", kind: "check" },
   { key: "move_every_heard", label: "Move every, heard", kind: "number" },
   { key: "move_every_not_heard", label: "Move every, not heard", kind: "number" },
   { key: "move_every_no_reports", label: "Move every, no reports", kind: "number" },
@@ -152,9 +150,9 @@ const TOGETHER = Object.freeze([
   { choice: "ranking_keys.region", others: ["ranking_keys.region_continents"], has: { selected: ["ranking_keys.region_continents"] } },
   {
     choice: "auto_keys.leave_mode",
-    others: ["auto_keys.leave_calls", "auto_keys.leave_calls_heard", "auto_keys.gone_minutes", "auto_keys.tx_changes"],
+    others: ["auto_keys.leave_calls", "auto_keys.gone_minutes", "auto_keys.tx_changes"],
     has: {
-      calls: ["auto_keys.leave_calls", "auto_keys.leave_calls_heard"],
+      calls: ["auto_keys.leave_calls"],
       until_logged: ["auto_keys.gone_minutes"],
       contest: ["auto_keys.tx_changes"],
     },

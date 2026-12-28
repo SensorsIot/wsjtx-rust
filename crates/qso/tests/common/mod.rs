@@ -88,6 +88,8 @@ pub struct Values {
     pub previous_rr73_ms: Option<i64>,
     pub fox_verified_minute_ms: Option<i64>,
     pub tx_offset_hz: f64,
+    /// heardBy, the stations that hear the shack; none while no PSK spots are in use.
+    pub heard_by: Option<Vec<String>>,
 }
 
 /// The shack before the QSO starts.
@@ -160,10 +162,10 @@ impl StationSeam for Around {
         self.values.borrow().receive_ready
     }
     fn psk_spots_in_use(&self) -> bool {
-        false
+        self.values.borrow().heard_by.is_some()
     }
     fn heard_by(&self) -> Vec<String> {
-        Vec::new()
+        self.values.borrow().heard_by.clone().unwrap_or_default()
     }
     fn sending_psk_spots(&self) -> Vec<String> {
         Vec::new()
@@ -376,6 +378,7 @@ impl Bench {
                 previous_rr73_ms: None,
                 fox_verified_minute_ms: None,
                 tx_offset_hz: TX_HZ,
+                heard_by: None,
             },
             settings: vec![
                 SettingChange::Callsign(OWN.into()),

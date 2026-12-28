@@ -138,7 +138,6 @@ fn a_station_that_repeats_without_end_is_left_by_calls() {
     repeats_without_end(3, LeaveReason::Repetitions, |keys| {
         assert_eq!(keys.leave_mode, LeaveMode::Calls);
         keys.leave_calls = Some(3);
-        keys.leave_calls_heard = Some(3);
     });
 }
 
@@ -149,7 +148,6 @@ fn a_station_that_repeats_without_end_is_left_by_until_logged() {
     repeats_without_end(4, LeaveReason::Gone, |keys| {
         keys.leave_mode = LeaveMode::UntilLogged;
         keys.leave_calls = None;
-        keys.leave_calls_heard = None;
         keys.gone_minutes = Some(1);
     });
 }
@@ -161,7 +159,6 @@ fn a_station_that_repeats_without_end_is_left_by_contest() {
     repeats_without_end(4, LeaveReason::TxChangesUsed, |keys| {
         keys.leave_mode = LeaveMode::Contest;
         keys.leave_calls = None;
-        keys.leave_calls_heard = None;
         keys.tx_changes = Some(1);
         keys.move_every_heard = 2;
         keys.move_every_not_heard = 2;

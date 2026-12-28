@@ -236,9 +236,11 @@ package WsjtRustSettingsRequirements {
             enum present;
             enum presentWithFormerMembers {
                 doc /* Of the present form, the file of shackSettings has call_first and
-                       repetition_limit, and the RankingKeys of the kept operating strategies, of
-                       contestKeys and of the ContestFile have calling_stations_first: each part is
-                       used, and every other value is as it is written. */
+                       repetition_limit; of the kept operating strategies, of contestKeys and of the
+                       ContestFile the RankingKeys have calling_stations_first and the AutoKeys
+                       leave_for_calling_stations false, those with leaveMode calls also
+                       leave_calls_heard with another number than leave_calls: each part is used,
+                       and every other value, leave_calls among them, is as it is written. */
             }
             enum earlier {
                 doc /* The file of every part, with a value for each it can hold, the station

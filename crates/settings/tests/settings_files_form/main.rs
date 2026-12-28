@@ -353,12 +353,11 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             (text, since)
         }
     };
-    let (leave, leave_mode, calls, heard, gone, changes) = [
+    let (leave, leave_mode, calls, gone, changes) = [
         (
-            r#""leave_mode":"calls","leave_calls":4,"leave_calls_heard":9"#,
+            r#""leave_mode":"calls","leave_calls":4"#,
             LeaveMode::Calls,
             Some(4),
-            Some(9),
             None,
             None,
         ),
@@ -366,14 +365,12 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             r#""leave_mode":"until_logged","gone_minutes":11"#,
             LeaveMode::UntilLogged,
             None,
-            None,
             Some(11),
             None,
         ),
         (
             r#""leave_mode":"contest","tx_changes":3"#,
             LeaveMode::Contest,
-            None,
             None,
             None,
             Some(3),
@@ -409,7 +406,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         "order":{order}}},
         "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
         "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
-        "cq_quiet_periods":6,"cq_calls":7,"leave_for_calling_stations":false}},
+        "cq_quiet_periods":6,"cq_calls":7}},
         "operator_alert_sound":"{sound}","highlights":{highlights_text}}}"#,
         name = quoted(name),
         things = array(&THINGS),
@@ -456,7 +453,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         auto_keys: AutoKeys {
             leave_mode,
             leave_calls: calls,
-            leave_calls_heard: heard,
             gone_minutes: gone,
             tx_changes: changes,
             move_every_heard: 1,
@@ -467,7 +463,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             retry_minutes: 5,
             cq_quiet_periods: 6,
             cq_calls: 7,
-            leave_for_calling_stations: false,
         },
         operator_alert_sound: Some(sound_value),
         highlights,
@@ -483,8 +478,7 @@ fn contest_keys() -> (String, ContestKeys) {
         "order":[]},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"move_every_heard":0,
         "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
-        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99,
-        "leave_for_calling_stations":false}"#;
+        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES, 5);
     let none = texts(&[]);
     let keys = ContestKeys {
@@ -518,7 +512,6 @@ fn contest_keys() -> (String, ContestKeys) {
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Contest,
             leave_calls: None,
-            leave_calls_heard: None,
             gone_minutes: None,
             tx_changes: Some(3),
             move_every_heard: 0,
@@ -529,7 +522,6 @@ fn contest_keys() -> (String, ContestKeys) {
             retry_minutes: 120,
             cq_quiet_periods: 0,
             cq_calls: 99,
-            leave_for_calling_stations: false,
         },
         operator_alert_sound: None,
         highlights,

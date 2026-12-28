@@ -402,15 +402,7 @@ impl<'a> Evaluation<'a> {
     /// ('CL-097-02').
     fn answers_allowed(&self, call: &str) -> u32 {
         let keys = self.inputs.selection.auto_keys();
-        let holds = |callsigns: &[String]| {
-            self.inputs.psk_spots_in_use
-                && callsigns
-                    .iter()
-                    .any(|c| c.trim().eq_ignore_ascii_case(call))
-        };
-        let heard = holds(&self.inputs.heard_by);
         match keys.leave_mode {
-            LeaveMode::Calls if heard => keys.leave_calls_heard.unwrap_or(1),
             LeaveMode::Calls => keys.leave_calls.unwrap_or(1),
             LeaveMode::UntilLogged => {
                 let own_periods_a_minute = match self.inputs.mode {
@@ -420,7 +412,13 @@ impl<'a> Evaluation<'a> {
                 keys.gone_minutes.unwrap_or(1) * own_periods_a_minute
             }
             LeaveMode::Contest => {
-                let move_every = if heard {
+                let holds = |callsigns: &[String]| {
+                    self.inputs.psk_spots_in_use
+                        && callsigns
+                            .iter()
+                            .any(|c| c.trim().eq_ignore_ascii_case(call))
+                };
+                let move_every = if holds(&self.inputs.heard_by) {
                     keys.move_every_heard
                 } else if holds(&self.inputs.sending_psk_spots) {
                     keys.move_every_not_heard
