@@ -324,8 +324,8 @@ package WsjtRustNeeds {
              When a QSO is logged as a new record, an exact entry of the wanted list with the other
              station's callsign, added before the second in which the QSO ends, is off the list, and
              a pattern stays on it: ranking reports the worked exact entry ('CL-124-03'), and the
-             settings take it off the list ('CL-039-01'). A QSO in which the other station only
-             repeated a logged one ('CL-085-02') makes no record and leaves the entry on the list.
+             settings take it off the list ('CL-039-01'). A completed QSO for which
+             'CL-085-02' gives no CompletedQSO leaves the entry on the list.
              At a write error of the shack log the QSO is not logged, an exact entry stays on the
              list, and the ShackUI shows it ('CL-010-04'). */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }

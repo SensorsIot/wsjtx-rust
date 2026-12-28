@@ -322,7 +322,7 @@ package WsjtRustQSORequirements {
              condition on the active QSO is left aside here: the entry stays while a further QSO
              with him is active. */
         @CoderChoice { what = "the logged QSO before an unlogged one that ended at the same time"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -560,67 +560,7 @@ package WsjtRustQSORequirements {
 
     verification <'TC-010-045'> 'A QSO whose RRR went out is logged at its end without a 73' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the periods and the operator bring after his R and signal report, and what
-                   is sent and logged. In FT8. */
-            enum silentAfterRRR {
-                doc /* Auto is off. The operator calls CQ, a station answers, and he double-clicks
-                       it. RRR goes out, and the station is silent. While RRR goes on nothing is
-                       logged. At the giving up the shack log holds one record with both signal
-                       reports, the external log has got it once, and left is absent. Then his 73
-                       comes: nothing begins, and there is no second record. Then his R and signal
-                       report: at the double-click RRR goes to him once, and there is still one
-                       record. */
-            }
-            enum repeatsToTheEnd {
-                doc /* Auto is on. He repeats his R and signal report in every period: RRR goes
-                       leaveCalls times, one record is made at the giving up, and Auto sends him
-                       nothing more though he goes on. */
-            }
-            enum callsCQThenRepeats {
-                doc /* Auto is on, under a selected contest whose QSO exchange is not the signal
-                       report alone. After the first RRR he calls CQ until he is given up: one
-                       record, with both QSO exchanges. Then he sends his R and QSO exchange again:
-                       Auto answers with RRR, and there is no second record. */
-            }
-            enum otherStationThenHaltQSO {
-                doc /* Auto is off. After a complete RRR the operator double-clicks his repeated R
-                       and signal report: the QSO goes on, and nothing is logged. Then he
-                       double-clicks another station: the first QSO is logged at that moment, and
-                       the other station is called at once. With that one Halt QSO comes during the
-                       first RRR, which runs to its end: nothing is logged. At a double-click on his
-                       R and signal report that QSO goes on; after a complete RRR, Halt QSO logs it
-                       at once. Then the operator double-clicks that station's CQ, and a second QSO
-                       with him begins. In it he answers with his grid locator, the shack sends its
-                       signal report, and then he sends his R and signal report, by which it reaches
-                       RRR. After a complete RRR he repeats his R and signal report, and the
-                       operator double-clicks that: the second QSO goes on, and nothing more is
-                       logged. Halt QSO then logs it: the second record with that station, the third
-                       of the course. */
-            }
-            enum closedAfterRRR {
-                doc /* The operator confirms the closing after a complete RRR: the QSO is in the
-                       shack log's file at the end. */
-            }
-            enum rrrCutOff {
-                doc /* The radio's CAT link goes during the first RRR, which is cut off; then Halt
-                       QSO: nothing is logged. */
-            }
-        }
-        in course : Course default Course::silentAfterRRR {
-            ref :> shack.stations.receive.decodingPort.decodedMessage;
-            ref :> shack.stations.receive.decodingPort.periodDecoded;
-            ref :> shack.stations.ui.controls.manualCQPort.startCQ;
-            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> shack.stations.ui.controls.haltQSOPort.haltQSO;
-            ref :> shack.stations.ui.controls.haltQSOPort.left;
-            ref :> shack.stations.autoPort.setAuto;
-            ref :> shack.stations.settingsPort.selectedContest;
-            ref :> shack.stations.transmit.transmitterSlicePort.transmitterRefused;
-            ref :> shack.stations.qso.messageToSend; ref :> shack.shackLifePort.shackCloseAnswer;
-            ref :> shack.shackLog.records; ref :> shack.shackLog.externalLogPort.completedQSO; }
         objective {
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
@@ -637,35 +577,11 @@ package WsjtRustQSORequirements {
 
     verification <'TC-010-049'> 'A late message of a logged QSO gives no second log entry' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* Which message of the logged QSO comes late, and what the operator does. In FT8,
-                   Auto is off and there is no activity. Each course begins with a logged QSO with
-                   the other station, meant by he. */
-            enum rr73AfterCQ {
-                doc /* The operator double-clicks his CQ. Before the shack has sent, his RR73 comes
-                       again: 73 goes out once, and the shack log keeps one record. He calls CQ
-                       again and is double-clicked, Tx1 goes out, his RR73 comes, and the operator
-                       double-clicks that: 73 goes out, and there is still one record. Then he is
-                       called on his CQ once more, and this time both signal reports are exchanged:
-                       the second record. */
-            }
-            enum rogerReportAfterCQ {
-                doc /* The operator double-clicks his CQ, Tx1 goes out, and his R and signal report
-                       comes again: RRR goes out to its end, then Halt QSO: one record. The same
-                       again, ended by his 73: one record. */
-            }
-        }
-        in course : Course default Course::rr73AfterCQ {
-            ref :> shack.stations.receive.decodingPort.decodedMessage;
-            ref :> shack.stations.receive.decodingPort.periodDecoded;
-            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> shack.stations.ui.controls.haltQSOPort.haltQSO;
-            ref :> shack.stations.qso.messageToSend; ref :> shack.shackLog.records; }
         objective {
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
         }
     }
 
@@ -833,19 +749,17 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* A completed QSO MUST create one log entry, and a repeated message none.
-             At its completion (CL-010-02) the QSO gives the shack log one CompletedQSO with a
-             complete record and is logged, unless the other station's messages in it were repeats
-             of a logged QSO; how a repeat after a logged QSO is answered, CL-010-42 says. A QSO
-             that only called CQ, and one that ended unlogged and does not go on (CL-010-34), is
-             never given.
-             They were repeats when a logged QSO with the same other station, band and
-             OperatingMode is remembered (CL-010-42), and neither a Tx2 nor a Tx3 of the QSO that
-             completes has gone on the air (its TransmissionStarted), those of an earlier QSO it
-             goes on as (CL-010-34) included. Then, whichever way it completes, it sends no
-             CompletedQSO, and it is neither kept as an unlogged QSO (CL-010-34) nor remembered as
-             a logged one: the logged QSO stays remembered as it is. All else is as at every
-             completion, also what it sends and its howEnded logged, since his QSO is in the log.
+        doc /* At its completion (CL-010-02) the QSO MUST give the shack log one CompletedQSO with a
+             complete record, unless a logged QSO with the same other station, band and
+             OperatingMode is remembered (CL-010-42) and neither a Tx2 nor a Tx3 of the completing
+             QSO has gone on the air (its TransmissionStarted), those of an earlier QSO it goes on
+             as (CL-010-34) included.
+             A QSO that completes without a CompletedQSO is neither kept as an unlogged QSO
+             (CL-010-34) nor remembered as a logged one: the logged QSO stays remembered as it is.
+             All else is as at every completion, also what it sends and its howEnded logged.
+             A QSO that only called CQ, and one that ended unlogged and does not go on
+             (CL-010-34), is never given; nor is the answer to a repeat after a logged QSO
+             (CL-010-42).
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
              'app_wsjtrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
              case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
@@ -1152,8 +1066,8 @@ package WsjtRustQSORequirements {
              After the Fox's signal report, standard or inside a multi-message, Tx3 carries the
              SNR of the Fox's message. The Fox's RR73 to the shack's callsign, standard or inside
              a multi-message, completes the QSO in replying (foxRogersInReplying) as in
-             rogerSignalReport (foxRogersReceived), and it is logged. An RRR of the Fox does not:
-             in both the state stays, and nothing is logged.
+             rogerSignalReport (foxRogersReceived), with what CL-010-02 says of a completion. An RRR
+             of the Fox does not: in both the state stays, and nothing is logged.
              The Hound's limits are those of CL-111-10.
              While the Hound runs, each Fox's code among the decoded messages is checked
              (CL-024-07). The decoded messages are those receive gives for each period

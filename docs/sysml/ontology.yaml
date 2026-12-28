@@ -626,7 +626,7 @@ QSO:
     the messages that give each other the QSO exchange, until it is logged, given up or halted."
   for: "The messages go back and forth by themselves, so the operator only chooses whom to call,
     and no station is called for ever."
-  limits: "One per station at a time; a CQ alone is no QSO. It ends completed and logged at once, or
+  limits: "One per station at a time; a CQ alone is no QSO. It ends completed or
     unlogged. It gives up a station without progress, as contest or strategy says, or when receive
     is not ready; a HaltQSO ends it, or a start in its place unless it goes on. It completes by its
     RR73 or 73 sent, his 73 after its RRR, as a Hound the Fox's RR73, or, in RRR, at its end once
@@ -1007,10 +1007,9 @@ CompletedQSO:
     names them."
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
-  limits: "Made once, at the completion; never for a QSO that only called CQ, nor for one
+  limits: "Made at most once, at the completion; never for a QSO that only called CQ, nor for one
     that ended unlogged and does not go on, nor again for an answer to a repeat after a logged
-    one or a QSO in which the other station only repeated a logged one. Its times are UTC on the
-    shack time; a field without a value is absent."
+    one. Its times are UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
