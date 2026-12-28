@@ -1,6 +1,8 @@
 //! WsjtRustTransmit::Transmit: the part, its CodeSeams filled, its values and the items it takes.
 
-use wsjt_rust_qso::{Message, PeriodParity, SetTxOffset, TransmissionStarted};
+use wsjt_rust_qso::{
+    Message, PeriodParity, SetTxOffset, TransmissionCompleted, TransmissionStarted,
+};
 use wsjt_rust_receive::{pack_text, HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_shacktime::ShackTimeCondition;
@@ -65,6 +67,7 @@ enum Course {
     /// asking, until the AudioStarted of the transmission.
     Asking(Asked),
     Sending {
+        sent_message: Message,
         /// The release deadline, in passed time.
         deadline_ms: i64,
     },
@@ -366,7 +369,10 @@ impl Transmit {
                 let sent_message = given.message.clone();
                 self.spent = Some(*period);
                 self.refusal = None;
-                self.course = Course::Sending { deadline_ms };
+                self.course = Course::Sending {
+                    sent_message: sent_message.clone(),
+                    deadline_ms,
+                };
                 self.seams.qso.transmission_started(TransmissionStarted {
                     sent_message: sent_message.clone(),
                 });
@@ -383,9 +389,12 @@ impl Transmit {
 
     pub fn audio_ended(&mut self, audio_ended: AudioEnded) {
         let AudioEnded = audio_ended;
-        if matches!(self.course, Course::Sending { .. }) {
+        if let Course::Sending { sent_message, .. } = &self.course {
+            let sent_message = sent_message.clone();
             self.course = Course::Nothing;
             self.release(false);
+            let completed = TransmissionCompleted { sent_message };
+            self.seams.qso.transmission_completed(completed);
         }
     }
 
@@ -465,7 +474,7 @@ impl Transmit {
     fn end_at_limit(&mut self) {
         let now_ms = self.passed_ms();
         match &self.course {
-            Course::Sending { deadline_ms }
+            Course::Sending { deadline_ms, .. }
             | Course::Asking(Asked {
                 given: Some(Given { deadline_ms, .. }),
                 ..

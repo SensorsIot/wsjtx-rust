@@ -134,7 +134,7 @@ package WsjtRustTransmitRequirements {
              the air in each own period: pack it and make its audio, ask the transmitter twin for
              the transmitter at the period start, give the audio at the start CL-009-02 gives,
              give the transmitter back after the last sample, and tell the QSO of each
-             transmission that has started (life).
+             transmission that has started and of each that has gone out to its end (life).
              Transmit sends messageToSend in every own period (CL-009-02) until it changes or is
              absent.
              At the period start transmit asks the transmitter twin for the transmitter
@@ -175,7 +175,10 @@ package WsjtRustTransmitRequirements {
              periodStartMs the start of its period; it carries no SNR. The Message is the same
              for a late start that lacks the part left out. Transmit gives Rx Frequency the same
              Message at that moment (sentMessagePort).
-             At AudioEnded transmit gives the transmitter back (ReleaseTransmitter).
+             At AudioEnded transmit gives the transmitter back (ReleaseTransmitter). Where the
+             transmission has started and its audio has ended by its release deadline, transmit
+             gives the QSO one TransmissionCompleted with the same Message; one ended by a halt, a
+             TransmitterRefused or its release deadline gives none.
              The release deadline is fixed when transmit gives the waveform: that moment plus the
              length of the samples from skipSamples to the last plus
              releaseLimits::releaseMarginMs; for a transmission on time or late alike, the period
