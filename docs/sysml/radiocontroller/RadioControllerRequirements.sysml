@@ -1255,8 +1255,8 @@ package WsjtRustRadioControllerRequirements {
              and leaves audioDrives as it is; when the tone ends the band's entry counts again, as
              WSJT-X sets its Pwr level back to the band's at the end of a Tune.
              While levelMode is manual the audio drive is the operator's: the transmitter twin finds
-             none and corrects none. levelMode is manual while alcKnown is unavailable, and
-             automatic otherwise.
+             none and corrects none. levelMode is manual while the last reading of the meters gave
+             no ALC, and automatic otherwise.
              Every audio drive the transmitter twin sets for a station outside a tone, a
              SetAudioDrive taken, a finding or a correction, becomes commonAudioDrive and the band's
              entry of audioDrives at once.
@@ -1311,7 +1311,15 @@ package WsjtRustRadioControllerRequirements {
         @CoderChoice {
             what = "the power target of a band without an output power taken against 100 percent";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-044-031'> 'The LevelMode by the ALC of the last reading' {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        doc /* Whether the radio gives its ALC in the last reading of the meters decides levelMode:
+               where it gives it, levelMode is automatic; where it gives none, manual. */
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-044-12'; }
     }
 
     requirement <'CL-044-23'> 'The audio drive found with the Tune tone' {
@@ -1434,8 +1442,7 @@ package WsjtRustRadioControllerRequirements {
              fault lasts.
              While the tone of a SetTune is on ('CL-111-06'), the transmitter twin reads the
              meters when the tone has started (AudioStarted) and then every audioDrive::tuneReadMs,
-             whatever levelMode is, shows them as meters and knows from them whether the radio
-             gives its ALC (alcKnown).
+             whatever levelMode is, and shows them as meters.
              A reading that falls due while one is open is made when that one is answered; while
              the tone's level steps up under an SWR fault, the next reading is made
              levelFinding::settleMs after the answer to the last.
@@ -1449,7 +1456,7 @@ package WsjtRustRadioControllerRequirements {
              While an SWR fault lasts, a reading that fails ends the tone (TransmitterRefused
              with swrFaultLasts); at other times it changes nothing but meterReadFailed. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-029'> 'A tune under an SWR fault' {

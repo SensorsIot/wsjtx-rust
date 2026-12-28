@@ -1649,7 +1649,7 @@ package WsjtRustUIRequirements {
              status without slots and the rows off remove them.
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
              overdriven' while receive gives its levelMark low or high. While receive is not ready
-             the waterfall shows 'Receive not ready · <reason in words>'. */
+             the waterfall shows 'Receive not ready · no slice audio'. */
         require 'CL-054-02' { in :>> waterfall = waterfall; }
         require 'CL-050-01' { in :>> waterfall = waterfall; }
         @FollowsSource {
@@ -1674,7 +1674,7 @@ package WsjtRustUIRequirements {
                 + "pixels is not seen; a grey gap row and the thin line at the start of a period "
                 + "always keep a pixel";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-054-02'> 'The waterfall\'s colours' {

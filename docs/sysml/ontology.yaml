@@ -1968,7 +1968,7 @@ radio settings:
     itself."
   limits: "A change is refused while at any station Auto is on, a QSO is active, a transmission is
     on the air or a Tune runs. One named with the value it has is refused so too, but connects
-    nothing anew. The slice receiver is none of them."
+    nothing anew."
   specializes: [setting]
   not: [RadioController]
   source: "ours: WSJT-X reopens the rig when its settings change"
