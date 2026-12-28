@@ -93,7 +93,7 @@ impl LinkAnswer {
             &code,
             item.name().as_str(),
             item.json(),
-            item.message().unwrap_or_default(),
+            &item.message().unwrap_or_default(),
         )
     }
 

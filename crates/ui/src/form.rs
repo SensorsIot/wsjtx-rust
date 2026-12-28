@@ -14,6 +14,8 @@ mod message;
 mod read;
 mod written;
 
+use std::borrow::Cow;
+
 use crate::flows::{
     AnswerItem, ShackAct, ShackActName, ShackValue, StationAct, StationActName, StationItem,
     StationValue,
@@ -281,8 +283,9 @@ impl AnswerItem {
         message::refusal(self).map(|(code, _)| code.to_owned())
     }
 
-    /// The one fixed text of the refusal's or the failure's code and reason ('CL-003-12').
-    pub fn message(&self) -> Option<&'static str> {
-        message::refusal(self).map(|(_, text)| text)
+    /// The message of the refusal or the failure ('CL-003-12'): the fixed text of its code and
+    /// reason, or the one that names the status with which a download failed.
+    pub fn message(&self) -> Option<Cow<'static, str>> {
+        message::message(self)
     }
 }

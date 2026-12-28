@@ -134,7 +134,7 @@ pub fn answer_body(item: &wsjt_rust_ui::AnswerItem) -> (u16, Json) {
         Some(code) => {
             members.push(("code".into(), string(&code)));
             if let Some(message) = item.message() {
-                members.push(("message".into(), string(message)));
+                members.push(("message".into(), string(&message)));
             }
             status_of(&code)
         }
