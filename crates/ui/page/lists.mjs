@@ -514,11 +514,12 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
 }
 
 /** Keeps a list at its end through every change of its height and of its rows, until the operator
- * scrolls it up, and again once its end is in sight.
+ * scrolls it up, and again from the next new row on or once its end is in sight.
  * @param {HTMLElement} list the element that scrolls
  * @param {HTMLElement} rows what it scrolls
- * @returns {{look(): void, settle(): void}} look takes note of where the operator has scrolled it, before
- *   its rows change; settle puts it to its end where it is kept there, after a change */
+ * @returns {{look(): void, settle(isNewRow?: boolean): void}} look takes note of where the operator has
+ *   scrolled it, before its rows change; settle puts it to its end where it is kept there, after a
+ *   change, and wherever it was scrolled at a new row */
 function keepAtEnd(list, rows) {
   let isKept = true;
   /** The heights at the last settle. */
@@ -530,14 +531,16 @@ function keepAtEnd(list, rows) {
     if (list.clientHeight === 0 || heights() !== settled) return;
     isKept = list.scrollHeight - list.scrollTop - list.clientHeight < 4;
   };
-  const settle = () => {
+  const settle = (isNewRow = false) => {
+    // Also while the list is not shown: it is at its end when it shows again.
+    if (isNewRow) isKept = true;
     if (isKept) list.scrollTop = list.scrollHeight;
     settled = heights();
     look();
   };
   list.addEventListener("scroll", look, { passive: true });
   // A lower list gives no event `scroll`.
-  const changes = new list.ownerDocument.defaultView.ResizeObserver(settle);
+  const changes = new list.ownerDocument.defaultView.ResizeObserver(() => settle());
   changes.observe(list);
   changes.observe(rows);
   return { look, settle };
@@ -555,17 +558,22 @@ export function buildRxFrequency(place, call) {
   const hearing = span("other_station_hearing");
   const lost = make(document, "span", { class: "lost", "data-value": "reception_report_lost" });
   const heard = make(document, "div", { class: "heard", "data-text": "heard" }, feed, count, hearing, lost);
-  const list = make(document, "div", { class: "list", role: "list", "aria-label": "Rx Frequency" });
+  const list = make(document, "div", { class: "scroll", role: "list", "aria-label": "Rx Frequency" });
   const rows = make(document, "div", { class: "rows", role: "presentation" });
-  list.append(buildHeader(document, true), rows);
-  place.append(make(document, "div", { class: "list-title" }, make(document, "span", { text: "Rx Frequency" }), heard), list);
+  list.append(rows);
+  // The header stands outside what scrolls: over it, at a size that is no whole number of pixels, a
+  // strip of a row would show above it.
+  const table = make(document, "div", { class: "list" }, buildHeader(document, true), list);
+  place.append(make(document, "div", { class: "list-title" }, make(document, "span", { text: "Rx Frequency" }), heard), table);
   const end = keepAtEnd(list, rows);
 
   let shown = null;
   /** How many of the socket's rows Erase has taken away. */
   let erased = 0;
+  /** The place of the last row among the socket's rows; -1 for none. */
+  let last = -1;
   hearClicks(list, () => {}, call);
-  list.addEventListener("contextmenu", (event) => event.preventDefault());
+  table.addEventListener("contextmenu", (event) => event.preventDefault());
 
   function showHeard(values) {
     const condition = values.get("feed_condition");
@@ -585,11 +593,14 @@ export function buildRxFrequency(place, call) {
     const mode = values.get("operating_mode");
     const isTxShown = display?.tx_messages_to_rx_frequency !== false;
     const built = [];
+    const lastBefore = last;
+    last = -1;
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
       // A message transmit gave has no RankedMessages.
       if (!message.ranked_messages) {
         if (!isTxShown) return;
+        last = at;
         const texts = {
           utc: utc(message.period_start_ms, mode === "ft4"),
           db: "Tx",
@@ -604,6 +615,7 @@ export function buildRxFrequency(place, call) {
         });
         return;
       }
+      last = at;
       const met = { message, ranked: message.ranked_messages[0] };
       built.push({
         key: `received/${at}`,
@@ -613,12 +625,15 @@ export function buildRxFrequency(place, call) {
     });
     end.look();
     setRows(rows, built);
-    end.settle();
+    end.settle(last > lastBefore);
   }
 
   return {
     show(nextShown, shack) {
-      if (nextShown !== shown) erased = 0;
+      if (nextShown !== shown) {
+        erased = 0;
+        last = -1;
+      }
       shown = nextShown;
       const values = shown.values;
       showHeard(values);
