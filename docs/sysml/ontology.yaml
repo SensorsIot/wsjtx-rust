@@ -1588,9 +1588,9 @@ LevelMode:
   is: "Who sets the audio drive: the operator (manual) or the transmitter twin (automatic)."
   for: "The audio drive is found and corrected by the meters where the radio allows it, and left
     to the operator where it does not."
-  limits: "The transmitter twin owns it: manual while the radio gives no ALC, automatic
-    otherwise. In manual it finds and corrects nothing; in automatic the operator's audio drive
-    is not taken."
+  limits: "The transmitter twin owns it: manual while the last reading of the meters gave no ALC,
+    automatic otherwise. In manual it finds and corrects nothing; in automatic the operator's
+    audio drive is not taken."
   source: "ours: WSJT-X's drive is always the operator's"
 
 LevelWarning:
