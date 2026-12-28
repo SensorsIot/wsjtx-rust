@@ -434,8 +434,8 @@ package WsjtRustShackRequirements {
              ('CL-008-21') and the listener for the relative paths of its TLS files ('CL-003-07').
              The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
              application data of the user who runs the program; the radio link log and the journal
-             (CL-005-25) stand in its folder Logs. The shack asks Windows for the folder of the local application data and
-             builds no path from a drive or a user name.
+             (CL-005-25) stand in its folder Logs. The shack asks Windows for the folder of the
+             local application data and builds no path from a drive or a user name.
              Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
              read anything, the shack creates the dataDirectory and its folder Logs where they do
              not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
