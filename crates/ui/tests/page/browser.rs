@@ -1094,7 +1094,7 @@ impl Browser {
     }
 
     /// Gives the window of the tab this size, in CSS pixels, and waits until the page has it.
-    fn show_size(&mut self, width: u32, height: u32) -> Result<(), Failure> {
+    pub fn show_size(&mut self, width: u32, height: u32) -> Result<(), Failure> {
         let session = self.session.clone();
         let params = metrics(width, height);
         self.ask("Emulation.setDeviceMetricsOverride", params, Some(&session))?;
