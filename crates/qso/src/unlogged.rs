@@ -90,7 +90,7 @@ impl UnloggedQSOs {
 pub struct Logged {
     alike: Alike,
     pub ended_ms: i64,
-    /// The number of answers sent for it.
+    /// The number of answers counted for it.
     pub answers: u32,
 }
 
@@ -99,13 +99,14 @@ pub struct Logged {
 pub struct LoggedQSOs(Vec<Logged>);
 
 impl LoggedQSOs {
-    pub fn remember(&mut self, alike: Alike, now_ms: i64) {
+    /// `answers`: the number they begin at.
+    pub fn remember(&mut self, alike: Alike, now_ms: i64, answers: u32) {
         self.0
             .retain(|logged| !alike.is_same_as_logged(&logged.alike));
         self.0.push(Logged {
             alike,
             ended_ms: now_ms,
-            answers: 0,
+            answers,
         });
     }
 
