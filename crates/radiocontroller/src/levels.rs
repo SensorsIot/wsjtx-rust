@@ -608,11 +608,18 @@ impl Levels {
         }
         let (band, level) = (tone.band.clone(), tone.level_db);
         let power = self.judged_power(band.as_deref()).unwrap_or(100);
-        let over = reading.po_pct.is_some_and(|po| po > power);
-        let target = reading.po_pct.is_some_and(|po| !below_target(po, power));
+        let is_judged = power > level_monitor::PO_NOT_JUDGED_PCT;
+        let judged_po = reading.po_pct.filter(|_| is_judged);
+        let over = judged_po.is_some_and(|po| po > power);
+        let target = judged_po.is_some_and(|po| !below_target(po, power));
         let step_below = (level - STEP_DB).max(LEVEL_MIN_DB);
         let (found, result) = if alc > level_monitor::ALC_LIMIT_PCT {
-            (step_below, LevelResult::AlcBeforeTarget)
+            let result = if is_judged {
+                LevelResult::AlcBeforeTarget
+            } else {
+                LevelResult::LevelSet
+            };
+            (step_below, result)
         } else if over {
             (step_below, LevelResult::LevelSet)
         } else if target {
