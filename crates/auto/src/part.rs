@@ -11,7 +11,6 @@ use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::FreeSlotStatus;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 
-use crate::callsign::is_standard_callsign;
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
 use crate::periods::{parity, period_ms};
 use crate::port::WaitReason;
@@ -540,4 +539,28 @@ impl Auto {
             .set_tx_offset(SetTxOffset { frequency_hz });
         true
     }
+}
+
+/// A standard callsign: the standard call of Protocol.md 1.3.1, with or without /R or /P, as the
+/// QSO's messages take it ('CL-039-05').
+fn is_standard_callsign(text: &str) -> bool {
+    let text = text
+        .strip_suffix("/R")
+        .or_else(|| text.strip_suffix("/P"))
+        .unwrap_or(text);
+    let bytes = text.as_bytes();
+    if !(3..=6).contains(&bytes.len()) || bytes[0] == b'Q' {
+        return false;
+    }
+    let Some(area) = bytes.iter().rposition(u8::is_ascii_digit) else {
+        return false;
+    };
+    let (before, after) = (&bytes[..area], &bytes[area + 1..]);
+    (1..=2).contains(&area)
+        && before
+            .iter()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        && before.iter().any(u8::is_ascii_uppercase)
+        && (1..=3).contains(&after.len())
+        && after.iter().all(u8::is_ascii_uppercase)
 }

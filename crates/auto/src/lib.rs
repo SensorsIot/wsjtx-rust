@@ -12,7 +12,6 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
-mod callsign;
 mod limits;
 mod part;
 mod periods;
