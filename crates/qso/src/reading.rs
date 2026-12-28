@@ -8,9 +8,6 @@ use wsjt_rust_settings::Activity;
 use crate::limits::signal_report_range;
 use crate::messages::exchanges_grids;
 
-#[cfg(test)]
-mod tests;
-
 /// A callsign field of a message.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Party {

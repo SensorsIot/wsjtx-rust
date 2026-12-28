@@ -260,22 +260,6 @@ impl Post {
     }
 }
 
-/// A key, as the DevTools protocol sends it.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Key {
-    Tab,
-    Enter,
-    Space,
-    Escape,
-    ArrowUp,
-    ArrowDown,
-    /// The key by which a browser opens the menu of what has the focus.
-    ContextMenu,
-    /// With Shift the same.
-    F10,
-    Char(char),
-}
-
 /// What the page is given at its socket's opening.
 pub struct Opening {
     pub width: u32,
@@ -322,16 +306,6 @@ impl Opening {
     }
 }
 
-/// SocketProtocol::silentMs of the SysmlModel.
-pub fn silent_ms() -> u64 {
-    model_integer("shack/Shack.sysml", "SocketProtocol", "silentMs") as u64
-}
-
-/// SocketProtocol::heartbeatMs of the SysmlModel.
-pub fn heartbeat_ms() -> u64 {
-    model_integer("shack/Shack.sysml", "SocketProtocol", "heartbeatMs") as u64
-}
-
 /// A message of its type alone: heartbeat, values.whole.
 pub fn bare_message(kind: &str) -> Json {
     object(vec![
@@ -372,14 +346,10 @@ pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
 }
 
 /// The BrowserPage, started. A test that fails while it has one tells what the page shows, and the
-/// page is removed. Else a page of `open` is put back to its first state and laid idle for the next
-/// test, and one of `open_own` is removed.
+/// page is removed. Else it is put back to its first state and laid idle for the next test.
 pub struct Page {
     /// Taken once, by the `Drop`.
     pub browser: ManuallyDrop<Browser>,
-    /// Whether the page is put back before it is compared with its first state. A self-test leaves it
-    /// out.
-    pub is_restored: bool,
 }
 
 /// Whether the browser shows the page on a touch device ('CL-010-16').
@@ -432,12 +402,8 @@ fn differences(first: &Json, now: &Json) -> Vec<String> {
 
 /// Puts the page of a test that passed back to its first state and lays it idle. One that is not as at
 /// first fails that test and is removed; one whose Edge has ended is removed.
-fn give_back(mut browser: Browser, first: Json, is_restored: bool) {
-    let restored = if is_restored {
-        browser.restore(&address())
-    } else {
-        Ok(())
-    };
+fn give_back(mut browser: Browser, first: Json) {
+    let restored = browser.restore(&address());
     let left = match restored.and_then(|()| state_of(&mut browser)) {
         Ok(now) => differences(&first, &now),
         Err(failure) if browser.is_gone_after(&failure) => return,
@@ -482,7 +448,7 @@ impl Drop for Page {
         // SAFETY: it is taken here alone, and nothing uses it after.
         let mut browser = unsafe { ManuallyDrop::take(&mut self.browser) };
         match browser.first.take() {
-            Some(first) if !is_failing => give_back(browser, first, self.is_restored),
+            Some(first) if !is_failing => give_back(browser, first),
             _ => drop(browser),
         }
     }
@@ -492,19 +458,6 @@ impl Page {
     /// The BrowserPage as `load` gives it, its socket opened and given the opening.
     pub fn open(opening: Opening) -> Self {
         Page::load_on(opening.width, opening.height, opening.is_touch).opened(&opening)
-    }
-
-    /// The same in a context of the test's own, which is removed at its end: for a test about the
-    /// opening, the closing or the reload of the page itself.
-    pub fn open_own(opening: Opening) -> Self {
-        let browser = Browser::start(&address(), opening.width, opening.height);
-        Page::started(browser, opening.is_touch).opened(&opening)
-    }
-
-    /// The BrowserPage in an idle page, else in a new one that is laid idle at the end of the test;
-    /// started with the TestFakes: it has begun its first socket.
-    pub fn load(width: u32, height: u32) -> Self {
-        Page::load_on(width, height, false)
     }
 
     fn load_on(width: u32, height: u32, is_touch: bool) -> Self {
@@ -525,7 +478,6 @@ impl Page {
     fn started(browser: Browser, is_touch: bool) -> Self {
         let mut page = Page {
             browser: ManuallyDrop::new(browser),
-            is_restored: true,
         };
         if is_touch {
             page.take_touches();
@@ -589,35 +541,6 @@ impl Page {
         }
     }
 
-    /// The types of the `settings.` messages the page sent, in order, on any socket.
-    pub fn tabs_asked(&mut self) -> Vec<String> {
-        let sent = self.eval(
-            "__wsjtRust.records.sent.map(s => JSON.parse(s.text)) \
-             .filter(m => m.type.startsWith('settings.')).map(m => m.type)",
-        );
-        match sent {
-            Json::Array(types) => types
-                .into_iter()
-                .map(|t| match t {
-                    Json::String(t) => t,
-                    other => other.text(),
-                })
-                .collect(),
-            other => panic!("the messages: {}", other.text()),
-        }
-    }
-
-    /// From now on the answers to `settings.` messages wait for `answer_tab`, or come at once.
-    pub fn hold_tabs(&mut self, hold: bool) {
-        self.eval(&format!("__wsjtRust.holdTabs = {hold}"));
-    }
-
-    /// The answer to the last `settings.` message comes.
-    pub fn answer_tab(&mut self) {
-        self.eval("__wsjtRust.answerTab()");
-        self.settle();
-    }
-
     /// The shack sends values of a StationUI.
     pub fn station(&mut self, station: StationLetter, values: Vec<StationValue>) {
         let named: Vec<(&str, Json)> = values
@@ -667,17 +590,6 @@ impl Page {
     pub fn advance(&mut self, ms: u64) {
         self.eval(&format!("__wsjtRust.clock.advance({ms})"));
         self.settle();
-    }
-
-    /// The page's timers have run for this long, and the shack sent its heartbeat every
-    /// heartbeatMs, as the real one does.
-    pub fn advance_with_heartbeats(&mut self, ms: u64) {
-        let every = heartbeat_ms();
-        for _ in 0..ms / every {
-            self.eval(&format!("__wsjtRust.clock.advance({every})"));
-            self.push(&bare_message("heartbeat"));
-        }
-        self.advance(ms % every);
     }
 
     /// The page's timers have run exactly until it begins its next socket.
@@ -839,16 +751,6 @@ impl Page {
         self.answer(name, status, body);
     }
 
-    /// The next act of this name gets no answer: the link fails before it comes.
-    pub fn no_answer(&mut self, name: &str) {
-        let answer = object(vec![("fail", Json::Bool(true))]);
-        self.eval(&format!(
-            "__wsjtRust.answer({}, {})",
-            quoted(name),
-            answer.text()
-        ));
-    }
-
     /// The records of the browser's own acts: sounds, notes, windows, reloads, files.
     pub fn records(&mut self, name: &str) -> Json {
         self.eval(&format!("__wsjtRust.records.{name}"))
@@ -895,20 +797,6 @@ impl Page {
         self.mouse("mousePressed", x, y, button, 1, modifiers);
     }
 
-    /// The pointer moves to a place of the window with the first button held down.
-    pub fn move_held_to(&mut self, x: f64, y: f64) {
-        self.browser.page(
-            "Input.dispatchMouseEvent",
-            object(vec![
-                ("type", string("mouseMoved")),
-                ("x", Json::Number(format!("{x}"))),
-                ("y", Json::Number(format!("{y}"))),
-                ("button", string("left")),
-                ("buttons", Json::Number("1".into())),
-            ]),
-        );
-    }
-
     /// The button that `press_at` pressed goes up at a place of the window.
     pub fn release_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseReleased", x, y, button, 1, modifiers);
@@ -921,18 +809,6 @@ impl Page {
         self.click_at(x, y, "left", 0);
     }
 
-    /// A click with Shift held.
-    pub fn shift_click(&mut self, selector: &str) {
-        let (x, y) = self.centre(selector);
-        self.click_at(x, y, "left", 8);
-    }
-
-    /// A click of the other button.
-    pub fn right_click(&mut self, selector: &str) {
-        let (x, y) = self.centre(selector);
-        self.click_at(x, y, "right", 0);
-    }
-
     /// A double-click: two clicks, the second with the count 2.
     pub fn double_click(&mut self, selector: &str) {
         let (x, y) = self.centre(selector);
@@ -941,23 +817,6 @@ impl Page {
             self.mouse("mousePressed", x, y, "left", clicks, 0);
             self.mouse("mouseReleased", x, y, "left", clicks, 0);
         }
-        self.settle();
-    }
-
-    /// The first click of a double-click alone; `second_click` completes it.
-    pub fn first_click(&mut self, selector: &str) -> (f64, f64) {
-        let (x, y) = self.centre(selector);
-        self.mouse("mouseMoved", x, y, "none", 0, 0);
-        self.mouse("mousePressed", x, y, "left", 1, 0);
-        self.mouse("mouseReleased", x, y, "left", 1, 0);
-        self.settle();
-        (x, y)
-    }
-
-    /// The second click of a double-click at the place of the first.
-    pub fn second_click(&mut self, (x, y): (f64, f64)) {
-        self.mouse("mousePressed", x, y, "left", 2, 0);
-        self.mouse("mouseReleased", x, y, "left", 2, 0);
         self.settle();
     }
 
@@ -1020,30 +879,6 @@ impl Page {
         self.eval("window.removeEventListener('click', window.wsjtRustTestTap, true)");
     }
 
-    /// A double tap on the element. The page's `performance.now` stands still from before the first
-    /// tap until the page has had the click of the second: a page that measures the time between
-    /// them finds none, however slow the PC is.
-    pub fn double_tap(&mut self, selector: &str) {
-        self.take_touches();
-        let (x, y) = self.centre(selector);
-        self.eval(
-            "(() => { const at = performance.now(); performance.now = () => at; \
-             window.wsjtRustTestTaps = 0; \
-             window.wsjtRustTestTap = () => { window.wsjtRustTestTaps += 1; }; \
-             window.addEventListener('click', window.wsjtRustTestTap, true); })()",
-        );
-        for _ in 0..2 {
-            self.touch("touchStart", x, y);
-            self.touch("touchEnd", x, y);
-        }
-        self.wait("window.wsjtRustTestTaps === 2", "the click of each tap");
-        self.settle();
-        self.eval(
-            "window.removeEventListener('click', window.wsjtRustTestTap, true); \
-             delete performance.now",
-        );
-    }
-
     /// A long press by touch in the middle of the element, on text: the finger goes down, stays until
     /// the browser counts the touch as long, and goes up. The browser tells the first by the
     /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
@@ -1093,120 +928,6 @@ impl Page {
         assert_eq!(self.eval("window.wsjtRustTestHeld"), string("touch true"));
         emulated(self, false);
         self.settle();
-    }
-
-    /// A turn of the wheel over the element: up is negative.
-    pub fn wheel(&mut self, selector: &str, delta_y: f64, modifiers: u32) {
-        let (x, y) = self.centre(selector);
-        let number = |n: f64| Json::Number(format!("{n}"));
-        self.browser.page(
-            "Input.dispatchMouseEvent",
-            object(vec![
-                ("type", string("mouseWheel")),
-                ("x", number(x)),
-                ("y", number(y)),
-                ("deltaX", number(0.0)),
-                ("deltaY", number(delta_y)),
-                ("modifiers", number(f64::from(modifiers))),
-            ]),
-        );
-        self.settle();
-    }
-
-    /// A drag of the first button from the middle of the element by this many pixels down.
-    pub fn drag(&mut self, selector: &str, down: f64) {
-        let (x, y) = self.centre(selector);
-        self.mouse("mouseMoved", x, y, "none", 0, 0);
-        self.mouse("mousePressed", x, y, "left", 1, 0);
-        for step in 1..=4 {
-            let at = y + down * f64::from(step) / 4.0;
-            self.move_held_to(x, at);
-        }
-        self.mouse("mouseReleased", x, y + down, "left", 1, 0);
-        self.settle();
-    }
-
-    /// A key pressed and let go, with these modifiers (8 Shift).
-    pub fn key(&mut self, key: Key, modifiers: u32) {
-        let (name, code, number, text) = match key {
-            Key::Tab => ("Tab", "Tab", 9, ""),
-            Key::Enter => ("Enter", "Enter", 13, "\r"),
-            Key::Space => (" ", "Space", 32, " "),
-            Key::Escape => ("Escape", "Escape", 27, ""),
-            Key::ArrowUp => ("ArrowUp", "ArrowUp", 38, ""),
-            Key::ArrowDown => ("ArrowDown", "ArrowDown", 40, ""),
-            Key::ContextMenu => ("ContextMenu", "ContextMenu", 93, ""),
-            Key::F10 => ("F10", "F10", 121, ""),
-            Key::Char(_) => ("", "", 0, ""),
-        };
-        let own;
-        let (name, code, number, text) = match key {
-            Key::Char(c) => {
-                own = c.to_string();
-                let upper = c.to_ascii_uppercase();
-                (own.as_str(), "", upper as u32, own.as_str())
-            }
-            _ => (name, code, number, text),
-        };
-        let event = |kind: &str| {
-            let mut members = vec![
-                ("type", string(kind)),
-                ("key", string(name)),
-                ("code", string(code)),
-                ("windowsVirtualKeyCode", Json::Number(number.to_string())),
-                ("modifiers", Json::Number(modifiers.to_string())),
-            ];
-            if kind == "keyDown" && !text.is_empty() {
-                members.push(("text", string(text)));
-            }
-            object(members)
-        };
-        // A key without a text comes as the PC gives it, before any character is made of it.
-        let down = if text.is_empty() {
-            "rawKeyDown"
-        } else {
-            "keyDown"
-        };
-        self.browser.page("Input.dispatchKeyEvent", event(down));
-        self.browser.page("Input.dispatchKeyEvent", event("keyUp"));
-        self.settle();
-    }
-
-    /// Text typed into the element that has the focus.
-    pub fn type_text(&mut self, text: &str) {
-        self.browser
-            .page("Input.insertText", object(vec![("text", string(text))]));
-        self.settle();
-    }
-
-    /// The element is given the focus and its value is replaced by typing this text; an empty one
-    /// is the value deleted.
-    pub fn fill(&mut self, selector: &str, text: &str) {
-        self.eval(&format!(
-            "(() => {{ const e = __wsjtRust.one({}); e.focus(); if ('select' in e) e.select(); \
-             if ({}) document.execCommand('delete'); }})()",
-            quoted(selector),
-            text.is_empty()
-        ));
-        self.type_text(text);
-    }
-
-    /// A click on an open overlay outside its panel.
-    pub fn click_outside(&mut self, overlay: &str) {
-        let found = self.eval(&format!(
-            "(() => {{ const o = __wsjtRust.one({}); \
-             for (let y = 2; y < innerHeight; y += 20) for (let x = 2; x < innerWidth; x += 20) \
-             if (document.elementFromPoint(x, y) === o) return [x, y]; return null; }})()",
-            quoted(overlay)
-        ));
-        let Json::Array(at) = found else {
-            panic!("a place of {overlay} outside its panel");
-        };
-        let number = |json: &Json| match json {
-            Json::Number(n) => n.parse::<f64>().expect("a coordinate"),
-            other => panic!("a coordinate: {}", other.text()),
-        };
-        self.click_at(number(&at[0]), number(&at[1]), "left", 0);
     }
 
     /// The element's control is set to this choice, as the operator chooses it, and the browser

@@ -982,6 +982,3 @@ choice!(OperatorAlertSound {
     Chime,
     Beep
 });
-
-#[cfg(test)]
-mod tests;

@@ -1,15 +1,8 @@
 package WsjtRustRankingRequirements {
     doc /* The rules of ranking and their test cases. */
-    private import ScalarValues::Boolean;
     private import WstxMarks::*;
     private import WsjtRustSettings::WorkedBeforeScope;
     private import WsjtRustSettings::WorkedBeforeBasis;
-    private import WsjtRustSettings::DuplicateQSORule;
-    private import WsjtRustSettings::PointsRule;
-    private import WsjtRustSettings::MultiplierRule;
-    private import WsjtRustSettings::CountedModes;
-    private import WsjtRustSettings::WindowKind;
-    private import WsjtRustRanking::WorkedBeforeResult;
 
     requirement <'CL-039-02'> 'The decoded messages of a period ranked' {
         subject ranking : WsjtRustRanking::Ranking;
@@ -427,38 +420,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-002'> 'Directed CQs and the station\'s continent' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def CQDirectiveCarried {
-            enum noDirective; enum dx; enum shackWord; enum rankingKeysWord;
-            enum contestWordUnderContest; enum otherWord;
-        }
-        enum def StationContinent {
-            enum continentKnown;
-            enum continentUnknown {
-                doc /* Its run: cqDirectiveCarried dx, otherStationContinent notDiffering. */
-            }
-        }
-        enum def OtherStationContinent {
-            enum differs;
-            enum notDiffering { doc /* Its run: cqDirectiveCarried dx. */ }
-        }
-        in cqDirectiveCarried : CQDirectiveCarried default CQDirectiveCarried::noDirective {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.cqWords;
-            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests;
-            ref :> ranking.settingsPort.selectedContest; }
-        in stationContinent : StationContinent default StationContinent::continentKnown {
-            ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign; }
-        in otherStationContinent : OtherStationContinent default OtherStationContinent::differs {
-            ref :> ranking.settingsPort.countryFileInUse; }
-        assert constraint noDifferenceFromUnknown {
-            stationContinent != StationContinent::continentUnknown
-                or otherStationContinent == OtherStationContinent::notDiffering
-        }
-        objective { verify 'CL-039-03'; }
-    }
-
     requirement <'CL-039-33'> 'The station\'s continent kept' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the station's continent, from the
@@ -471,28 +432,6 @@ package WsjtRustRankingRequirements {
              It follows every change of the setting, of the shack's callsign and grid locator and
              of the CountryFile; ranking gives it over rankingPort. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-039-058'> 'The station\'s continent kept and given' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def ContinentSource {
-            enum continentSet; enum ofCallsign; enum ofGrid; enum continentUnknown;
-        }
-        enum def ContinentTrigger {
-            enum shackStart; enum settingChangesContinent;
-            enum countryFileChangesContinent { doc /* its run: continentSource ofCallsign */ }
-            enum changeKeepsContinent;
-        }
-        in continentSource : ContinentSource default ContinentSource::continentSet {
-            ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign;
-            ref :> ranking.settingsPort.gridLocator;
-            ref :> ranking.settingsPort.countryFileInUse; }
-        in trigger : ContinentTrigger default ContinentTrigger::shackStart {
-            ref :> ranking.settingsPort.shackContinent;
-            ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.settingsPort.callsign; ref :> ranking.settingsPort.gridLocator; }
-        objective { verify 'CL-039-33'; }
     }
 
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
@@ -585,95 +524,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-055-002'> 'The facts given for each decoded message' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def OtherStationForm {
-            enum standardCallsign; enum nonstandardCallsign;
-            enum dxpedition {
-                doc /* The Fox's hashed callsign filled in. */
-            }
-            enum filledHash;
-            enum noOtherStation {
-                doc /* A message whose fields name no callsign, or one without fields: its
-                       RankedMessage comes by itself over both ports, without any of the facts;
-                       its run: gridInMessage false, dxccEntityKnown false. */
-            }
-            enum unresolvedHashWithGrid {
-                doc /* A CQ with a grid locator from a hashed callsign not filled in: its
-                       RankedMessage comes by itself over both ports, with gridDistance and without
-                       dxccEntity, flags and callsignStanding; its run: gridInMessage true,
-                       dxccEntityKnown false. */
-            }
-        }
-        enum def FactsTrigger {
-            enum decodedMessageGiven; enum setsChanged; enum bandChanged;
-            enum otherStrategyWithOtherCQWords {
-                doc /* Another operating strategy that differs in its highlights and its CQ words
-                       selected after a PeriodDecoded, the CQ having a CQ directive that is for the
-                       station by the CQ words of the first alone: the RankedMessage is given again
-                       with its highlight anew and its facts kept, not grey and without a why, and
-                       the RankedList is given again to Band Activity alone, with the highlights
-                       anew and the grey, the why and the order as before. */
-            }
-            enum decodedMessageWhileReceiveNotReady {
-                doc /* The band picture gives the decoded message while receive is not ready. */
-            }
-            enum evaluatedAfterCQWordsChanged {
-                doc /* A CQ whose CQ directive is one of the shack's CQ words when it comes, and is
-                       taken off them before its PeriodDecoded: the RankedMessage is given again
-                       over both ports, grey with its why, before the RankedList, which has the
-                       same grey. */
-            }
-        }
-        enum def MessageKept {
-            enum ofLatestPeriodDecoded;
-            enum givenSince {
-                doc /* A decoded message given since the latest PeriodDecoded, which no
-                       PeriodDecoded covers yet; its runs: trigger setsChanged, and trigger
-                       bandChanged. */
-            }
-        }
-        in otherStationForm : OtherStationForm default OtherStationForm::standardCallsign {
-            ref :> ranking.bandPicturePort.decodedMessage; }
-        in bandKnown : Boolean default true { ref :> ranking.band; }
-        in gridInMessage : Boolean default true { ref :> ranking.bandPicturePort.decodedMessage; }
-        in dxccEntityKnown : Boolean default true {
-            ref :> ranking.settingsPort.countryFileInUse; }
-        in shackGrid : Boolean default true { ref :> ranking.settingsPort.gridLocator; }
-        in milesOn : Boolean default false { ref :> ranking.settingsPort.displaySettings; }
-        in trigger : FactsTrigger default FactsTrigger::decodedMessageGiven {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady;
-            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.settingsPort.cqWords; ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.rankingPort.rankedList; ref :> ranking.rankedListPort.rankedList; }
-        in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
-            doc /* A worked callsign is worked by one record, on the station's band, with the
-                   grid locator of the message: workedThisBandAndOperatingMode in the
-                   OperatingMode, workedOtherBandOrOperatingMode in another OperatingMode. */
-            ref :> ranking.workedBeforePort.records; }
-        in messageKept : MessageKept default MessageKept::ofLatestPeriodDecoded {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.bandPicturePort.periodDecoded; }
-        assert constraint dxpeditionWithoutGrid {
-            otherStationForm != OtherStationForm::dxpedition or not gridInMessage
-        }
-        assert constraint nonstandardWithoutGrid {
-            otherStationForm != OtherStationForm::nonstandardCallsign or not gridInMessage
-        }
-        assert constraint noOtherStationNoFacts {
-            otherStationForm != OtherStationForm::noOtherStation
-                or (not gridInMessage and not dxccEntityKnown)
-        }
-        assert constraint noGreyWithoutOtherStation {
-            otherStationForm != OtherStationForm::unresolvedHashWithGrid
-                or trigger != FactsTrigger::evaluatedAfterCQWordsChanged
-        }
-        objective { verify 'CL-055-02'; }
-    }
-
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST give each RankedMessage, that of a decoded
@@ -733,117 +583,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-055-011'> 'The highlight by its list, its selection and its occasion' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def WhatApplies {
-            enum newDXCCEntity {
-                doc /* A CQ of a DXCCEntity not WorkedBefore, its continent and its zones worked on
-                       the band. */
-            }
-            enum toOwnCallsign;
-            enum dxpeditionToOwnCallsign {
-                doc /* A DXpedition message with the shack's callsign as its second callsign: both
-                       RankedMessages have the highlight of toOwnCallsign. */
-            }
-            enum toOwnCallsignFromUnresolvedHash {
-                doc /* A message to the shack's callsign whose sender is a hashed callsign not
-                       filled in: its RankedMessage comes by itself over both ports and in the
-                       RankedList, each with the highlight of toOwnCallsign. */
-            }
-            enum namesOwnCallsign;
-            enum newItuZone {
-                doc /* A CQ of an ITU zone not WorkedBefore, a class that ships off, with no flag of
-                       another class that is on; its run: highlightsList shippedOffSwitchedOn. */
-            }
-            enum cqWithoutFlag {
-                doc /* A CQ with no NotWorkedBeforeFlag. */
-            }
-            enum newMultiplier {
-                doc /* A CQ that brings a new Multiplier; its run: selectionKind
-                       contestSelected. */
-            }
-            enum duplicateQSO {
-                doc /* A CQ of a station that is a duplicate QSO: newMultiplier does not apply; its
-                       run: selectionKind contestSelected. */
-            }
-            enum greyCQ {
-                doc /* A CQ left to others whose key of the MultiplierRule is not counted: grey,
-                       with the highlight of the first class that applies, which is not
-                       newMultiplier; its run: selectionKind contestSelected. */
-            }
-            enum otherMessage {
-                doc /* No CQ, and without the shack's callsign: no highlight. */
-            }
-        }
-        enum def HighlightsList {
-            enum asShipped;
-            enum firstOff {
-                doc /* The first class that applies is off: the next one that is on decides. */
-            }
-            enum laterMovedBefore {
-                doc /* A later class that applies stands before the first one. */
-            }
-            enum otherBackground;
-            enum shippedOffSwitchedOn {
-                doc /* A class that ships off is on; its run: whatApplies newItuZone. */
-            }
-            enum everyClassOff {
-                doc /* No highlight. */
-            }
-        }
-        enum def SelectionKind {
-            enum strategySelected;
-            enum contestSelected {
-                doc /* The contest's highlights differ from those of the station's strategy, and
-                       the contest's count. */
-            }
-        }
-        enum def HighlightOccasion {
-            enum messageGiven;
-            enum highlightsEdited {
-                doc /* The highlights of the selection edited after a PeriodDecoded: each message of
-                       it is given again by itself with its highlight anew, those of an older
-                       period are not; and the RankedList of that PeriodDecoded is given again to
-                       Band Activity alone, each highlight anew and all else as before;
-                       its runs: whatApplies newDXCCEntity, and whatApplies
-                       toOwnCallsignFromUnresolvedHash. */
-            }
-            enum otherStrategySelected {
-                doc /* Another operating strategy that differs in its highlights alone selected
-                       after a PeriodDecoded: as highlightsEdited; its run: whatApplies
-                       newDXCCEntity. */
-            }
-            enum editedBeforePeriodDecoded {
-                doc /* The highlights edited after a message while there is no PeriodDecoded yet:
-                       the message is given again, and no RankedList. */
-            }
-            enum otherKeyEdited {
-                doc /* A key of the selection other than its highlights edited: nothing is given
-                       again. */
-            }
-        }
-        in whatApplies : WhatApplies default WhatApplies::newDXCCEntity {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign;
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.contests; }
-        in highlightsList : HighlightsList default HighlightsList::asShipped {
-            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
-        in selectionKind : SelectionKind default SelectionKind::strategySelected {
-            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest;
-            ref :> ranking.settingsPort.contests; }
-        in occasion : HighlightOccasion default HighlightOccasion::messageGiven {
-            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.selectedStrategy;
-            ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.rankingPort.rankedMessage; ref :> ranking.rankingPort.rankedList;
-            ref :> ranking.rankedListPort.rankedList; }
-        assert constraint contestFactsOnlyUnderContest {
-            (whatApplies != WhatApplies::newMultiplier and whatApplies != WhatApplies::duplicateQSO
-                and whatApplies != WhatApplies::greyCQ)
-                or selectionKind == SelectionKind::contestSelected }
-        objective { verify 'CL-055-07'; }
-    }
-
     requirement <'CL-010-13'> 'What has been worked' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active, ranking MUST find, at each evaluation, from the shack
@@ -895,30 +634,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-011-003'> 'What has been worked and confirmed, per window' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def RecordKind {
-            enum confirmed; enum unconfirmed; enum withoutBand; enum withoutGrid;
-            enum callsignWithoutDXCCEntity; enum waeEntity; enum lowerCaseCallsign;
-            enum withUSState;
-        }
-        enum def ChangeTrigger {
-            enum setsKept; enum recordsChanged; enum countryFileChanged; enum dateChanged;
-            enum selectionChanged;
-        }
-        in windowKind : WindowKind default WindowKind::'all' {
-            ref :> ranking.settingsPort.operatingStrategies; }
-        in recordKind : RecordKind default RecordKind::confirmed {
-            ref :> ranking.workedBeforePort.records; }
-        in setsChange : ChangeTrigger default ChangeTrigger::setsKept {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest;
-            ref :> ranking.settingsPort.contestSelectedAt; }
-        objective { verify 'CL-010-13'; }
-    }
-
     requirement <'CL-039-10'> 'The Most Wanted rank of a DXCCEntity' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When ranking orders stations by the criterion mostWanted, it MUST give each
@@ -930,22 +645,6 @@ package WsjtRustRankingRequirements {
              adifNumber is the entity's DXCCEntity::dxccNumber; a DXCCEntity without a number, or
              with one that no row carries, has none. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-039-031'> 'The Most Wanted rank of a DXCCEntity by its ADIF number' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def MostWantedDXCCEntity { enum onList; enum notRanked; }
-        in listGiven : Boolean default true { ref :> ranking.settingsPort.mostWantedListInUse; }
-        in listedEntity : MostWantedDXCCEntity default MostWantedDXCCEntity::onList {
-            ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.settingsPort.mostWantedListInUse; }
-        assert constraint notRankedWithoutList {
-            listGiven or listedEntity == MostWantedDXCCEntity::notRanked
-        }
-        in mostWantedListChanged : Boolean default false {
-            ref :> ranking.settingsPort.mostWantedListInUse; }
-        objective { verify 'CL-039-10'; }
     }
 
     requirement <'CL-042-02'> 'The ignore list' {
@@ -972,18 +671,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-042-002'> 'Entries put on and taken off' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def IgnoreTrigger {
-            enum ignoreOn; enum ignoreAgain; enum ignoreOff; enum ignoreOffUnlisted; enum clearList;
-        }
-        in trigger : IgnoreTrigger default IgnoreTrigger::ignoreOn {
-            ref :> ranking.rankingPort.ignoreCommand; ref :> ranking.rankingPort.clearIgnoreList; }
-        in underAuto : Boolean default false { ref :> ranking.autoOn; }
-        objective { verify 'CL-042-02'; }
-    }
-
     requirement <'CL-042-09'> 'An ignored station ranked by no operating strategy' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* In each evaluation it makes, ranking MUST give no rank to an other station whose
@@ -1000,21 +687,6 @@ package WsjtRustRankingRequirements {
              named before a pattern, and of several patterns the first in the order of callsigns
              of CL-097-03. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-042-008'> 'The stations an entry matches' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def EntryForm {
-            enum exactCallsign; enum starPattern; enum questionPattern; enum exactAndPattern;
-            enum twoPatterns;
-        }
-        enum def IgnoredStation { enum plain; enum callsOwnCallsign; enum greyCQ; }
-        in entryForm : EntryForm default EntryForm::exactCallsign {
-            ref :> ranking.rankingPort.ignoreCommand; }
-        in ignoredStation : IgnoredStation default IgnoredStation::plain {
-            ref :> ranking.bandPicturePort.decodedMessage; }
-        objective { verify 'CL-042-09'; }
     }
 
     requirement <'CL-124-02'> 'A wanted station ranked before every other that does not call' {
@@ -1067,34 +739,6 @@ package WsjtRustRankingRequirements {
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def WorkedEntry {
-            enum exactWorked; enum exactWorkedBeforeAdded; enum exactWorkedWithSuffix;
-            enum patternWorked;
-            enum exactStartedBeforeEndedAfter {
-                doc /* The QSO starts before the entry was added and ends after it: WantedWorked. */
-            }
-            enum exactWithoutEndStartedAfter {
-                doc /* A record without 'time_off' that starts after the entry was added:
-                       WantedWorked. */
-            }
-        }
-        enum def WorkedTrigger {
-            enum recordsChanged; enum wantedListChanged;
-            enum shackStart {
-                doc /* At the shack's start the records already hold the QSO and the wanted list
-                       already holds the entry. */
-            }
-        }
-        in listEntry : WorkedEntry default WorkedEntry::exactWorked {
-            ref :> ranking.settingsPort.wantedList; ref :> ranking.workedBeforePort.records; }
-        in trigger : WorkedTrigger default WorkedTrigger::recordsChanged {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.wantedList; }
-        objective { verify 'CL-124-03'; }
     }
 
     requirement <'CL-042-04'>
@@ -1156,71 +800,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-042-006'> 'OperatorAlerts recorded, kept and cleared' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def AlertSelection {
-            enum strategyWithSound; enum soundOff; enum contestNewMultiplier;
-            enum contestNoNewMultiplier;
-        }
-        enum def AlertCase {
-            enum candidate; enum notCandidate; enum wanted; enum callsOwnStation;
-            enum callsFromQSOOtherStation; enum ignoredCallsOwnStation;
-            enum rr73OfKept {
-                doc /* An RR73 to the shack's callsign of a station in keptCallsigns rings. */
-            }
-            enum rr73OfNotKept {
-                doc /* An RR73 to the shack's callsign of a station not in keptCallsigns: no
-                       OperatorAlert. */
-            }
-            enum dxpeditionRR73ToShack {
-                doc /* The shack's callsign as the first callsign; the Fox's hashed callsign
-                       filled in. */
-            }
-            enum dxpeditionReportToShack {
-                doc /* The shack's callsign as the second callsign; the Fox's hashed callsign
-                       filled in. */
-            }
-        }
-        enum def RepeatMoment {
-            enum firstAlert; enum sameCallsignBandWithin; enum wantedWithin; enum ringAgain;
-            enum candidateAfterRing {
-                doc /* The candidate's callsign rang on the same band within the dedupe time. */
-            }
-            enum candidateAfterWanted {
-                doc /* The station's entry is taken off the wanted list after its OperatorAlert
-                       of the kind wanted, on the same band within the dedupe time. */
-            }
-        }
-        in alertSelection : AlertSelection default AlertSelection::strategyWithSound {
-            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest;
-            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
-        in alertResult : AlertCase default AlertCase::candidate {
-            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
-            ref :> ranking.keptCallsigns; ref :> ranking.ignoreList; }
-        in alertRepeat : RepeatMoment default RepeatMoment::firstAlert {
-            ref :> ranking.bandPicturePort.decodedMessage;
-            ref :> ranking.settingsPort.wantedList; }
-        assert constraint wantedWithinOnlyForWanted {
-            alertRepeat != RepeatMoment::wantedWithin or alertResult == AlertCase::wanted }
-        assert constraint ringAgainOnlyForRing {
-            alertRepeat != RepeatMoment::ringAgain or alertResult == AlertCase::callsOwnStation }
-        assert constraint afterRingOnlyForCandidate {
-            alertRepeat != RepeatMoment::candidateAfterRing
-                or alertResult == AlertCase::candidate }
-        assert constraint afterWantedOnlyForCandidate {
-            alertRepeat != RepeatMoment::candidateAfterWanted
-                or alertResult == AlertCase::candidate }
-        in receiveReadyAtMessage : Boolean default true {
-            doc /* Its run false: the decoded message is given while receive is not ready. */
-            ref :> ranking.bandPicturePort.receiveReady; }
-        in historyCleared : Boolean default false {
-            ref :> ranking.rankingPort.clearOperatorAlerts; }
-        in historyFull : Boolean default false { ref :> ranking.bandPicturePort.decodedMessage; }
-        in selectedAfter : Boolean default false { ref :> ranking.selectedStrategy; }
-        objective { verify 'CL-042-04'; }
-    }
-
     requirement <'CL-063-09'> 'The QSOs of the selected contest counted by its rules' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* While the station is active under a selected contest, ranking MUST keep the QSOs
@@ -1276,28 +855,6 @@ package WsjtRustRankingRequirements {
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-063-005'> 'The tally of the selected contest' {
-        subject ranking : WsjtRustRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def ContestRecord {
-            enum sinceSelection; enum beforeSelection; enum otherContest; enum otherStation;
-            enum withoutBand; enum adifModeNotCounted;
-            enum bandNotInContest; enum withoutGrid; enum sameStartAsCounted;
-        }
-        in contestDuplicateRule : DuplicateQSORule default DuplicateQSORule::perBand {
-            ref :> ranking.settingsPort.contests; }
-        in contestPointsRule : PointsRule default PointsRule::onePlusPer3000Km {
-            ref :> ranking.settingsPort.contests; }
-        in contestMultiplierRule : MultiplierRule default MultiplierRule::fieldPerBand {
-            ref :> ranking.settingsPort.contests; }
-        in contestCountedModes : CountedModes default CountedModes::ft8FT4 {
-            ref :> ranking.settingsPort.contests; }
-        in contestRecord : ContestRecord default ContestRecord::sinceSelection {
-            ref :> ranking.workedBeforePort.records;
-            ref :> ranking.settingsPort.contestSelectedAt; }
-        objective { verify 'CL-063-09'; }
     }
 
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {

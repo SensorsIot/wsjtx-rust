@@ -17,25 +17,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use wsjt_rust_ranking::band_picture::{
-    CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FieldDayFields,
-    FreeTextFields, MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields,
-    StandardFields, TelemetryFields,
+    CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
+    MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
 };
 use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
-    LeaveMode, MostWantedList, MostWantedRow, MultiplierRule, OperatingMode, OperatingStrategy,
+    LeaveMode, MostWantedList, MultiplierRule, OperatingMode, OperatingStrategy,
     OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry,
     WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
     WorkedBeforeThing, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{
-    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, QSOValueOrder, RankedList,
-    RankedMessage, Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam,
-    StationAttribute, StationSeam, WorkedBeforeSeam,
+    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RankedList, RankedMessage,
+    Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute,
+    StationSeam, WorkedBeforeSeam,
 };
 
 /// 2026-12-14T12:00:00Z in ms of UTC: the start of the first period of a test.
@@ -44,7 +43,6 @@ pub const T0: i64 = 1_797_249_600_000;
 pub const T0_DATE: &str = "20261214";
 /// The length of an FT8 period, a value of the test.
 pub const PERIOD_MS: i64 = 15_000;
-pub const MINUTE_MS: i64 = 60_000;
 pub const SHACK_CALL: &str = "HB9BLA";
 pub const SHACK_GRID: &str = "JN47";
 pub const STRATEGY_NAME: &str = "Test strategy";
@@ -53,8 +51,6 @@ pub const CONTEST_NAME: &str = "Test contest";
 pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 /// The moment the test contest was selected, as the station writes it.
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
-/// A background no list ships.
-pub const OTHER: &str = "#12345a";
 
 // ---------------------------------------------------------------------------------------------
 // The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
@@ -62,39 +58,6 @@ pub const OTHER: &str = "#12345a";
 // (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
 
 pub const NO_OTHER_STATION: &str = "names no other station";
-pub const NEW_TEXT: &str = "new ";
-pub const THING_SEPARATOR: &str = ", ";
-pub const ON_TEXT: &str = " on ";
-
-/// WorkedBeforeThingNames, in its order of declaration.
-pub const WORKED_BEFORE_THING_NAMES: [(WorkedBeforeThing, &str); 7] = [
-    (WorkedBeforeThing::Dxcc, "DXCC"),
-    (WorkedBeforeThing::CallsignKey, "call"),
-    (WorkedBeforeThing::GridKey, "grid"),
-    (WorkedBeforeThing::CqZone, "CQ zone"),
-    (WorkedBeforeThing::ItuZone, "ITU zone"),
-    (WorkedBeforeThing::Continent, "continent"),
-    (WorkedBeforeThing::Prefix, "prefix"),
-];
-
-/// OperatingModeNames.
-pub fn operating_mode_name(mode: OperatingMode) -> &'static str {
-    match mode {
-        OperatingMode::Ft8 => "FT8",
-        OperatingMode::Ft4 => "FT4",
-    }
-}
-
-/// The names of these WorkedBeforeThings in a candidate's why: in the order of declaration of
-/// WorkedBeforeThingNames, joined by thingSeparator, after newText ('CL-097-02').
-pub fn new_things(things: &[WorkedBeforeThing]) -> String {
-    let names: Vec<&str> = WORKED_BEFORE_THING_NAMES
-        .iter()
-        .filter(|(t, _)| things.contains(t))
-        .map(|(_, n)| *n)
-        .collect();
-    format!("{NEW_TEXT}{}", names.join(THING_SEPARATOR))
-}
 
 // ---------------------------------------------------------------------------------------------
 // The TestFakes.
@@ -129,33 +92,24 @@ impl<T: Clone> DerefMut for Shared<T> {
     }
 }
 
-/// The values of SettingsPort, and the WantedWorked the settings received.
+/// The values of SettingsPort a test sets or changes.
 #[derive(Debug, Clone)]
 pub struct SettingsState {
-    pub callsign: String,
-    pub grid_locator: String,
     pub operating_strategies: Vec<OperatingStrategy>,
     pub contests: Vec<Contest>,
     /// The id of the contest selected for the shack.
     pub selected_contest: Option<String>,
-    pub contest_selected_at: Option<String>,
-    pub most_wanted_list_in_use: Option<MostWantedList>,
     pub country_file_in_use: Shared<CountryFile>,
-    pub wanted_list: Vec<WantedEntry>,
-    pub shack_continent: Option<Continent>,
-    pub cq_words: Vec<String>,
-    pub display_settings: DisplaySettings,
-    pub wanted_worked: Vec<WantedWorked>,
 }
 
 pub struct FakeSettings(pub Rc<RefCell<SettingsState>>);
 
 impl SettingsSeam for FakeSettings {
     fn callsign(&self) -> String {
-        self.0.borrow().callsign.clone()
+        SHACK_CALL.into()
     }
     fn grid_locator(&self) -> String {
-        self.0.borrow().grid_locator.clone()
+        SHACK_GRID.into()
     }
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         self.0.borrow().operating_strategies.clone()
@@ -170,38 +124,37 @@ impl SettingsSeam for FakeSettings {
         state.contests.iter().find(|c| c.id == *id).cloned()
     }
     fn contest_selected_at(&self) -> Option<String> {
-        self.0.borrow().contest_selected_at.clone()
+        let state = self.0.borrow();
+        state
+            .selected_contest
+            .as_ref()
+            .map(|_| CONTEST_SELECTED_AT.into())
     }
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList> {
-        self.0.borrow().most_wanted_list_in_use.clone()
+        None
     }
     fn country_file_in_use(&self) -> Arc<CountryFile> {
         self.0.borrow().country_file_in_use.arc()
     }
     fn wanted_list(&self) -> Vec<WantedEntry> {
-        self.0.borrow().wanted_list.clone()
+        Vec::new()
     }
     fn shack_continent(&self) -> Option<Continent> {
-        self.0.borrow().shack_continent
+        None
     }
     fn cq_words(&self) -> Vec<String> {
-        self.0.borrow().cq_words.clone()
+        Vec::new()
     }
     fn display_settings(&self) -> DisplaySettings {
-        self.0.borrow().display_settings
+        display_settings()
     }
-    fn wanted_worked(&mut self, wanted_worked: WantedWorked) {
-        self.0.borrow_mut().wanted_worked.push(wanted_worked);
-    }
+    fn wanted_worked(&mut self, _: WantedWorked) {}
 }
 
-/// The attributes of BandPicturePort.
+/// The attribute of BandPicturePort a test sets or changes.
 #[derive(Debug, Clone)]
 pub struct BandPictureState {
     pub receive_ready: bool,
-    pub psk_spots_in_use: bool,
-    pub heard_by: Vec<String>,
-    pub sending_psk_spots: Vec<String>,
 }
 
 pub struct FakeBandPicture(pub Rc<RefCell<BandPictureState>>);
@@ -211,13 +164,13 @@ impl BandPictureSeam for FakeBandPicture {
         self.0.borrow().receive_ready
     }
     fn psk_spots_in_use(&self) -> bool {
-        self.0.borrow().psk_spots_in_use
+        false
     }
     fn heard_by(&self) -> Vec<String> {
-        self.0.borrow().heard_by.clone()
+        Vec::new()
     }
     fn sending_psk_spots(&self) -> Vec<String> {
-        self.0.borrow().sending_psk_spots.clone()
+        Vec::new()
     }
 }
 
@@ -235,15 +188,11 @@ impl WorkedBeforeSeam for FakeWorkedBefore {
     }
 }
 
-/// The attributes of Ranking the station binds.
+/// The attributes of Ranking the station binds, as far as a test sets or changes them.
 #[derive(Debug, Clone)]
 pub struct StationState {
     pub selected_strategy: OperatingStrategy,
     pub band: Option<String>,
-    pub operating_mode: OperatingMode,
-    pub auto_on: bool,
-    pub other_callsign: Option<String>,
-    pub kept_callsigns: Vec<KeptCallsign>,
 }
 
 pub struct FakeStation(pub Rc<RefCell<StationState>>);
@@ -256,20 +205,20 @@ impl StationSeam for FakeStation {
         self.0.borrow().band.clone()
     }
     fn operating_mode(&self) -> OperatingMode {
-        self.0.borrow().operating_mode
+        OperatingMode::Ft8
     }
     fn auto_on(&self) -> bool {
-        self.0.borrow().auto_on
+        false
     }
     fn other_callsign(&self) -> Option<String> {
-        self.0.borrow().other_callsign.clone()
+        None
     }
     /// The operator has set no special activity.
     fn activity_in_force(&self) -> Activity {
         Activity::None
     }
     fn kept_callsigns(&self) -> Vec<KeptCallsign> {
-        self.0.borrow().kept_callsigns.clone()
+        Vec::new()
     }
     /// The QSO can make its messages for every callsign the tests name.
     fn callsign_callable(&self, _: &str) -> bool {
@@ -277,34 +226,19 @@ impl StationSeam for FakeStation {
     }
 }
 
-/// What ranking gave at one port, without its content.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Given {
-    ListToAuto,
-    ListToBandActivity,
-    MessageToBandActivity,
-    MessageToRxFrequency,
-}
-
-/// What ranking sent: to Auto (RankedListPort), to Band Activity (RankingPort) and to Rx
-/// Frequency (RankedMessagePort), each in the order sent.
+/// The RankedLists ranking sent to Auto (RankedListPort) and to Band Activity (RankingPort), each in
+/// the order sent. No test reads the RankedMessages.
 #[derive(Debug, Default)]
 pub struct Outputs {
-    /// The order over the three ports.
-    pub order: Vec<Given>,
     pub auto_lists: Vec<RankedList>,
     pub band_activity_lists: Vec<RankedList>,
-    pub band_activity_messages: Vec<RankedMessage>,
-    pub rx_frequency_messages: Vec<RankedMessage>,
 }
 
 pub struct RecordingAuto(pub Rc<RefCell<Outputs>>);
 
 impl AutoSeam for RecordingAuto {
     fn ranked_list(&mut self, ranked_list: RankedList) {
-        let mut out = self.0.borrow_mut();
-        out.order.push(Given::ListToAuto);
-        out.auto_lists.push(ranked_list);
+        self.0.borrow_mut().auto_lists.push(ranked_list);
     }
 }
 
@@ -312,25 +246,16 @@ pub struct RecordingBandActivity(pub Rc<RefCell<Outputs>>);
 
 impl BandActivitySeam for RecordingBandActivity {
     fn ranked_list(&mut self, ranked_list: RankedList) {
-        let mut out = self.0.borrow_mut();
-        out.order.push(Given::ListToBandActivity);
-        out.band_activity_lists.push(ranked_list);
+        self.0.borrow_mut().band_activity_lists.push(ranked_list);
     }
-    fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        let mut out = self.0.borrow_mut();
-        out.order.push(Given::MessageToBandActivity);
-        out.band_activity_messages.push(ranked_message);
-    }
+    fn ranked_message(&mut self, _: RankedMessage) {}
 }
 
-pub struct RecordingRxFrequency(pub Rc<RefCell<Outputs>>);
+/// Rx Frequency (RankedMessagePort).
+pub struct FakeRxFrequency;
 
-impl RxFrequencySeam for RecordingRxFrequency {
-    fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        let mut out = self.0.borrow_mut();
-        out.order.push(Given::MessageToRxFrequency);
-        out.rx_frequency_messages.push(ranked_message);
-    }
+impl RxFrequencySeam for FakeRxFrequency {
+    fn ranked_message(&mut self, _: RankedMessage) {}
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -338,62 +263,25 @@ impl RxFrequencySeam for RecordingRxFrequency {
 
 #[derive(Debug, Clone)]
 pub struct Setup {
-    pub callsign: String,
-    pub grid_locator: String,
     /// The rankingKeys of the selected strategy STRATEGY_NAME.
     pub keys: RankingKeys,
-    /// The highlights of the selected strategy STRATEGY_NAME.
-    pub highlights: Vec<HighlightEntry>,
-    pub sound: Option<OperatorAlertSound>,
-    /// Some: this contest is selected for the shack at `contest_selected_at`.
+    /// Some: this contest is selected for the shack at CONTEST_SELECTED_AT.
     pub contest: Option<Contest>,
-    /// The moment of the contest's selection as the settings write it; CONTEST_SELECTED_AT.
-    pub contest_selected_at: String,
-    pub other_strategies: Vec<OperatingStrategy>,
-    pub most_wanted: Option<MostWantedList>,
     pub country_file: CountryFile,
-    pub wanted: Vec<WantedEntry>,
-    pub shack_continent: Option<Continent>,
-    pub cq_words: Vec<String>,
-    pub miles: bool,
     pub receive_ready: bool,
-    pub psk_spots_in_use: bool,
-    pub heard_by: Vec<String>,
     pub records: Vec<ShackLogRecord>,
     pub band: Option<String>,
-    pub mode: OperatingMode,
-    pub auto_on: bool,
-    pub other_callsign: Option<String>,
-    /// The stations whose QSO goes on at a start now ('CL-010-34').
-    pub kept_callsigns: Vec<KeptCallsign>,
 }
 
 impl Default for Setup {
     fn default() -> Self {
         Setup {
-            callsign: SHACK_CALL.into(),
-            grid_locator: SHACK_GRID.into(),
             keys: strategy_keys(),
-            highlights: strategy_highlights(),
-            sound: Some(OperatorAlertSound::Bell),
             contest: None,
-            contest_selected_at: CONTEST_SELECTED_AT.into(),
-            other_strategies: Vec::new(),
-            most_wanted: None,
             country_file: country_file(),
-            wanted: Vec::new(),
-            shack_continent: None,
-            cq_words: Vec::new(),
-            miles: false,
             receive_ready: true,
-            psk_spots_in_use: false,
-            heard_by: Vec::new(),
             records: Vec::new(),
             band: Some("20m".into()),
-            mode: OperatingMode::Ft8,
-            auto_on: false,
-            other_callsign: None,
-            kept_callsigns: Vec::new(),
         }
     }
 }
@@ -402,8 +290,11 @@ impl Setup {
     /// The selected strategy as the settings hold it.
     pub fn strategy(&self) -> OperatingStrategy {
         OperatingStrategy {
-            highlights: self.highlights.clone(),
-            ..strategy(STRATEGY_NAME, self.keys.clone(), self.sound)
+            name: STRATEGY_NAME.into(),
+            ranking_keys: self.keys.clone(),
+            auto_keys: auto_keys(),
+            operator_alert_sound: Some(OperatorAlertSound::Bell),
+            highlights: strategy_highlights(),
         }
     }
 }
@@ -431,31 +322,14 @@ impl Bench {
     }
 
     pub fn start(setup: Setup) -> Self {
-        let mut strategies = vec![setup.strategy()];
-        strategies.extend(setup.other_strategies.iter().cloned());
         let settings = Rc::new(RefCell::new(SettingsState {
-            callsign: setup.callsign.clone(),
-            grid_locator: setup.grid_locator.clone(),
-            operating_strategies: strategies,
+            operating_strategies: vec![setup.strategy()],
             contests: setup.contest.iter().cloned().collect(),
             selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
-            contest_selected_at: setup
-                .contest
-                .as_ref()
-                .map(|_| setup.contest_selected_at.clone()),
-            most_wanted_list_in_use: setup.most_wanted.clone(),
             country_file_in_use: setup.country_file.clone().into(),
-            wanted_list: setup.wanted.clone(),
-            shack_continent: setup.shack_continent,
-            cq_words: setup.cq_words.clone(),
-            display_settings: display_settings(setup.miles),
-            wanted_worked: Vec::new(),
         }));
         let band_picture = Rc::new(RefCell::new(BandPictureState {
             receive_ready: setup.receive_ready,
-            psk_spots_in_use: setup.psk_spots_in_use,
-            heard_by: setup.heard_by.clone(),
-            sending_psk_spots: Vec::new(),
         }));
         let log = Rc::new(RefCell::new(LogState {
             records: setup.records.clone().into(),
@@ -463,10 +337,6 @@ impl Bench {
         let station = Rc::new(RefCell::new(StationState {
             selected_strategy: setup.strategy(),
             band: setup.band.clone(),
-            operating_mode: setup.mode,
-            auto_on: setup.auto_on,
-            other_callsign: setup.other_callsign.clone(),
-            kept_callsigns: setup.kept_callsigns.clone(),
         }));
         let out = Rc::new(RefCell::new(Outputs::default()));
         let ranking = Ranking::new(RankingSeams {
@@ -476,7 +346,7 @@ impl Bench {
             station: Box::new(FakeStation(station.clone())),
             auto: Box::new(RecordingAuto(out.clone())),
             band_activity: Box::new(RecordingBandActivity(out.clone())),
-            rx_frequency: Box::new(RecordingRxFrequency(out.clone())),
+            rx_frequency: Box::new(FakeRxFrequency),
         });
         Bench {
             ranking,
@@ -535,11 +405,6 @@ impl Bench {
         self.end_period()
     }
 
-    /// Moves the next period to the given start, leaving periods out.
-    pub fn skip_to(&mut self, period_start: i64) {
-        self.period_start = period_start;
-    }
-
     /// Gives a NewSource; the new source numbers its messages from 0 ('CL-007-01').
     pub fn new_source(&mut self) {
         self.ranking.new_source(NewSource);
@@ -571,24 +436,6 @@ impl Bench {
         self.ranking.band_picture_changed(changed);
     }
 
-    /// The RankedLists only Band Activity got, after those both ports got, as after a change of the
-    /// highlights alone ('CL-055-02'). It takes them out of the record, so that `lists` holds for
-    /// every other occasion before and after them.
-    pub fn given_to_band_activity_alone(&self) -> Vec<RankedList> {
-        let mut out = self.out.borrow_mut();
-        let both = out.auto_lists.len();
-        assert!(
-            out.band_activity_lists.len() >= both,
-            "Auto gets no RankedList that Band Activity does not get"
-        );
-        let alone = out.band_activity_lists.split_off(both);
-        assert_eq!(
-            out.auto_lists, out.band_activity_lists,
-            "the RankedLists before are the same at both ports"
-        );
-        alone
-    }
-
     /// The RankedLists Band Activity got, after asserting that Auto got the same ones.
     pub fn lists(&self) -> Vec<RankedList> {
         let out = self.out.borrow();
@@ -604,21 +451,6 @@ impl Bench {
             .last()
             .cloned()
             .expect("a RankedList was given")
-    }
-
-    /// The RankedMessages given to Band Activity on their own, after asserting that Rx
-    /// Frequency got the same ones.
-    pub fn direct(&self) -> Vec<RankedMessage> {
-        let out = self.out.borrow();
-        assert_eq!(
-            out.band_activity_messages, out.rx_frequency_messages,
-            "Band Activity and Rx Frequency get the same RankedMessages"
-        );
-        out.band_activity_messages.clone()
-    }
-
-    pub fn wanted_worked(&self) -> Vec<WantedWorked> {
-        self.settings.borrow().wanted_worked.clone()
     }
 }
 
@@ -641,14 +473,6 @@ pub fn ranked<'a>(list: &'a RankedList, content: &str) -> &'a RankedMessage {
         "one RankedMessage of {content:?} in {list:#?}"
     );
     found[0]
-}
-
-/// The contents of the list in its order, each with its rank.
-pub fn order(list: &RankedList) -> Vec<(String, Option<u32>)> {
-    list.ranked_messages
-        .iter()
-        .map(|r| (r.decoded_message.content.clone(), r.rank))
-        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -739,20 +563,6 @@ pub fn auto_keys() -> AutoKeys {
         cq_quiet_periods: 0,
         cq_calls: 0,
         leave_for_calling_stations: true,
-    }
-}
-
-pub fn strategy(
-    name: &str,
-    keys: RankingKeys,
-    sound: Option<OperatorAlertSound>,
-) -> OperatingStrategy {
-    OperatingStrategy {
-        name: name.into(),
-        ranking_keys: keys,
-        auto_keys: auto_keys(),
-        operator_alert_sound: sound,
-        highlights: strategy_highlights(),
     }
 }
 
@@ -853,21 +663,7 @@ fn model_highlights(owner: &str, list: &str) -> Vec<HighlightEntry> {
         .collect()
 }
 
-/// The entry of this class.
-pub fn entry_of(highlights: &mut [HighlightEntry], class: HighlightClass) -> &mut HighlightEntry {
-    highlights
-        .iter_mut()
-        .find(|e| e.highlight_class == class)
-        .unwrap_or_else(|| panic!("no {class:?} in the highlights"))
-}
-
-/// The highlight a message has when the entry of this class decides.
-pub fn background(highlights: &[HighlightEntry], class: HighlightClass) -> Option<String> {
-    let entry = highlights.iter().find(|e| e.highlight_class == class);
-    Some(entry.expect("the class in the list").background.clone())
-}
-
-pub fn display_settings(miles: bool) -> DisplaySettings {
+pub fn display_settings() -> DisplaySettings {
     DisplaySettings {
         theme: Theme::Day,
         waterfall_rows: WaterfallRows::Detailed,
@@ -877,31 +673,11 @@ pub fn display_settings(miles: bool) -> DisplaySettings {
         flatten: false,
         spectrum_line: false,
         signal_height_px: None,
-        distance_in_miles: miles,
+        distance_in_miles: false,
         alert_sound: true,
         alert_notification: false,
         tx_messages_to_rx_frequency: false,
         show_fox_codes: false,
-    }
-}
-
-pub fn most_wanted(rows: &[(u32, u32)]) -> MostWantedList {
-    MostWantedList {
-        date: "2026-11-01".into(),
-        rows: rows
-            .iter()
-            .map(|&(rank, adif)| MostWantedRow {
-                most_wanted_rank: rank,
-                adif_number: adif,
-            })
-            .collect(),
-    }
-}
-
-pub fn wanted(pattern: &str, added_utc_ms: i64) -> WantedEntry {
-    WantedEntry {
-        pattern: pattern.into(),
-        added_utc_ms,
     }
 }
 
@@ -1182,27 +958,10 @@ pub fn exch_report(db: i32) -> QSOExchange {
     }
 }
 
-/// RRR, RR73 or 73.
-pub fn exch_roger(word: &str) -> QSOExchange {
-    QSOExchange {
-        exchange_kind: QSOExchangeKind::RogerOr73,
-        text_value: Some(word.into()),
-        numeric_value: None,
-    }
-}
-
 pub fn exch_blank() -> QSOExchange {
     QSOExchange {
         exchange_kind: QSOExchangeKind::Blank,
         text_value: None,
-        numeric_value: None,
-    }
-}
-
-pub fn exch_state(state: &str) -> QSOExchange {
-    QSOExchange {
-        exchange_kind: QSOExchangeKind::StateOrProvince,
-        text_value: Some(state.into()),
         numeric_value: None,
     }
 }
@@ -1262,57 +1021,12 @@ pub fn std_fields(to: CallsignField, from: CallsignField, exchange: QSOExchange)
     )
 }
 
-/// A standard message from one callsign to another.
-pub fn std_msg(to: &str, from: &str, exchange: QSOExchange) -> DecodedMessage {
-    std_fields(call(to), call(from), exchange)
-}
-
 /// "CQ <from> [grid]".
 pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
     std_fields(
         token("CQ"),
         call(from),
         grid.map(exch_grid).unwrap_or_else(exch_blank),
-    )
-}
-
-/// "CQ <word> <from> [grid]": a CQ with a CQ directive.
-pub fn cq_word(word: &str, from: &str, grid: Option<&str>) -> DecodedMessage {
-    std_fields(
-        token(&format!("CQ {word}")),
-        call(from),
-        grid.map(exch_grid).unwrap_or_else(exch_blank),
-    )
-}
-
-/// An RTTY Roundup message with a state as its QSO exchange.
-pub fn rtty_roundup(to: &str, from: &str, state: &str) -> DecodedMessage {
-    decoded(
-        &format!("{to} {from} 579 {state}"),
-        Some(MessageFamily::RttyRoundup),
-        Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
-            tu: false,
-            to_callsign: call(to),
-            from_callsign: call(from),
-            ack: false,
-            rst: 579,
-            exchange: exch_state(state),
-        })),
-    )
-}
-
-pub fn field_day(to: &str, from: &str, class: &str, section: &str) -> DecodedMessage {
-    decoded(
-        &format!("{to} {from} 1{class} {section}"),
-        Some(MessageFamily::FieldDay),
-        Some(PayloadFields::FieldDay(FieldDayFields {
-            to_callsign: call(to),
-            from_callsign: call(from),
-            ack: false,
-            transmitters: 1,
-            class: class.into(),
-            section: section.into(),
-        })),
     )
 }
 
@@ -1373,16 +1087,11 @@ pub fn wspr(text: &str) -> DecodedMessage {
 
 pub trait MessageExt {
     fn snr(self, db: i32) -> Self;
-    fn hz(self, hz: f64) -> Self;
 }
 
 impl MessageExt for DecodedMessage {
     fn snr(mut self, db: i32) -> Self {
         self.snr_db = db;
-        self
-    }
-    fn hz(mut self, hz: f64) -> Self {
-        self.frequency_hz = hz;
         self
     }
 }
@@ -1445,12 +1154,6 @@ pub trait RecordExt {
     fn mode(self, mode: &str, submode: Option<&str>) -> Self;
     /// An FT4 QSO: ADIF mode MFSK, submode FT4.
     fn ft4(self) -> Self;
-    fn state(self, s: &str) -> Self;
-    /// Logged under the test contest's Contest ID.
-    fn in_contest(self) -> Self;
-    fn contest_id(self, id: &str) -> Self;
-    /// The QSO ended at this date and time of UTC, as ADIF writes them.
-    fn ended(self, qso_date_off: &str, time_off: &str) -> Self;
 }
 
 impl RecordExt for ShackLogRecord {
@@ -1470,121 +1173,4 @@ impl RecordExt for ShackLogRecord {
     fn ft4(self) -> Self {
         self.mode("MFSK", Some("FT4"))
     }
-    fn state(mut self, s: &str) -> Self {
-        self.state = Some(s.into());
-        self
-    }
-    fn in_contest(self) -> Self {
-        self.contest_id(CONTEST_ADIF_ID)
-    }
-    fn contest_id(mut self, id: &str) -> Self {
-        self.contest_id = Some(id.into());
-        self
-    }
-    fn ended(mut self, qso_date_off: &str, time_off: &str) -> Self {
-        self.qso_date_off = Some(qso_date_off.into());
-        self.time_off = Some(time_off.into());
-        self
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
-// The reference of the distances: a sphere of QSOValueOrder::earthRadiusKm between the centres
-// of four-character squares ('CL-097-03', 'CL-055-02', 'CL-063-09'), computed here independently
-// of ranking by the haversine formula.
-
-/// The centre of the four-character square of a grid locator: (latitude, longitude east).
-pub fn grid_centre(grid: &str) -> (f64, f64) {
-    let b = grid.as_bytes();
-    let lon = (b[0] - b'A') as f64 * 20.0 - 180.0 + (b[2] - b'0') as f64 * 2.0 + 1.0;
-    let lat = (b[1] - b'A') as f64 * 10.0 - 90.0 + (b[3] - b'0') as f64 + 0.5;
-    (lat, lon)
-}
-
-/// The centre of a grid locator of four or six characters: of its square, or of its subsquare
-/// (2/24 degree of longitude by 1/24 degree of latitude).
-pub fn locator_centre(grid: &str) -> (f64, f64) {
-    let (lat, lon) = grid_centre(grid);
-    let b = grid.as_bytes();
-    if b.len() < 6 {
-        return (lat, lon);
-    }
-    let sub_lon = (b[4].to_ascii_uppercase() - b'A') as f64;
-    let sub_lat = (b[5].to_ascii_uppercase() - b'A') as f64;
-    (
-        lat - 0.5 + sub_lat / 24.0 + 1.0 / 48.0,
-        lon - 1.0 + sub_lon / 12.0 + 1.0 / 24.0,
-    )
-}
-
-/// The ms of UTC of a civil date and time, by counting the days of every year and month since
-/// 1970-01-01: a reference independent of ranking's conversion of dates.
-pub fn utc_ms(year: i64, month: usize, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
-    let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let mut days: i64 = (1970..year).map(|y| if leap(y) { 366 } else { 365 }).sum();
-    let month_days = [
-        31,
-        if leap(year) { 29 } else { 28 },
-        31,
-        30,
-        31,
-        30,
-        31,
-        31,
-        30,
-        31,
-        30,
-        31,
-    ];
-    days += month_days[..month - 1].iter().sum::<i64>();
-    days += day - 1;
-    (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000
-}
-
-/// The great-circle angle in radians.
-pub fn angle_rad(a: (f64, f64), b: (f64, f64)) -> f64 {
-    let (la1, lo1) = (a.0.to_radians(), a.1.to_radians());
-    let (la2, lo2) = (b.0.to_radians(), b.1.to_radians());
-    let h = ((la2 - la1) / 2.0).sin().powi(2)
-        + la1.cos() * la2.cos() * ((lo2 - lo1) / 2.0).sin().powi(2);
-    2.0 * h.sqrt().asin()
-}
-
-/// The distance in km, not rounded.
-pub fn km_raw(a: (f64, f64), b: (f64, f64)) -> f64 {
-    angle_rad(a, b) * QSOValueOrder::EARTH_RADIUS_KM as f64
-}
-
-/// Rounded to the nearest, a half up.
-pub fn round_half_up(x: f64) -> u32 {
-    (x + 0.5).floor() as u32
-}
-
-/// The initial bearing from a to b in whole degrees, 0 to 359.
-pub fn azimuth_deg(a: (f64, f64), b: (f64, f64)) -> u32 {
-    let (la1, lo1) = (a.0.to_radians(), a.1.to_radians());
-    let (la2, lo2) = (b.0.to_radians(), b.1.to_radians());
-    let y = (lo2 - lo1).sin() * la2.cos();
-    let x = la1.cos() * la2.sin() - la1.sin() * la2.cos() * (lo2 - lo1).cos();
-    let deg = (y.atan2(x).to_degrees() + 360.0) % 360.0;
-    round_half_up(deg) % 360
-}
-
-/// The miles of a distance in km before it is rounded ('CL-055-02').
-pub fn miles(km_raw: f64) -> u32 {
-    round_half_up(km_raw / 1.609344)
-}
-
-/// The position of a DXCCEntity of the test CountryFile.
-pub fn position(name: &str) -> (f64, f64) {
-    let e = entity(name);
-    (e.latitude_deg, e.longitude_deg)
-}
-
-/// The list with OTHER as every highlight.
-pub fn with_other_highlights(mut list: RankedList) -> RankedList {
-    for ranked in &mut list.ranked_messages {
-        ranked.highlight = Some(OTHER.into());
-    }
-    list
 }

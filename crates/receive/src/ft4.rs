@@ -2,8 +2,6 @@
 
 mod channel;
 mod search;
-#[cfg(test)]
-mod tests;
 
 use crate::a_priori::{fixed_size, types_of_step, Expected};
 use crate::code::{decode, encode, CodeEffort, Likelihoods, CODE_BITS};

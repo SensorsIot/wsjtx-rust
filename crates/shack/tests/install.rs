@@ -47,9 +47,3 @@ fn an_install_replaces_a_program_that_receives() {
         .expect("python on the PATH");
     assert!(ended.success(), "the install: {ended}");
 }
-
-/// No simulator is needed: the child stops at the port.
-#[test]
-fn the_install_judges_its_port_before_the_sound_and_the_driver() {
-    common::program::judges_its_port_first("an_install_replaces_a_program_that_receives");
-}

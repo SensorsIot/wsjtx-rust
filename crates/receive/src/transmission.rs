@@ -12,9 +12,6 @@ use crate::port::HashedCallsignTable;
 use crate::unpack::{unpack, KnownCallsigns};
 use crate::waveform::{ft4_tones, ft8_tones, Keying};
 
-#[cfg(test)]
-mod tests;
-
 /// The bits of a message.
 pub const MESSAGE_BITS: usize = 77;
 

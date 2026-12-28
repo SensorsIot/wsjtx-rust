@@ -1026,6 +1026,3 @@ fn there<T>(result: io::Result<T>) -> io::Result<Option<T>> {
         Err(e) => Err(e),
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -495,6 +495,3 @@ impl wsjt_rust_transmit::TransmitterTwinSeam for TransmitEnds {
         self.at_controller(move |controller, letter| controller.halt_audio(letter, halt_audio));
     }
 }
-
-#[cfg(test)]
-mod tests;

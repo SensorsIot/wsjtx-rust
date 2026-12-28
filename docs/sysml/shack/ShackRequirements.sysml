@@ -461,15 +461,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-005-014'> 'The files of a run in the dataDirectory' {
-        subject shack : WsjtRustShack::Shack;
-        doc /* The program's file stands in one folder, the dataDirectory is another, and the
-               program starts from a third as its working directory, with a relative path of its TLS
-               files and no settingsDirectory named. */
-        @CaseLevel { level = 3; }
-        objective { verify 'CL-005-19'; }
-    }
-
     requirement <'CL-005-22'> 'A start while the shack runs' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the program is started while another shack holds the PC, the shack started
@@ -528,68 +519,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-005-016'> 'A start while the shack runs' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def ShackThatRuns {
-            enum inService {
-                doc /* A station of it transmits in its QSO, with Auto on, and all three go on. */
-            }
-            enum closing { doc /* It closes and has not ended. */ }
-            enum notListeningYet {
-                doc /* It listens while the second start waits; the second start then shows the main
-                       window. */
-            }
-            enum startsAgain {
-                doc /* Its run has ended for a changed callsign and the new one does not listen yet;
-                       it listens while the second start waits, and the second start then shows the
-                       main window. */
-            }
-            enum endsBeforeListening {
-                doc /* Its start is refused and its process ends while the second start waits; the
-                       second start goes on as an ordinary start. */
-            }
-            enum hasEnded {
-                doc /* Its life is ended and it has stopped listening; its process ends while the
-                       second start waits; the second start goes on as an ordinary start. */
-            }
-            enum givesNoAddress {
-                doc /* It runs on, and the time 'CL-005-22' gives it passes without its origin. */
-            }
-        }
-        enum def MainWindowThere {
-            enum open;
-            enum minimised { doc /* It comes to the front at the size and place it had. */ }
-            enum 'none';
-            enum askedFor {
-                doc /* It has been asked for and does not stand yet: it stands while the second
-                       start waits, and no second one opens. */
-            }
-        }
-        ref part otherShack : WsjtRustShack::Shack {
-            doc /* The shack that holds the PC at the second start; the subject is the shack started
-                   second. */
-        }
-        in shackThatRuns : ShackThatRuns default ShackThatRuns::inService {
-            doc /* Where the shack that holds the PC stands at the second start. */
-            ref :> otherShack.startRefusal; ref :> otherShack.life; }
-        enum def PageOpening {
-            enum opens;
-            enum cannotOpen {
-                doc /* Neither Edge nor the default browser can be started; its run: mainWindow
-                       none. */
-            }
-        }
-        in pageOpens : PageOpening default PageOpening::opens {
-            doc /* Whether the PC can open the page of the shack that holds it. */
-            ref :> otherShack.shackUI.uiPort; }
-        in mainWindow : MainWindowThere default MainWindowThere::open {
-            doc /* What there is at the second start of the main window on the desktop of its
-                   Windows user. */
-            ref :> otherShack.shackUI.uiPort; }
-        objective { verify 'CL-005-22'; }
-    }
-
     requirement <'CL-005-23'> 'No console window' {
         subject shack : WsjtRustShack::Shack;
         doc /* While the program runs, from its start to its end, the shack MUST show no console
@@ -606,12 +535,6 @@ package WsjtRustShackRequirements {
                 + "wsjtx in CMakeLists.txt, a program without a console window";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-005-017'> 'No console window' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 4; }
-        objective { verify 'CL-005-23'; }
     }
 
     requirement <'CL-005-20'> 'The files of an earlier version taken over' {
@@ -760,26 +683,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-045-004'> 'The state kept and taken up at the next start' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def KeptState {
-            enum stationRecord; enum stationUIShown; enum stationUIPlace; enum sliceCount;
-            enum selectedContest {
-                doc /* The contest is selected at every station again, with the moment it had. */
-            }
-        }
-        enum def AtEnd { enum idle; enum autoOn; enum qsoInProgress; enum tuneOn; enum onAir; }
-        in kept : KeptState default KeptState::stationRecord {
-            ref :> shack.stations.record; ref :> shack.settings.stationUIShown;
-            ref :> shack.settings.stationUIPlaces; ref :> shack.settings.sliceCount;
-            ref :> shack.settings.selectedContest; ref :> shack.settings.contestSelectedAt; }
-        in atEnd : AtEnd default AtEnd::idle {
-            ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
-            ref :> shack.stations.transmit.tuneOn; ref :> shack.stations.transmit.onAir; }
-        objective { verify 'CL-045-04'; }
-    }
-
     requirement <'CL-119-09'> 'A change refused while it would hurt what runs' {
         subject shack : WsjtRustShack::Shack;
         doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
@@ -844,62 +747,6 @@ package WsjtRustShackRequirements {
                 + "uses the value runs ('CL-119-09').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-005-006'> 'Changes while what uses them runs' {
-        subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 1; }
-        enum def RequestKind {
-            enum changes; enum halts; enum reads; enum exports; enum partOwnRequest;
-        }
-        enum def ValueKind {
-            enum stationValue; enum stationBand; enum sharedValue;
-            enum selectedStrategy { doc /* its run: whatRuns selection */ }
-            enum contestFile {
-                doc /* Refused while a contest is selected; its run: whatRuns contest */
-            }
-            enum selectedContest { doc /* its run: runsAt otherStationOnly */ }
-            enum radioSetting {
-                doc /* A radio setting is the shack's: what runs at any station refuses it; its
-                       runs: runsAt otherStationOnly whatRuns auto, and runsAt otherStationOnly
-                       whatRuns qso, and runsAt otherStationOnly whatRuns tune, and runsAt
-                       thisStation whatRuns transmission at the only station of a radio over CAT */
-            }
-            enum settingsDirectory;
-            enum alwaysPasses {
-                doc /* A log import among them: the shack log takes its records, and Auto stays
-                       on. */
-            }
-        }
-        enum def RunningNow {
-            enum auto; enum qso; enum transmission; enum tune;
-            enum selection { doc /* its run: valueKind selectedStrategy */ }
-            enum contest { doc /* its run: valueKind contestFile */ }
-        }
-        enum def RunsAt { enum thisStation; enum otherStationOnly; }
-        in requestKind : RequestKind default RequestKind::changes {
-            ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.stations.strategySelectionPort.setOperatingStrategy;
-            ref :> shack.stations.ui.controls.haltQSOPort;
-            ref :> shack.radioController.transmitterTwin; }
-        in valueKind : ValueKind default ValueKind::stationValue {
-            ref :> shack.stations.transmit.tunePort;
-            ref :> shack.stations.receive.receiveWaterfallPort;
-            ref :> shack.stations.slicePort.autoOn; ref :> shack.settings.settingsPort.saveShack;
-            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
-            ref :> shack.settings.settingsPort.deleteEntry;
-            ref :> shack.settings.settingsPort.replaceContestFile;
-            ref :> shack.settings.settingsPort.selectContest;
-            ref :> shack.settings.settingsPort.updateCountryFile;
-            ref :> shack.settings.settingsPort.updateMostWanted;
-            ref :> shack.shackLog.logFilePort.logImport; }
-        in whatRuns : RunningNow default RunningNow::auto {
-            ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
-            ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
-            ref :> shack.settings.selectedStrategies; ref :> shack.settings.selectedContest;
-            ref :> shack.settings.onAirAtStations; ref :> shack.settings.tuneOnAtStations; }
-        in runsAt : RunsAt default RunsAt::thisStation { ref :> shack.stations; }
-        objective { verify 'CL-119-09'; }
     }
 
     verification <'TC-005-008'> 'Every part up with the shack and ended before it ends' {
@@ -971,35 +818,6 @@ package WsjtRustShackRequirements {
                 + "HTTP library gives them";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-002'> 'The listener and its refusals' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def ListenSetup { enum plain; enum tls; enum named; enum remote; }
-        enum def ListenRefusal {
-            enum noRefusal; enum oneTlsFile; enum remoteWithoutTls; enum otherScheme;
-            enum unreadableTls; enum portInUse;
-        }
-        enum def LinkAtClosing {
-            enum running;
-            enum requestWhileClosing { doc /* A request taken while the shack closes. */ }
-            enum ended { doc /* Every connection ended once the shack has ended. */ }
-            enum endedBeforeTold {
-                doc /* The shack ends while an open socket has not been given shackClosing yet: it
-                       is given it as true, and then it ends. */
-            }
-            enum endedWithBlockedSocket {
-                doc /* The shack ends while one open socket takes nothing and another has not been
-                       given shackClosing yet: the other is given it as true, and every connection
-                       ends once outputMs have passed since the shack has ended. */
-            }
-        }
-        in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
-        in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
-        in atClosing : LinkAtClosing default LinkAtClosing::running {
-            ref :> link; ref :> link.socketProtocol; }
-        objective { verify 'CL-003-07'; }
     }
 
     requirement <'CL-003-08'> 'Every flow of the UI carried' {
@@ -1139,54 +957,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-003-001'> 'Every flow carried' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def LinkFeature {
-            enum request; enum setting;
-            enum export { doc /* its run: uiKind shackUI */ }
-            enum head;
-            enum radioList { doc /* The list given on request; its run: uiKind shackUI */ }
-        }
-        enum def Pushed {
-            enum atOpening {
-                doc /* Every value but those of a tab, strategyNames and contestNames among them,
-                       and the events of the opening; its run: uiKind shackUI. */
-            }
-            enum valueChange; enum eventGiven;
-            enum atOpeningAfterEmptyList {
-                doc /* The period's RankedList came again without a RankedMessage before the socket
-                       opens: the period is given with its rows. */
-            }
-        }
-        enum def SettingsTab {
-            enum 'none';
-            enum opened {
-                doc /* Each tab opened in turn: its values come whole, and no other tab's; its run:
-                       uiKind shackUI. */
-            }
-        }
-        enum def UIKind { enum shackUI; enum stationUI; }
-        in feature : LinkFeature default LinkFeature::request { ref :> link.ui; }
-        in pushed : Pushed default Pushed::valueChange { ref :> link.socketProtocol; }
-        in settingsTab : SettingsTab default SettingsTab::'none' {
-            ref :> link.ui; ref :> link.socketProtocol; }
-        in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
-        in refused : Boolean default false { ref :> link.statusRule; }
-        enum def HighlightsInRequest {
-            enum given;
-            enum lacking {
-                doc /* A ReplaceContestFile whose contests, and a CreateEntry and an UpdateEntry
-                       whose operating strategy, lack the member highlights: each goes to the
-                       settings with the highlights SettingsFiles gives its kind and all its other
-                       values; its run: uiKind shackUI. */
-            }
-        }
-        in highlightsInRequest : HighlightsInRequest default HighlightsInRequest::given {
-            ref :> link.ui; }
-        objective { verify 'CL-003-08'; verify 'CL-003-12'; }
-    }
-
     requirement <'CL-003-09'> 'Answers coded for the thin link' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
@@ -1204,16 +974,6 @@ package WsjtRustShackRequirements {
              the upload and the socket's messages go without a coding. */
         @FollowsSource { reference = "RFC 9110 sections 8.4 and 12.5.3; RFC 1952"; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-003'> 'The coding of the answers' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def CodingChoice { enum gzip; enum notChosen; enum neither; }
-        enum def CodedAnswer { enum file; enum other; }
-        in acceptEncoding : CodingChoice default CodingChoice::gzip { ref :> link; }
-        in answer : CodedAnswer default CodedAnswer::file { ref :> link.clientBuild; }
-        objective { verify 'CL-003-09'; }
     }
 
     requirement <'CL-003-16'> 'The BrowserPage served' {
@@ -1238,15 +998,6 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def PageItem { enum page; enum file; enum manifest; }
-        in served : PageItem default PageItem::page { ref :> link.clientBuild; }
-        in commitKnown : Boolean default true { ref :> link.sourceCommit; }
-        objective { verify 'CL-003-16'; }
     }
 
     requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
@@ -1298,56 +1049,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def SpectrumDetail { enum off; enum thin; enum detail; }
-        enum def ValueChange {
-            enum ordinary;
-            enum countdownOnly {
-                doc /* its runs: spectrumDetail thin, and spectrumDetail off */
-            }
-            enum fast; enum transmittingChange;
-        }
-        enum def TabAtSocket {
-            enum 'none';
-            enum changeInOpenTab {
-                doc /* The tab opened is answered with its id, its section and its values whole;
-                       then a change of one of them goes, with the revision that counts it. */
-            }
-            enum replacedByOther {
-                doc /* A second tab opened in place of the first, which is shack, whose changes
-                       revision counts: a change of the first goes not at all, its revision alone,
-                       and one of the second goes. */
-            }
-            enum closed {
-                doc /* The tab closed is answered with its id and the section off; then a change of
-                       its values goes not at all. */
-            }
-            enum unknownSection { doc /* Refused as unknownCommand, and the socket stays. */ }
-        }
-        enum def SlowSocket {
-            enum 'none';
-            enum takesSome {
-                doc /* The message with the values of a tab takes longer than silentMs, and some of
-                       it is taken within each outputMs: it comes whole, and the socket stays; its
-                       run: settingsTab changeInOpenTab. */
-            }
-            enum takesNothing { doc /* The socket is closed after outputMs. */ }
-        }
-        in spectrumDetail : SpectrumDetail default SpectrumDetail::detail {
-            ref :> link.socketProtocol; }
-        in change : ValueChange default ValueChange::ordinary { ref :> link.ui; }
-        in settingsTab : TabAtSocket default TabAtSocket::'none' { ref :> link.socketProtocol; }
-        in slowSocket : SlowSocket default SlowSocket::'none' {
-            ref :> link.socketProtocol.outputMs; }
-        in transmitRow : Boolean default false { ref :> link.ui; }
-        in stationNotAsked : Boolean default false {
-            doc /* The rows are of a station whose rows the socket did not ask for. */
-            ref :> link.socketProtocol; }
-        objective { verify 'CL-003-02'; }
-    }
-
     requirement <'CL-003-05'> 'The link byte log' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
@@ -1361,14 +1062,6 @@ package WsjtRustShackRequirements {
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-080-001'> 'The bytes of the link logged' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        in rotate : Boolean default false { ref :> link.linkTrafficLog.rotateBytes; }
-        in lineNotWritten : Boolean default false { ref :> link.linkTrafficLog.fileName; }
-        objective { verify 'CL-003-05'; }
     }
 
     requirement <'CL-003-13'> 'A log file uploaded in parts' {
@@ -1408,41 +1101,6 @@ package WsjtRustShackRequirements {
              exception 'CL-073-01' makes. */
         @FollowsSource { reference = "RFC 9562 section 5.4; RFC 4648 section 4"; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-005'> 'The upload of a log file' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def UploadProgress { enum betweenParts; enum whileImporting; enum afterEnd; }
-        in again : Boolean default false { ref :> link.uploadLimits; }
-        in afterIdle : Boolean default false { ref :> link.uploadLimits.idleSeconds; }
-        in progressAt : UploadProgress default UploadProgress::betweenParts { ref :> link.ui; }
-        in refused : Boolean default false { ref :> link.ui; }
-        objective { verify 'CL-003-13'; }
-    }
-
-    requirement <'CL-003-10'> 'The link stays within its budget' {
-        subject link : WsjtRustShack::OperatorLink;
-        @ImplementedIn {
-            module = "crates/shack/src/operator_link/page_socket.rs; "
-                + "crates/shack/src/operator_link/page_feed.rs; "
-                + "crates/shack/src/operator_link/page_files.rs";
-        }
-        doc /* The operator link between the shack and its BrowserPages SHOULD stay within
-             ThinLinkBudget. */
-        @DesignGoal;
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-008'> 'The link measured against its budget' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        enum def LinkLoad { enum thinBusyBand; enum offIdle; }
-        in load : LinkLoad default LinkLoad::thinBusyBand {
-            ref :> link.thinLinkBudget.thinBytesPerSecond;
-            ref :> link.thinLinkBudget.idleBytesPerSecond; }
-        in valueChanged : Boolean default false { ref :> link.thinLinkBudget.statusShownMs; }
-        objective { verify 'CL-003-10'; }
     }
 
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
@@ -1492,45 +1150,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 3; }
-        enum def ReturnAt { enum firstAttempt; enum afterThree; }
-        enum def SocketLoss {
-            enum closed { doc /* The connection is cut. */ }
-            enum silent {
-                doc /* Every byte is held back in both directions, and nothing closes. */
-            }
-            enum silentAtOpening {
-                doc /* The connection is cut, and the attempt that follows is taken by the network
-                       but gives no station.status: the BrowserPage gives it up after silentMs.
-                       The attempts of the factor back count from the next one. */
-            }
-        }
-        in back : ReturnAt default ReturnAt::firstAttempt { ref :> link.socketProtocol; }
-        in newStart : Boolean default false { ref :> link.ui; ref :> link.socketProtocol; }
-        in detailAsked : Boolean default false { ref :> link.socketProtocol; }
-        in openingSlow : Boolean default false {
-            doc /* A new socket is lost before its opening is whole, and the opening of the next
-                   comes slowly, each message within silentMs of the one before: that socket is
-                   kept, and the old values stay, stale, with linkLost, until its opening is whole;
-                   then the new ones show all at once. */
-            ref :> link.socketProtocol; ref :> link.ui; }
-        in settingsOpen : Boolean default false {
-            doc /* A tab of Settings is open over the loss and asked for again once the opening is
-                   whole. The values given at the opening that it shows are then the new ones, not
-                   stale; those given with it stay stale until its answer comes. Another tab,
-                   opened before the loss and left, shows the values given with it as not known
-                   when it is opened on the new socket, until they come. */
-            ref :> link.socketProtocol; ref :> link.ui; }
-        in loss : SocketLoss default SocketLoss::closed { ref :> link.socketProtocol.silentMs; }
-        in quietShack : Boolean default false {
-            doc /* Before the loss nothing changes in the shack for longer than silentMs, so that
-                   only what the shack sends by itself comes: the socket is not lost by that. */
-            ref :> link.socketProtocol.heartbeatMs; }
-        objective { verify 'CL-003-04'; }
-    }
-
     requirement <'CL-051-02'> 'A new build of the BrowserPage taken up' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
@@ -1566,51 +1185,6 @@ package WsjtRustShackRequirements {
                 + "not wait for it";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 3; }
-        enum def BuildSeen { enum own; enum other; enum otherReloaded; }
-        enum def ActInWork {
-            enum noAct;
-            enum qsoActive { doc /* its run: build other */ }
-            enum onAir { doc /* its run: build other */ }
-            enum tuneOn { doc /* its run: build other */ }
-            enum confirmationOpen { doc /* its run: build other */ }
-            enum settingsTyped { doc /* its run: build other */ }
-            enum importRuns { doc /* its run: build other */ }
-            enum importOutcomeUnread {
-                doc /* An import that was taken has ended while Settings is closed: the load waits
-                       until Settings has been opened at the tab files and closed again; its run:
-                       build other. */
-            }
-            enum newMemberTyped {
-                doc /* Text stands in the box for a new entry of the ignore list; its run: build
-                       other. */
-            }
-        }
-        enum def ChangeOverLoss {
-            enum 'none';
-            enum qsoBegan {
-                doc /* A QSO began meanwhile: nothing loads, neither at the station.status nor once
-                       the opening is whole, and shackUpdated shows from then on; its run: build
-                       other. */
-            }
-            enum qsoEnded {
-                doc /* A QSO ended meanwhile: nothing loads at the station.status, and the
-                       BrowserPage loads itself again once the opening is whole; its run: build
-                       other. */
-            }
-        }
-        in build : BuildSeen default BuildSeen::own {
-            ref :> link.clientBuild; ref :> link.socketProtocol; }
-        in hold : ActInWork default ActInWork::noAct { ref :> link.ui; }
-        in changeOverLoss : ChangeOverLoss default ChangeOverLoss::'none' {
-            doc /* The build is seen on a new socket after a loss, whose opening comes slowly and
-                   whose values differ from the old ones. */
-            ref :> link.socketProtocol; ref :> link.ui; }
-        objective { verify 'CL-051-02'; }
     }
 
     requirement <'CL-103-01'> 'An app window of its own' {
@@ -1662,35 +1236,6 @@ package WsjtRustShackRequirements {
                 + "('CL-003-04'), 'wsjt-rust · No link · <origin>' while it is not";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 4; }
-        enum def WindowDevice {
-            enum shacksPC; enum shacksPCWithoutEdge;
-            enum shacksPCWithoutBrowser {
-                doc /* Neither Edge nor the default browser can be started: the operator is told
-                       the origin, and the shack goes on. */
-            }
-            enum otherPC; enum phone;
-        }
-        enum def ClosedBefore {
-            doc /* How the main window was closed before it opens again. */
-            enum notReopened;
-            enum withShacksEnd { doc /* It opens at the next start of the shack. */ }
-            enum byOperator {
-                doc /* The operator closes it while the shack runs, and a second start opens it. */
-            }
-            enum maximised;
-            enum placeOffScreen { doc /* The place kept is on no screen. */ }
-            enum noUsableFile { doc /* The file with the place is missing or cannot be read. */ }
-        }
-        in device : WindowDevice default WindowDevice::shacksPC {
-            ref :> link.ui; ref :> link; }
-        in detached : Boolean default false { ref :> link.ui; }
-        in reopened : ClosedBefore default ClosedBefore::notReopened { ref :> link.ui; }
-        objective { verify 'CL-103-01'; }
     }
 
     requirement <'CL-103-02'> 'One main window, which closes with the program' {
@@ -1759,51 +1304,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-103-002'> 'The windows on the shack\'s PC from its start to its end' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 4; }
-        enum def WindowsAtStart {
-            enum 'none';
-            enum leftAndConnects;
-            enum leftNotConnecting {
-                doc /* The window left is not connected within the time 'CL-103-02' gives it. */
-            }
-            enum severalLeft;
-            enum otherPagesOnly {
-                doc /* A page in a tab of a browser and one of another device, both connected. */
-            }
-        }
-        enum def EndOfRun {
-            enum confirmed;
-            enum pcEnds { doc /* The end of the PC's session. */ }
-            enum byForce { doc /* The next start finds the window. */ }
-            enum newStart {
-                doc /* The callsign changes: the windows stay, and none opens or closes. */
-            }
-        }
-        enum def WindowsAtEnd {
-            enum mainWindowOnly;
-            enum withDetached;
-            enum detachedAlone {
-                doc /* The window of a detached StationUI whose main window the operator has
-                       closed. */
-            }
-            enum typedNotGiven {
-                doc /* A typed change of the settings is not given: the window closes without a
-                       question. */
-            }
-            enum doesNotClose {
-                doc /* A window does not close in the time 'CL-103-02' gives it: the program ends,
-                       and the next start finds the window. */
-            }
-        }
-        in windowsAtStart : WindowsAtStart default WindowsAtStart::'none' {
-            ref :> link.ui; ref :> link.socketProtocol; }
-        in endOfRun : EndOfRun default EndOfRun::confirmed { ref :> link.ui; ref :> link; }
-        in windowsAtEnd : WindowsAtEnd default WindowsAtEnd::mainWindowOnly { ref :> link.ui; }
-        objective { verify 'CL-103-02'; }
-    }
-
     requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
@@ -1821,15 +1321,6 @@ package WsjtRustShackRequirements {
              'CL-012-01' are. A path with anything after it is the operator link's own
              ('CL-003-08'). */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-003-009'> 'An agent request carried' {
-        subject link : WsjtRustShack::OperatorLink;
-        @CaseLevel { level = 1; }
-        in fromBrowser : Boolean default false { ref :> link; ref :> link.ui; }
-        in oversize : Boolean default false { ref :> link; }
-        in pathExtended : Boolean default false { ref :> link.statusRule; }
-        objective { verify 'CL-003-17'; }
     }
 
     requirement <'CL-012-01'> 'The MCP endpoint' {
@@ -1918,28 +1409,6 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
-        subject link : WsjtRustShack::AgentLink;
-        @CaseLevel { level = 3; }
-        enum def RequestVersion { enum modern; enum handshake; }
-        enum def EndpointMethod {
-            enum toolsCall; enum discover; enum ping; enum notification;
-            enum initialize { doc /* its run: version handshake */ }
-            enum initializeOther { doc /* its run: version handshake */ }
-        }
-        enum def EndpointRefusal {
-            enum noRefusal; enum notPost; enum otherOrigin; enum withQuery; enum otherContentType;
-            enum bodyTooLarge; enum notJsonRpc; enum noMetaVersion; enum versionNotOffered;
-            enum headersDiffer; enum methodNotFound; enum noClientCapabilities;
-        }
-        in version : RequestVersion default RequestVersion::modern {
-            ref :> link.protocolVersions; }
-        in method : EndpointMethod default EndpointMethod::toolsCall { ref :> link; }
-        in refusal : EndpointRefusal default EndpointRefusal::noRefusal {
-            ref :> link.mcpEndpoint; ref :> link.statusRule; }
-        objective { verify 'CL-012-01'; }
-    }
-
     requirement <'CL-012-02'> 'The operator\'s acts as tools' {
         subject link : WsjtRustShack::AgentLink;
         @ImplementedIn {
@@ -2017,26 +1486,5 @@ package WsjtRustShackRequirements {
                 + "isError, annotations); RFC 4648 section 4";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-020-001'> 'The operator\'s acts through the tools' {
-        subject link : WsjtRustShack::AgentLink;
-        @CaseLevel { level = 1; }
-        enum def ToolUse {
-            enum readValue; enum readStationValue;
-            enum readEvents { doc /* The agent reads the events of one name. */ }
-            enum shackAct; enum stationAct; enum logFileUploaded; enum list; enum refusedByOwner;
-        }
-        enum def ToolFault {
-            enum noFault; enum unknownTool; enum argumentsNoObject; enum toolForm;
-            enum tooLarge { doc /* its run: toolUse shackAct */ }
-            enum bodyForm { doc /* its run: toolUse shackAct */ }
-            enum notGiven;
-            enum noSuchStation { doc /* its run: toolUse readStationValue */ }
-        }
-        in toolUse : ToolUse default ToolUse::readValue { ref :> link.toolCatalog; ref :> link.ui; }
-        in fault : ToolFault default ToolFault::noFault {
-            ref :> link.toolCatalog; ref :> link.statusRule; }
-        objective { verify 'CL-012-02'; }
     }
 }

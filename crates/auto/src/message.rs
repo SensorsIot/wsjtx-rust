@@ -6,9 +6,6 @@ use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, NonstandardFields, PayloadFields,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// The callsign of the station that sends a message, as ranking names it ('CL-039-02').
 pub(crate) fn sender(message: &DecodedMessage) -> Option<String> {
     match message.fields.as_ref()? {

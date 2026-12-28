@@ -3,6 +3,7 @@
 
 mod common;
 
+<<<<<<< HEAD
 use common::radio::{
     set_radio_mode, set_second_vfo_radio_mode, width_of, Does, LSB, OWN_WIDTH_HZ, USB_DATA, X,
 };
@@ -13,8 +14,12 @@ use wsjt_rust_radiocontroller::{
     RadioNotReady, SetTxPower, SplitOperation,
 };
 use wsjt_rust_transmit::TransmitterUse;
+=======
+use common::radio::X;
+use common::{Setup, World};
+use wsjt_rust_radiocontroller::{HamlibExchange, SetTxPower};
+>>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 
-const REJECTED: Does = Does::Fails(ExchangeFailure::Rejected);
 const POWER: [X; 2] = [X::ReadOutputPower, X::SetOutputPower];
 
 fn set_power(w: &mut World, power_pct: i64) {
@@ -24,61 +29,10 @@ fn set_power(w: &mut World, power_pct: i64) {
 }
 
 #[track_caller]
-fn until_dial(w: &mut World, hz: f64) {
-    w.until("the dial read back", 3000, |w| {
-        w.slice(A).actual_dial_frequency_hz == Some(hz)
-    });
-}
-
-#[track_caller]
 fn until_power(w: &mut World, pct: i64) {
     w.until("the power read back", 3000, |w| {
         w.twin().actual_power_pct == Some(pct)
     });
-}
-
-/// The fault of a value that cannot be set back began once, and the link is there.
-#[track_caller]
-fn not_set_back(w: &World, mark: usize) {
-    assert_eq!(w.halt_causes(mark), [HaltCause::RadioDiffers]);
-    assert_eq!(w.rc.retry_after_ms(), None);
-    assert!(!w.not_ready().contains(&RadioNotReady::LinkMissing));
-}
-
-// Proves: TC-044-012-P
-#[test]
-fn a_dial_that_differs_is_read_set_and_read_back() {
-    let mut w = World::linked(Setup::cat());
-    let mark = w.mark();
-    w.choose_band(A, "40m");
-    until_dial(&mut w, DIAL_40M_FT8);
-    w.run_ms(50);
-    let exchanges = w.exchanges(mark);
-    let set = HamlibExchange::SetFrequency(DIAL_40M_FT8);
-    let at = exchanges.iter().position(|e| *e == set).expect("the set");
-    assert_eq!(w.count(mark, X::SetFrequency), 1);
-    assert_eq!(w.count(mark, X::SetRadioMode), 0);
-    assert!(exchanges[..at].contains(&HamlibExchange::ReadFrequency));
-    assert_eq!(exchanges[at + 1], HamlibExchange::ReadFrequency);
-    let end = &exchanges[at + 2..];
-    assert!(end.contains(&HamlibExchange::ReadRadioMode), "{end:?}");
-    assert!(end.contains(&HamlibExchange::ReadFrequency), "{end:?}");
-    assert!(!w.slice(A).value_not_set_back);
-    assert_eq!(w.halt_causes(mark), []);
-}
-
-// Factor: differs=false
-// Proves: TC-044-012-P
-#[test]
-fn a_value_that_is_the_desired_one_is_not_set() {
-    let mut w = World::linked(Setup::cat());
-    w.radio.set(|r| r.dial_hz = DIAL_40M_FT8);
-    let mark = w.mark();
-    w.choose_band(A, "40m");
-    until_dial(&mut w, DIAL_40M_FT8);
-    w.run_ms(1000);
-    assert_eq!(w.count(mark, X::SetFrequency), 0);
-    assert!(!w.slice(A).value_not_set_back);
 }
 
 // Factor: changedValue=outputPower
@@ -99,6 +53,7 @@ fn the_output_power_is_read_set_and_read_back() {
         assert_eq!(w.halt_causes(mark), []);
     }
 }
+<<<<<<< HEAD
 
 // Factor: changedValue=outputPower
 // Proves: TC-044-012-E
@@ -651,3 +606,5 @@ fn a_radio_mode_lost_in_the_setting_of_the_dial_is_seen_at_its_end() {
     assert_eq!(w.count(mark, X::SetRadioMode), 0, "nothing is set twice");
     not_set_back(&w, mark);
 }
+=======
+>>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c

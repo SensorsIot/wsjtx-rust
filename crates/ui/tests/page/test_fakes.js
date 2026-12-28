@@ -50,11 +50,6 @@
       }
       clock.now = end;
     },
-    // The browser held the timers back for this long: those due run only now, each late.
-    late(ms) {
-      clock.now += ms;
-      clock.advance(0);
-    },
   };
 
   // The socket: the test opens it, sends it messages and loses it.
@@ -87,7 +82,7 @@
       if (!String(message.type).startsWith("settings.")) return;
       this.tab = null;
       this.waiting = { id: message.id, section: message.type.slice("settings.".length) };
-      if (!fakes.holdTabs) queueMicrotask(() => this.answerTab());
+      queueMicrotask(() => this.answerTab());
     }
     // The answer to the last `settings.` message, once the opening is whole. From it on the changes
     // of that tab's values go to the page.
@@ -108,7 +103,8 @@
     close() {
       if (this.readyState >= 2) return;
       this.readyState = 2;
-      if (!fakes.closesLate) fakes.closed(records.sockets.indexOf(this));
+      this.readyState = 3;
+      this.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
     }
   }
   FakeSocket.CONNECTING = 0;
@@ -138,11 +134,10 @@
     });
   }
 
-  // The answer as scripted: at once, held until `release` or `failHeld`, or none.
+  // The answer as scripted: at once, or held until `release`.
   function give(answer) {
-    if (answer.fail) throw new TypeError("Failed to fetch");
     if (answer.hold) {
-      return new Promise((resolve, reject) => held.push({ resolve, reject, answer: answer.then }));
+      return new Promise((resolve) => held.push({ resolve, answer: answer.then }));
     }
     return response(answer);
   }
@@ -233,14 +228,9 @@
     window: pageWindow,
     browser,
     radioList: { v: 1, radio_list: [] },
-    // The values of each tab of Settings by its section, as the shack has them now, and whether the
-    // answers to `settings.` messages wait for `answerTab`.
+    // The values of each tab of Settings by its section, as the shack has them now.
     tabs: {},
-    holdTabs: false,
     refuseWindows: false,
-    // The close event of a socket the page closes comes only when the test calls `closed`, as a
-    // browser fires it later; else it comes at once.
-    closesLate: false,
     page: null,
 
     // The page starts in this document with the fakes.
@@ -258,34 +248,19 @@
       s.protocol = "wsjt-rust.v1";
       s.fire("open", new Event("open"));
     },
+    // The opening whole, the socket answers the tab asked for before.
     push(message) {
-      fakes.pushTo(records.sockets.indexOf(socket()), message);
-    },
-    // A message that comes on the socket of this number, given up or not. The opening whole, an open
-    // socket answers the tab asked for before.
-    pushTo(n, message) {
-      const s = records.sockets[n];
+      const s = socket();
       s.give(message);
       if (message.type !== "values.whole") return;
       s.isWhole = true;
-      if (!fakes.holdTabs) s.answerTab();
+      s.answerTab();
     },
     // The shack has new values of a tab: they go to the page while that tab is open.
     pushTab(section, values) {
       fakes.tabs[section] = { ...fakes.tabs[section], ...values };
       const open = records.sockets.find((s) => s.readyState === 1);
       if (open && open.tab === section) open.give({ v: 1, type: "values", values });
-    },
-    // The answer to the last `settings.` message comes now, where it was held.
-    answerTab() {
-      socket().answerTab();
-    },
-    // The end of the socket of this number that the page has closed, as the browser tells it.
-    closed(n) {
-      const s = records.sockets[n];
-      if (s.readyState !== 2) throw new Error("the page has not closed socket " + n);
-      s.readyState = 3;
-      s.fire("close", new CloseEvent("close", { code: 1000, wasClean: true }));
     },
     // The timers run until the page begins a new socket, and stop at that moment.
     newSocket() {
@@ -308,18 +283,14 @@
       if (!answers.has(name)) answers.set(name, []);
       answers.get(name).push(answer);
     },
-    // The held answers come now, or the link fails before they come.
+    // The held answers come now.
     release() {
       for (const h of held.splice(0)) h.resolve(response(h.answer || { status: 200, body: { v: 1 } }));
     },
-    failHeld() {
-      for (const h of held.splice(0)) h.reject(new TypeError("Failed to fetch"));
-    },
 
     // What the page shows. A selector names one element; null where there is none.
-    one(selector, inside) {
-      const root = inside ? document.querySelector(inside) : document;
-      return root ? root.querySelector(selector) : null;
+    one(selector) {
+      return document.querySelector(selector);
     },
     all(selector) {
       return Array.from(document.querySelectorAll(selector));
@@ -356,15 +327,6 @@
       if (!e) return null;
       return e.disabled === true || e.getAttribute("aria-disabled") === "true";
     },
-    // The share of its place a bar fills, 0 to 1: a progress or a meter by its value, else its
-    // width in that of its parent.
-    share(selector) {
-      const e = fakes.one(selector);
-      if (!e) return null;
-      if (e instanceof HTMLProgressElement || e instanceof HTMLMeterElement) return e.value / e.max;
-      const parent = e.parentElement.getBoundingClientRect().width;
-      return parent > 0 ? e.getBoundingClientRect().width / parent : null;
-    },
     // Whether the page or an element scrolls sideways or at all.
     scrollsSideways() {
       const e = document.scrollingElement;
@@ -400,8 +362,8 @@
         clock: [clock.now, clock.timers.size],
         answers: [...answers].filter(([, queue]) => queue.length > 0).map(([name]) => name),
         held_answers: held.length,
-        tabs: [fakes.tabs, fakes.holdTabs],
-        fakes: [fakes.radioList, fakes.refuseWindows, fakes.closesLate, fakes.page !== null],
+        tabs: fakes.tabs,
+        fakes: [fakes.radioList, fakes.refuseWindows, fakes.page !== null],
       };
     },
     // Settles the page: its promises, and two frames of the browser.

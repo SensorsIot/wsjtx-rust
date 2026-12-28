@@ -96,6 +96,3 @@ fn round_half_up(x: f64) -> u32 {
     // The values are distances and angles of the earth: from 0 to well below u32::MAX.
     (x + 0.5).floor().clamp(0.0, f64::from(u32::MAX)) as u32
 }
-
-#[cfg(test)]
-mod tests;

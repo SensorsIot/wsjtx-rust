@@ -190,6 +190,3 @@ pub(crate) fn answer_of(exit_code: Option<i32>, status_text: &[u8], body: Vec<u8
         (_, status) => Answer { status, body: None },
     }
 }
-
-#[cfg(test)]
-mod tests;

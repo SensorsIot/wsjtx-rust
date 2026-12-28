@@ -161,6 +161,3 @@ pub(crate) fn uuid_v4(random: [u32; 4]) -> String {
         &hex[20..32]
     )
 }
-
-#[cfg(test)]
-mod tests;

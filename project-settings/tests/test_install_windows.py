@@ -195,6 +195,46 @@ class InstalledProgram(Folder):
         self.assertIn(str(self.places.program_folder / "start.ps1"), said)
 
 
+class AddressWhileSaving(Folder):
+    """The program's address while it saves: a settings file is away between the two steps of its replacing."""
+    REAL = "127.0.0.1:34567"
+
+    def setUp(self):
+        super().setUp()
+        self.settings = self.places.data / kept_files.SHACK_SETTINGS
+        self.journal = self.places.data / kept_files.JOURNALS[0]
+
+    def save(self, *_):
+        """What the program does in its second step."""
+        self.settings.write_text(json.dumps({"web_bind": self.REAL}), encoding="utf-8")
+        self.journal.unlink(missing_ok=True)
+
+    def test_a_file_away_beside_the_open_journal_is_waited_for(self):
+        self.journal.write_text("{}", encoding="utf-8")
+        with mock.patch.object(kept_files.time, "sleep", side_effect=self.save) as waited:
+            self.assertEqual(kept_files.web_bind(self.places.data), self.REAL)
+        waited.assert_called_once()
+
+    def test_a_file_that_is_held_is_waited_for(self):
+        self.save()
+        held, read = [self.settings], Path.read_bytes
+
+        def read_bytes(path):
+            if path in held:
+                held.remove(path)
+                raise PermissionError(13, "held", str(path))
+            return read(path)
+        with mock.patch.object(Path, "read_bytes", read_bytes):
+            self.assertEqual(kept_files.web_bind(self.places.data), self.REAL)
+
+    def test_the_address_of_the_first_start_only_where_no_settings_are_saved(self):
+        with mock.patch.object(kept_files.time, "sleep", side_effect=AssertionError("waited")):
+            self.assertEqual(kept_files.web_bind(self.places.data), kept_files.WEB_BIND)
+        self.journal.write_text("{}", encoding="utf-8")
+        with mock.patch.object(kept_files.limits, "SAVING", 0.1), self.assertRaisesRegex(Unreachable, "is not known"):
+            kept_files.web_bind(self.places.data)
+
+
 class Build(Folder):
     def setUp(self):
         super().setUp()

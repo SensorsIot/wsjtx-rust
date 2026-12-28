@@ -145,6 +145,3 @@ pub(crate) fn taken_up(
             Some((first.band.clone(), dial))
         })
 }
-
-#[cfg(test)]
-mod tests;

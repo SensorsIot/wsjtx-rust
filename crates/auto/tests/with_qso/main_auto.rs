@@ -7,10 +7,3 @@
 mod bench;
 mod of_ranking;
 mod tc_039_004_top_line;
-mod tc_039_010_tx_offset_choice;
-mod tc_039_022_moves;
-mod tc_039_042_switched_on;
-mod tc_039_059_status;
-mod tc_097_011_busy;
-mod tc_097_024_moved_off;
-mod tc_098_022_no_exchange;

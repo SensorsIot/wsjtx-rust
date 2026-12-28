@@ -10,38 +10,20 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::Continent as RankingContinent;
-use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage, WhyText};
+use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
     OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
-    WaterfallRows,
 };
 use wsjt_rust_shacklog::LogFileRead;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
-use wsjt_rust_ui::{
-    ActAnswer, ActId, LinksSeam, ShackValue, SourcedItem, StationAct, StationItem,
-    StationLinksSeam, StationOwnersSeam, StationUI, StationUISeams, StationValue,
-    TransmitCondition,
-};
+use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitCondition};
 
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
 
-/// The two highlights of TC-007-006's rowGround: one with black text, which the fixtures give, and
-/// one with white text.
+/// The highlight the fixtures give, one with black text.
 pub const BLACK_ON: &str = "#ff6666";
-pub const WHITE_ON: &str = "#0000ff";
-
-/// The UTC of a moment, HH:MM:SS.
-pub fn utc(ms: i64) -> String {
-    let seconds = ms.div_euclid(1000).rem_euclid(86_400);
-    format!(
-        "{:02}:{:02}:{:02}",
-        seconds / 3600,
-        seconds / 60 % 60,
-        seconds % 60
-    )
-}
 
 /// The display settings of the first start.
 pub fn display() -> DisplaySettings {
@@ -145,26 +127,6 @@ pub fn desired(offer: BandOffer) -> BandOffer {
     }
 }
 
-/// The offer, outside what the radio can be set to or transmit on.
-pub fn outside(offer: BandOffer) -> BandOffer {
-    BandOffer {
-        outside_radio: true,
-        ..offer
-    }
-}
-
-/// What the slice twin gives when the station on 20 m goes from 14.074 to 14.090 MHz: the dial and
-/// the desired offer change, the band stays.
-pub fn dial_on_the_same_band() -> Vec<StationValue> {
-    vec![
-        StationValue::ActualDialFrequency(Some(14_090_000.0)),
-        StationValue::BandOffers(vec![
-            offer("20m", 14_074_000),
-            desired(offer("20m", 14_090_000)),
-        ]),
-    ]
-}
-
 /// The StationUI's values of a station on 20 m FT8, receiving, Auto off, nothing wrong.
 pub fn station_base(station: StationLetter) -> Vec<StationValue> {
     let abilities = vec![
@@ -266,11 +228,6 @@ pub fn without_station(
 /// The theme of the display settings.
 pub fn theme(theme: Theme) -> ShackValue {
     display_with(|d| d.theme = theme)
-}
-
-/// The rows of the waterfall.
-pub fn rows(rows: WaterfallRows) -> ShackValue {
-    display_with(|d| d.waterfall_rows = rows)
 }
 
 /// The text of a hashed callsign that is not filled in.
@@ -432,28 +389,6 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
     }
 }
 
-/// The RankedMessage of a message to the shack's callsign from a hashed callsign not filled in, with
-/// this report: it names no other station, so it has no rank and no facts of one.
-pub fn from_unresolved_hash(number: u32, report: &str, period_start_ms: i64) -> RankedMessage {
-    let content = format!("HB9BLA {NOT_FILLED_IN} {report}");
-    let decoded_message = decoded(number, &content, period_start_ms);
-    let Some(PayloadFields::Standard(fields)) = &decoded_message.fields else {
-        panic!("a standard message: {decoded_message:?}");
-    };
-    let sender = &fields.from_callsign;
-    assert_eq!(sender.callsign_kind, CallsignFieldKind::IsHash);
-    assert_eq!(sender.text, None, "not filled in");
-    RankedMessage {
-        decoded_message,
-        rank: None,
-        result_kind: None,
-        why: Some(WhyText::NO_OTHER_STATION.into()),
-        dxcc_entity: None,
-        grid_distance: None,
-        ..ranked(number, &content, period_start_ms)
-    }
-}
-
 /// The RankedList of a period with these RankedMessages, in their order, complete.
 pub fn ranked_list(period_start_ms: i64, ranked_messages: Vec<RankedMessage>) -> RankedList {
     let first = ranked_messages
@@ -496,15 +431,6 @@ pub fn sourced(item: StationItem) -> SourcedItem {
     }
 }
 
-/// This RankedList as the StationUI gives it for a period that a change of the band or OperatingMode
-/// has hidden: with the mark hidden ('CL-003-08').
-pub fn of_hidden_period(list: RankedList) -> SourcedItem {
-    SourcedItem {
-        hidden: true,
-        ..sourced(StationItem::RankedList(Box::new(list)))
-    }
-}
-
 /// The items of one period: its RankedMessages and then its RankedList.
 pub fn period(period_start_ms: i64, ranked_messages: Vec<RankedMessage>) -> Vec<SourcedItem> {
     let mut items: Vec<SourcedItem> = ranked_messages
@@ -516,37 +442,6 @@ pub fn period(period_start_ms: i64, ranked_messages: Vec<RankedMessage>) -> Vec<
         ranked_messages,
     )))));
     items
-}
-
-/// The owners and the links of a StationUI that is given no act: they take nothing.
-struct Quiet;
-
-impl StationOwnersSeam for Quiet {
-    fn request(&mut self, _id: ActId, act: StationAct) {
-        panic!("no act is given in this run: {act:?}");
-    }
-}
-
-impl LinksSeam<StationValue> for Quiet {
-    fn shown_value(&mut self, _value: &StationValue) {}
-    fn act_answer(&mut self, _id: ActId, _answer: ActAnswer) {}
-}
-
-impl StationLinksSeam for Quiet {
-    fn shown_item(&mut self, _item: &SourcedItem) {}
-}
-
-/// The real StationUI with these values, for what it gives a BrowserPage at its opening
-/// (StationUI::shown).
-pub fn quiet_station_ui(values: Vec<StationValue>) -> StationUI {
-    let mut ui = StationUI::new(StationUISeams {
-        owners: Box::new(Quiet),
-        links: Box::new(Quiet),
-    });
-    for value in values {
-        ui.value(value);
-    }
-    ui
 }
 
 /// Three CQs of one period, ranked in this order.

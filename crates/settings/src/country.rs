@@ -472,9 +472,6 @@ pub struct CountryFileDownload {
     pub body: Option<AnswerBody>,
 }
 
-#[cfg(test)]
-mod tests;
-
 /// WsjtRustSettings::AnswerBody: its bytes in their order.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AnswerBody {

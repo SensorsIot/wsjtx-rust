@@ -601,6 +601,3 @@ fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
         tx_message: status.message_to_send.clone().unwrap_or_default(),
     }
 }
-
-#[cfg(test)]
-mod tests;

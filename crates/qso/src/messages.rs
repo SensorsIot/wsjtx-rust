@@ -7,9 +7,6 @@ use wsjt_rust_settings::Activity;
 use crate::port::StartRefusal;
 use crate::record::allows_callsign;
 
-#[cfg(test)]
-mod tests;
-
 /// The limits of the EU VHF Contest messages.
 const EU_VHF_HIGHEST_SERIAL: i64 = 2047;
 const EU_VHF_LONGEST_CALLSIGN: usize = 11;

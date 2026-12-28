@@ -25,17 +25,6 @@ pub fn uuid(n: u32) -> String {
     format!("{n:08x}-0000-4000-8000-{n:012x}")
 }
 
-/// Days from the Unix epoch to the day of the civil calendar (H. Hinnant, days_from_civil).
-pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = if month <= 2 { year - 1 } else { year };
-    let era = if y >= 0 { y } else { y - 399 } / 400;
-    let yoe = y - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
 /// The civil day of a count of days from the Unix epoch (H. Hinnant, civil_from_days).
 pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
@@ -48,11 +37,6 @@ pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-pub fn utc_ms(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
-    let days = days_from_civil(year, month, day);
-    ((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000
 }
 
 /// YYYYMMDD and HHMMSS of a moment in ms of UTC.
@@ -72,11 +56,6 @@ pub fn selected_at(ms: i64) -> String {
     let in_day = ms.rem_euclid(DAY_MS) / 1000;
     let (h, mi, s) = (in_day / 3600, in_day / 60 % 60, in_day % 60);
     format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}Z")
-}
-
-/// The Julian day number of a UTC moment, as QDate gives it.
-pub fn julian_day(ms: i64) -> i64 {
-    ms.div_euclid(DAY_MS) + 2_440_588
 }
 
 /// A complete CompletedQSO of a station's QSO, with the other station `CALLS[n % 10]`, its start
@@ -599,12 +578,6 @@ pub fn created(ms: i64) -> String {
     format!("{date} {time}")
 }
 
-/// The text of Logged ADIF of a record (LoggedFields).
-pub fn logged_adif(r: &ShackLogRecord) -> String {
-    let fields = written_fields(r, &["lotw_qsl_sent", "lotw_qslsdate"]).join(" ");
-    format!("\n<adif_ver:5>3.1.8\n<programid:8>WSJTRUST\n<EOH>\n{fields} <EOR>")
-}
-
 /// Cabrillo: a value left-aligned in `width` characters, written whole when it is longer.
 pub fn left(value: &str, width: usize) -> String {
     format!("{value:<width$}")
@@ -686,25 +659,5 @@ pub fn full_header() -> wsjt_rust_settings::CabrilloHeader {
         operator_name: s("Andreas"),
         address1: s("Street 1"),
         address2: s("8000 Zurich"),
-    }
-}
-
-/// A Cabrillo header with no value.
-pub fn empty_header() -> wsjt_rust_settings::CabrilloHeader {
-    wsjt_rust_settings::CabrilloHeader {
-        location: None,
-        contest_name: None,
-        header_callsign: None,
-        category_operator: None,
-        category_transmitter: None,
-        category_power: None,
-        category_assisted: None,
-        category_band: None,
-        claimed_score: None,
-        operators: None,
-        club: None,
-        operator_name: None,
-        address1: None,
-        address2: None,
     }
 }

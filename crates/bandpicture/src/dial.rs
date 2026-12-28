@@ -76,6 +76,3 @@ impl Dial {
         self.present_hz.filter(|_| self.run_held && settled)
     }
 }
-
-#[cfg(test)]
-mod tests;

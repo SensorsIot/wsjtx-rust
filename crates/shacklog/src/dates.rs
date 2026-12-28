@@ -138,6 +138,3 @@ pub(crate) fn time_of_ms(ms: i64) -> String {
 pub(crate) fn julian_day(days: i64) -> i64 {
     days + JULIAN_DAY_OF_UNIX_EPOCH
 }
-
-#[cfg(test)]
-mod tests;

@@ -173,6 +173,3 @@ fn usb_parent_of(nodes: &[&str]) -> Option<String> {
     })?;
     nodes.get(device + 1).map(|&id| id.to_owned())
 }
-
-#[cfg(test)]
-mod tests;

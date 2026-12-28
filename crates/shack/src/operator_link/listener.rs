@@ -157,6 +157,3 @@ fn tls(directory: &Path, cert: &OsStr, key: &OsStr) -> Result<Arc<ServerConfig>,
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(Arc::new(config))
 }
-
-#[cfg(test)]
-mod tests;

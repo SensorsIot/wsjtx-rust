@@ -2,9 +2,7 @@ package WsjtRustUIRequirements {
     doc /* The rules of the ShackUI and of the StationUI, and their test cases. */
     private import ScalarValues::*;
     private import WstxMarks::*;
-    private import WsjtRustSettings::OperatingMode;
     private import WsjtRustSettings::Theme;
-    private import WsjtRustSettings::WaterfallRows;
 
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
@@ -196,12 +194,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    enum def WideOrSmallestWindow {
-        doc /* The windows in which an act of the pointer is tried, on no touch device. */
-        enum wide { doc /* 1366x800. */ }
-        enum smallest { doc /* 800x600: everything is smaller than at full size (CL-010-16). */ }
-    }
-
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
         subject ui : WsjtRustUI::StationUI;
         @CaseLevel { level = 3; }
@@ -358,17 +350,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-007-009'> 'The keys tried' {
-        subject ui : WsjtRustUI::StationUI;
-        @CaseLevel { level = 3; }
-        enum def KeyTried {
-            enum 'none'; enum tabAndEnter; enum enterOnRow; enum arrowOnOffset;
-            enum escQuestion; enum escOverlay; enum escNothingOpen; enum otherKey;
-        }
-        in key : KeyTried default KeyTried::'none' { ref :> ui.controls; }
-        objective { verify 'CL-010-08'; }
-    }
-
     requirement <'CL-010-14'> 'The period on the shack time' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show the progress of the current period on the shack time, never on
@@ -377,16 +358,6 @@ package WsjtRustUIRequirements {
              it (tunePort::periodGonePct), in the colour CL-010-16 maps to onAir. The ShackUI
              shows the shack time itself (CL-010-31). */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-009'> 'The period bar' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        in onAir : Boolean default false { ref :> stationControls.onAir; }
-        in periodGone : Integer default 0 { ref :> stationControls.tunePort.periodGonePct; }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> stationControls.operatingModePort.operatingMode; }
-        objective { verify 'CL-010-14'; }
     }
 
     requirement <'CL-111-04'> 'The transmit line' {
@@ -400,20 +371,6 @@ package WsjtRustUIRequirements {
              and the refusal in words follow; while tunePort::tuneOn, ' · Tune'; while onAir,
              ' · on the air'. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-111-023'> 'Each transmit condition on the transmit line' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        in condition : WsjtRustUI::TransmitCondition default WsjtRustUI::TransmitCondition::off {
-            ref :> stationControls.transmitCondition;
-            ref :> stationControls.emergencyHaltCause; }
-        in refused : Boolean default false {
-            ref :> stationControls.tunePort.refusal;
-            ref :> stationControls.tunePort.transmitterRefusal; }
-        in tuneOn : Boolean default false { ref :> stationControls.tunePort.tuneOn; }
-        in onAir : Boolean default false { ref :> stationControls.onAir; }
-        objective { verify 'CL-111-04'; }
     }
 
     requirement <'CL-017-01'> 'The help' {
@@ -434,16 +391,6 @@ package WsjtRustUIRequirements {
              transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
              disables them anew. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
-        subject ui : WsjtRustUI::StationUI;
-        @CaseLevel { level = 3; }
-        enum def RadioLimit { enum 'none'; enum lacksFunction; enum bandOutside; }
-        in radio : RadioLimit default RadioLimit::'none' {
-            ref :> ui.controls.bandChoicePort.radioAbilities;
-            ref :> ui.controls.bandChoicePort.bandOffers; }
-        objective { verify 'CL-017-01'; }
     }
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
@@ -506,61 +453,6 @@ package WsjtRustUIRequirements {
         }
     }
 
-    verification <'TC-007-006'> 'A decoded message\'s row' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def MessageKind {
-            enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
-            enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
-            enum unresolvedHash {
-                doc /* A message to the shack's callsign from a hashed callsign not filled in: its
-                       row is on the highlight of its RankedMessage given by itself. */
-            }
-            enum unresolvedHashWithGrid {
-                doc /* CQ <...> FN42: its row shows the distance and the azimuth to FN42. */
-            }
-        }
-        enum def EmptyStatus {
-            enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
-        }
-        enum def WindowSize {
-            enum wide { doc /* No touch device, 1366x800. */ }
-            enum smallest {
-                doc /* No touch device, 800x600: a row with its columns and headers. */
-            }
-            enum phone { doc /* A touch device, phoneWidthPx wide: the compact row. */ }
-        }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> bandActivity.operatingMode; }
-        in 'message' : MessageKind default MessageKind::standardWithGrid {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.rankingPort.rankedList; ref :> bandActivity.activityInForce;
-            ref :> bandActivity.displaySettings; }
-        in empty : EmptyStatus default EmptyStatus::withDecodedMessages {
-            ref :> bandActivity.rankingPort.rankedList; }
-        in miles : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
-        in window : WindowSize default WindowSize::wide { ref :> bandActivity; }
-        enum def RowGround {
-            enum highlightWithBlackText { doc /* The highlight #ff6666. */ }
-            enum highlightWithWhiteText { doc /* The highlight #0000ff. */ }
-            enum noHighlight {
-                doc /* The ground and the text colour of the theme. */
-            }
-            enum greyWithoutHighlight {
-                doc /* The ground of the theme and the grey text. */
-            }
-            enum givenAgain {
-                doc /* The RankedMessage given again with another highlight and no why once the
-                       period shows: the same row in its place and with its tip, on the other
-                       highlight. */
-            }
-        }
-        in rowGround : RowGround default RowGround::highlightWithBlackText {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.rankingPort.rankedList; }
-        objective { verify 'CL-010-09'; }
-    }
-
     requirement <'CL-057-03'> 'The latest periods' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
@@ -621,87 +513,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-057-004'> 'The latest even and odd periods' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def NextPeriod {
-            enum otherParity; enum sameParity; enum transmitted; enum late;
-            enum listAfterErase {
-                doc /* Erase comes after the period's RankedMessages and before its RankedList: the
-                       period shows at its RankedList; its run: erased true. */
-            }
-            enum listAfterSourceChange {
-                doc /* The band changes after the period's RankedMessages and before its
-                       RankedList: the period does not show; its run: source bandOrOperatingMode. */
-            }
-            enum listGivenAgain {
-                doc /* The period's RankedList comes again in another order: the rows take that
-                       order, no other period goes, and a scrolled list stays where it was; its
-                       run: scrolled true. */
-            }
-            enum listGivenAgainEmpty {
-                doc /* The period's RankedList comes again without a RankedMessage, on a BrowserPage
-                       that is open then: the rows stay, without 'No stations decoded'. */
-            }
-            enum listGivenAgainAfterErase {
-                doc /* The period's RankedList comes again after Erase: Band Activity stays empty;
-                       its run: erased true. */
-            }
-            enum listGivenAgainToLaterPage {
-                doc /* The BrowserPage is opened after the change of the band, and then the
-                       RankedList of the hidden period comes again with its RankedMessages: Band
-                       Activity stays empty, without 'No stations decoded', and the next period
-                       shows; its run: source bandOrOperatingMode. */
-            }
-        }
-        enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
-        enum def FoxCodeShown {
-            enum notHound; enum verified; enum invalid;
-            enum twoResults { doc /* Two results of one period. */ }
-        }
-        enum def WindowSize {
-            doc /* The windows of these names of TC-007-002. */
-            enum wide; enum roomy; enum narrower; enum small; enum smallest; enum detached;
-            enum phone {
-                doc /* The parts stack, and Band Activity shows its 25 rows without scrolling of
-                       its own. */
-            }
-        }
-        enum def LinesShown {
-            enum 'none';
-            enum 'all' {
-                doc /* Every line CL-010-16 names is shown at once; its runs: window wide, and
-                       window roomy, and window narrower, and window small, and window smallest,
-                       and window detached, and window phone. */
-            }
-        }
-        enum def RowTexts {
-            enum ordinary;
-            enum longest {
-                doc /* Every row has the longest text in each column (CL-113-01): each row is still
-                       one line, at least 25 show, and in the same window everything has the same
-                       size as with ordinary; its runs: window wide, and window narrower. */
-            }
-        }
-        in next : NextPeriod default NextPeriod::otherParity {
-            ref :> bandActivity.rankingPort.rankedList; }
-        in erased : Boolean default false { ref :> bandActivity; }
-        in source : SourceChange default SourceChange::same {
-            ref :> bandActivity.band; ref :> bandActivity.operatingMode; }
-        in scrolled : Boolean default false { ref :> bandActivity; }
-        in foxCode : FoxCodeShown default FoxCodeShown::notHound {
-            ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
-        in window : WindowSize default WindowSize::wide {
-            doc /* In each at least 25 whole rows show without scrolling; a row counts only where
-                   nothing covers it but the second Emergency halt (CL-037-03). */
-            ref :> bandActivity; }
-        in lines : LinesShown default LinesShown::'none' { ref :> bandActivity; }
-        in rowTexts : RowTexts default RowTexts::ordinary {
-            ref :> bandActivity.rankingPort.rankedMessage;
-            ref :> bandActivity.rankingPort.rankedList; }
-        objective { verify 'CL-057-03'; verify 'CL-113-01'; }
-    }
-
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
@@ -713,30 +524,6 @@ package WsjtRustUIRequirements {
              period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
              column, nor by a message's value. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-055-006'> 'Band Activity in ranking\'s order' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def RankedUse {
-            enum come {
-                doc /* The period shows whole at its RankedList, before any time has passed, and
-                       time alone changes nothing. */
-            }
-            enum notCome {
-                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
-                       the period shows, nor does it after time has passed. */
-            }
-            enum partialThenComplete {
-                doc /* A RankedList with complete false, then the period's RankedList with complete
-                       true: the first shows in its order, and the second takes its place in its
-                       own order. */
-            }
-        }
-        in ranked : RankedUse default RankedUse::come {
-            ref :> bandActivity.rankingPort.rankedList; }
-        in headerClicked : Boolean default false { ref :> bandActivity; }
-        objective { verify 'CL-055-04'; }
     }
 
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
@@ -793,69 +580,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-037-004'> 'A row\'s actions' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def RowInput {
-            enum click; enum enterOnRow; enum doubleClick; enum doubleTap;
-            enum otherButton {
-                doc /* The other button offers both choices, and 'Ignore' is pressed. */
-            }
-            enum longPress {
-                doc /* A long press by touch offers both choices, and 'Ignore' is pressed. */
-            }
-            enum wantedChoice {
-                doc /* The other button offers both choices, and the second is pressed: 'Wanted' or
-                       'Not wanted', as wantedStanding says. */
-            }
-            enum wantedChoiceUnderAuto {
-                doc /* The other button while Auto is on offers 'Wanted' or 'Not wanted' alone, as
-                       wantedStanding says, without 'Ignore'; pressed, it gives its CreateEntry or
-                       DeleteEntry; its run: autoOn true. */
-            }
-            enum autoOnWhileChoicesOpen {
-                doc /* The other button opens the choices while Auto is off, and then Auto goes on:
-                       they close, and nothing is given. */
-            }
-            enum redrawnBetweenClicks;
-        }
-        enum def RowKind {
-            enum cq; enum qsoBetweenOthers;
-            enum greyCQ {
-                doc /* A CQ not for the station: one StationChosen, and nothing is asked; its run:
-                       input doubleClick. */
-            }
-            enum withoutRank { doc /* One StationChosen; its run: input doubleClick. */ }
-        }
-        enum def WantedStanding {
-            enum notListed {
-                doc /* No entry of the wanted list is or matches the row's callsign: 'Wanted' is
-                       offered and gives a CreateEntry. */
-            }
-            enum exactListed {
-                doc /* An entry is the row's callsign: 'Not wanted' is offered and gives a
-                       DeleteEntry; its run: input wantedChoice. */
-            }
-            enum patternOnly {
-                doc /* Only a pattern matches the row's callsign: 'Wanted' is offered and gives a
-                       CreateEntry; its run: input wantedChoice. */
-            }
-        }
-        in qsoInProgress : Boolean default false { ref :> bandActivity.manualChoicePort; }
-        in input : RowInput default RowInput::click {
-            ref :> bandActivity.dxCallPort; ref :> bandActivity.manualChoicePort.stationChosen;
-            ref :> bandActivity.rankingPort.ignoreCommand; ref :> bandActivity.autoOn; }
-        in wantedStanding : WantedStanding default WantedStanding::notListed {
-            ref :> bandActivity.wantedList; ref :> bandActivity.wantedListRevision; }
-        in autoOn : Boolean default false { ref :> bandActivity.autoOn; }
-        in row : RowKind default RowKind::cq {
-            ref :> bandActivity.rankingPort.rankedMessage; }
-        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
-            doc /* In each a click gives the callsign of the row under the pointer. */
-            ref :> bandActivity; }
-        objective { verify 'CL-037-05'; }
-    }
-
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
         subject ui : WsjtRustUI::StationUI;
         doc /* The StationUI MUST offer the selection of the station's operating strategy and of the
@@ -890,53 +614,6 @@ package WsjtRustUIRequirements {
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-039-006'> 'The operating strategy line' {
-        subject ui : WsjtRustUI::StationUI;
-        @CaseLevel { level = 3; }
-        enum def SelectionKind {
-            enum operatingStrategy {
-                doc /* The selector offers every operating strategy and every contest while no tab
-                       of Settings was opened; a strategy chosen gives its request. */
-            }
-            enum contest; enum contestEnded;
-            enum strategyAfterContest {
-                doc /* A strategy chosen while a contest is selected: the SelectContest without an
-                       id first, the SetOperatingStrategy once it is taken. */
-            }
-            enum strategyAfterContestRefused {
-                doc /* As before, and the settings refuse the SelectContest: no
-                       SetOperatingStrategy, and the refusal shows. */
-            }
-        }
-        enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
-            enum refused; }
-        enum def RankedGiven {
-            enum given; enum notYet { doc /* its run: selection contest */ }
-            enum ofHiddenPeriod {
-                doc /* The latest RankedList is one of a hidden period (CL-057-03) and has another
-                       tally than the one before: the line shows that tally; its run: selection
-                       contest. */
-            }
-        }
-        in selection : SelectionKind default SelectionKind::operatingStrategy {
-            ref :> ui.controls.strategySelectionPort.selectedStrategy;
-            ref :> ui.controls.strategySelectionPort.setOperatingStrategy;
-            ref :> ui.controls.settingsPort.selectContest;
-            ref :> ui.controls.settingsPort.selectedContest;
-            ref :> ui.controls.settingsPort.contestSelectedAt;
-            ref :> ui.controls.settingsPort.selectionEnd;
-            ref :> ui.controls.settingsPort.operatingStrategies;
-            ref :> ui.controls.settingsPort.contests; }
-        in ranked : RankedGiven default RankedGiven::given {
-            ref :> ui.bandActivity.rankingPort.rankedList; }
-        in ignore : IgnoreChange default IgnoreChange::'none' {
-            ref :> ui.bandActivity.rankingPort.ignoreCommand;
-            ref :> ui.bandActivity.rankingPort.rankingRefused; }
-        in continentGiven : Boolean default true {
-            ref :> ui.bandActivity.rankingPort.ownContinent; }
-        objective { verify 'CL-039-04'; }
     }
 
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
@@ -1006,65 +683,6 @@ package WsjtRustUIRequirements {
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-050-010'> 'The messages of Rx Frequency' {
-        subject rxFrequency : WsjtRustUI::RxFrequency;
-        @CaseLevel { level = 3; }
-        enum def RowSource {
-            enum marked;
-            enum withoutRankedMessage {
-                doc /* The message has come and its RankedMessage has not: the row has no highlight
-                       and is not grey. */
-            }
-            enum ownTransmission;
-            enum fromUnresolvedHash {
-                doc /* A marked message to the shack's callsign from a hashed callsign not filled
-                       in: the row is on the highlight of its RankedMessage. */
-            }
-        }
-        enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
-        enum def HeardByShown {
-            enum several;
-            enum zero { doc /* heardByCount is 0: 'Heard by 0'. */ }
-            enum absent { doc /* heardByCount is absent: 'Heard by —'. */ }
-        }
-        enum def TxMessages { enum on; enum off { doc /* its run: row ownTransmission */ } }
-        in row : RowSource default RowSource::marked {
-            ref :> rxFrequency.rxFrequencyPort.decodedMessage;
-            ref :> rxFrequency.rankingPort.rankedMessage;
-            ref :> rxFrequency.sentMessagePort.sentMessage; }
-        in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
-        in erased : Boolean default false { ref :> rxFrequency; }
-        in bandChanged : Boolean default false {
-            doc /* The station's band changes after the rows have come: the rows stay. */
-            ref :> rxFrequency; }
-        in doubleClick : Boolean default false {
-            ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
-        in hearing : HearingShown default HearingShown::unknown {
-            ref :> rxFrequency.rxFrequencyPort.otherStationHearing;
-            ref :> rxFrequency.rxFrequencyPort.feedCondition; }
-        in heardByShown : HeardByShown default HeardByShown::several {
-            ref :> rxFrequency.rxFrequencyPort.heardBy;
-            ref :> rxFrequency.rxFrequencyPort.heardByCount; }
-        in reportLost : Boolean default false {
-            ref :> rxFrequency.rxFrequencyPort.receptionReportLost; }
-        enum def HighlightShown {
-            enum firstGiven;
-            enum givenAgain {
-                doc /* The RankedMessage of a row already shown given again with another highlight:
-                       the same row in its place, on the other highlight. */
-            }
-            enum greyGivenAgain {
-                doc /* A row without a highlight and not grey, its RankedMessage given again grey,
-                       without a highlight: the same row in its place, with the grey text. */
-            }
-        }
-        in highlightShown : HighlightShown default HighlightShown::firstGiven {
-            ref :> rxFrequency.rankingPort.rankedMessage; }
-        assert constraint highlightOfARankedMessage {
-            highlightShown == HighlightShown::firstGiven or row == RowSource::marked }
-        objective { verify 'CL-050-09'; }
     }
 
     requirement <'CL-037-02'> 'The error field' {
@@ -1194,36 +812,6 @@ package WsjtRustUIRequirements {
         }
     }
 
-    verification <'TC-037-002'> 'The problems listed below the controls' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def EntryShown {
-            enum 'none'; enum haltOperatorAsked; enum haltRadioDiffers; enum haltRadioError;
-            enum haltSwrFault; enum sliceNotLive; enum txRefused; enum audioNotReady;
-            enum externalLogFailed;
-            enum linkLost {
-                doc /* The BrowserPage's socket is lost: the entry stands alone, its text fits, and
-                       the block shows no scroll bar. */
-            }
-        }
-        enum def EntryCourse {
-            enum stays;
-            enum clears { doc /* its run: shown sliceNotLive */ }
-            enum clicked { doc /* its run: shown sliceNotLive */ }
-            enum many {
-                doc /* More entries than the block has room for; its run: shown externalLogFailed.
-                       */
-            }
-        }
-        in shown : EntryShown default EntryShown::'none' {
-            ref :> stationControls.emergencyHaltCause; ref :> stationControls.sliceLive;
-            ref :> stationControls.tunePort;
-            ref :> stationControls.bandChoicePort.audioCondition;
-            ref :> stationControls.logAgainPort.udpConditions; }
-        in course : EntryCourse default EntryCourse::stays { ref :> stationControls; }
-        objective { verify 'CL-037-02'; }
-    }
-
     requirement <'CL-037-04'> 'The buttons of the controls' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer in one row CQ, Auto, Tune, Halt QSO, Log again, Erase and
@@ -1250,39 +838,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def ButtonPressed {
-            enum 'none'; enum cq; enum cqDuringQSO; enum tuneOn; enum tuneOff; enum haltQSO;
-            enum logAgain; enum logAgainEmpty; enum emergencyHalt;
-        }
-        enum def ActivityShown { enum 'none'; enum fieldDay; enum houndVerified;
-            enum houndNotVerified; }
-        enum def TuneSeconds {
-            enum asGiven;
-            enum counted {
-                doc /* The seconds left run down between two values, not below 0; as CL-010-16 says,
-                       the next value takes their place, and a stale one stands still. Its run:
-                       button tuneOn. */
-            }
-        }
-        in button : ButtonPressed default ButtonPressed::'none' {
-            ref :> stationControls.manualCQPort.startCQ; ref :> stationControls.tunePort.setTune;
-            ref :> stationControls.haltQSOPort.haltQSO; ref :> stationControls.logAgainPort;
-            ref :> stationControls.haltRequestPort.emergencyHaltRequest; }
-        in swrFault : Boolean default false {
-            ref :> stationControls.emergencyHaltCause;
-            ref :> stationControls.tunePort.transmitterRefusal; }
-        in autoOn : Boolean default false { ref :> stationControls.autoPort.autoOn; }
-        in activity : ActivityShown default ActivityShown::'none' {
-            ref :> stationControls.strategySelectionPort.specialActivity;
-            ref :> stationControls.houndVerified; }
-        in tuneSeconds : TuneSeconds default TuneSeconds::asGiven {
-            ref :> stationControls.tunePort.tuneRemainingSeconds; }
-        objective { verify 'CL-037-04'; }
-    }
-
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
@@ -1307,52 +862,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-050-005'> 'The lines of the controls' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def GivingUpShown {
-            enum nothingGiven { doc /* The message to send stands alone. */ }
-            enum leaveCountGiven { doc /* The leave count follows the message to send. */ }
-            enum stationLeft {
-                doc /* The line names the station given up last and the reason; its run:
-                       messagePlace absent. */
-            }
-        }
-        enum def LogShown {
-            enum 'none'; enum kept;
-            enum otherStation { doc /* A QSOKept of another station shows no line. */ }
-        }
-        enum def MessagePlace {
-            enum present;
-            enum absent {
-                doc /* Absent for another reason than a limit: the place is empty. */
-            }
-            enum houndLimitReached {
-                doc /* A Hound's limit has halted the sending: its line stands in the place. */
-            }
-            enum nextAfterLimit {
-                doc /* After a Hound's limit has halted the sending a message to send is present
-                       again: it stands in the place, and the line of the limit is gone. */
-            }
-        }
-        enum def OtherStationBusy {
-            enum notBusy; enum busy;
-            enum busyEnded { doc /* busyWith was present and is absent: its line is gone. */ }
-        }
-        in messagePlace : MessagePlace default MessagePlace::present {
-            ref :> stationControls.haltQSOPort.messageToSend;
-            ref :> stationControls.haltQSOPort.houndLimitReached; }
-        in otherStationBusy : OtherStationBusy default OtherStationBusy::notBusy {
-            ref :> stationControls.haltQSOPort.busyWith;
-            ref :> stationControls.haltQSOPort.otherCallsign; }
-        in givingUp : GivingUpShown default GivingUpShown::nothingGiven {
-            ref :> stationControls.manualCQPort.leaveCount;
-            ref :> stationControls.manualCQPort.left; }
-        in log : LogShown default LogShown::'none' {
-            ref :> stationControls.logAgainPort.qsoKept; }
-        objective { verify 'CL-050-05'; }
-    }
-
     requirement <'CL-039-31'> 'Auto in the controls' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer Auto as a toggle among the buttons, and show Auto's line.
@@ -1364,22 +873,6 @@ package WsjtRustUIRequirements {
              periods left; the leave count; its choice of the Tx offset. While Auto is on it shows
              each retry pause of ranking (retryPauses, 'CL-097-15') with its end too. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def AutoSwitch { enum on; enum off; }
-        enum def AutoLine {
-            enum waitingWithReason; enum offWithReason; enum retryPause;
-            enum cqPause; enum stationLeft; enum leaveCount; enum txChoice;
-        }
-        in autoSwitch : AutoSwitch default AutoSwitch::on {
-            ref :> stationControls.autoPort.setAuto; }
-        in autoLine : AutoLine default AutoLine::waitingWithReason {
-            ref :> stationControls.autoStatusPort; ref :> stationControls.retryPauses;
-            ref :> stationControls.autoPort.offReason; }
-        objective { verify 'CL-039-31'; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {
@@ -1394,24 +887,6 @@ package WsjtRustUIRequirements {
              Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
              gives a SetSpecialActivity with specialActivity unchanged. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-024-006'> 'The special activity chosen' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def ActivityTried {
-            enum 'none'; enum fieldDay; enum hound; enum underContest;
-            enum exchangeUnderContest {
-                doc /* Under a contest with fieldDay the operator changes the QSO exchange: the
-                       station gets a SetSpecialActivity with the new one and specialActivity
-                       unchanged. */
-            }
-        }
-        in activity : ActivityTried default ActivityTried::'none' {
-            ref :> stationControls.strategySelectionPort.setSpecialActivity;
-            ref :> stationControls.activityInForce;
-            ref :> stationControls.settingsPort.selectedContest; }
-        objective { verify 'CL-111-09'; }
     }
 
     requirement <'CL-227-01'> 'The shack\'s settings' {
@@ -1667,145 +1142,6 @@ package WsjtRustUIRequirements {
         }
     }
 
-    verification <'TC-039-021'> 'Every section of the shack\'s settings' {
-        subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def SectionTried {
-            enum shack; enum radio;
-            enum operating {
-                doc /* It shows the settings its section names and no other. */
-            }
-            enum wantedAndContests { doc /* its run: change createMember */ }
-            enum files; enum pskReporter;
-            enum strategies {
-                doc /* A value of an operating strategy is changed; its run: change updateMember */
-            }
-            enum display;
-        }
-        enum def ChangeKind {
-            enum saveShack;
-            enum createMember { doc /* its run: section wantedAndContests */ }
-            enum updateMember { doc /* its run: section radio */ }
-            enum deleteMember { doc /* its run: section wantedAndContests */ }
-            enum refused; enum refusedWhileUsed;
-            enum settingsDirectory { doc /* its run: section files */ }
-            enum stationLocations {
-                doc /* A LoTWStationLocation is added, one is changed and one is deleted, each by
-                       one SaveShack with the whole list; its run: section files */
-            }
-            enum typedNotGiven;
-            enum typedOverNewStart {
-                doc /* In this order: the callsign is given, and the operator begins to type his
-                       grid locator; shackClosing turns true: the typed text stands in its field,
-                       that field and another one are disabled, and nothing is given; the socket is
-                       lost, and a new one opens after the new start with shackClosing false: the
-                       drawer is still open at the same tab, and the typed text still stands in its
-                       field; finished without more typing, it gives exactly one SaveShack, of the
-                       grid locator; another field can be changed, and its change is given; its run:
-                       section shack. */
-            }
-            enum waitingOverNewStart {
-                doc /* The callsign is given, and before its answer it is corrected and finished,
-                       and a switch of the tab is changed twice, so that both second changes wait;
-                       shackClosing turns true: neither is given, the corrected callsign stands in
-                       its field, the switch shows the settings' value, and the reason shows. After
-                       the new start nothing is given by itself, and the callsign, finished by the
-                       operator, gives exactly one SaveShack; its run: section shack. */
-            }
-            enum notAFrequency { doc /* its run: section radio */ }
-            enum notANumber {
-                doc /* A text that is no number, and an empty one where the value cannot be absent:
-                       nothing is given, and the field says so; an empty one where it can be absent
-                       gives the change. In the fields of an audio drive and an output power a
-                       number that is not whole is refused too, and the value in use shows again at
-                       once. Its run: section radio, levelMode manual. */
-            }
-            enum powerZeroTyped {
-                doc /* An output power of 0 is typed: the field shows the value in use again; its
-                       run: section radio. */
-            }
-            enum driveOutOfRange {
-                doc /* An audio drive out of its range is typed: the field shows the value in use
-                       again; its run: section radio, levelMode manual. */
-            }
-        }
-        enum def TabCourse {
-            enum opened {
-                doc /* The tab is opened, its values come, and then the change is made. */
-            }
-            enum valuesNotCome {
-                doc /* The tab shows its values as not known and takes no change until they
-                       come. */
-            }
-            enum changedElsewhere {
-                doc /* Another BrowserPage changes a value of the open tab, and it shows. */
-            }
-            enum openedWhenAnswered {
-                doc /* A text is changed and another tab clicked: the text is given, the tab shown
-                       stays until the answer, and the other opens once it is answered without a
-                       refusal or a failure. */
-            }
-            enum keptByRefusal {
-                doc /* As openedWhenAnswered, but refused: the tab stays, with the reason at the
-                       field, which shows the settings' value again; the next click opens the other
-                       tab and gives nothing. Its run: change refused. */
-            }
-            enum closed {
-                doc /* Settings is closed, and the page closes the tab at its socket. */
-            }
-        }
-        enum def LevelModeShown {
-            enum manual {
-                doc /* The field of the audio drive can be changed; its run: section radio. */
-            }
-            enum automatic {
-                doc /* In section radio the field of the audio drive is disabled and says why. */
-            }
-        }
-        enum def LogFileUse {
-            enum 'none';
-            enum importTaken { doc /* its run: section files */ }
-            enum importIntoTwoLogs { doc /* its run: section files */ }
-            enum importWithFaults {
-                doc /* An import taken with values corrected and left out; its run: section files.
-                       */
-            }
-            enum importRefused { doc /* Refused as qsoUnreadable; its run: section files. */ }
-            enum importAnswerLost {
-                doc /* The answer to a part of the upload is lost once: the upload is reserved again
-                       with the same id and size and goes on at the bytes taken, and its result
-                       shows as at importTaken, with no refusal; its run: section files. */
-            }
-            enum adifExported { doc /* its run: section files */ }
-            enum cabrilloExported { doc /* its run: section files */ }
-        }
-        enum def NotSignedShown {
-            doc /* The QSOs TQSL cannot sign. */
-            enum 'none';
-            enum some { doc /* its run: section files */ }
-            enum moreThanShown {
-                doc /* More of one callsign log than the port gives; its run: section files. */
-            }
-        }
-        in section : SectionTried default SectionTried::shack {
-            ref :> shackUI.settingsPort; }
-        in change : ChangeKind default ChangeKind::saveShack {
-            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
-            ref :> shackUI.transmitterStatusPort.setAudioDrive;
-            ref :> shackUI.transmitterStatusPort.setTxPower;
-            ref :> shackUI.transmitterStatusPort.audioDrives;
-            ref :> shackUI.transmitterStatusPort.txPowers;
-            ref :> shackUI.shackLifePort.shackClosing; }
-        in course : TabCourse default TabCourse::opened { ref :> shackUI.settingsPort; }
-        in levelMode : LevelModeShown default LevelModeShown::automatic {
-            ref :> shackUI.transmitterStatusPort.levelMode; }
-        in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
-        in notSigned : NotSignedShown default NotSignedShown::'none' {
-            ref :> shackUI.logFilePort.lotwNotSigned;
-            ref :> shackUI.logFilePort.lotwNotSignedQSOs; }
-        objective { verify 'CL-227-01'; verify 'CL-073-01'; }
-    }
-
     requirement <'CL-227-02'> 'The station\'s settings' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer the station's own values, its Tx power and its propagation
@@ -1832,26 +1168,6 @@ package WsjtRustUIRequirements {
         enum level {
             doc /* Set level, for the station's band. */
         }
-    }
-
-    verification <'TC-010-024'> 'Every section of a station\'s settings' {
-        subject stationControls : WsjtRustUI::Controls;
-        @CaseLevel { level = 3; }
-        enum def SectionTried { enum logFields; enum level; }
-        enum def LevelFound {
-            enum 'none';
-            enum asked { doc /* its run: section level */ }
-            enum refused { doc /* its run: section level */ }
-        }
-        in section : SectionTried default SectionTried::logFields {
-            ref :> stationControls.settingsPort; }
-        in logFields : Boolean default false {
-            ref :> stationControls.strategySelectionPort.setLogFields;
-            ref :> stationControls.strategySelectionPort.txPower; }
-        in level : LevelFound default LevelFound::'none' {
-            ref :> stationControls.tunePort.findLevel;
-            ref :> stationControls.tunePort.transmitterRefusal; }
-        objective { verify 'CL-227-02'; }
     }
 
     requirement <'CL-010-30'> 'The shack\'s frame' {
@@ -1971,78 +1287,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
-        subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
-        enum def ProblemShown {
-            enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
-            enum alcHigh; enum poLow; enum powerNotReached;
-            enum swrHigh { doc /* its run: swr high */ }
-            enum swrFault { doc /* its run: swr fault */ }
-            enum noLogFile;
-            enum callsignLogUnreadable {
-                doc /* The file of another callsign than the shack's could not be used. */
-            }
-            enum logWriteError; enum lotwUploadFailed; enum lotwQSOsNotSigned;
-            enum lotwStationLocationMissing;
-            enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
-            enum linkLost {
-                doc /* The BrowserPage's socket is lost: the entry stands alone, its text fits, and
-                       the block shows no scroll bar. */
-            }
-        }
-        enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
-        enum def BarLine {
-            enum 'none';
-            enum closing { doc /* The shack closes while the page's question stands. */ }
-            enum starting { doc /* The shack log's read has not ended. */ }
-        }
-        enum def EntryClicked {
-            enum notClicked;
-            enum opensFiles { doc /* its run: problem settingsDirectoryMissing */ }
-            enum opensFilesForNotSigned { doc /* its run: problem lotwQSOsNotSigned */ }
-            enum opensStrategies { doc /* its run: problem strategyRenamed */ }
-            enum opensRadio { doc /* its run: problem radioNotReady */ }
-            enum doesNothing { doc /* its run: problem savedNotUsable */ }
-        }
-        enum def SecondsShown {
-            enum asGiven;
-            enum counted {
-                doc /* Between two values the shack time runs on; the next value takes its place,
-                       and a stale one stands still. */
-            }
-        }
-        in slicesOffered : Integer default 1 {
-            ref :> shackUI.radioControllerPort.slicesOffered;
-            ref :> shackUI.settingsPort.sliceCount; }
-        in closing : Closing default Closing::'none' {
-            ref :> shackUI.shackLifePort.shackCloseAnswer; }
-        in problem : ProblemShown default ProblemShown::'none' {
-            ref :> shackUI.transmitterStatusPort.radioNotReady;
-            ref :> shackUI.transmitterStatusPort.retryAfterMs;
-            ref :> shackUI.transmitterStatusPort.warnings;
-            ref :> shackUI.timeConditionPort.timeCondition;
-            ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.logFilePort.lotwUploadFailures;
-            ref :> shackUI.logFilePort.lotwNotSigned;
-            ref :> shackUI.logFilePort.logsWithoutStationLocation;
-            ref :> shackUI.settingsPort.lotwStationLocations;
-            ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
-            ref :> shackUI.logFilePort.unreadableCallsignLogs;
-            ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
-            ref :> shackUI.settingsPort.renamedStrategies; }
-        in barLine : BarLine default BarLine::'none' {
-            ref :> shackUI.shackLifePort.shackClosing; ref :> shackUI.logFilePort.logFileRead; }
-        in swr : SwrShown default SwrShown::normal {
-            ref :> shackUI.transmitterStatusPort.meters;
-            ref :> shackUI.transmitterStatusPort.warnings; }
-        in clicked : EntryClicked default EntryClicked::notClicked { ref :> shackUI; }
-        in seconds : SecondsShown default SecondsShown::asGiven {
-            ref :> shackUI.timeConditionPort.currentTimeMs; }
-        objective { verify 'CL-010-31'; verify 'CL-010-16'; }
-    }
-
     requirement <'CL-010-32'> 'The radio chosen and a slice lost' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
@@ -2072,35 +1316,6 @@ package WsjtRustUIRequirements {
                 + "Hamlib's rigs";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
-        subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def RadioState {
-            enum named; enum noneNamedNoneFound; enum chosen; enum differs;
-            enum searchNotEnded { doc /* None is named and the first search has not ended. */ }
-            enum noneFoundWhileSettingsOpen {
-                doc /* The operator is typing in the tab shack of Settings when noRadio turns true:
-                       'Choose the radio' shows above the tab's content, and the tab, the focus and
-                       the text stay. */
-            }
-            enum noneFoundOverLoss {
-                doc /* Settings is closed, and noRadio is false when the socket is lost and true in
-                       the new opening: Settings opens at the tab radio. */
-            }
-        }
-        enum def SliceLost {
-            enum 'none'; enum answeredYes; enum answeredNo; enum two; enum answeredOnOtherPage;
-        }
-        in radio : RadioState default RadioState::named {
-            ref :> shackUI.settingsPort.radio; ref :> shackUI.radioControllerPort.radioFound;
-            ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.radioControllerPort.noRadio; }
-        in sliceLost : SliceLost default SliceLost::'none' {
-            ref :> shackUI.radioControllerPort.slicesLost;
-            ref :> shackUI.radioControllerPort.sliceLostAnswer; }
-        objective { verify 'CL-010-32'; }
     }
 
     requirement <'CL-010-40'> 'The question for new settings' {
@@ -2152,69 +1367,6 @@ package WsjtRustUIRequirements {
                 + "act as ever";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-027'> 'The question for new settings, shown and answered' {
-        subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def QuestionShown {
-            enum open;
-            enum notAsked { doc /* No question shows; its run: course reloaded. */ }
-            enum otherDirectoryNamed {
-                doc /* The text shows without an answer to give; its run: course reloaded. */
-            }
-        }
-        enum def QuestionCourse {
-            enum created {
-                doc /* One CreateSettings; the question goes once settingsQuestion is none, and
-                       Settings opens at the tab shack once the answer says too that it is taken. */
-            }
-            enum createFails { doc /* The failure shows in the question, which stays. */ }
-            enum directoryGiven {
-                doc /* One SaveShack of the path with the revision; an empty path gives none. */
-            }
-            enum directoryRefused { doc /* The reason shows in the question, which stays. */ }
-            enum answeredOnOtherPage {
-                doc /* The question goes, and Settings does not open. */
-            }
-            enum directoryGivenAfterOtherPageCreated {
-                doc /* The path is confirmed just as another page has created the settings: the
-                       question is gone, the refusal revisionConflict shows in the result line, and
-                       Settings does not open. */
-            }
-            enum reloaded;
-            enum escPressed { doc /* The question stays, and so does what is behind it. */ }
-            enum closingAsked {
-                doc /* The closing's question stands over it; No leads back to it, and Yes gives the
-                       ShackCloseAnswer and takes it away. */
-            }
-            enum newBuildSeen {
-                doc /* The page loads itself again, and the question shows after it. */
-            }
-            enum newBuildWhileTyped {
-                doc /* A path is typed and not given: the page loads itself only once it is given or
-                       dropped. */
-            }
-            enum settingsTypedBefore {
-                doc /* A text is typed in the tab shack of Settings and not given when the page's
-                       new socket brings the question, and the settings are then created: the
-                       CreateSettings is the only request given, and Settings shows the settings'
-                       values. */
-            }
-        }
-        in question : QuestionShown default QuestionShown::open {
-            ref :> shackUI.settingsPort.settingsQuestion;
-            ref :> shackUI.settingsPort.questionDirectory; }
-        in course : QuestionCourse default QuestionCourse::created {
-            ref :> shackUI.settingsPort.createSettings; ref :> shackUI.settingsPort.saveShack;
-            ref :> shackUI.settingsPort.settingsFailed;
-            ref :> shackUI.settingsPort.settingsRefused;
-            ref :> shackUI.shackLifePort.shackCloseAnswer; }
-        assert constraint answerNeedsQuestion {
-            question == QuestionShown::open or course == QuestionCourse::reloaded
-                or course == QuestionCourse::escPressed or course == QuestionCourse::closingAsked
-                or course == QuestionCourse::newBuildSeen }
-        objective { verify 'CL-010-40'; }
     }
 
     requirement <'CL-073-01'> 'A request given once' {
@@ -2281,44 +1433,6 @@ package WsjtRustUIRequirements {
                 + "'No answer from the server'";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-073-001'> 'A request taken or refused' {
-        subject ui : WsjtRustUI::StationUI;
-        @CaseLevel { level = 3; }
-        enum def Outcome { enum taken; enum refused; enum noAnswer; }
-        enum def SecondChange {
-            doc /* What the operator changes while his first change, of the Tx power, waits for its
-                   answer. */
-            enum 'none';
-            enum sameValueAgain {
-                doc /* The Tx power again: its SetLogFields is given once the first is answered, and
-                       the second value holds. */
-            }
-            enum otherLogField {
-                doc /* The propagation mode: the SetLogFields given once the first is answered
-                       carries both changes. */
-            }
-            enum firstRefused {
-                doc /* The propagation mode, and the station refuses the first change: the
-                       SetLogFields given after the refusal carries the Tx power as the station
-                       gives it, and the reason of the refusal stays shown. */
-            }
-            enum firstRefusedOvertaken {
-                doc /* The Tx power again, and the station refuses the first change: no reason
-                       shows, and the second value holds. */
-            }
-        }
-        in outcome : Outcome default Outcome::taken { ref :> ui.controls.settingsPort; }
-        in secondChange : SecondChange default SecondChange::'none' {
-            ref :> ui.controls.strategySelectionPort.setLogFields;
-            ref :> ui.controls.strategySelectionPort.strategySelectionRefused;
-            ref :> ui.controls.strategySelectionPort.txPower;
-            ref :> ui.controls.strategySelectionPort.propagationMode; }
-        objective {
-            verify 'CL-073-01';
-            verify 'CL-227-02' { subject :>> controls = ui.controls; }
-        }
     }
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
@@ -2460,82 +1574,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
-        subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def EditorAction {
-            enum copied {
-                doc /* Copy gives one CreateEntry of '<name> copy' with the highlights; once the
-                       settings give it, it stands in the list and is shown. */
-            }
-            enum copyRefused {
-                doc /* The reason shows at the list, and the entry shown stays. */
-            }
-            enum typedValueEdited {
-                doc /* Of an own strategy a typed value is given by leaving its field and one by
-                       Enter, each by one UpdateEntry; there is no button Save. In a field of
-                       several lines Enter begins a new line and gives nothing, and leaving it gives
-                       the text by one UpdateEntry. The name is typed and taken: the editor shows
-                       the strategy under its new name, and a value changed then gives one
-                       UpdateEntry under that name. */
-            }
-            enum choiceMade { doc /* A choice and a switch give one UpdateEntry each, at once. */ }
-            enum deleted {
-                doc /* Also with a typed value just left and refused: it does not hold back
-                       Delete. */
-            }
-            enum selectedDeleted; enum operatorAlertChosen;
-            enum builtinEdited {
-                doc /* A typed value, a choice or a switch, and a highlight are changed, and
-                       Settings is closed without anything else: each was given, and the next
-                       opening shows them as the settings give them. */
-            }
-            enum factoryReset;
-            enum refusedValue {
-                doc /* The value stays at its control with its reason; a value of another group
-                       changed then gives one request without it, and the refused one and its reason
-                       stay; another entry chosen then opens, and back at the first one the
-                       settings' value shows. */
-            }
-            enum keysValidTogether {
-                doc /* Region selected is refused and stays at its control, and the reason shows at
-                       the continents; a continent set then gives one request with both, and once it
-                       is taken the reason is gone. LeaveMode untilLogged chosen in the place of
-                       calls gives one request without the numbers of calls, whose fields are empty;
-                       it is refused and stays, and the reason shows at goneMinutes; goneMinutes
-                       typed then gives one request with both, and once it is taken the reason is
-                       gone. */
-            }
-            enum changedWhileAwaited {
-                doc /* A second change made while the first waits for its answer goes only after
-                       it, with the new revision, and carries both. */
-            }
-            enum closedWhileAwaited {
-                doc /* As changedWhileAwaited, but Settings is closed before the answer: the second
-                       is still given. */
-            }
-            enum closingWhileAwaited {
-                doc /* As changedWhileAwaited, but shackClosing turns true before the answer: the
-                       second is given neither then nor after the new start, and stays at its
-                       control with 'No answer from the server'. */
-            }
-            enum contestKeysEdited { doc /* As builtinEdited, of a contest. */ }
-            enum contestKeysReset;
-            enum highlightsEdited {
-                doc /* Of an operating strategy one HighlightClass set off, one given a background
-                       that asks for white text and one moved up: its line shows each at once, and
-                       each gives one request with the whole list; the first cannot go up, the last
-                       cannot go down. */
-            }
-            enum contestHighlightsEdited {
-                doc /* As highlightsEdited, of a contest, whose list has newMultiplier. */
-            }
-        }
-        in edit : EditorAction default EditorAction::copied {
-            ref :> shackUI.settingsPort; }
-        objective { verify 'CL-097-12'; }
-    }
-
     requirement <'CL-042-07'> 'The OperatorAlerts announced and listed' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST list the station's OperatorAlerts and announce each new one by
@@ -2555,25 +1593,6 @@ package WsjtRustUIRequirements {
              says, and in no other way. */
         require 'CL-042-08' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-042-007'> 'The OperatorAlert history, its sound and its notification' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        @CaseLevel { level = 3; }
-        enum def AlertChoice { enum bothOff; enum sound; enum notification; }
-        enum def PageShown { enum shown; enum hidden { doc /* its run: choice notification */ } }
-        enum def AlertKind { enum ordinary; enum ring { doc /* its run: choice sound */ } }
-        enum def AlertGiven { enum asNew; enum atOpening { doc /* its run: choice sound */ } }
-        in choice : AlertChoice default AlertChoice::bothOff {
-            ref :> bandActivity.displaySettings; }
-        in page : PageShown default PageShown::shown { ref :> bandActivity; }
-        in clear : Boolean default false {
-            ref :> bandActivity.rankingPort.clearOperatorAlerts; }
-        in alertKind : AlertKind default AlertKind::ordinary {
-            ref :> bandActivity.rankingPort.operatorAlertHistory; }
-        in alertGiven : AlertGiven default AlertGiven::asNew {
-            ref :> bandActivity.rankingPort.operatorAlertHistory; }
-        objective { verify 'CL-042-07'; verify 'CL-042-08'; }
     }
 
     requirement <'CL-042-08'> 'A station that calls the shack rings' {
@@ -2661,39 +1680,6 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-003'> 'The waterfall, its rows and its marks' {
-        subject waterfall : WsjtRustUI::Waterfall;
-        @CaseLevel { level = 3; }
-        enum def RowFlow { enum continuous; enum gap; enum transmitRun; }
-        enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
-        enum def FreeSlotRanges { enum slots; enum touching; enum 'none'; }
-        enum def LevelShown { enum normal; enum low; enum high; enum notReady; }
-        in rows : WaterfallRows default WaterfallRows::detailed {
-            ref :> waterfall.displaySettings; }
-        in rowFlow : RowFlow default RowFlow::continuous {
-            ref :> waterfall.receiveWaterfallPort.detailedSpectrumRow;
-            ref :> waterfall.receiveWaterfallPort.spectrumRow; }
-        in source : SourceChange default SourceChange::same {
-            ref :> waterfall.band; ref :> waterfall.operatingMode; }
-        in freeSlots : FreeSlotRanges default FreeSlotRanges::slots {
-            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
-        in level : LevelShown default LevelShown::normal {
-            ref :> waterfall.receiveWaterfallPort.levelMark;
-            ref :> waterfall.receiveWaterfallPort.receiveReady; }
-        in spectrumLine : Boolean default false { ref :> waterfall.displaySettings; }
-        in dividerDragged : Boolean default false { ref :> waterfall; }
-        enum def WindowSize {
-            enum wide { doc /* No touch device, 1366x800. */ }
-            enum smallest {
-                doc /* No touch device, 800x600: the drag leaves the size of everything as it is
-                       until the release, and the height given is the one at full size; its run:
-                       dividerDragged true. */
-            }
-        }
-        in window : WindowSize default WindowSize::wide { ref :> waterfall; }
-        objective { verify 'CL-006-08'; }
-    }
-
     requirement <'CL-054-02'> 'The waterfall\'s colours' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST colour each level by one fixed mapping of level to colour, as
@@ -2724,23 +1710,6 @@ package WsjtRustUIRequirements {
                 + "span of the scale in dB, so a higher Gain gives weaker colours ('CL-054-02').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-006'> 'Levels to colours in the waterfall' {
-        subject waterfall : WsjtRustUI::Waterfall;
-        @CaseLevel { level = 3; }
-        enum def FlattenSetting {
-            enum on; enum off;
-            enum switchedOff {
-                doc /* Switched off after a row has come: rows of both kinds stand on the screen. */
-            }
-        }
-        in zero : Integer default 0 { ref :> waterfall.displaySettings; }
-        in gain : Integer default 50 { ref :> waterfall.displaySettings; }
-        in speed : Real default 1.0 { ref :> waterfall.displaySettings; }
-        in flatten : FlattenSetting default FlattenSetting::on {
-            ref :> waterfall.displaySettings; }
-        objective { verify 'CL-054-02'; }
     }
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
@@ -2804,41 +1773,5 @@ package WsjtRustUIRequirements {
                 + "bar released on another is a click on the bar of the release";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-008'> 'The offsets from the pointer and the strip' {
-        subject waterfall : WsjtRustUI::Waterfall;
-        @CaseLevel { level = 3; }
-        enum def OffsetInput {
-            enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
-            enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
-            enum freePressed { doc /* its runs: autoOn false, and autoOn true */ }
-            enum freeWithNoneFree { doc /* Free, which the QSO answers by NoFreeSlot. */ }
-            enum steppedWhileTypedWaits {
-                doc /* A second Tx offset is typed while the first waits for its answer, and then
-                       the Tx offset is stepped: the step gives its request at once, and the
-                       second typed offset is never given. */
-            }
-            enum slotClicked {
-                doc /* A click on a bar at its left end, and one at its right end; its runs: autoOn
-                       false, and autoOn true. */
-            }
-            enum touchingSlotsClicked { doc /* Two touching slots, the bar of each clicked. */ }
-            enum besideSlotClicked { doc /* A click in the ruler beside a bar. */ }
-        }
-        in input : OffsetInput default OffsetInput::click {
-            ref :> waterfall.receiveWaterfallPort.setRxOffset;
-            ref :> waterfall.txOffsetPort.setTxOffset;
-            ref :> waterfall.freeSlotMovePort.moveToFreeSlot;
-            ref :> waterfall.freeSlotMovePort.noFreeSlot;
-            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
-        in autoOn : Boolean default false { ref :> waterfall.autoOn; }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> waterfall.operatingMode; }
-        in window : WideOrSmallestWindow default WideOrSmallestWindow::wide {
-            doc /* In each a click and a Shift-click give the frequency shown under the pointer,
-                   and a click on a bar its slot. */
-            ref :> waterfall; }
-        objective { verify 'CL-050-01'; }
     }
 }

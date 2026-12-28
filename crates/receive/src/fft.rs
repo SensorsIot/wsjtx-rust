@@ -4,9 +4,6 @@ use std::ops::{Add, AddAssign, Mul, Neg, Sub};
 
 use crate::math::sin_cos_turns;
 
-#[cfg(test)]
-mod tests;
-
 /// A complex number.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Complex {

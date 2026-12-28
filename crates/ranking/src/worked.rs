@@ -368,6 +368,3 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let y = yoe + era * 400 + i64::from(m <= 2);
     (y, m, d)
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

@@ -16,9 +16,6 @@ use crate::seams::{
     PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam, TransmitterTwinSeam,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// The rate of the samples the transmitter twin plays.
 const SAMPLES_PER_SECOND: u32 = 48_000;
 

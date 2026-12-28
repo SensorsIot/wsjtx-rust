@@ -33,15 +33,6 @@ pub mod socket_protocol {
     pub const DETAIL_RECENT_ROWS: usize = 25;
 }
 
-pub mod thin_link_budget {
-    pub const BITS_PER_SECOND: i64 = 32_000;
-    pub const ROUND_TRIP_MS: i64 = 300;
-    pub const MEASUREMENT_SECONDS: i64 = 60;
-    pub const THIN_BYTES_PER_SECOND: i64 = 3000;
-    pub const IDLE_BYTES_PER_SECOND: i64 = 1000;
-    pub const STATUS_SHOWN_MS: i64 = 2000;
-}
-
 pub mod app_window_limits {
     pub const RETURN_MS: i64 = 12_000;
     pub const OPENS_MS: i64 = 10_000;

@@ -298,6 +298,3 @@ impl CharacterCount {
         (count == wanted).then_some(text.len())
     }
 }
-
-#[cfg(test)]
-mod tests;

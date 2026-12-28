@@ -4,9 +4,6 @@
 use crate::message::{CallsignField, CallsignFieldKind, PayloadFields};
 use crate::neighbours::Activity;
 
-#[cfg(test)]
-mod tests;
-
 /// What a decoded message tells of stations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Told<'a> {

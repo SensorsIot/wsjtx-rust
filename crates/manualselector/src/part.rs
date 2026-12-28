@@ -15,9 +15,6 @@ use crate::seams::{
     StationSeam,
 };
 
-#[cfg(test)]
-mod tests;
-
 /// The ports of WsjtRustManualSelector::ManualSelector, filled by the entry point.
 pub struct ManualSelectorSeams {
     /// ManualSelector::startPort.

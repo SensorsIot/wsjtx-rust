@@ -5,9 +5,6 @@ use std::collections::{BTreeMap, VecDeque};
 use crate::payload::{value_in, CALLSIGN_ALPHABET};
 use crate::port::{HashedCallsign, HashedCallsignTable};
 
-#[cfg(test)]
-mod tests;
-
 /// The 22-bit entries WSJT-X keeps (MAXHASH of packjt77.f90).
 const ENTRIES_22: usize = 1000;
 

@@ -12,16 +12,11 @@ pub const HZ: f64 = 1234.0;
 
 pub trait MessageExt {
     fn snr(self, db: i32) -> Self;
-    fn hz(self, hz: f64) -> Self;
 }
 
 impl MessageExt for DecodedMessage {
     fn snr(mut self, db: i32) -> Self {
         self.snr_db = db;
-        self
-    }
-    fn hz(mut self, hz: f64) -> Self {
-        self.frequency_hz = hz;
         self
     }
 }
@@ -42,8 +37,7 @@ fn decoded(content: String, family: MessageFamily, fields: PayloadFields) -> Dec
     }
 }
 
-/// The hash of a callsign in this many bits (docs/reference/Protocol.md 1.6.1); fakes.rs
-/// compares it with that of the real Receive.
+/// The hash of a callsign in this many bits (docs/reference/Protocol.md 1.6.1).
 pub fn hash(callsign: &str, bits: u32) -> u32 {
     const CHARACTERS: &str = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/";
     let padded = format!("{callsign:<11}");
@@ -216,34 +210,4 @@ pub fn nonstandard(text: &str) -> DecodedMessage {
             roger_word: words.get(2).copied().unwrap_or_default().into(),
         }),
     )
-}
-
-/// A Fox's multi-message "first RR73; second <fox> -08".
-pub fn fox(first: &str, second: &str, fox: &str, report_db: i32) -> DecodedMessage {
-    decoded(
-        format!("{first} RR73; {second} <{fox}> {report_db:+03}"),
-        MessageFamily::Dxpedition,
-        PayloadFields::Dxpedition(DXpeditionFields {
-            first_callsign: field(first, 22),
-            second_callsign: field(second, 22),
-            hashed_callsign: field(&format!("<{fox}>"), 10),
-            report_db,
-        }),
-    )
-}
-
-pub fn free_text(text: &str) -> DecodedMessage {
-    decoded(
-        text.into(),
-        MessageFamily::FreeText,
-        PayloadFields::FreeText(FreeTextFields { value: text.into() }),
-    )
-}
-
-/// The verification of a SuperFox, which has no fields ('CL-007-16').
-pub fn super_fox_code(fox: &str, code: &str) -> DecodedMessage {
-    let mut message = free_text(&format!("$VERIFY$ {fox} {code}"));
-    message.family = None;
-    message.fields = None;
-    message
 }

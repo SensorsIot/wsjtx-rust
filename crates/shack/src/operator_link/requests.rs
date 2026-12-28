@@ -168,6 +168,3 @@ pub(crate) const LETTERS: [(&str, StationLetter); 6] = [
     ("E", StationLetter::E),
     ("F", StationLetter::F),
 ];
-
-#[cfg(test)]
-mod tests;

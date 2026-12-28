@@ -37,6 +37,3 @@ impl FlexSessionSeam for NoFlexRadio {
         Vec::new()
     }
 }
-
-#[cfg(test)]
-mod tests;

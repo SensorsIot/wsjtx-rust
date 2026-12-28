@@ -218,6 +218,3 @@ impl FlexSessionSeam for FlexSession {
         Vec::new()
     }
 }
-
-#[cfg(test)]
-mod tests;

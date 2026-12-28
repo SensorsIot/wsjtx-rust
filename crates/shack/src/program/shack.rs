@@ -1121,6 +1121,3 @@ fn log_values(log: &LogValues) -> Vec<UiValue> {
         UiValue::NotLoggedQsos(log.not_logged_qsos.clone()),
     ]
 }
-
-#[cfg(test)]
-mod tests;

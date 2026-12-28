@@ -184,6 +184,3 @@ fn is_uuid(value: &str) -> bool {
             .zip([8, 4, 4, 4, 12])
             .all(|(g, n)| g.len() == n && g.bytes().all(|b| b.is_ascii_hexdigit()))
 }
-
-#[cfg(test)]
-mod tests;

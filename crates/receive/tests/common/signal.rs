@@ -3,8 +3,7 @@
 //!
 //! A transmission is the noise-free output of WSJT-X's ft8sim or ft4sim for its message, lowest
 //! tone and DT, scaled to its level ('CL-007-06'): made in the single-precision order of
-//! Protocol.md 2.7. The own tests of this module (fakes.rs) compare it with the vectors and the
-//! WAV files of fixtures/transmit/, which those programs made.
+//! Protocol.md 2.7.
 //!
 //! All audio is rounded to steps of 1/32768 of full scale, so that a WAV file of it holds exactly
 //! the samples the product gets.
@@ -365,14 +364,10 @@ fn generator() -> &'static Vec<Vec<u8>> {
     })
 }
 
-/// The 174 bits of the 77; with `wrong_crc` the checksum is wrong under a valid code.
-pub fn codeword(bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
+/// The 174 bits of the 77.
+pub fn codeword(bits77: &[u8; 77]) -> Vec<u8> {
     let mut word = bits77.to_vec();
     word.extend(crc14(bits77));
-    if wrong_crc {
-        word[80] ^= 1;
-        word[87] ^= 1;
-    }
     let parity: Vec<u8> = generator()
         .iter()
         .map(|row| row.iter().zip(&word).fold(0, |sum, (g, w)| sum ^ (g & w)))
@@ -382,12 +377,12 @@ pub fn codeword(bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
 }
 
 /// The tones: FT8 79, FT4 the 103 without the ramp symbols.
-pub fn tones(mode: OperatingMode, bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8> {
+pub fn tones(mode: OperatingMode, bits77: &[u8; 77]) -> Vec<u8> {
     match mode {
         Ft8 => {
             const COSTAS: [u8; 7] = [3, 1, 4, 0, 6, 5, 2];
             const GRAY: [u8; 8] = [0, 1, 3, 2, 5, 6, 4, 7];
-            let word = codeword(bits77, wrong_crc);
+            let word = codeword(bits77);
             let data: Vec<u8> = word
                 .chunks(3)
                 .map(|c| GRAY[usize::from(c[0] << 2 | c[1] << 1 | c[2])])
@@ -398,7 +393,7 @@ pub fn tones(mode: OperatingMode, bits77: &[u8; 77], wrong_crc: bool) -> Vec<u8>
             const GRAY: [u8; 4] = [0, 1, 3, 2];
             let rvec = digits(RVEC);
             let scrambled: [u8; 77] = std::array::from_fn(|n| bits77[n] ^ rvec[n]);
-            let word = codeword(&scrambled, wrong_crc);
+            let word = codeword(&scrambled);
             let data: Vec<u8> = word
                 .chunks(2)
                 .map(|c| GRAY[usize::from(c[0] << 1 | c[1])])
@@ -583,13 +578,8 @@ pub fn amplitude(snr_db: f64, std_dev: f64) -> f64 {
 pub struct Signal {
     pub text: String,
     pub hz: f64,
-    pub dt: f64,
-    /// Its level over the noise NOISE; with `amplitude` that amplitude.
+    /// Its level over the noise NOISE.
     pub snr_db: f64,
-    pub amplitude: Option<f64>,
-    pub wrong_crc: bool,
-    /// Of the 21 sync symbols of FT8 only 9 have their tone.
-    pub bad_sync: bool,
 }
 
 /// This text at this lowest tone, loud and at DT 0.
@@ -597,56 +587,15 @@ pub fn signal(text: &str, hz: f64) -> Signal {
     Signal {
         text: text.into(),
         hz,
-        dt: 0.0,
         snr_db: 0.0,
-        amplitude: None,
-        wrong_crc: false,
-        bad_sync: false,
     }
 }
 
 impl Signal {
-    pub fn dt(mut self, dt: f64) -> Self {
-        self.dt = dt;
-        self
-    }
     pub fn snr(mut self, db: f64) -> Self {
         self.snr_db = db;
         self
     }
-    pub fn amplitude(mut self, amplitude: f64) -> Self {
-        self.amplitude = Some(amplitude);
-        self
-    }
-    /// Nobody can decode it: its checksum is wrong under a valid code.
-    pub fn undecodable(mut self) -> Self {
-        self.wrong_crc = true;
-        self
-    }
-}
-
-/// An FT8 period in which WSJT-X's decoder reads `CQ PJ4/K1ABC` with 9 of its 21 sync symbols
-/// right. With the burst before the signal the noise it reckons is so high that the SNR falls
-/// below -25 dB, and it rejects the message (Protocol.md 3.1.3, 3.5.8).
-pub fn weak_and_badly_synchronized(burst: bool) -> Vec<f32> {
-    let mut mix = Mix::noise(period_samples(Ft8), NOISE, 960);
-    if burst {
-        let mut noise = Noise::new(0.2, 961);
-        for y in &mut mix.0[..144 * RATE / 100] {
-            *y += noise.sample();
-        }
-    }
-    let cq = Signal {
-        bad_sync: true,
-        ..signal("CQ PJ4/K1ABC", 1503.0).dt(1.04).snr(-14.0)
-    };
-    mix.add(Ft8, 0, &cq);
-    mix.audio()
-}
-
-/// The period after it, in which a message names PJ4/K1ABC by its hash.
-pub fn after_weak_and_badly_synchronized() -> Vec<f32> {
-    period(Ft8, &[signal("W9XYZ <PJ4/K1ABC> -11", 900.0)], 962)
 }
 
 /// The samples of a period.
@@ -661,10 +610,6 @@ pub fn period_samples(mode: OperatingMode) -> usize {
 pub struct Mix(pub Vec<f64>);
 
 impl Mix {
-    pub fn silence(samples: usize) -> Mix {
-        Mix(vec![0.0; samples])
-    }
-
     pub fn noise(samples: usize, std_dev: f64, seed: u64) -> Mix {
         let mut noise = Noise::new(std_dev, seed);
         Mix((0..samples).map(|_| noise.sample()).collect())
@@ -672,30 +617,15 @@ impl Mix {
 
     /// Adds the signal of a period that starts at this sample; what lies outside is cut.
     pub fn add(&mut self, mode: OperatingMode, period_start: i64, signal: &Signal) {
-        let mut tones = tones(mode, &bits77(&signal.text), signal.wrong_crc);
-        if signal.bad_sync {
-            assert_eq!(mode, Ft8);
-            for symbol in [0, 36, 72].iter().flat_map(|a| [0, 2, 4, 6].map(|n| a + n)) {
-                tones[symbol] = (tones[symbol] + 4) % 8;
-            }
-        }
+        let tones = tones(mode, &bits77(&signal.text));
         let wave = waveform(mode, &tones, signal.hz);
-        let level = signal
-            .amplitude
-            .unwrap_or_else(|| amplitude(signal.snr_db, NOISE));
+        let level = amplitude(signal.snr_db, NOISE);
         // Both modes have their nominal start at 0.5 s (Protocol.md 2.8).
-        let start = period_start + ((0.5 + signal.dt) * RATE as f64).round() as i64;
+        let start = period_start + RATE as i64 / 2;
         for (k, x) in (start - lead_samples(mode)..).zip(wave) {
             if let Some(y) = usize::try_from(k).ok().and_then(|k| self.0.get_mut(k)) {
                 *y += level * f64::from(x);
             }
-        }
-    }
-
-    /// Adds a steady sine from its phase 0 at sample 0.
-    pub fn add_sine(&mut self, hz: f64, amplitude: f64) {
-        for (n, y) in self.0.iter_mut().enumerate() {
-            *y += amplitude * (2.0 * PI * hz * n as f64 / RATE as f64).sin();
         }
     }
 
@@ -719,21 +649,6 @@ pub fn period(mode: OperatingMode, signals: &[Signal], seed: u64) -> Vec<f32> {
         mix.add(mode, 0, s);
     }
     mix.audio()
-}
-
-/// The audio of one period of these signals without noise; each has its amplitude.
-pub fn clean_period(mode: OperatingMode, signals: &[Signal]) -> Vec<f32> {
-    let mut mix = Mix::silence(period_samples(mode));
-    for s in signals {
-        assert!(s.amplitude.is_some(), "without noise a level has no SNR");
-        mix.add(mode, 0, s);
-    }
-    mix.audio()
-}
-
-/// Noise of NOISE.
-pub fn noise(samples: usize, seed: u64) -> Vec<f32> {
-    Mix::noise(samples, NOISE, seed).audio()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -771,24 +686,4 @@ pub fn wav_audio(path: &Path) -> Vec<f32> {
         .into_iter()
         .map(|s| f32::from(s) / STEPS as f32)
         .collect()
-}
-
-pub fn write_wav(path: &Path, audio: &[f32]) {
-    let data = audio.len() as u32 * 2;
-    let rate = RATE as u32;
-    let mut bytes = Vec::with_capacity(44 + audio.len() * 2);
-    bytes.extend(b"RIFF");
-    bytes.extend((36 + data).to_le_bytes());
-    bytes.extend(b"WAVEfmt ");
-    bytes.extend(16u32.to_le_bytes());
-    bytes.extend([1, 0, 1, 0]);
-    bytes.extend(rate.to_le_bytes());
-    bytes.extend((rate * 2).to_le_bytes());
-    bytes.extend([2, 0, 16, 0]);
-    bytes.extend(b"data");
-    bytes.extend(data.to_le_bytes());
-    for x in audio {
-        bytes.extend(((f64::from(*x) * STEPS) as i16).to_le_bytes());
-    }
-    std::fs::write(path, bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
 }

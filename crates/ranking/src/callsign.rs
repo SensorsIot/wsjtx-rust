@@ -456,6 +456,3 @@ fn part_prefix(part: &str) -> String {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

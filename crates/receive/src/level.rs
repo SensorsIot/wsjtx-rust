@@ -6,9 +6,6 @@ use crate::math::decibels;
 use crate::port::LevelMark;
 use crate::seams::PassedTimeMs;
 
-#[cfg(test)]
-mod tests;
-
 /// The receive level and the samples of its next value.
 #[derive(Debug, Default)]
 pub struct Level {

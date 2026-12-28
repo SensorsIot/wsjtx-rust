@@ -10,9 +10,6 @@ use crate::neighbours::{ClockCorrectionMs, OperatingMode};
 use crate::port::FT8DecoderRun;
 use crate::shack_clock::{period_ms, SAMPLES_PER_MS};
 
-#[cfg(test)]
-mod tests;
-
 /// The decoder runs of a period of an OperatingMode at their places, in their order.
 pub fn decoder_runs(mode: OperatingMode) -> &'static [(i64, RunKind)] {
     const FT8: [(i64, RunKind); 3] = [

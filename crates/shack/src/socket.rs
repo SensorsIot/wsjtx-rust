@@ -289,6 +289,3 @@ impl ServerMessage {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

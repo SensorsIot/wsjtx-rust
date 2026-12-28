@@ -6,12 +6,11 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 
 use wsjt_rust_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
 
-use crate::browser::{HANGS, HELPER};
+use crate::browser::HELPER;
 use crate::port::{accepted, listen};
 
 /// The build the BrowserPage of the tests carries in data-build.
@@ -40,68 +39,20 @@ pub fn test_index() -> String {
     index.replace(MAIN, FAKES).replace(BUILD_PLACE, PAGE_BUILD)
 }
 
-/// Whether the server holds the BrowserPage back, and the signal of its release.
-#[derive(Default)]
-struct Hold {
-    held: Mutex<bool>,
-    released: Condvar,
-}
-
-impl Hold {
-    /// Waits until the BrowserPage is released.
-    fn wait(&self) {
-        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_held, waited) = self
-            .released
-            .wait_timeout_while(held, HANGS, |held| *held)
-            .unwrap_or_else(PoisonError::into_inner);
-        if waited.timed_out() {
-            eprintln!("{HELPER} the release of the page held back: not after {HANGS:?}");
-        }
-    }
-}
-
 /// The server; it ends with the test's process.
 pub struct Server {
     pub port: u16,
-    hold: Arc<Hold>,
 }
 
 impl Server {
     pub fn start() -> Self {
-        Self::with(Hold::default())
-    }
-
-    /// A server that gives the BrowserPage up to its script alone, and the rest at `release`.
-    pub fn holding() -> Self {
-        Self::with(Hold {
-            held: Mutex::new(true),
-            released: Condvar::new(),
-        })
-    }
-
-    fn with(hold: Hold) -> Self {
         let (listener, port) = accepted(listen);
-        let hold = Arc::new(hold);
-        let given = hold.clone();
         thread::spawn(move || {
             for stream in listener.incoming().flatten() {
-                let hold = given.clone();
-                thread::spawn(move || serve(stream, &hold));
+                thread::spawn(move || serve(stream));
             }
         });
-        Server { port, hold }
-    }
-
-    /// The BrowserPage held back is given whole.
-    pub fn release(&self) {
-        let mut held = self
-            .hold
-            .held
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *held = false;
-        self.hold.released.notify_all();
+        Server { port }
     }
 
     /// The address of the BrowserPage.
@@ -110,7 +61,7 @@ impl Server {
     }
 }
 
-fn serve(mut stream: TcpStream, hold: &Hold) {
+fn serve(mut stream: TcpStream) {
     let reading = stream
         .try_clone()
         .unwrap_or_else(|error| panic!("{HELPER} a connection of its server: {error}"));
@@ -141,20 +92,7 @@ fn serve(mut stream: TcpStream, hold: &Hold) {
              Cache-Control: no-store\r\n\r\n",
             body.len()
         );
-        // Of a page held back the part before its script goes out alone.
-        let script = FAKES.as_bytes();
-        let at = match body.windows(script.len()).position(|part| part == script) {
-            Some(at) if name.is_empty() => at,
-            _ => 0,
-        };
-        let (first, rest) = body.split_at(at);
-        if stream.write_all(head.as_bytes()).is_err() || stream.write_all(first).is_err() {
-            return;
-        }
-        if name.is_empty() {
-            hold.wait();
-        }
-        if stream.write_all(rest).is_err() {
+        if stream.write_all(head.as_bytes()).is_err() || stream.write_all(&body).is_err() {
             return;
         }
     }

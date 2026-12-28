@@ -396,6 +396,3 @@ pub(crate) fn cabrillo_frequency(record: &ShackLogRecord) -> String {
         .map(|hz| (hz / 1000).to_string())
         .unwrap_or_default()
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

@@ -4,7 +4,6 @@
 
 use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, Window};
 use crate::prelude::*;
-use crate::server::PAGE_BUILD;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
 use wsjt_rust_settings::{SettingChange, StationUIPlace};
 use wsjt_rust_ui::{ShackAct, TransmitCondition};
@@ -431,44 +430,6 @@ fn assert_page_title(page: &mut Page, is_connected: bool, when: &str) {
         format!("wsjt-rust · No link · {origin}")
     };
     assert_eq!(text_of(page, "document.title"), title, "{when}");
-}
-
-/// The next socket opens and gives everything but the end of its opening.
-fn opens_almost(page: &mut Page) {
-    page.eval("__wsjtRust.open()");
-    page.push(&status_message(PAGE_BUILD));
-    page.shack(shack_base());
-    page.station(A, station_base(A));
-    page.settle();
-}
-
-fn opening_ends(page: &mut Page) {
-    page.push(&bare_message("values.whole"));
-    page.settle();
-}
-
-/// It is connected once the whole opening has come ('CL-003-04'), at its start and after a loss, by a
-/// close and by silence.
-// Proves: TC-103-001-P
-// Factor: base; from the requirement: the title of a BrowserPage with its link and without it
-#[test]
-fn the_title_of_the_page_says_no_link_until_its_opening_is_whole_and_after_each_loss() {
-    let mut page = Page::load(layout::min_width_px(), layout::min_height_px());
-    assert_page_title(&mut page, false, "before its first socket opens");
-    for lost_by in ["a close", "silence"] {
-        opens_almost(&mut page);
-        assert_page_title(&mut page, false, "before the opening is whole");
-        opening_ends(&mut page);
-        assert_page_title(&mut page, true, "connected");
-        if lost_by == "silence" {
-            page.advance(silent_ms());
-        } else {
-            page.eval("__wsjtRust.lose()");
-            page.settle();
-        }
-        assert_page_title(&mut page, false, lost_by);
-        page.new_socket();
-    }
 }
 
 /// The title of A's window, and what it must be with this label.

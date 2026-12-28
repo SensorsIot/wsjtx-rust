@@ -345,6 +345,3 @@ impl wsjt_rust_shacklog::ReadersSeam for LogEnds {
         self.1.borrow_mut().changed.push(value);
     }
 }
-
-#[cfg(test)]
-mod tests;

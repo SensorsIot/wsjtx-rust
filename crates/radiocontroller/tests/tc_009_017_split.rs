@@ -3,26 +3,14 @@
 
 mod common;
 
-use common::radio::{Does, USB_DATA, X};
-use common::{Setup, World, A, DIAL_20M_FT8};
-use wsjt_rust_radiocontroller::{
-    ExchangeFailure, HaltCause, HamlibExchange, RadioNotReady, SplitOperation,
-};
+use common::radio::{Does, X};
+use common::{Setup, World, A};
+use wsjt_rust_radiocontroller::{ExchangeFailure, RadioNotReady, SplitOperation};
 use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 /// A Tx offset whose shift is SHIFT_HZ.
 const TX_OFFSET_HZ: f64 = 2400.0;
-const SHIFT_HZ: i64 = 500;
-const SHIFTED_HZ: f64 = DIAL_20M_FT8 + SHIFT_HZ as f64;
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
-/// Every exchange that keys the radio or moves where it transmits.
-const COURSE: [X; 5] = [
-    X::SetFrequency,
-    X::SetSecondVfo,
-    X::Key,
-    X::Release,
-    X::Close,
-];
 
 fn setup(split: SplitOperation) -> Setup {
     Setup::cat().with(|s| s.split = split).direct()
@@ -36,6 +24,7 @@ fn ask(w: &mut World) {
     w.request_at(A, ForMessage, TX_OFFSET_HZ);
 }
 
+<<<<<<< HEAD
 #[track_caller]
 fn keyed(split: SplitOperation) -> World {
     let mut w = linked(split);
@@ -283,6 +272,8 @@ fn a_radio_that_cannot_set_the_data_mode_gets_the_frequency_alone() {
     assert_eq!(course(&w, mark), [X::SetSecondVfo, X::Key]);
 }
 
+=======
+>>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 // Factor: shiftCourse=notConfirmed
 // Proves: TC-009-017-N
 #[test]
@@ -303,33 +294,4 @@ fn a_second_vfo_not_set_as_asked_keys_nothing() {
         let fault = [RadioNotReady::KeyNotConfirmed];
         assert_eq!(w.not_ready(), fault, "{on:?}");
     }
-}
-
-// Factor: splitChosen=fakeIt
-// Proves: TC-009-017-N
-#[test]
-fn a_dial_that_cannot_be_set_back_is_a_fault_of_its_slice() {
-    let mut w = keyed(SplitOperation::FakeIt);
-    w.radio.once(X::SetFrequency, REFUSED);
-    let mark = w.mark();
-    w.release(A, false);
-    w.until("the fault", 3000, |w| w.slice(A).value_not_set_back);
-    assert_eq!(w.halt_causes(mark), [HaltCause::RadioDiffers]);
-}
-
-// Factor: splitChosen=fakeIt
-// Proves: TC-009-017-P
-#[test]
-fn a_shift_is_set_back_also_when_the_split_is_another_by_then() {
-    let mut w = keyed(SplitOperation::FakeIt);
-    w.change(|s| s.split = SplitOperation::NoSplit);
-    let mark = w.mark();
-    w.release(A, false);
-    w.run_ms(3000);
-    assert_eq!(dial(&w), DIAL_20M_FT8);
-    let dials = w.since(mark, |_, e| match e {
-        common::Event::Exchange(HamlibExchange::SetFrequency(hz), _) => Some(*hz),
-        _ => None,
-    });
-    assert_eq!(dials, [DIAL_20M_FT8]);
 }

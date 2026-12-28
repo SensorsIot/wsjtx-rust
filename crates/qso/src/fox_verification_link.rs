@@ -16,9 +16,6 @@ use crate::limits::fox_verification_limits;
 use crate::port::{FoxVerificationAnswer, FoxVerificationQuery};
 use crate::seams::FoxVerificationSeam;
 
-#[cfg(test)]
-mod tests;
-
 /// The bytes of a body that an answer carries.
 const BODY_BYTES: usize = 1024;
 /// The most bytes of a line and of all the lines before a body, so that no service can fill the

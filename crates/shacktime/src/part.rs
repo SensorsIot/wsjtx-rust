@@ -7,9 +7,6 @@ use crate::port::{
 };
 use crate::seams::PcTimeSeam;
 
-#[cfg(test)]
-mod tests;
-
 /// The stations WsjtRustShack::OwnStation::letter names, A to F.
 const STATION_COUNT: usize = 6;
 

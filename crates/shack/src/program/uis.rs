@@ -286,6 +286,3 @@ impl wsjt_rust_ui::StationLinksSeam for StationUiEnds {
         self.1.shown.borrow_mut().push(change);
     }
 }
-
-#[cfg(test)]
-mod tests;

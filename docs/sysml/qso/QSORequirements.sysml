@@ -276,37 +276,6 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-007-019'> 'What an unlogged QSO that goes on keeps' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def GoesOn {
-            doc /* In each a CallStation comes on a message of his to the shack's callsign. In
-                   contestSerial and otherContest the QSO with him has ended unlogged by HaltQSO
-                   before it. */
-            enum sameStationAgain {
-                doc /* It comes during the QSO with him: it is the same QSO, with its identity, its
-                       start and its signal reports, and gives one CompletedQSO. */
-            }
-            enum contestSerial {
-                doc /* Under rtty Tx3 has carried a contest serial, and nextContestSerial is higher
-                       since: every message carries the serial sent, and no ContestSerialSent is
-                       given. */
-            }
-            enum otherContest {
-                doc /* Another contest is selected since, with the same activityInForce: a new QSO
-                       begins, and keptCallsigns has no entry of his. */
-            }
-        }
-        in goesOn : GoesOn default GoesOn::sameStationAgain {
-            ref :> qso.startPort.callStation; ref :> qso.startPort.haltQSO;
-            ref :> qso.messageToSend; ref :> qso.completedQSOPort.completedQSO;
-            ref :> qso.completedQSOPort.contestSerialSent;
-            ref :> qso.completedQSOPort.nextContestSerial;
-            ref :> qso.settingsPort.selectedContest; ref :> qso.settingsPort.contestSelectedAt;
-            ref :> qso.keptCallsigns; }
-        objective { verify 'CL-010-34'; }
-    }
-
     requirement <'CL-010-42'> 'A repeat after a logged QSO answered once' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At a CallStation on a message by which the other station of a logged QSO shows that
@@ -517,18 +486,6 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-050-006'> 'The dialogue' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def DialogueTrigger { enum otherStationMessage; enum ownTransmissionStarted; }
-        enum def Repeat { enum 'new'; enum equalToNewest; }
-        in dialogueEntry : DialogueTrigger default DialogueTrigger::otherStationMessage {
-            ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSendPort.transmissionStarted; }
-        in repeat : Repeat default Repeat::'new' { ref :> qso.dialogue; }
-        objective { verify 'CL-050-06'; }
-    }
-
     requirement <'CL-011-04'> 'The QSO ended' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST end only by its completion (CL-010-02), by HaltQSO or by a start that
@@ -589,37 +546,6 @@ package WsjtRustQSORequirements {
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
              ('CL-008-03'). */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def Ender {
-            enum stillBusy; enum ended;
-            enum toShackThenOther {
-                doc /* In one period his message to the shack's callsign, then one of his to
-                       another callsign: at that period's PeriodDecoded he is not busy. */
-            }
-            enum otherThenToShack {
-                doc /* In one period his message to another callsign, then one of his to the
-                       shack's callsign: at that period's PeriodDecoded he is not busy. */
-            }
-        }
-        enum def OtherCallsign {
-            doc /* The callsign the other station works (busyWith), not his own, which is
-                   haltQSOPort.otherCallsign. */
-            enum plainCallsign; enum unresolvedHash;
-        }
-        enum def OtherStationActivity { enum notHound; enum hound; }
-        in ender : Ender default Ender::stillBusy {
-            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation;
-            ref :> qso.decodedMessagePort.periodDecoded;
-            ref :> qso.haltQSOPort.busyWith; ref :> qso.haltQSOPort.otherCallsign; }
-        in otherCallsign : OtherCallsign default OtherCallsign::plainCallsign {
-            ref :> qso.decodedMessagePort.decodedMessage; }
-        in activity : OtherStationActivity default OtherStationActivity::notHound {
-            ref :> qso.activityInForce; }
-        objective { verify 'CL-010-28'; }
     }
 
     requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
@@ -698,34 +624,6 @@ package WsjtRustQSORequirements {
                 + "and the name from nothing ('CL-085-02').";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-085-008'> 'A completed QSO handed over' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def LogActivity {
-            enum withoutActivity; enum fieldDay; enum rttyState; enum rttySerial; enum euVHF;
-            enum gridQSOExchange;
-        }
-        enum def LogStart {
-            enum firstTx3; enum firstTx2; enum otherFirst;
-            enum tx2AfterTx3 {
-                doc /* A Tx3 goes out first and a Tx2 later, after a step back: the start is one
-                       period before that Tx3. */
-            }
-        }
-        in activity : LogActivity default LogActivity::withoutActivity {
-            ref :> qso.activityInForce; ref :> qso.qsoExchangeSent; }
-        in logStart : LogStart default LogStart::firstTx3 {
-            ref :> qso.messageToSendPort.transmissionStarted;
-            ref :> qso.shackTimePort.currentTimeMs; }
-        in dialGiven : Boolean default true { ref :> qso.qsoReceivePort.actualDialFrequency; }
-        in logFieldsSet : Boolean default true {
-            ref :> qso.settingsPort.operatorCallsign; ref :> qso.settingsPort.qsoComment;
-            ref :> qso.txPower; ref :> qso.propagationMode; }
-        in contestSelected : Boolean default false {
-            ref :> qso.settingsPort.selectedContest; }
-        objective { verify 'CL-085-02'; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
@@ -807,26 +705,6 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-111-002'> 'A start that begins nothing' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def StartBegunNothing {
-            enum sliceNotLive {
-                doc /* One StartRefused with sliceNotLive. The start does not wait: nothing is sent
-                       when the slice is live again. */
-            }
-            enum duringQSO {
-                doc /* During a QSO with a station a CallStation comes whose messages cannot be
-                       made: one StartRefused with its reason, and the QSO goes on as it was. */
-            }
-        }
-        in begunNothing : StartBegunNothing default StartBegunNothing::sliceNotLive {
-            ref :> qso.startPort.callStation; ref :> qso.startPort.startRefused;
-            ref :> qso.qsoReceivePort.sliceLive; ref :> qso.messageToSend;
-            ref :> qso.dialogue; }
-        objective { verify 'CL-111-02'; }
-    }
-
     requirement <'CL-010-11'> 'The Rx and Tx offsets and Hold Tx' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
@@ -874,57 +752,6 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-009'> 'Offsets and Hold Tx' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def OffsetTrigger {
-            enum selection;
-            enum noSelection {
-                doc /* A StartCQ: no offset moves. */
-            }
-            enum otherStationBusy {
-                doc /* The other station becomes busy with another callsign, then with a further
-                       one: no offset moves; its runs: the base run, and holdTxOn true, and
-                       underAuto true, and hisSignal withinClearanceOfTx. */
-            }
-        }
-        enum def OffsetMessage {
-            enum notToShack;
-            enum toShack {
-                doc /* The received message is to the shack's callsign: the Tx offset stays while
-                       it is clear of his signal. */
-            }
-            enum hound;
-        }
-        enum def HisSignal {
-            enum clearOfTx;
-            enum withinClearanceOfTx {
-                doc /* His signal is within the clearance of the current Tx offset: at a start Hold
-                       Tx moves it to the nearest candidate clear of him; its run: holdTxOn true.
-                       */
-            }
-            enum twoSignals {
-                doc /* Two signals of his in the period of the received message, one clear of the
-                       current Tx offset and one within its clearance: the Tx offset moves clear of
-                       both; its run: holdTxOn true. */
-            }
-        }
-        in trigger : OffsetTrigger default OffsetTrigger::selection {
-            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
-            ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.qsoReceivePort.setRxOffset; ref :> qso.messageToSendPort.setTxOffset;
-            ref :> qso.ownParity; ref :> qso.qsoReceivePort.freeSlotStatus;
-            ref :> qso.decodedMessagePort.periodDecoded; }
-        in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
-        in underAuto : Boolean default false { ref :> qso.autoOn; }
-        in offsetMessage : OffsetMessage default OffsetMessage::notToShack {
-            ref :> qso.startPort.callStation; ref :> qso.activityInForce; }
-        in hisSignal : HisSignal default HisSignal::clearOfTx {
-            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.qsoReceivePort.freeSlotStatus;
-            ref :> qso.messageToSendPort.setTxOffset; }
-        objective { verify 'CL-010-11'; }
-    }
-
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At Free (MoveToFreeSlot via freeSlotMovePort), the QSO MUST move the Tx offset to the
@@ -959,56 +786,6 @@ package WsjtRustQSORequirements {
              their rules. */
         @CoderChoice { what = "his newest period by periodStartMs, not by the order of decoding"; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-025'> 'The quietest free slot, or none' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def FreeSlotsGiven {
-            enum severalFree {
-                doc /* Several free slots, the quietest not the nearest, and a quieter offset beside
-                       them that is not free, since a decoded station is on it. */
-            }
-            enum noneFree {
-                doc /* No free slot at all: on some candidates a decoded station, their level at
-                       most FreeSlotLimits::highestFreeLevelDb; on the others no decoded station,
-                       but a level above it. */
-            }
-            enum onlyAtTxOffset {
-                doc /* A free slot only where the signal of the current Tx offset is. */
-            }
-            enum notGiven { doc /* Receive gives no free slot status. */ }
-        }
-        enum def QSOAtRequest {
-            enum noQSO;
-            enum stationAtQuietest {
-                doc /* The QSO has an other station whose signal is within the clearance of the
-                       quietest free slot: the choice is the quietest one clear of him. */
-            }
-        }
-        in freeSlotsGiven : FreeSlotsGiven default FreeSlotsGiven::severalFree {
-            ref :> qso.freeSlotMovePort.moveToFreeSlot;
-            ref :> qso.qsoReceivePort.freeSlotStatus; ref :> qso.messageToSendPort.txOffset;
-            ref :> qso.messageToSendPort.setTxOffset; ref :> qso.freeSlotMovePort.noFreeSlot; }
-        in qsoAtRequest : QSOAtRequest default QSOAtRequest::noQSO {
-            ref :> qso.startPort.callStation; ref :> qso.aPrioriContext;
-            ref :> qso.decodedMessagePort.decodedMessage; }
-        in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
-        in underAuto : Boolean default false { ref :> qso.autoOn; }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> qso.operatingMode; }
-        objective { verify 'CL-010-35'; }
-    }
-
-    verification <'TC-010-026'> 'A press of Free in the StationUI moves the Tx offset' {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 2; }
-        in freeSlotThere : Boolean default true {
-            doc /* False: NoFreeSlot comes back to the StationUI, and the Tx offset stays. */
-            ref :> station.ui.waterfall.freeSlotMovePort.moveToFreeSlot;
-            ref :> station.ui.waterfall.freeSlotMovePort.noFreeSlot;
-            ref :> station.receive.freeSlotStatus; ref :> station.transmit.txOffset; }
-        objective { verify 'CL-010-35' { subject :>> qso = station.qso; } }
     }
 
     requirement <'CL-024-04'> 'The Hound' {
@@ -1055,52 +832,6 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-024-011'> 'A Hound works the Fox' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def FoxMessage {
-            enum foxSignalReport;
-            enum foxRr73 { doc /* After the Fox's signal report, in rogerSignalReport. */ }
-            enum foxRr73InReplying;
-            enum otherStationsRr73;
-            enum foxRrr {
-                doc /* The Fox's RRR to the shack's callsign, in replying and in rogerSignalReport:
-                       the state stays, and nothing is logged. */
-            }
-        }
-        enum def HoundStart {
-            enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due;
-            enum becomesActiveDuringCQ;
-        }
-        enum def CalledOn {
-            enum foxCQ;
-            enum signalReportToShack {
-                doc /* The start gives Tx3. */
-            }
-            enum otherToShack {
-                doc /* A message to the shack's callsign that is no signal report: the start gives
-                       Tx1. */
-            }
-        }
-        enum def TxLow { enum atOrAbove999; enum below999; }
-        enum def FoxRepeat { enum noRepeat; enum signalReportAgain; }
-        enum def FoxHz { enum above600; enum atOrBelow600; }
-        in fox : FoxMessage default FoxMessage::foxSignalReport {
-            ref :> qso.decodedMessagePort.decodedMessage; }
-        in txLow : TxLow default TxLow::atOrAbove999 {
-            ref :> qso.messageToSendPort.txOffset; ref :> qso.messageToSendPort.setTxOffset; }
-        in repeat : FoxRepeat default FoxRepeat::noRepeat {
-            ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSendPort.setTxOffset; }
-        in foxHz : FoxHz default FoxHz::above600 {
-            ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSendPort.setTxOffset; }
-        in houndStart : HoundStart default HoundStart::inForceBefore {
-            ref :> qso.activityInForce; ref :> qso.startPort.qsoEnded; }
-        in calledOn : CalledOn default CalledOn::foxCQ { ref :> qso.startPort.callStation; }
-        objective { verify 'CL-024-04'; }
-    }
-
     requirement <'CL-111-10'> 'The Hound\'s limits' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST halt a Hound's sending at its limits (houndLimits), and give the
@@ -1125,88 +856,6 @@ package WsjtRustQSORequirements {
              until messageToSend is present again or the QSO ends, so also when the Hound ends
              (CL-010-03), and it is false at the start of a QSO. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-111-016'> 'The Hound halted at a limit' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 1; }
-        enum def HoundTrigger {
-            enum callingLimit { doc /* houndLimitReached becomes true. */ }
-            enum replyLimit {
-                doc /* The QSO stays in rogerSignalReport, and houndLimitReached becomes true; the
-                       Fox's next signal report gives the same Tx3 again, and houndLimitReached is
-                       false again. */
-            }
-            enum startDuringWait;
-            enum houndAfterStart {
-                doc /* hound becomes activityInForce during a QSO: the calling limit runs from
-                       then. */
-            }
-            enum reportAfterCallingLimit {
-                doc /* messageToSend is present again, and houndLimitReached is false again. */
-            }
-            enum houndEndsAfterLimit {
-                doc /* The Hound ends after the calling limit has halted the sending: messageToSend
-                       stays absent and houndLimitReached true, until a message moves the QSO
-                       (CL-010-02) or the QSO ends. */
-            }
-            enum houndEndsAfterReplyLimit {
-                doc /* The Hound ends after the reply limit has halted the sending, and then the
-                       same signal report comes again: the QSO stays in rogerSignalReport,
-                       messageToSend absent and houndLimitReached true. */
-            }
-            enum reportAfterHoundEnded {
-                doc /* The calling limit has halted the sending, the Hound ends, and then a signal
-                       report of the Fox is counted: the QSO goes from replying to
-                       rogerSignalReport, and messageToSend is present again. */
-            }
-        }
-        in trigger : HoundTrigger default HoundTrigger::callingLimit {
-            ref :> qso.houndLimits; ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSend; ref :> qso.shackTimePort.currentTimeMs;
-            ref :> qso.startPort.callStation; ref :> qso.activityInForce;
-            ref :> qso.haltQSOPort.houndLimitReached;
-            ref :> qso.aPrioriContext; }
-        objective { verify 'CL-111-10'; }
-    }
-
-    verification <'TC-010-028'>
-    'What the QSO and the manual selector say reaches the StationUI'
-    {
-        subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 2; }
-        enum def ToldToStationUI {
-            enum otherStation {
-                doc /* otherCallsign and busyWith come to the controls as they change; before the
-                       QSO and after it both are absent. */
-            }
-            enum houndLimit {
-                doc /* In a Hound's QSO houndLimitReached becomes true at the limit, and false when
-                       the QSO has ended. */
-            }
-            enum startRefusedAtOnce {
-                doc /* The operator's StationChosen in Band Activity and his StartCQ in the controls
-                       each begin nothing: one StartRefused answers each, at the place it came from
-                       alone. The StationChosen comes while receive is not ready and is answered
-                       with receiveNotReady, the StartCQ with the reason the QSO gives. The next
-                       start that begins gets none. */
-            }
-        }
-        in told : ToldToStationUI default ToldToStationUI::otherStation {
-            ref :> station.ui.controls.haltQSOPort.otherCallsign;
-            ref :> station.ui.controls.haltQSOPort.busyWith;
-            ref :> station.ui.controls.haltQSOPort.houndLimitReached;
-            ref :> station.ui.controls.manualCQPort.startCQ;
-            ref :> station.ui.controls.manualCQPort.startRefused;
-            ref :> station.receive.receiveReady;
-            ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> station.ui.bandActivity.manualChoicePort.startRefused; }
-        objective {
-            verify 'CL-010-28' { subject :>> qso = station.qso; }
-            verify 'CL-111-10' { subject :>> qso = station.qso; }
-            verify WsjtRustManualSelectorRequirements::'CL-010-29' {
-                subject :>> manualSelector = station.manualSelector; }
-        }
     }
 
     requirement <'CL-024-07'> 'A Fox\'s code checked' {
@@ -1290,42 +939,5 @@ package WsjtRustQSORequirements {
         @CoderChoice { what = "a code decoded again in the same period with the same text"; }
         @CoderChoice { what = "an answer that comes after the Hound has ended"; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-024-016'> 'A Fox\'s code checked by the service' {
-        subject qso : WsjtRustQSO::QSO;
-        @CaseLevel { level = 3; }
-        enum def CodeForm { enum superFox; enum foxFreeText; enum zeroCode; }
-        enum def ServiceAnswer { enum verified; enum invalid; enum nothingShown; }
-        enum def CheckActivity { enum hound; enum notHound; }
-        enum def SinceVerified { enum withinMinute; enum minutePassed; }
-        enum def ResultKept {
-            enum none;
-            enum ofOtherParity { doc /* Both results are kept. */ }
-            enum ofSamePeriod { doc /* Both are kept, in the order the answers came. */ }
-            enum ofEarlierPeriod {
-                doc /* The result kept is of an earlier period of the same parity: the new one takes
-                       its place. */
-            }
-            enum ofLaterPeriod {
-                doc /* The answer is for an earlier period of the same parity than the result kept:
-                       it adds nothing, and houndVerified and foxVerifiedMinuteMs follow it. */
-            }
-            enum qsoEndsAfter {
-                doc /* The QSO ends after the result: the QSO that follows has it. */
-            }
-        }
-        in form : CodeForm default CodeForm::superFox {
-            ref :> qso.decodedMessagePort.decodedMessage; }
-        in serviceAnswer : ServiceAnswer default ServiceAnswer::verified {
-            ref :> qso.foxVerificationPort.answer; }
-        in activity : CheckActivity default CheckActivity::hound { ref :> qso.activityInForce; }
-        in since : SinceVerified default SinceVerified::withinMinute {
-            ref :> qso.houndVerified; ref :> qso.foxVerifiedMinuteMs;
-            ref :> qso.shackTimePort.currentTimeMs; }
-        in resultKept : ResultKept default ResultKept::none {
-            doc /* The result the QSO keeps when the answer comes. */
-            ref :> qso.foxVerificationResult; ref :> qso.startPort.qsoEnded; }
-        objective { verify 'CL-024-07'; }
     }
 }

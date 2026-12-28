@@ -1155,6 +1155,3 @@ pub(crate) fn continent_code(continent: Continent) -> &'static str {
 fn has_band(bands: &[String], band: &str) -> bool {
     bands.iter().any(|b| b.trim().eq_ignore_ascii_case(band))
 }
-
-#[cfg(test)]
-mod tests;

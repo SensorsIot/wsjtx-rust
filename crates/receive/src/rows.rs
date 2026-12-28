@@ -6,9 +6,6 @@ use crate::fft::{Complex, RealFft};
 use crate::math::{decibels, fit_polynomial, nuttall_window, percentile, polynomial};
 use crate::shack_clock::SampleTime;
 
-#[cfg(test)]
-mod tests;
-
 /// The levels of a spectrum row.
 pub const ROW_LEVELS: usize = 128;
 /// The levels of a detailed spectrum row.

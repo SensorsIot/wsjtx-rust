@@ -1,5 +1,5 @@
 //! WSJT-X's own vectors and signals in fixtures/transmit/, and the comparison of a waveform with
-//! them (WsjtRustTransmit::EncodeReference, WaveformMatch). fakes.rs tests the comparison.
+//! them (WsjtRustTransmit::EncodeReference, WaveformMatch).
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
@@ -51,7 +51,7 @@ pub fn vector(mode: OperatingMode, text: &str) -> Vector {
 }
 
 /// The samples at 48 kHz of these tones with tone 0 at this frequency, by receive's waveform
-/// maker, which its own tests compare with ft8sim and ft4sim.
+/// maker.
 pub fn samples_of(mode: OperatingMode, tones: &[u8], tone_zero_hz: f64) -> Vec<f32> {
     rx::waveform(of_receive(mode), tones, tone_zero_hz, 48_000)
 }

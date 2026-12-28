@@ -116,6 +116,3 @@ impl Reader<'_> {
         Some(value.to_owned())
     }
 }
-
-#[cfg(test)]
-mod tests;

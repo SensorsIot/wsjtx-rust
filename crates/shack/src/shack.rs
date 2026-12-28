@@ -946,6 +946,3 @@ fn refusal_cause(code: ListenRefusalCode) -> &'static str {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

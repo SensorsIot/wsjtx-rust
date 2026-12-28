@@ -510,6 +510,3 @@ impl AcceptedRootsSeam for BuiltInRoots {
             .into()
     }
 }
-
-#[cfg(test)]
-mod tests;

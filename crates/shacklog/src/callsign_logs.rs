@@ -423,6 +423,3 @@ fn log_in(bytes: &[u8], callsign: &str) -> Option<CallsignLog> {
     let all_name_it = read.kept.records.iter().all(names_it);
     all_name_it.then(|| CallsignLog::new(read.kept, standing))
 }
-
-#[cfg(test)]
-mod tests;

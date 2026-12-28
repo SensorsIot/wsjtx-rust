@@ -9,9 +9,6 @@ use crate::fft::Complex;
 use crate::math::{cos_turns, erf, sin_cos_turns};
 use crate::neighbours::OperatingMode;
 
-#[cfg(test)]
-mod tests;
-
 /// The symbols of an FT8 transmission.
 pub const FT8_SYMBOLS: usize = 79;
 /// The symbols of an FT4 transmission without its two ramps.

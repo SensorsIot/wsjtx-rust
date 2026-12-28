@@ -188,6 +188,3 @@ impl StationUI {
         self.items.ranked_message(named)
     }
 }
-
-#[cfg(test)]
-mod tests;

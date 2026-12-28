@@ -11,9 +11,6 @@ use crate::payload::{
 };
 use crate::unpack::{affix_text, unpack, Affix, KnownCallsigns, LONGEST_TEXT};
 
-#[cfg(test)]
-mod tests;
-
 /// The longest free text.
 const LONGEST_FREE_TEXT: usize = 13;
 

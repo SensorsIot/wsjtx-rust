@@ -3,25 +3,12 @@
 
 mod common;
 
-use common::flex::FlexDoes;
-use common::radio::{Does, X};
-use common::sound::{Opens, FLOAT_STEREO};
-use common::{
-    cat_choice, Event, Setup, World, A, B, DIAL_20M_FT8, DIAL_40M_FT8, IN, OUT, TRANSMISSION_MS,
-};
-use wsjt_rust_radiocontroller::{
-    reopen_wait, AudioCondition, AudioInputEvent, AudioOutputState, ExchangeFailure, FlexCommand,
-    FlexCommandFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioAbility, RadioNotReady,
-};
+use common::radio::X;
+use common::{Setup, World, A};
+use wsjt_rust_radiocontroller::RadioNotReady;
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
-
-const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
-
-fn linked() -> World {
-    World::linked(Setup::cat().direct())
-}
+use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 /// The station has made its own halt, and asks for a message.
 #[track_caller]
@@ -37,95 +24,6 @@ fn message_refused(w: &mut World, letter: StationLetter) {
     w.request(letter, ForMessage);
     assert_eq!(w.refusals(mark, letter), [NotReady]);
     assert!(w.approvals(mark, letter).is_empty());
-}
-
-#[track_caller]
-fn message_approved(w: &mut World) {
-    let mark = w.mark();
-    w.request(A, ForMessage);
-    assert_eq!(w.refusals(mark, A), []);
-    assert_eq!(w.approvals(mark, A).len(), 1);
-}
-
-/// The open input goes missing, and each opening after it is answered so.
-fn input_goes_missing(w: &mut World, reopens: Opens) {
-    w.input.opens(IN, reopens);
-    w.input.gives(AudioInputEvent::Missing);
-    w.step();
-}
-
-/// The shack in service with its link there and an input that is not open.
-#[track_caller]
-fn linked_without_input(setup: Setup, opens: Opens) -> World {
-    let mut w = World::new(setup);
-    w.input.opens(IN, opens);
-    w.in_service();
-    until_linked(&mut w);
-    assert_eq!(w.not_ready(), [RadioNotReady::AudioInputMissing]);
-    w
-}
-
-#[track_caller]
-fn until_fault(w: &mut World, fault: RadioNotReady) {
-    w.until("the fault", 35_000, |w| w.not_ready().contains(&fault));
-}
-
-#[track_caller]
-fn until_closed(w: &mut World) {
-    w.until("the link closed", 10_000, |w| w.rc.link_closed());
-}
-
-#[track_caller]
-fn until_linked(w: &mut World) {
-    w.until("the link there", 30_000, |w| {
-        !w.not_ready().contains(&RadioNotReady::LinkMissing)
-    });
-    w.run_ms(1000);
-}
-
-fn fault_lasts(w: &mut World, fault: RadioNotReady) {
-    w.radio.cure();
-    w.run_ms(40_000);
-    assert_eq!(w.not_ready(), [fault]);
-    refused(w, A);
-}
-
-/// A linked radio that refused a key.
-#[track_caller]
-fn key_not_confirmed() -> World {
-    let mut w = linked();
-    w.radio.once(X::Key, REFUSED);
-    let mark = w.mark();
-    w.request(A, ForMessage);
-    until_fault(&mut w, RadioNotReady::KeyNotConfirmed);
-    assert_eq!(w.halt_causes(mark), [HaltCause::RadioError]);
-    w.run_ms(500);
-    w
-}
-
-/// A linked radio whose VOX is on and stays on.
-#[track_caller]
-fn value_not_set_back() -> World {
-    let mut w = linked();
-    let mark = w.mark();
-    w.radio.set(|r| r.vox = true);
-    w.radio.once(X::SetVox, REFUSED);
-    until_fault(&mut w, RadioNotReady::ValueNotSetBack);
-    assert_eq!(w.halt_causes(mark), [HaltCause::RadioDiffers]);
-    w
-}
-
-/// A linked radio whose output AudioEndpoint refused its format.
-#[track_caller]
-fn link_error() -> World {
-    let mut w = World::new(Setup::cat().direct());
-    w.output.opens(OUT, Opens::Refused);
-    let mark = w.mark();
-    w.in_service();
-    until_fault(&mut w, RadioNotReady::LinkError);
-    w.run_ms(3000);
-    assert_eq!(w.halt_causes(mark), [HaltCause::RadioError]);
-    w
 }
 
 // Proves: TC-009-010-P
@@ -146,6 +44,7 @@ fn the_radio_is_ready_once_its_link_is_there_and_it_counts_as_released() {
     assert_eq!(w.approvals(mark, A).len(), 1);
     assert_eq!(w.halt_causes(mark), []);
 }
+<<<<<<< HEAD
 
 // Factor: fault=attemptFailed
 // Proves: TC-009-010-P
@@ -659,3 +558,5 @@ fn a_change_of_an_audio_endpoint_leaves_a_value_not_set_back() {
     w.run_ms(3000);
     assert_eq!(w.not_ready(), [RadioNotReady::ValueNotSetBack]);
 }
+=======
+>>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c

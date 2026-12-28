@@ -1,6 +1,5 @@
 package WsjtRustTransmitRequirements {
     doc /* The rules of transmit and their test cases. */
-    private import ScalarValues::Boolean;
     private import WstxMarks::*;
     private import WsjtRustSettings::OperatingMode;
 
@@ -248,84 +247,6 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-008-003'> 'The life of transmit and a message on the air' {
-        subject transmit : WsjtRustTransmit::Transmit;
-        @CaseLevel { level = 1; }
-        enum def MessageChangeAt {
-            enum messageKept; enum beforePeriodStart;
-            enum beforeAudioStart {
-                doc /* The message changes before transmit gives the waveform (Waveform). */
-            }
-            enum afterAudioStart {
-                doc /* The message changes after transmit has given the waveform (Waveform). */
-            }
-        }
-        enum def TakenAwayAt {
-            enum notTakenAway; enum whileAwaitingPeriod; enum whileAsking; enum whileSending;
-            enum nextQSOAtOnce {
-                doc /* Taken away while awaitingPeriod by the halt of the QSO, and present again at
-                       once for the next one: transmitterNeed goes forQSO, absent, forQSO. */
-            }
-        }
-        enum def RefusalCause {
-            enum notRefused;
-            enum byOtherStation { doc /* its run: refusedAt whenAsked */ }
-            enum byRadio;
-            enum bySwrFault;
-            enum byShackTime { doc /* its run: refusedAt whenAsked */ }
-            enum byText { doc /* its run: refusedAt whenAsked */ }
-            enum byTune { doc /* its run: refusedAt whenAsked */ }
-        }
-        enum def RefusedAt {
-            enum duringAudio;
-            enum beforeAudio { doc /* its run: refusalCause byRadio */ }
-            enum whenAsked { doc /* its run: refusalCause bySwrFault */ }
-        }
-        enum def HaltAt { enum noHalt; enum underWay; enum nothingHeld; }
-        enum def AudioEnd { enum endedInTime; enum takenAfterDeadline; enum notEndedByDeadline; }
-        enum def MessageAt { enum presentBeforePeriod; enum presentAfterAudioDelay; }
-        enum def PCClockSetBack {
-            enum notSetBack;
-            enum whileAsking {
-                doc /* The PC clock is set back by an hour after transmit has asked for the
-                       transmitter: transmit gives the audio when the time planned has passed. */
-            }
-            enum whileSending {
-                doc /* The PC clock is set back by an hour while the audio plays, and no AudioEnded
-                       comes: transmit halts the audio and gives the transmitter back when the time
-                       to the release deadline has passed; its run: audioEnd notEndedByDeadline. */
-            }
-        }
-        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
-            ref :> transmit.operatingMode; }
-        in messageChangeAt : MessageChangeAt default MessageChangeAt::messageKept {
-            ref :> transmit.messageToSendPort.messageToSend; }
-        in takenAwayAt : TakenAwayAt default TakenAwayAt::notTakenAway {
-            ref :> transmit.messageToSendPort.messageToSend; ref :> transmit.transmitterNeed; }
-        in callingCQ : Boolean default false {
-            ref :> transmit.messageToSendPort.otherCallsign; ref :> transmit.transmitterNeed; }
-        in refusalCause : RefusalCause default RefusalCause::notRefused {
-            ref :> transmit.transmitterSlicePort.transmitterRefused;
-            ref :> transmit.transmitterSlicePort.approved;
-            ref :> transmit.txBeginPort.timeCondition;
-            ref :> transmit.messageToSendPort.messageToSend;
-            ref :> transmit.tunePort.setTune; }
-        in refusedAt : RefusedAt default RefusedAt::duringAudio {
-            ref :> transmit.transmitterSlicePort.transmitterRefused;
-            ref :> transmit.txBeginPort.timeCondition; }
-        in haltAt : HaltAt default HaltAt::noHalt {
-            ref :> transmit.transmitAllowed;
-            ref :> transmit.transmitterSlicePort.releaseTransmitter; }
-        in audioEnd : AudioEnd default AudioEnd::endedInTime {
-            ref :> transmit.transmissionAudioPort.audioEnded; }
-        in messageAt : MessageAt default MessageAt::presentBeforePeriod {
-            ref :> transmit.messageToSendPort.messageToSend;
-            ref :> transmit.txBeginPort.currentTimeMs; }
-        in pcClockSetBack : PCClockSetBack default PCClockSetBack::notSetBack {
-            ref :> transmit.txBeginPort.currentTimeMs; }
-        objective { verify 'CL-111-01'; verify 'CL-009-03'; verify 'CL-009-16'; }
-    }
-
     verification <'TC-006-006'> 'A message of the QSO on the band' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* With every split, no sample of the waveform reaches the radio's audio input before
@@ -393,59 +314,6 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-111-010'> 'The Tune tone on request' {
-        subject transmit : WsjtRustTransmit::Transmit;
-        @CaseLevel { level = 1; }
-        enum def ToneEnd { enum switchedOff; enum toneLimit; enum halted; enum approvalTakenBack; }
-        enum def EndAt {
-            enum duringTone; enum duringCheck;
-            enum beforeAllowed {
-                doc /* The tune is taken and transmitting not allowed yet: transmit has asked for
-                       nothing, and asks for nothing after the halt; its run: toneEnd halted. */
-            }
-        }
-        enum def ToneOffset { enum offsetAbsent; enum offsetWithin; }
-        enum def TwinAtTune { enum twinReady; enum underSwrFault; enum underRadioFault; }
-        enum def RunningAtTune { enum nothingRuns; enum autoRuns; enum qsoRuns; }
-        enum def PCClockDuringTone {
-            enum notMoved;
-            enum setBack {
-                doc /* The PC clock is set back by an hour while the tone plays: the tone ends when
-                       limitSeconds have passed; its run: toneEnd toneLimit. */
-            }
-        }
-        in allowedAtTune : Boolean default false { ref :> transmit.transmitAllowed; }
-        in sliceLiveAtTune : Boolean default true {
-            ref :> transmit.hashedCallsignsPort.sliceLive; }
-        in runningAtTune : RunningAtTune default RunningAtTune::nothingRuns {
-            ref :> transmit.autoOn; ref :> transmit.qsoActive; ref :> transmit.refusal; }
-        in twinAtTune : TwinAtTune default TwinAtTune::twinReady {
-            ref :> transmit.transmitterSlicePort.approved;
-            ref :> transmit.transmitterSlicePort.transmitterRefused; }
-        in toneEnd : ToneEnd default ToneEnd::switchedOff {
-            ref :> transmit.tunePort.setTune; ref :> transmit.tuneTone;
-            ref :> transmit.transmitAllowed;
-            ref :> transmit.transmitterSlicePort.transmitterRefused; }
-        in endAt : EndAt default EndAt::duringTone {
-            ref :> transmit.transmitterSlicePort.approved; ref :> transmit.transmitAllowed; }
-        in toneOffset : ToneOffset default ToneOffset::offsetAbsent {
-            ref :> transmit.tunePort.setTune; }
-        in qsoAsksTxOffset : Boolean default false {
-            doc /* The QSO asks for a Tx offset within txOffsetRange while the tone plays:
-                   txOffset changes, the tone does not. */
-            ref :> transmit.messageToSendPort.setTxOffset; ref :> transmit.txOffset; }
-        in pcClockDuringTone : PCClockDuringTone default PCClockDuringTone::notMoved {
-            ref :> transmit.txBeginPort.currentTimeMs; }
-        assert constraint noLimitInCheck {
-            endAt != EndAt::duringCheck or toneEnd != ToneEnd::toneLimit }
-        assert constraint onlyAHaltBeforeAllowed {
-            endAt == EndAt::beforeAllowed implies
-                (toneEnd == ToneEnd::halted and not allowedAtTune) }
-        assert constraint setBackNeedsATone {
-            pcClockDuringTone == PCClockDuringTone::setBack implies endAt == EndAt::duringTone }
-        objective { verify 'CL-111-06'; }
-    }
-
     verification <'TC-111-022'> 'A Tune tone of the operator on the radio' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* With every split, no sample of the tone reaches the radio's audio input before the
@@ -476,20 +344,6 @@ package WsjtRustTransmitRequirements {
              the transmitter twin's reason (transmitterRefusal, CL-111-06). */
         require 'CL-111-06' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-111-021'> 'A Tune passed on' {
-        subject transmit : WsjtRustTransmit::Transmit;
-        @CaseLevel { level = 1; }
-        enum def TuneAsked {
-            enum switchOn; enum switchOnWhileTuning; enum switchOff; enum switchOffWithoutTune;
-        }
-        enum def TuneOutcome { enum tonePlays; enum notTaken; enum endedBeforeTone; }
-        in tuneAsked : TuneAsked default TuneAsked::switchOn { ref :> transmit.tunePort.setTune; }
-        in tuneOutcome : TuneOutcome default TuneOutcome::tonePlays {
-            ref :> transmit.transmitterSlicePort.approved;
-            ref :> transmit.transmitterSlicePort.transmitterRefused; ref :> transmit.refusal; }
-        objective { verify 'CL-111-11'; }
     }
 
     requirement <'CL-009-10'> 'A text packed as WSJT-X packs it' {

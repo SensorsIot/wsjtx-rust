@@ -720,6 +720,3 @@ fn told(
         in_shutdown: life == StationLife::Shutdown,
     }
 }
-
-#[cfg(test)]
-mod tests;

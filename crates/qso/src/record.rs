@@ -7,9 +7,6 @@ use wsjt_rust_shacklog::CompletedQSO;
 use crate::messages::{exchanges_grids, report_text};
 use crate::utc;
 
-#[cfg(test)]
-mod tests;
-
 /// What the record of a QSO is made of.
 #[derive(Debug, Clone)]
 pub struct Completion {

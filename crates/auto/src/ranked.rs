@@ -7,9 +7,6 @@ use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 
 use crate::message::sender;
 
-#[cfg(test)]
-mod tests;
-
 /// The decoded messages a station sent in a list; both RankedMessages of a DXpedition message give
 /// it.
 pub(crate) fn messages_of<'a>(

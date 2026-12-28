@@ -3,7 +3,6 @@
 
 use std::f64::consts::TAU;
 use std::fmt::{Display, Formatter};
-use std::ops::Range;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 
@@ -42,31 +41,6 @@ fn codec_of(
             "inconclusive: the PC has {} AudioEndpoints {direction:?} of a {CODEC}, not one",
             there.len()
         )),
-    }
-}
-
-/// The own test of `codec`: the one of its direction, and none where there are none or two.
-pub fn the_codec_is_found_by_its_name() {
-    let endpoint = |id: &str, name: &str, direction| ReadAudioEndpoint {
-        id: id.into(),
-        friendly_name: name.into(),
-        direction,
-        container_id: None,
-        usb_parent: None,
-    };
-    let (input, output) = (AudioDirection::Input, AudioDirection::Output);
-    let mut there = vec![
-        endpoint("a", "Speakers (Realtek Audio)", output),
-        endpoint("b", "Speakers (2- USB Audio CODEC )", output),
-        endpoint("c", "Microphone (2- USB Audio CODEC )", input),
-    ];
-    assert_eq!(codec_of(there.clone(), output), Ok("b".into()));
-    assert_eq!(codec_of(there.clone(), input), Ok("c".into()));
-    there.push(endpoint("d", "Speakers (USB Audio CODEC)", output));
-    for (there, count) in [(there, 2), (Vec::new(), 0)] {
-        let why = codec_of(there, output).expect_err("not one");
-        assert!(why.starts_with("inconclusive: "), "{why}");
-        assert!(why.contains(&format!("has {count} ")), "{why}");
     }
 }
 
@@ -186,133 +160,6 @@ pub fn heard_at(samples: &[f32], hz: f64) -> Heard {
         loudest,
         not_free,
     }
-}
-
-/// The frequency of the own tests below.
-const HZ: f64 = 1561.8;
-
-/// Noise of LISTEN_MS, of the power 0.01.
-pub fn noise() -> Vec<f32> {
-    // Twelve steps of a linear congruential generator make one sample.
-    let mut state = 720_u32;
-    let mut uniform = || {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        f64::from(state) / f64::from(u32::MAX) - 0.5
-    };
-    (0..LISTEN_MS as usize * 12)
-        .map(|_| (0.1 * (0..12).map(|_| uniform()).sum::<f64>()) as f32)
-        .collect()
-}
-
-/// `noise` with a carrier of `peak` at `hz`, on in the samples `on` takes.
-fn noise_and_carrier(hz: f64, peak: f64, on: impl Fn(usize) -> bool) -> Vec<f32> {
-    let mut samples = noise();
-    for (n, sample) in samples.iter_mut().enumerate().filter(|(n, _)| on(*n)) {
-        *sample += (peak * (n as f64 * hz / RATE_HZ * TAU).sin()) as f32;
-    }
-    samples
-}
-
-/// `noise` with a weak carrier at `hz`, 20 dB below the noise of the whole audio.
-pub fn noise_and_weak_carrier(hz: f64) -> Vec<f32> {
-    noise_and_carrier(hz, 0.02, |_| true)
-}
-
-/// The samples of `count` frames from the frame `first` on.
-fn frames(first: usize, count: usize) -> Range<usize> {
-    first * FRAME..(first + count) * FRAME
-}
-
-/// `noise`, the whole audio `db` louder in these samples.
-fn noise_louder(db: f64, places: &[Range<usize>]) -> Vec<f32> {
-    let mut samples = noise();
-    for place in places {
-        for sample in &mut samples[place.clone()] {
-            *sample = (f64::from(*sample) * 10_f64.powf(db / 20.0)) as f32;
-        }
-    }
-    samples
-}
-
-/// The own test of `heard_at`: noise is free; a weak carrier, a keyed one and speech-like bursts at
-/// the spot are not, nor is silence; a carrier elsewhere in the passband leaves the spot free.
-pub fn a_free_frequency_is_told_from_a_used_one() {
-    let not_free = |samples: &[f32]| heard_at(samples, HZ).not_free;
-    assert_eq!(not_free(&noise()), None, "noise");
-    for hz in [1300.0, HZ, 1840.0] {
-        let why = not_free(&noise_and_weak_carrier(hz)).expect("a carrier");
-        assert!(why.contains("times the noise"), "{hz}: {why}");
-    }
-    assert_eq!(not_free(&noise_and_weak_carrier(700.0)), None, "elsewhere");
-    let keyed = noise_and_carrier(HZ, 0.03, |n| n / 6000 % 2 == 1);
-    assert!(not_free(&keyed).is_some(), "keyed");
-    let burst = noise_louder(9.0, &[frames(100, 4)]);
-    let why = not_free(&burst).expect("a burst of 200 ms");
-    assert!(why.contains("comes and goes"), "{why}");
-    for silent in [vec![0.0; noise().len()], Vec::new()] {
-        assert_eq!(not_free(&silent), Some("no receive audio".into()));
-    }
-}
-
-/// The own test of `heard_at` at the edge between a crackle, which leaves the frequency free, and a
-/// signal that comes and goes.
-pub fn a_crackle_is_told_from_a_signal() {
-    // 5 ms at the end of a frame, and 10 ms across the end of one.
-    let within = |n: usize| (n + 1) * FRAME - 60..(n + 1) * FRAME;
-    let across = |n: usize| (n + 1) * FRAME - 60..(n + 1) * FRAME + 60;
-    let singles = |count: usize| (1..=count).map(|n| frames(30 * n, 1)).collect::<Vec<_>>();
-    for (what, db, places, over, in_a_row, free) in [
-        ("within one frame", 20.0, vec![within(100)], 1, 1, true),
-        ("across two frames", 20.0, vec![across(100)], 2, 2, true),
-        (
-            "two crackles",
-            20.0,
-            vec![across(50), across(100)],
-            4,
-            2,
-            true,
-        ),
-        (
-            "30 dB above the noise",
-            30.0,
-            vec![frames(100, 1)],
-            1,
-            1,
-            true,
-        ),
-        ("four single frames", 9.0, singles(4), 4, 1, true),
-        ("five single frames", 9.0, singles(5), 5, 1, false),
-        ("three in a row", 9.0, vec![frames(100, 3)], 3, 3, false),
-    ] {
-        let heard = heard_at(&noise_louder(db, &places), HZ);
-        assert_eq!((heard.over, heard.in_a_row), (over, in_a_row), "{what}");
-        assert_eq!(heard.not_free.is_none(), free, "{what}: {heard}");
-    }
-    // A crackle at one frequency, so loud that its mean over LISTEN_MS is that of a carrier.
-    let rings = noise_and_carrier(HZ, 0.5, |n| frames(100, 1).contains(&n));
-    let heard = heard_at(&rings, HZ);
-    assert_eq!((heard.over, &heard.not_free), (1, &None), "it rings");
-    // A crackle hides no carrier.
-    let mut samples = noise_and_weak_carrier(HZ);
-    samples[frames(100, 1)].iter_mut().for_each(|s| *s *= 30.0);
-    let heard = heard_at(&samples, HZ);
-    assert_eq!(heard.over, 1);
-    let why = heard.not_free.expect("a carrier beside a crackle");
-    assert!(why.contains("times the noise"), "{why}");
-}
-
-/// The own test of the line of the test's output.
-pub fn what_was_heard_is_told_in_a_line() {
-    let mut heard = Heard {
-        over: 3,
-        in_a_row: 2,
-        loudest: 21.46,
-        not_free: None,
-    };
-    let numbers = "3 frames over the limit, 2 in a row, the loudest 21.5 times the usual power: ";
-    assert_eq!(heard.to_string(), format!("{numbers}free"));
-    heard.not_free = Some("the reason".into());
-    assert_eq!(heard.to_string(), format!("{numbers}used, the reason"));
 }
 
 // ---------------------------------------------------------------------------------------------

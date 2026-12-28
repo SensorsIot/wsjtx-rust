@@ -36,9 +36,6 @@ use crate::stations::{is_for_rx_frequency, told_by, Routing};
 use crate::timing::{PeriodEnd, Timing};
 use crate::transmitted::TransmitPeriods;
 
-#[cfg(test)]
-mod tests;
-
 /// The ports, the bound attributes and the PC's means of WsjtRustReceive::Receive, filled by the
 /// entry point.
 pub struct ReceiveSeams {

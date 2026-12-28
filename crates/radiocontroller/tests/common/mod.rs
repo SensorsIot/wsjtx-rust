@@ -4,7 +4,7 @@
 //!
 //! Receive, the shack and the settings are told by what crosses their seams, which `World` writes
 //! down with its time. A SaveShack is taken as the settings take it: the values it names change and
-//! come back with `settings_changed`; tests/real_neighbours.rs has the real settings.
+//! come back with `settings_changed`.
 //!
 //! The entry point's part is done here: an item one part gives another is handed on after the call
 //! that gave it, in the order given. The shack stands above, so `World` does what it does at a
@@ -15,7 +15,6 @@
     reason = "each test file compiles this module for itself and uses a part of it"
 )]
 
-pub mod capture;
 pub mod flex;
 pub mod radio;
 pub mod sound;
@@ -30,12 +29,20 @@ use std::time::{Duration, Instant};
 
 use wsjt_rust_qso::{Message, PeriodParity, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
+<<<<<<< HEAD
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
     LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
     RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam, RegisteredRig, SetAudioDrive,
     SetTxPower, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues,
     SplitOperation, StationValues, TransmitSeam, TransmitterTwinValues,
+=======
+    AudioBlock, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace, FlexSetup,
+    HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange, NamedAudioEndpoints,
+    RadioController, RadioControllerSeams, RadioControllerSettings, RadioNotReady, ReceiveSeam,
+    SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation,
+    StationValues, TransmitSeam, TransmitterTwinValues,
+>>>>>>> 06ea8d6cc4bba5e218da0835f15162631ad67a3c
 };
 use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -44,9 +51,8 @@ use wsjt_rust_settings::{
 use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
 use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, PassedTimeMs, PassedTimeSeam,
-    ReleaseTransmitter, RequestTransmitter, SetTune, Tone, Transmit, TransmitSeams,
-    TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam, TransmitterUse,
-    Waveform,
+    ReleaseTransmitter, RequestTransmitter, Tone, Transmit, TransmitSeams, TransmitterNeed,
+    TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam, TransmitterUse, Waveform,
 };
 
 use flex::FakeFlex;
@@ -439,24 +445,12 @@ pub fn flex_settings(slice_count: i64) -> RadioControllerSettings {
     }
 }
 
-pub fn level(band: &str, drive_db: i64) -> BandLevel {
-    let band = band.into();
-    BandLevel { band, drive_db }
-}
-
-pub fn power(band: &str, power_pct: i64) -> BandPower {
-    let band = band.into();
-    BandPower { band, power_pct }
-}
-
 /// What a World is made of.
 pub struct Setup {
     pub settings: RadioControllerSettings,
     pub stations: Vec<StationLetter>,
-    pub operating_mode: OperatingMode,
     /// False: no station has a Transmit, and the test gives its items itself.
     pub real_transmit: bool,
-    pub rigs: Vec<RegisteredRig>,
     pub serial_ports: Vec<&'static str>,
     /// The clocks are the PC's own, and a step takes its time.
     pub real_time: bool,
@@ -467,12 +461,7 @@ impl Setup {
         Setup {
             settings: cat_settings(),
             stations: vec![A],
-            operating_mode: OperatingMode::Ft8,
             real_transmit: true,
-            rigs: vec![
-                radio::rig(3073, "IC-7300", 1000),
-                radio::rig(3085, "IC-705", 1000),
-            ],
             serial_ports: vec![radio::COM4],
             real_time: false,
         }
@@ -488,12 +477,6 @@ impl Setup {
 
     pub fn with(mut self, change: impl FnOnce(&mut RadioControllerSettings)) -> Setup {
         change(&mut self.settings);
-        self
-    }
-
-    /// The time Hamlib gives the IC-7300 for one answer.
-    pub fn model_time(mut self, timeout_ms: i64) -> Setup {
-        self.rigs[0].timeout_ms = timeout_ms;
         self
     }
 
@@ -514,14 +497,8 @@ pub struct World {
     pub events: Events,
     pub radio: FakeRadio,
     pub flex: FakeFlex,
-    pub input: FakeInput,
     pub output: FakeOutput,
-    pub ports: FakePorts,
     pub settings: RadioControllerSettings,
-    /// The settings take each SaveShack; false: it is only written down.
-    pub settings_take: bool,
-    /// The shack gives every Transmit its halt at a cause of an emergency halt.
-    pub shack_halts: bool,
     to_transmit: Queue<(StationLetter, FromTwin)>,
     for_transmit: ForTransmit,
     halts: Rc<Cell<usize>>,
@@ -549,9 +526,8 @@ impl World {
             halts: Rc::default(),
             saves: Queue::default(),
         };
-        let radio = FakeRadio::new(clock.clone(), events.clone(), setup.rigs);
+        let radio = FakeRadio::new(clock.clone(), events.clone());
         let flex = FakeFlex::new(clock.clone(), events.clone());
-        let input = FakeInput::new(events.clone());
         let output = FakeOutput::new(events.clone());
         let ports = FakePorts::new(events.clone(), &setup.serial_ports);
         let mut seams = RadioControllerSeams {
@@ -562,8 +538,8 @@ impl World {
             slice_twin_time: Box::new(shack_time.clone()),
             passed_time: Box::new(clock.clone()),
             hamlib: Box::new(radio.clone()),
-            serial_ports: Box::new(ports.clone()),
-            audio_input: Box::new(input.clone()),
+            serial_ports: Box::new(ports),
+            audio_input: Box::new(FakeInput(events.clone())),
             audio_output: Box::new(output.clone()),
             flex_session: Box::new(flex.clone()),
             radio_link_log: Box::new(end.clone()),
@@ -580,9 +556,9 @@ impl World {
             let seams = || for_transmit.seams(letter);
             let transmit = setup
                 .real_transmit
-                .then(|| Transmit::new(seams(), setup.operating_mode, Some(1500)));
+                .then(|| Transmit::new(seams(), OperatingMode::Ft8, Some(1500)));
             let values = StationValues {
-                operating_mode: setup.operating_mode,
+                operating_mode: OperatingMode::Ft8,
                 auto_on: false,
                 qso_active: false,
             };
@@ -605,12 +581,8 @@ impl World {
             events,
             radio,
             flex,
-            input,
             output,
-            ports,
             settings: setup.settings,
-            settings_take: true,
-            shack_halts: true,
             to_transmit: end.to_transmit,
             for_transmit,
             halts: end.halts,
@@ -684,12 +656,6 @@ impl World {
         }
     }
 
-    /// The radio thread is held up: time passes, and nothing is run.
-    pub fn held_up_ms(&mut self, ms: i64) {
-        self.clock.goes_on(ms);
-        self.output.plays(ms);
-    }
-
     /// Runs until it is so, and gives how long that took.
     #[track_caller]
     pub fn until(&mut self, what: &str, max_ms: i64, so: impl Fn(&World) -> bool) -> i64 {
@@ -717,9 +683,7 @@ impl World {
         loop {
             if self.halts_taken < self.halts.get() {
                 self.halts_taken += 1;
-                if self.shack_halts {
-                    self.halt_every_transmit();
-                }
+                self.halt_every_transmit();
                 continue;
             }
             let item = self.to_transmit.borrow_mut().pop_front();
@@ -734,9 +698,7 @@ impl World {
             }
             let save = self.saves.borrow_mut().pop_front();
             let Some(save) = save else { break };
-            if self.settings_take {
-                self.take(save);
-            }
+            self.take(save);
         }
     }
 
@@ -830,11 +792,6 @@ impl World {
         self.change_naming(named, |s| s.output_audio_endpoint = id.map(str::to_owned));
     }
 
-    /// The operator names a radio.
-    pub fn name_radio(&mut self, radio: Option<RadioChoice>) {
-        self.change(|s| name_in(s, radio));
-    }
-
     /// The operator changes a radio setting, and the radio stays the same.
     pub fn change_radio_settings(&mut self) {
         self.change(|s| s.gui_client = Some("another".into()));
@@ -909,34 +866,6 @@ impl World {
             t.own_parity_changed(parity);
             t.transmit_allowed_changed(true);
             t.message_to_send_changed(Some(text), other);
-        });
-    }
-
-    /// The message changes, and nothing else does.
-    pub fn message_changes(&mut self, letter: StationLetter, text: &str, other: Option<&str>) {
-        let (text, other) = (text.to_owned(), other.map(str::to_owned));
-        self.transmit(letter, |t| t.message_to_send_changed(Some(text), other));
-    }
-
-    /// The station has nothing to send.
-    pub fn nothing_to_send(&mut self, letter: StationLetter) {
-        self.transmit(letter, |t| t.message_to_send_changed(None, None));
-    }
-
-    /// The operator switches the Tune tone of the station on or off.
-    pub fn tune(&mut self, letter: StationLetter, enabled: bool) {
-        self.tune_at(letter, enabled, None);
-    }
-
-    pub fn tune_at(&mut self, letter: StationLetter, enabled: bool, tx_offset_hz: Option<f64>) {
-        self.transmit(letter, |t| {
-            t.set_tune(SetTune {
-                enabled,
-                tx_offset_hz,
-            });
-            if enabled {
-                t.transmit_allowed_changed(true);
-            }
         });
     }
 
@@ -1181,18 +1110,6 @@ impl World {
         })
     }
 
-    /// The change of each SaveShack. Each is a part's own request: it names one value and carries
-    /// no revision.
-    #[track_caller]
-    pub fn saved(&self, mark: usize) -> Vec<SettingChange> {
-        let saves = self.since(mark, |_, e| match e {
-            Event::Save(save) => Some(save.clone()),
-            _ => None,
-        });
-        assert!(saves.iter().all(|s| s.expected_revision.is_none()));
-        saves.into_iter().flat_map(|s| s.changes).collect()
-    }
-
     pub fn flex_commands(&self, mark: usize) -> Vec<FlexCommand> {
         self.since(mark, |_, e| match e {
             Event::Flex(command) => Some(*command),
@@ -1277,38 +1194,6 @@ impl World {
         self.until("the tone", 1000, |w| {
             w.happened(mark, &Event::AudioStarted(letter)) == 1
         });
-    }
-
-    /// In a direct World: the tone of the station ends, and the radio is released.
-    #[track_caller]
-    pub fn tone_off(&mut self, letter: StationLetter) {
-        self.halt_audio(letter);
-        self.release(letter, false);
-        self.until_released();
-    }
-
-    /// In a direct World: a tune has shown that the radio does not give its ALC, so that the
-    /// level is the operator's.
-    #[track_caller]
-    pub fn becomes_manual(&mut self) {
-        self.radio.set(|r| r.alc = None);
-        self.tone_for(A, TransmitterUse::ForTune);
-        self.until("the level in manual", 2000, |w| {
-            w.twin().level_mode == LevelMode::Manual
-        });
-        self.tone_off(A);
-    }
-
-    pub fn set_level(&mut self, band: &str, drive_db: i64) {
-        let band = band.into();
-        self.rc.set_audio_drive(SetAudioDrive { band, drive_db });
-        self.pump();
-    }
-
-    pub fn set_power(&mut self, band: &str, power_pct: i64) {
-        let band = band.into();
-        self.rc.set_tx_power(SetTxPower { band, power_pct });
-        self.pump();
     }
 
     /// The radio is confirmed released after what ran.

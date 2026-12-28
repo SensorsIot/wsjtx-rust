@@ -1494,6 +1494,3 @@ fn record_of(qso: CompletedQSO) -> ShackLogRecord {
         app_wsjtrust_contact_id: qso.app_wsjtrust_contact_id,
     }
 }
-
-#[cfg(test)]
-mod tests;

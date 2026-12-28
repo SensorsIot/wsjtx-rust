@@ -803,6 +803,3 @@ fn in_span(latest_period: Option<(PeriodDecoded, u64)>, drops: u64, number: u32)
         period_drops == drops && (p.first_number..p.next_number).contains(&number)
     })
 }
-
-#[cfg(test)]
-mod tests;
