@@ -208,7 +208,9 @@ package WsjtRustQSORequirements {
              the start takes, also where its end would complete it (CL-010-02), when all of these
              hold: the received message is to the shack's callsign and from the callsign of the
              kept QSO's other station; operatingMode, activityInForce and the contest are those at
-             its end; the band is its band. The contest is the same when
+             its end; the band is its band. Where both a kept one and the active one with him
+             could, the active one goes on, unless only the kept one's dialogue holds a message of
+             his to the shack's callsign. The contest is the same when
              settingsPort.selectedContest and contestSelectedAt are, or when none was selected then
              and none is now; so none goes on after another contest was selected in between, nor
              after its own was selected anew ('CL-063-10'). The band at the start is that of the
@@ -288,11 +290,11 @@ package WsjtRustQSORequirements {
              The QSO remembers each logged QSO until the shack ends: the other station's
              callsign, the band and the OperatingMode, and with them the number of answers for it.
              The number begins at 0; for a QSO completed at its end because a Tx4 RRR of it had
-             gone out to its end (tx4Completed, CL-010-02), at the number of its Tx4 transmissions,
-             the first included, each counted when his R and signal report was decoded in the
-             period directly before it. A new logged QSO with the same three takes the place of the
-             earlier one. One completed under the Hound is not remembered: the Hound sends no RR73
-             or 73.
+             gone out to its end (tx4Completed, CL-010-02), at the number of its Tx4 transmissions:
+             the first counts in any case, each later one only when his R and signal report was
+             decoded in the period directly before it. A new logged QSO with the same three takes
+             the place of the earlier one. One completed under the Hound is not remembered: the
+             Hound sends no RR73 or 73.
              A repeat is answered, however long after that QSO it comes, when all of these hold: it
              is from the callsign of the remembered QSO's other station; the band and
              operatingMode are those of that QSO, the band judged as CL-010-34 judges it;
@@ -591,9 +593,11 @@ package WsjtRustQSORequirements {
                        first RRR, which runs to its end: nothing is logged. At a double-click on his
                        R and signal report that QSO goes on; after a complete RRR, Halt QSO logs it
                        at once. Then the operator double-clicks that station's CQ, and a second QSO
-                       with him begins. After a complete RRR in it he repeats his R and signal
-                       report, and the operator double-clicks that: the second QSO goes on, and
-                       nothing more is logged. Halt QSO then logs it as the second record. */
+                       with him begins. In it he sends his R and signal report, by which it reaches
+                       RRR. After a complete RRR he repeats his R and signal report, and the
+                       operator double-clicks that: the second QSO goes on, and nothing more is
+                       logged. Halt QSO then logs it: the second record with that station, the third
+                       of the course. */
             }
             enum closedAfterRRR {
                 doc /* The operator confirms the closing after a complete RRR: the QSO is in the

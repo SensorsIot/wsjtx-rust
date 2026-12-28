@@ -627,10 +627,10 @@ QSO:
     and no station is called for ever."
   limits: "One per station at a time; a CQ alone is no QSO. It ends completed and logged at once, or
     unlogged. It gives up a station without progress, as contest or strategy says, or when receive
-    is not ready; a HaltQSO or a start in its place ends it. It completes by its own RR73 or 73
-    sent, his 73 after its RRR went out, as a Hound the Fox's RR73, or, still in RRR, at its end
-    once one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged,
-    never: a repeat gets the last message once, as no QSO."
+    is not ready; a HaltQSO ends it, or a start in its place unless it goes on. It completes by its
+    RR73 or 73 sent, his 73 after its RRR, as a Hound the Fox's RR73, or, in RRR, at its end once
+    one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged, never:
+    a repeat gets the last message once, as no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
