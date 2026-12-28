@@ -1720,8 +1720,9 @@ package WsjtRustSettings {
         doc /* When a station is given up, when a CQ ends and what Auto does under an operating
                strategy or a contest. leaveMode with its values, the moveEvery values and cqCalls
                are those of the standard operation ('CL-010-41', 'CL-010-45'); retryMinutes is
-               ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
-               moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
+               ranking's ('CL-097-15'); the others are Auto's, which also ends the CQ by cqCalls
+               ('CL-097-08') and moves the Tx offset by the moveEvery values ('CL-097-05'). By
+               leaveMode, its values and the moveEvery values
                ranking also limits the answers to a station that repeats after a logged QSO
                ('CL-097-02'). Of leaveCalls, leaveCallsHeard, goneMinutes and txChanges only those
                of its leaveMode are present. */

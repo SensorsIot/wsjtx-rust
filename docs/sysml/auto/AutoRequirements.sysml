@@ -9,8 +9,7 @@ package WsjtRustAutoRequirements {
              progress.
              Auto is based on the standard operation, the manual selector's ('CL-010-43'): it gives
              its starts and its HaltQSO over operationPort and reads there how the QSO stands. The
-             rules of the standard operation hold while Auto is on, and where a rule of Auto says
-             otherwise it takes the place of the standard one.
+             rules of the standard operation hold while Auto is on.
              Auto exists while autoOn is true. It saves nothing: the station left last, the CQ
              counts (the lists of the CQ wait and the CQs without an answer) and the CQ pause are
              its memory, and at its start there is no station left, no CQ pause, and both CQ counts
@@ -20,20 +19,11 @@ package WsjtRustAutoRequirements {
              setting ('CL-081-01').
              A QSO or a CQ in progress when Auto starts stays, but a CQ while a context reason holds
              then (CL-097-08).
-             When Auto goes on or off with a QSO in progress, the counts of that QSO
-             ('CL-010-44') begin anew, he counts as one that has answered, and the first list taken
-             after it gives the text the next is compared with; leaveCount is absent until that
-             list. When Auto goes on or off, left ('CL-010-46') is absent.
              Auto reads no shack time: each moment it measures is the periodStartMs of a list it
              took. */
         require WsjtRustManualSelectorRequirements::'CL-010-43' {
             in :>> manualSelector = (auto.that as WsjtRustShack::OwnStation).manualSelector; }
         require 'CL-097-08' { in :>> auto = auto; }
-        @CoderChoice { what = "leaveCount from Auto's start to the first list"; }
-        @LeftOpen {
-            what = "how a rule of Auto takes the place of one of the manual selector while Auto is "
-                + "on, as long as nothing of the manual selector depends on Auto";
-        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -74,8 +64,8 @@ package WsjtRustAutoRequirements {
              left names the station given up last ('CL-010-46') or left last for one that calls the
              station (CL-039-36), with the reason, and stays until the next one or until Auto goes
              off.
-             At Auto's start waitReason, left, leaveCount, cqPauseLeft and txChoice are absent; a
-             context reason that holds then is named at once (CL-039-05).
+             At Auto's start waitReason, left, cqPauseLeft and txChoice are absent; a context reason
+             that holds then is named at once (CL-039-05).
              Whether Auto is on, and why it went off, is the station's ('CL-081-01'). */
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
@@ -278,9 +268,11 @@ package WsjtRustAutoRequirements {
              for a station that calls the station.
              It does so at a list it takes that holds a RankedMessage of the kind callsOwnCallsign
              of another station ('CL-097-02') while he has not answered ('CL-010-44') and no
-             context reason applies (CL-039-05), also while he is busy. It gives HaltQSO
-             (operationPort), and left names him with the reason callingStation, also where the
-             LeaveMode gives him up at that list. One that has answered is never left so. */
+             context reason applies (CL-039-05), also while he is busy. It decides at step 2 of the
+             order at a list ('CL-010-41'), by whether he has answered with that list counted, and
+             gives HaltQSO there (operationPort). So left names him with the reason callingStation
+             also where the LeaveMode would give him up at that list, and one that answers at that
+             very list is not left. One that has answered is never left so. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -399,11 +391,14 @@ package WsjtRustAutoRequirements {
              unanswered calls, until the QSO's first progress ('CL-010-44'), as the PSK case of the
              other station says, and move it off him whenever a signal of his comes within the
              clearance of the Tx offset.
+             Auto decides at step 4 of the order at a list ('CL-010-41'), by the counts as they
+             stand after that list. At a list at which he is given up or left it moves nothing for
+             that QSO, in every LeaveMode.
              At each unanswered call that counts ('CL-010-44') the count since the call or the last
              move rises by one; at the one at which it reaches or passes the moveEvery value of his
              PSK case ('CL-010-45') Auto moves the Tx offset; a value of 0 never moves.
              Under LeaveMode::contest the moves come at the change points of 'CL-010-45' instead,
-             but at the one at which he is given up and while that value is 0.
+             but not while that value is 0.
              The move is the Tx offset choice's (CL-039-09).
              After the QSO's first progress no move of the PSK case is made, in every LeaveMode.
              The count goes back to 0 at progress and when a move of the PSK case changes the Tx
@@ -425,6 +420,7 @@ package WsjtRustAutoRequirements {
              another station that comes up on it in the periods the station receives in, before
              the next transmission, unless the station is heard clearly or its last message was
              answered.
+             During a QSO Auto decides at step 4 of the order at a list ('CL-010-41').
              Another station comes up on the Tx offset at a list of the parity opposite ownParity
              that holds a decoded message of a callsign other than the other station's whose
              signal overlaps the signal of the Tx offset (txOffsetPort.txOffset; an offset f

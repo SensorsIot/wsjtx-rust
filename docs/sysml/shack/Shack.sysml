@@ -1293,7 +1293,7 @@ package WsjtRustShack {
         connection operation connect [0..1] auto.operationPort
             to [1] manualSelector.operationPort {
             doc /* Auto gives the manual selector each start, a call or CQ, and HaltQSO when it
-                   leaves a station or ends its CQ; the manual selector gives Auto how the QSO
+                   leaves a station or ends the CQ; the manual selector gives Auto how the QSO
                    stands, its counts, how far it is from being given up, the station given up last,
                    why a start began nothing and the QSO's end. It flows both ways. */
             @BuildStatus { build = BuildProgress::planned; }

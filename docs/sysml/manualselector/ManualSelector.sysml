@@ -44,7 +44,8 @@ package WsjtRustManualSelector {
         attribute sendingPSKSpots : String[0..*];
         attribute takesChoices : Boolean {
             doc /* Whether the operator's own choices, a double-click and the CQ of the controls,
-                   are taken now ('CL-010-29'). The station owns it. */
+                   are taken now ('CL-010-29'); while it is false, the starts come over
+                   operationPort. The station owns it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
 
@@ -54,11 +55,13 @@ package WsjtRustManualSelector {
         }
         attribute leaveCount : LeaveCount[0..1] {
             doc /* How far the QSO with a station is from being given up ('CL-010-46'); absent
-                   without one. The manual selector owns it. */
+                   without one, under hound, and from a change of takesChoices during it to the
+                   first list taken after that. The manual selector owns it. */
         }
         attribute left : Leaving[0..1] {
             doc /* The station the manual selector gave up last, and why ('CL-010-46'); absent from
-                   the next start that begins. The manual selector owns it. */
+                   the next start that begins or the next change of takesChoices on. The manual
+                   selector owns it. */
         }
         bind manualCQPort.leaveCount = leaveCount;
         bind manualCQPort.left = left;

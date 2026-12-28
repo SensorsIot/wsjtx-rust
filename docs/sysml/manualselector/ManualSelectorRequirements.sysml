@@ -36,7 +36,8 @@ package WsjtRustManualSelectorRequirements {
              A StartRefused goes to the port over which its start came; each QSOEnded goes on over
              operationPort, whoever gave the start and whatever ended the QSO. qsoActive,
              otherCallsign, messageToSend and qsoExchangeRcvd are those of startPort.
-             A QSO and a CQ in progress are worked by the same rules whoever gave the start
+             A QSO with a station is worked by the same rules whoever gave its start; who ends a CQ
+             after its number of CQs, takesChoices decides, and not who gave the StartCQ
              (CL-010-41). A HaltQSO that comes over operationPort is no giving up: left stays as it
              is. */
         require 'CL-010-41' { in :>> manualSelector = manualSelector; }
@@ -46,8 +47,8 @@ package WsjtRustManualSelectorRequirements {
     requirement <'CL-010-41'> 'A station given up and a CQ ended' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* The manual selector MUST give HaltQSO for a QSO with a station that makes no progress
-             by the LeaveMode of the selection and for the CQ after cqCalls CQs, and let nothing
-             start after it but by a start given to it.
+             by the LeaveMode of the selection and, while takesChoices is true, for the CQ after
+             cqCalls CQs, and let nothing start after it but by a start given to it.
              The selection is the contest selected for the shack (settingsPort.selectedContest)
              while there is one, else the station's operating strategy (selectedStrategy), as the
              settings hold them (settingsPort.operatingStrategies, settingsPort.contests); its
@@ -64,12 +65,26 @@ package WsjtRustManualSelectorRequirements {
              Hound's limit has halted ('CL-111-10'). That is no giving up, and left stays as it is;
              the QSO is kept, and a later start on a message of its station lets it go on
              ('CL-010-34').
-             The CQ: each transmission that starts (lastTransmissionStartMs) while the QSO calls
-             CQ counts one, from 0 at the StartCQ that began it. At the start of the transmission
-             at which the count reaches or passes AutoKeys::cqCalls the manual selector gives
-             HaltQSO; that transmission runs to its end ('CL-011-04'), and no further one follows,
-             so also where no RankedList comes. Stations that answer change nothing in the count,
-             and neither does a change of the selection.
+             The order at a list it takes during a QSO with a station: where the HaltQSO for an
+             absent messageToSend is due, it comes first, and nothing else of that list is judged.
+             Otherwise:
+             step 1: the progress and whether he has answered are taken with that list (CL-010-44),
+             and qsoCounts shows them;
+             step 2: a HaltQSO that comes over operationPort at that list ends the QSO, and he is
+             not given up;
+             step 3: without one CL-010-45 is judged; when he is given up, the QSO ends and
+             qsoCounts is absent;
+             step 4: when he stays, qsoCounts shows the counts as they stand after that list, with
+             its unanswered call and its change point.
+             The CQ: while takesChoices is true the manual selector ends it by its own count. Each
+             transmission that starts (lastTransmissionStartMs) while the QSO calls CQ counts one,
+             from 0 at the StartCQ that began it. At the start of the transmission at which the
+             count reaches or passes AutoKeys::cqCalls the manual selector gives HaltQSO; that
+             transmission runs to its end ('CL-011-04'), and no further one follows, so also where
+             no RankedList comes. Stations that answer change nothing in the count, and neither
+             does a change of the selection. While takesChoices is false the manual selector ends no
+             CQ by its count: the part at operationPort ends the CQ at its number of CQs, by a
+             HaltQSO over operationPort, whoever gave the StartCQ.
              It gives HaltQSO of itself for nothing else: not while the station's band is unknown,
              and not for another station, whatever its worth. After an end, whoever made it,
              nothing starts, whatever is received, until a start is given (CL-010-29,
@@ -95,8 +110,9 @@ package WsjtRustManualSelectorRequirements {
              or at the first list than at the CallStation. A decoded message of his that leaves
              that message as it is, as a repeat does, is no progress. Progress puts every count of
              the QSO back to 0.
-             He has answered once the QSO has had progress, or when he was called on a message to
-             the shack's callsign (settingsPort.callsign).
+             He has answered once the QSO has had progress, when he was called on a message to the
+             shack's callsign (settingsPort.callsign), or once takesChoices has changed during the
+             QSO.
              The calls of the QSO go unanswered at each list taken of the other station's parity
              (the opposite of ownParity), whose period follows one in which a transmission of the
              station started (lastTransmissionStartMs), and that brings no progress: each such list
@@ -108,9 +124,11 @@ package WsjtRustManualSelectorRequirements {
              The counts begin at 0, and with them the two times of LeaveMode::untilLogged
              (CL-010-45) anew, at each CallStation that begins, also one for the station of the QSO
              in progress and one at which an earlier QSO with him goes on ('CL-010-34'), at a change
-             of the selection (CL-010-41) and when the Hound ends. At a CallStation the QSO has no
-             progress; a change of the selection and the Hound's end leave whether he has answered
-             as it was.
+             of the selection (CL-010-41), when the Hound ends and at a change of takesChoices. At a
+             CallStation and at a change of takesChoices the QSO has no progress; a change of the
+             selection and the Hound's end leave whether he has answered as it was. The first list
+             taken after a change of takesChoices gives the text the next one is compared with, and
+             brings no progress.
              While activityInForce is hound nothing is counted, since only the Hound's limits hold
              then ('CL-111-10'). */
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
@@ -161,15 +179,18 @@ package WsjtRustManualSelectorRequirements {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* The manual selector MUST give how far the QSO with a station in progress is from
              being given up (leaveCount), and whom it gave up last and why (left).
-             leaveCount is present while that QSO is in progress and activityInForce is not hound.
+             leaveCount is present while that QSO is in progress and activityInForce is not hound,
+             but not from a change of takesChoices during that QSO to the first list taken after it.
              Its remaining is, by the LeaveMode (CL-010-45): the count at which he is given up less
              the count, at least 1; the minutes left, rounded up so that a begun minute counts as
              one, once he has answered the fewer of the two times of untilLogged; or the Tx offset
              changes left. staying is true while he stays under LeaveMode::contest.
              At a giving up left names the station and the LeaveReason: repetitions with calls, gone
              with untilLogged, txChangesUsed with contest. It stays until the next start that
-             begins, and is absent before the first giving up. */
+             begins or the next change of takesChoices, and is absent from then until the next
+             giving up, and before the first. */
         @CoderChoice { what = "the minutes left rounded up"; }
+        @CoderChoice { what = "leaveCount from a change of takesChoices to the first list"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
