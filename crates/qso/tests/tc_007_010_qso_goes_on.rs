@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
 use wsjt_rust_qso::hound_limits::CALLING_MS;
 
 #[track_caller]
@@ -227,6 +227,48 @@ fn his_73_in_signal_report_changes_nothing() {
 #[test]
 fn his_73_in_roger_signal_report_gives_tx5() {
     one_message(State::RogerSignalReport, "73");
+}
+
+/// A free text, which names no callsign, at this frequency.
+fn free_text(text: &str, frequency_hz: f64) -> DecodedMessage {
+    DecodedMessage {
+        content: text.into(),
+        frequency_hz,
+        family: Some(MessageFamily::FreeText),
+        fields: Some(PayloadFields::FreeText(FreeTextFields {
+            value: text.into(),
+        })),
+        ..to_me("73")
+    }
+}
+
+/// A 73 in free text names nobody, so only its place on the band says that it is for the shack: up
+/// to 25 Hz from the Tx offset it ends the QSO; farther away it is another station's, and the QSO
+/// must not end by it.
+// Proves: TC-007-010
+#[test]
+fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
+    for (away_hz, next, text) in [
+        (25.0, State::Signoff, "K1ABC HB9BLA 73"),
+        (26.0, State::RogerSignalReport, "K1ABC HB9BLA R-07"),
+    ] {
+        let why = format!("a 73 in free text {away_hz} Hz from the Tx offset");
+        let mut b = Bench::in_state(State::RogerSignalReport);
+        b.transmit();
+        assert_in(&mut b, State::RogerSignalReport, "R and report sent");
+        let before = b.qso.dialogue().to_vec();
+        let hz = b.values.borrow().tx_offset_hz + away_hz;
+        assert!(
+            (hz - b.rx_offset_hz() as f64).abs() > 100.0,
+            "inconclusive: {hz} Hz is not far from the Rx offset"
+        );
+        b.hear(free_text("TNX BOB 73", hz));
+        assert_in(&mut b, next, &why);
+        assert_eq!(b.text().as_deref(), Some(text), "{why}");
+        if next == State::RogerSignalReport {
+            assert_eq!(b.qso.dialogue(), before, "{why}");
+        }
+    }
 }
 
 // Factor: qsoState=inSignoff
