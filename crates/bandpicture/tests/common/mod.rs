@@ -39,7 +39,11 @@ pub const HANGS: Duration = Duration::from_secs(20);
 // ---------------------------------------------------------------------------------------------
 // The TestFakes.
 
-struct FakeSettings;
+#[derive(Clone, Default)]
+struct FakeSettings {
+    reports: Rc<Cell<bool>>,
+    spots_off: Rc<Cell<bool>>,
+}
 
 impl SettingsSeam for FakeSettings {
     fn callsign(&self) -> String {
@@ -52,7 +56,7 @@ impl SettingsSeam for FakeSettings {
         Some("IC-7300".into())
     }
     fn psk_spots_read(&self) -> bool {
-        true
+        !self.spots_off.get()
     }
     fn shack_id(&self) -> String {
         "0a1b2c3".into()
@@ -61,14 +65,16 @@ impl SettingsSeam for FakeSettings {
         None
     }
     fn reception_reports_sent(&self) -> bool {
-        false
+        self.reports.get()
     }
 }
 
-/// What of the station changes when its slice goes live.
+/// What the station tells the band picture as the operator tunes and Receive decodes.
 #[derive(Default)]
 struct StationState {
     slice_live: bool,
+    band: Option<String>,
+    decoding: bool,
     dial_frequency_hz: Option<f64>,
 }
 
@@ -79,7 +85,7 @@ impl StationSeam for FakeStation {
         self.0.borrow().slice_live
     }
     fn band(&self) -> Option<String> {
-        Some("20m".into())
+        self.0.borrow().band.clone()
     }
     fn operating_mode(&self) -> OperatingMode {
         OperatingMode::Ft8
@@ -106,7 +112,7 @@ impl StationSeam for FakeStation {
         false
     }
     fn decoding(&self) -> bool {
-        false
+        self.0.borrow().decoding
     }
     fn rx_offset_hz(&self) -> f64 {
         1500.0
@@ -230,6 +236,7 @@ impl Default for Setup {
 
 pub struct Bench {
     pub bp: BandPicture,
+    settings: FakeSettings,
     station: Rc<RefCell<StationState>>,
     clock: Rc<Cell<ShackTimeReading>>,
     ready: Rc<Cell<bool>>,
@@ -239,7 +246,11 @@ impl Bench {
     /// The shack's start with an active station, and with CodeSeams `fill` fills otherwise, such
     /// as with the product's own filler.
     pub fn filled(setup: Setup, fill: impl FnOnce(&mut BandPictureSeams, &Arc<Names>)) -> Self {
-        let station = Rc::new(RefCell::new(StationState::default()));
+        let settings = FakeSettings::default();
+        let station = Rc::new(RefCell::new(StationState {
+            band: Some("20m".into()),
+            ..StationState::default()
+        }));
         let names = Arc::new(Names::default());
         let ready = Rc::new(Cell::new(false));
         let clock = Rc::new(Cell::new(ShackTimeReading {
@@ -248,7 +259,7 @@ impl Bench {
         }));
         let mut seams = BandPictureSeams {
             receive: Box::new(FakeReceive(ready.clone())),
-            settings: Box::new(FakeSettings),
+            settings: Box::new(settings.clone()),
             station: Box::new(FakeStation(station.clone())),
             shack_time: Box::new(FakeShackTime(clock.clone())),
             qso: Box::new(Reader),
@@ -263,6 +274,7 @@ impl Bench {
         fill(&mut seams, &names);
         let mut bench = Bench {
             bp: BandPicture::new(seams),
+            settings,
             station,
             clock,
             ready,
@@ -270,6 +282,40 @@ impl Bench {
         bench.bp.run();
         bench.activate(setup.dial_hz);
         bench
+    }
+
+    pub fn send_reports(&mut self, on: bool) {
+        self.settings.reports.set(on);
+        self.bp
+            .settings_changed(SettingsAttribute::ReceptionReportsSent);
+    }
+
+    pub fn read_spots(&mut self, on: bool) {
+        self.settings.spots_off.set(!on);
+        self.bp.settings_changed(SettingsAttribute::PskSpotsRead);
+    }
+
+    pub fn set_band(&mut self, band: Option<&str>) {
+        self.station.borrow_mut().band = band.map(str::to_owned);
+        self.bp.station_changed(StationAttribute::Band);
+    }
+
+    pub fn tune(&mut self, hz: Option<f64>) {
+        self.station.borrow_mut().dial_frequency_hz = hz;
+        self.bp.station_changed(StationAttribute::DialFrequency);
+    }
+
+    pub fn decoding(&mut self, on: bool) {
+        self.station.borrow_mut().decoding = on;
+        self.bp.station_changed(StationAttribute::Decoding);
+    }
+
+    pub fn deactivate(&mut self) {
+        self.ready.set(false);
+        self.bp.receive_ready_changed();
+        self.station.borrow_mut().slice_live = false;
+        self.bp.station_changed(StationAttribute::SliceLive);
+        self.tune(None);
     }
 
     /// Both clocks go on by `ms`, with a run at most RUN_INTERVAL_MS apart and one at the end.

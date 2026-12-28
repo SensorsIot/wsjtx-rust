@@ -299,8 +299,8 @@ impl Shack {
         std::mem::take(&mut self.changed)
     }
 
-    /// The dataDirectory cannot be made ready ('CL-005-20'), because of the directory or file
-    /// `path`: the operator is told, and the start ends.
+    /// The dataDirectory `path` cannot be created ('CL-005-09'): the operator is told, and the start
+    /// ends.
     pub fn data_directory_not_ready(&mut self, path: &Path) {
         if self.life == ShackLife::Startup {
             let text = format!("Data folder not ready \u{b7} {}", path.display());

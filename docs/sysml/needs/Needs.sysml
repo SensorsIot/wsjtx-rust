@@ -26,7 +26,7 @@ package WsjtRustNeeds {
              attaches to the station of that letter.
              No station is started or shut down by a slice that becomes live or is gone. A station
              without its slice keeps everything for the shack's run but its QSO in progress, which
-             is halted and not logged, and its transmission and its Tune, which end at once; when
+             ends ('CL-011-04'), and its transmission and its Tune, which end at once; when
              the slice of its letter is live again it is active again. A station without its
              slice changes nothing in another station.
              The stations start by themselves at the program's start, and the radio is connected,
@@ -405,6 +405,8 @@ package WsjtRustNeeds {
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
                 subject :>> manualSelector = shack.stations.manualSelector; }
             verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-09' {
+                subject :>> auto = shack.stations.auto; }
         }
     }
 
@@ -497,7 +499,6 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
-        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-005-24' { in :>> settings = shack.settings; }
@@ -578,7 +579,6 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -650,10 +650,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* While the operator allows it (receptionReportsSent), the shack MUST report to PSK
-             Reporter the other stations its stations decode, as WSJT-X does, each station's band
-             picture its own, and send over the receptionReports connection nothing beyond what a
-             reception report gives ('CL-039-28'). */
+        doc /* With the operator's permission (receptionReportsSent), each station MUST
+             report the other stations it decodes to PSK Reporter and send nothing beyond
+             a reception report on that connection ('CL-039-28'). */
         require WsjtRustBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
         @BuildStatus { build = BuildProgress::built; }
@@ -661,24 +660,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-019'> 'Periods only received, ranked and reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the station does with the periods it receives. In FT4. */
-            enum onlyReceiving {
-                doc /* Several periods are only received: the messages are decoded, ranked, and
-                       reported to PSK Reporter while the operator allows it. A station already
-                       reported and decoded again within repeatSeconds is not reported again;
-                       decoded again after them, it is. When he switches it off, what still waits is
-                       sent, and after it nothing is reported. Nothing is transmitted. */
-            }
-        }
-        in course : Course default Course::onlyReceiving {
-            ref :> environment.receiveAudio;
-            ref :> environment.shack.stations.ui.bandActivity.rankingPort.rankedList;
-            ref :> environment.shack.settings.receptionReportsSent;
-            ref :> environment.receptionReports;
-            ref :> environment.shack.stations.transmit.onAir; }
         objective { verify 'FR-038'; }
     }
 

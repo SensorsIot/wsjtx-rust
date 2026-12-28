@@ -211,6 +211,80 @@ fn file_that_lost_an_end_tag_between_two_qsos_is_refused_and_changes_nothing() {
     assert_kept(&mut b, &[record_of(&qso(1))]);
 }
 
+/// When the import of a file with QSOs of two of his callsigns stops at the second log, which another
+/// program has open, the operator is told what was taken in, and asking again brings in the rest: he
+/// neither loses a QSO nor gets one twice.
+// Proves: TC-011-002
+#[test]
+#[cfg(windows)]
+fn import_that_failed_at_the_second_callsign_log_is_completed_when_it_is_asked_again() {
+    /// The callsign of the second log, behind SHACK_CALL as text.
+    const OTHER: &str = "K1XYZ";
+    let worked = |callsign: &str, n: u32| record_of(&qso_as(callsign, n));
+    let count = |callsign: &str, added: usize, present: usize| CallsignLogCount {
+        callsign: callsign.into(),
+        added,
+        present,
+    };
+    let mut b = Bench::unstarted();
+    b.put_log(SHACK_CALL, &[worked(SHACK_CALL, 1)]);
+    b.put_log(OTHER, &[worked(OTHER, 2)]);
+    b.start();
+    // As another program's file has them, without the id of the shack log.
+    let new = [
+        worked(OTHER, 3),
+        worked(SHACK_CALL, 4),
+        worked(SHACK_CALL, 5),
+    ]
+    .map(|r| ShackLogRecord {
+        app_wsjtrust_contact_id: String::new(),
+        ..r
+    });
+    let file = file(&new.each_ref().map(line_of));
+    let [of_other, own @ ..] = new;
+    let with_id = |record: ShackLogRecord, app_wsjtrust_contact_id: String| ShackLogRecord {
+        app_wsjtrust_contact_id,
+        ..record
+    };
+
+    let second = fs::read(b.file_of(OTHER)).expect("the second log");
+    let held = open_in_another_program(&b.file_of(OTHER));
+    let mut answer = b.import(file.as_bytes());
+    b.wait(FILE_WAIT_MS);
+    answer.extend(b.ui.take());
+    let [UiItem::Refused(refused)] = answer.as_slice() else {
+        panic!("one ImportRefused: {answer:?}");
+    };
+    assert_eq!(refused.reason, ImportRefusalReason::WriteError);
+    assert_eq!(
+        refused.callsign_log_counts,
+        [count(SHACK_CALL, 2, 0)],
+        "what went into the first log is named"
+    );
+    let [four, five] = own;
+    let first = [
+        worked(SHACK_CALL, 1),
+        with_id(four, id_at(&mut b, 1)),
+        with_id(five, id_at(&mut b, 2)),
+    ];
+    assert_eq!(b.records(), first, "the first log keeps its new QSOs");
+    let left = fs::read(b.file_of(OTHER)).expect("the second log");
+    assert_eq!(left, second, "the second log is unchanged");
+
+    drop(held);
+    let result = taken(&mut b, &file);
+    assert_eq!(
+        result.callsign_log_counts,
+        [count(SHACK_CALL, 0, 2), count(OTHER, 1, 0)],
+        "asked again, it adds what is missing and nothing twice"
+    );
+    assert_eq!(counts(&result), (1, 2, 0));
+    assert_kept(&mut b, &first);
+    b.restart_as(OTHER);
+    let id = id_at(&mut b, 1);
+    assert_kept(&mut b, &[worked(OTHER, 2), with_id(of_other, id)]);
+}
+
 /// Names and comments with letters such as "ü" come whole out of a file of a program that counts
 /// lengths in bytes, since one cut or altered at the import stays so for good.
 // Proves: TC-011-002

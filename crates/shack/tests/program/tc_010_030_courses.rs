@@ -1,8 +1,10 @@
-//! TC-010-030 'After an end only the operator's double-click starts, and with Auto on a repeat is
-//! answered': its courses, on the assembled program with TestFakes at the OutsideThings and the
-//! test's clock. What holds in every course, `common::course` checks at each step.
+//! TC-010-030 'After an end only the operator's double-click starts, with Auto on a repeat is
+//! answered, and a 73 in free text completes a QSO': its courses, on the assembled program with
+//! TestFakes at the OutsideThings and the test's clock. What holds in every course,
+//! `common::course` checks at each step.
 
 use wsjt_rust_qso::{LeaveReason, Leaving, StartRefusal};
+use wsjt_rust_ranking::band_picture::MessageFamily;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
@@ -107,6 +109,71 @@ fn repeats_after_the_logged_qso_are_answered_at_the_double_click_or_by_auto_and_
         _ => None,
     };
     assert_eq!(refused, Some(StartRefusal::AlreadyLogged), "{answer:?}");
+    course.ends();
+}
+
+/// The Rx and the Tx offset the page shows.
+#[track_caller]
+fn offsets(course: &Course) -> (f64, f64) {
+    let value = |name| course.program.station_value(A, name);
+    match (
+        value(StationValueName::RxOffset),
+        value(StationValueName::TxOffset),
+    ) {
+        (Some(StationValue::RxOffset(rx)), Some(StationValue::TxOffset(tx))) => (rx as f64, tx),
+        other => panic!("the offsets on the page: {other:?}"),
+    }
+}
+
+/// Somebody sends this text without callsigns at this frequency, and it is decoded as a free text.
+#[track_caller]
+fn hears_free_text(course: &Course, text: &str, hz: f64) {
+    course.hears_all(&[signal(text, hz).snr(OTHER_SNR_DB)]);
+    let heard = course.program.heard(A, text).expect("decoded");
+    let family = heard.family;
+    assert_eq!(family, Some(MessageFamily::FreeText), "inconclusive");
+}
+
+/// Many operators end a QSO with a text such as `TNX BOB 73`, which names no callsign. It must
+/// complete the QSO, or it is missing in the log; a text of someone else, one that only looks like
+/// a 73, and one that comes before the reports are exchanged must log nothing.
+// Proves: TC-010-030
+#[test]
+fn a_73_in_free_text_on_the_rx_offset_after_the_rrr_logs_the_qso_and_no_other_free_text_does() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut course = Course::start(&start, OperatingMode::Ft8);
+    assert!(!course.program.auto_on(A), "inconclusive: Auto is off");
+    course.hears("K1ABC W9XYZ EN37");
+    course.double_clicks("K1ABC W9XYZ EN37");
+    let report = format!("W9XYZ K1ABC {}", course.report_for("K1ABC W9XYZ EN37"));
+    course.sends(&report);
+
+    let (rx_hz, tx_hz) = offsets(&course);
+    let far_hz = 2400.0;
+    for (one, other) in [(rx_hz, tx_hz), (far_hz, rx_hz), (far_hz, tx_hz)] {
+        let apart = (one - other).abs();
+        assert!(apart >= 100.0, "inconclusive: {one} Hz is near {other} Hz");
+    }
+
+    // Before his R and signal report: the report goes on.
+    hears_free_text(&course, "TNX BOB 73", rx_hz);
+    course.sends(&report);
+
+    let rrr = "W9XYZ K1ABC RRR";
+    course.hears("K1ABC W9XYZ R-10");
+    course.sends(rrr);
+    // Far from both offsets, then on the Rx offset with 73 only inside a longer word: RRR goes on.
+    hears_free_text(&course, "TNX BOB 73", far_hz);
+    course.sends(rrr);
+    hears_free_text(&course, "TNX BOB 1973", rx_hz);
+    course.sends(rrr);
+    assert_eq!(offsets(&course), (rx_hz, tx_hz), "the offsets stayed");
+
+    course.logs(OTHER);
+    hears_free_text(&course, "TNX BOB 73", rx_hz);
+    course.sends_nothing(1);
+    assert_eq!(course.records().len(), 1, "logged once");
     course.ends();
 }
 

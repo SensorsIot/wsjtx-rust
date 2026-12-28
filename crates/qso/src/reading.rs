@@ -213,6 +213,15 @@ impl Said {
     }
 }
 
+/// Whether a free text says 73: 73 or RR73 is a word of it, and not its only one, since WSJT-X
+/// passes over a text of one word (`analyzeEntry` in DecodedMessageReaction.cpp).
+pub fn free_text_says_73(text: &str) -> bool {
+    text.split_whitespace().count() >= 2
+        && text
+            .split_whitespace()
+            .any(|word| matches!(word, "73" | "RR73"))
+}
+
 /// A signal report brought into signalReportRange.
 pub fn within_report_range(report_db: i32) -> i32 {
     report_db.clamp(

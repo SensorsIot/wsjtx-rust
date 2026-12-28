@@ -10,7 +10,7 @@
   one without a RealDevice or a simulator opens no COM port, uses no station client and keys no radio.
 - **4.5** The planner may read the station data under `%LOCALAPPDATA%/WstxRust/` and
   `%LOCALAPPDATA%/wsjt-rust/` and changes nothing there; no secret in it is printed and nothing private
-  leaves the PC. No other role reads it. No role reads the notifier's
+  leaves the PC the installed wsjt-rust runs on. No other role reads it. No role reads the notifier's
   secrets file `~/.harness/wsjtx-rust/secrets.md` or the credential hand-off
   `%LOCALAPPDATA%\WstxMigration\credential-tools\PRIVATE-CREDENTIAL-HANDOFF.md`; their
   readiness is checked without reading a value.

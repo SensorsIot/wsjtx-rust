@@ -153,6 +153,8 @@ fn an_emergency_halt_in_a_transmission_ends_it_at_once_and_the_qso_for_good() {
 /// Where the DXpedition transmits.
 const FOX_HZ: f64 = 600.0;
 
+/// A Hound answers a DXpedition on the DXpedition's own frequency, also with Auto on and after it has
+/// worked another station: elsewhere it does not hear the answer, and the QSO is lost.
 // Proves: TC-000-001
 #[test]
 fn a_dxpedition_is_worked_by_the_hounds_rules_and_logged_once() {
@@ -176,17 +178,29 @@ fn a_dxpedition_is_worked_by_the_hounds_rules_and_logged_once() {
     fox_sends(&course, "CQ W9XYZ EN37");
     course.double_clicks("CQ W9XYZ EN37");
     course.sends("W9XYZ K1ABC FN42");
+    course.sets_auto(true);
     fox_sends(&course, "K1ABC W9XYZ -10");
     let report = course.report_for("K1ABC W9XYZ -10");
-    course.sends(&format!("W9XYZ K1ABC R{report}"));
+    let answer = format!("W9XYZ K1ABC R{report}");
+    course.sends(&answer);
+    // The Fox works another station for a period, so the Hound answers again.
+    fox_sends(&course, "N5KO W9XYZ -07");
+    course.sends(&answer);
     // The Fox's RR73 completes it, and the Hound sends no 73.
     course.logs(OTHER);
     fox_sends(&course, "K1ABC W9XYZ RR73");
     course.sends_nothing(1);
 
     let sent = course.program.sent_items(A);
-    let (call, reply) = (sent[0].frequency_hz, sent[1].frequency_hz);
+    let call = sent[0].frequency_hz;
     assert!((1000.0..=2998.0).contains(&call), "called at {call} Hz");
-    assert!((reply - FOX_HZ).abs() <= 5.0, "answered at {reply} Hz");
+    for (which, answer) in [("first", &sent[1]), ("second", &sent[2])] {
+        let hz = answer.frequency_hz;
+        assert!(
+            (hz - FOX_HZ).abs() <= 5.0,
+            "the {which} answer went out at {hz} Hz: the Fox at {FOX_HZ} Hz does not hear it, and \
+             the QSO is lost"
+        );
+    }
     course.ends();
 }

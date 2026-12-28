@@ -11,7 +11,7 @@ use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
 use crate::browser::{
-    member, object, page_limit, string, test_name, Browser, Failure, Place, HELPER,
+    member, object, string, test_name, Browser, Failure, Place, HELPER, PAGE_LIMIT,
 };
 use crate::server::{Server, PAGE_BUILD};
 
@@ -479,7 +479,7 @@ impl Page {
 
     /// The test has the page from here on, so its waits have the limit of a page.
     fn started(mut browser: Browser, is_touch: bool) -> Self {
-        browser.limit = page_limit();
+        browser.limit = PAGE_LIMIT;
         let mut page = Page {
             browser: ManuallyDrop::new(browser),
         };
@@ -772,6 +772,8 @@ impl Page {
 
     fn mouse(&mut self, kind: &str, x: f64, y: f64, button: &str, clicks: u32, modifiers: u32) {
         let number = |n: f64| Json::Number(format!("{n}"));
+        // The first button is held at a press, and at a move that names it.
+        let is_held = kind == "mousePressed" || (kind == "mouseMoved" && button == "left");
         self.browser.page(
             "Input.dispatchMouseEvent",
             object(vec![
@@ -779,10 +781,7 @@ impl Page {
                 ("x", number(x)),
                 ("y", number(y)),
                 ("button", string(button)),
-                (
-                    "buttons",
-                    number(if kind == "mousePressed" { 1.0 } else { 0.0 }),
-                ),
+                ("buttons", number(if is_held { 1.0 } else { 0.0 })),
                 ("clickCount", number(f64::from(clicks))),
                 ("modifiers", number(f64::from(modifiers))),
             ]),
@@ -805,6 +804,26 @@ impl Page {
     /// The button that `press_at` pressed goes up at a place of the window.
     pub fn release_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
         self.mouse("mouseReleased", x, y, button, 1, modifiers);
+        self.settle();
+    }
+
+    /// The first button goes down at a place of the window, the pointer moves down by `step` pixels as
+    /// many times as `steps` says, and the button goes up there. Nothing waits between the moves, so
+    /// that the page gets them as those of a hand, one soon after the other.
+    pub fn drag_down(&mut self, x: f64, y: f64, step: f64, steps: u32) {
+        self.press_at(x, y, "left", 0);
+        for n in 1..=steps {
+            self.mouse("mouseMoved", x, y + step * f64::from(n), "left", 0, 0);
+        }
+        self.release_at(x, y + step * f64::from(steps), "left", 0);
+    }
+
+    /// The window has this size from now on, in CSS pixels, and the page has followed it. The page of
+    /// the next test has its own size again.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.browser
+            .show_size(width, height)
+            .unwrap_or_else(|failure| panic!("{}", failure.message));
         self.settle();
     }
 

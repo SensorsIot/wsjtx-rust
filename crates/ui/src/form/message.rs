@@ -1,12 +1,41 @@
 //! The code and the text of each refusal and each failure an owner answers with ('CL-003-12').
 
+use std::borrow::Cow;
+
 use crate::flows::AnswerItem;
 use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_ranking::RankingRefusalReason;
-use wsjt_rust_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
+use wsjt_rust_settings::{SettingsFailed, SettingsFailure, SettingsRefusal, WhatRuns, NOT_A_LIST};
 use wsjt_rust_shacklog::ImportRefusalReason;
 
-/// The code and the text of a refusal or a failure; none for an item that is neither.
+/// The message of a refusal or a failure; none for an item that is neither.
+pub(super) fn message(item: &AnswerItem) -> Option<Cow<'static, str>> {
+    if let AnswerItem::SettingsFailed(failed) = item {
+        if let Some(status) = download_status(failed) {
+            return Some(Cow::Owned(format!(
+                "The server of the download answered with status {status}, and nothing was \
+                 changed. Try again later."
+            )));
+        }
+        if failed.detail.as_deref() == Some(NOT_A_LIST) {
+            return Some(Cow::Borrowed(
+                "Club Log answered with something that is no Most Wanted list, and nothing was \
+                 changed. Try again later.",
+            ));
+        }
+    }
+    refusal(item).map(|(_, text)| Cow::Borrowed(text))
+}
+
+/// The status a failed download has as its detail ('CL-055-06', 'CL-039-30').
+fn download_status(failed: &SettingsFailed) -> Option<&str> {
+    if failed.reason != SettingsFailure::DownloadFailed {
+        return None;
+    }
+    failed.detail.as_deref()?.strip_prefix("status ")
+}
+
+/// The code and its fixed text of a refusal or a failure; none for an item that is neither.
 pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)> {
     Some(match item {
         AnswerItem::SettingsTaken(_)

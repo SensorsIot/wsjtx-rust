@@ -94,6 +94,8 @@ pub trait ReceiveSeam {
     fn slice_live(&self) -> bool;
     /// QSOReceivePort::actualDialFrequency.
     fn actual_dial_frequency_hz(&self) -> Option<f64>;
+    /// QSOReceivePort::rxOffset.
+    fn rx_offset_hz(&self) -> i64;
     fn free_slot_status(&self) -> Option<FreeSlotStatus>;
     fn set_rx_offset(&mut self, set_rx_offset: SetRxOffset);
     /// QSOReceivePort::aPrioriContext has changed; QSO::a_priori_context gives it.

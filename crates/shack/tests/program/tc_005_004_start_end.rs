@@ -23,17 +23,17 @@ use wsjt_rust_shack::{
     app_window_limits, shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
     ShackStartRefusal, ShackThread, UiAct,
 };
+use wsjt_rust_shacklog::log_limits::FILE_WAIT_SECONDS;
 use wsjt_rust_transmit::SetTune;
 use wsjt_rust_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
-use super::tc_005_015_taking_over::not_ready;
 use crate::common::program::{
     first_settings, is_key, is_link_close, is_release, kept_record, kept_settings, log_file, page,
     put_settings, revision_conflict, station_locations, taken, Happened, RadioSetup, Start,
     TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
-use crate::common::{wait_until, TestFolder, HANGS};
+use crate::common::{wait_until, TestFolder, HANGS, T0};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
     TestProgram::start_active(&Start::in_folder(folder, radio))
@@ -184,6 +184,38 @@ fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     fs::write(&start.data_directory, "a file, no folder").expect("a file in its place");
     assert_eq!(not_ready(&start), start.data_directory);
+}
+
+/// The start ends as not ready: its text on the PC, no station and nothing keyed. The path told.
+/// The clock stands still meanwhile, so a start that waits on the passed time does not end.
+#[track_caller]
+fn not_ready(start: &Start) -> PathBuf {
+    let mut program = TestProgram::start(start);
+    wait_until("the start ended", || program.life() == ShackLife::Ended);
+    let waited_ms = program.clock.now() - T0;
+    assert_eq!(
+        program.start_refusal(),
+        Some(ShackStartRefusal::DataDirectoryNotReady)
+    );
+    assert!(program.stations().is_empty(), "no station started");
+    assert!(
+        waited_ms < FILE_WAIT_SECONDS * 1000,
+        "it waits for no file: {waited_ms} ms"
+    );
+    assert_eq!(program.run_to_end(), ExitCode::FAILURE);
+    let all = program.record.all();
+    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+    let ended = program.record.first(|h| *h == Happened::PcReleased);
+    let mut told = all.iter().enumerate().filter_map(|(at, h)| match h {
+        Happened::Told(text) => Some((at, text.clone())),
+        _ => None,
+    });
+    let (at, text) = told.next().expect("the operator is told");
+    assert!(told.next().is_none(), "told once: {all:?}");
+    let ended = ended.expect("the PC released at the end");
+    assert!(at < ended, "told before the end: {all:?}");
+    let path = text.strip_prefix("Data folder not ready \u{b7} ");
+    path.unwrap_or_else(|| panic!("{text}")).into()
 }
 
 /// A start while another process runs a shack, which holds the PC until the start has ended: it ends

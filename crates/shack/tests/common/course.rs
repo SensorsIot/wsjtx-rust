@@ -24,7 +24,9 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_receive::coarse_rule;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{OperatingMode, SettingChange};
+use wsjt_rust_settings::{
+    contest_table, Activity, Contest, MultiplierRule, OperatingMode, PointsRule, SettingChange,
+};
 use wsjt_rust_shack::ShackLife;
 use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{ActAnswer, ShackAct, StationAct};
@@ -405,6 +407,19 @@ impl Course {
     #[track_caller]
     pub fn cat_link_goes(&mut self) {
         self.program.cat.set(|c| c.silent = true);
+        self.link_found_missing();
+    }
+
+    /// The same with the radio's serial port gone from the PC. In a transmission the shack finds it
+    /// at its next reading of the radio, while the tone is still on the air.
+    #[track_caller]
+    pub fn cat_port_goes(&mut self) {
+        self.program.cat.set(|c| c.port_gone = true);
+        self.link_found_missing();
+    }
+
+    #[track_caller]
+    fn link_found_missing(&mut self) {
         self.silences.push(self.span());
         self.run_until("the link missing on the page", self.period(), |p| {
             p.radio_not_ready().contains(&RadioNotReady::LinkMissing)
@@ -415,7 +430,10 @@ impl Course {
     /// The radio answers again, and the clock goes on until the next link is there.
     #[track_caller]
     pub fn cat_link_comes_back(&mut self) {
-        self.program.cat.set(|c| c.silent = false);
+        self.program.cat.set(|c| {
+            c.silent = false;
+            c.port_gone = false;
+        });
         let now = self.now() as f64;
         self.silences.last_mut().expect("gone before").to_ms = Some(now);
         self.run_until("the link back", LINKED_WITHIN_MS, |p| {
@@ -749,6 +767,32 @@ impl Drop for Course {
             "the course was left before `ends`"
         );
     }
+}
+
+/// A contest with a contest serial and Multipliers, which no shipped one has.
+pub fn contest_with_serial() -> Contest {
+    let shipped = contest_table().swap_remove(0);
+    let mut contest = Contest {
+        id: "test_rtty".into(),
+        adif_contest_id: None,
+        name: "Test RTTY".into(),
+        contest_special_activity: Activity::Rtty,
+        cq_words: vec!["RU".into()],
+        bands: vec!["20m".into()],
+        points_rule: PointsRule::OnePlusPer500KmUp,
+        multiplier_rule: MultiplierRule::FieldPerBand,
+        ..shipped
+    };
+    contest.auto_keys.cq_when_idle = false;
+    contest
+}
+
+/// The RST the shack gives in the contest for this message: 5, then (report + 36) / 6 cut to a
+/// whole number from 2 to 9, then 9.
+#[track_caller]
+pub fn rst_for(course: &Course, content: &str) -> String {
+    let heard = course.program.heard(A, content).expect("heard before");
+    format!("5{}9", ((heard.snr_db + 36) / 6).clamp(2, 9))
 }
 
 /// How long the signal of a message is: 79 symbols in FT8; in FT4 103 and the two ramp symbols.

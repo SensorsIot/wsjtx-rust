@@ -230,6 +230,9 @@ impl ReceiveSeam for Around {
     fn actual_dial_frequency_hz(&self) -> Option<f64> {
         self.receive.borrow().actual_dial_frequency_hz()
     }
+    fn rx_offset_hz(&self) -> i64 {
+        self.receive.borrow().rx_offset_hz()
+    }
     fn free_slot_status(&self) -> Option<rx::FreeSlotStatus> {
         None
     }
@@ -744,6 +747,11 @@ impl Bench {
 
     pub fn step(&self) -> u8 {
         self.qso.a_priori_context().step
+    }
+
+    /// The rxOffset of receive.
+    pub fn rx_offset_hz(&self) -> i64 {
+        self.receive.borrow().rx_offset_hz()
     }
 
     /// A QSO or a CQ is in progress.

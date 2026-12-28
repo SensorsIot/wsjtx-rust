@@ -51,16 +51,9 @@ is that of HB9BLA/P. Every version of the program uses the data folder, wherever
 stands. A settings directory named in the settings holds the settings and all these logs instead.
 Add or replace files in the data folder only while the program is ended.
 
-**Files of a version that kept them beside the program.** The installed program stands in a folder of
-its own and does not find them: copy them into the data folder before the first install. Only a
-program that stands beside them takes them itself: while the data folder holds no settings and no
-shack log, a start copies them there and leaves the originals as they are. A first start from an empty folder begins with an empty data folder, and once that holds
-a file, nothing is copied. A TLS file that `WSJT_RUST_TLS_CERT` or `WSJT_RUST_TLS_KEY` names
-by a relative path is not copied: move it to the data folder yourself, or the program does not
-start.
-
-**"Data folder not ready".** The start ended because of the file or folder the message names. Close
-the program that holds it, or make it readable, and start again.
+**"Data folder not ready".** The start ended because the data folder, which the message names, could
+not be created. If a file stands in its place, move that file away; else see to it that you may write
+in the folder above it. Then start again.
 
 **Going back to an earlier version.** Before a new version first changes a file in an older form, it
 keeps that file as a copy beside it, named by the number of the form and a running number:
@@ -68,8 +61,7 @@ keeps that file as a copy beside it, named by the number of the form and a runni
 `wanted_list.form-2-1.json`, of form 3 as `wanted_list.form-3-1.json`. To go back, end the program,
 move the present file to another folder and give the copy the name without `.form-1-1`, `.form-2-1`
 or `.form-3-1`. Take the copy of the form the earlier version wrote: it refuses a file of a newer
-form. For a version that kept its files beside the program, put them there. Every change made after
-the copy stands only in the file you moved away.
+form. Every change made after the copy stands only in the file you moved away.
 
 **Going back to a version with one shack log for every callsign.** That version kept the log as
 `wsjt-rust-shacklog.adi`. The first start of this version with a callsign divides it among the files
@@ -99,7 +91,7 @@ version starts again, it divides `wsjt-rust-shacklog.adi` anew and adds no QSO t
 | `docs/reference/` | The references, such as the FT8 and FT4 protocol as WSJT-X does it. |
 | `docs/user/` | The user guide. |
 | `fixtures/` | The protocol data and WSJT-X's worked values that [Protocol.md](docs/reference/Protocol.md) names. |
-| `tools/` | What the check of the model compares with: the architecture oracle and the comment exceptions. |
+| `tools/` | What the check of the model compares with: the architecture oracle. |
 | `project-settings/` | How the factory builds, tests and installs this product: its settings, its TestSuites, its simulators, its install tool. The factory itself is [SensorsIot/harness](https://github.com/SensorsIot/harness). |
 | `AGENTS.md`, `CLAUDE.md` | How an agent begins here. |
 | `.github/` | The issue templates. |

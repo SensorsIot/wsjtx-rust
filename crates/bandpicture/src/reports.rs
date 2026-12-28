@@ -113,7 +113,7 @@ impl ReceptionReports {
 
     /// Does what the clocks have brought; called before anything else of `now`.
     ///
-    /// Of several send moments of sendSeconds that went by unseen, as while the PC slept, only
+    /// Of several periodic sends that went by unseen, as while the PC slept, only
     /// the last one comes: what waits goes once, and the others are none and are not counted.
     pub(crate) fn advance(&mut self, now: ShackTimeReading, receiver: ReceiverNow) {
         self.dial.advance(now.monotonic);

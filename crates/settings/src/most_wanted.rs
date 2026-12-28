@@ -49,8 +49,8 @@ pub(crate) fn download_body(
 /// The detail of a fetch that gave no usable answer and no other status than 200.
 pub(crate) const NO_ANSWER: &str = "no answer";
 
-/// The detail of a body that is no MostWantedList.
-pub(crate) const NOT_A_LIST: &str = "the reply is not a Most Wanted list";
+/// The detail of a body that is no MostWantedList ('CL-039-30').
+pub const NOT_A_LIST: &str = "the reply is not a Most Wanted list";
 
 /// The rows of Club Log's answer, in the order of their rank; `None` where it is no list.
 pub(crate) fn read_most_wanted(body: &[u8]) -> Option<Vec<MostWantedRow>> {

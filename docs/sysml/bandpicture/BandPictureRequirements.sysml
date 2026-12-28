@@ -5,35 +5,21 @@ package WsjtRustBandPictureRequirements {
 
     requirement <'CL-008-03'> 'DecodedMessages numbered and kept' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
-        doc /* The band picture MUST keep the decoded messages receive writes into it by their
-             numbers, without a gap, the latest of them for its readers, and start anew with each
-             new source of receive (decodedMessages, keptMessages).
-             Each decoded message comes with its messageNumber, which receive gives it, 0 for
-             the first of a source ('CL-007-01'). The band picture keeps the latest decoded
-             messages, at most maximumKept of them; the oldest may leave earlier, and at least
-             minimumKept of the latest stay.
-             It gives its readers: the QSO and ranking each decoded message as it takes it and
-             each PeriodDecoded as it comes, the QSO before ranking (decodedMessagePort,
-             bandPicturePort), so that what the QSO takes from them stands before ranking gives
-             its RankedList; ranking receive's readiness (receiveReady via bandPicturePort) and
-             each NewSource; Rx Frequency each NewSource and each decoded message
-             receive marks for it (forRxFrequency, 'CL-007-17'), and the shack log each decoded
-             message once, with its station's letter and OperatingMode (StationDecode via
-             stationReportsPort). Everything goes out in the order receive gives it: a NewSource
-             before the first decoded message of its source, a PeriodDecoded after the decoded
-             messages of its period that it follows.
-             The band picture gives the shack log its station's status, also while the station is
-             not active (stationStatus via stationReportsPort).
-             At each change of the station's band it gives the shack log a DecodesCleared with its
-             station's letter, also while the station is not active. Every change of the value of
-             band is a change of the band, also from absent to a band and from a band to absent;
-             the band taken up at the shack's start is the value it begins with and no change, and a
-             change of the dial frequency on the same band is none, so it gives no DecodesCleared.
-             The kept decoded messages stay at a change of the band.
-             With each NewSource of receive the numbers start from 0 again, and the kept decoded
-             messages are dropped. A gap of known length in the slice audio keeps the source.
-             When receive halts being ready (receiveReady false), the band picture forgets the
-             source and drops the kept decoded messages. */
+        doc /* The band picture MUST keep the latest decodedMessages of the source in receive's
+             unbroken messageNumber order. It keeps at most maximumKept and at least the
+             latest minimumKept when available (keptMessages).
+             A NewSource restarts numbering at zero ('CL-007-01'). It clears the history, as
+             does loss of receiveReady, but a known gap in the audio keeps the source.
+             The QSO takes each decoded message and PeriodDecoded before ranking so its
+             decision is available when ranking gives the RankedList. Both see receive's
+             order, with the messages before their PeriodDecoded.
+             Ranking reads receiveReady. Ranking and Rx Frequency get each NewSource before
+             its messages, and Rx Frequency gets the messages marked forRxFrequency ('CL-007-17').
+             The shack log gets each message once with the station letter and OperatingMode
+             (StationDecode) and can read stationStatus even while the station is inactive.
+             Each change of band, including to or from no band, gives the shack log one
+             DecodesCleared for that station even while inactive, leaving the history intact.
+             The initial band and tuning within a band give no DecodesCleared. */
         @LeftOpen {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
                 + "minimumKept stay";
@@ -41,38 +27,35 @@ package WsjtRustBandPictureRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-008-009'> 'Delivery to the QSO, ranking and the shack log' {
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
+        objective { verify 'CL-008-03'; }
+    }
+
     requirement <'CL-039-20'> 'Who hears the station' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
-        doc /* The band picture MUST take the PSK spots of PSK Reporter over its pskSpots connection
-             ('CL-039-27') while its station is active (sliceLive), tell from those that count
-             which other stations hear the station, whether the other station of its QSO hears it
-             and whether he sends spots, and mark what PSK Reporter cannot tell (heardBy,
-             sendingPSKSpots, otherStationHearing, pskSpotsInUse).
-             While the setting pskSpotsRead is on (settingsPort), pskSpotsInUse is true and the
-             band picture asks PSK Reporter for the spots of the shack's callsign and for those
-             received by the QSO's other station while there is one (spotsWanted via pskSpotsPort).
-             A callsign is asked for only when it has 1 to PSKSpotLimits::maxFieldLength
-             characters, each a capital letter, a digit or "/".
-             A spot counts while it is recent, less than PSKSpotLimits::heardWindowSeconds old, and
-             of the station's band and OperatingMode.
+        doc /* The band picture MUST tell ranking, the QSO, Auto and Rx Frequency which
+             stations hear this station, using PSK Reporter ('CL-039-27').
+             With pskSpotsRead on, pskSpotsInUse is true and the band picture requests spots
+             of the shack's callsign and spots received by the QSO's other station, if
+             present (spotsWanted).
+             Each requested callsign has 1 to PSKSpotLimits::maxFieldLength characters,
+             each a capital letter, digit or slash.
+             Only recent spots on this band and OperatingMode count.
              heardBy: the callsigns at which a counting spot of the shack's callsign was
-             received, each once. heardByCount is their number while there is one or more, also
-             while the feed is not connected. With none it is 0 while pskSpotsInUse is true, the
-             feed is connected (feedCondition), the station has a band and the shack's callsign may
-             be asked for; in every other case it is absent, which means unknown.
-             otherStationHearing gives the QSO's other station heard while a counting spot of
-             the shack's callsign received by him exists, with the time and the SNR of the
-             newest; no while the feed is connected (feedCondition), the station has a band, his
-             callsign may be asked for, no such spot counts and sendingPSKSpots holds his
-             callsign; notReporting in the same case while sendingPSKSpots does not hold it;
-             unknown in every other case. It is absent while the QSO has no other station.
+             received, each once.
              sendingPSKSpots: the callsigns at which a counting spot of any station was received,
-             each once.
-             While pskSpotsRead is off, pskSpotsInUse is false, heardBy and sendingPSKSpots are
-             empty, and otherStationHearing is absent, which means unknown, never no.
-             Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
-             (rxFrequencyPort). Ranking, the QSO and Auto are given pskSpotsInUse,
-             heardBy and sendingPSKSpots, and read all three. */
+             each once. Ranking, the QSO and Auto read both lists and pskSpotsInUse.
+             Rx Frequency gets heardBy and its count even if the feed disconnects. With no
+             listeners heardByCount is zero only with reading on, a connected feed, a band
+             and a valid shack callsign, otherwise absent.
+             For the QSO's other station, otherStationHearing gives heard with the newest
+             time and SNR if available. Without such a spot, a connected feed, a band and a
+             valid other callsign give no if he reports other stations and notReporting
+             otherwise. Without that evidence it gives unknown.
+             Rx Frequency gets feedCondition and otherStationHearing, the latter absent
+             without an other station or with reading off. With reading off pskSpotsInUse is
+             false, both lists are empty and the count is absent. */
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
@@ -80,81 +63,32 @@ package WsjtRustBandPictureRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-039-068'> 'Who hears the station through a feed outage' {
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
+        objective { verify 'CL-039-20'; }
+    }
+
     requirement <'CL-039-27'> 'The session with the PSK Reporter broker' {
         subject link : WsjtRustBandPicture::PSKSpotLink;
-        doc /* While the band picture's station is active (sliceLive) and pskSpotsRead is on, the
-             pskSpots connection MUST hold one session with PSK Reporter's broker for that band
-             picture, as a subscriber to the spots of the callsigns the band picture wants
-             (spotsWanted, 'CL-039-20'), send the broker nothing else, connect again by itself
-             after each end after a wait, and give the state of the feed (feedCondition via
-             pskSpotsPort, FeedLife, feedSession).
-             The broker is the one the settings name (pskSpotsBroker), at
-             FeedSession::brokerPort where they name no port; while they name none, it is PSK
-             Reporter's own, FeedSession::brokerHost at FeedSession::brokerPort. An attempt
-             reaches the broker named at the moment it begins; a change of the broker leaves a
-             session held, or an attempt that runs, with the broker it began with.
-             The pskSpots connection reaches the broker over one TCP connection at a time, the
-             name resolved by the operating system within its own limits, and secures it with
-             TLS. It accepts a broker's certificate chain only when the chain is valid as TLS
-             checks a chain, is for the name by which it reaches that broker, and ends at ISRG
-             Root X1 or X2, the roots built into the program, at which the chain of PSK Reporter's
-             broker ends; a broker the settings name gets the same check, with no other root.
-             With any other chain the attempt ends and the broker gets no CONNECT.
-             It waits at most stepWaitSeconds for each address to take the connection, for each
-             answer of the TLS handshake and for the CONNACK; an answer of the handshake has come
-             once what came from the broker gives the program something of the handshake to send, or
-             ends the handshake.
-             Every wait, every silence and the time a connection lasted count the time that has
-             passed, which no change of the PC clock or of the shack time moves.
-             An attempt begins when the broker's name starts to be resolved, and runs until the
-             broker answers its CONNECT or the attempt ends. An attempt begins while the station
-             is active, pskSpotsRead is on, the shack has a callsign, no attempt runs, no session
-             is held and the wait since the last end is over.
-             The CONNECT asks for a clean session, has no will, no user name and no password, and
-             gives keepAliveSeconds as its keep-alive.
-             It gives the client identifier wsjtrust, then the first 7 letters and digits of
-             the shack's callsign in their order and as the callsign has them, every other
-             character left out, then the shack's id (shackId), then the station's letter: at
-             most the 23 characters every broker takes (MQTT 3.1.1, 3.1.3.1). So no two band
-             pictures, of one shack or of two shacks of one callsign, send the same client
-             identifier, and the broker ends no session of one for another (MQTT 3.1.1,
-             3.1.4).
-             The pskSpots connection sends the CONNECT, SUBSCRIBEs at QoS 0 and the UNSUBSCRIBEs
-             of them, PINGREQs and DISCONNECT, and nothing else. It holds one subscription for
-             each callsign of spotsWanted: for the shack's callsign the spots in which it is
-             heard, pskr/filter/v2/+/+/<callsign>/+/#, for the QSO's other station those he
-             received, pskr/filter/v2/+/+/+/<callsign>/#; <callsign> is the callsign with each
-             "/" written as ".". From the acceptance of the CONNECT on, whenever the
-             subscriptions it should hold differ from those it holds, it removes each it should
-             not hold (UNSUBSCRIBE) and makes each it should (SUBSCRIBE); a change of spotsWanted
-             while an attempt runs or the connection waits is taken at the acceptance.
-             A payload from the broker is a PSKSpot only in the form PSKSpot gives, and goes to
-             the band picture (pskSpot); any other is dropped. A PINGREQ goes before the
-             connection's own silence reaches keepAliveSeconds.
-             When pskSpotsRead goes off and when the station stops being active, the session held
-             ends with DISCONNECT at once and an attempt that runs is given up. After a
-             DISCONNECT, and when an attempt is given up, the connection to the broker is closed
-             where one is open and nothing more is taken from it.
-             An attempt ends by itself when the broker's name does not resolve; when no address
-             takes the connection, each within stepWaitSeconds; when the TLS handshake fails or an
-             answer of it does not come within stepWaitSeconds; when the certificate chain is not
-             accepted; when no CONNACK comes within stepWaitSeconds; and when the CONNACK refuses.
-             A session ends by itself when the broker refuses a subscription and when nothing
-             comes from the broker for one and a half times keepAliveSeconds.
-             Either ends by itself when the broker closes the connection; when reading or writing
-             fails; when a packet comes that a subscriber at QoS 0 does not receive at that point,
-             before the CONNACK any other packet; and when a packet comes that is longer than
-             maxPacketBytes.
-             After every end the next attempt waits. An end is an attempt or a session ended by
-             itself, a session ended with DISCONNECT, or an attempt given up. The first
-             wait is firstRetrySeconds; each later wait is twice the one before, up to
-             maxRetrySeconds. When the connection of that end had lasted stableSessionSeconds or
-             more, from its opening to its end, the wait is firstRetrySeconds again. The first
-             attempt after the station becomes active does not wait, which leaves the doubling of
-             the waits as it is; nothing else shortens a wait, a switch of pskSpotsRead off and on
-             neither. */
-        @CoderChoice { what = "when an answer of the TLS handshake has come"; }
-        @CoderChoice { what = "the doubling of the waits when the station becomes active"; }
+        doc /* The pskSpots connection MUST serve each active station with pskSpotsRead on
+             as a subscriber to PSK Reporter (FeedLife). It attempts one session at a time
+             once the shack has a callsign. Switching reading off or losing sliceLive cancels
+             an attempt or disconnects the session at once.
+             Each attempt uses the broker then named by pskSpotsBroker, otherwise
+             FeedSession::brokerHost, with FeedSession::brokerPort if no port is given.
+             Even for a named broker, TLS must validate its name and chain to ISRG Root X1
+             or X2 before CONNECT.
+             The client identifies the shack and station in a clean session with no will,
+             user name or password. It sends only CONNECT, QoS 0 subscriptions for spotsWanted
+             ('CL-039-20'), their unsubscriptions, PINGREQ and DISCONNECT.
+             It follows changes of the wanted callsigns, writing slash as a dot in the
+             broker's topics. Only valid PSKSpot payloads reach the band picture.
+             An attempt or a session ends by itself when the broker refuses, breaks the protocol
+             or gives no answer for too long.
+             A failed attempt or a lost session gives error on feedCondition until the
+             next attempt or switch-off. The next attempt comes by itself after a wait, which
+             grows while the attempts fail; switching the setting off and on does not shorten
+             it. The first attempt after the station becomes active can start at once. */
         @ImplementedIn {
             module = "crates/bandpicture/src/psk_spot_link.rs"
                 + "; crates/bandpicture/src/broker_connection.rs; crates/bandpicture/src/mqtt.rs"
@@ -170,12 +104,8 @@ package WsjtRustBandPictureRequirements {
     }
 
     state def FeedLife {
-        doc /* The life of the pskSpots connection of one band picture ('CL-039-27').
-             feedCondition is the literal of FeedCondition of the name of its state. What happens
-             in a state that has no transition for it leaves the state as it is. Of several that
-             come at one moment the feed not wanted goes first, then the end by itself, then the
-             acceptance of the CONNECT; the last two do nothing once one before them has ended the
-             attempt or the session. */
+        doc /* The state gives feedCondition ('CL-039-27'). Switching off takes priority
+               over a simultaneous answer or failure. */
         ref link : WsjtRustBandPicture::PSKSpotLink;
         ref part bandPicture : WsjtRustBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
@@ -218,96 +148,14 @@ package WsjtRustBandPictureRequirements {
 
     verification <'TC-039-052'> 'The session with a broker' {
         subject link : WsjtRustBandPicture::PSKSpotLink;
-        in ref bandPicture : WsjtRustBandPicture::BandPicture;
-        @CaseLevel { level = 3; }
-        enum def SessionChange {
-            enum noChange; enum readOffAndOn; enum spotsWantedChanged;
-            enum brokerChanged {
-                doc /* The settings name another broker; afterwards the broker also ends the
-                       session, so that the next attempt reaches the new one. */
-            }
-            enum stationNotActive {
-                doc /* The station is not active and then active again: the next attempt does not
-                       wait. */
-            }
-        }
-        enum def SessionMoment {
-            enum connected {
-                doc /* The change falls while a session is held, or, where none can be held, while
-                       the next attempt is awaited. */
-            }
-            enum inAttempt {
-                doc /* The change falls while an attempt runs; its runs: change readOffAndOn, and
-                       change spotsWantedChanged. */
-            }
-            enum inWait {
-                doc /* The change falls in the wait after the broker has ended a session; its runs:
-                       change readOffAndOn, and change spotsWantedChanged. */
-            }
-        }
-        enum def CallsignForm {
-            enum formsFilter;
-            enum withSlash {
-                doc /* The shack's callsign and that of the QSO's other station each have a "/", and
-                       both topics have "." for it. */
-            }
-            enum otherStationNotWanted {
-                doc /* The callsign of the QSO's other station has a character that is no capital
-                       letter, digit or "/", such as an unresolved hash "<...>", so that it may not
-                       be asked for: only the shack's callsign is subscribed to. */
-            }
-            enum noCallsign { doc /* The shack has no callsign: no attempt begins. */ }
-        }
-        enum def SessionEnds {
-            enum noEnd {
-                doc /* The broker ends no session but the one another value names. */
-            }
-            enum beforeStable {
-                doc /* The broker ends session after session, each before stableSessionSeconds,
-                       until the wait is maxRetrySeconds. */
-            }
-            enum afterStable {
-                doc /* The broker ends two sessions before stableSessionSeconds, then one that
-                       lasted them: the wait is firstRetrySeconds again. */
-            }
-        }
-        in change : SessionChange default SessionChange::noChange {
-            ref :> bandPicture.spotsWanted; ref :> bandPicture.sliceLive;
-            ref :> bandPicture.settingsPort.pskSpotsRead;
-            ref :> bandPicture.settingsPort.pskSpotsBroker; }
-        in moment : SessionMoment default SessionMoment::connected {
-            ref :> link.feedSession; ref :> bandPicture.feedCondition; }
-        in callsignForm : CallsignForm default CallsignForm::formsFilter {
-            ref :> bandPicture.spotsWanted; ref :> bandPicture.settingsPort.callsign; }
-        in brokerNamed : Boolean default false {
-            ref :> bandPicture.settingsPort.pskSpotsBroker; }
-        in otherShackSameCallsign : Boolean default false {
-            ref :> bandPicture.settingsPort.shackId; ref :> bandPicture.stationLetter; }
-        in callsignLonger : Boolean default false { ref :> bandPicture.settingsPort.callsign; }
-        in chainAccepted : Boolean default true { ref :> bandPicture.feedCondition; }
-        in ends : SessionEnds default SessionEnds::noEnd { ref :> link.feedSession; }
-        assert constraint attemptNeedsCallsign {
-            callsignForm != CallsignForm::noCallsign
-                or (change != SessionChange::brokerChanged
-                    and not otherShackSameCallsign and not callsignLonger and chainAccepted
-                    and moment == SessionMoment::connected and ends == SessionEnds::noEnd) }
-        assert constraint sessionNeedsChain {
-            chainAccepted
-                or (change != SessionChange::spotsWantedChanged
-                    and change != SessionChange::brokerChanged
-                    and moment != SessionMoment::inWait
-                    and callsignForm == CallsignForm::formsFilter
-                    and not otherShackSameCallsign and not callsignLonger
-                    and ends == SessionEnds::noEnd) }
         objective { verify 'CL-039-27'; }
     }
 
     requirement <'CL-039-28'> 'The other stations decoded, sent to PSK Reporter' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
-        doc /* While the setting receptionReportsSent is on, the band picture MUST report to PSK
-             Reporter the other stations its station decodes, as WSJT-X does, and send over the
-             receptionReports connection nothing beyond what ReceptionReport and
-             ReceptionReportLink give (receptionReportPort, ReceptionReportLimits).
+        doc /* The band picture MUST collect SenderRecords only with receptionReportsSent on.
+             It reports them through receptionReportPort as defined by ReceptionReport
+             and ReceptionReportLink.
              It keeps one SenderRecord of a decoded message of receive (decodingPort) until the
              next send moment when all of these are true: its fields are StandardFields whose
              fromCallsign is a callsign; it carries a grid locator or is a CQ; it is not of low
@@ -316,32 +164,27 @@ package WsjtRustBandPictureRequirements {
              shack has none; the shack has a callsign and the station a dial frequency; that dial
              frequency holds for the message; and its callsign may be kept. The SenderRecord gives
              that dial frequency plus the message's frequency, and the station's OperatingMode.
-             The dial frequency holds for a decoded message when it equals the period's dial
-             frequency (periodDialFrequency) of the moment the message's decoder run was made, did
-             so at each earlier decoded message of that decoder run, and more than
-             ReceptionReportLimits::dialSettleFt8Seconds or dialSettleFt4Seconds, by the station's
-             OperatingMode, have passed since its last change.
+             At this message the dial frequency must have settled. At this and each
+             earlier message of the run it must match the periodDialFrequency captured
+             when the decoder run began.
              The last dial frequency of the station is the one it has or, while it has none, the
              last one it had. A change of the dial frequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change.
-             The period's dial frequency takes the last dial frequency of the station
-             ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
-             frequency, by the station's OperatingMode at that change, whatever the PC clock and
-             the shack time do; a later change neither moves nor cancels this moment, and where a
-             change or a decoder run falls on it, the period's dial frequency is taken first. While
-             the period's dial frequency is absent, it takes the last dial frequency of the station
-             also when a decoder run is made.
+             Receive and the band picture take the last dial frequency as periodDialFrequency
+             after dialTakenFt8Ms or dialTakenFt4Ms (ReceptionReportLimits) for the mode at
+             each change, independent of clock adjustments and later changes. A sample due
+             at a change or decoder run is taken first. A run with no sample yet takes the
+             last dial frequency.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
              the first "/" when that side is not shorter than the side before it, else the side
              before it.
-             A callsign may be kept when it was not kept since the shack's start, when more than
-             ReceptionReportLimits::repeatSeconds have passed since it was last kept, whatever the
-             band, or when the SenderRecord's frequency is above
-             ReceptionReportLimits::limitAboveHz.
-             The SenderRecords that wait are sent at each send moment: every
-             ReceptionReportLimits::sendSeconds, at each change of the station's band
+             A callsign is kept again only after WSJT-X's interval for repeated reports, whatever
+             the band; above WSJT-X's frequency limit for it, always.
+             Where more wait than WSJT-X lets wait, the oldest is lost.
+             The SenderRecords that wait are sent at each send moment: at WSJT-X's interval, at
+             each change of the station's band
              ('CL-008-03') and when receptionReportsSent goes off. While the shack has no callsign,
              and while the station is not active (sliceLive), there is no send moment, and what
              waits when receptionReportsSent goes off then is dropped.
@@ -349,10 +192,6 @@ package WsjtRustBandPictureRequirements {
              the PC takes its datagram to none of the collector's addresses, is lost with its
              SenderRecords; receptionReportLost is true from then until one is sent again or
              receptionReportsSent goes off, and Rx Frequency shows it. */
-        @CoderChoice {
-            what = "the order where a change of the dial frequency or a decoder run falls on the "
-                + "moment the period's dial frequency is taken";
-        }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "
@@ -362,13 +201,16 @@ package WsjtRustBandPictureRequirements {
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
                 + "decodeOperatingContextMatchesCurrent)";
         }
-        @DiffersFromSource {
-            what = "WSJT-X sends its collected reports at once also when the operator picks "
-                + "another frequency on the same band (MainWindow::applyBandChange calls "
-                + "sendReport under m_bandEdited without keep_frequency); of the changes of the "
-                + "dial frequency only one that changes the band makes the band picture send "
-                + "them early ('CL-039-28').";
-        }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-039-066'> 'Only reportable decodes on the right dial' {
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
+        objective { verify 'CL-039-28'; }
+    }
+
+    verification <'TC-039-067'> 'A failed report and an inactive station' {
+        subject bandPicture : WsjtRustBandPicture::BandPicture;
+        objective { verify 'CL-039-28'; }
     }
 }

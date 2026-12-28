@@ -398,7 +398,7 @@ package WsjtRustShack {
                        the starting shack waits, and ends once it has shown the operator the main
                        window of that shack or told him why not ('CL-005-22'). Once it holds the PC
                        itself,
-                       it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
+                       it makes the dataDirectory ready ('CL-005-19'), then waits for
                        the shack log's read at its start ('CL-005-09'), and it and its stations take
                        up the state they kept ('CL-045-04'). */
             }
@@ -531,9 +531,9 @@ package WsjtRustShack {
 
     item def ShutDownStation {
         doc /* The shack's order to every station to shut down, given when the shack closes: its
-               transmission and its Tune end at once and its QSO in progress is halted and not
-               logged; each stays in shutdown until the shack ends, and the ShackUI shows the
-               closing ('CL-010-31'). */
+               transmission and its Tune end at once and its QSO in progress ends as by a HaltQSO
+               ('CL-011-04'); each stays in shutdown until the shack ends, and the ShackUI shows
+               the closing ('CL-010-31'). */
     }
 
     item def ShackEnds {
@@ -557,8 +557,7 @@ package WsjtRustShack {
                    */
         }
         enum dataDirectoryNotReady {
-            doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
-                   the reasons of 'CL-005-20'. */
+            doc /* The dataDirectory could not be created ('CL-005-19'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its files at the start ended with readError
@@ -1059,7 +1058,7 @@ package WsjtRustShack {
         bind receive.transmitAllowed = transmitAllowed;
         bind transmit.transmitAllowed = transmitAllowed;
         attribute inShutdown : Boolean default false {
-            doc /* The station's life is in shutdown, its QSO in progress halted and its
+            doc /* The station's life is in shutdown, its QSO in progress and its
                    transmission ended. The station owns it; the shack reads it at its end. */
         }
         port emergencyHaltPort : ~EmergencyHaltPort;
@@ -1253,8 +1252,9 @@ package WsjtRustShack {
         connection qsoTransmit connect [1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {
             doc /* The QSO gives transmit the message to send, its other station, its own parity and
-                   requests for a new Tx offset; transmit gives the QSO the Tx offset and the start
-                   of each transmission. It flows both ways. */
+                   requests for a new Tx offset; transmit gives the QSO the Tx offset, the start of
+                   each transmission and the end of each that has gone out to its end. It flows both
+                   ways. */
         }
         connection rankingBandPicture connect [1] bandPicture.bandPicturePort
             to [1] ranking.bandPicturePort {
