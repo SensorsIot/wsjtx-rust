@@ -373,8 +373,10 @@ package WsjtRustNeeds {
             }
             enum dxpedition {
                 doc /* In FT8 the operator selects the special activity hound and double-clicks the
-                       DXpedition: the QSO runs by the Hound's rules to its end and is logged once.
-                       */
+                       DXpedition. After his call, during the QSO, he switches Auto on. In a period
+                       between his signal report and his RR73 the Fox works another station, and the
+                       Hound's answer goes out again on the Fox's frequency. The QSO runs by the
+                       Hound's rules to its end and is logged once. */
             }
         }
         in course : Course default Course::stationCalled {
@@ -383,6 +385,7 @@ package WsjtRustNeeds {
             ref :> shack.haltRequestPort.emergencyHaltRequest;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
+            ref :> shack.stations.autoPort.setAuto;
             ref :> shack.settings.split; ref :> shack.stations.transmit.txOffset;
             ref :> shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
             ref :> shack.stations.qso.dialogue; ref :> shack.stations.transmit.onAir;
@@ -393,6 +396,8 @@ package WsjtRustNeeds {
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
                 subject :>> manualSelector = shack.stations.manualSelector; }
             verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-09' {
+                subject :>> auto = shack.stations.auto; }
         }
     }
 
