@@ -1014,7 +1014,7 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-011'> 'The Tune check on request' {
+    verification <'TC-009-022'> 'A Tune check in the first poll of a new link' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* On a link made anew, with the slice still live, a reading of the first poll gets no
                answer, and a Tune is asked for: the release of the check goes out only when that
@@ -2124,7 +2124,7 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-001'> 'The CAT exchanges with the radio' {
+    verification <'TC-009-021'> 'Failed exchanges and the radio link' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* Three readings of a poll fail in a row, one refused, one not understood, one without
                an answer: the link is there after the first and the second, goes missing at the
@@ -2133,8 +2133,8 @@ package WsjtRustRadioControllerRequirements {
                reading of a poll ends the link at once. A set command without an answer, or with
                one not understood, ends the link at its first failure and is not repeated. A call
                of Hamlib that does not return ends the link linkTimes::connectMaxMs after its
-               exchange has ended. While a Tune tone is on the air more meter readings than
-               failedReadings fail in a row: the link and the tone stay. */
+               exchange has ended. While a Tune tone is on the air and no SWR fault lasts, more
+               meter readings than failedReadings fail in a row: the link and the tone stay. */
         objective { verify 'CL-008-06'; }
     }
 
