@@ -227,7 +227,7 @@ RxFrequency:
 Waterfall:
   group: thing
   is: "The picture of a station's slice audio over time, with the receive level, the free
-    slots, the Rx and Tx offsets and why receive is not ready."
+    slots, the Rx and Tx offsets and whether receive is ready."
   for: "The operator sees where the band is busy and where his offsets stand, and moves them by
     a click."
   limits: "A view of receive's and transmit's values. A click asks receive for a new Rx offset,
@@ -1588,9 +1588,9 @@ LevelMode:
   is: "Who sets the audio drive: the operator (manual) or the transmitter twin (automatic)."
   for: "The audio drive is found and corrected by the meters where the radio allows it, and left
     to the operator where it does not."
-  limits: "The transmitter twin owns it: manual while the radio gives no ALC, automatic
-    otherwise. In manual it finds and corrects nothing; in automatic the operator's audio drive
-    is not taken."
+  limits: "The transmitter twin owns it: manual while the last reading of the meters gave no ALC,
+    automatic otherwise. In manual it finds and corrects nothing; in automatic the operator's
+    audio drive is not taken."
   source: "ours: WSJT-X's drive is always the operator's"
 
 LevelWarning:
@@ -1968,7 +1968,7 @@ radio settings:
     itself."
   limits: "A change is refused while at any station Auto is on, a QSO is active, a transmission is
     on the air or a Tune runs. One named with the value it has is refused so too, but connects
-    nothing anew. The slice receiver is none of them."
+    nothing anew."
   specializes: [setting]
   not: [RadioController]
   source: "ours: WSJT-X reopens the rig when its settings change"

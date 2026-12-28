@@ -14,8 +14,8 @@ package WsjtRustShackTimeRequirements {
              after a change of clockCorrection gives the new one. It is given at once, also while it
              is not synchronized, with its condition (timeCondition, the state of its life); what a
              reader must not do on a time that is not synchronized is that reader's rule. It gives
-             the ShackUI its condition and its clock correction, to be shown, and each slice twin
-             the PC clock's time of day (sliceTwinTimePort).
+             the ShackUI its condition, to be shown, and each slice twin the PC clock's time of day
+             (sliceTwinTimePort).
              The shack time keeps the latest BandTiming of each station; at the shack's start, and
              for a station that has told none, it is noEvidence. With each request it takes, every
              rhythmOff it keeps becomes noEvidence, and the condition stays as it is.

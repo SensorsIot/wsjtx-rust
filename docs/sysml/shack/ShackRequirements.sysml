@@ -854,10 +854,9 @@ package WsjtRustShackRequirements {
              socket's opening, in their order; it is empty while there is none. The settings are
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
-             countryFileStatus tells of it; shackId, keptAudioDrives, keptTuneLevels,
+             countryFileStatus tells of it; shackId, catPlace, keptAudioDrives, keptTuneLevels,
              keptTxPowers, keptCommonAudioDrive and stationRecords are not carried,
              since no UI shows them;
-             catPlace is carried though no UI shows it, given at the opening and with no tab;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. Two values more are made by the operator link from the settings' and
              named here: strategyNames, the name of each of operatingStrategies, and contestNames,
