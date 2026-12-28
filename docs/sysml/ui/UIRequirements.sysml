@@ -514,10 +514,9 @@ package WsjtRustUIRequirements {
              (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
              with "*" or "?" matches it. 'Wanted' gives the settings one CreateEntry of wantedList
              with that callsign as WantedEntry::pattern, 'Not wanted' one DeleteEntry of
-             wantedList with that callsign as its key; each carries as expectedRevision the
-             wantedListRevision the settings gave last when the choice is pressed, and goes over
-             the controls' settingsPort (settingsUI). Neither changes a QSO, a transmission or the
-             ignore list. A refusal or a failure shows in the result line (CL-010-16).
+             wantedList with that callsign as its key; each goes over the controls' settingsPort
+             (settingsUI). Neither changes a QSO, a transmission or the ignore list. A refusal or a
+             failure shows in the result line (CL-010-16).
              What the other button opened stays open while values come, and as it was then: a
              change of wantedList meanwhile does not turn a choice into its opposite, and the
              settings refuse a request the list does not fit by then (entryExists, entryUnknown,
@@ -926,10 +925,10 @@ package WsjtRustUIRequirements {
              Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
              the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
              no number, or empty, says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, or a change, typed or chosen, waits to be
-             given (CL-073-01), a close or a reload of the window brings the browser's own
-             question whether to leave the page, but not from shackClosing true until the ShackUI
-             is given it as false; none comes otherwise.
+             While a typed change has not been given, or a change waits to be given (CL-073-01), a
+             close or a reload of the window brings the browser's own question whether to leave the
+             page, but not from shackClosing true until the ShackUI is given it as false; none
+             comes otherwise.
              The audio drives, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; an audio drive or an output power changed gives it
              SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While
@@ -1335,11 +1334,22 @@ package WsjtRustUIRequirements {
              holds.
              A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
              several changes of one field that come while the earlier waits, the UI gives only the
-             last. An earlier one that was answered never makes the owner refuse the later one, as
-             by the revision ('CL-005-07'); after one left without an answer the later one goes
-             with the values and the revision the owner has given by then, and can be refused with
-             revisionConflict where the owner has taken the earlier one unseen. When the later one
-             is refused its reason shows, and the value stays as its owner gives it.
+             last. After one left without an answer the later one goes with the values and the
+             revision the owner has given by then, and can be refused with revisionConflict where
+             the owner has taken the earlier one unseen. When the later one is refused its reason
+             shows, and the value stays as its owner gives it.
+             The requests to the settings of one BrowserPage, from the ShackUI and from every
+             StationUI it shows, a detached one too, that carry an expectedRevision counted by the
+             same revision (revision, strategiesRevision or wantedListRevision, 'CL-005-07') are
+             given one after the other in the order the operator made them, whatever value each is
+             of, each once the one before it has been answered, taken or not, or its link has
+             failed. Each carries the revision that then holds, the page's own changes taken among
+             them, so that no change of this page that was answered makes the settings refuse a
+             later one of it with revisionConflict; a change made elsewhere meanwhile still can.
+             A request that waits for this, a StationUI's as the ShackUI's, is a change that
+             waits, with all that this rule, CL-227-01 and 'CL-051-02' say of one. A request
+             without expectedRevision, as a view change, a SelectContest, a halt or a request to
+             another owner, waits for none of these.
              Neither the answer to the earlier change nor a value given meanwhile takes away a
              text typed since.
              Where one request carries several fields together, as a SetLogFields, a
@@ -1353,13 +1363,16 @@ package WsjtRustUIRequirements {
              refused, failed or left without an answer is not carried on.
              No other press of a button, no step by a button, the wheel or a key and no click in
              the waterfall or on the bar of a free slot waits for an earlier change, a halt least
-             of all. When such an act sets the same value, as a step, Free, Tx=Rx, Rx=Tx or such a
-             click sets an offset, the change of that value that still waits is dropped, so that
-             the last act holds.
+             of all, but for a button whose request carries an expectedRevision, as Add, Delete
+             and Reset in Settings and 'Wanted' and 'Not wanted' on a row: it waits as said above.
+             When an act that does not wait sets the same value, as a step, Free, Tx=Rx, Rx=Tx or
+             such a click sets an offset, the change of that value that still waits is dropped, so
+             that the last act holds.
              The editor of CL-097-12 differs: it gives its requests one after the other, whatever
              value they are of, each of them and in order, those of its Copy, Delete and Factory
-             reset among them. What each carries, what stays at its control after a refusal, and
-             what becomes of one that still waits when the shack closes, is as CL-097-12 says.
+             reset among them, and in the same order with the page's others of their revision.
+             What each carries, what stays at its control after a refusal, and what becomes of one
+             that still waits when the shack closes, is as CL-097-12 says.
              A change that waits is not given yet: it holds the load of a new build ('CL-051-02'),
              and one made in Settings or in a station's Settings is dropped with what was typed
              there when the question for new settings shows (CL-010-40). That question is the
@@ -1383,6 +1396,13 @@ package WsjtRustUIRequirements {
                 + "'No answer from the server'";
         }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-073-004'> 'Changes made quickly one after the other all saved' {
+        subject shack : WsjtRustShack::Shack;
+        objective {
+            verify 'CL-073-01' { subject :>> ui = shack.shackUI; }
+        }
     }
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
