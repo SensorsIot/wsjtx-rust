@@ -841,7 +841,7 @@ package WsjtRustShackRequirements {
              of no station of the shack, and, while the station's receive is ready ('CL-006-02'),
              a StationChosen whose RankedMessage is of an earlier source or of a decoded message
              the band picture does not keep ('CL-008-03') (notFound); while it is not ready every
-             StationChosen passes this step, and the manual selector refuses it ('CL-010-29').
+             StationChosen passes this step, and the QSO refuses its start ('CL-111-02').
              Steps 6 and 7 cannot both apply. Every other two neighbouring steps can both apply,
              and the first decides. A refused request changes nothing.
              Every request that passes goes to its owner as the operator's request. An answer with a
@@ -875,9 +875,8 @@ package WsjtRustShackRequirements {
              each a log_import, whose body, answer and status are those of CL-003-13. Every other
              act is answered with status 200 by v and the features of the answer, its ref item
              left out, or by v alone where the owner gives none: the owner has the request, and
-             what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
-             answered too a StationChosen and a StartCQ while the manual selector takes no choices
-             of the operator ('CL-010-29'); they change nothing.
+             what became of it shows in the values he gives (bandRefusal, refusal). By v alone is
+             answered too what the StationUI holds back while Auto is on ('CL-039-35').
              A refusal or a failure carries its code, that of a StartRefused its reason, the field
              where it has one, and its message (CL-003-12). One whose item has neither a code nor
              a reason has as its code the item's name with a small first letter

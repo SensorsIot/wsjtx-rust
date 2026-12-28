@@ -74,8 +74,8 @@ package WsjtRustRanking {
     }
 
     port def RankedListPort {
-        doc /* Written from ranking's side: the RankedList of each period goes out. The manual
-               selector and Auto use the conjugate. */
+        doc /* Written from ranking's side: the RankedList of each period goes out. The QSO and Auto
+               use the conjugate. */
         out item rankedList : RankedList;
     }
 

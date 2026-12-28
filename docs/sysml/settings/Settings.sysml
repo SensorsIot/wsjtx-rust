@@ -209,8 +209,8 @@ package WsjtRustSettings {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
         }
         attribute pskSpotsUsed : Boolean default true {
-            doc /* Ranking, Auto and the UI are given what the spots say ('CL-039-20'); it counts
-                   only while pskSpotsRead is on; on at first. */
+            doc /* Ranking, the QSO, Auto and the UI are given what the spots say ('CL-039-20'); it
+                   counts only while pskSpotsRead is on; on at first. */
         }
         attribute pskSpotsBroker : String[0..1] {
             doc /* The broker of PSK Reporter's spots where it is another than PSK Reporter's own;
@@ -1718,11 +1718,10 @@ package WsjtRustSettings {
 
     attribute def AutoKeys {
         doc /* When a station is given up, when a CQ ends and what Auto does under an operating
-               strategy or a contest. leaveMode with its values, the moveEvery values and cqCalls
-               are those of the standard operation ('CL-010-41', 'CL-010-45'); retryMinutes is
-               ranking's ('CL-097-15'); the others are Auto's, which also ends the CQ by cqCalls
-               ('CL-097-08') and moves the Tx offset by the moveEvery values ('CL-097-05'). By
-               leaveMode, its values and the moveEvery values
+               strategy or a contest. leaveMode with its values, the moveEvery values for the change
+               points and cqCalls are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
+               ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
+               moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
                ranking also limits the answers to a station that repeats after a logged QSO
                ('CL-097-02'). Of leaveCalls, leaveCallsHeard, goneMinutes and txChanges only those
                of its leaveMode are present. */
@@ -1741,8 +1740,8 @@ package WsjtRustSettings {
         }
         attribute leaveForCallingStations : Boolean {
             doc /* true: Auto leaves a station that has not answered at once for a station that
-                   calls the station, and answers that one ('CL-039-36'); false: it does not.
-                   Present under every leaveMode. */
+                   calls the station and stands first in the list, and answers that one
+                   ('CL-039-36'); false: it does not. Present under every leaveMode. */
         }
         attribute moveEveryHeard : Integer {
             doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset, 0 for no move, and
@@ -1770,7 +1769,7 @@ package WsjtRustSettings {
     }
 
     enum def LeaveMode {
-        doc /* How a station with whom the QSO makes no progress is given up ('CL-010-45'): after a
+        doc /* How the QSO gives up a station with whom it makes no progress ('CL-010-45'): after a
                number of calls; when for a number of minutes he is not decoded or, once he has
                answered, there is no progress; after a number of Tx offset changes. */
         enum calls;

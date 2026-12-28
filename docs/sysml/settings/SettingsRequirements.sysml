@@ -61,7 +61,7 @@ package WsjtRustSettingsRequirements {
              Ranking reads every contest of the file in use, by which it counts and ranks under a
              contest and judges a contest's own CQ word ('CL-063-09', 'CL-063-04', 'CL-039-03');
              each station takes the selected contest's contestSpecialActivity ('CL-024-06'), and
-             its manual selector works by that contest's autoKeys ('CL-010-41').
+             its QSO works by that contest's autoKeys ('CL-010-41').
              The settings give every contest of the file in use, in the file's order, to each
              station's controls (contests via settingsPort), with no time of a contest. Every
              contest is offered at every station, whatever its place or the class of its entry.

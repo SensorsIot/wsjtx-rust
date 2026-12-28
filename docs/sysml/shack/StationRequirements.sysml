@@ -24,17 +24,15 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-081-01'> 'What switches Auto off, and what the QSO gets then' {
+    requirement <'CL-081-01'> 'What switches Auto on and off' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST keep whether Auto is on (autoOn): on from the operator's SetAuto
              with on true, off from his SetAuto with on false and from an emergency halt, and off
-             at its start; and at his switch off end the CQ and a QSO that is not started.
+             at its start; and leave the QSO as it is at his switch, on or off.
              autoOn is false at the station's start and is not saved. A SetAuto with on true
              (autoPort) makes it true, under every operating strategy and every contest, with no
              refusal and no confirmation; one that comes while it is true changes nothing. The
-             station always has its manual selector, and its Auto only while autoOn is true
-             (autoWhileOn); the operator's own choices are taken while it is false
-             (choicesTaken).
+             station has its Auto only while autoOn is true (autoWhileOn).
              The causes of the off, each with its OffReason: offByOperator, a SetAuto with on
              false; offByEmergencyHalt, an emergency halt (EmergencyHalt via emergencyHaltPort,
              'CL-008-20'). offReason names the cause from the off until Auto is switched on again,
@@ -42,13 +40,10 @@ package WsjtRustStationRequirements {
              Nothing else switches Auto off: no operating strategy, no contest, no end of a QSO or
              of its sending, no refused transmission, no slice gone ('CL-005-09'), and nobody's
              absence.
-             At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ, to one
-             that is not started (QSO::started) and to an answer to a repeat that waits, which it
-             takes away ('CL-010-42'). A started QSO runs on. At an emergency halt the halt itself
-             ends the QSO ('CL-008-20'). A HaltQSO lets a transmission on the air finish its
-             period, and nothing is sent after it ('CL-011-04').
-             Auto changes no setting, so the off gives none back: Hold Tx is the shack's setting,
-             and holds as written from the off on ('CL-010-11'). */
+             At a SetAuto with on false a QSO, a CQ and an answer to a repeat that waits
+             ('CL-010-42') go on by the QSO's own rules. At an emergency halt the halt itself ends
+             the QSO ('CL-008-20').
+             Auto changes no setting, so the off gives none back. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

@@ -258,8 +258,9 @@ package WsjtRustShack {
             to [1..6] stations.qso.settingsPort {
             doc /* The settings give every station's QSO the settings it needs: the callsign, the
                    grid locator, the operator's callsign, the QSO comment, Hold Tx, the Fox
-                   verifier's address and the contest selected. It flows one way: the QSO sends the
-                   settings no request. */
+                   verifier's address, and the operating strategies, the contests and the one
+                   selected, by whose keys it gives up a station and ends a CQ. It flows one way:
+                   the QSO sends the settings no request. */
         }
         connection rankingSettings connect [1] settings.settingsPort
             to [1..6] stations.ranking.settingsPort {
@@ -274,12 +275,6 @@ package WsjtRustShack {
             doc /* The settings give every station's Auto the operating strategies, the contests
                    and the one selected, by which it works, and the shack's callsign and grid
                    locator. */
-        }
-        connection manualSelectorSettings connect [1] settings.settingsPort
-            to [1..6] stations.manualSelector.settingsPort {
-            doc /* The settings give every station's manual selector the operating strategies, the
-                   contests and the one selected, by whose keys it gives up a station and ends a CQ,
-                   and the shack's callsign. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
@@ -969,14 +964,14 @@ package WsjtRustShack {
         attribute selectedStrategy : OperatingStrategy {
             doc /* The station's operating strategy ('CL-063-03'), in force while no contest is
                    selected for the shack (settingsPort.selectedContest). The station owns it;
-                   ranking, the manual selector and Auto are bound to it. */
+                   ranking, the QSO and Auto are bound to it. */
         }
         attribute operatingStrategies : OperatingStrategy[*] ordered;
         port strategySelectionPort : StrategySelectionPort;
         bind strategySelectionPort.selectedStrategy = selectedStrategy;
         bind ranking.selectedStrategy = selectedStrategy;
         bind auto.selectedStrategy = selectedStrategy;
-        bind manualSelector.selectedStrategy = selectedStrategy;
+        bind qso.selectedStrategy = selectedStrategy;
         attribute band : String[0..1] {
             doc /* The band its slice twin gives ('CL-008-11'); absent while there is none. The
                    slice twin owns it; ranking is bound to it. */
@@ -985,7 +980,6 @@ package WsjtRustShack {
         bind ranking.band = band;
         bind ranking.operatingMode = operatingMode;
         bind auto.operatingMode = operatingMode;
-        bind manualSelector.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind ranking.keptCallsigns = qso.keptCallsigns;
         bind ui.controls.retryPauses = ranking.retryPauses;
@@ -1006,14 +1000,12 @@ package WsjtRustShack {
         bind transmit.qsoActive = qso.aPrioriContext.qsoActive;
         bind receive.autoOn = autoOn;
         bind ranking.autoOn = autoOn;
-        bind qso.autoOn = autoOn;
         assert constraint autoWhileOn { autoOn == (size(auto) == 1) }
-        assert constraint choicesTaken { manualSelector.takesChoices == not autoOn }
         attribute ownParity : PeriodParity;
         attribute lastTransmissionStartMs : Integer[0..1] {
             doc /* The shack time at the start of the station's last transmission; absent before the
-                   first. The station owns it; the QSO is bound to it and sets it; receive, Auto
-                   and the manual selector are bound to it. */
+                   first. The station owns it; the QSO is bound to it and sets it; receive is bound
+                   to it. */
         }
         attribute previousRr73Ms : Integer[0..1] {
             doc /* The shack time of the last RR73 of the QSO's other station to the shack's
@@ -1033,9 +1025,6 @@ package WsjtRustShack {
         bind receive.ownParity = ownParity;
         bind receive.lastTransmissionStartMs = lastTransmissionStartMs;
         bind auto.ownParity = ownParity;
-        bind auto.lastTransmissionStartMs = lastTransmissionStartMs;
-        bind manualSelector.ownParity = ownParity;
-        bind manualSelector.lastTransmissionStartMs = lastTransmissionStartMs;
         attribute specialActivity : Activity default Activity::none;
         attribute qsoExchange : String[0..1];
         bind strategySelectionPort.specialActivity = specialActivity;
@@ -1073,7 +1062,6 @@ package WsjtRustShack {
         bind qso.activityInForce = activityInForce;
         bind receive.activityInForce = activityInForce;
         bind auto.activityInForce = activityInForce;
-        bind manualSelector.activityInForce = activityInForce;
         bind ranking.activityInForce = activityInForce;
         attribute transmitAllowed : Boolean;
         bind receive.transmitAllowed = transmitAllowed;
@@ -1092,10 +1080,10 @@ package WsjtRustShack {
         bind auto.pskSpotsInUse = bandPicture.pskSpotsInUse;
         bind auto.heardBy = bandPicture.heardBy;
         bind auto.sendingPSKSpots = bandPicture.sendingPSKSpots;
-        bind manualSelector.pskSpotsInUse = bandPicture.pskSpotsInUse;
-        bind manualSelector.heardBy = bandPicture.heardBy;
-        bind manualSelector.sendingPSKSpots = bandPicture.sendingPSKSpots;
-        bind manualSelector.receiveReady = receive.receiveReady;
+        bind qso.pskSpotsInUse = bandPicture.pskSpotsInUse;
+        bind qso.heardBy = bandPicture.heardBy;
+        bind qso.sendingPSKSpots = bandPicture.sendingPSKSpots;
+        bind qso.receiveReady = receive.receiveReady;
         bind bandPicture.band = band;
         bind bandPicture.operatingMode = operatingMode;
         bind bandPicture.stationLetter = letter;
@@ -1197,21 +1185,20 @@ package WsjtRustShack {
         connection manualChoice connect [1] ui.bandActivity.manualChoicePort
             to [1] manualSelector.manualChoicePort {
             doc /* The operator's double-click on a RankedMessage in Band Activity asks the manual
-                   selector to call its station; the manual selector answers a choice that begins
-                   nothing with StartRefused. It flows both ways. */
+                   selector to call its station; the manual selector gives back the QSO's
+                   StartRefused to a choice that begins nothing. It flows both ways. */
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [1] manualSelector.manualCQPort {
             doc /* The operator's CQ in the controls asks the manual selector to call CQ; the
-                   manual selector answers a CQ that begins nothing with StartRefused, and gives the
-                   controls how far the QSO is from being given up and whom it gave up last and why.
-                   It flows both ways. */
+                   manual selector gives back the QSO's StartRefused to a CQ that begins nothing. It
+                   flows both ways. */
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
             to [1] manualSelector.rxFrequencyChoicePort {
             doc /* The operator's double-click on a message in Rx Frequency asks the manual
-                   selector to call its station; the manual selector answers a choice that begins
-                   nothing with StartRefused. It flows both ways. */
+                   selector to call its station; the manual selector gives back the QSO's
+                   StartRefused to a choice that begins nothing. It flows both ways. */
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {
@@ -1235,8 +1222,8 @@ package WsjtRustShack {
                    ways. */
         }
         connection autoStatus connect [0..1] auto.autoStatusPort to [1] ui.controls.autoStatusPort {
-            doc /* Auto gives the controls why it waits, whom it left and why, how far the QSO is
-                   from being left, the CQ pause and the Tx offset it chose. */
+            doc /* Auto gives the controls why it waits, the CQ pause and the Tx offset it chose.
+                   */
         }
         connection modeChoice connect [1] ui.controls.operatingModePort to [1] operatingModePort {
             doc /* The station gives its controls its OperatingMode; the operator's choice there
@@ -1245,7 +1232,8 @@ package WsjtRustShack {
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send, whether a Hound's limit has halted the sending,
-                   its other station and whom that station is busy with. It flows both ways. */
+                   its other station, whom that station is busy with, how far it is from giving him
+                   up, and whom it gave up last and why. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {
@@ -1285,24 +1273,19 @@ package WsjtRustShack {
         connection autoRanking connect [1] ranking.rankedListPort to [0..1] auto.rankedListPort {
             doc /* Ranking gives Auto the RankedList of each period. */
         }
-        connection manualRanking connect [1] ranking.rankedListPort
-            to [1] manualSelector.rankedListPort {
-            doc /* Ranking gives the manual selector the RankedList of each period, by which it
-                   knows whether the other station answers. */
-        }
-        connection operation connect [0..1] auto.operationPort
-            to [1] manualSelector.operationPort {
-            doc /* Auto gives the manual selector each start, a call or CQ, and HaltQSO when it
-                   leaves a station or ends the CQ; the manual selector gives Auto how the QSO
-                   stands, its counts, how far it is from being given up, the station given up last,
-                   why a start began nothing and the QSO's end. It flows both ways. */
+        connection qsoRanking connect [1] ranking.rankedListPort to [1] qso.rankedListPort {
+            doc /* Ranking gives the QSO the RankedList of each period, at which it judges whether
+                   its other station is given up. */
             @BuildStatus { build = BuildProgress::planned; }
         }
-        connection qsoStart connect [1] manualSelector.startPort to [1] qso.startPort {
-            doc /* The manual selector gives the QSO each start, a call or CQ, and each HaltQSO; the
-                   QSO gives it whether it is active, its other station, its message to send, whom
-                   that station is busy with, his QSO exchange, why a start began nothing and its
-                   end. It flows both ways. */
+        connection autoStart connect [0..1] auto.startPort to [1] qso.startPort {
+            doc /* Auto gives the QSO each start, a call or CQ; the QSO gives Auto whether it is
+                   active, its other station, his QSO exchange, its counts, why a start of Auto
+                   began nothing and its end. It flows both ways. */
+        }
+        connection manualStart connect [1] manualSelector.startPort to [1] qso.startPort {
+            doc /* The manual selector gives the QSO each start the operator asks for, a call or CQ;
+                   the QSO gives it why one of these began nothing. It flows both ways. */
         }
 
         exhibit state life {
@@ -1424,7 +1407,6 @@ package WsjtRustShack {
                         do action {
                             assign autoOn := false;
                             assign offReason := OffReason::offByOperator;
-                            if not qso.started { send new HaltQSO() to qso; }
                         }
                         then taking;
                     transition strategySet first taking

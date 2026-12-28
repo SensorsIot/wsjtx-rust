@@ -253,8 +253,8 @@ package WsjtRustRankingRequirements {
              AutoKeys::retryMinutes of the selection (CL-039-02) on the band and in the
              OperatingMode of that QSO, unless he calls the station (CL-097-02).
              A QSO with a station ends for ranking when otherCallsign, present until then, becomes
-             absent or another callsign, whatever ended it: its completion, a HaltQSO of whomever,
-             or a start in its place. A CQ has no other station, and its end begins no pause.
+             absent or another callsign, whatever ended it ('CL-011-04'). A CQ has no other
+             station, and its end begins no pause.
              The newest period at that end is the latest of which ranking had been given a
              DecodedMessage or a PeriodDecoded (bandPicturePort). The pause lasts from its start
              (periodStartMs) for retryMinutes as the selection has them at that end; an evaluation

@@ -2,13 +2,11 @@ package WsjtRustAuto {
     doc /* Auto. */
     private import ScalarValues::*;
     private import WstxMarks::*;
+    private import WsjtRustQSO::StartPort;
     private import WsjtRustQSO::PeriodParity;
     private import WsjtRustQSO::TxChoice;
     private import WsjtRustQSO::FreeSlotChoiceLimits;
     private import WsjtRustQSO::QSO::Activity;
-    private import WsjtRustManualSelector::OperationPort;
-    private import WsjtRustManualSelector::Leaving;
-    private import WsjtRustManualSelector::LeaveCount;
     private import WsjtRustSettings::SettingsPort;
     private import WsjtRustSettings::OperatingStrategy;
     private import WsjtRustSettings::OperatingMode;
@@ -24,7 +22,7 @@ package WsjtRustAuto {
                 + "crates/auto/src/qso_work.rs; crates/auto/src/ranked.rs; "
                 + "crates/auto/src/seams.rs";
         }
-        port operationPort : ~OperationPort;
+        port startPort : StartPort;
         port settingsPort : ~SettingsPort;
         port freeSlotsPort : ~FreeSlotsPort;
         port txOffsetPort : ~TxOffsetPort;
@@ -35,7 +33,6 @@ package WsjtRustAuto {
         attribute operatingMode : OperatingMode;
         attribute activityInForce : Activity;
         attribute ownParity : PeriodParity;
-        attribute lastTransmissionStartMs : Integer[0..1];
         attribute qsoExchange : String[0..1];
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
@@ -46,30 +43,22 @@ package WsjtRustAuto {
         attribute waitReason : WaitReason[0..1] {
             doc /* Why Auto starts nothing; absent with no context reason. Auto owns it. */
         }
-        attribute left : Leaving[0..1] {
-            doc /* The station left last while Auto is on, and why ('CL-039-34'); absent before the
-                   first. Auto owns it. */
-        }
         attribute cqPauseLeft : Integer[0..1] {
             doc /* The lists left of the CQ pause; absent without one. Auto owns it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The Tx offset Auto chose last; absent before the first. Auto owns it. */
+            doc /* The Tx offset Auto chose last ('CL-039-09'); absent before the first and in a QSO
+                   with a station until Auto moves it there. Auto owns it. */
         }
         bind autoStatusPort.waitReason = waitReason;
-        bind autoStatusPort.left = left;
-        bind autoStatusPort.leaveCount = operationPort.leaveCount;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
         bind autoStatusPort.txChoice = txChoice;
     }
 
     port def AutoStatusPort {
-        doc /* Written from Auto's side: why it waits, whom it left and why, how far the QSO is
-               from being given up, the CQ pause and the Tx offset it chose go out. The controls
-               use the conjugate. */
+        doc /* Written from Auto's side: why it waits, the CQ pause and the Tx offset it chose go
+               out. The controls use the conjugate. */
         out attribute waitReason : WaitReason[0..1];
-        out attribute left : Leaving[0..1];
-        out attribute leaveCount : LeaveCount[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
     }

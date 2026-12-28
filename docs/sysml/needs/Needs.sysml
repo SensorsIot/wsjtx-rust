@@ -289,7 +289,7 @@ package WsjtRustNeeds {
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
         doc /* When a station's QSO takes a QSO start, the shack MUST carry the QSO on message by
-             message, by itself, until it is completed and in the shack log, or halted.
+             message, by itself, until it is completed and in the shack log, given up or halted.
              For every station holds: manual is the standard operation. It is always there, whether
              Auto is on or off, and it is complete without Auto. Auto is an additional function:
              while it is on it does by itself what the operator does in manual, and it adds only its
@@ -300,8 +300,8 @@ package WsjtRustNeeds {
              Ranking filters and orders the stations by the contest selected, else by the
              station's operating strategy, and ranks a station that calls the shack at the top
              ('CL-039-02').
-             The contest or the operating strategy says when a station is given up and after how
-             many CQs a CQ ends ('CL-010-41').
+             The contest or the operating strategy says when the QSO gives up its station and after
+             how many calls a CQ ends ('CL-010-41').
              The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
              'CL-011-04' says; at its completion it hands the shack log its CompletedQSO
@@ -322,8 +322,7 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
-        require WsjtRustManualSelectorRequirements::'CL-010-41' {
-            in :>> manualSelector = shack.stations.manualSelector; }
+        require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
         require WsjtRustStationRequirements::'CL-010-48' { in :>> station = shack.stations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }
@@ -402,10 +401,10 @@ package WsjtRustNeeds {
         doc /* When the operator switches Auto on at a station, under any operating strategy or
              contest, the shack MUST have that station work one QSO after another by itself,
              calling or calling CQ, until the operator switches Auto off or an emergency halt does.
-             What Auto adds to the standard operation of 'FR-028': it gives each start with a
-             station only after the QSO before has ended, and calls CQ when idle ('CL-039-05',
-             'CL-097-08', 'CL-097-11'); it leaves a station that has not answered for one that calls
-             the station ('CL-039-36'); it chooses and moves the Tx offset among the free slots
+             What Auto adds to the standard operation of 'FR-028': once a QSO has ended it calls the
+             next station by itself, and CQ when idle ('CL-039-05', 'CL-097-08', 'CL-097-11'); it
+             leaves a station that has not answered for one that calls the station ('CL-039-36'); it
+             chooses the Tx offset of its CQ among the free slots and moves it between the calls
              ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
              ('CL-098-08'). What the operator cannot do meanwhile, 'CL-039-35' says. What it does
              when switched on and what switches it off are 'CL-039-22' and 'CL-081-01'; whom to

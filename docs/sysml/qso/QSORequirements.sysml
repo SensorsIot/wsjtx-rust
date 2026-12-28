@@ -191,9 +191,9 @@ package WsjtRustQSORequirements {
              with the station ended unlogged, or when he goes on with that QSO in a new one, the
              QSO MUST go on as the earlier QSO, so that nothing of it is lost.
              His message alone starts nothing (CL-111-02).
-             The QSO keeps each QSO with an other station that ends unlogged, whichever HaltQSO
-             ended it or by a start in its place (CL-011-04), for unloggedQSOLimits::keptMinutes
-             by the shack time from that end; at exactly that time it still goes on, later no more.
+             The QSO keeps each QSO with an other station that ends unlogged, whatever ended it
+             (CL-011-04), for unloggedQSOLimits::keptMinutes by the shack time from that end; at
+             exactly that time it still goes on, later no more.
              Several are kept at the same time, none beyond the program's run. A CQ without an
              other station is not kept, and a logged QSO never goes on. Where one with him is
              remembered after which his repeat could be answered now (CL-010-42), and it ended no
@@ -263,7 +263,7 @@ package WsjtRustQSORequirements {
                 + "QSO on his CQ, which goes on as the earlier one, with its start, only when he "
                 + "answers with an R and signal report, RRR, RR73 or 73, the rule of 'CL-010-34'.";
         }
-        @CoderChoice { what = "a QSO is kept whichever HaltQSO ended it, a CQ alone never"; }
+        @CoderChoice { what = "a QSO is kept whatever ended it unlogged, a CQ alone never"; }
         @CoderChoice { what = "the band by receive's dial frequency, a new QSO without one"; }
         @CoderChoice { what = "a new QSO under another callsign of the shack"; }
         @CoderChoice { what = "keptMinutes, and going on at exactly its end"; }
@@ -301,8 +301,8 @@ package WsjtRustQSORequirements {
              and no silence changes it, and each further answer needs a new CallStation.
              It has no other station and no entry in the dialogue, gives no QSOEnded, and nothing of
              it is kept. While it waits aPrioriContext.qsoActive is true, by which the station may
-             transmit, and qsoInProgress is false, so that nothing is counted, given up or halted
-             for it.
+             transmit, and qsoInProgress is false: nothing is counted for it, and CL-010-41 does not
+             end it.
              A QSO begun on any other message of his is a new one, logged at its completion whatever
              he sends in it, but where an unlogged one goes on (CL-010-34).
              keptCallsigns holds an entry with wasLogged true and the number of answers for each
@@ -377,8 +377,8 @@ package WsjtRustQSORequirements {
                 + "branches";
         }
         @DiffersFromSource {
-            what = "WSJT-X has Auto Seq as a checkbox, and with it off the operator chooses "
-                + "each next message; the station has no such setting and the QSO always goes "
+            what = "WSJT-X sequences the messages while a checkbox is on, and with it off the "
+                + "operator chooses each; the station has no such setting and the QSO always goes "
                 + "on by itself, since the operator's message commands are not taken "
                 + "('CL-010-02').";
         }
@@ -482,36 +482,158 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-011-04'> 'The QSO ended' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST end only by its completion (CL-010-02), by HaltQSO or by a start that
-             begins in its place (CL-111-02), and send nothing more once it has ended without a new
-             start.
+        doc /* The QSO MUST end only by its completion (CL-010-02), by itself as CL-010-41 says, by
+             HaltQSO or by a start that begins in its place (CL-111-02), and send nothing more once
+             it has ended without a new start.
              Nothing else ends an active QSO: no start that begins nothing, no message of the
              other station or of another station, no halt of transmitting, no setting and no
              change of the operating strategy, the contest or activityInForce, with one
              exception: a CQ that runs when hound becomes activityInForce ends as by HaltQSO
              (CL-024-04). The controls give HaltQSO at the operator's Halt QSO; an emergency halt
              gives the QSO of every station one ('CL-008-20'); a station gives its QSO one when
-             its slice stops being live and when it shuts down; over startPort the manual selector
-             gives one ('CL-010-41', 'CL-010-43').
-             HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
-             It ends no transmission on the air, which runs to its end unless a halt ends it
-             ('CL-009-16'); nothing more is sent for the QSO unless a start lets it go on
-             (CL-010-34). HaltQSO in starting changes nothing but that it takes away an answer that
-             waits (CL-010-42).
+             its slice stops being live and when it shuts down.
+             A QSO that ends otherwise than by its completion is not logged. No end of a QSO ends a
+             transmission on the air, which runs to its end unless a halt ends it ('CL-009-16');
+             nothing more is sent for the QSO unless a start lets it go on (CL-010-34). HaltQSO in
+             starting changes nothing but that it takes away an answer that waits (CL-010-42).
              A start that begins while a QSO with a station is active ends that QSO unlogged as
              HaltQSO does, but without halted and without a QSOEnded, since what it begins stands in
              its place. A CallStation that begins while the QSO calls CQ takes the place of the CQ
              likewise.
-             On entering logged or halted the QSO sends QSOEnded to the manual selector (startPort),
-             with wasLogged true from logged and false from halted. From logged and from halted its
-             life goes to starting at once, before its QSOEnded arrives there, so that the next
-             start can be given; it has then nothing of the QSO that ended but its
-             foxVerificationResult ('CL-024-07'), the unlogged QSOs it keeps to go on (CL-010-34),
-             the logged ones it remembers (CL-010-42) and what the station keeps:
-             lastTransmissionStartMs and previousRr73Ms (CL-010-12), foxVerifiedMinuteMs
-             ('CL-024-07') and ownParity (CL-010-11). */
+             At every other end the QSO sends QSOEnded to each part that gives it starts
+             (startPort), and howEnded says how: logged at its completion, givenUp when its station
+             is given up (CL-010-45), cqCallsMade when the CQ has made its calls (CL-010-41), and
+             halted at all else. Its periodStartMs is the start of the period of the list at which
+             the QSO ended, of his message that completed it, or of the own transmission whose
+             TransmissionStarted completed it or ended the CQ; it is absent where none of these
+             did, as at a HaltQSO or when receive turns not ready.
+             From logged, givenUp, cqCallsMade and halted its life goes to starting at once, before
+             its QSOEnded arrives, so that the next start can be given; it has then nothing of the
+             QSO that ended but left (CL-010-46), its foxVerificationResult ('CL-024-07'), the
+             unlogged QSOs it keeps to go on (CL-010-34), the logged ones it remembers (CL-010-42)
+             and what the station keeps: lastTransmissionStartMs and previousRr73Ms (CL-010-12),
+             foxVerifiedMinuteMs ('CL-024-07') and ownParity (CL-010-11). */
         require 'CL-010-03' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        require 'CL-010-41' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-41'> 'A station given up and a CQ ended' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* The QSO MUST end by itself, unlogged, when it makes no progress with its station, by
+             the LeaveMode of the selection, and end the CQ after cqCalls calls.
+             The selection is the contest selected for the shack (settingsPort.selectedContest)
+             while there is one, else the station's operating strategy (selectedStrategy), as the
+             settings hold them (settingsPort.operatingStrategies, settingsPort.contests); its
+             autoKeys count. A changed key counts from the next list taken and from the next call
+             of the CQ, and a change of the selection ends nothing. Default is an operating strategy
+             like every other, with its own LeaveMode.
+             At each list it takes during a QSO with a station the QSO counts first (CL-010-44) and
+             then judges whether the station is given up (CL-010-45); if so it ends at once.
+             The CQ: each TransmissionStarted in calling is one call and counts one, from 0 at the
+             StartCQ that began the CQ. The CQ ends at the TransmissionStarted at which the count
+             reaches or passes AutoKeys::cqCalls, also where no RankedList comes; that transmission
+             runs to its end (CL-011-04). Stations that answer change nothing in the count, and
+             neither does a change of the selection.
+             A QSO with a station ends also, at once, when receive turns not ready (receiveReady);
+             and, only while activityInForce is not hound, at a list it takes while messageToSend is
+             absent, whose sending a Hound's limit has halted (CL-111-10): that comes first, and
+             nothing else of that list is judged. Neither is a giving up.
+             An unknown band and another station, whatever its worth, end nothing. */
+        require 'CL-010-45' { in :>> qso = qso; }
+        require 'CL-010-46' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* The QSO MUST count, while it is active with a station, each call that goes unanswered
+             while the other station is in no other QSO, and begin the count anew at each progress.
+             The QSO takes the RankedList ranking gives for each PeriodDecoded (rankedListPort,
+             'CL-039-02') once, when its PeriodDecoded has complete true; at one with complete
+             false, and at one given again for a period whose list it has had, it counts and decides
+             nothing.
+             Progress is a change of its own message: at a list taken, messageToSend has another
+             text than at the last list taken before, or at the first list than at the CallStation.
+             A decoded message of his that leaves that message as it is, as a repeat does, is no
+             progress. Progress puts every count back to 0.
+             He has answered once the QSO has had progress, or when he was called on a message to
+             the shack's callsign (settingsPort.callsign).
+             A call goes unanswered at each list taken of his parity (the opposite of ownParity)
+             whose period follows one in which a transmission of this QSO started
+             (TransmissionStarted), and that brings no progress. A transmission that started before
+             the CallStation is none of this QSO.
+             An unanswered call while he is busy (busyWith present, CL-010-28) is a paused call and
+             counts for nothing: the count stands meanwhile and goes on from there once he is not
+             busy.
+             The counts begin at 0, and with them the two times of LeaveMode::untilLogged
+             (CL-010-45) anew, at each CallStation that begins, also one for the station of the QSO
+             in progress and one at which an earlier QSO with him goes on (CL-010-34), at a change
+             of the selection (CL-010-41) and when the Hound ends. At a CallStation the QSO has no
+             progress; a change of the selection and the Hound's end leave whether he has answered
+             as it was.
+             While activityInForce is hound nothing is counted, since only the Hound's limits hold
+             then (CL-111-10).
+             qsoCounts (startPort) gives the counts as they stand once the QSO has judged the
+             list (CL-010-41). */
+        @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-45'> 'When a station is given up' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* At each list it takes, the QSO MUST judge by the LeaveMode of the selection whether
+             its other station is given up: after a number of unanswered calls, when he is gone, or
+             after a number of Tx offset changes.
+             The selection is that of CL-010-41, the list taken, the unanswered call, the progress
+             and whether he has answered those of CL-010-44.
+             He hears the station while pskSpotsInUse is true and heardBy holds his callsign
+             ('CL-039-20').
+             With LeaveMode::calls he is given up at the first unanswered call at which the count
+             reaches or passes AutoKeys::leaveCalls, or AutoKeys::leaveCallsHeard while he hears
+             the station.
+             With untilLogged he is given up at the first list of his parity whose period starts
+             AutoKeys::goneMinutes or more after the period of his newest decoded message and in
+             which he is not decoded. Once he has answered he is given up also, though he is decoded
+             or busy, at the first list of his parity whose period starts goneMinutes or more after
+             the period of the last list that brought progress. Both times count at a CallStation
+             from the period of the decoded message he was called on, and where the counts begin
+             anew without one from that of the first list taken after it. Until he has answered, a
+             station that calls CQ is called as long as it is decoded.
+             With contest, until he has answered, while he is decoded in the list, hears the
+             station and no RankedMessage with a rank of another station stands before his own in
+             the list, he stays and no unanswered call counts; under a selected contest, when his
+             RankedMessage there has no rank, the RankedMessage he was called on stands in its
+             place, by the order of 'CL-063-04'. Otherwise, with contest, an unanswered call at
+             which the count since the call or the last change point reaches or passes the moveEvery
+             value of his PSK case, or every unanswered call while that value is 0, is a change
+             point, at which the count goes back to 0: with AutoKeys::txChanges change points made
+             he is given up, else one more is made. A change point counts whether or not the Tx
+             offset moves.
+             The PSK case of the other station: noPSKSpots while pskSpotsInUse is false; otherwise
+             heard while heardBy holds his callsign; notHeard while sendingPSKSpots holds his
+             callsign and heardBy does not; noPSKSpots otherwise, also while it is unknown
+             ('CL-039-20'). The order counts, and the first that applies decides. Their moveEvery
+             values are AutoKeys::moveEveryHeard, AutoKeys::moveEveryNotHeard and
+             AutoKeys::moveEveryNoReports. */
+        require 'CL-010-44' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* The QSO MUST give the controls (haltQSOPort) how far it is from giving up its station
+             (leaveCount), and whom it gave up last and why (left).
+             leaveCount is present while the QSO is active with a station and activityInForce is not
+             hound. Its remaining is, by the LeaveMode (CL-010-45): the count at which he is given
+             up less the count, at least 1; the minutes left, rounded up so that a begun minute
+             counts as one, once he has answered the fewer of the two times of untilLogged; or the
+             Tx offset changes left. staying is true while he stays under LeaveMode::contest.
+             At a giving up left names the station and the LeaveReason: repetitions with calls, gone
+             with untilLogged, txChangesUsed with contest. It stays until the next start that
+             begins, and is absent from then until the next giving up, and before the first. */
+        @CoderChoice { what = "the minutes left rounded up"; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
@@ -547,8 +669,8 @@ package WsjtRustQSORequirements {
              The QSO gives the shack log each completed QSO once, as a CompletedQSO with a complete
              record; how a repeat after it is answered, CL-010-42 says.
              At its completion (CL-010-02) the QSO sends one CompletedQSO and is logged; a QSO
-             that only called CQ, and a QSO halted that does not go on (CL-010-34), is never
-             given.
+             that only called CQ, and one that ended unlogged and does not go on (CL-010-34), is
+             never given.
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
              'app_wsjtrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
              case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
@@ -625,13 +747,12 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST hold messageToSend, the text of the message of its state, while it is
              active and sending, and take it away when its sending halts.
              messageToSend is present while the QSO is active, its message has a text, and no
-             Hound's limit (CL-111-10) has halted it; it is absent in logged, in halted, and in
+             Hound's limit (CL-111-10) has halted it; it is absent once the QSO has ended, and in
              starting but while an answer waits there (CL-010-42). When the state or the text
              changes, messageToSend changes with it; transmit sends it in its periods until it
              changes ('CL-009-03', 'CL-111-01'), however often.
-             The sending halts, and messageToSend is absent, at HaltQSO (CL-011-04), at a Hound's
-             limit and at the completion (CL-010-02). When a halt and a new message come at one
-             event, the halt is taken.
+             The sending halts, and messageToSend is absent, at every end of the QSO (CL-011-04) and
+             at a Hound's limit. When a halt and a new message come at one event, the halt is taken.
              A sending that a Hound's limit has halted begins again only by a counted message
              (CL-010-02, CL-111-10) or a new start (CL-111-02): not when the Hound ends or when
              another activityInForce makes the message anew (CL-010-12). */
@@ -660,16 +781,18 @@ package WsjtRustQSORequirements {
              A StartCQ that comes while the QSO calls CQ changes nothing, and is not refused.
              While the station's slice is not live (qsoReceivePort.sliceLive false) the QSO takes
              no StartCQ and no CallStation, and none waits, so that nothing transmits by itself
-             when the slice returns.
+             when the slice returns. While receive is not ready (receiveReady false) it takes no
+             CallStation; a StartCQ it takes whatever receive does.
              Under the Hound StartCQ starts nothing: the Hound transmits no CQ. StartCQ also
              starts nothing without the shack's callsign or grid locator, and when the activity's
              messages to a station that answers could not be made (CL-010-12).
              The QSO answers a StartCQ or a CallStation that begins nothing at once with one
-             StartRefused (startPort). Its reason is the first of these that
-             applies, in this order, and the order counts: sliceNotLive;
-             callsignOrGridUnusable without the shack's callsign or a grid locator of at least 4
-             characters, under euVHF also with a grid locator not of 6 characters or a shack's
-             callsign of more than 11; houndCallsNoCQ at a StartCQ under the Hound;
+             StartRefused, to the part that gave the start (startPort). Its reason is the first of
+             these that applies, in this order, and the order counts: receiveNotReady at a
+             CallStation while receive is not ready; sliceNotLive; callsignOrGridUnusable without
+             the shack's callsign or a grid locator of at least 4 characters, under euVHF also with
+             a grid locator not of 6 characters or a shack's callsign of more than 11;
+             houndCallsNoCQ at a StartCQ under the Hound;
              stationNotCallable at a CallStation whose received message names no other station,
              the shack's own callsign or one the shack log's record does not allow (CL-010-01),
              or that the Hound does not take (CL-024-04); alreadyLogged at a CallStation on a 73 of
@@ -694,18 +817,18 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-11'> 'The Rx and Tx offsets and Hold Tx' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
-             station a CallStation calls, take the Tx offset clear of his signals unless Auto
-             chose it, and transmit in the parity opposite the other station's.
+             station a CallStation calls, take the Tx offset clear of his signals, and transmit in
+             the parity opposite the other station's.
              A CallStation that starts the QSO asks receive (SetRxOffset) for the frequency of
              its received message, rounded; what receive takes, 'CL-006-10' says.
              A CallStation that starts the QSO, also in place of what runs (CL-111-02), while
-             autoOn is false and activityInForce is not hound, asks transmit (SetTxOffset), before
+             activityInForce is not hound, asks transmit (SetTxOffset), before
              its first transmission, for the offset TxOffsetChoice takes (CL-010-47) clear of
              his signals - the frequencies of his messages decoded by then in the period of the
              received message, the received message among them - from the free slots receive gives
@@ -715,8 +838,7 @@ package WsjtRustQSORequirements {
              offset while it is clear of him, else the nearest candidate clear of him, while
              holdTx is on or the received message is to the shack's callsign. A choice equal to the
              current Tx offset, and no choice, asks nothing.
-             While autoOn is true a start moves no Tx offset: Auto chose it ('CL-039-09'). Under
-             the Hound its rules hold (CL-024-04). StartCQ moves no offset.
+             Under the Hound its rules hold (CL-024-04). StartCQ moves no offset.
              Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so, at
              Free ('CL-010-35') and under the Hound by its rules (CL-024-04).
              When the other station becomes busy, or busy with another callsign (busyWith,
@@ -740,7 +862,7 @@ package WsjtRustQSORequirements {
                 + "his message is to the operator's callsign, and keeps it also on his signal; a "
                 + "start with a station takes the Tx offset clear of his signals ('CL-010-11').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
@@ -815,14 +937,14 @@ package WsjtRustQSORequirements {
              status, it asks nothing and answers NoFreeSlot.
              It does so with holdTx on or off, with or without a QSO, during a CQ, during a
              transmission or a Tune, and under the Hound, whose own rules ('CL-024-04') go on after
-             it. While autoOn is true it does nothing and answers nothing ('CL-039-35').
+             it.
              The Rx offset, ownParity, messageToSend and the state of the QSO (life) stay as they
              are. From which transmission on the new Tx offset counts, 'CL-009-03' says.
              The Tx offset stays there until it is moved again; the starts and the Hound move it by
              their rules. */
         require 'CL-010-47' { in :>> qso = qso; }
         @CoderChoice { what = "his newest period by periodStartMs, not by the order of decoding"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-024-04'> 'The Hound' {
