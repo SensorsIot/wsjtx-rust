@@ -272,6 +272,8 @@ impl Store {
         v.callsign = k.callsign;
         v.grid_locator = k.grid_locator;
         v.operator_callsign = k.operator_callsign;
+        // As with SaveComments in WSJT-X's Log QSO window, Retain decides whether
+        // the last comment belongs on the next run's contacts.
         v.qso_comment = if k.retain_qso_comment {
             k.qso_comment
         } else {

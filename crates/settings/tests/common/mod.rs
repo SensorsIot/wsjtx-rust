@@ -938,7 +938,7 @@ pub fn output(id: &str, name: &str) -> ReadAudioEndpoint {
 
 // ---------------------------------------------------------------------------------------------
 // The SysmlModel's data the tests read: ShackSettings::radioList's FlexRadio models
-// (Settings.sysml) and DXCCEntityNumbers (dxcc-entity-numbers.json).
+// (Settings.sysml) and the ADIF numbers (dxcc-entity-numbers.json).
 
 pub fn model_file(name: &str) -> String {
     let path = format!(
@@ -948,8 +948,7 @@ pub fn model_file(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-/// The attribute of Settings.sysml that holds the AutoKeys every built-in operating strategy has
-/// unless it states its own.
+/// The base strategy that supplies the shipped highlights.
 pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
 
 /// A HighlightClass by the name Settings.sysml gives it.
@@ -1045,7 +1044,7 @@ pub fn flex_models() -> Vec<(String, i64)> {
     models
 }
 
-/// DXCCEntityNumbers: each name with its ADIF number.
+/// Each shipped entity name with its ADIF number.
 pub fn dxcc_numbers() -> Vec<(String, i64)> {
     let text = model_file("dxcc-entity-numbers.json");
     let mut pairs = Vec::new();
@@ -1060,7 +1059,7 @@ pub fn dxcc_numbers() -> Vec<(String, i64)> {
             .trim_end_matches(|c: char| !c.is_ascii_digit());
         pairs.push((name, num.parse().expect("a number")));
     }
-    assert!(!pairs.is_empty(), "DXCCEntityNumbers read");
+    assert!(!pairs.is_empty(), "ADIF number table read");
     pairs
 }
 

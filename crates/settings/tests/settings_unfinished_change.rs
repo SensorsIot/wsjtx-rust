@@ -64,8 +64,8 @@ impl Shack {
     }
 }
 
-// Factor: changedValue=directoryAndShackValue, unfinished, and the new directory away since
-// Proves: TC-022-001-E
+// A disconnected drive must not prevent the operator from saving unrelated changes after a crash.
+// Proves: TC-022-001
 #[test]
 fn unfinished_change_to_a_directory_that_is_away_counts_as_not_made_and_the_next_is_kept() {
     let shack = settings_in_e();
@@ -98,8 +98,8 @@ fn unfinished_change_to_a_directory_that_is_away_counts_as_not_made_and_the_next
     assert_eq!(next.unusable_saved, vec![]);
 }
 
-// Factor: an unfinished change, of whose files one is held against its putting back
-// Proves: TC-022-001-N
+// One locked file awaiting recovery must not block changes to the other settings.
+// Proves: TC-022-001
 #[test]
 fn file_not_yet_put_back_fails_the_change_that_writes_it_alone() {
     let shack = settings_in_e();
@@ -134,8 +134,8 @@ fn file_not_yet_put_back_fails_the_change_that_writes_it_alone() {
     assert!(!before.exists() && !shack.f.join(SHACK_SETTINGS).exists());
 }
 
-// Factor: the record of an unfinished change cannot be read
-// Proves: TC-022-001-N
+// An unreadable recovery record must block writes that could destroy the last complete setup.
+// Proves: TC-022-001
 #[test]
 fn while_the_record_cannot_be_read_every_part_is_a_kept_one_that_cannot_be_and_no_change_is_kept() {
     let folder = TestFolder::new();
@@ -187,8 +187,8 @@ fn while_the_record_cannot_be_read_every_part_is_a_kept_one_that_cannot_be_and_n
     assert_eq!(audio_labels(next), ["Mic A · not present"]);
 }
 
-// Factor: the record of an unfinished change cannot be read, the small file and audioLastNames
-// Proves: TC-022-001-E
+// An unreadable recovery record must not send the operator to the wrong directory or device.
+// Proves: TC-022-001
 #[test]
 fn while_the_record_cannot_be_read_the_small_file_counts_and_the_last_known_names_do_not() {
     let shack = settings_in_e();
@@ -215,15 +215,18 @@ fn while_the_record_cannot_be_read_the_small_file_counts_and_the_last_known_name
     assert_eq!(audio_labels(next), ["Mic A · not present"]);
 }
 
-// Factor: the record of an unfinished change is not of its form
-// Proves: TC-022-001-E
+// A malformed recovery record must leave the operator's files in charge.
+// Proves: TC-022-001
 #[test]
 fn record_that_is_not_of_its_form_names_no_file() {
     let file = r#""file":"D:\\none\\wanted_list.json""#;
     let without_aside = format!(r#"{{"changes":[{{{file}}}]}}"#);
     let changes_no_list = format!(r#"{{"changes":{{{file},"aside":false}}}}"#);
-    let rows = ["", "{", "[]", "{}", &without_aside, &changes_no_list];
-    for name in [OPEN_RECORD, LEFT_RECORD] {
+    // Both recovery records use the same reader.
+    for (name, rows) in [
+        (OPEN_RECORD, ["", "[]", without_aside.as_str()]),
+        (LEFT_RECORD, ["{", "{}", changes_no_list.as_str()]),
+    ] {
         for text in rows {
             let shack = settings_in_e();
             fs::write(shack.data.join(name), text).unwrap();
@@ -315,8 +318,8 @@ fn put_back_by_another_change(bench: &mut Bench) {
     assert_taken(&change(bench, SavedPart::CountryFile, 1));
 }
 
-// Factor: an unfinished change that wrote its file, which stands there with its content
-// Proves: TC-022-001-E
+// Repair must retain interrupted contents so the operator can recover a lost edit.
+// Proves: TC-022-001
 #[test]
 fn content_of_the_unfinished_change_is_kept_aside_when_the_file_is_put_back() {
     let lists = wanted_lists();
@@ -331,8 +334,8 @@ fn content_of_the_unfinished_change_is_kept_aside_when_the_file_is_put_back() {
     assert_eq!(patterns(&bench.next_start()), ["K1ABC"]);
 }
 
-// Factor: an unfinished change, and the operator's file since then where one stood before
-// Proves: TC-022-001-E
+// A file the operator supplied after a crash must survive alongside the original.
+// Proves: TC-022-001
 #[test]
 fn operators_file_in_the_place_of_an_unfinished_change_stays_and_the_earlier_is_kept_aside() {
     let lists = wanted_lists();
@@ -351,8 +354,8 @@ fn operators_file_in_the_place_of_an_unfinished_change_stays_and_the_earlier_is_
     assert_eq!(lists.aside(), from_ref(&lists.before));
 }
 
-// Factor: an unfinished change that differs from the file in its place by one byte
-// Proves: TC-022-001-E
+// Even a one-byte edit after a crash must protect the operator's file from rollback.
+// Proves: TC-022-001
 #[test]
 fn file_that_differs_from_what_the_change_wrote_by_a_blank_is_not_the_changes() {
     let lists = wanted_lists();
@@ -367,8 +370,8 @@ fn file_that_differs_from_what_the_change_wrote_by_a_blank_is_not_the_changes() 
     assert_eq!(lists.aside(), from_ref(&lists.before));
 }
 
-// Factor: an unfinished change that took a file away, and the operator's since then
-// Proves: TC-022-001-E
+// Recovery must keep a file the operator added where the interrupted change left none.
+// Proves: TC-022-001
 #[test]
 fn operators_file_where_the_change_wrote_none_stays() {
     let lists = wanted_lists();
@@ -385,9 +388,8 @@ fn operators_file_where_the_change_wrote_none_stays() {
     assert_eq!(lists.aside(), from_ref(&lists.before));
 }
 
-// Factor: an unfinished change of a file of form 1, whose copy is kept, and the operator's file
-// since then
-// Proves: TC-022-001-E
+// An existing original-format copy must remain the recoverable original after rollback.
+// Proves: TC-022-001
 #[test]
 fn earlier_file_is_not_kept_aside_where_its_form_copy_is_kept() {
     let lists = wanted_lists();
@@ -414,8 +416,8 @@ fn earlier_file_is_not_kept_aside_where_its_form_copy_is_kept() {
     assert_eq!(fs::read_to_string(copy).unwrap(), of_form_1);
 }
 
-// Factor: an unfinished change of the last known names, with and without other names since then
-// Proves: TC-022-001-E
+// Discarded audio names must not look like recoverable operator settings.
+// Proves: TC-022-001
 #[test]
 fn of_the_last_known_names_nothing_is_kept_aside() {
     let names = |name: &str| {
@@ -446,8 +448,8 @@ fn of_the_last_known_names_nothing_is_kept_aside() {
 // ---------------------------------------------------------------------------------------------
 // The same for the small file.
 
-// Factor: changedValue=directory, unfinished, and the operator's small file since then
-// Proves: TC-022-001-E
+// A directory chosen by the operator after a crash must still lead to that setup.
+// Proves: TC-022-001
 #[test]
 fn operators_small_file_after_an_unfinished_change_names_the_directory_and_stays() {
     let shack = settings_in_e();
@@ -470,8 +472,8 @@ fn operators_small_file_after_an_unfinished_change_names_the_directory_and_stays
     assert_eq!(next.settings_directory, Some(text_of(&g)));
 }
 
-// Factor: changedValue=directory, unfinished, and the small file as the change wrote it
-// Proves: TC-022-001-E
+// Recovery must restore the old directory pointer and preserve the interrupted one.
+// Proves: TC-022-001
 #[test]
 fn small_file_of_the_unfinished_change_is_kept_aside_and_the_earlier_put_back() {
     let shack = settings_in_e();
@@ -491,9 +493,8 @@ fn small_file_of_the_unfinished_change_is_kept_aside_and_the_earlier_put_back() 
 // ---------------------------------------------------------------------------------------------
 // A file that cannot be read at the start.
 
-// Factor: an unfinished change, and its file held by another program at the start: the operator's,
-// or the change's
-// Proves: TC-022-001-E
+// A lock at startup must not cost the operator either version when the file becomes readable.
+// Proves: TC-022-001
 #[test]
 fn file_unreadable_at_the_start_is_found_later_whose_it_is_and_no_content_is_lost() {
     for is_operators in [true, false] {
@@ -532,9 +533,8 @@ fn file_unreadable_at_the_start_is_found_later_whose_it_is_and_no_content_is_los
     }
 }
 
-// Factor: an unfinished change that added a file, the operator's in its place and unreadable at the
-// start
-// Proves: TC-022-001-E
+// A file added during an interrupted save must remain recoverable once the lock clears.
+// Proves: TC-022-001
 #[test]
 fn unreadable_file_that_a_change_added_counts_as_never_kept_and_is_kept_aside_later() {
     let lists = wanted_lists();
@@ -550,8 +550,8 @@ fn unreadable_file_that_a_change_added_counts_as_never_kept_and_is_kept_aside_la
     assert_eq!(patterns(&bench.next_start()), ["K4ABC"]);
 }
 
-// Factor: an unfinished change, its file unreadable at one start and readable at the next
-// Proves: TC-022-001-E
+// The next start must read the operator's replacement file once the lock clears.
+// Proves: TC-022-001
 #[test]
 fn operators_file_unreadable_at_one_start_is_taken_at_the_next() {
     let lists = wanted_lists();
@@ -565,8 +565,8 @@ fn operators_file_unreadable_at_one_start_is_taken_at_the_next() {
     assert_eq!(lists.standing(), lists.operators);
 }
 
-// Factor: changedValue=directory, unfinished, the operator's small file unreadable at the start
-// Proves: TC-022-001-E
+// A directory pointer unreadable during recovery must survive the next directory change.
+// Proves: TC-022-001
 #[test]
 fn small_file_unreadable_at_the_start_is_kept_aside_by_the_next_change_of_the_directory() {
     let shack = settings_in_e();
@@ -597,8 +597,8 @@ fn small_file_unreadable_at_the_start_is_kept_aside_by_the_next_change_of_the_di
 // ---------------------------------------------------------------------------------------------
 // A record that does not say what the change wrote.
 
-// Factor: an unfinished change of an earlier version, its file moved and another in its place
-// Proves: TC-022-001-E
+// An older recovery record without the written text must still restore the original settings.
+// Proves: TC-022-001
 #[test]
 fn file_in_its_place_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
     let lists = wanted_lists();
@@ -612,8 +612,8 @@ fn file_in_its_place_is_the_changes_where_the_record_does_not_say_what_it_wrote(
     assert_eq!(lists.aside(), from_ref(&lists.operators), "nothing is lost");
 }
 
-// Factor: an unfinished change of an earlier version that added a file
-// Proves: TC-022-001-E
+// An older recovery record must prevent a half-created file from becoming the operator's setup.
+// Proves: TC-022-001
 #[test]
 fn added_file_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
     let lists = wanted_lists();
@@ -625,8 +625,8 @@ fn added_file_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
     assert_eq!(lists.aside(), from_ref(&lists.before));
 }
 
-// Factor: an unfinished change that has not moved its file yet, with and without what it wrote
-// Proves: TC-022-001-E
+// A crash before the original was moved must leave the operator's file in place.
+// Proves: TC-022-001
 #[test]
 fn file_that_the_change_has_not_moved_yet_counts_as_it_stands() {
     for says_what in [false, true] {
@@ -644,9 +644,8 @@ fn file_that_the_change_has_not_moved_yet_counts_as_it_stands() {
     }
 }
 
-// Factor: changedValue=directoryAndShackValue, the change fails and one of its files cannot be put
-// back at once
-// Proves: TC-022-001-N
+// A failed rollback must keep the last complete settings in force even across restarts.
+// Proves: TC-022-001
 #[test]
 fn change_that_fails_and_cannot_be_put_back_whole_counts_as_not_made_in_the_run_and_after_it() {
     let shack = settings_in_e();

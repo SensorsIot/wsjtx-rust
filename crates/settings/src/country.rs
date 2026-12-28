@@ -162,7 +162,7 @@ fn central_angle(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     2.0 * a.sqrt().min(1.0).asin()
 }
 
-/// The shown name of a DXCCEntity ('CL-055-03').
+/// Keep the file's name for lookup even when two entities share a display name.
 pub(crate) fn shown_name(name: &str, wae_only: bool) -> String {
     const SHORT: &[(&str, &str)] = &[
         ("Islands", "Is."),
@@ -206,7 +206,7 @@ pub(crate) fn shown_name(name: &str, wae_only: bool) -> String {
     shown
 }
 
-/// The ADIF number of each DXCCEntity name (DXCCEntityNumbers).
+/// Match the file's original entity name since abbreviations can conflate distinct entries.
 pub(crate) fn dxcc_entity_numbers() -> &'static [(String, i64)] {
     static TABLE: OnceLock<Vec<(String, i64)>> = OnceLock::new();
     TABLE.get_or_init(|| {
@@ -276,7 +276,7 @@ pub(crate) fn status_of(file: &CountryFile, source: CountryFileSource) -> Countr
     }
 }
 
-/// A text read as a CountryFile ('CL-055-03'); else the line of the first faulty
+/// A text read as a CountryFile, or the line of the first faulty
 /// DXCCEntity, counted from 1.
 pub(crate) fn read_country_file(text: &str) -> Result<CountryFile, usize> {
     let lines: Vec<&str> = text
@@ -462,6 +462,8 @@ pub struct CountryFileQuery {
 
 impl CountryFileQuery {
     pub const SOURCE_URL: &str = "http://www.country-files.com/bigcty/cty.dat";
+    // WSJT-X sets no CTY deadline in Configuration.cpp or FileDownload.cpp. The shack
+    // bounds this wait because every queued settings change waits behind the download.
     pub const ANSWER_MAX_SECONDS: i64 = 20;
 }
 

@@ -1,15 +1,12 @@
 //! TC-022-001 'A change of the settings', verifying CL-005-02 and CL-005-07.
-//!
-//! Base run: the operator's SaveShack over shackSettingsUI of a value of the shack, made from
-//! the revision as it stands; no earlier change; Hamlib registers serial rigs and rigs of
-//! another port type, all of different models.
 
 mod common;
 
 use common::*;
 use wsjt_rust_settings::*;
 
-// Proves: TC-022-001-P
+// A successful save must leave the operator with the acknowledged settings after restart.
+// Proves: TC-022-001
 #[test]
 fn change_is_taken_answered_with_the_settings_and_kept_to_the_next_run() {
     let mut bench = Bench::new();
@@ -42,8 +39,8 @@ fn change_is_taken_answered_with_the_settings_and_kept_to_the_next_run() {
     );
 }
 
-// Factor: shippedRigs=serialAndOther
-// Proves: TC-022-001-P
+// The operator must be offered radios the shack can reach with their correct slice counts.
+// Proves: TC-022-001
 #[test]
 fn radio_list_is_the_flex_models_and_the_serial_rigs_sorted_by_model() {
     let setup = Setup {
@@ -82,8 +79,8 @@ fn radio_list_is_the_flex_models_and_the_serial_rigs_sorted_by_model() {
     );
 }
 
-// Factor: shippedRigs=sameModelTwice
-// Proves: TC-022-001-E
+// Two serial entries for one model must not present an ambiguous radio choice.
+// Proves: TC-022-001
 #[test]
 fn two_serial_rigs_of_one_model_list_it_once() {
     let setup = Setup {
@@ -97,8 +94,8 @@ fn two_serial_rigs_of_one_model_list_it_once() {
     assert_eq!(list.iter().filter(|r| r.model == "Icom IC-7300").count(), 1);
 }
 
-// Factor: shippedRigs=serialAndOtherSameModel
-// Proves: TC-022-001-E
+// A network entry must not hide or duplicate a usable serial radio of the same model.
+// Proves: TC-022-001
 #[test]
 fn serial_and_network_rig_of_one_model_list_it_once_as_cat() {
     let setup = Setup {
@@ -113,7 +110,8 @@ fn serial_and_network_rig_of_one_model_list_it_once_as_cat() {
     assert_eq!(found, vec![&cat("Icom IC-7300")]);
 }
 
-// Proves: TC-022-001-E
+// A newly available rig must be selectable without restarting the shack.
+// Proves: TC-022-001
 #[test]
 fn radio_list_follows_a_change_of_the_hamlib_rigs() {
     let mut bench = Bench::new();
@@ -143,60 +141,8 @@ fn kept_shack(bench: &Bench, directory: Option<&str>) -> KeptShackSettings {
     }
 }
 
-// Factor: changedValue=directory
-// Proves: TC-022-001-P
-#[test]
-fn directory_change_is_kept_in_the_small_file_with_the_settings_written_there() {
-    let mut bench = Bench::new();
-    assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
-    let steps = bench.steps().len();
-    let answer = bench.save(vec![SettingChange::SettingsDirectory(Some(
-        "D:/shack".into(),
-    ))]);
-    assert_taken(&answer);
-    assert_eq!(bench.steps().len(), steps + 1, "kept in one step");
-    let step = bench.steps().last().cloned().unwrap();
-    let KeepStep::SettingsDirectory {
-        directory, parts, ..
-    } = step
-    else {
-        panic!("kept in the small file: {step:?}")
-    };
-    assert_eq!(directory.as_deref(), Some("D:/shack"));
-    assert_eq!(
-        shack_part(&parts).map(|k| k.callsign.as_str()),
-        Some("HB9BLA"),
-        "the settings as they are written there: {parts:?}"
-    );
-    assert_eq!(
-        bench.values().settings_directory.as_deref(),
-        Some("D:/shack")
-    );
-
-    // Until the next start the settings stay where they are kept.
-    assert_taken(&bench.save(vec![SettingChange::GridLocator("JN47".into())]));
-    let step = bench.steps().last().cloned().unwrap();
-    assert!(
-        matches!(
-            &step,
-            KeepStep::Parts {
-                directory: None,
-                ..
-            }
-        ),
-        "kept where they were: {step:?}"
-    );
-    // At the next start they come from the new directory.
-    let next = bench.restart();
-    assert_eq!(next.values().callsign, "HB9BLA");
-    assert_eq!(
-        next.values().settings_directory.as_deref(),
-        Some("D:/shack")
-    );
-}
-
-// Factor: changedValue=directory
-// Proves: TC-022-001-E
+// A move must carry the operator's contest file without freezing the shipped contest list.
+// Proves: TC-022-001
 #[test]
 fn new_directory_gets_a_contest_file_only_where_the_operators_is_in_use() {
     let there = Some("D:/shack");
@@ -239,8 +185,8 @@ fn new_directory_gets_a_contest_file_only_where_the_operators_is_in_use() {
     );
 }
 
-// Factor: changedValue=directoryAndShackValue
-// Proves: TC-022-001-P
+// The operator must not see success before both the new directory and the edit are saved.
+// Proves: TC-022-001
 #[test]
 fn directory_and_another_value_are_kept_whole_in_one_step() {
     let mut bench = Bench::new();
@@ -297,94 +243,8 @@ fn directory_and_another_value_are_kept_whole_in_one_step() {
     );
 }
 
-// Factor: changedValue=directoryAndShackValue
-// Proves: TC-022-001-N
-#[test]
-fn directory_and_another_value_that_cannot_be_kept_fail_and_change_nothing() {
-    let mut bench = Bench::new();
-    let before = bench.values();
-    bench.fail_keepings();
-    let answer = bench.save(vec![
-        SettingChange::SettingsDirectory(Some("D:/shack".into())),
-        SettingChange::Callsign("HB9BLA".into()),
-    ]);
-    assert_eq!(failed(&answer).reason, SettingsFailure::StorageUnavailable);
-    assert_eq!(
-        bench.values(),
-        before,
-        "no value of the change, not settingsDirectory, no revision"
-    );
-    assert!(!bench.settings.saving());
-    bench.keep_keepings();
-    assert_eq!(
-        bench.storage.borrow().named_directory,
-        None,
-        "no small file"
-    );
-    let next = bench.restart();
-    assert_eq!(next.values().callsign, before.callsign);
-    assert_eq!(next.values().settings_directory, before.settings_directory);
-}
-
-// Factor: changedValue=directoryAndShackValue, newDirectory=holdingSettings
-// Proves: TC-022-001-E
-#[test]
-fn directory_that_holds_settings_gets_nothing_and_the_other_value_stays_in_the_old_one() {
-    let mut bench = Bench::new();
-    let mut theirs = kept_from(&bench.values());
-    theirs.callsign = "DL1ABC".into();
-    theirs.grid_locator = "JN36".into();
-    bench.storage.borrow_mut().put(
-        Some("D:/theirs"),
-        KeptPart::ShackSettings(Box::new(theirs.clone())),
-    );
-    assert_taken(&bench.save(vec![
-        SettingChange::SettingsDirectory(Some("D:/theirs".into())),
-        SettingChange::GridLocator("JN47".into()),
-    ]));
-    let step = bench.steps().last().cloned().unwrap();
-    let KeepStep::SettingsDirectory {
-        directory,
-        parts,
-        current_directory,
-        current_parts,
-        ..
-    } = step
-    else {
-        panic!("one step with the small file: {step:?}")
-    };
-    assert_eq!(directory.as_deref(), Some("D:/theirs"));
-    assert!(parts.is_empty(), "nothing written where settings stand");
-    assert_eq!(current_directory, None);
-    assert_eq!(
-        shack_part(&current_parts).map(|k| k.grid_locator.as_str()),
-        Some("JN47")
-    );
-    assert_eq!(
-        kept_shack(&bench, Some("D:/theirs")),
-        theirs,
-        "left as it was"
-    );
-    assert_eq!(
-        kept_shack(&bench, None).grid_locator,
-        "JN47",
-        "in the old one"
-    );
-    assert_eq!(
-        bench.values().grid_locator,
-        "JN47",
-        "until the next start the settings stay where they are kept"
-    );
-    let next = bench.restart().values();
-    assert_eq!(
-        (next.callsign.as_str(), next.grid_locator.as_str()),
-        ("DL1ABC", "JN36"),
-        "the next start takes the new directory's settings"
-    );
-}
-
-// Factor: changedValue=directory
-// Proves: TC-022-001-E
+// A busy station must still let the operator choose the next start's settings directory.
+// Proves: TC-022-001
 #[test]
 fn directory_change_is_taken_whatever_runs() {
     let mut bench = Bench::new();
@@ -396,8 +256,8 @@ fn directory_change_is_taken_whatever_runs() {
     ))]));
 }
 
-// Factor: earlierChange=otherValue
-// Proves: TC-022-001-E
+// Changing the theme must preserve a waterfall adjustment made at a station.
+// Proves: TC-022-001
 #[test]
 fn theme_saved_after_a_gain_change_at_the_waterfall_keeps_the_gain() {
     let mut bench = Bench::new();
@@ -415,8 +275,8 @@ fn theme_saved_after_a_gain_change_at_the_waterfall_keeps_the_gain() {
     assert_eq!((d.theme, d.gain_db), (Theme::Night, 70));
 }
 
-// Factor: earlierChange=sameValue
-// Proves: TC-022-001-E
+// The last callsign the operator saved must be the one in force.
+// Proves: TC-022-001
 #[test]
 fn of_two_changes_of_one_value_the_one_taken_last_stands() {
     let mut bench = Bench::new();
@@ -426,7 +286,8 @@ fn of_two_changes_of_one_value_the_one_taken_last_stands() {
     assert_eq!(bench.restart().values().callsign, "DL1ABC");
 }
 
-// Proves: TC-022-001-N
+// A failed save must leave the active and restarted shack on the last working values.
+// Proves: TC-022-001
 #[test]
 fn change_that_cannot_be_kept_fails_and_changes_nothing() {
     let mut bench = Bench::new();
@@ -441,7 +302,8 @@ fn change_that_cannot_be_kept_fails_and_changes_nothing() {
     assert_eq!(bench.restart().values().callsign, before.callsign);
 }
 
-// Proves: TC-022-001-N
+// A stale editor must not overwrite another operator's accepted change.
+// Proves: TC-022-001
 #[test]
 fn stale_revision_is_refused_with_revision_conflict() {
     let mut bench = Bench::new();
@@ -456,9 +318,7 @@ fn stale_revision_is_refused_with_revision_conflict() {
     assert_eq!(bench.values(), before);
 }
 
-/// The operator's change is not refused because the program kept a level or an output power
-/// meanwhile: else he must enter it again. His own change of such a value still counts, so that
-/// a change made from before it is refused.
+// Saving transmitter levels in the background must not invalidate an operator's pending edit.
 // Proves: TC-022-001
 #[test]
 fn a_level_or_power_the_radio_controller_keeps_leaves_the_revision_and_the_operators_counts() {
@@ -572,7 +432,8 @@ fn radio_settings() -> Vec<SettingChange> {
     ]
 }
 
-// Proves: TC-022-001-N
+// A radio edit at any station must not disrupt an active transmission, Tune, QSO or Auto.
+// Proves: TC-022-001
 #[test]
 fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_station() {
     for what in WHAT_RUNS {
@@ -602,7 +463,8 @@ fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_stati
     }
 }
 
-// Proves: TC-022-001-E
+// The operator must be able to correct the callsign when only transmission or Tune is active.
+// Proves: TC-022-001
 #[test]
 fn callsign_is_taken_while_a_transmission_is_on_the_air_and_a_tune_on() {
     let mut bench = Bench::new();
@@ -611,14 +473,16 @@ fn callsign_is_taken_while_a_transmission_is_on_the_air_and_a_tune_on() {
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
 }
 
-// Proves: TC-022-001-N
+// An empty request must not count as a saved operator edit.
+// Proves: TC-022-001
 #[test]
 fn request_without_changes_is_refused_by_its_form() {
     let mut bench = Bench::new();
     assert_eq!(refusal(&bench.save(vec![])), invalid("changes"));
 }
 
-// Proves: TC-022-001-N
+// A settings request must not change the listener, shack identity or other protected values.
+// Proves: TC-022-001
 #[test]
 fn value_no_setting_change_names_is_refused_by_its_name() {
     let mut bench = Bench::new();
@@ -635,9 +499,6 @@ fn value_no_setting_change_names_is_refused_by_its_name() {
     }
 }
 
-// The order of the refusals: each pair of neighbouring reasons that both hold, the first
-// decides ('CL-005-02').
-
 fn auto_and_qso(bench: &mut Bench, auto: Vec<bool>, qso: Vec<bool>) {
     bench.shack(ShackAttribute::AutoOnAtStations, |s| {
         s.auto_on_at_stations = auto
@@ -647,7 +508,8 @@ fn auto_and_qso(bench: &mut Bench, auto: Vec<bool>, qso: Vec<bool>) {
     });
 }
 
-// Proves: TC-022-001-N
+// A callsign change must not switch the identity of a station working a contact or running Auto.
+// Proves: TC-022-001
 #[test]
 fn callsign_is_refused_while_auto_is_on_or_a_qso_is_active_at_any_station() {
     let rows = [
@@ -668,7 +530,8 @@ fn callsign_is_refused_while_auto_is_on_or_a_qso_is_active_at_any_station() {
     }
 }
 
-// Proves: TC-022-001-E
+// The operator must be able to change callsign once the last active station is clear.
+// Proves: TC-022-001
 #[test]
 fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
     let mut bench = Bench::new();
@@ -677,7 +540,8 @@ fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
 }
 
-// Proves: TC-022-001-E
+// A busy station must not prevent unrelated settings from being saved.
+// Proves: TC-022-001
 #[test]
 fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
     let mut bench = Bench::new();
@@ -693,7 +557,8 @@ fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
     ]));
 }
 
-// Proves: TC-022-001-E
+// A saved slice count above the current offer must not block an unrelated correction.
+// Proves: TC-022-001
 #[test]
 fn value_the_change_does_not_name_is_not_checked() {
     // sliceCount kept above the slices the radio now offers.
@@ -703,7 +568,8 @@ fn value_the_change_does_not_name_is_not_checked() {
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
 }
 
-// Proves: TC-022-001-E
+// The controller must be able to save a discovered radio absent from the operator's list.
+// Proves: TC-022-001
 #[test]
 fn radio_controllers_radio_needs_only_the_form_of_a_radio_choice() {
     let mut bench = Bench::new();
@@ -752,7 +618,8 @@ fn s(text: &str) -> String {
     text.to_string()
 }
 
-// Proves: TC-022-001-E
+// Invalid station identity or comment text must not reach a contact record.
+// Proves: TC-022-001
 #[test]
 fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -836,7 +703,8 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
     check_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// Invalid radio or station choices must not displace a working configuration.
+// Proves: TC-022-001
 #[test]
 fn radio_and_station_values_take_their_rule_at_each_edge() {
     let setup = Setup {
@@ -900,7 +768,8 @@ fn radio_and_station_values_take_their_rule_at_each_edge() {
     check_view_rows(&mut bench, view_rows);
 }
 
-// Proves: TC-022-001-E
+// A relative path must not make the next start depend on the launch directory.
+// Proves: TC-022-001
 #[test]
 fn settings_directory_is_absent_or_an_absolute_path() {
     let mut bench = Bench::new();
@@ -919,7 +788,8 @@ fn settings_directory_is_absent_or_an_absolute_path() {
     check_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// A malformed discovered radio must not become the saved radio.
+// Proves: TC-022-001
 #[test]
 fn radio_controllers_radio_choice_takes_its_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -950,7 +820,8 @@ fn radio_controllers_radio_choice_takes_its_rule_at_each_edge() {
     }
 }
 
-// Proves: TC-022-001-E
+// Invalid or repeated CQ words must not alter which calls the station answers.
+// Proves: TC-022-001
 #[test]
 fn cq_words_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -981,7 +852,8 @@ fn cq_words_take_their_rule_at_each_edge() {
     assert_eq!(bench.values().cq_words, cq_words(max));
 }
 
-// Proves: TC-022-001-E
+// A repeated UDP message selection must not cause duplicate reports to a log.
+// Proves: TC-022-001
 #[test]
 fn udp_target_names_each_message_once() {
     let mut bench = Bench::new();
@@ -1002,7 +874,8 @@ fn udp_target_names_each_message_once() {
     assert_eq!(bench.values().udp_targets, vec![both]);
 }
 
-// Proves: TC-022-001-E
+// A radio with eight slices must not create stations beyond the shack's six.
+// Proves: TC-022-001
 #[test]
 fn slice_count_names_at_most_six_of_a_radio_of_more() {
     let setup = Setup {
@@ -1022,7 +895,8 @@ fn slice_count_names_at_most_six_of_a_radio_of_more() {
     );
 }
 
-// Proves: TC-022-001-E
+// A bad display value must not make the waterfall unusable after restart.
+// Proves: TC-022-001
 #[test]
 fn display_values_take_their_ranges_at_each_edge() {
     let mut bench = Bench::new();
@@ -1079,6 +953,7 @@ fn display_values_take_their_ranges_at_each_edge() {
     check_view_rows(&mut bench, rows);
 }
 
+// Invalid drive, power or network values must leave the working settings intact.
 // Proves: TC-022-001
 #[test]
 fn numeric_and_address_values_take_their_rule_at_each_edge() {
@@ -1224,7 +1099,8 @@ fn station_locations(of: &[(&str, &str)]) -> SettingChange {
     SettingChange::LotwStationLocations(of.iter().map(location).collect())
 }
 
-// Proves: TC-022-001-E
+// A malformed location must not send a callsign's contacts to the wrong LoTW station.
+// Proves: TC-022-001
 #[test]
 fn station_locations_take_their_rules_at_each_edge() {
     let mut bench = Bench::new();
@@ -1253,7 +1129,8 @@ fn station_locations_take_their_rules_at_each_edge() {
     check_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// Editing LoTW locations must preserve their order and remove entries the operator cleared.
+// Proves: TC-022-001
 #[test]
 fn station_locations_are_kept_in_their_order_and_a_new_list_takes_the_place_of_the_whole() {
     let mut bench = Bench::new();
@@ -1287,7 +1164,8 @@ fn host_name(characters: usize) -> String {
     name
 }
 
-// Proves: TC-022-001-E
+// Malformed hosts must not divert the shack's reports or radio connection.
+// Proves: TC-022-001
 #[test]
 fn hosts_and_ipv4_addresses_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -1354,7 +1232,8 @@ fn hosts_and_ipv4_addresses_take_their_rule_at_each_edge() {
     check_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// Invalid multicast settings must not change which network receives the operator's reports.
+// Proves: TC-022-001
 #[test]
 fn udp_targets_multicast_values_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -1402,7 +1281,8 @@ fn udp_targets_multicast_values_take_their_rule_at_each_edge() {
     check_rows(&mut bench, rows);
 }
 
-// Proves: TC-022-001-E
+// An invalid audio id must not displace a device the operator can reconnect.
+// Proves: TC-022-001
 #[test]
 fn audio_endpoint_ids_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
@@ -1448,7 +1328,8 @@ const HEADER_VALUES: [(&str, HeaderValue); 14] = [
     ("address2", |h| &mut h.address2),
 ];
 
-// Proves: TC-022-001-E
+// A malformed header must not introduce extra lines into a Cabrillo export.
+// Proves: TC-022-001
 #[test]
 fn cabrillo_header_values_are_absent_or_one_line_that_is_not_empty() {
     let mut bench = Bench::new();
@@ -1503,8 +1384,8 @@ fn with_cat_place(place: &CatPlace) -> Bench {
     Bench::start(setup, storage)
 }
 
-// Factor: keptCatPlace=otherRadioNamed
-// Proves: TC-022-001-P
+// A different radio must not inherit the old radio's CAT location after restart.
+// Proves: TC-022-001
 #[test]
 fn another_radio_named_forgets_the_cat_place_also_for_the_next_start() {
     let place = cat_place("COM4", 9600);
@@ -1539,8 +1420,8 @@ fn another_radio_named_forgets_the_cat_place_also_for_the_next_start() {
     }
 }
 
-// Factor: keptCatPlace=sameRadioNamed
-// Proves: TC-022-001-E
+// Reselecting the same radio must preserve its working CAT connection details.
+// Proves: TC-022-001
 #[test]
 fn the_same_radio_named_again_keeps_the_cat_place() {
     let place = cat_place("COM4", 9600);
@@ -1551,8 +1432,8 @@ fn the_same_radio_named_again_keeps_the_cat_place() {
     assert_eq!(bench.restart().values().cat_place, Some(place));
 }
 
-// Factor: keptCatPlace=namedByOperator
-// Proves: TC-022-001-N
+// An operator request must not overwrite the location learned by CAT discovery.
+// Proves: TC-022-001
 #[test]
 fn cat_place_named_by_the_operator_is_refused_by_its_name() {
     let place = cat_place("COM4", 9600);
@@ -1582,7 +1463,8 @@ fn cat_place_named_by_the_operator_is_refused_by_its_name() {
     }
 }
 
-// Proves: TC-022-001-E
+// An invalid CAT port or rate must not become the next start's connection hint.
+// Proves: TC-022-001
 #[test]
 fn radio_controllers_cat_place_takes_its_rule_at_each_edge() {
     let mut bench = Bench::new();

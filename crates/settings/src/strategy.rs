@@ -207,7 +207,9 @@ pub mod builtin_operating_strategies {
     pub const MINIMUM_SNR_DB: i64 = -15;
     /// base: rankingKeys.skipWorked, also of a kept strategy without it.
     pub const SKIP_WORKED: bool = true;
-    /// base: highlights, each as its class, on and background.
+    // WSJT-X offers program-wide presets in DecodeHighlightingModel.cpp. Each shack
+    // strategy and contest needs its own order, colours and switches so a factory reset
+    // can restore just that selection. Contests add the multiplier in contest_highlights.
     pub(crate) const HIGHLIGHTS: [(HighlightClass, bool, &str); 15] = [
         (ToOwnCallsign, true, "#ff6666"),
         (NamesOwnCallsign, true, "#ffff00"),

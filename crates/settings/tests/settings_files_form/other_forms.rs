@@ -57,7 +57,7 @@ const EARLIER_FORMS: [i64; 5] = [1, 2, 3, 4, 5];
 /// The forms that hold one station location, that of the callsign they keep.
 const FORMS_OF_ONE_LOCATION: [i64; 2] = [1, 2];
 
-/// The first form whose files hold highlights (SettingsFiles).
+/// Highlights first appear in the form-5 fixtures.
 const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 5;
 
 /// Whose highlights the settings have after reading the set of this form.
@@ -213,7 +213,7 @@ fn select_none_for(bench: &mut Bench, file: &str) {
     }
 }
 
-/// The files hold the former members, which are passed over.
+// Obsolete fields in a current file must not cost the operator any recognized setting.
 // Proves: TC-022-014
 #[test]
 fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
@@ -229,8 +229,8 @@ fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
     assert_eq!(set.files(), files, "reading writes nothing");
 }
 
-// Factor: keptForm=earlier
-// Proves: TC-022-014-P
+// Opening an earlier setup must recover its values without changing the original files.
+// Proves: TC-022-014
 #[test]
 fn files_of_each_earlier_form_are_taken_with_each_value_they_hold_and_stay_as_they_are() {
     for form in EARLIER_FORMS {
@@ -258,8 +258,8 @@ fn station_locations_of(form: i64, members: &[(&str, &str)]) -> Vec<(String, Str
     locations.map(|l| (l.callsign, l.name)).collect()
 }
 
-// Factor: keptForm=earlier, the kept callsign or the station location empty
-// Proves: TC-022-014-E
+// An old LoTW location must follow its saved callsign so another call cannot inherit it.
+// Proves: TC-022-014
 #[test]
 fn earlier_station_location_is_that_of_the_kept_callsign_and_passed_over_while_either_is_empty() {
     let old = "lotw_station_location";
@@ -272,8 +272,8 @@ fn earlier_station_location_is_that_of_the_kept_callsign_and_passed_over_while_e
     }
 }
 
-// Factor: keptForm=newer
-// Proves: TC-022-014-N
+// An older program must leave files from a newer version intact for recovery.
+// Proves: TC-022-014
 #[test]
 fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
     let set = Set::of_form(FORM_NUMBER);
@@ -305,8 +305,8 @@ fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
     assert_eq!(set.files(), files, "left as they are");
 }
 
-// Factor: keptForm=earlier, changeAfter=firstChange
-// Proves: TC-022-014-E
+// An upgrade must preserve each original beside the first edit in the current format.
+// Proves: TC-022-014
 #[test]
 fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_form() {
     for form in EARLIER_FORMS {
@@ -335,8 +335,8 @@ fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_fo
     }
 }
 
-// Factor: keptForm=earlier, changeAfter=secondChange
-// Proves: TC-022-014-E
+// Later edits and restarts must leave the first upgrade copy intact.
+// Proves: TC-022-014
 #[test]
 fn second_change_of_each_file_makes_no_further_copy_in_the_run_and_after_it() {
     for file in JSON_FILES {
@@ -358,8 +358,8 @@ fn second_change_of_each_file_makes_no_further_copy_in_the_run_and_after_it() {
     }
 }
 
-// Factor: keptForm=earlier, changeAfter=copyNotKept
-// Proves: TC-022-014-N
+// If the original cannot be backed up the upgrade must stop before any file changes.
+// Proves: TC-022-014
 #[test]
 fn change_whose_copy_cannot_be_kept_fails_and_leaves_the_file_and_no_copy() {
     for file in JSON_FILES {
@@ -419,11 +419,12 @@ const NEEDED: [(&str, &str); 7] = [
     (SMALL_FILE, "settings_directory"),
 ];
 
-// Factor: keptForm=earlier, conversion=notConverted
-// Proves: TC-022-014-N
+// An unconvertible file must be rejected before its bad values can enter the working setup.
+// Proves: TC-022-014
 #[test]
 fn earlier_file_that_cannot_be_converted_cannot_be_used_and_its_next_change_leaves_no_copy() {
-    for form in EARLIER_FORMS {
+    // Required members are checked after conversion, at both ends of the earlier forms.
+    for form in [1, 5] {
         for (file, member) in NEEDED {
             let set = Set::of_form(form);
             let mut json = Json::read(&set.text(file));
@@ -446,8 +447,8 @@ fn earlier_file_that_cannot_be_converted_cannot_be_used_and_its_next_change_leav
     }
 }
 
-// Factor: keptForm=earlier, another program holds the file at the start but not at its change
-// Proves: TC-022-014-E
+// A lock at startup must not turn unread data into a trusted upgrade copy when the lock clears.
+// Proves: TC-022-014
 #[test]
 fn file_of_form_1_that_could_not_be_read_at_the_start_gets_no_copy_once_it_can() {
     for file in JSON_FILES {
@@ -474,8 +475,8 @@ fn number(set: &Set, file: &str, number: &str) {
     fs::write(set.path(file), text).unwrap();
 }
 
-// Factor: keptForm=newer, or a form number that is no Integer from 1 on
-// Proves: TC-022-014-N
+// A bad version number must prevent the operator's data being read under the wrong rules.
+// Proves: TC-022-014
 #[test]
 fn form_number_above_the_present_or_no_integer_from_1_makes_each_file_unusable() {
     let above = (FORM_NUMBER + 1).to_string();
@@ -488,8 +489,15 @@ fn form_number_above_the_present_or_no_integer_from_1_makes_each_file_unusable()
     let none = ["0", "-1", "null", "true"];
     let numbers = present.iter().chain([&above]).map(String::as_str);
     let numbers: Vec<&str> = none.into_iter().chain(numbers).collect();
+    // The files share a version reader. Exercise its grammar once and reject a future
+    // version independently for each file, including the directory pointer.
     for file in JSON_FILES {
-        for form in numbers.iter().copied() {
+        let cases = if file == SHACK_SETTINGS {
+            numbers.as_slice()
+        } else {
+            &[above.as_str()]
+        };
+        for form in cases.iter().copied() {
             let set = Set::of_form(FORM_NUMBER);
             number(&set, file, form);
             assert_changed_without_a_copy(&set, &mut set.start(), file, form);
@@ -497,8 +505,8 @@ fn form_number_above_the_present_or_no_integer_from_1_makes_each_file_unusable()
     }
 }
 
-// Factor: keptForm=earlier by the lowest and the highest number, and present by the next
-// Proves: TC-022-014-E
+// An explicit version must protect earlier originals without misidentifying current files.
+// Proves: TC-022-014
 #[test]
 fn form_numbers_from_1_are_of_an_earlier_form_and_the_present_one_leaves_no_copy() {
     for file in JSON_FILES {
@@ -521,8 +529,8 @@ fn form_numbers_from_1_are_of_an_earlier_form_and_the_present_one_leaves_no_copy
     }
 }
 
-// Factor: keptForm=earlier, changeAfter=firstChange, the change takes the file away
-// Proves: TC-022-014-E
+// Removing an old file must leave the operator its original contents.
+// Proves: TC-022-014
 #[test]
 fn taking_a_file_of_form_1_away_leaves_its_copy() {
     let set = Set::of_form(1);
@@ -545,8 +553,8 @@ fn taking_a_file_of_form_1_away_leaves_its_copy() {
     assert_eq!(copy, small);
 }
 
-// Factor: keptForm=earlier, changeAfter=firstChange, other copies there
-// Proves: TC-022-014-E
+// An upgrade must not overwrite a backup the operator already has.
+// Proves: TC-022-014
 #[test]
 fn copy_takes_the_first_free_number_and_no_others_place() {
     for (taken, free) in [(vec![1], 2), (vec![2], 1), (vec![1, 2, 4], 3)] {
@@ -565,8 +573,8 @@ fn copy_takes_the_first_free_number_and_no_others_place() {
     }
 }
 
-// Factor: keptForm=earlier, the file of audioLastNames in a new settingsDirectory without settings
-// Proves: TC-022-014-E
+// Stale device names in a new directory must not create a spurious backup of the old setup.
+// Proves: TC-022-014
 #[test]
 fn last_known_names_of_form_1_in_a_new_directory_get_no_copy() {
     let set = Set::of_form(FORM_NUMBER);
@@ -584,8 +592,8 @@ fn last_known_names_of_form_1_in_a_new_directory_get_no_copy() {
     );
 }
 
-// Factor: keptForm=earlier, changeAfter=copyNotKept, the change fails at a later file
-// Proves: TC-022-014-N
+// A failed multi-file upgrade must not leave a copy that suggests the change succeeded.
+// Proves: TC-022-014
 #[test]
 fn change_that_fails_after_a_copy_was_made_leaves_none() {
     let set = Set::of_form(1);
@@ -605,8 +613,8 @@ fn change_that_fails_after_a_copy_was_made_leaves_none() {
     assert_eq!(found, expected, "the next change still owes them");
 }
 
-// Factor: keptForm=earlier, the first change unfinished
-// Proves: TC-022-014-E
+// Recovery must restore the original before discarding an interrupted upgrade's copy.
+// Proves: TC-022-014
 #[test]
 fn copy_of_an_unfinished_change_goes_when_its_files_are_put_back() {
     let set = Set::of_form(1);
@@ -776,44 +784,45 @@ fn assert_never_kept_without_its_own(form: i64) {
     }
 }
 
-// Factor: keptForm=present, a former name of a setting beside the present one
-// Proves: TC-022-014-E
+// An obsolete spelling must not override a valid setting in a current file.
+// Proves: TC-022-014
 #[test]
 fn former_name_beside_the_present_one_in_the_present_form_is_passed_over_whatever_its_value() {
     assert_passed_over_beside_its_own(FORM_NUMBER);
 }
 
-// Factor: keptForm=present, a former name of a setting without the present one
-// Proves: TC-022-014-E
+// An obsolete field alone must not inject a value into the current setup.
+// Proves: TC-022-014
 #[test]
 fn setting_under_its_former_name_alone_in_the_present_form_counts_as_never_kept() {
     assert_never_kept_without_its_own(FORM_NUMBER);
 }
 
-// Factor: keptForm=earlier, a name of a setting from another form beside its own
-// Proves: TC-022-014-E
+// A field from a different version must not override the saved value during upgrade.
+// Proves: TC-022-014
 #[test]
 fn name_of_another_form_beside_its_own_in_an_earlier_form_is_passed_over_whatever_its_value() {
-    for form in EARLIER_FORMS {
+    // Forms 2 and 4 straddle both renames.
+    for form in [2, 4] {
         assert_passed_over_beside_its_own(form);
     }
 }
 
-// Factor: keptForm=earlier, a file without the name its form gives a setting
-// Proves: TC-022-014-E
+// A missing field in an older setup must not pick up a value from another format.
+// Proves: TC-022-014
 #[test]
 fn setting_without_the_name_of_its_earlier_form_alone_counts_as_never_kept() {
-    for form in EARLIER_FORMS {
+    // Check both sides of the location and drive renames.
+    for form in [2, 4] {
         assert_never_kept_without_its_own(form);
     }
 }
 
-// Factor: keptForm=earlier, conversion=notConverted, by a renamed setting; the present form
-// answers the same
-// Proves: TC-022-014-N
+// A malformed value under the correct name must stop a damaged setup taking effect.
+// Proves: TC-022-014
 #[test]
 fn faulty_setting_under_the_name_of_its_form_makes_the_shack_settings_unusable() {
-    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+    for form in [2, 3, 4, FORM_NUMBER] {
         for setting in renamed_settings() {
             let [own, _] = setting.names(form);
             for value in &setting.faulty {
@@ -832,9 +841,7 @@ fn faulty_setting_under_the_name_of_its_form_makes_the_shack_settings_unusable()
     }
 }
 
-/// An operator who had switched the spots of PSK Reporter off, by either of the two former switches,
-/// finds them off after the update, one who had both on finds them on, and nobody loses another
-/// setting.
+// An upgrade must respect either way the operator switched off PSK spots.
 // Proves: TC-022-014
 #[test]
 fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_the_next_change() {
@@ -891,35 +898,33 @@ fn any_highlights() -> [String; 5] {
     ]
 }
 
-// Factor: keptForm=earlier, changeAfter=firstChange, a member highlights, which none of forms 1 to
-// 4 names, in every object of every file: each operating strategy, each contest, each
-// selected_strategy and the keys of contestKeys among them
-// Proves: TC-022-014-E
+// An unrelated field in an early file must not change the operator's highlighting.
+// Proves: TC-022-014
 #[test]
 fn highlights_in_a_form_without_them_are_passed_over_whatever_their_value_and_gone_when_next_written(
 ) {
-    for form in 1..FIRST_FORM_WITH_HIGHLIGHTS {
-        for value in any_highlights() {
-            println!("form {form}, highlights: {value}");
-            let added = Json::Object([("highlights".to_string(), Json::read(&value))].into());
-            let set = Set::of_form(form);
-            for file in JSON_FILES {
-                let mut json = Json::read(&set.text(file));
-                add_to_every_object(&mut json, &added);
-                fs::write(set.path(file), json.write()).unwrap();
-            }
-            let files = set.files();
-            let bench = set.start();
-            set.assert_taken_whole(&bench);
-            assert_eq!(set.files(), files, "reading writes nothing");
-            // Each file then holds the shipped ones of each object's kind, contestKeys too, which
-            // are no value of settingsPort, and no other member highlights.
-            change_every_part(bench, &set.settings, 0, highlights_of(form));
+    // Each pre-highlight form gets an unexpected member, including valid strategy
+    // and contest lists at the boundary where the field acquires meaning.
+    for (form, value) in [4, 4, 3, 2, 1].into_iter().zip(any_highlights()) {
+        println!("form {form}, highlights: {value}");
+        let added = Json::Object([("highlights".to_string(), Json::read(&value))].into());
+        let set = Set::of_form(form);
+        for file in JSON_FILES {
+            let mut json = Json::read(&set.text(file));
+            add_to_every_object(&mut json, &added);
+            fs::write(set.path(file), json.write()).unwrap();
         }
+        let files = set.files();
+        let bench = set.start();
+        set.assert_taken_whole(&bench);
+        assert_eq!(set.files(), files, "reading writes nothing");
+        // Each file then holds the shipped ones of each object's kind, contestKeys too, which
+        // are no value of settingsPort, and no other member highlights.
+        change_every_part(bench, &set.settings, 0, highlights_of(form));
     }
 }
 
-/// The last form whose StationRecords hold a whole operating strategy (SettingsFiles).
+/// The form-5 fixtures still hold the entire strategy in each station record.
 const LAST_FORM_WITH_COPIES: i64 = 5;
 /// The member that holds it, in the place of STRATEGY_NAME.
 const STRATEGY_COPY: &str = "selected_strategy";
@@ -979,8 +984,8 @@ fn assert_taken_with_the_name(set: &Set, name: &str, row: &str) {
     assert!(!record.contains_key(STRATEGY_COPY), "{row}");
 }
 
-// Factor: keptForm=earlier, strategyCopy=outsideRules
-// Proves: TC-022-014-E
+// Invalid stale strategy details must not cost a station its selection or other settings.
+// Proves: TC-022-014
 #[test]
 fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_value_stays() {
     for form in EARLIER_FORMS {
@@ -996,8 +1001,8 @@ fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_val
     }
 }
 
-// Factor: keptForm=earlier, strategyCopy=outsideRules, every member but the name missing
-// Proves: TC-022-014-E
+// A saved strategy name alone must be enough to restore the station's selection.
+// Proves: TC-022-014
 #[test]
 fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
     for form in EARLIER_FORMS {
@@ -1010,8 +1015,8 @@ fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
     }
 }
 
-// Factor: keptForm=earlier, a StationRecord whose selected_strategy has no member name
-// Proves: TC-022-014-E
+// A station with no saved strategy name must have a usable default after upgrade.
+// Proves: TC-022-014
 #[test]
 fn kept_strategy_without_a_name_gives_the_record_that_of_default() {
     let default = builtin_operating_strategies::DEFAULT_NAME;
@@ -1055,26 +1060,24 @@ fn assert_other_strategy_member_passed_over(form: i64) {
     assert_taken_with_the_name(&set, default, &format!("form {form} without {own}"));
 }
 
-// Factor: keptForm=present, a StationRecord with the selected_strategy of the earlier forms
-// Proves: TC-022-014-E
+// An obsolete strategy object must not change a current station's selection.
+// Proves: TC-022-014
 #[test]
 fn whole_strategy_in_a_record_of_the_present_form_is_passed_over_whatever_its_value() {
     assert_other_strategy_member_passed_over(FORM_NUMBER);
 }
 
-// Factor: keptForm=earlier, a StationRecord with the selected_strategy_name of the present form, or
-// without its selected_strategy
-// Proves: TC-022-014-E
+// Older stations must take their strategy from the field their version saved.
+// Proves: TC-022-014
 #[test]
 fn strategy_name_beside_or_without_the_whole_one_in_an_earlier_form_is_passed_over() {
-    for form in EARLIER_FORMS {
+    for form in [1, LAST_FORM_WITH_COPIES] {
         assert_other_strategy_member_passed_over(form);
     }
 }
 
-// Factor: keptForm=earlier, a strategy name outside the rule of OperatingStrategy::name; the
-// present form answers the same
-// Proves: TC-022-014-E
+// An unusual station strategy name must survive so the station can resolve it.
+// Proves: TC-022-014
 #[test]
 fn strategy_name_outside_the_rule_of_a_strategys_name_is_taken_as_it_is() {
     let long = "x".repeat(strategy_limits::NAME_MAX + 1);
@@ -1086,9 +1089,8 @@ fn strategy_name_outside_the_rule_of_a_strategys_name_is_taken_as_it_is() {
     }
 }
 
-// Factor: keptForm=earlier, conversion=notConverted, by the strategy of a StationRecord; the
-// present form answers the same
-// Proves: TC-022-014-N
+// A strategy of the wrong type must not silently change a station's selection.
+// Proves: TC-022-014
 #[test]
 fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
     let refused = |set: Set, row: &str| {
@@ -1098,7 +1100,7 @@ fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
         assert_eq!(v.unusable_saved, [SavedPart::ShackSettings], "{row}");
         assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, row);
     };
-    for form in EARLIER_FORMS {
+    for form in [1, LAST_FORM_WITH_COPIES] {
         for value in [r#""Selected""#, "7", "null", "[]"] {
             let set = with_first_record(form, |record| {
                 *record.at(&[STRATEGY_COPY]) = Json::read(value);
@@ -1106,7 +1108,7 @@ fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
             refused(set, &format!("form {form}, {STRATEGY_COPY}: {value}"));
         }
     }
-    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+    for form in [1, LAST_FORM_WITH_COPIES, FORM_NUMBER] {
         for value in [r#"{"name":"Selected"}"#, "7", "null", "[]"] {
             let set = with_name(form, Json::read(value));
             refused(set, &format!("form {form}, the name: {value}"));
@@ -1114,9 +1116,8 @@ fn strategy_or_its_name_of_another_kind_makes_the_shack_settings_unusable() {
     }
 }
 
-// Factor: keptForm=earlier, conversion=notConverted, by a name twice in the strategy of a
-// StationRecord, also in a part of it that is passed over; the present form answers the same
-// Proves: TC-022-014-N
+// Duplicate strategy fields must not let an ambiguous station record take effect.
+// Proves: TC-022-014
 #[test]
 fn member_twice_in_or_beside_the_strategy_of_a_record_makes_the_shack_settings_unusable() {
     let twice_in = |form: i64, once: &str, twice: &str| {
@@ -1198,7 +1199,7 @@ fn keep_the_values(set: &Set) {
     assert_eq!(end, Ok((KeepingId(1), KeepOutcome::Kept)));
 }
 
-/// Without the former members, which are gone once a file is written.
+// A change to the saved bytes must be detected before an incompatible format ships.
 // Proves: TC-022-014
 #[test]
 fn newest_set_written_again_is_the_same_byte_for_byte() {

@@ -72,7 +72,7 @@ pub mod audio_endpoint_naming {
 }
 
 /// The name of an entry: the friendly name with each run of blanks made one, without blanks at
-/// its ends, after an opening bracket or before a closing one ('CL-044-07').
+/// its ends, after an opening bracket or before a closing one.
 pub(crate) fn entry_name(friendly_name: &str) -> String {
     let words: Vec<&str> = friendly_name.split_whitespace().collect();
     let joined = words.join(" ");

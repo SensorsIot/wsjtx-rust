@@ -1,4 +1,4 @@
-//! The VerificationCases at CaseLevel 3 against the real Club Log and country-files.com:
+//! The ignored VerificationCases against the real Club Log and country-files.com:
 //! TC-039-055 'The MostWantedList fetched from Club Log' (CL-039-30) and TC-055-009 'The
 //! CountryFile fetched from country-files.com' (CL-055-06).
 //!
@@ -29,7 +29,8 @@ fn before_the_limit<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {
     download
 }
 
-// Proves: TC-039-055-P
+// A change at Club Log must be caught before it leaves operators without current DXCC ranks.
+// Proves: TC-039-055
 #[test]
 #[ignore = "reaches the live Club Log; runs in the TestSuite settings-live"]
 fn most_wanted_list_is_fetched_from_club_log_and_taken() {
@@ -66,7 +67,8 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
     assert_eq!(list.date, T0_DATE);
 }
 
-// Proves: TC-055-009-P
+// A change at country-files.com must be caught before stations lose callsign lookup.
+// Proves: TC-055-009
 #[test]
 #[ignore = "reaches the live country-files.com; runs in the TestSuite settings-live"]
 fn country_file_is_fetched_from_country_files_and_in_use() {
