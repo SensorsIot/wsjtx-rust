@@ -13,6 +13,7 @@
 
 pub mod adif;
 pub mod folder;
+pub mod import;
 pub mod real;
 mod real_port;
 pub mod wire;
