@@ -156,4 +156,8 @@ fn a_finding_whose_alc_passes_the_limit_before_the_power_target_sets_the_level_o
     );
     ends(w);
     assert!(!civ::transmitting());
+    if !on_the_real_radio() {
+        // Left raised, it would lower the audio drive of the next test's sound.
+        civ::until_no_alc();
+    }
 }

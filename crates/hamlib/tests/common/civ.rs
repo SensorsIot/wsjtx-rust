@@ -180,8 +180,8 @@ pub fn the_simulator_answers_before_the_start() {
     }
 }
 
-/// Until the simulator's ALC reads 0, for a test that needs its audio drive to stay as it is: a test
-/// before may have had the ALC raised, which goes back by itself after a minute. It reads so only
+/// Until the simulator's ALC reads 0, for the end of a test that had it raised: it goes back by
+/// itself after a minute, and the next test counts on its audio drive. It reads raised only
 /// while the simulator transmits, so each look keys it; the real radio is never keyed here.
 #[track_caller]
 pub fn until_no_alc() {
