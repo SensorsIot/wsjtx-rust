@@ -202,6 +202,8 @@ roles:
     - 'python {harness}/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( [A-Za-z0-9._/^~-]+){0,2})'
     reads: ["../wsjtx/**"]
   checker: *model
+  expert:
+    reads: ["../wsjtx/**"]
   modeller:
     commands:
     - 'python {harness}/core/skills/sysml-authoring/scripts/sysml\.py( .*)?'

@@ -1,5 +1,5 @@
 """What the project adds to the roles (project-settings/config.yaml, `roles:`), judged by the harness's
-role hook: the roles that build and judge read WSJT-X beside the checkout as a source, and no role
+role hook: the roles that build, judge and answer read WSJT-X beside the checkout as a source, and no role
 writes it; a search of git with a quoted text is refused to none of them. The tester and the
 test-writer write only the live folder of their own run.
 
@@ -21,7 +21,7 @@ from project import Project  # noqa: E402
 
 BESIDE = machine.main_checkout(ROOT).parent.as_posix()
 WSJTX = f"{BESIDE}/wsjtx/lib/ft8/sync8.f90"
-READERS = ("definer", "checker", "coder", "reviewer", "test-writer", "tester")
+READERS = ("definer", "checker", "expert", "coder", "reviewer", "test-writer", "tester")
 SCOPE = {"issue": "1"}
 SCRATCH = "D:/scratch"   # this machine's, in these tests
 
