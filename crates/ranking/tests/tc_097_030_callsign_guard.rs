@@ -13,6 +13,14 @@ use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
 
 const GRID: &str = "PM96";
 
+/// What the two tests of a callsign ending in /R protect, said when one of them fails.
+const ROVER_LOST: &str = "a station whose callsign ends in /R (a rover) that is wrongly held is \
+     never called, and the operator does not notice";
+
+/// What the test of a callsign without a digit protects, said when it fails.
+const NO_DIGIT_CALLED: &str = "without the callsign guard Auto can call a decoded text without a \
+     digit as if it were a station's callsign";
+
 /// The CQ of this callsign, evaluated alone.
 fn cq_alone(setup: Setup, callsign: &str) -> RankedMessage {
     let message = cq(callsign, Some(GRID));
@@ -25,44 +33,66 @@ fn cq_alone(setup: Setup, callsign: &str) -> RankedMessage {
 /// facts. Returns the one of JA3DEF.
 fn assert_rover_ranked_like_plain(setup: Setup) -> RankedMessage {
     let plain = cq_alone(setup.clone(), "JA3DEF");
-    assert_eq!(plain.rank, Some(0), "JA3DEF is ranked: {plain:#?}");
-    assert_eq!(plain.result_kind, Some(RankingResultKind::Candidate));
+    assert_eq!(
+        plain.rank,
+        Some(0),
+        "{ROVER_LOST}; JA3DEF is ranked: {plain:#?}"
+    );
+    assert_eq!(
+        plain.result_kind,
+        Some(RankingResultKind::Candidate),
+        "{ROVER_LOST}; JA3DEF is a candidate: {plain:#?}"
+    );
 
     let rover = cq_alone(setup, "JA3DEF/R");
     let judged = |r: &RankedMessage| (r.rank, r.result_kind, r.why.clone(), r.contest_result);
     assert_eq!(
         judged(&rover),
         judged(&plain),
-        "rank, kind, why and contest facts of JA3DEF/R (left) and of JA3DEF (right)"
+        "{ROVER_LOST}; rank, kind, why and contest facts of JA3DEF/R (left) and of JA3DEF (right)"
     );
     plain
 }
 
+/// A station whose callsign ends in /R (a rover) that is wrongly held is never called, and the
+/// operator does not notice.
 // Proves: TC-097-030
 #[test]
 fn under_a_strategy_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without() {
     assert_rover_ranked_like_plain(Setup::default());
 }
 
+/// A station whose callsign ends in /R (a rover) that is wrongly held is never called in a
+/// contest, and the operator does not notice.
 // Proves: TC-097-030
 #[test]
 fn under_a_contest_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without() {
     let contest = contest(&["20m"]);
-    assert_ne!(contest.duplicate_qso_rule, DuplicateQSORule::PerBandGrid);
+    assert_ne!(
+        contest.duplicate_qso_rule,
+        DuplicateQSORule::PerBandGrid,
+        "{ROVER_LOST}; the contest's DuplicateQSORule is not perBandGrid"
+    );
     let plain = assert_rover_ranked_like_plain(Setup {
         contest: Some(contest),
         ..Setup::default()
     });
     assert!(
         plain.contest_result.is_some(),
-        "there are contest facts to compare: {plain:#?}"
+        "{ROVER_LOST}; there are contest facts to compare: {plain:#?}"
     );
 }
 
+/// Without the callsign guard Auto can call a decoded text without a digit as if it were a
+/// station's callsign.
 // Proves: TC-097-030
 #[test]
 fn under_a_strategy_a_cq_of_a_callsign_without_a_digit_is_held_by_the_callsign_guard() {
     let r = cq_alone(Setup::default(), "JADEF");
-    assert_eq!(r.rank, None, "{r:#?}");
-    assert_eq!(r.why.as_deref(), Some(WhyText::CALLSIGN_GUARD), "{r:#?}");
+    assert_eq!(r.rank, None, "{NO_DIGIT_CALLED}; {r:#?}");
+    assert_eq!(
+        r.why.as_deref(),
+        Some(WhyText::CALLSIGN_GUARD),
+        "{NO_DIGIT_CALLED}; {r:#?}"
+    );
 }
