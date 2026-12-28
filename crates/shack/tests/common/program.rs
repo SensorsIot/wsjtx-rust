@@ -2327,7 +2327,6 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         station_ui_shown: None,
         shack_id: "0a1b2c3".into(),
         psk_spots_read: false,
-        psk_spots_used: false,
         psk_spots_broker: None,
         reception_reports_sent: false,
         revision: ShackSettings::REVISION,

@@ -206,11 +206,8 @@ package WsjtRustSettings {
                    The settings own it. Not kept. */
         }
         attribute pskSpotsRead : Boolean default true {
-            doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
-        }
-        attribute pskSpotsUsed : Boolean default true {
-            doc /* Ranking, the QSO, Auto and the UI are given what the spots say ('CL-039-20'); it
-                   counts only while pskSpotsRead is on; on at first. */
+            doc /* The band pictures take PSK Reporter's spots, and ranking, the QSO, Auto and the UI
+                   are given what they say ('CL-039-20'); on at first. */
         }
         attribute pskSpotsBroker : String[0..1] {
             doc /* The broker of PSK Reporter's spots where it is another than PSK Reporter's own;
@@ -519,7 +516,6 @@ package WsjtRustSettings {
         bind settingsPort.questionDirectory = questionDirectory;
         bind settingsPort.displaySettings = displaySettings;
         bind settingsPort.pskSpotsRead = pskSpotsRead;
-        bind settingsPort.pskSpotsUsed = pskSpotsUsed;
         bind settingsPort.shackId = shackId;
         bind settingsPort.pskSpotsBroker = pskSpotsBroker;
         bind settingsPort.receptionReportsSent = receptionReportsSent;
@@ -651,7 +647,6 @@ package WsjtRustSettings {
         out attribute questionDirectory : String[0..1];
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
-        out attribute pskSpotsUsed : Boolean;
         out attribute shackId : String;
         out attribute pskSpotsBroker : String[0..1];
         out attribute receptionReportsSent : Boolean;
@@ -792,7 +787,6 @@ package WsjtRustSettings {
         attribute settingsDirectory : String[0..1];
     }
     attribute def PSKSpotsReadChange :> SettingChange { attribute pskSpotsRead : Boolean; }
-    attribute def PSKSpotsUsedChange :> SettingChange { attribute pskSpotsUsed : Boolean; }
     attribute def PSKSpotsBrokerChange :> SettingChange {
         attribute pskSpotsBroker : String[0..1];
     }
@@ -1119,10 +1113,11 @@ package WsjtRustSettings {
                former name of an audio drive in forms 4 to 6, a present one in forms 1 to 3,
                lotw_station_location in forms 3 to 6, lotw_station_locations in forms 1 and 2,
                selected_strategy in form 6, selected_strategy_name in forms 1 to 5, and
-               call_first, repetition_limit, calling_stations_first, leave_calls_heard and
-               leave_for_calling_stations in every form, is passed over, whatever its value, in
-               every object of every JSON file of the settings, and is gone from the file once that
-               file is next written. A request whose text is of this form ('CL-003-08') is taken
+               call_first, repetition_limit, calling_stations_first, leave_calls_heard,
+               leave_for_calling_stations and psk_spots_used in every form, is passed over,
+               whatever its value, in every object of every JSON file of the settings, and is gone
+               from the file once that file is next written; but where psk_spots_used is false in
+               the file of shackSettings, of whatever form, pskSpotsRead is read as off. A request whose text is of this form ('CL-003-08') is taken
                with such a member, which is passed over in it too, and every other value is as it is
                written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member

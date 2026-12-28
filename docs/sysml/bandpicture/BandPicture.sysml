@@ -78,7 +78,7 @@ package WsjtRustBandPicture {
         }
         attribute otherStationHearing : OtherStationHearing[0..1] {
             doc /* Whether the QSO's other station hears the station ('CL-039-20'); absent while
-                   the spots are not used and while the QSO has no other station. The band picture
+                   pskSpotsInUse is false and while the QSO has no other station. The band picture
                    owns it. */
         }
         attribute feedCondition : FeedCondition {
@@ -95,22 +95,9 @@ package WsjtRustBandPicture {
         }
         attribute pskSpotLimits : PSKSpotLimits;
         attribute receptionReportLimits : ReceptionReportLimits;
-        attribute eclipseMoments : String[1..*] ordered = (
-            "2023-06-10T21:30:00Z", "2023-06-15T18:00:00Z", "2023-07-01T18:00:00Z",
-            "2023-07-15T18:00:00Z", "2023-08-01T18:00:00Z", "2023-08-15T18:00:00Z",
-            "2023-09-01T18:00:00Z", "2023-09-15T18:00:00Z", "2023-10-01T18:00:00Z",
-            "2023-10-14T18:00:40Z", "2024-04-08T18:18:29Z", "2024-10-02T18:46:13Z",
-            "2025-03-29T10:48:36Z", "2025-09-21T19:43:04Z", "2026-02-17T12:13:05Z",
-            "2026-08-12T17:47:05Z", "2027-02-06T16:00:47Z", "2027-08-02T10:04:49Z",
-            "2028-01-26T15:08:58Z", "2028-07-22T02:56:39Z", "2029-01-14T17:13:47Z",
-            "2029-06-12T04:06:13Z", "2029-07-11T15:37:18Z", "2029-12-05T15:03:57Z",
-            "2030-06-01T06:29:13Z", "2030-11-25T06:51:37Z") {
-            doc /* The moments around which a callsign is reported again at once ('CL-039-28'),
-                   as WSJT-X's eclipse.txt lists them. */
-            @FollowsSource { reference = "WSJT-X at the behaviour baseline: eclipse.txt"; }
-        }
         attribute pskSpotsInUse : Boolean {
-            doc /* PSK Reporter's spots are read. The band picture owns it. */
+            doc /* PSK Reporter's spots are read: true while pskSpotsRead is on. The band picture
+                   owns it. */
         }
         attribute heardBy : String[0..*] {
             doc /* The callsigns at which a spot of the shack's callsign counts. The band picture
@@ -306,7 +293,7 @@ package WsjtRustBandPicture {
                    while they name none. */
         }
         attribute templates : Boolean {
-            doc /* It carries PSK Reporter's templates ('CL-039-28'). */
+            doc /* It carries PSK Reporter's templates. */
         }
         attribute senders : SenderRecord[0..*] ordered;
     }
@@ -327,15 +314,13 @@ package WsjtRustBandPicture {
         doc /* The limits of the reports to PSK Reporter, as WSJT-X's. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp, its send "
-                + "interval, its spot cache, its limit above 49 MHz, its eclipse window, its "
-                + "flushing and its descriptor timer; widgets/mainwindow.cpp, the waits after a "
-                + "change of the dial (applyOperatingFrequencyTransition, displayDialFrequency, "
-                + "okToPost)";
+                + "interval, its spot cache, its limit above 49 MHz, its flushing and its "
+                + "descriptor timer; widgets/mainwindow.cpp, the waits after a change of the dial "
+                + "(applyOperatingFrequencyTransition, displayDialFrequency, okToPost)";
         }
         attribute sendSeconds : Integer = 121;
         attribute repeatSeconds : Integer = 300;
         attribute limitAboveHz : Integer = 49000000;
-        attribute eclipseHours : Integer = 6;
         attribute waitingMax : Integer = 2048;
         attribute flushSendMoments : Integer = 125;
         attribute templateSendMoments : Integer = 3;
@@ -526,7 +511,7 @@ package WsjtRustBandPicture {
                collector, each ReceptionReport one datagram in the IPFIX form PSK Reporter takes:
                the templates 0x50e2 and 0x50e3, the fields, their limits of length and the padding
                as WSJT-X writes them, with a header of the export time, the sequence number and the
-               observation domain ('CL-039-28'). */
+               observation domain. */
         @FollowsSource {
             reference = "PSK Reporter, pskreporter.info/pskdev.html; WSJT-X at the behaviour "
                 + "baseline: Network/PSKReporterIPFIX.cpp, Network/PSKReporter.hpp";

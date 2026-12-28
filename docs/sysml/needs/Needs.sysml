@@ -646,9 +646,10 @@ package WsjtRustNeeds {
             doc /* What the station does with the periods it receives. In FT4. */
             enum onlyReceiving {
                 doc /* Several periods are only received: the messages are decoded, ranked, and
-                       reported to PSK Reporter while the operator allows it. When he switches it
-                       off, what still waits is sent, and after it nothing is reported. Nothing is
-                       transmitted. */
+                       reported to PSK Reporter while the operator allows it. A station already
+                       reported and decoded again within repeatSeconds is not reported again;
+                       decoded again after them, it is. When he switches it off, what still waits is
+                       sent, and after it nothing is reported. Nothing is transmitted. */
             }
         }
         in course : Course default Course::onlyReceiving {

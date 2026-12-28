@@ -10,7 +10,9 @@ use std::time::{Duration, Instant};
 use wsjt_rust_settings::{Json, StationLetter};
 use wsjt_rust_ui::{ShackValue, ShackValueName, SourcedItem, StationValue};
 
-use crate::browser::{member, object, string, test_name, Browser, Failure, Place, HANGS, HELPER};
+use crate::browser::{
+    member, object, page_limit, string, test_name, Browser, Failure, Place, HELPER,
+};
 use crate::server::{Server, PAGE_BUILD};
 
 /// A constant of the page, as `words.mjs` states it for the SysmlModel's value:
@@ -475,7 +477,9 @@ impl Page {
         Page::started(browser, is_touch)
     }
 
-    fn started(browser: Browser, is_touch: bool) -> Self {
+    /// The test has the page from here on, so its waits have the limit of a page.
+    fn started(mut browser: Browser, is_touch: bool) -> Self {
+        browser.limit = page_limit();
         let mut page = Page {
             browser: ManuallyDrop::new(browser),
         };
@@ -601,14 +605,15 @@ impl Page {
     /// Waits until the script is true; a hang guard, no time of the product.
     #[track_caller]
     pub fn wait(&mut self, script: &str, what: &str) {
+        let limit = self.browser.limit;
         let started = Instant::now();
         loop {
             if self.eval(&format!("Boolean({script})")) == Json::Bool(true) {
                 return;
             }
             assert!(
-                started.elapsed() < HANGS,
-                "{what}: not true within {HANGS:?}: {script}"
+                started.elapsed() < limit,
+                "{what}: not true within {limit:?}: {script}"
             );
             std::thread::sleep(Duration::from_millis(20));
         }

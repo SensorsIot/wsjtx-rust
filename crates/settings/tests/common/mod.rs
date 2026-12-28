@@ -1115,7 +1115,6 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         contest_selected_at: v.contest_selected_at.clone(),
         shack_id: v.shack_id.clone(),
         psk_spots_read: v.psk_spots_read,
-        psk_spots_used: v.psk_spots_used,
         psk_spots_broker: v.psk_spots_broker.clone(),
         reception_reports_sent: v.reception_reports_sent,
         revision: v.revision,
