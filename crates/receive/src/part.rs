@@ -22,7 +22,7 @@ use crate::neighbours::{
 use crate::period::{decoder_runs, Period, Source};
 use crate::port::{
     DetailedSpectrumRow, FT8DecoderRun, FreeSlotStatus, HashedCallsignTable, LevelMark, NewSource,
-    PackedText, PeriodDecoded, ReceiveNotReady, SetRxOffset, SpectrumRow,
+    PackedText, PeriodDecoded, SetRxOffset, SpectrumRow,
 };
 use crate::rhythm;
 use crate::rows::{flattened, FinishedRows, Rows};
@@ -315,10 +315,6 @@ impl Receive {
 
     pub fn receive_ready(&self) -> bool {
         self.ready
-    }
-
-    pub fn not_ready_reason(&self) -> Option<ReceiveNotReady> {
-        (!self.ready).then_some(ReceiveNotReady::NoSliceAudio)
     }
 
     pub fn decoder_run_in_work(&self) -> bool {

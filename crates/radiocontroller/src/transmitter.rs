@@ -568,7 +568,6 @@ impl Core {
             tune_levels: levels.tune_levels.clone(),
             tx_powers: levels.tx_powers.clone(),
             level_mode: levels.level_mode(),
-            alc_known: levels.alc_known,
             finding: levels.finding,
             result: levels.result,
             meters: levels.meters,
