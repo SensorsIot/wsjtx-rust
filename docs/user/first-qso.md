@@ -4,34 +4,39 @@
 "synchronized": FT8 needs a right clock. If it does not, set the clock of the PC by the internet in the
 Windows settings.
 
-A contact, a QSO, can begin in three ways. In each, the program sends the right message after each answer and
-writes the finished QSO into the log at once, without a question. You then see "✓ Logged" with the callsign for
-a few seconds.
+A contact, a QSO, can begin in three ways. Once it has begun, the program sends the right message after each
+answer and writes the finished QSO into the log at once, without a question. You then see "✓ Logged" with the
+callsign for a few seconds.
 
 ## By hand: answer a station
 
 1. Look at **Band Activity**. A message that begins with CQ is from a station that wants a contact.
 2. Find a free place to transmit: green bars in the waterfall mark free places. Click one, and your
    transmit frequency goes there.
-3. **Double-click** the station's line. The program calls it in the next free period.
+3. **Double-click** the station's line. The program calls it as soon as it is your turn. A QSO that was running
+   ends.
 
-A single click only shows what is known of the station; it does not transmit. If the station does not
-answer, double-click another one.
+A single click transmits nothing: it only takes the callsign as the DX call. If the station does not answer, the
+program calls it several times and then gives up. You can double-click another one at any time.
 
 ## Call CQ
 
-Press **CQ**. The program calls at once; if a QSO is running, that QSO ends. When a station answers, the
-program works it.
+Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, double-click its
+line,** which shows your callsign first. The program does not answer by itself: until you double-click, it goes
+on calling CQ, and it stops after a number of calls without your answer. Then press **CQ** again.
 
 ## Let Auto work
 
-Press **Auto**. The button shows that Auto is on. The program now chooses stations and works one after the
-other, without you. In **Strategy** you choose how it selects them.
+In **Strategy**, choose how the program selects stations. Then press **Auto**; the button now says **Auto on**. The
+program chooses stations and works one after the other, without you.
 
-If you double-click a station while Auto is on, that station comes next. The page shows it as **Next**;
-**Cancel** drops it.
+While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode and strategy are switched off. Switch Auto
+off to use them.
 
-Press **Auto** again to switch it off. That does not break off the QSO that is running.
+If you double-click a station while Auto is on, that station comes next; a QSO in which the other station has
+answered is finished first. The page shows it as **Next**, and **Cancel** drops it.
+
+Press **Auto on** to switch it off. That does not break off the QSO that is running.
 
 You are responsible for what your station sends. Stay near it, and follow the rules of your licence. Some
 contests and awards do not allow automatic contacts.
@@ -43,8 +48,9 @@ contests and awards do not allow automatic contacts.
 | **Halt QSO** | Ends the QSO of this station and drops the next one. A transmission on the air runs to its end. Auto stays on and goes on with another station. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
-After Emergency halt nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the program
-has stopped by itself, for example because of the SWR, the page says why and what clears it.
+After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the
+program has stopped by itself, for example because of the SWR, the page shows "Emergency halt" with the reason,
+and what clears it: a Tune.
 
 To end the day, press **Stop server**: closing the window [does not stop the
 program](installing.md#close-the-window-or-stop-the-program).

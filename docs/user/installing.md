@@ -19,7 +19,8 @@ After a restart of the PC the program does not start by itself. Start it from th
 Then go on with [the radio](radio.md). The line "No log file · the shack log started empty" is normal at the
 first start.
 
-If you have settings in another folder already, press **Use another directory** instead and name that folder.
+If you have settings in another folder already, press **Use another directory** instead, type its path and press
+**Use this directory**. Then press **Stop server** and start the program again.
 
 ## Close the window, or stop the program
 

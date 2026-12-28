@@ -26,18 +26,20 @@ the program sets them back: choose the band on the page.
 Press **Settings** at the top of the page and choose the tab **Radio**.
 
 1. In **Radio**, choose your model, for example "Icom IC-7300". You need not name a serial port or a speed:
-   the program looks for the radio itself, which can take a little while. When it has found it, the line
-   "Radio not ready" goes away.
+   the program looks for the radio itself, which can take a little while.
 2. In **Soundcard input**, choose the sound that comes from the radio. The IC-7300 is a "USB Audio CODEC".
-3. In **Soundcard output**, choose the same device. **Do not choose the loudspeakers of the PC.**
+3. In **Soundcard output**, choose the same device. **Do not choose the loudspeakers of the PC.** Once the
+   radio is found and its sound is open, the line "Radio not ready" goes away.
 4. If the radio is not in these lists, connect it and press **Refresh**.
 5. Press **Close**.
 
-The page now shows the station with its waterfall. Choose the **Band** and the **Mode**, FT8 or FT4. Within
-about half a minute, the stations heard appear under Band Activity, if the band is open.
+The page now shows the station with its waterfall. Choose the **Mode**, FT8 or FT4, and then the **Band**. Where
+a band has several frequencies, the list shows each: the usual one for FT8 on 20 m is "20m · 14.074000 MHz".
+Within about half a minute, the stations heard appear under Band Activity, if the band is open.
 
-If the line "Radio not ready" stays, look whether another program uses the radio, for example WSJT-X or a log
-program: only one can. The PC may also lack the USB driver, which Icom offers for the IC-7300.
+If the line "Radio not ready" stays, it names the reason. At "no link to the radio", look whether another program
+uses the radio, for example WSJT-X or a log program: only one can. The PC may also lack the USB driver, which
+Icom offers for the IC-7300. At "the soundcard input is not open", choose the sound again.
 
 ## Set the output power
 
@@ -62,7 +64,8 @@ whether the frequency is free.
 2. Look at **SWR**, **ALC** and **Po** at the top of the page. If the SWR is high, end the tone and put the
    antenna right.
 3. Press **Settings** in the station's own row of buttons, and there **Set level**. The program sends the tone
-   again, raises the sound to the radio until the ALC shows, and keeps the level it found for this band.
+   again, raises the sound to the radio until the power is reached or the ALC shows, and keeps the level it
+   found for this band.
 
 Do this once for each band. The program says when something is not right:
 
@@ -70,7 +73,8 @@ Do this once for each band. The program says when something is not right:
 | --- | --- |
 | SWR high | Check the antenna and the tuner. |
 | SWR fault · no transmission until a Tune tone runs clean | Put the antenna right, then press **Tune**. |
-| Output power low, or Output power not reached at low ALC | Check **DATA MOD** at the radio, and its USB MOD level. |
+| Output power low | Check **DATA MOD** at the radio, and its USB MOD level. |
+| Output power not reached at low ALC · audio drive held below the ALC limit | The radio gives less power than you set. Check the antenna and the tuner, then press **Set level** again. |
 | ALC too high · audio drive lowered | Nothing: the program has lowered the sound. If it comes again, press **Set level**. |
 
 Go on with [the first contact](first-qso.md).
