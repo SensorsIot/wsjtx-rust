@@ -368,6 +368,36 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   };
 }
 
+/** Keeps a list at its end through every change of its height and of its rows, until the operator
+ * scrolls it up, and again once its end is in sight.
+ * @param {HTMLElement} list the element that scrolls
+ * @param {HTMLElement} rows what it scrolls
+ * @returns {{look(): void, settle(): void}} look takes note of where the operator has scrolled it, before
+ *   its rows change; settle puts it to its end where it is kept there, after a change */
+function keepAtEnd(list, rows) {
+  let isKept = true;
+  /** The heights at the last settle. */
+  let settled = "";
+  const heights = () => `${list.clientHeight}/${list.scrollHeight}`;
+  const look = () => {
+    // A list that is not shown has no height and no end. At other heights than the last ones it is not
+    // the operator who left the end: settle follows.
+    if (list.clientHeight === 0 || heights() !== settled) return;
+    isKept = list.scrollHeight - list.scrollTop - list.clientHeight < 4;
+  };
+  const settle = () => {
+    if (isKept) list.scrollTop = list.scrollHeight;
+    settled = heights();
+    look();
+  };
+  list.addEventListener("scroll", look, { passive: true });
+  // A lower list gives no event `scroll`.
+  const changes = new list.ownerDocument.defaultView.ResizeObserver(settle);
+  changes.observe(list);
+  changes.observe(rows);
+  return { look, settle };
+}
+
 /** Builds RxFrequency.
  * @param {HTMLElement} place
  * @param {(met: object) => void} call
@@ -384,6 +414,7 @@ export function buildRxFrequency(place, call) {
   const rows = make(document, "div", { class: "rows", role: "presentation" });
   list.append(buildHeader(document, true), rows);
   place.append(make(document, "div", { class: "list-title" }, make(document, "span", { text: "Rx Frequency" }), heard), list);
+  const end = keepAtEnd(list, rows);
 
   let shown = null;
   /** How many of the socket's rows Erase has taken away. */
@@ -409,7 +440,6 @@ export function buildRxFrequency(place, call) {
   function draw(values, display) {
     const mode = values.get("operating_mode");
     const isTxShown = display?.tx_messages_to_rx_frequency !== false;
-    const isAtEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 4;
     const built = [];
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
@@ -437,8 +467,9 @@ export function buildRxFrequency(place, call) {
         build: () => receivedRow(document, met, mode, { isRx: true }),
       });
     });
+    end.look();
     setRows(rows, built);
-    if (isAtEnd) list.scrollTop = list.scrollHeight;
+    end.settle();
   }
 
   return {
