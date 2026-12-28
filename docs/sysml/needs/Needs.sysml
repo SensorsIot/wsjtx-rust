@@ -592,10 +592,10 @@ package WsjtRustNeeds {
             doc /* What a station does while an external log listens, and what that log gets. */
             enum operating {
                 doc /* A station decodes a period, changes its band and logs a QSO. The external log
-                       gets, under the Id of the station, each decoded message of that period once as
-                       Decode, one Clear and a Status with the new dial frequency at the change of
-                       the band, and the QSO once as QSO Logged and then as Logged ADIF, both with
-                       the values its record has. */
+                       gets, under the Id of the station, each decoded message of that period once
+                       as Decode, one Clear and a Status with the new dial frequency at the change
+                       of the band, and the QSO once as QSO Logged and then as Logged ADIF, both
+                       with the values its record has. */
             }
         }
         in course : Course default Course::operating {
