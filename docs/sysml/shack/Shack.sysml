@@ -397,7 +397,7 @@ package WsjtRustShack {
                        the starting shack waits, and ends once it has shown the operator the main
                        window of that shack or told him why not ('CL-005-22'). Once it holds the PC
                        itself,
-                       it makes the dataDirectory ready ('CL-005-19', 'CL-005-20'), then waits for
+                       it makes the dataDirectory ready ('CL-005-19'), then waits for
                        the shack log's read at its start ('CL-005-09'), and it and its stations take
                        up the state they kept ('CL-045-04'). */
             }
@@ -556,8 +556,7 @@ package WsjtRustShack {
                    */
         }
         enum dataDirectoryNotReady {
-            doc /* The dataDirectory could not be created ('CL-005-19') or is not ready for one of
-                   the reasons of 'CL-005-20'. */
+            doc /* The dataDirectory could not be created ('CL-005-19'). */
         }
         enum shackLogUnusable {
             doc /* The shack log's read of its files at the start ended with readError

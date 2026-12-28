@@ -485,7 +485,6 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
-        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         require WsjtRustSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-005-21' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-005-24' { in :>> settings = shack.settings; }
@@ -557,7 +556,6 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustShackRequirements::'CL-005-20' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
