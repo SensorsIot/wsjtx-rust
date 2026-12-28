@@ -5,7 +5,7 @@
 //! - `course`: a course on `program`, checked at each step from its start to its end.
 //! - `external_log`: a reader of what an external log is given of a logged QSO.
 //! - `gzip`: a reader of gzip of the tests' own.
-//! - `ipfix`: a reader of the reports to PSK Reporter of the tests' own.
+//! - `ipfix`: PSK Reporter's collector, with a reader of the reports of the tests' own.
 //! - `web`: the far end of the operator link, a WebSocket client of the tests' own.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.

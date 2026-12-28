@@ -182,18 +182,19 @@ fn nobody_is_called_while_receive_is_not_ready() {
     calls_again(&mut b);
 }
 
-// Factor: contextReason=callsignNotStandard
-// Proves: TC-039-004-N
+// Proves: TC-039-004
 #[test]
 fn nobody_is_called_without_a_standard_callsign_or_without_a_grid_locator() {
     for callsign in ["PJ4/HB9BLA", ""] {
         let mut b = Bench::with(keys(), |_| {}, |v| v.callsign = callsign.into(), |_| {});
         waits_for(&mut b, WaitReason::CallsignOrGridUnusable);
-        b.settings(SettingsAttribute::Callsign, |v| v.callsign = OWN.into());
-        calls_again(&mut b);
     }
     let mut b = Bench::with(keys(), |_| {}, |v| v.grid_locator = String::new(), |_| {});
     waits_for(&mut b, WaitReason::CallsignOrGridUnusable);
+    b.settings(SettingsAttribute::GridLocator, |v| {
+        v.grid_locator = shack::OWN_GRID.into();
+    });
+    calls_again(&mut b);
 }
 
 // Factor: contextReason=callsignNotStandard
@@ -261,8 +262,7 @@ fn nobody_is_called_from_a_list_off_the_band_to_one_on_it() {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
-// Factor: contextReason=noReceive; every two neighbouring reasons at once, from the requirement
-// Proves: TC-039-004-P
+// Proves: TC-039-004
 #[test]
 fn of_two_reasons_the_first_is_named() {
     let mut b = Bench::with(
@@ -270,7 +270,7 @@ fn of_two_reasons_the_first_is_named() {
         |s| s.values.activity = Activity::FieldDay,
         |v| {
             v.receive_ready = false;
-            v.callsign = String::new();
+            v.grid_locator = String::new();
         },
         |_| {},
     );
@@ -278,7 +278,9 @@ fn of_two_reasons_the_first_is_named() {
     b.set_receive_ready(true);
     let reason = WaitReason::CallsignOrGridUnusable;
     assert_eq!(b.auto.wait_reason(), Some(reason), "with activitySet");
-    b.settings(SettingsAttribute::Callsign, |v| v.callsign = OWN.into());
+    b.settings(SettingsAttribute::GridLocator, |v| {
+        v.grid_locator = shack::OWN_GRID.into();
+    });
     let off_band = How {
         off_band: true,
         ..AS_EVER
