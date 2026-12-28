@@ -62,7 +62,7 @@ package WsjtRustBandPictureRequirements {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-068'> 'Who hears the station through a feed outage' {

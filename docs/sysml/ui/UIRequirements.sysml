@@ -428,7 +428,7 @@ package WsjtRustUIRequirements {
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-49'>
@@ -440,7 +440,7 @@ package WsjtRustUIRequirements {
              Where the row's other station has itself heard the own station, a stronger mark stands
              in its place, with or without a gridSquare.
              The mark says why. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-048'> 'The marks come, name their reason and go with the spots' {
