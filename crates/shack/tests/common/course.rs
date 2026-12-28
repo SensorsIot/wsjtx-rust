@@ -22,12 +22,51 @@ use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{ActAnswer, StationAct};
 
 use super::adif::{adif_records, field, AdifRecord};
-use super::program::{log_file, period_ms, taken, Start, TestProgram, Tone, STEP_MS};
+use super::program::{log_file, period_ms, taken, Start, TestProgram, Tone, CALLSIGN, STEP_MS};
 use super::signal::{self, signal, Signal};
 
 /// Where the other station is heard, unless the test says otherwise.
 pub const OTHER_HZ: f64 = 1200.0;
 pub const OTHER_SNR_DB: f64 = -5.0;
+
+/// Another station of a course, always at its own place on the band.
+#[derive(Debug, Clone, Copy)]
+pub struct Other {
+    pub callsign: &'static str,
+    pub grid: &'static str,
+    pub hz: f64,
+    pub snr_db: f64,
+}
+
+impl Other {
+    pub const fn new(callsign: &'static str, grid: &'static str, hz: f64) -> Other {
+        Other {
+            callsign,
+            grid,
+            hz,
+            snr_db: OTHER_SNR_DB,
+        }
+    }
+
+    pub fn sends(&self, content: &str) -> Signal {
+        signal(content, self.hz).snr(self.snr_db)
+    }
+
+    /// His CQ; `directive` is empty or a word with a space after it.
+    pub fn cq(&self, directive: &str) -> Signal {
+        self.sends(&format!("CQ {directive}{} {}", self.callsign, self.grid))
+    }
+
+    /// His message to the shack that ends with this.
+    pub fn says(&self, end: &str) -> Signal {
+        self.sends(&format!("{CALLSIGN} {} {end}", self.callsign))
+    }
+
+    /// He calls the shack with his grid locator.
+    pub fn calls(&self) -> Signal {
+        self.says(self.grid)
+    }
+}
 
 /// How long after the last sample the release may come: the station gives the transmitter back, a
 /// reading in work ends, and the release goes out, each at most a step, with one for its end.
@@ -150,8 +189,8 @@ impl Course {
         }
     }
 
-    /// The report the shack gives for this message, heard before: its SNR with its sign and two
-    /// digits ('CL-010-12').
+    /// The report the shack gives in a QSO started on this message, heard before: its SNR with its
+    /// sign and two digits ('CL-010-01', 'CL-010-12').
     #[track_caller]
     pub fn report_for(&self, content: &str) -> String {
         let heard = self.program.heard(A, content).expect("heard before");
@@ -189,6 +228,30 @@ impl Course {
         assert!(taken(&answer), "Auto: {answer:?}");
         self.run_until("Auto", self.period(), |p| p.auto_on(A) == on);
         self.halted &= !on;
+    }
+
+    /// The operator's Halt QSO: at once there is nothing to send; what is on the air goes on to its
+    /// end.
+    #[track_caller]
+    pub fn halts_qso(&self) {
+        let answer = self.program.halt_qso(A);
+        assert!(taken(&answer), "Halt QSO: {answer:?}");
+        self.qso_halted_at_once();
+    }
+
+    /// The input AudioEndpoint goes, so that receive turns not ready, which halts the QSO at once.
+    #[track_caller]
+    pub fn receive_turns_not_ready(&self) {
+        self.program.audio.input_there(false);
+        self.qso_halted_at_once();
+        assert!(!self.program.receive_ready(A), "receive not ready");
+    }
+
+    #[track_caller]
+    fn qso_halted_at_once(&self) {
+        self.run_until("nothing to send", 5 * STEP_MS, |p| {
+            p.message_to_send(A).is_none() && p.other_callsign(A).is_none()
+        });
     }
 
     /// The operator asks for an emergency halt: what is on the air ends at once, and `sends` is

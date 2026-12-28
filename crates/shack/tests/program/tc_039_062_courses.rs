@@ -1,0 +1,284 @@
+//! TC-039-062 'Auto works the top line, one QSO after another': its courses, on the assembled
+//! program with TestFakes at the OutsideThings and the test's clock. What holds in every course,
+//! `common::course` checks at each step.
+
+use wsjt_rust_auto::{LeaveReason, Leaving};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{
+    contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
+    MultiplierRule, OperatingMode, PointsRule,
+};
+use wsjt_rust_ui::{StationValue, StationValueName};
+
+use crate::common::adif::field;
+use crate::common::course::{Course, Other};
+use crate::common::program::{period_ms, taken, RadioSetup, Start};
+use crate::common::signal::Signal;
+use crate::common::TestFolder;
+
+fn started(folder: &TestFolder) -> Course {
+    let start = Start::in_folder(folder, RadioSetup::Cat);
+    Course::start(&start, OperatingMode::Ft4)
+}
+
+/// Auto calls this station on his CQ, he answers at once, and the QSO is logged; `also` is on the
+/// band in both periods in which he sends.
+#[track_caller]
+fn works(course: &mut Course, other: &Other, also: &[Signal]) {
+    let call = other.callsign;
+    let report = course.report_for(&other.cq("").text);
+    course.sends(&format!("{call} K1ABC FN42"));
+    course.hears_all(&with(other.says("-10"), also));
+    course.sends(&format!("{call} K1ABC R{report}"));
+    course.hears_all(&with(other.says("RR73"), also));
+    course.logs(call);
+    course.sends(&format!("{call} K1ABC 73"));
+}
+
+/// The rest of a QSO whose other station has called the shack, from the report on.
+#[track_caller]
+fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
+    let call = other.callsign;
+    let report = course.report_for(&other.calls().text);
+    course.sends(&format!("{call} K1ABC {report}"));
+    course.hears_all(&with(other.says("R-10"), also));
+    course.logs(call);
+    course.sends(&format!("{call} K1ABC RR73"));
+}
+
+fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
+    let mut signals = vec![first];
+    signals.extend_from_slice(also);
+    signals
+}
+
+// Proves: TC-039-062
+#[test]
+fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
+    const WANTED: Other = Other::new("W3ABC", "FM19", 700.0);
+    const NEAR: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    const FAR: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("K6ABC", "CM87", 2300.0)
+    };
+    /// The farthest of all, whose CQ is for Europe.
+    const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    const ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_changed(A, |strategy| {
+        strategy.auto_keys.cq_when_idle = true;
+        strategy.auto_keys.cq_wait_periods = 4;
+    });
+    course.program.wants(WANTED.callsign);
+    course.sets_auto(true);
+
+    let not_for_us = NOT_FOR_US.cq("EU ");
+    let others = [NEAR.cq(""), FAR.cq(""), not_for_us.clone()];
+    course.hears_all(&with(WANTED.cq(""), &others));
+    let number = |cq: &Signal| {
+        let heard = course.program.heard(A, &cq.text).expect("heard");
+        heard.message_number
+    };
+    let last = number(&FAR.cq(""));
+    for other in [&WANTED, &NEAR] {
+        assert!(number(&other.cq("")) < last, "{FAR:?} decoded last");
+    }
+    works(&mut course, &WANTED, &others);
+    course.hears_all(&others);
+    works(&mut course, &FAR, &[NEAR.cq(""), not_for_us.clone()]);
+    course.hears_all(&[NEAR.cq(""), not_for_us.clone()]);
+    works(&mut course, &NEAR, std::slice::from_ref(&not_for_us));
+
+    course.hears_all(&[not_for_us]);
+    let cq = "CQ K1ABC FN42";
+    let within = 10 * period_ms(OperatingMode::Ft4);
+    course.run_until("Auto's CQ", within, |p| {
+        p.message_to_send(A).as_deref() == Some(cq)
+    });
+    course.sends(cq);
+    course.hears_all(&[ANSWERS.calls()]);
+    works_caller(&mut course, &ANSWERS, &[]);
+    course.sets_auto(false);
+    course.ends();
+}
+
+// Proves: TC-039-062
+#[test]
+fn a_caller_comes_first_and_a_station_that_does_not_answer_is_left_until_he_calls() {
+    const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    const CALLER: Other = Other::new("DL1XYZ", "JN58", 700.0);
+    /// Farther than the caller, and does not answer.
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    /// Of the excluded DXCCEntity as the caller is, and calls CQ.
+    const EXCLUDED: Other = Other::new("DK5AB", "JO62", 2300.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_changed(A, |strategy| {
+        let germany = DXCCEntityEntry {
+            kind: DXCCEntityEntryKind::DxccEntity,
+            value: "Fed. Rep. of Germany".into(),
+            bands: None,
+        };
+        strategy.ranking_keys.dxcc_entities.excluded.push(germany);
+    });
+    let keys = course.program.selected_strategy(A).auto_keys;
+    assert_eq!(keys.leave_mode, LeaveMode::Calls);
+    assert!(!keys.cq_when_idle);
+    course.sets_auto(true);
+
+    let excluded = EXCLUDED.cq("");
+    course.hears_all(&[ANSWERS.cq(""), excluded.clone()]);
+    let on_the_band = [CALLER.calls(), SILENT.cq(""), excluded.clone()];
+    works(&mut course, &ANSWERS, &on_the_band);
+    course.hears_all(&on_the_band);
+    let silent = [SILENT.cq(""), excluded.clone()];
+    works_caller(&mut course, &CALLER, &silent);
+
+    for _ in 0..keys.leave_calls.expect("leaveCalls") {
+        course.hears_all(&silent);
+        course.sends("JA1ABC K1ABC FN42");
+    }
+    course.hears_all(&silent);
+    course.sends_nothing(1);
+    let left = Leaving {
+        other_callsign: SILENT.callsign.into(),
+        leave_reason: LeaveReason::Repetitions,
+    };
+    assert_eq!(
+        course.program.station_value(A, StationValueName::Left),
+        Some(StationValue::Left(Some(left)))
+    );
+    course.hears_all(&silent);
+    course.sends_nothing(1);
+
+    course.hears_all(&[SILENT.calls(), excluded.clone()]);
+    works_caller(&mut course, &SILENT, std::slice::from_ref(&excluded));
+    course.hears_all(&[excluded]);
+    course.ends();
+}
+
+/// A contest with a contest serial and Multipliers, which no shipped one has.
+fn contest_with_serial() -> Contest {
+    let shipped = contest_table().swap_remove(0);
+    let mut contest = Contest {
+        id: "test_rtty".into(),
+        adif_contest_id: None,
+        name: "Test RTTY".into(),
+        contest_special_activity: Activity::Rtty,
+        cq_words: vec!["RU".into()],
+        bands: vec!["20m".into()],
+        points_rule: PointsRule::OnePlusPer500KmUp,
+        multiplier_rule: MultiplierRule::FieldPerBand,
+        ..shipped
+    };
+    contest.auto_keys.cq_when_idle = false;
+    contest
+}
+
+/// The RST the shack gives in the contest for this message: 5, then (report + 36) / 6 cut to a
+/// whole number from 2 to 9, then 9.
+#[track_caller]
+fn rst_for(course: &Course, content: &str) -> String {
+    let heard = course.program.heard(A, content).expect("heard before");
+    format!("5{}9", ((heard.snr_db + 36) / 6).clamp(2, 9))
+}
+
+// Proves: TC-039-062
+#[test]
+fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goes_up() {
+    const CALLER: Other = Other::new("W6ABC", "CM87", 700.0);
+    const NEW_MULTIPLIER: Other = Other::new("N5KO", "EM12", 1200.0);
+    /// Farther, so of more points, but in the caller's field.
+    const MORE_POINTS: Other = Other::new("K6XYZ", "CM95", 1700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    let program = &course.program;
+    let answer = program.set_special_activity(A, Activity::None, Some("DX"));
+    assert!(taken(&answer), "the QSO exchange: {answer:?}");
+    program.contest_selected(A, contest_with_serial());
+    course.sets_auto(true);
+
+    let cqs = [NEW_MULTIPLIER.cq("RU "), MORE_POINTS.cq("RU ")];
+    let mut rsts = Vec::new();
+    // He calls again: the report goes again, and the contest serial with it is the same.
+    for _ in 0..2 {
+        course.hears_all(&with(CALLER.calls(), &cqs));
+        let rst = rst_for(&course, &CALLER.calls().text);
+        course.sends(&format!("W6ABC K1ABC {rst} 0001"));
+        rsts.push(rst);
+    }
+    course.hears_all(&with(CALLER.says("R 579 0012"), &cqs));
+    course.logs(CALLER.callsign);
+    course.sends("W6ABC K1ABC RR73");
+
+    for (other, his, ours, also) in [
+        (NEW_MULTIPLIER, "0013", "0002", &cqs[1..]),
+        (MORE_POINTS, "0014", "0003", &[]),
+    ] {
+        let call = other.callsign;
+        course.hears_all(&with(other.cq("RU "), also));
+        // Under rtty a call begins with Tx2 ('CL-010-12').
+        let rst = rst_for(&course, &other.cq("RU ").text);
+        course.sends(&format!("{call} K1ABC {rst} {ours}"));
+        rsts.push(rst);
+        course.hears_all(&with(other.says(&format!("R 579 {his}")), also));
+        course.logs(call);
+        course.sends(&format!("{call} K1ABC RR73"));
+    }
+
+    let records = course.records();
+    let expected = [
+        (&rsts[1], "0001", "0012"),
+        (&rsts[2], "0002", "0013"),
+        (&rsts[3], "0003", "0014"),
+    ];
+    assert_eq!(records.len(), expected.len());
+    for (record, (rst, ours, his)) in records.iter().zip(expected) {
+        for (name, value) in [
+            ("rst_sent", rst.as_str()),
+            ("rst_rcvd", "579"),
+            ("stx", ours),
+            ("srx", his),
+        ] {
+            assert_eq!(field(record, name), Some(value), "{name}: {record:?}");
+        }
+    }
+    course.ends();
+}
+
+// Proves: TC-039-062
+#[test]
+fn auto_switched_off_ends_an_answered_qso_at_its_end_and_a_call_without_an_answer_at_once() {
+    const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    const NEXT: Other = Other::new("N5KO", "EM12", 1700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.sets_auto(true);
+    course.hears_all(&[ANSWERS.cq("")]);
+    course.sends("W9XYZ K1ABC FN42");
+    course.hears_all(&[ANSWERS.says("-10"), NEXT.cq("")]);
+    course.sets_auto(false);
+    let report = course.report_for("CQ W9XYZ EN37");
+    course.sends(&format!("W9XYZ K1ABC R{report}"));
+    course.hears_all(&[ANSWERS.says("RR73"), NEXT.cq("")]);
+    course.logs(ANSWERS.callsign);
+    course.sends("W9XYZ K1ABC 73");
+    for _ in 0..2 {
+        course.hears_all(&[NEXT.cq("")]);
+        course.sends_nothing(1);
+    }
+
+    course.sets_auto(true);
+    course.hears_all(&[NEXT.cq("")]);
+    course.begins("N5KO K1ABC FN42");
+    course.run(1000);
+    course.sets_auto(false);
+    course.transmission_ends();
+    course.hears_all(&[NEXT.cq("")]);
+    course.ends();
+}

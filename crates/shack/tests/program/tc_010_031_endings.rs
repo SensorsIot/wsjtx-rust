@@ -1,0 +1,258 @@
+//! TC-010-031 'A QSO or a CQ ended, and nothing sent after it': its endings, on the assembled
+//! program with TestFakes at the OutsideThings and the test's clock. What holds in every one,
+//! `common::course` checks at each step.
+
+use wsjt_rust_auto::{LeaveReason, Leaving, WaitReason};
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
+use wsjt_rust_ui::{StationValue, StationValueName};
+
+use crate::common::course::Course;
+use crate::common::program::{period_ms, RadioSetup, Start, OTHER};
+use crate::common::TestFolder;
+
+const CQ: &str = "CQ K1ABC FN42";
+const HIS_CQ: &str = "CQ W9XYZ EN37";
+const OUR_CALL: &str = "W9XYZ K1ABC FN42";
+const HIS_REPORT: &str = "K1ABC W9XYZ -10";
+
+/// Started, with these keys altered in the operating strategy selected.
+fn started_with(folder: &TestFolder, change: impl FnOnce(&mut AutoKeys)) -> Course {
+    let start = Start::in_folder(folder, RadioSetup::Cat);
+    let course = Course::start(&start, OperatingMode::Ft4);
+    course
+        .program
+        .strategy_changed(A, |strategy| change(&mut strategy.auto_keys));
+    course
+}
+
+/// Our answer to HIS_REPORT, in a QSO started on this message of his.
+#[track_caller]
+fn our_report(course: &Course, started_on: &str) -> String {
+    format!("W9XYZ K1ABC R{}", course.report_for(started_on))
+}
+
+#[track_caller]
+fn left_with(course: &Course, leave_reason: LeaveReason) {
+    let left = Leaving {
+        other_callsign: OTHER.into(),
+        leave_reason,
+    };
+    assert_eq!(
+        course.program.station_value(A, StationValueName::Left),
+        Some(StationValue::Left(Some(left)))
+    );
+}
+
+// Proves: TC-010-031
+#[test]
+fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next() {
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |keys| keys.cq_calls = 2);
+    for _ in 0..2 {
+        course.starts_cq();
+        for _ in 0..2 {
+            course.sends(CQ);
+        }
+        course.sends_nothing(3);
+    }
+    course.ends();
+}
+
+// Proves: TC-010-031
+#[test]
+fn with_auto_on_a_cq_without_an_answer_comes_again_after_the_quiet_periods() {
+    const QUIET: i64 = 4;
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |keys| {
+        keys.cq_when_idle = true;
+        keys.cq_wait_periods = 1;
+        keys.cq_calls = 2;
+        keys.cq_quiet_periods = QUIET;
+    });
+    let period = period_ms(OperatingMode::Ft4);
+    course.sets_auto(true);
+    course.run_until("Auto's CQ", 4 * period, |p| {
+        p.message_to_send(A).as_deref() == Some(CQ)
+    });
+    course.sends(CQ);
+    course.sends(CQ);
+    course.run_until("the end of the CQ", 2 * period, |p| {
+        p.message_to_send(A).is_none()
+    });
+    course.run_until("Auto's next CQ", (QUIET + 3) * period, |p| {
+        p.message_to_send(A).as_deref() == Some(CQ)
+    });
+    course.sends(CQ);
+    // The CQ ends at the list of the period after it; the quiet lists follow, and at the next one,
+    // of an own period, Auto starts: the CQ goes out in the own period after that.
+    let sent = course.program.sent_items(A);
+    let periods = (sent[2].period_start_ms - sent[1].period_start_ms) / period;
+    assert_eq!(periods, 1 + QUIET + 1 + 2, "periods from CQ to CQ");
+    course.sets_auto(false);
+    course.ends();
+}
+
+/// Auto is on. OTHER answers our call and then sends the same message in every period: our answer
+/// goes `times` times, he is left with this LeaveReason, and gets nothing though he goes on.
+#[track_caller]
+fn repeats_without_end(times: usize, reason: LeaveReason, change: impl FnOnce(&mut AutoKeys)) {
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, change);
+    course.sets_auto(true);
+    course.hears(HIS_CQ);
+    course.sends(OUR_CALL);
+    for _ in 0..times {
+        course.hears(HIS_REPORT);
+        let report = our_report(&course, HIS_CQ);
+        course.sends(&report);
+    }
+    for _ in 0..3 {
+        course.hears(HIS_REPORT);
+        course.sends_nothing(1);
+        left_with(&course, reason);
+    }
+    course.ends();
+}
+
+// Proves: TC-010-031
+#[test]
+fn a_station_that_repeats_without_end_is_left_by_calls() {
+    repeats_without_end(3, LeaveReason::Repetitions, |keys| {
+        assert_eq!(keys.leave_mode, LeaveMode::Calls);
+        keys.leave_calls = Some(3);
+        keys.leave_calls_heard = Some(3);
+    });
+}
+
+// Proves: TC-010-031
+#[test]
+fn a_station_that_repeats_without_end_is_left_by_until_logged() {
+    // One minute holds 4 own periods of FT4.
+    repeats_without_end(4, LeaveReason::Gone, |keys| {
+        keys.leave_mode = LeaveMode::UntilLogged;
+        keys.leave_calls = None;
+        keys.leave_calls_heard = None;
+        keys.gone_minutes = Some(1);
+    });
+}
+
+// Proves: TC-010-031
+#[test]
+fn a_station_that_repeats_without_end_is_left_by_contest() {
+    // Two transmissions on each of two frequencies.
+    repeats_without_end(4, LeaveReason::TxChangesUsed, |keys| {
+        keys.leave_mode = LeaveMode::Contest;
+        keys.leave_calls = None;
+        keys.leave_calls_heard = None;
+        keys.tx_changes = Some(1);
+        keys.move_every_heard = 2;
+        keys.move_every_not_heard = 2;
+        keys.move_every_no_reports = 2;
+    });
+}
+
+// Proves: TC-010-031
+#[test]
+fn receive_that_turns_not_ready_ends_the_qso_and_nothing_is_sent_when_it_is_back() {
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |_| ());
+    course.hears(HIS_CQ);
+    course.double_clicks(HIS_CQ);
+    course.sends(OUR_CALL);
+    course.hears(HIS_REPORT);
+    let report = our_report(&course, HIS_CQ);
+    course.begins(&report);
+    course.run(1000);
+    course.receive_turns_not_ready();
+    course.transmission_ends();
+    course.sends_nothing(2);
+
+    course.program.audio.input_there(true);
+    let within = 10 * period_ms(OperatingMode::Ft4);
+    course.run_until("receive ready again", within, |p| p.receive_ready(A));
+    course.hears(HIS_REPORT);
+    course.ends();
+}
+
+// Proves: TC-010-031
+#[test]
+fn with_auto_on_nothing_is_sent_while_receive_is_not_ready() {
+    let folder = TestFolder::new();
+    // With receive ready Auto would call CQ once it has nobody to call.
+    let mut course = started_with(&folder, |keys| {
+        keys.cq_when_idle = true;
+        keys.cq_wait_periods = 4;
+    });
+    course.sets_auto(true);
+    course.hears(HIS_CQ);
+    course.sends(OUR_CALL);
+    course.hears(HIS_REPORT);
+    let report = our_report(&course, HIS_CQ);
+    course.begins(&report);
+    course.run(1000);
+    course.receive_turns_not_ready();
+    course.transmission_ends();
+    course.sends_nothing(4);
+    assert!(course.program.auto_on(A), "Auto stays on");
+    assert_eq!(
+        course
+            .program
+            .station_value(A, StationValueName::WaitReason),
+        Some(StationValue::WaitReason(Some(WaitReason::NoReceive)))
+    );
+    course.ends();
+}
+
+// Proves: TC-010-031
+#[test]
+fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_double_click() {
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |_| ());
+    course.hears(HIS_CQ);
+    course.double_clicks(HIS_CQ);
+    course.sends(OUR_CALL);
+    course.hears(HIS_REPORT);
+    let report = our_report(&course, HIS_CQ);
+    course.sends(&report);
+
+    course.hears("CQ N5KO EM12");
+    course.double_clicks("CQ N5KO EM12");
+    course.begins("N5KO K1ABC FN42");
+    course.run(1000);
+    course.halts_qso();
+    course.transmission_ends();
+    for his in [HIS_REPORT, "K1ABC N5KO -10"] {
+        course.hears(his);
+        course.sends_nothing(1);
+    }
+
+    course.hears(HIS_REPORT);
+    course.double_clicks(HIS_REPORT);
+    course.begins(&our_report(&course, HIS_REPORT));
+    course.run(1000);
+    course.halts_qso();
+    course.transmission_ends();
+    course.ends();
+}
+
+// Proves: TC-010-031
+#[test]
+fn a_station_not_heard_again_after_auto_went_off_is_given_up() {
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |_| ());
+    let keys = course.program.selected_strategy(A).auto_keys;
+    assert_eq!(keys.leave_mode, LeaveMode::Calls);
+    course.sets_auto(true);
+    course.hears(HIS_CQ);
+    course.sends(OUR_CALL);
+    course.hears(HIS_REPORT);
+    course.sets_auto(false);
+    let report = our_report(&course, HIS_CQ);
+    for _ in 0..keys.leave_calls.expect("leaveCalls") {
+        course.sends(&report);
+    }
+    course.sends_nothing(1);
+    left_with(&course, LeaveReason::Repetitions);
+    course.ends();
+}

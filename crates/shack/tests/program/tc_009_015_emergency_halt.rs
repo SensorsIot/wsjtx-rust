@@ -59,7 +59,7 @@ fn released_after(program: &TestProgram, from: usize) {
 
 /// The clock goes on two periods, and nothing is keyed from `from` on.
 #[track_caller]
-pub fn nothing_keyed_from(program: &TestProgram, from: usize) {
+fn nothing_keyed_from(program: &TestProgram, from: usize) {
     program.run(2 * PERIOD_MS);
     assert_eq!(
         program.record.first_from(from, is_key),

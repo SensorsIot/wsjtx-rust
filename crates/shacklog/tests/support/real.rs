@@ -250,19 +250,6 @@ impl RealSettings {
         self.ask(st::SettingsConnection::ShackSettingsUI, request);
     }
 
-    /// The operator selects a contest for the shack in a StationUI, which the settings take.
-    pub fn select_contest(&self, id: &str) {
-        self.select(Some(id.into()));
-    }
-
-    fn select(&self, contest_id: Option<String>) {
-        let request = st::SettingsRequest::SelectContest(st::SelectContest { contest_id });
-        self.ask(
-            st::SettingsConnection::SettingsUI(st::StationLetter::A),
-            request,
-        );
-    }
-
     fn ask(&self, connection: st::SettingsConnection, request: st::SettingsRequest) {
         let mut part = self.part.borrow_mut();
         part.request(connection, request);

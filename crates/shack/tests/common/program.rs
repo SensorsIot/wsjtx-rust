@@ -66,7 +66,9 @@ use wsjt_rust_settings::{
     StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_settings::{
-    Contest, CreateSettings, OperatingStrategy, SettingsQuestion, SettingsRefusal, SettingsRefused,
+    Contest, CreateEntry, CreateSettings, OperatingStrategy, ReplaceContestFile, SelectContest,
+    SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused, UpdateEntry,
+    WantedEntry,
 };
 use wsjt_rust_shack::{
     socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, FileMoveSeam, MainWindow,
@@ -656,6 +658,7 @@ pub struct TestAudio {
     band: Band,
     record: Record,
     tones: Arc<Mutex<Vec<Tone>>>,
+    input_gone: Arc<AtomicBool>,
 }
 
 /// One sound the output has played, with silence before it and after it.
@@ -685,7 +688,14 @@ impl TestAudio {
             band,
             record,
             tones: Arc::default(),
+            input_gone: Arc::default(),
         }
+    }
+
+    /// Whether the PC has the input AudioEndpoint: a stream of it ends when it goes, and it opens
+    /// again once it is back.
+    pub fn input_there(&self, there: bool) {
+        self.input_gone.store(!there, Ordering::SeqCst);
     }
 
     /// Every sound the output has played, in order. What was written and dropped before it played
@@ -745,7 +755,7 @@ impl AudioInputStream for InputHandle {
         if self.told_missing {
             return Vec::new();
         }
-        if self.id != INPUT {
+        if self.id != INPUT || self.audio.input_gone.load(Ordering::SeqCst) {
             self.told_missing = true;
             return vec![AudioInputEvent::Missing];
         }
@@ -3373,20 +3383,6 @@ impl TestProgram {
         self.run_until("the CQ to send", |p| p.message_to_send(letter).is_some());
     }
 
-    /// A QSO with OTHER is in progress and not on the air: our report has gone out, and the
-    /// station listens for OTHER's answer in the period after it, the report still to repeat.
-    pub fn qso_waits_for_answer(&self, letter: StationLetter) {
-        self.qso_started(letter);
-        let sent = self.sent_messages(letter);
-        self.run_until("our report sent", |p| {
-            p.sent_messages(letter) > sent && !p.on_air(letter) && !p.keyed()
-        });
-        assert!(
-            self.message_to_send(letter).is_some(),
-            "the QSO in progress"
-        );
-    }
-
     /// The station calls CQ, OTHER answers it, and the operator double-clicks the answer: the QSO
     /// has started, with OTHER's report to send.
     pub fn qso_started(&self, letter: StationLetter) {
@@ -3461,36 +3457,6 @@ impl TestProgram {
         self.called_until("the QSO ended", mode, &end, |p, _| {
             p.message_to_send(letter).is_none() && !p.on_air(letter)
         });
-    }
-
-    /// The station works the other station of a QSO it has started, until that QSO is logged: each
-    /// step names how our message begins after the two callsigns, and what the other station says
-    /// once that message is on the air ('Calls').
-    #[track_caller]
-    pub fn worked_by_steps(&self, letter: StationLetter, other: &str, steps: &[(&str, &str)]) {
-        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
-        let before = self.logged_calls(letter).len();
-        let own = self.own_callsign();
-        for (at, (ours, his)) in steps.iter().enumerate() {
-            let ours = format!("{other} {own} {ours}");
-            self.on_air_with(letter, &format!("{ours} on the air"), |m| {
-                m.starts_with(&ours)
-            });
-            let his = [signal::signal(&format!("{own} {other} {his}"), 1200.0).snr(-5.0)];
-            let what = format!("the answer to {}", his[0].text);
-            match steps.get(at + 1) {
-                Some((next, _)) => {
-                    let next = format!("{other} {own} {next}");
-                    self.called_until(&what, mode, &his, |p, _| {
-                        p.message_to_send(letter)
-                            .is_some_and(|m| m.starts_with(&next))
-                    });
-                }
-                None => self.called_until("the QSO logged", mode, &his, |p, _| {
-                    p.logged_calls(letter).len() > before
-                }),
-            }
-        }
     }
 
     pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
@@ -3614,6 +3580,88 @@ impl TestProgram {
                 _ => None,
             }
         })
+    }
+
+    /// The operator changes the operating strategy the station works by, as the settings page does.
+    #[track_caller]
+    pub fn strategy_changed(
+        &self,
+        letter: StationLetter,
+        change: impl FnOnce(&mut OperatingStrategy),
+    ) {
+        let mut strategy = self.selected_strategy(letter);
+        change(&mut strategy);
+        let expected_revision = match self.shack_value(ShackValueName::StrategiesRevision) {
+            Some(ShackValue::StrategiesRevision(revision)) => Some(revision),
+            _ => None,
+        };
+        let update = UpdateEntry {
+            collection: SettingsCollection::OperatingStrategies,
+            expected_revision,
+            key: strategy.name.clone(),
+            operating_strategy: Some(strategy.clone()),
+            frequency: None,
+            station_record: None,
+            contest_keys: None,
+        };
+        let answer = self.shack_act(ShackAct::UpdateEntry(Box::new(update)));
+        assert!(taken(&answer), "the strategy changed: {answer:?}");
+        self.run_until("the strategy at the station", |p| {
+            p.selected_strategy(letter) == strategy
+        });
+    }
+
+    /// The operator brings a ContestFile that holds this contest alone, and selects it.
+    #[track_caller]
+    pub fn contest_selected(&self, letter: StationLetter, contest: Contest) {
+        let contest_id = Some(contest.id.clone());
+        let activity = contest.contest_special_activity;
+        let contests = vec![contest];
+        let answer = self.shack_act(ShackAct::ReplaceContestFile(ReplaceContestFile {
+            contests,
+        }));
+        assert!(taken(&answer), "the ContestFile: {answer:?}");
+        let select = StationAct::SelectContest(SelectContest { contest_id });
+        let answer = self.station_act(letter, select);
+        assert!(taken(&answer), "the contest selected: {answer:?}");
+        self.run_until("the contest in force", |p| {
+            p.activity_in_force(letter) == Some(activity)
+        });
+    }
+
+    /// The patterns of the wanted list the UIs show.
+    pub fn wanted_patterns(&self) -> Vec<String> {
+        match self.shack_value(ShackValueName::WantedList) {
+            Some(ShackValue::WantedList(entries)) => {
+                entries.into_iter().map(|e| e.pattern).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The operator adds this entry to the wanted list.
+    #[track_caller]
+    pub fn wants(&self, pattern: &str) {
+        let create = CreateEntry {
+            collection: SettingsCollection::WantedList,
+            expected_revision: self.wanted_list_revision(),
+            operating_strategy: None,
+            wanted: Some(WantedEntry {
+                pattern: pattern.into(),
+                added_utc_ms: self.clock.now(),
+            }),
+            frequency: None,
+        };
+        let answer = self.shack_act(ShackAct::CreateEntry(Box::new(create)));
+        assert!(taken(&answer), "the entry added: {answer:?}");
+        self.run_until("the entry on the wanted list", |p| {
+            p.wanted_patterns().iter().any(|p| p == pattern)
+        });
+    }
+
+    pub fn receive_ready(&self, letter: StationLetter) -> bool {
+        self.station_value(letter, StationValueName::ReceiveReady)
+            == Some(StationValue::ReceiveReady(true))
     }
 
     pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {

@@ -215,6 +215,33 @@ fn standard_message(words: &[&str]) -> Option<[u8; 77]> {
     Some(bits.done())
 }
 
+/// Type 3 with a serial (Protocol.md 1.5.6), between standard callsigns.
+fn rtty_roundup_message(words: &[&str]) -> Option<[u8; 77]> {
+    let (tu, words) = match words {
+        ["TU;", rest @ ..] => (1, rest),
+        _ => (0, words),
+    };
+    let (ack, [first, second, rst, serial]) = match words {
+        [first, second, "R", rst, serial] => (1, [first, second, rst, serial]),
+        [first, second, rst, serial] => (0, [first, second, rst, serial]),
+        _ => return None,
+    };
+    let n = match rst.as_bytes() {
+        [b'5', n @ b'2'..=b'9', b'9'] => n - b'0',
+        _ => return None,
+    };
+    let serial: u16 = serial.parse().ok().filter(|_| serial.len() == 4)?;
+    let mut bits = Bits(Vec::new());
+    bits.put(tu, 1);
+    bits.put(standard_call(first)?.into(), 28);
+    bits.put(standard_call(second)?.into(), 28);
+    bits.put(ack, 1);
+    bits.put(u128::from(n) - 2, 3);
+    bits.put((1..=7999).contains(&serial).then_some(serial)?.into(), 13);
+    bits.put(3, 3);
+    Some(bits.done())
+}
+
 /// Type 4 (Protocol.md 1.5.2).
 fn nonstandard_message(words: &[&str]) -> Option<[u8; 77]> {
     let (hashed, full, flip, tail, cq) = match words {
@@ -263,10 +290,12 @@ fn free_text(text: &str) -> Option<[u8; 77]> {
     Some(bits.done())
 }
 
-/// The maker's own packer: types 1, 2, 4 and 0.0. A text of another family stands in the vectors.
+/// The maker's own packer: types 1, 2, 4 and 0.0, and 3 with a serial. A text of another family
+/// stands in the vectors.
 pub fn pack(text: &str) -> Option<[u8; 77]> {
     let words: Vec<&str> = text.split(' ').collect();
     standard_message(&words)
+        .or_else(|| rtty_roundup_message(&words))
         .or_else(|| nonstandard_message(&words))
         .or_else(|| free_text(text))
 }

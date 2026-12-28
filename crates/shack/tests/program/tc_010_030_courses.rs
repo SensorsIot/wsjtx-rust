@@ -126,7 +126,7 @@ fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_w
     course.double_clicks("CQ W9XYZ EN37");
     course.sends("W9XYZ K1ABC FN42");
     course.hears("K1ABC W9XYZ -10");
-    let report = course.report_for("K1ABC W9XYZ -10");
+    let report = course.report_for("CQ W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC R{report}"));
     let first_report = course.program.sent_items(A)[1].period_start_ms;
 
