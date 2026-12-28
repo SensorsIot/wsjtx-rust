@@ -839,7 +839,7 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
              Hound's limit has halted the sending, how far the QSO is from giving up its station and
              whom it gave up last, whom the other station works instead, and each QSO of their
-             station logged, or completed with a station in the log already.
+             station logged, or completed with the station logged last.
              The message to send (haltQSOPort.messageToSend) shows while it is present. While the
              QSO gives a leaveCount (haltQSOPort), ' · ' and that count in words follow the
              message; without it the message stands alone.

@@ -309,7 +309,7 @@ package WsjtRustShack {
             doc /* A station's QSO hands the shack log its CompletedQSO at its completion, where
                    'CL-085-02' gives one, with its station's letter, and so is logged, and each
                    contest serial as it goes on the air; the shack log gives every QSO the contest
-                   serial next and the stations in the log already. It flows both ways. */
+                   serial next and the station logged last. It flows both ways. */
         }
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
@@ -379,8 +379,7 @@ package WsjtRustShack {
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
             doc /* The shack time gives the shack log the shack time, by which it dates an export
-                   and the records an upload to LoTW marks sent, and judges who is in the log
-                   already. */
+                   and the records an upload to LoTW marks sent. */
         }
 
         exhibit state life {
@@ -1241,8 +1240,8 @@ package WsjtRustShack {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send, whether a Hound's limit has halted the sending,
                    its other station, whom that station is busy with, how far it is from giving him
-                   up, whom it gave up last and why, and each QSO completed with a station in the
-                   log already. It flows both ways. */
+                   up, whom it gave up last and why, and each QSO completed with the station logged
+                   last. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {

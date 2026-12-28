@@ -21,7 +21,7 @@ package WsjtRustQSO {
     private import WsjtRustReceive::FreeSlotStatus;
     private import WsjtRustTransmit::SetTxOffset;
     private import WsjtRustShackTime::ShackTimePort;
-    private import WsjtRustShackLog::StationInLog;
+    private import WsjtRustShackLog::StationLoggedLast;
     private import ISQ::FrequencyValue;
 
     part def QSO {
@@ -124,8 +124,9 @@ package WsjtRustQSO {
         attribute busyWith : String[0..1];
         attribute keptCallsigns : KeptCallsign[0..*] {
             doc /* The other stations whose kept unlogged QSO would go on at a start now
-                   ('CL-010-34'), and those in the log already on the station's band and in its
-                   OperatingMode ('CL-010-42'). The QSO owns it; ranking is bound to it. */
+                   ('CL-010-34'), and the station logged last, while he is it on the station's band
+                   and in its OperatingMode ('CL-010-42'). The QSO owns it; ranking is bound to
+                   it. */
         }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
@@ -264,8 +265,8 @@ package WsjtRustQSO {
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
-                       one go on ('CL-010-34'). An answer to a repeat of a station in the log
-                       already waits here ('CL-010-42'). */
+                       one go on ('CL-010-34'). An answer to a repeat of the station logged last
+                       waits here ('CL-010-42'). */
             }
             state active {
                 state calling;
@@ -481,19 +482,19 @@ package WsjtRustQSO {
     }
 
     attribute def KeptCallsign {
-        doc /* Another station whose unlogged QSO can go on, or who is in the log already; one for
-               whom both hold has two. */
+        doc /* Another station whose unlogged QSO can go on, or the station logged last; each
+               callsign once. */
         attribute callsign : String;
         attribute wasLogged : Boolean {
-            doc /* He is in the log already ('CL-010-42'); else his QSO ended unlogged and can go on
-                   ('CL-010-34'). */
+            doc /* He is the station logged last ('CL-010-42'); else his QSO ended unlogged and can
+                   go on ('CL-010-34'). */
         }
         attribute answers : Integer[0..1] {
             doc /* The number of answers to his repeats ('CL-010-42'); absent while wasLogged is
                    false. */
         }
-        attribute gridLocators : String[0..*] {
-            doc /* Those of his StationInLog; empty while wasLogged is false. */
+        attribute gridLocator : String[0..1] {
+            doc /* That of his StationLoggedLast; absent while wasLogged is false. */
             @BuildStatus { build = BuildProgress::planned; }
         }
     }
@@ -685,7 +686,7 @@ package WsjtRustQSO {
     }
 
     calc def GivesAnswer {
-        doc /* Whether a CallStation gives an answer to a repeat of a station in the log already
+        doc /* Whether a CallStation gives an answer to a repeat of the station logged last
                ('CL-010-42'). */
         in item startGiven : CallStation;
         return : Boolean;
@@ -772,13 +773,13 @@ package WsjtRustQSO {
 
     port def CompletedQSOPort {
         doc /* Written from the QSO's side: the completed QSO, the letter of its station and each
-               contest serial as it goes on the air go out, the contest serial next and the stations
-               in the log already come in. The shack log uses the conjugate. */
+               contest serial as it goes on the air go out, the contest serial next and the station
+               logged last come in. The shack log uses the conjugate. */
         out item completedQSO : CompletedQSO;
         out item contestSerialSent : ContestSerialSent;
         out attribute stationLetter : String;
         in attribute nextContestSerial : Integer;
-        in attribute stationsInLog : StationInLog[0..*] {
+        in attribute stationLoggedLast : StationLoggedLast[0..1] {
             @BuildStatus { build = BuildProgress::planned; }
         }
     }
@@ -849,7 +850,7 @@ package WsjtRustQSO {
         doc /* Written from the controls' side: the halt goes out; the message to send, whether a
                Hound's limit has halted the sending, the other station, whom he is busy with, how
                far the QSO is from being given up, the station given up last and each QSO completed
-               with a station in the log already come in. The QSO uses the conjugate. */
+               with the station logged last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
         in attribute otherCallsign : String[0..1];
@@ -865,8 +866,8 @@ package WsjtRustQSO {
     item def HaltQSO;
 
     item def QSOInLogAlready {
-        doc /* A QSO completed with a station that is in the log already, which gave the shack log
-               no CompletedQSO ('CL-085-02'). */
+        doc /* A QSO completed with the station logged last, which gave the shack log no
+               CompletedQSO ('CL-085-02'). */
         @BuildStatus { build = BuildProgress::planned; }
         attribute otherCallsign : String;
     }

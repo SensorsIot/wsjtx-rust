@@ -132,7 +132,7 @@
     ],
     "ShackEnvironment.shack.shackLog": [
       ["completedQSOPort.nextContestSerial", "nextContestSerial"],
-      ["completedQSOPort.stationsInLog", "stationsInLog"],
+      ["completedQSOPort.stationLoggedLast", "stationLoggedLast"],
       ["logAgainPort.udpConditions", "udpConditions"],
       ["logFilePort.logFileRead", "logFileRead"],
       ["logFilePort.logsWithoutStationLocation", "logsWithoutStationLocation"],

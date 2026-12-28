@@ -1011,7 +1011,7 @@ CompletedQSO:
   for: "The shack log and the external log take the same record, and LoTW what it needs of it, in
     the form the amateur world reads."
   limits: "Made at most once, at the completion; never for a QSO that only called CQ, nor for one
-    that ended unlogged and does not go on, for one with a station in the log already, or for an
+    that ended unlogged and does not go on, for one with the station logged last, or for an
     answer to a repeat. Its times are UTC on the shack time; a field without a value is absent."
   not: [QSO, ShackLogRecord]
   replaces: [LogRecord]
@@ -1222,22 +1222,22 @@ WorkedBefore:
   for: "Ranking keeps a station already worked from being called again and judges what is new."
   limits: "Read from the shack log only, for every station alike; no part keeps its own list of
     worked stations, Auto neither. A QSO under another callsign of the shack does not count."
-  not: [in the log already]
+  not: [logged last]
   source: "WSJT-X (worked before)"
 
-in the log already:
+logged last:
   group: value
-  is: "Said of a station with which the present CallsignLog holds a QSO on the band and in the
-    OperatingMode: one that ended a short time ago or, while a contest is selected, one logged
-    under it since its selection."
-  for: "A station is worked and logged once, and one that did not copy the shack's last message
-    gets it again instead of a second QSO."
-  limits: "The shack log judges it from its records, for every station of the shack alike, so it
-    holds after a new start too. A callsign with an addition is another station; under a
-    contest that counts by grid locator, so is one from another grid. Whether the contest counts
-    the QSO or leaves it out as a duplicate QSO does not matter. Ranking gives such a station no
-    rank unless it calls, and its message to the shack begins no QSO, except under the Hound.
-    One the operator begins on its CQ gives no second log entry."
+  is: "Said of the other station of the last QSO in the present CallsignLog, on the band and in the
+    OperatingMode of that QSO; while a contest is selected, only where that QSO was logged under
+    it since its selection."
+  for: "The log never holds a station twice in a row, and one that did not copy the shack's last
+    message gets it again instead of a second QSO."
+  limits: "The shack log judges it from its records, whichever station of the shack logged the QSO;
+    no time counts, and it holds after a new start too. One logged earlier is as every other. A
+    callsign with an addition is another station; under a contest that counts by grid locator,
+    so is one from another grid. Ranking gives such a station no rank unless it calls, and its
+    message to the shack begins no QSO, except under the Hound. One the operator begins on its
+    CQ gives no second log entry."
   not: [WorkedBefore, duplicate QSO]
   source: "ours"
 
@@ -1804,8 +1804,8 @@ messageToSend:
     until it changes."
   for: "The QSO decides what is sent, transmit only when."
   limits: "The QSO owns it and makes it by its reply rule; nobody else chooses the next
-    message. It is absent outside an active QSO and after a Hound's limit; a repeat of a station
-    in the log already brings the last message back for one transmission. Transmit sends it as
+    message. It is absent outside an active QSO and after a Hound's limit; a repeat of the
+    station logged last brings the last message back for one transmission. Transmit sends it as
     it stands when transmit gives the audio (Waveform)."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 

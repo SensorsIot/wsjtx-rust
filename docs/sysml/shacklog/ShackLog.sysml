@@ -73,9 +73,9 @@ package WsjtRustShackLog {
             doc /* The contest serial the shack transmits next, that of the present callsign log
                    ('CL-085-03'). Each station's QSO reads it. */
         }
-        attribute stationsInLog : StationInLog[0..*] {
-            doc /* The stations that are in the log already ('CL-010-50'). The shack log owns it;
-                   each station's QSO reads it. */
+        attribute stationLoggedLast : StationLoggedLast[0..1] {
+            doc /* The station logged last ('CL-010-50'). The shack log owns it; each station's QSO
+                   reads it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute udpConditions : UDPTargetCondition[0..*] {
@@ -115,7 +115,7 @@ package WsjtRustShackLog {
         bind logFilePort.notLoggedQSOs = notLoggedQSOs;
         bind workedBeforePort.records = records;
         bind completedQSOPort.nextContestSerial = nextContestSerial;
-        bind completedQSOPort.stationsInLog = stationsInLog;
+        bind completedQSOPort.stationLoggedLast = stationLoggedLast;
         bind logAgainPort.udpConditions = udpConditions;
     }
 
@@ -233,31 +233,22 @@ package WsjtRustShackLog {
     }
 
     attribute def LogLimits {
-        doc /* The limits of the shack log. */
+        doc /* The limit of a value the shack log keeps. */
         attribute fieldCharactersMax : Integer = 1024 {
             doc /* The longest value of a field. */
         }
-        attribute inLogHours : Integer = 24 {
-            doc /* How long after its end a QSO keeps its other station in the log already, while no
-                   contest is selected ('CL-010-50'). */
-            @BuildStatus { build = BuildProgress::planned; }
-        }
     }
 
-    attribute def StationInLog {
-        doc /* Another station that is in the log already on a band and in an OperatingMode
-               ('CL-010-50'). */
+    attribute def StationLoggedLast {
+        doc /* The other station of the last QSO in the present callsign log, with the band and the
+               OperatingMode of that QSO ('CL-010-50'). */
         @BuildStatus { build = BuildProgress::planned; }
         attribute callsign : String;
         attribute band : String;
         attribute operatingMode : OperatingMode;
-        attribute gridLocators : String[0..*] {
-            doc /* The first four characters of each grid locator he is there for; empty: he is
-                   there for every one. */
-        }
-        attribute endMs : Integer {
-            doc /* The end of the latest QSO that puts him there, its start where the record has
-                   none. */
+        attribute gridLocator : String[0..1] {
+            doc /* The first four characters of the grid locator he is logged last for; absent: he
+                   is it for every one. */
         }
     }
 

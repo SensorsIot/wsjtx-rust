@@ -42,10 +42,10 @@ package WsjtRustRanking {
                    with him ('CL-097-15'). The QSO owns it. */
         }
         attribute keptCallsigns : KeptCallsign[0..*] {
-            doc /* The other stations whose unlogged QSO can go on ('CL-010-34') and those in the
-                   log already ('CL-010-42'). By them ranking knows whether a message of theirs
-                   calls the station, and who is not to be worked again ('CL-097-02'). The QSO owns
-                   it. */
+            doc /* The other stations whose unlogged QSO can go on ('CL-010-34') and the station
+                   logged last ('CL-010-42'). By them ranking knows whether a message of theirs
+                   calls the station, and who is not to be worked again now ('CL-097-02'). The QSO
+                   owns it. */
         }
 
         attribute ignoreList : String[0..*] ordered {

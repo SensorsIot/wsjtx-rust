@@ -58,7 +58,7 @@ package WsjtRustShackLogRequirements {
              Two callsigns are the same only when all their characters are, without regard to
              letter case: HB9BLA and HB9BLA/P have two logs.
              The present callsign log gives ranking the records (workedBeforePort) and the
-             stations' QSOs the contest serial and who is in the log already (completedQSOPort,
+             stations' QSOs the contest serial and the station logged last (completedQSOPort,
              CL-010-50), and answers the exports. A run that starts with an empty callsign has none:
              no record is given, nextContestSerial is 1, an ExportLog gives a file without a record,
              and an ExportCabrillo is refused.
@@ -129,30 +129,31 @@ package WsjtRustShackLogRequirements {
         objective { verify 'CL-010-04'; }
     }
 
-    requirement <'CL-010-50'> 'Who is in the log already' {
+    requirement <'CL-010-50'> 'The station logged last' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST tell every station's QSO which stations are in the log already, so
-             that each is worked and logged once on a band and in an OperatingMode (stationsInLog
+        doc /* The shack log MUST tell every station's QSO which station is logged last, so that no
+             station is logged twice in a row on a band and in an OperatingMode (stationLoggedLast
              via completedQSOPort).
-             A station is in the log already on a band and in an OperatingMode while the present
-             callsign log (CL-010-37) has a record of a QSO with its callsign, of that effective
-             band and that ADIF mode (CL-010-04), that ended less than logLimits::inLogHours ago by
-             the shack time ('qso_date_off' and 'time_off'); of a record that lacks a field of its
-             end the start counts ('qso_date' and 'time_on'). Two callsigns are the same only when
-             all their characters are, without regard to letter case: K1ABC and K1ABC/P are two
-             stations.
-             While a contest is selected (settingsPort.selectedContest), that time does not matter:
-             such a record puts him there when it was logged under the contest since its selection,
-             by the 'contest_id' and the start as 'CL-063-09' says, also where the contest's count
-             leaves it out as a duplicate QSO. Under perBandGrid it does so for its grid locator
-             only (gridLocators), one without a grid locator for every one.
-             It counts whichever station of the shack logged the QSO, also one of a log import; a
-             QSO not logged (CL-010-04) does not count.
-             An entry of stationsInLog holds for a station when it has his callsign and the band and
-             the OperatingMode asked for, and, where its gridLocators names some and the message or
-             the QSO asked about has a grid locator of his, the first four characters of that one
-             are among them, without regard to letter case. Without a grid locator of his it
-             holds. */
+             He is the other station of the last QSO in the present callsign log (CL-010-37): the
+             record with the latest end ('qso_date_off' and 'time_off'), of several the last in the
+             order of the shack log; of a record that lacks a field of its end the start counts
+             ('qso_date' and 'time_on'). It counts whichever station of the shack logged the QSO,
+             also one of a log import; a QSO not logged (CL-010-04) does not count.
+             He is it on the effective band of that record and in the OperatingMode of its ADIF mode
+             (CL-010-04), however long ago the QSO was, and until another record is the last. There
+             is none while the log is empty, and none where that band is unknown or that mode is
+             none of the OperatingModes.
+             While a contest is selected (settingsPort.selectedContest) he is it only when the
+             record was logged under the contest since its selection, by the 'contest_id' and the
+             start as 'CL-063-09' says, also where the contest's count leaves it out as a duplicate
+             QSO; under perBandGrid only for the grid locator of the record (gridLocator), and for
+             every one where the record has none.
+             stationLoggedLast holds for a station when it has his callsign and the band and the
+             OperatingMode asked for, and, where it has a gridLocator and the message or the QSO
+             asked about has a grid locator of his, the first four characters of that one are the
+             same, without regard to letter case. Without a grid locator of his it holds. Two
+             callsigns are the same only when all their characters are, without regard to letter
+             case: K1ABC and K1ABC/P are two stations. */
         require 'CL-010-04' { in :>> shackLog = shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
