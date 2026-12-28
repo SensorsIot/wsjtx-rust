@@ -445,11 +445,15 @@ export function pressHaltBehind(event) {
  * @param {() => void} [with_.closing] called as it closes, once its field has been left; isOpen is
  *   false from the leaving on
  * @param {HTMLElement} [with_.halt] an Emergency halt of its own ('CL-037-03')
+ * @param {boolean} [with_.keepsPage] the page stays where it is as it opens and closes; else the browser
+ *   scrolls the page to what gets the focus, which on a phone brings the overlay into sight, and at its
+ *   end the button that opened it
  * @param {Node[]} content
  * @returns {{element: HTMLElement, close(): void, isOpen(): boolean}} */
 export function openOverlay(layer, with_, content) {
   const document = layer.ownerDocument;
   const before = document.activeElement;
+  const focusing = { preventScroll: with_.keepsPage === true };
   const panel = make(document, "div", { class: with_.question ? "question" : "drawer" });
   const overlay = make(
     document,
@@ -475,7 +479,7 @@ export function openOverlay(layer, with_, content) {
       if (overlay.contains(document.activeElement)) document.activeElement.blur();
       with_.closing?.();
       overlay.remove();
-      if (before?.isConnected) before.focus();
+      if (before?.isConnected) before.focus(focusing);
     },
   };
   overlay.wsjtRustClose = handle.close;
@@ -497,7 +501,7 @@ export function openOverlay(layer, with_, content) {
   });
   layer.append(overlay);
   const first = panel.querySelector(with_.question ? "button" : "[data-control=close]");
-  first?.focus();
+  first?.focus(focusing);
   return handle;
 }
 

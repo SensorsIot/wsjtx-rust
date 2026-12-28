@@ -389,18 +389,23 @@ export function buildStationUI(place, letter, act, now) {
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
     const isUnderAuto = isAuto();
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
     rowChoices.isUnderAuto = isUnderAuto;
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
+    const view = ui.ownerDocument.defaultView;
     const size = sizeOf(ui.ownerDocument);
-    panel.style.left = `${Math.max(0, event.clientX - box.left) / size}px`;
-    // Above the pointer where they would reach the controls: they never lie over the Emergency halt there.
-    const height = panel.getBoundingClientRect().height;
-    const isRoomBelow = event.clientY + height <= controls.getBoundingClientRect().top;
-    const top = isRoomBelow ? event.clientY : event.clientY - height;
-    panel.style.top = `${Math.max(0, top - box.top) / size}px`;
+    // Measured at the left edge, where they have all the width they can have.
+    panel.style.left = "0";
+    const { width, height } = panel.getBoundingClientRect();
+    const right = Math.min(box.right, view.innerWidth) - 4;
+    panel.style.left = `${Math.max(0, Math.min(event.clientX, right - width) - box.left) / size}px`;
+    // Above the pointer where they would leave the window or reach the controls: they never lie over the
+    // Emergency halt there.
+    const bottom = Math.min(controls.getBoundingClientRect().top, view.innerHeight);
+    const top = event.clientY + height <= bottom ? event.clientY : event.clientY - height;
+    panel.style.top = `${(Math.max(0, box.top, top) - box.top) / size}px`;
   }
 
   /** Gives a choice of the selector of the strategies and the contests, which is one value; what is
