@@ -1220,8 +1220,8 @@ package WsjtRustUIRequirements {
              A click on lotwUploadFailed, lotwQSOsNotSigned, lotwStationLocationMissing or
              settingsDirectoryMissing opens Settings at files, one on radioNotReady,
              otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
-             operator link's entries take the clicks of CL-037-02; a click on noLogFile, callsignLogUnreadable, logWriteError or
-             savedNotUsable does nothing. */
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
