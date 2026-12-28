@@ -11,7 +11,7 @@ use super::connection::{Link, ToTell};
 use super::http::HttpWire;
 use super::page_feed::{Next, PageFeed, Shown};
 use super::websocket::{close_frame, ping_frame, pong_frame, text_frame, FrameReader, FromPage};
-use super::{TrafficLine, UisSeam};
+use super::UisSeam;
 use crate::limits::socket_protocol::OUTPUT_MS;
 use crate::socket::{ClientMessage, ClientRequest, ServerMessage};
 
@@ -20,9 +20,9 @@ const LOOK_INTERVAL: Duration = Duration::from_millis(15);
 /// The send buffer of its connection, small so that what waits for a slow link waits in the feed.
 const SEND_BUFFER_BYTES: usize = 16 * 1024;
 
-/// Runs the socket until it ends. `browser_page` is its number in this run; `to_tell` is let go once
-/// the shack has ended and the page has been told so where the shack closed.
-pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64, to_tell: ToTell<'_>) {
+/// Runs the socket until it ends. `to_tell` is let go once the shack has ended and the page has been
+/// told so where the shack closed.
+pub(crate) fn run(http: HttpWire, link: &Link, to_tell: ToTell<'_>) {
     let mut to_tell = Some(to_tell);
     let HttpWire { mut wire, mut came } = http;
     if wire.stop_waiting(SEND_BUFFER_BYTES).is_err() {
@@ -113,13 +113,7 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64, to_tell: ToTel
                 Some(Next::Message(message)) => (message, false),
                 Some(Next::Heartbeat) => (ServerMessage::Heartbeat, true),
             };
-            let text = message.text();
-            link.log(|at| TrafficLine {
-                at,
-                browser_page,
-                bytes: text.len(),
-            });
-            wire.queue(&text_frame(&text));
+            wire.queue(&text_frame(&message.text()));
             going_since = Some(now);
             if pings {
                 wire.queue(&ping_frame());

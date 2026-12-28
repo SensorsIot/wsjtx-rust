@@ -58,8 +58,8 @@ pub type AnsweringFiller<T, A> = Arc<dyn Fn(Sender<A>) -> Box<T> + Send + Sync>;
 /// The OutsideThings and the PC of the assembled program. Everything else in it is the product's.
 pub struct ProgramSeams {
     /// The dataDirectory, an absolute path ('CL-005-19'): the settings with their small file, the
-    /// shack log while the settings name no directory, the link byte log, the radio link log, and
-    /// the base of the relative paths of the TLS files. In the product `data_directory()`.
+    /// shack log while the settings name no directory, the radio link log, and the base of the
+    /// relative paths of the TLS files. In the product `data_directory()`.
     pub data_directory: PathBuf,
     /// WSJT_RUST_TLS_CERT; in the product as the environment gives it.
     pub tls_cert: Option<OsString>,

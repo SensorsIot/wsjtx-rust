@@ -26,8 +26,8 @@ mod threads;
 
 pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
 pub use limits::{
-    answer_headers, app_window_limits, client_build, link_limits, link_traffic_log, mcp_endpoint,
-    protocol_versions, shack_end_limits, socket_protocol, tool_catalog, tool_result, upload_limits,
+    answer_headers, app_window_limits, client_build, link_limits, mcp_endpoint, protocol_versions,
+    shack_end_limits, socket_protocol, tool_catalog, tool_result, upload_limits,
 };
 pub use log_import::{
     LogImportAnswer, LogImportAnswered, LogImportPart, LogImportRefusal, LogImportRequest,
@@ -35,13 +35,12 @@ pub use log_import::{
 };
 pub use operating_system::{
     OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
-    OperatingSystemPcSession, OperatingSystemStartProgram, RadioLinkLogFolder, TrafficLogFolder,
+    OperatingSystemPcSession, OperatingSystemStartProgram, RadioLinkLogFolder,
 };
 pub use operator_link::{
     source_commit, Answered, AppWindowId, AppWindowSeam, AppWindowsThere, ListenRefusal,
     ListenRefusalCode, Listening, MainWindow, OperatorLink, OperatorLinkSeams, PageOpening,
-    ShackTimeSeam, StartProgramSeam, TrafficLine, TrafficLogSeam, UiAct, UiChange, UisSeam,
-    WindowPlace,
+    ShackTimeSeam, StartProgramSeam, UiAct, UiChange, UisSeam, WindowPlace,
 };
 pub use program::{data_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram};
 pub use shack::{

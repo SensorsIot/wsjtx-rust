@@ -430,18 +430,16 @@ package WsjtRustShackRequirements {
              dataDirectory, whatever the version, the directory of the program's file and the
              working directory of the process, and give it to all that uses it: the settings
              ('CL-005-01'), the shack log ('CL-010-23') by the settings' runDirectory, so that a
-             settingsDirectory the operator names counts for it too, the link byte log
-             ('CL-003-05'), the radio link log ('CL-008-21') and the listener for the relative paths
-             of its TLS files ('CL-003-07').
+             settingsDirectory the operator names counts for it too, the radio link log
+             ('CL-008-21') and the listener for the relative paths of its TLS files ('CL-003-07').
              The dataDirectory is the folder wsjt-rust in the folder Windows names as the local
-             application data of the user who runs the program; the link byte log and the radio link
-             log stand in its folder Logs. The shack asks Windows for the folder of the local
-             application data and builds no path from a drive or a user name.
+             application data of the user who runs the program; the radio link log stands in its
+             folder Logs. The shack asks Windows for the folder of the local application data and
+             builds no path from a drive or a user name.
              Once the start holds the PC ('CL-005-22'), and before the settings and the shack log
              read anything, the shack creates the dataDirectory and its folder Logs where they do
              not exist. A dataDirectory that cannot be created ends the start ('CL-005-09');
-             without its folder Logs only lines of these two logs are lost ('CL-003-05',
-             'CL-008-21').
+             without its folder Logs only lines of the radio link log are lost ('CL-008-21').
              The program writes, changes and removes nothing in the program's directory, the one in
              which the file of the running program stands, nor in the working directory, and
              takes nothing from them; excepted are the dataDirectory itself and a
@@ -805,7 +803,6 @@ package WsjtRustShackRequirements {
         require 'CL-003-09' { in :>> link = link; }
         require 'CL-003-16' { in :>> link = link; }
         require 'CL-003-12' { in :>> link = link; }
-        require 'CL-003-05' { in :>> link = link; }
         require 'CL-003-04' { in :>> link = link; }
         require 'CL-051-02' { in :>> link = link; }
         require 'CL-103-01' { in :>> link = link; }
@@ -911,21 +908,6 @@ package WsjtRustShackRequirements {
              of it within that time is not closed for its output, however long the message. One
              closed for its silence or its output ends without a close message. No socket ends for
              its age. A slow socket delays no other. */
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    requirement <'CL-003-05'> 'The link byte log' {
-        subject link : WsjtRustShack::OperatorLink;
-        @ImplementedIn {
-            module = "crates/shack/src/operator_link.rs; crates/shack/src/operating_system.rs";
-        }
-        doc /* Until the shack has ended, the operator link MUST write to the link byte log
-             (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
-             time on the shack time, its BrowserPage and its bytes; written to fileName in the
-             dataDirectory's folder for it ('CL-005-19'); at rotateBytes the file moves to
-             link-traffic.1.log in the place of the older one.
-             Nothing of it goes on a socket or into an answer; writing it never makes a message
-             wait; a line that cannot be written is lost and nothing else changes. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
