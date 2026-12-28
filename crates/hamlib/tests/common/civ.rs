@@ -31,6 +31,7 @@ const READ_DIAL: &[u8] = &[0x03];
 const SET_DIAL: u8 = 0x05;
 const TRANSMITTING: &[u8] = &[0x1C, 0x00];
 const RF_POWER: &[u8] = &[0x14, 0x0A];
+const READ_ALC: &[u8] = &[0x15, 0x13];
 /// RF POWER `0003`, the most a test keys the real radio at.
 const LOWEST_POWER: u8 = 3;
 /// RF POWER `0012`, 4.7 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
@@ -47,6 +48,8 @@ const SET_BACK_MS: i64 = 10_000;
 /// The longest the look before the start waits for the port: Hamlib may still be closing it for
 /// the test before.
 const FREE_MS: u64 = 10_000;
+/// The longest a raised ALC of the simulator takes to go back.
+const ALC_BACK_MS: u64 = 90_000;
 /// How long the short question asks.
 const SHORT_MS: i64 = 10_000;
 
@@ -174,6 +177,28 @@ pub fn the_simulator_answers_before_the_start() {
         Err(NoData::Refused(e)) => panic!("{e}"),
         Err(e) => panic!("inconclusive: {e}"),
         Ok(_) => {}
+    }
+}
+
+/// Until the simulator's ALC reads 0, for a test that needs its audio drive to stay as it is: a test
+/// before may have had the ALC raised, which goes back by itself after a minute. It reads so only
+/// while the simulator transmits, so each look keys it; the real radio is never keyed here.
+#[track_caller]
+pub fn until_no_alc() {
+    assert!(!on_the_real_radio(), "SAFETY: keys the simulator alone");
+    let until = Instant::now() + Duration::from_millis(ALC_BACK_MS);
+    loop {
+        key(true);
+        let alc = ask(READ_ALC);
+        key(false);
+        if alc.iter().all(|digits| *digits == 0) {
+            return;
+        }
+        assert!(
+            Instant::now() < until,
+            "inconclusive: the ALC of the simulator stays raised"
+        );
+        std::thread::sleep(Duration::from_secs(1));
     }
 }
 

@@ -79,6 +79,8 @@ impl Bench {
     #[track_caller]
     pub fn new(split: SplitOperation, tx_offset_hz: i64) -> Bench {
         crate::civ::the_simulator_answers_before_the_start();
+        // Above its limit the product would lower the audio drive while the sound plays.
+        crate::civ::until_no_alc();
         let mut setup = Setup::cat().direct().with(|s| s.split = split);
         setup.real_time = true;
         setup.serial_ports = vec![port()];
