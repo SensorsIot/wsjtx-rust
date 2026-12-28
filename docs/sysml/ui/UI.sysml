@@ -99,6 +99,7 @@ package WsjtRustUI {
     part def BandActivity {
         port rankingPort : ~RankingPort;
         port manualChoicePort : ManualChoicePort;
+        port autoChoicePort : ManualChoicePort;
         port dxCallPort : DXCallPort;
         attribute stationLetter : String;
         attribute operatingMode : OperatingMode;
@@ -116,6 +117,7 @@ package WsjtRustUI {
         port rankingPort : ~RankedMessagePort;
         port sentMessagePort : ~SentMessagePort;
         port manualChoicePort : ManualChoicePort;
+        port autoChoicePort : ManualChoicePort;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
         attribute rxFrequencyRows : RxFrequencyRows;

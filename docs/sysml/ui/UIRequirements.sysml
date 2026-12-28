@@ -67,9 +67,9 @@ package WsjtRustUIRequirements {
              messages stand in a fixed-width font.
              While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
              request is refused or held back then ('CL-039-35') is disabled, titled 'Auto
-             is on: only the halts act'; a row of Band Activity offers 'Wanted' or 'Not wanted'
-             alone (CL-037-05); a row of Rx Frequency, the waterfall and the strip give nothing;
-             Halt QSO, Tune off while a Tune is on and Auto off stay.
+             is on: switch Auto off first'; the waterfall and the strip give nothing; the rows give
+             what CL-037-05 and CL-050-09 say; Halt QSO, the Cancel of the next station
+             (CL-039-31), Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
              How the parts stand depends on whether the page is shown on a touch device.
@@ -86,9 +86,9 @@ package WsjtRustUIRequirements {
              controls' block of problems (CL-037-02) and, but in the window of a detached
              StationUI, the ShackUI's (CL-010-31), each at its greatest height, the result lines,
              the line above Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency
-             (CL-050-09), the transmit line (CL-111-04), Auto's line (CL-039-31) and the lines of
-             CL-050-05. This room is kept whether the line shows or not, so that a line that comes
-             or goes changes the size of nothing. Only while a line shown needs more room than is
+             (CL-050-09), the transmit line (CL-111-04), Auto's line and that of the next station
+             (CL-039-31) and the lines of CL-050-05. This room is kept whether the line shows or
+             not, so that a line that comes or goes changes the size of nothing. Only while a line shown needs more room than is
              kept for it, as a long result line or several 'Logged' lines can, the layout needs
              that room too, and in a window without it everything becomes smaller until that line
              is whole as well. A question (CL-010-31, CL-010-32, CL-010-40), every other
@@ -191,7 +191,7 @@ package WsjtRustUIRequirements {
                 + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
                 + "all at full size where this rule says so";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -466,9 +466,11 @@ package WsjtRustUIRequirements {
     }
 
     verification <'TC-010-044'> 'One receive period, and the station clicked is the one called' {
-        subject bandActivity : WsjtRustUI::BandActivity;
+        subject ui : WsjtRustUI::StationUI;
         objective {
-            verify 'CL-057-03' { subject :>> bandActivity = bandActivity; }
+            verify 'CL-057-03' { subject :>> bandActivity = ui.bandActivity; }
+            verify 'CL-037-05' { subject :>> bandActivity = ui.bandActivity; }
+            verify 'CL-039-31' { subject :>> controls = ui.controls; }
         }
     }
 
@@ -487,19 +489,18 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST give a row's callsign as the DX call on a click, call its station
-             on a double-click and offer on the other button to ignore it, and to put it on the
-             shack's wanted list or, where it is on it, to take it off.
+        doc /* Band Activity MUST give a row's callsign as the DX call on a click, have its station
+             called on a double-click and offer on the other button to ignore it, and to put it on
+             the shack's wanted list or, where it is on it, to take it off.
              A click, a tap, or Enter on a row with the focus gives the callsign that transmitted
              the row's message to the shack log as the DX call, with the station's letter
-             (dxCallPort), whether the station transmits or receives and whether a QSO is in
-             progress; it changes no QSO and no transmission.
-             The first click of a double-click, or tap of a double tap, gives the DX call at once
-             as every click does; the second gives only a StationChosen to the manual selector
-             (manualChoicePort), of the RankedMessage of the row the first met, also when that row
-             has moved or is drawn again between the two, whether a QSO is in progress or not, and
-             also of a row that is grey or has no rank. It counts at once ('CL-111-02'), and
-             nothing is asked.
+             (dxCallPort), at all times, also while Auto is on; it changes no QSO and no
+             transmission.
+             The first click of a double-click, or tap of a double tap, gives the DX call as every
+             click does; the second gives one StationChosen of the RankedMessage of the row the
+             first met, also when that row has moved between the two, is grey or has no rank: to the
+             manual selector (manualChoicePort), where it counts at once ('CL-111-02'), or, while
+             Auto is on (autoOn), to Auto (autoChoicePort, 'CL-039-37'). Nothing is asked.
              The other button on a row offers, while Auto is off, two choices, 'Ignore <callsign>',
              and 'Wanted <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that
              transmitted the row's message, and while Auto is on (autoOn) 'Wanted' or 'Not wanted'
@@ -525,9 +526,7 @@ package WsjtRustUIRequirements {
              choices opened while Auto is off close when Auto goes on, and give nothing.
              On a row whose message names no callsign that transmitted it, as with a hashed
              callsign receive has not resolved, a click, a tap or Enter gives no DX call and the
-             other button offers nothing.
-             While Auto is on, every other act on a row, a click, a tap, Enter, a double-click or a
-             double tap, gives nothing (CL-010-16). */
+             other button offers nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "handleDecodeSelection with quick call";
@@ -536,7 +535,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X's single click gives nothing; here every click gives the DX call, the "
                 + "rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
@@ -619,10 +618,10 @@ package WsjtRustUIRequirements {
              Activity. While the setting txMessagesToRxFrequency is on, each message transmit gives
              as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
              its Tx offset and its message, in the colour of own transmissions.
-             A double-click or a double tap on a received row gives the manual selector a
-             StationChosen of its RankedMessage (manualChoicePort), which counts at once as one
-             in Band Activity does (CL-037-05); a row without a RankedMessage, an own
-             transmission and every other act on a row give nothing.
+             A double-click or a double tap on a received row gives a StationChosen of its
+             RankedMessage to the manual selector (manualChoicePort) or, while Auto is on (autoOn),
+             to Auto (autoChoicePort), as in Band Activity (CL-037-05); a row without a
+             RankedMessage, an own transmission and every other act on a row give nothing.
              Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
              <n> heardByCount, or 'Heard by —' while it is absent, with the callsigns of heardBy on
              the pointer; and, while a QSO has an other station, from otherStationHearing: 'Hears
@@ -640,7 +639,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-037-02'> 'The error field' {
@@ -778,7 +777,8 @@ package WsjtRustUIRequirements {
              SetTune on, and off while tunePort::tuneOn; while on it shows
              tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
              below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO gives
-             HaltQSO; it is offered at all times, also while Auto is on.
+             HaltQSO, and while Auto is on first Auto the DropNextStation (autoStatusPort); it is
+             offered at all times.
              Log again gives the shack log its request (LogAgain); its answer shows in the result
              line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
              kept in this run'; it logs nothing. Erase as CL-010-16 says.
@@ -789,7 +789,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
@@ -825,8 +825,11 @@ package WsjtRustUIRequirements {
              in words>' after it was on; the CQ pause with its periods left; its choice of the Tx
              offset. While Auto is on it shows each retry pause of ranking (retryPauses,
              'CL-097-15') with its end too, and the QSO's leaveCount and left (haltQSOPort) show in
-             it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them. */
-        @BuildStatus { build = BuildProgress::built; }
+             it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them.
+             While Auto gives a nextStation (autoStatusPort), a line of its own, apart from the QSO
+             in progress, reads 'Next: <callsign>', with its startRefusal in words where it has one,
+             and a Cancel beside it, which gives Auto the DropNextStation. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {

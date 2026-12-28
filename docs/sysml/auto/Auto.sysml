@@ -3,6 +3,8 @@ package WsjtRustAuto {
     private import ScalarValues::*;
     private import WstxMarks::*;
     private import WsjtRustQSO::StartPort;
+    private import WsjtRustQSO::StartRefusal;
+    private import WsjtRustManualSelector::ManualChoicePort;
     private import WsjtRustQSO::PeriodParity;
     private import WsjtRustQSO::TxChoice;
     private import WsjtRustQSO::FreeSlotChoiceLimits;
@@ -27,6 +29,8 @@ package WsjtRustAuto {
         port txOffsetPort : ~TxOffsetPort;
         port rankedListPort : ~RankedListPort;
         port autoStatusPort : AutoStatusPort;
+        port bandActivityChoicePort : ~ManualChoicePort;
+        port rxFrequencyChoicePort : ~ManualChoicePort;
 
         attribute selectedStrategy : OperatingStrategy;
         attribute operatingMode : OperatingMode;
@@ -49,17 +53,38 @@ package WsjtRustAuto {
             doc /* The Tx offset Auto chose last ('CL-039-09'); absent before the first and in a QSO
                    with a station until Auto moves it there. Auto owns it. */
         }
+        attribute nextStation : NextStation[0..1] {
+            doc /* The station the operator chose ('CL-039-37'); absent without one. Auto owns it.
+                   */
+        }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
         bind autoStatusPort.txChoice = txChoice;
+        bind autoStatusPort.nextStation = nextStation;
     }
 
     port def AutoStatusPort {
-        doc /* Written from Auto's side: why it waits, the CQ pause and the Tx offset it chose go
-               out. The controls use the conjugate. */
+        doc /* Written from Auto's side: why it waits, the CQ pause, the Tx offset it chose and the
+               next station go out; the drop of the next station comes in. The controls use the
+               conjugate. */
         out attribute waitReason : WaitReason[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
+        out attribute nextStation : NextStation[0..1];
+        in item dropNextStation : DropNextStation;
+    }
+
+    attribute def NextStation {
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute callsign : String;
+        attribute startRefusal : StartRefusal[0..1] {
+            doc /* Why the call of him began nothing: he waits no more. Absent while he waits. */
+        }
+    }
+
+    item def DropNextStation {
+        doc /* The operator drops the next station; without one it changes nothing. */
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     enum def WaitReason {

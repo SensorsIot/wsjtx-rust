@@ -294,9 +294,10 @@ package WsjtRustNeeds {
              Auto is on or off, and it is complete without Auto. Auto is an additional function:
              while it is on it does by itself what the operator does in manual, and it adds only its
              own rules ('FR-032'). Auto is based on the standard operation, never the other way
-             round. Auto calls the station in the top line of Band Activity; in manual the operator
-             double-clicks a station, whichever line it stands in, also one without a rank
-             ('CL-010-29'). Everything else is the same.
+             round. In manual the operator double-clicks a station, whichever line it stands in,
+             also one without a rank ('CL-010-29'); Auto calls the station in the top line of Band
+             Activity, but first one he double-clicks meanwhile ('CL-039-37'). How a QSO then goes
+             on is the same.
              Ranking filters and orders the stations by the contest selected, else by the
              station's operating strategy, and ranks a station that calls the shack at the top
              ('CL-039-02').
@@ -402,7 +403,8 @@ package WsjtRustNeeds {
              contest, the shack MUST have that station work one QSO after another by itself,
              calling or calling CQ, until the operator switches Auto off or an emergency halt does.
              What Auto adds to the standard operation of 'FR-028': once a QSO has ended it calls the
-             next station by itself, and CQ when idle ('CL-039-05', 'CL-097-08', 'CL-097-11'); it
+             next station by itself, and CQ when idle ('CL-039-05', 'CL-097-08', 'CL-097-11'); a
+             station the operator double-clicks it calls before its own choice ('CL-039-37'); it
              leaves a station that has not answered for one that calls the station ('CL-039-36'); it
              chooses the Tx offset of its CQ among the free slots and moves it between the calls
              ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
@@ -422,6 +424,7 @@ package WsjtRustNeeds {
         require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
