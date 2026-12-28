@@ -472,8 +472,8 @@ dataDirectory:
     directory, where the running file stands; the program writes nothing there, unless that is
     the dataDirectory or the operator names it. In the dataDirectory stand the small file that
     names the settingsDirectory, the settings and the shack log while none is named, the record
-    of a change of the settings, the place of the main window, and the logs. Without it no shack
-    starts."
+    of a change of the settings, the place of the main window, and the radio link log. Without it
+    no shack starts."
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
 
