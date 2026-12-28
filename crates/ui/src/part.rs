@@ -128,9 +128,6 @@ impl StationUI {
     /// An owner gives a value, at the start and at each change.
     pub fn value(&mut self, value: StationValue) {
         self.seams.links.shown_value(&value);
-        if let StationValue::OperatingMode(mode) = value {
-            self.items.set_operating_mode(mode);
-        }
         let begins_empty = matches!(
             value,
             StationValue::OperatingMode(_) | StationValue::Band(_)

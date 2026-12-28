@@ -233,8 +233,7 @@ impl Course {
     }
 
     /// The other station calls CQ in its next period, and the clock goes on until the CQ is ranked:
-    /// with the list that ranks it Band Activity shows its period, and the older one of the same
-    /// parity goes ('CL-057-03').
+    /// with the list that ranks it Band Activity shows its period and no older one.
     #[track_caller]
     pub fn hears_ranked(&self, other: &Other) {
         let cq = other.cq("");

@@ -5,8 +5,6 @@ import { make, setHighlight, setMark, setRows, setText } from "./dom.mjs";
 import { messageKey } from "./link.mjs";
 import { utc, words } from "./words.mjs";
 
-const PERIOD_MS = Object.freeze({ ft8: 15000, ft4: 7500 });
-
 /** How long after the first click or tap a second one makes a double one, in ms, where the browser
  * does not count them itself. */
 const DOUBLE_MS = 500;
@@ -66,22 +64,17 @@ export function dtText(seconds) {
   return `${seconds < 0 && text !== "0.0" ? "-" : "+"}${text}`;
 }
 
-const modeOf = (mode) => (mode === "ft4" ? "ft4" : "ft8");
-
-/** Whether two periods have one parity. */
-const isAlike = (one, other, length) =>
-  (Math.floor(one / length) - Math.floor(other / length)) % 2 === 0;
-
-/** The periods Band Activity shows, the latest first and the latest of the other parity second
- * ('CL-057-03'); a period only from its RankedList on, in its order ('CL-055-04'), and none whose
- * RankedList is marked hidden.
+/** What Band Activity shows: the last period received, and above it the period this station has
+ * transmitted in since, which takes nothing away. A period counts from its RankedList on, and none
+ * whose RankedList is marked hidden. Deliberately no running list as in WSJT-X: every row is fresh,
+ * and the top line is the station Auto calls.
  * @param {import("./link.mjs").Shown} shown
- * @param {"ft8"|"ft4"|undefined} mode
  * @param {{start: number, source: number}|null} hidden the latest period that was erased; it and
  *   those before it do not show again
- * @returns {{start: number, source: number, transmit: boolean, list: object,
- *   messages: {message: object, ranked: object}[]}[]} */
-export function periodsOf(shown, mode, hidden) {
+ * @returns {{received: Period|null, sent: Period|null}}
+ * @typedef {{start: number, source: number, transmit: boolean, list: object,
+ *   messages: {message: object, ranked: object}[]}} Period */
+export function periodsOf(shown, hidden) {
   const isHidden = (start, source) => hidden && start <= hidden.start && source <= hidden.source;
   const found = [];
   for (const list of shown.ranked_lists) {
@@ -106,13 +99,8 @@ export function periodsOf(shown, mode, hidden) {
     });
   }
   found.sort((one, other) => other.start - one.start || other.source - one.source);
-  const [top] = found;
-  if (!top) return [];
-  const length = PERIOD_MS[modeOf(mode)];
-  const other = found.find(
-    (one) => one.start < top.start && !one.transmit && !isAlike(one.start, top.start, length),
-  );
-  return other ? [top, other] : [top];
+  const received = found.find((one) => !one.transmit) ?? null;
+  return { received, sent: found[0]?.transmit ? found[0] : null };
 }
 
 /** The latest period hidden, by which Erase and another band or OperatingMode hide those up to it
@@ -160,7 +148,7 @@ function buildRow(document, marks, texts) {
 }
 
 /** Builds the row of a decoded message. */
-function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
+function receivedRow(document, { message, ranked }, mode, { isRx }) {
   const texts = {
     utc: utc(message.period_start_ms, mode === "ft4"),
     db: String(message.snr_db),
@@ -181,7 +169,6 @@ function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
       "data-source": message.source,
       "data-message": message.message_number,
       "data-dxpedition-addressee": ranked?.dxpedition_addressee,
-      "data-period": parity,
       "data-grey": ranked?.grey === true,
     },
     texts,
@@ -282,7 +269,6 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   });
 
   function periodRows(period, values, display) {
-    const parity = Math.floor(period.start / PERIOD_MS[modeOf(mode)]) % 2 === 0 ? "even" : "odd";
     const isHound = values.get("activity_in_force") === "hound";
     const areCodesShown = isHound && display?.show_fox_codes === true;
     const built = [];
@@ -292,7 +278,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
       built.push({
         key: `${period.source}/${met.message.message_number}`,
         content: [met.message, met.ranked, mode],
-        build: () => receivedRow(document, met, mode, { isRx: false, parity }),
+        build: () => receivedRow(document, met, mode, { isRx: false }),
       });
     }
     if (period.messages.length === 0) {
@@ -303,7 +289,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     const results = isHound ? (values.get("fox_verification_result") ?? []) : [];
     results.forEach((result, at) => {
       if (result.period_start_ms !== period.start) return;
-      const marks = { "data-row": "fox_result", "data-period": parity };
+      const marks = { "data-row": "fox_result" };
       const texts = {
         utc: utc(result.period_start_ms, mode === "ft4"),
         freq: String(result.offset_hz),
@@ -327,39 +313,31 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   function draw(values, display) {
     const modeText = mode ? words("operating_mode", mode) : "";
     const time = (period) => utc(period.start, mode === "ft4");
-    const periods = periodsOf(shown, mode, hidden);
-    const [top, below] = periods;
+    const { received, sent } = periodsOf(shown, hidden);
     const built = [];
-    if (!top) {
+    if (!received && !sent) {
       setText(header, modeText ? `${modeText} · no period yet` : "");
       built.push(emptyLine(`Listening for ${modeText}`.trim()));
-    } else if (top.transmit) {
-      const text = `Tx ${time(top)} · this station transmitted · no decode`;
-      setText(header, `Tx · ${modeText} period ${time(top)} UTC · this station transmitted, no decode`);
-      built.push({
-        key: `tx/${top.start}`,
+    }
+    if (received) {
+      setText(header, `${modeText} period ${time(received)} UTC`.trim());
+      built.push(...periodRows(received, values, display));
+    }
+    if (sent) {
+      const text = `Tx ${time(sent)} · this station transmitted · no decode`;
+      setText(header, `Tx · ${modeText} period ${time(sent)} UTC · this station transmitted, no decode`);
+      built.unshift({
+        key: `tx/${sent.start}`,
         content: text,
         build: () => make(document, "div", { class: "row tx-period", "data-row": "tx_period", text }),
       });
-    } else {
-      setText(header, `${modeText} period ${time(top)} UTC`.trim());
-      built.push(...periodRows(top, values, display));
-    }
-    if (below) {
-      const text = `${time(below)} UTC`;
-      built.push({
-        key: `divider/${below.start}`,
-        content: text,
-        build: () => make(document, "div", { class: "period-divider", "data-text": "divider", text }),
-      });
-      built.push(...periodRows(below, values, display));
     }
     setRows(rows, built);
     // At each new period to the top, wherever the operator had scrolled it ('CL-113-01').
+    const top = sent ?? received;
     const key = top ? `${top.start}/${top.source}` : null;
     if (key !== topKey) list.scrollTop = 0;
     topKey = key;
-    return top;
   }
 
   let redraw = () => {};

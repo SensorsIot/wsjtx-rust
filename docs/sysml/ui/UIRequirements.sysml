@@ -394,8 +394,8 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show every decoded message of the periods it shows, from each
-             period's RankedList on (CL-055-04), unranked ones too, each as one row of the columns
+        doc /* Band Activity MUST show every decoded message of the period it shows, from its
+             RankedList on (CL-055-04), unranked ones too, each as one row of the columns
              of RowColumn, on its highlight as the row's ground, with the facts and the tip (why)
              ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
              A row has its place, its rank, its tip and its grey from the latest RankedList of its
@@ -452,63 +452,14 @@ package WsjtRustUIRequirements {
         }
     }
 
-    requirement <'CL-057-03'> 'The latest periods' {
+    requirement <'CL-057-03'> 'The period shown' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
-             below a divider with its UTC the latest period of the other parity, as ranking's
-             RankedLists give them, each naming its PeriodDecoded.
-             A period comes at its first RankedList (CL-055-04). When a period of one parity comes,
-             the older shown period of that parity goes.
-             A RankedList given again for a period that has come ('CL-039-02', 'CL-055-02') is no
-             new period: Band Activity does not jump to the top, no other period goes, and a
-             period erased, or hidden by a change of the band or OperatingMode, stays hidden. One
-             with RankedMessages takes the place of the one before, in its order. One without a
-             RankedMessage, as after a loss of the slice audio or a new source, leaves the
-             period's rows as they are shown, and 'No stations decoded' is not shown for it.
-             Older periods are not shown again; after Erase (CL-010-16) only the periods that
-             come after show, also one whose RankedMessages came before Erase. A BrowserPage
-             opened later begins with the periods shown and their rows, also where the latest
-             RankedList of a period came without a RankedMessage ('CL-003-08').
-             A change of the station's band or OperatingMode begins an empty Band Activity and
-             hides each period that had a RankedMessage or a RankedList before the change. A
-             RankedList is one of the period of its start and its source; the same start of
-             another source is another period. But one without a RankedMessage, whose source has
-             given no RankedMessage of that start, is one of the latest period of that start
-             whose RankedList has come, where there is one, hidden or not: ranking gives it again
-             so after a NewSource ('CL-039-02'). A hidden period stays hidden also on a
-             BrowserPage opened after the change, by the mark hidden of its RankedList
-             ('CL-003-08'). A change of the dial frequency alone, the band staying,
-             leaves the shown periods: they go as the next periods come, and until then their rows
-             act as every row does. A loss of the slice audio leaves the shown periods until the
-             next period comes.
-             For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
-             this station transmitted · no decode' on top, and its header reads 'Tx ·
-             <OperatingMode> period <UTC> UTC · this station transmitted, no decode'; the period
-             below stays with its divider, and no 'No stations decoded' is added. When the next
-             period comes the Tx row goes.
-             While the latest RankedList's PeriodDecoded has decodedLate true, the line above Band
-             Activity
-             shows 'Decoding fell behind', until a period decoded in time comes.
-             Each period stands in the order of CL-055-04.
-             While the station's activityInForce is hound, every result of foxVerificationResult
-             shows as one row, Freq its offset and Message '<callsign> verified' or '<callsign>
-             invalid', last in the period of its message while that period is shown, two of one
-             period in the order they came; the row has no colour and takes no input. */
+        doc /* Band Activity MUST show one period, the last one received, whole and in ranking's
+             order (CL-055-04), with the results of foxVerificationResult of that period, and show
+             whether the station has transmitted since and whether decoding fell behind. Erase
+             (CL-010-16) and a change of the band or OperatingMode begin it empty, and no period of
+             before comes back, on no BrowserPage. A period is known by its start and its source. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
-                + "MainWindow::applyBandChange (widgets/mainwindow.cpp), the decode windows "
-                + "erased at a change of the band only while the setting to erase them then is on "
-                + "(erase_BandActivity, off by default; Configuration.cpp), and never at another "
-                + "dial frequency on it; "
-                + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X keeps a running list in Band Activity, also at a change of the band "
-                + "unless its setting to erase the decode windows then is on; Band Activity shows "
-                + "the latest period of each parity, each in ranking's order, and begins empty at "
-                + "each change of the band or OperatingMode, the rule of 'CL-057-03'.";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -632,9 +583,9 @@ package WsjtRustUIRequirements {
              the drag of the divider is the exception CL-010-16 states. No control and no line
              covers any of them but the second Emergency halt, where the page has scrolled the bar
              away (CL-037-03); a row under it counts. The rows of decoded messages count among the
-             25 and, where they show, those of foxVerificationResult (CL-057-03). The headers, the
-             divider between the two periods and the Tx row (CL-057-03) stand beside the 25 and are
-             not counted: there is room for these too. Where the parts stack the 25 are compact
+             25 and, where they show, those of foxVerificationResult (CL-057-03). The headers and
+             the Tx row (CL-057-03) stand beside the 25 and are not counted: there is room for these
+             too. Where the parts stack the 25 are compact
              rows of two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a
              row whose text needs more lines grows, and then fewer may show. On a touch device with
              the parts side by side no number of rows is promised; what holds there says CL-010-16.
