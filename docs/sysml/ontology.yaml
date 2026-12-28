@@ -1596,12 +1596,12 @@ LevelMode:
 
 LevelWarning:
   group: value
-  is: "A trouble of the transmit signal: one that lasts over several transmissions (ALC high, SWR
-    high), much less output power than the band's while the audio drive cannot go up (output power
-    low), an SWR fault, or a level finding that met the ALC limit before the power target (power
-    not reached)."
+  is: "A trouble of the transmit signal: ALC high, SWR high, output power low, an SWR fault, or a
+    level finding that met the ALC limit before the power target (power not reached)."
   for: "The operator learns of a fault without watching the meters."
-  limits: "The transmitter twin judges and owns them; the ShackUI shows them. A warning halts
+  limits: "ALC high and SWR high last over several transmissions; output power low shows at once,
+    but only while the audio drive cannot go up.
+    The transmitter twin judges and owns them; the ShackUI shows them. A warning halts
     nothing; only an SWR fault, or a fault the twin cannot clear, is a cause of the emergency
     halt."
   source: "ours"
