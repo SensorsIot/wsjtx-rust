@@ -417,7 +417,24 @@ export function countPresses(document) {
   return document.wsjtRustPresses;
 }
 
-/** Opens an overlay over a UI and puts the focus into it.
+/** The layers that cover what is behind them and let it show through. */
+const COVERS = ".overlay, .question-stack";
+
+/** Gives a click on a cover to the Emergency halt that shows through it there ('CL-037-03'); one
+ * behind a drawer or a question itself does not show, and one that is inert takes nothing.
+ * @param {MouseEvent} event
+ * @returns {boolean} whether one showed there */
+export function pressHaltBehind(event) {
+  const met = event.target.ownerDocument
+    .elementsFromPoint(event.clientX, event.clientY)
+    .find((element) => !element.matches(COVERS));
+  const halt = met?.closest("[data-act=emergency_halt_request]");
+  halt?.click();
+  return Boolean(halt);
+}
+
+/** Opens an overlay over a UI and puts the focus into it. A click beside its content closes it, but
+ * for one on an Emergency halt that shows through, which acts and leaves it open.
  * @param {HTMLElement} layer
  * @param {object} with_
  * @param {string} with_.name its data-overlay
@@ -476,7 +493,7 @@ export function openOverlay(layer, with_, content) {
   panel.append(...content);
   if (with_.question && with_.halt) panel.append(with_.halt);
   overlay.addEventListener("click", (event) => {
-    if (event.target === overlay) handle.close();
+    if (event.target === overlay && !pressHaltBehind(event)) handle.close();
   });
   layer.append(overlay);
   const first = panel.querySelector(with_.question ? "button" : "[data-control=close]");

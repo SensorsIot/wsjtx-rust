@@ -14,6 +14,7 @@ import {
   make,
   NOT_KNOWN,
   openOverlay,
+  pressHaltBehind,
   setDisabled,
   setHeld,
   setHelp,
@@ -862,6 +863,9 @@ export function buildShackUI(place, act, now) {
   const sliceQuestions = new Map();
   /** The questions of the slices lost stand in it one below the other ('CL-010-32'). */
   const sliceStack = el("div", { class: "question-stack" });
+  sliceStack.addEventListener("click", (event) => {
+    if (event.target === sliceStack) pressHaltBehind(event);
+  });
   ui.append(sliceStack);
   function showSlicesLost() {
     const lost = value("slices_lost") ?? [];
