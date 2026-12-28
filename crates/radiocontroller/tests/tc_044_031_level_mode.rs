@@ -15,9 +15,8 @@ fn alc_read(w: &World) -> Option<bool> {
     w.twin().meters.map(|m| m.alc.is_some())
 }
 
-/// The audio drive is the operator's while the radio gives no ALC, and the shack's again as soon as
-/// it gives one: with a wrong levelMode the wrong one of them sets the signal that goes out. A
-/// reading that fails says nothing of the ALC and takes the audio drive from nobody.
+// Only a successful reading can transfer control of drive between the operator and the ALC
+// correction.
 // Proves: TC-044-031
 #[test]
 fn a_reading_without_an_alc_makes_the_level_mode_manual_and_one_with_it_automatic_again() {

@@ -231,7 +231,7 @@ impl Link {
         self.with(|core| core.flex.found.take())
     }
 
-    /// One attempt: the steps of 'CL-013-02'.
+    /// One attempt to establish the session ('CL-013-02').
     pub(super) async fn attempt_flex(&self) -> bool {
         self.close_flex_in_time().await;
         let deadline = self.now() + link_times::CONNECT_MAX_MS;

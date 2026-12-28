@@ -21,9 +21,12 @@ use super::{civ, ends, on_the_radio, until_linked, Exchanged, Log};
 
 pub const TONE_HZ: f64 = 1561.8;
 /// How long the silence and the tones sound that show the output power and the end on time alone.
-pub const TONE_MS: usize = 3000;
-/// How long the tone sounds in which the ALC comes within its limit: as an FT4 message.
-pub const ALC_TONE_MS: usize = 4480;
+pub const TONE_MS: usize = 5000;
+/// How long the audio of an FT4 message lasts: by then the ALC is within its limit.
+pub const FT4_AUDIO_MS: u128 = 4480;
+/// How long the tone sounds in which the ALC is judged: past an FT4 message by more than the
+/// second over which it has to have settled.
+pub const ALC_TONE_MS: usize = 6000;
 /// How much sooner and later than its length the end of the sound may be told.
 const SOONER_MS: i64 = 50;
 const LATER_MS: i64 = 1000;
@@ -178,8 +181,8 @@ fn levels(log: &Log, mark: usize, meter: Meter) -> Vec<(Instant, f64)> {
 pub struct Metered {
     /// The first output power: the audio drive comes down after it, and the output power with it.
     pub first_po: f64,
-    /// Every ALC, in order.
-    pub alc: Vec<f64>,
+    /// Every ALC, in order, each with the ms from the start of the sound to the end of its reading.
+    pub alc: Vec<(u128, f64)>,
     /// The lowest audio drive in dB up to the end of the sound: the one found. After the last
     /// reading it can go up by one dB for the next transmission.
     pub lowest_drive_db: i64,
@@ -234,7 +237,12 @@ fn keying(w: &mut World, log: &Log, sound: &[f32]) -> Result<Metered, String> {
     let sound_ends = began.map(|at| at + Duration::from_millis(length as u64));
     let mut alc = levels(log, log_mark, Meter::Alc);
     alc.retain(|(read, _)| sound_ends.is_some_and(|end| *read < end));
-    let alc: Vec<f64> = alc.into_iter().map(|(_, alc)| alc).collect();
+    let since =
+        |read: Instant| began.map_or(0, |at| read.saturating_duration_since(at).as_millis());
+    let alc: Vec<(u128, f64)> = alc
+        .into_iter()
+        .map(|(read, alc)| (since(read), alc))
+        .collect();
     let started = w.when(mark, &Event::AudioStarted(A));
     let told = w.when(mark, &ended);
     let dial = w.slice(A).actual_dial_frequency_hz;

@@ -66,8 +66,9 @@ fn hears_nothing(w: &mut World) {
     assert!(!w.audio_ready(A));
 }
 
-// Factor: base; from the requirement: the PC's own AudioEndpoint
-// Proves: TC-002-002-P
+// The named input must deliver the radio's audio so the station hears callers on its own
+// receiver.
+// Proves: TC-002-002
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
@@ -76,8 +77,9 @@ fn the_input_named_by_its_id_gives_the_sound_of_the_radio_as_time_passes() {
     hears_the_radio(&mut w, 10_000);
 }
 
-// Factor: closeAt=whileOpening
-// Proves: TC-002-002-E
+// Cancelling an opening must discard stale audio so a different receiver cannot feed the
+// station.
+// Proves: TC-002-002
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() {
@@ -92,8 +94,9 @@ fn an_input_closed_while_it_opens_gives_nothing_and_is_heard_when_named_again() 
     hears_the_radio(&mut w, 2000);
 }
 
-// Factor: closeAt=whileOpen
-// Proves: TC-002-002-E
+// Reopening a closed input must start fresh so the decoder cannot join samples from two
+// sessions.
+// Proves: TC-002-002
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite hamlib-ic7300"]
 fn an_input_closed_while_open_gives_nothing_and_is_heard_when_named_again() {

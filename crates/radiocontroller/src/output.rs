@@ -118,12 +118,16 @@ impl Playing {
 
 impl Core {
     /// The output AudioEndpoint that is to be open.
+    // Opening only when a message is due would reveal a missing device too late for
+    // the station to know whether it can ask for the transmitter.
     fn output_wanted(&self) -> Option<String> {
         (self.in_service && !self.closing() && self.on_cat())
             .then(|| self.settings.output_audio_endpoint.clone())
             .flatten()
     }
 
+    /// WSJT-X opens its output at each transmission. Here it stays open, so that a lost one shows
+    /// before the next message and not in it.
     /// Opens the output AudioEndpoint now; false where none is to be open.
     pub(crate) fn open_output(&mut self) -> bool {
         let Some(audio_endpoint) = self.output_wanted() else {
@@ -351,6 +355,7 @@ impl Core {
             return;
         }
         if let Audio::Waveform { samples, next, .. } = &mut playing.audio {
+            // The receiving station's period kept running while CAT confirmed PTT.
             *next =
                 next.saturating_add(usize::try_from(frames_of(now - since)).unwrap_or(usize::MAX));
             if *next >= samples.len() {

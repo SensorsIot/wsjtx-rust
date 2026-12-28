@@ -6,9 +6,8 @@
 //! when it searches and tries, which slices are the shack's, which are opened and closed, what each
 //! is tuned to and when a slice is live.
 //!
-//! An attempt goes by the steps of 'CL-013-02'. The filler makes steps 1 to 6 and gives
-//! `SessionOpened`. Then the part gives the commands for step 7 (`OpenSlice`), steps 8 to 10
-//! (`OpenAudioStreams`) and step 11 (`ReadSlice`, `TuneSlice`), and the session is ready.
+//! The controller needs the current client and slice reports before it decides which
+//! slices and streams to request. The production session reports RadioNotFound.
 //!
 //! The seam carries no VOX, output power, split or meters, and no audio of the transmitter: how a
 //! transmission reaches a FlexRadio is not stated ('CL-013-09').
@@ -20,7 +19,7 @@ use crate::audio::AudioPacket;
 use crate::flex_radio::FlexRadioSeam;
 use crate::values::{FrequencyRange, RadioAbility, RadioMode};
 
-/// Where a FlexRadio is looked for ('CL-013-02', step 1).
+/// Where a FlexRadio is looked for ('CL-013-02').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FlexPlace {
     pub flex_radio_address: Option<String>,
@@ -46,14 +45,14 @@ pub enum FlexCommand {
     OpenSlice,
     /// CatPort::closeSlice, of a slice of the shack. `SliceGone` comes before the command's end.
     CloseSlice(char),
-    /// Steps 8 to 10 of 'CL-013-02' for each slice of the shack without a stream. `AudioStream`
+    /// Open receive streams for each slice of the shack without a stream. `AudioStream`
     /// comes for each before the command's end.
     OpenAudioStreams,
     /// The dial frequency and the RadioMode of the slice, asked now. Both come as reports before
     /// the command's end.
     ReadSlice(char),
     /// CatSlicePort::dialFrequencySet and radioModeSet. The part gives it only where `ReadSlice`
-    /// showed a difference ('CL-044-09'). The end confirms it by the radio's own status of the
+    /// showed a difference. The end confirms it by the radio's own status of the
     /// slice ('CL-013-07').
     TuneSlice {
         /// The slice.
@@ -78,9 +77,9 @@ pub enum FlexCommand {
 pub enum FlexCommandFailure {
     /// The radio refused it.
     Rejected,
-    /// No status showed what was asked within sessionLife::stepSeconds.
+    /// No status showed what was asked within session_life::STEP_SECONDS.
     ReadbackMismatch,
-    /// The radio did not answer it within sessionLife::stepSeconds.
+    /// The radio did not answer it within session_life::STEP_SECONDS.
     Timeout,
 }
 
@@ -111,10 +110,9 @@ pub enum FlexReport {
     SliceOpened(char),
     /// This slice, the shack's or another client's, is closed on the radio.
     SliceGone(char),
-    /// Steps 1 to 6 of the attempt are done, and the session takes commands.
+    /// The session has reported the available slices and takes commands.
     SessionOpened {
-        /// CatPort::abilities. FlexSession never names keyOverLink as long as 'CL-009-12' does not
-        /// state how a FlexRadio is keyed.
+        /// CatPort::abilities. The receive session offers no keyOverLink ('CL-013-09').
         abilities: Vec<RadioAbility>,
         dial_range: Option<FrequencyRange>,
         tx_ranges: Vec<FrequencyRange>,
@@ -138,7 +136,7 @@ pub enum FlexReport {
     RadioMode {
         /// The slice.
         letter: char,
-        /// The RadioMode; sliceMode::SLICE_MODE is USB with data.
+        /// The RadioMode; slice_mode::SLICE_MODE is USB with data.
         radio_mode: RadioMode,
     },
     /// CatPort::transmitterSliceReported.
@@ -169,8 +167,8 @@ pub trait FlexSessionSeam {
     fn close(&mut self);
     /// What was reported since the last call, in order.
     fn reports(&mut self) -> Vec<FlexReport>;
-    /// The AudioPackets of the slice's stream since the last call, in the form 'CL-013-06' gives:
-    /// streamIntake::CHANNELS channels at streamIntake::RATE_HZ. `now` is the time of day of the
+    /// The AudioPackets of the slice's stream since the last call, with
+    /// stream_intake::CHANNELS channels at stream_intake::RATE_HZ. `now` is the time of day of the
     /// call, from which their arrival times are counted back.
     fn audio_packets(&mut self, letter: char, now: TimeOfDayMs) -> Vec<AudioPacket>;
 }

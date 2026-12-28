@@ -225,6 +225,7 @@ impl Levels {
         Some(entry.power_pct)
     }
 
+    /// Always kept by band; in WSJT-X that is an option, off at its first start.
     /// The output power of the band: the one entered, else the radio's maximum.
     pub(crate) fn power_pct(&self, band: &str) -> i64 {
         self.entered_power(band).unwrap_or(100)
@@ -248,6 +249,8 @@ impl Levels {
     /// The radio is being keyed for a station on the band: it has the band's output power as it is
     /// now, and gets a change only after the release.
     pub(crate) fn radio_keyed(&mut self, band: Option<&str>) {
+        // A new target on the page can precede the actual power change by a whole
+        // transmission. Correcting against it now could raise drive at the old power.
         self.keyed = band.map(|band| BandPower {
             band: band.to_owned(),
             power_pct: self.power_pct(band),
@@ -476,6 +479,7 @@ impl Levels {
         if self.level_mode() == LevelMode::Manual || !below_alc_limit(reading) {
             return 0;
         }
+        // Do not oscillate between a drive that was just too high and the step below it.
         let ceiling = self.ceilings.iter().find(|c| c.band == band);
         let highest = ceiling.map_or(LEVEL_MAX_DB, |c| LEVEL_MAX_DB.min(c.drive_db - STEP_DB));
         (highest - level).max(0)
@@ -577,6 +581,7 @@ impl Levels {
         else {
             return AudioGoes::On;
         };
+        // Missing SWR gives no evidence that a stronger tone is safe.
         if reading.swr_times_ten.is_none() {
             return AudioGoes::OnSettling;
         }
