@@ -119,6 +119,13 @@ impl RxFrequencySeam for Record {
     }
 }
 
+/// The journal, which no test of this bench reads.
+impl JournalSeam for Record {
+    fn transmit_started(&mut self, _: TransmitStarted) {}
+    fn sent_message(&mut self, _: Message) {}
+    fn transmit_ended(&mut self, _: TransmitEnded) {}
+}
+
 /// The TestFake of the PC clock.
 struct PcClock(Arc<AtomicI64>);
 
@@ -264,6 +271,7 @@ impl Bench {
                 receive: Box::new(record.clone()),
                 transmitter_twin: Box::new(record.clone()),
                 rx_frequency: Box::new(record.clone()),
+                journal: Box::new(record.clone()),
             },
             mode,
             tx_offset_hz,

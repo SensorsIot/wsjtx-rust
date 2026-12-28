@@ -43,8 +43,9 @@ use wsjt_rust_settings::{
 use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
 use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, PassedTimeMs, PassedTimeSeam,
-    ReleaseTransmitter, RequestTransmitter, Tone, Transmit, TransmitSeams, TransmitterNeed,
-    TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam, TransmitterUse, Waveform,
+    ReleaseTransmitter, RequestTransmitter, Tone, Transmit, TransmitEnded, TransmitSeams,
+    TransmitStarted, TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterTwinSeam,
+    TransmitterUse, Waveform,
 };
 
 use flex::FakeFlex;
@@ -340,6 +341,13 @@ impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnd {
     fn sent_message(&mut self, _: Message) {}
 }
 
+/// The journal, which no test of this bench reads.
+impl wsjt_rust_transmit::JournalSeam for TransmitEnd {
+    fn transmit_started(&mut self, _: TransmitStarted) {}
+    fn sent_message(&mut self, _: Message) {}
+    fn transmit_ended(&mut self, _: TransmitEnded) {}
+}
+
 /// What the seams of a station's transmit are made of.
 #[derive(Clone)]
 struct ForTransmit {
@@ -362,7 +370,8 @@ impl ForTransmit {
             qso: Box::new(end.clone()),
             receive: Box::new(end.clone()),
             transmitter_twin: Box::new(end.clone()),
-            rx_frequency: Box::new(end),
+            rx_frequency: Box::new(end.clone()),
+            journal: Box::new(end),
         }
     }
 }

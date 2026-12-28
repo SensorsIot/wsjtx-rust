@@ -283,6 +283,11 @@ impl RandomSeam for Around {
     }
 }
 
+/// The journal, which no test of this bench reads.
+impl JournalSeam for Around {
+    fn qso_finished(&mut self, _: QSOFinished) {}
+}
+
 /// A state of an active QSO, with the step of its aPrioriContext.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -424,6 +429,7 @@ impl Bench {
             shack_time: Box::new(around.clone()),
             fox_verification: Box::new(around.clone()),
             random: Box::new(around.clone()),
+            journal: Box::new(around.clone()),
         });
         let mut bench = Bench {
             qso,
