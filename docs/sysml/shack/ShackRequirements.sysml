@@ -871,7 +871,9 @@ package WsjtRustShackRequirements {
         doc /* Until the shack has ended, the operator link MUST give with every refusal its
              message: one fixed text for each code, and for each reason of a code, that names the
              cause and, where the operator can do something, the next step; the BrowserPage shows
-             it. Where a rule of the UI says 'in words', it is this text of the value named. */
+             it. Where a rule of the UI says 'in words', it is this text of the value named.
+             Only the message of a downloadFailed with a status as its detail ('CL-055-06',
+             'CL-039-30') is not fixed: it names that status. */
         @LeftOpen {
             what = "the wording of each message that no rule of the UI gives, within this rule";
         }
