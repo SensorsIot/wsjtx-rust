@@ -604,8 +604,11 @@ package WsjtRustQSORequirements {
              station and no RankedMessage with a rank of another station stands before his own in
              the list, he stays and no unanswered call counts; under a selected contest, when his
              RankedMessage there has no rank, the RankedMessage he was called on stands in its
-             place, by the order of 'CL-063-04'. Otherwise, with contest, an unanswered call at
-             which the count since the call or the last change point reaches or passes the moveEvery
+             place, by the order of 'CL-063-04'. The QSO finds that one at the CallStation in the
+             RankedLists of the eight newest periods given to it (rankedListPort); where none of
+             them has it, his own place in the list taken counts, also without a rank.
+             Otherwise, with contest, an unanswered call at which the count since the call or the
+             last change point reaches or passes the moveEvery
              value of his PSK case, or every unanswered call while that value is 0, is a change
              point, at which the count goes back to 0: with AutoKeys::txChanges change points made
              he is given up, else one more is made. A change point counts whether or not the Tx
@@ -617,6 +620,7 @@ package WsjtRustQSORequirements {
              values are AutoKeys::moveEveryHeard, AutoKeys::moveEveryNotHeard and
              AutoKeys::moveEveryNoReports. */
         require 'CL-010-44' { in :>> qso = qso; }
+        @CoderChoice { what = "his place when called on a message older than the eight periods"; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

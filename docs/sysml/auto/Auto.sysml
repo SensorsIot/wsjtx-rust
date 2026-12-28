@@ -16,11 +16,10 @@ package WsjtRustAuto {
 
     part def Auto {
         @ImplementedIn {
-            module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
-                + "crates/auto/src/message.rs; crates/auto/src/part.rs; "
+            module = "crates/auto/src/lib.rs; crates/auto/src/callsign.rs; "
+                + "crates/auto/src/limits.rs; crates/auto/src/part.rs; "
                 + "crates/auto/src/periods.rs; crates/auto/src/port.rs; "
-                + "crates/auto/src/qso_work.rs; crates/auto/src/ranked.rs; "
-                + "crates/auto/src/seams.rs";
+                + "crates/auto/src/ranked.rs; crates/auto/src/seams.rs";
         }
         port startPort : StartPort;
         port settingsPort : ~SettingsPort;
