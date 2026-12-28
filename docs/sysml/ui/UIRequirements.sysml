@@ -456,9 +456,11 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show one period, the last one received, whole and in ranking's
              order (CL-055-04), with the results of foxVerificationResult of that period, and show
-             whether the station has transmitted since and whether decoding fell behind. Erase
-             (CL-010-16) and a change of the band or OperatingMode begin it empty, and no period of
-             before comes back, on no BrowserPage. A period is known by its start and its source. */
+             whether the station has transmitted since and whether decoding fell behind. A
+             change of the band or OperatingMode begins it empty, and no period of before comes
+             back, on no BrowserPage. A period is known by its start and its source. A RankedList
+             without a RankedMessage is also one of the period of its start shown before, whose
+             rows stay: ranking gives it again so after a NewSource ('CL-039-02'). */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }

@@ -172,8 +172,8 @@ impl StationUI {
 
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
     /// each as last given, in the order of the list; and these items, in this order:
-    /// 1. the periods Band Activity shows ('CL-057-03') and the one whose RankedList has not come
-    ///    yet, but none that a change of the band or OperatingMode has hidden, of each its
+    /// 1. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
+    ///    the one whose RankedList has not come yet, but none that a change of the band or OperatingMode has hidden, of each its
     ///    RankedMessages as ranking last gave them by themselves and after them its RankedList,
     ///    which has the RankedMessages and the source of the last one with any where the latest came
     ///    without;

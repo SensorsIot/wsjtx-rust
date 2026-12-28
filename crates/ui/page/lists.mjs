@@ -284,7 +284,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     if (period.messages.length === 0) {
       const isWhole = period.list.period_decoded.complete !== false;
       const text = isWhole ? "No stations decoded" : "No stations decoded in partial attempt";
-      built.push(emptyLine(text, `empty/${period.start}`));
+      built.push(emptyLine(`${utc(period.start, mode === "ft4")} · ${text}`, `empty/${period.start}`));
     }
     const results = isHound ? (values.get("fox_verification_result") ?? []) : [];
     results.forEach((result, at) => {

@@ -3,7 +3,10 @@
 //! Auto calls; an older period beside it would give a second order.
 
 use crate::prelude::*;
-use wsjt_rust_ui::StationAct;
+use wsjt_rust_ui::{
+    ActAnswer, ActId, LinksSeam, SourcedItem, StationAct, StationLinksSeam, StationOwnersSeam,
+    StationUI, StationUISeams,
+};
 
 const PERIOD_MS: i64 = 15_000;
 
@@ -74,10 +77,8 @@ fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission
     assert_shown(&mut page, "CQ F5AAA FN42", 0);
     transmits(&mut page, 6);
     give(&mut page, 7, None);
-    assert_eq!(
-        page.count(&a(&format!("{} [data-row]", part("band_activity")))),
-        0
-    );
+    transmits(&mut page, 8);
+    assert_eq!(page.count(&rows("received")), 0);
     let text = page.shown_text(&a(&part("band_activity")));
     assert!(
         text.contains("No stations decoded"),
@@ -101,4 +102,48 @@ fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_b
         [1],
         "the station of the first click is called"
     );
+}
+
+/// Takes what a StationUI gives and drops it: only what it kept counts here.
+struct Nobody;
+
+impl StationOwnersSeam for Nobody {
+    fn request(&mut self, _: ActId, _: StationAct) {}
+}
+
+impl LinksSeam<StationValue> for Nobody {
+    fn shown_value(&mut self, _: &StationValue) {}
+    fn act_answer(&mut self, _: ActId, _: ActAnswer) {}
+}
+
+impl StationLinksSeam for Nobody {
+    fn shown_item(&mut self, _: &SourcedItem) {}
+}
+
+/// Why: a page opened or connected again in the middle of a QSO would be empty until the next
+/// period. The empty list is the one ranking gives again when a new source has begun; it looks like
+/// a period without a decode and is none.
+#[test]
+fn a_page_opened_later_shows_the_last_receive_period_through_an_empty_list_and_a_transmission() {
+    let mut station = StationUI::new(StationUISeams {
+        owners: Box::new(Nobody),
+        links: Box::new(Nobody),
+    });
+    for item in period(T0, vec![ranked(1, "CQ K1ABC FN42", T0)]) {
+        station.item(item.item);
+    }
+    station.new_source();
+    let again = ranked_list(T0, Vec::new());
+    station.item(StationItem::RankedList(Box::new(again.clone())));
+    let mut sent = ranked_list(T0 + PERIOD_MS, Vec::new());
+    sent.period_decoded.transmit_period = true;
+    station.item(StationItem::RankedList(Box::new(sent)));
+    let items = station.shown().1.into_iter().cloned().collect();
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(items));
+    assert_shown(&mut page, "CQ K1ABC FN42", 1);
+    let mut given_again = sourced(StationItem::RankedList(Box::new(again)));
+    given_again.source = Some(2);
+    page.item(A, given_again);
+    page.settle();
+    assert_shown(&mut page, "CQ K1ABC FN42", 1);
 }
