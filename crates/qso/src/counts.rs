@@ -72,8 +72,7 @@ pub struct AtList<'a> {
 pub struct Counts {
     /// The RankedMessage he was called on, where a list given to the QSO has it.
     called_on: Option<Box<RankedMessage>>,
-    /// messageToSend at the last list, first at the CallStation; none where the counts have begun
-    /// anew without one.
+    /// messageToSend at the last list, first at the CallStation.
     message_to_send: Option<String>,
     /// The period of his newest decoded message; none until the first list where it is not known.
     newest_ms: Option<i64>,
@@ -117,10 +116,10 @@ impl Counts {
         }
     }
 
-    /// Begins the counts and the two times of untilLogged anew; whether he has answered stays.
+    /// Begins the counts and the two times of untilLogged anew; whether he has answered stays, and
+    /// so does the message of the last list.
     pub fn begin_anew(&mut self) {
         self.zero();
-        self.message_to_send = None;
         self.newest_ms = None;
         self.progress_ms = None;
         self.has_progressed = false;

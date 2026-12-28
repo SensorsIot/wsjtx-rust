@@ -433,7 +433,7 @@ impl Auto {
         let keys = self.keys();
         let newest_hz = signals_of(list, &qso.other);
         if !newest_hz.is_empty() {
-            qso.signals_hz.clone_from(&newest_hz);
+            qso.signals_hz = newest_hz;
         }
         let leaves =
             keys.leave_for_calling_stations && !counts.has_answered && self.wait_reason.is_none();
@@ -450,7 +450,8 @@ impl Auto {
             // clearanceHz plus the signal's width apart.
             let clearance_hz = (CLEARANCE_HZ + self.signal_width_hz()) as f64;
             let tx_offset_hz = self.tx_offset_hz();
-            let on_him = newest_hz
+            let on_him = qso
+                .signals_hz
                 .iter()
                 .any(|hz| (hz - tx_offset_hz).abs() < clearance_hz);
             let on_another =
