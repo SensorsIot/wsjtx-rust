@@ -88,10 +88,10 @@ package WsjtRustUIRequirements {
              the line above Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency
              (CL-050-09), the transmit line (CL-111-04), Auto's line and that of the next station
              (CL-039-31) and the lines of CL-050-05. This room is kept whether the line shows or
-             not, so that a line that comes or goes changes the size of nothing. Only while a line shown needs more room than is
-             kept for it, as a long result line or several 'Logged' lines can, the layout needs
-             that room too, and in a window without it everything becomes smaller until that line
-             is whole as well. A question (CL-010-31, CL-010-32, CL-010-40), every other
+             not, so that a line that comes or goes changes the size of nothing. Only while a line
+             shown needs more room than is kept for it, as a long result line or several 'Logged'
+             lines can, the layout needs that room too, and in a window without it everything
+             becomes smaller until that line is whole as well. A question (CL-010-31, CL-010-32, CL-010-40), every other
              overlay and the second Emergency halt (CL-037-03) lie over the screen, may cover it
              and change the size of nothing.
              In a window with room for this everything has its full size, and nothing is ever
