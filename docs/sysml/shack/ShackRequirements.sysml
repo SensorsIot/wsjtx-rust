@@ -463,11 +463,12 @@ package WsjtRustShackRequirements {
              the message it was on, the cancel of the next station, CQ, Halt QSO, the emergency
              halt, Auto on and off, Tune, and a change of band, OperatingMode, operating strategy or
              contest.
-             What came of it: carried out at once, waiting and for which QSO, taken away again,
-             refused, with the reason, or nothing changed; also of an act that never reaches its
-             owner. Each station gives its acts and what came of them ('CL-081-02'), its Auto what
-             became of a double-click it took ('CL-039-38'); the emergency halt is asked of the
-             shack itself (haltRequestPort).
+             What came of it: carried out at once, waiting and for which QSO, taken away again, or
+             refused, with the reason; also of an act that never reaches its owner. Each station
+             gives its acts and what came of them ('CL-081-02'), its Auto what became of a
+             double-click it took ('CL-039-38'), also that the station is worked already
+             (DropReason::workedAlready); the emergency halt is asked of the shack itself
+             (haltRequestPort).
              What Auto did: whom it called and why him, why it left a station, when it waits and for
              what ('CL-039-38').
              The QSO: each message sent ('CL-111-12'), each message heard that is to the shack's

@@ -234,11 +234,6 @@ package WsjtRustTransmit {
         doc /* The transmitter twin's refusal of a request, or its approval taken back, with the
                reason. */
         attribute reason : TransmitterRefusal;
-        attribute atHalt : Boolean {
-            doc /* The transmitter twin gives it at the shack's HaltTransmitter ('CL-008-09'); false
-                   at a cause a twin saw. */
-            @BuildStatus { build = BuildProgress::planned; }
-        }
     }
 
     enum def TransmitterUse {

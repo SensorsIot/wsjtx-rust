@@ -354,9 +354,10 @@ package WsjtRustTransmitRequirements {
              TransmitEnded with what ended it, whether it started or not.
              Before it comes a TransmitStarted, where the transmitter twin's approval came while it
              was under way; and each Message goes out here as at sentMessagePort (CL-009-03).
-             A TransmitterRefused with atHalt true ends it as halted. One at a cause a twin saw ends
-             it as refused, with that twin's reason. A halt with nothing under way gives no
-             TransmitEnded. */
+             At the shack's HaltTransmitter ('CL-008-20') transmit takes its halt (CL-009-16) before
+             the transmitter twin's refusal that comes with it, so what is under way ends as halted;
+             at a cause a twin saw it ends as refused, with that twin's reason. A halt with nothing
+             under way gives no TransmitEnded. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
