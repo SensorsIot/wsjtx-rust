@@ -198,7 +198,7 @@ package WsjtRustQSORequirements {
              The QSO keeps each QSO with an other station that ends unlogged, whatever ended it
              (CL-011-04), for unloggedQSOLimits::keptMinutes by the shack time from that end; at
              exactly that time it still goes on, later no more.
-             Several are kept at the same time, none beyond the program's run. A CQ without an
+             Several are kept at the same time, none beyond the shack's run. A CQ without an
              other station is not kept, and a logged QSO never goes on. Where one with him is
              remembered after which his repeat could be answered now (CL-010-42), and it ended no
              earlier than the kept one, his R and signal report, RRR, RR73 or 73 does not let the
@@ -284,7 +284,7 @@ package WsjtRustQSORequirements {
              He shows it by his R and signal report, RRR or RR73 to the shack's callsign, by the
              classing of CL-010-02: here his repeat. The answer is Tx4 at his R and signal report
              and Tx5 at his RRR or RR73 (CL-010-12).
-             The QSO remembers each logged QSO as long as the program runs: the other station's
+             The QSO remembers each logged QSO until the shack ends: the other station's
              callsign, the band and the OperatingMode, and with them the number of answers sent for
              it, 0 at its end. A new logged QSO with the same three takes the place of the earlier
              one. One completed under the Hound is not remembered: the
