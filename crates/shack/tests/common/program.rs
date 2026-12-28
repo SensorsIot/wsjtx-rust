@@ -3074,10 +3074,9 @@ impl TestProgram {
     /// without a revision, any other against the revision shown ('CL-005-07').
     ///
     /// After a revisionConflict it reads the revision anew and saves again, as the operator does:
-    /// the radio controller saves its Radio choice after its search ('CL-044-15') and the
-    /// transmitter twin its audioDrives ('CL-044-12') on their own, each raising the revision, so
-    /// the one read may be gone by the save. A test of the revisionConflict itself gives its one
-    /// SaveShack by `shack_act`.
+    /// the radio controller saves its Radio choice after its search ('CL-044-15') on its own, which
+    /// raises the revision, so the one read may be gone by the save. A test of the
+    /// revisionConflict itself gives its one SaveShack by `shack_act`.
     pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
         let mut conflicts = 0;
         loop {
@@ -3248,10 +3247,10 @@ impl TestProgram {
 
     /// Waits until the transmitter twin's audioDrives are kept: a band without an entry takes
     /// commonAudioDrive when a station's band becomes it, and the twin asks the settings to keep
-    /// each change ('CL-044-12'), its own request, which raises the revision ('CL-005-07'). Until
-    /// then a save from the revision shown may meet a revisionConflict. Kept: the shown audioDrives
-    /// hold the band of each active station, the directory keeps those bands, and the revision
-    /// shown is the one kept.
+    /// each change ('CL-044-12'), its own request, which leaves the revision as it is
+    /// ('CL-005-07'). Kept: the shown audioDrives hold the band of each active station, the
+    /// directory keeps those bands, and the revision shown is the one kept, so that a radio found,
+    /// which raises it, is kept too.
     pub fn wait_audio_drives_kept(&self) {
         let directory = self.data_directory.clone();
         self.run_until("the audioDrives of the stations' bands kept", |p| {
@@ -4210,8 +4209,8 @@ pub fn on_the_pc_at(
 
 /// `TestProgram::save` in the PC's own time: the changes saved against the revision shown,
 /// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
-/// ('CL-044-15') and the transmitter twin its audioDrives ('CL-044-12') on their own, so the
-/// revision read right after the start may be gone by the save.
+/// ('CL-044-15') on its own, which raises the revision, so the one read right after the start may
+/// be gone by the save.
 #[track_caller]
 pub fn save_anew_on_the_pc(
     revision: impl Fn() -> Option<i64>,
