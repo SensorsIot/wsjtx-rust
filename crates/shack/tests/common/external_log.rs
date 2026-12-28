@@ -3,6 +3,38 @@
 //! magic number, the schema, the message type and the Id; utf8 a quint32 length and the bytes; a
 //! QDateTime in UTC a qint64, a quint32 and a quint8.
 
+use wsjt_rust_settings::{KeptShackSettings, UDPMessage, UDPTarget};
+
+use super::program::{first_settings, TestProgram};
+
+/// The port of the external log of `settings_with_one`.
+pub const PORT: u16 = 2237;
+
+/// The settings a test begins with, and one external log that is given each logged QSO.
+pub fn settings_with_one() -> KeptShackSettings {
+    let mut settings = first_settings("127.0.0.1:8080".into());
+    settings.udp_targets = vec![UDPTarget {
+        address: "127.0.0.1".into(),
+        port: PORT.into(),
+        enabled: true,
+        messages: vec![UDPMessage::QsoLogged, UDPMessage::LoggedAdif],
+        multicast_ttl: 1,
+        multicast_interface: None,
+    }];
+    settings
+}
+
+/// The external log was given one QSO, once, with this station.
+#[track_caller]
+pub fn has_once(program: &TestProgram, callsign: &str) {
+    let given = program.udp.sent_to(PORT);
+    let given: Vec<Given> = given.iter().map(|d| read(d)).collect();
+    let [Given::QsoLogged { dx_call, .. }, Given::LoggedAdif { .. }] = &given[..] else {
+        panic!("QSO Logged and then Logged ADIF, once each: {given:?}");
+    };
+    assert_eq!(dx_call, callsign);
+}
+
 const MAGIC: u32 = 0xadbc_cbda;
 const QSO_LOGGED: u32 = 5;
 const LOGGED_ADIF: u32 = 12;

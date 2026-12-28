@@ -3793,6 +3793,20 @@ impl TestProgram {
         kept.collect()
     }
 
+    /// The callsigns the station's controls were told are in the log already, one for each
+    /// QSOInLogAlready, in order.
+    pub fn in_log_already(&self, letter: StationLetter) -> Vec<String> {
+        let shown = self.seen();
+        let told = shown.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::QsoInLogAlready(told) => Some(told.other_callsign.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        told.collect()
+    }
+
     /// The station's Tune is switched on or off.
     pub fn tune(&self, letter: StationLetter, enabled: bool) -> ActAnswer {
         let set_tune = SetTune {

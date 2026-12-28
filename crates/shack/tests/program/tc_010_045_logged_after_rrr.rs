@@ -4,17 +4,14 @@
 //! `logs`, which so stands directly before what ends the QSO.
 
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{Activity, LeaveMode, OperatingMode, UDPMessage, UDPTarget};
+use wsjt_rust_settings::{Activity, LeaveMode, OperatingMode};
 use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::adif::field;
 use crate::common::course::{contest_with_serial, rst_for, Course, Other};
-use crate::common::external_log::{self, Given};
-use crate::common::program::{first_settings, put_settings, taken, RadioSetup, Start, STEP_MS};
+use crate::common::external_log;
+use crate::common::program::{put_settings, taken, RadioSetup, Start, STEP_MS};
 use crate::common::TestFolder;
-
-/// The port of the external log.
-const EXTERNAL_LOG: u16 = 2237;
 
 const FIRST: Other = Other::new("W9XYZ", "EN37", 1200.0);
 const SECOND: Other = Other::new("N5KO", "EM12", 1700.0);
@@ -84,16 +81,6 @@ fn nobody_named_as_given_up(course: &Course) {
     assert!(is_absent, "a logged QSO is no station given up: {left:?}");
 }
 
-#[track_caller]
-fn external_log_has_once(course: &Course, other: &Other) {
-    let given = course.program.udp.sent_to(EXTERNAL_LOG);
-    let given: Vec<Given> = given.iter().map(|d| external_log::read(d)).collect();
-    let [Given::QsoLogged { dx_call, .. }, Given::LoggedAdif { .. }] = &given[..] else {
-        panic!("QSO Logged and then Logged ADIF, once each: {given:?}");
-    };
-    assert_eq!(dx_call, other.callsign);
-}
-
 /// Both stations have confirmed their reports: when only the last 73 is lost, the QSO must not be
 /// missing in the logs, and what he sends later must not log it twice.
 // Proves: TC-010-045
@@ -101,16 +88,7 @@ fn external_log_has_once(course: &Course, other: &Other) {
 fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
-    let mut settings = first_settings("127.0.0.1:8080".into());
-    settings.udp_targets = vec![UDPTarget {
-        address: "127.0.0.1".into(),
-        port: EXTERNAL_LOG.into(),
-        enabled: true,
-        messages: vec![UDPMessage::QsoLogged, UDPMessage::LoggedAdif],
-        multicast_ttl: 1,
-        multicast_interface: None,
-    }];
-    put_settings(&start.data_directory, settings);
+    put_settings(&start.data_directory, external_log::settings_with_one());
     let mut course = Course::start(&start, OperatingMode::Ft8);
     assert!(!course.program.auto_on(A), "inconclusive: Auto is off");
 
@@ -121,7 +99,7 @@ fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
     for _ in 0..leave_calls(&course) {
         course.sends(&rrr(&FIRST));
     }
-    assert!(course.program.udp.sent_to(EXTERNAL_LOG).is_empty());
+    assert!(course.program.udp.sent_to(external_log::PORT).is_empty());
     course.logs(FIRST.callsign);
     course.sends_nothing(1);
     nobody_named_as_given_up(&course);
@@ -129,7 +107,7 @@ fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
     for (name, value) in [("rst_sent", report.as_str()), ("rst_rcvd", "-10")] {
         assert_eq!(field(&records[0], name), Some(value), "{name}: {records:?}");
     }
-    external_log_has_once(&course, &FIRST);
+    external_log::has_once(&course.program, FIRST.callsign);
 
     hears(&course, &FIRST, "73");
     course.sends_nothing(1);
@@ -137,7 +115,7 @@ fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
     course.double_clicks(&FIRST.says("R-10").text);
     course.sends(&rrr(&FIRST));
     course.sends_nothing(1);
-    external_log_has_once(&course, &FIRST);
+    external_log::has_once(&course.program, FIRST.callsign);
     course.ends();
 }
 
@@ -242,7 +220,7 @@ fn a_click_on_another_station_or_halt_qso_logs_after_a_complete_rrr_and_not_duri
     course.halts_qso();
     logged_at_once(&course, 2);
 
-    // A second QSO with him.
+    // A second QSO with him, in a row: it runs as the first, and the log keeps one record of him.
     let cq = SECOND.cq("");
     course.hears_all(std::slice::from_ref(&cq));
     course.double_clicks(&cq.text);
@@ -254,9 +232,12 @@ fn a_click_on_another_station_or_halt_qso_logs_after_a_complete_rrr_and_not_duri
     course.sends(&rrr(&SECOND));
     goes_on_at_the_double_click(&mut course, &SECOND);
     course.sends(&rrr(&SECOND));
-    course.logs(SECOND.callsign);
     course.halts_qso();
-    logged_at_once(&course, 3);
+    course.run_until("the page told at the halt", 5 * STEP_MS, |p| {
+        p.in_log_already(A) == [SECOND.callsign]
+    });
+    course.sends_nothing(1);
+    assert_eq!(course.records().len(), 2, "no record of a QSO in a row");
     course.ends();
 }
 

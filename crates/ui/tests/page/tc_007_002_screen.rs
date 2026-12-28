@@ -2,7 +2,7 @@
 
 use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_qso::{StartRefusal, StartRefused};
+use wsjt_rust_qso::{QSOInLogAlready, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_ui::{AnswerItem, StationAct, StationItem, StationValueName, TransmitCondition};
@@ -199,6 +199,27 @@ fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
 #[test]
 fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::TouchAtMin);
+}
+
+/// A second QSO in a row with a station gives no entry. The operator is told so for as long as a
+/// logged QSO is shown, and never that it was logged; else he looks for an entry that is not there.
+// Proves: TC-007-002
+#[test]
+fn a_qso_in_a_row_shows_that_the_station_is_in_the_log_already_and_not_that_it_was_logged() {
+    let mut page = open_base();
+    let told = QSOInLogAlready {
+        other_callsign: "W9XYZ".into(),
+    };
+    page.item(A, sourced(StationItem::QsoInLogAlready(told)));
+    let logged = a(&line("logged"));
+    let stands_ms = page_constant("MESSAGE_LINES", "LOGGED_SECONDS") as u64 * 1000;
+    // The whole line: no '✓ Logged' stands in it.
+    assert_eq!(page.shown_text(&logged), "W9XYZ is in the log already");
+    assert!(page.visible(&logged), "the operator sees the line");
+    page.advance(stands_ms - 1);
+    assert_eq!(page.shown_text(&logged), "W9XYZ is in the log already");
+    page.advance(1);
+    assert_eq!(page.text(&logged).unwrap_or_default(), "", "gone again");
 }
 
 /// The first rows of Band Activity, and in them the cells, each with its text.
