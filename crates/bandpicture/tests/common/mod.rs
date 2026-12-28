@@ -54,9 +54,6 @@ impl SettingsSeam for FakeSettings {
     fn psk_spots_read(&self) -> bool {
         true
     }
-    fn psk_spots_used(&self) -> bool {
-        true
-    }
     fn shack_id(&self) -> String {
         "0a1b2c3".into()
     }
