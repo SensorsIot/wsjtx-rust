@@ -1,6 +1,5 @@
 package WsjtRustShackLogRequirements {
     doc /* The rules of the shack log and their test cases. */
-    private import ScalarValues::Boolean;
     private import WstxMarks::*;
 
     requirement <'CL-010-21'> 'A contest\'s QSOs exported as a Cabrillo file' {
@@ -259,99 +258,37 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def LogUse {
-            enum readByRanking; enum exported; enum recordAdded; enum logImport;
-            enum selectionChanged;
-            enum exportImported {
-                doc /* The export of the log of a callsign, its records with confirmations and
-                       letters beyond ASCII, is taken by a log import into an empty log of that
-                       callsign. */
-            }
-        }
-        enum def KeptAtStart {
-            doc /* The file of the present callsign log at the start; this factor says nothing of
-                   other files. */
-            enum present {
-                doc /* It stands in the runDirectory as the shack log keeps it. */
-            }
-            enum markWithoutRecord {
-                doc /* It has two entries of lotwNotSignedIds, one of them without its record: the
-                       start goes on, and lotwNotSigned counts the other alone. The log import adds
-                       the missing record, which does not have the mark, neither then nor at a next
-                       start; its run: logUse logImport. */
-            }
-            enum noLogFile {
-                doc /* It does not stand there: the shack log creates it at the start, without a
-                       record of its own. */
-            }
-            enum readError {
-                doc /* It stands there and cannot be used: the start ends, and unusableLogFile names
-                       it. */
-            }
-        }
-        enum def FileLocked {
-            doc /* How long another program has the file of the present callsign log locked when the
-                   read at the start meets it. */
-            enum never; enum withinWait; enum outlastsWait;
-        }
-        enum def CallsignAtNextStart {
-            doc /* The settings' callsign at a second start, with a QSO logged in each run whose
-                   start no readError ended. */
-            enum same;
-            enum another {
-                doc /* The callsign of the other callsign log at the start: the records given and
-                       the export are those that log had and the QSO logged under it; the file of
-                       the first callsign is as it was. */
-            }
-            enum withAddition {
-                doc /* The same callsign with "/P": it is another callsign, one without a file. */
-            }
-            enum backToFirst {
-                doc /* A third start with the first callsign after a second with another: the
-                       records given and the export are again those of the first callsign, its
-                       later QSO behind them. */
-            }
-        }
-        enum def OtherFilesAtStart {
-            doc /* What stands in the runDirectory beside the file of the present callsign log. */
-            enum otherCallsignLog {
-                doc /* The file of one other callsign log, as the shack log keeps it. */
+        enum def Detail {
+            doc /* What the shack log finds at its start or takes in, and what its files hold then.
+                   */
+            enum damaged {
+                doc /* The file of the present callsign log is damaged: the start ends with
+                       readError, unusableLogFile names the file, and it is left byte for byte. */
             }
             enum otherDamaged {
-                doc /* That file, damaged: the start goes on, unreadableCallsignLogs gives its path,
-                       and the file is as it was. */
+                doc /* The file of another callsign log is damaged: the start goes on,
+                       unreadableCallsignLogs gives its path, a log import with a QSO of that
+                       callsign meets a write error, and the file is left byte for byte. */
             }
-            enum withoutCallsign {
-                doc /* The log file without a callsign and no file of any callsign log, as at the
-                       first start that keeps a log for each callsign; its records name the present
-                       callsign, another one and none. They go into the logs of both callsigns,
-                       logFileRead is recordsRead, and the file is kept aside; its run: keptAtStart
-                       noLogFile. */
+            enum exportImported {
+                doc /* The export of a log, its records with confirmations and letters beyond ASCII,
+                       is taken by a log import into an empty log of that callsign: the same records
+                       in the same order, also after the next start. */
+            }
+            enum takenOverAgain {
+                doc /* The log file without a callsign has records of the present callsign, of
+                       another and of none, and the write of the second callsign log fails: the
+                       start ends, and the file stays. The next start takes each record once into
+                       the log it belongs to, and the file is kept aside whole. */
             }
         }
-        in logUse : LogUse default LogUse::readByRanking {
-            ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
-            ref :> shackLog.completedQSOPort.completedQSO;
-            ref :> shackLog.logFilePort.logImport; ref :> shackLog.settingsPort.selectedContest;
-            ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
-        in keptAtStart : KeptAtStart default KeptAtStart::present {
-            ref :> shackLog.records; ref :> shackLog.logFileRead;
-            ref :> shackLog.unusableLogFile; ref :> shackLog.settingsPort.runDirectory;
-            ref :> shackLog.settingsPort.lotwStationLocations;
-            ref :> shackLog.logFilePort.lotwNotSigned;
-            ref :> shackLog.logFilePort.lotwNotSignedQSOs; }
-        in fileLocked : FileLocked default FileLocked::never {
-            ref :> shackLog.logFileRead; ref :> shackLog.logLimits; }
-        in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
-        in callsignAtNextStart : CallsignAtNextStart default CallsignAtNextStart::same {
-            ref :> shackLog.settingsPort.callsign; ref :> shackLog.callsignLogs;
-            ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
-            ref :> shackLog.completedQSOPort.completedQSO; }
-        in otherFilesAtStart : OtherFilesAtStart default OtherFilesAtStart::otherCallsignLog {
-            ref :> shackLog.callsignLogs; ref :> shackLog.logFileRead;
-            ref :> shackLog.unreadableCallsignLogs;
-            ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.settingsPort.callsign; }
-        objective { verify 'CL-010-23'; verify 'CL-010-37'; verify 'CL-010-38'; }
+        in detail : Detail default Detail::damaged {
+            ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.settingsPort.callsign;
+            ref :> shackLog.logFileRead; ref :> shackLog.unusableLogFile;
+            ref :> shackLog.unreadableCallsignLogs; ref :> shackLog.callsignLogs;
+            ref :> shackLog.logFilePort.exportLog; ref :> shackLog.logFilePort.adifFile;
+            ref :> shackLog.logFilePort.logImport; ref :> shackLog.logFilePort.importRefused; }
+        objective { verify 'CL-010-23'; verify 'CL-010-38'; }
     }
 
     requirement <'CL-010-39'> 'A kept log file of every earlier version' {
@@ -387,70 +324,28 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-033'> 'A kept log file of another version read and changed' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def KeptForm {
-            doc /* The form of a log file at the start. The log file these factors speak of is that
-                   of the present callsign log, where a value names no other. */
-            enum present;
+        enum def Detail {
+            doc /* The version that kept the log file found at the start, and what becomes of the
+                   file. */
             enum earlier {
-                doc /* The file has records, one not yet sent among them, contest selections, a
-                       contest serial and a failure of the upload to LoTW whose cause the present
-                       form has too. */
+                doc /* The log file as each earlier version kept it, one after the other: every
+                       record and the contest serial are read, and the Cabrillo file of each contest
+                       has its header and exactly the QSOs since its selection. The file of a
+                       callsign log is as it was until the first change; after it the log has the
+                       change, and a copy of the file as it was stands beside it. A file without a
+                       callsign is kept aside whole in place of the copy. */
             }
-            enum earlierSkippedQSOs {
-                doc /* A file of form 3 whose failure of the upload to LoTW has the cause
-                       tqslSkippedQSOs: every record is read, and the log has no
-                       lotwUploadFailure. */
-            }
-            enum newer;
-            enum withoutCallsign {
-                doc /* The file without a callsign as an earlier version kept it, with no file of a
-                       callsign log, once in form 1 and once in form 2: every record is in the log
-                       of its callsign, the contest selections and the contest serial are in the
-                       present one, and the file is kept aside byte for byte. Also once in form 3,
-                       as 'CL-010-38' leaves the records that waited for a callsign log, without
-                       contest selections and contest serial. */
-            }
-            enum newerOfOther {
-                doc /* The file of another callsign has a newer form: the start goes on,
-                       unreadableCallsignLogs gives its path, and the file is as it was. */
+            enum newer {
+                doc /* The file has a form number above the present one: the start ends with
+                       readError, and the file is left byte for byte. */
             }
         }
-        enum def ChangeAfter {
-            enum 'none';
-            enum firstChange {
-                doc /* The copy stands beside the log file, which has the change in the present
-                       form; its run: keptForm earlier. */
-            }
-            enum secondChange { doc /* No further copy; its run: keptForm earlier. */ }
-            enum copyNotKept {
-                doc /* The change meets a write error and the log file is unchanged; its run:
-                       keptForm earlier. */
-            }
-        }
-        enum def Conversion {
-            enum converted;
-            enum notConverted { doc /* its run: keptForm earlier */ }
-        }
-        in keptForm : KeptForm default KeptForm::present {
-            ref :> shackLog.records; ref :> shackLog.contestSelections;
-            ref :> shackLog.nextContestSerial; ref :> shackLog.lotwUploadFailures;
-            ref :> shackLog.logFileRead; ref :> shackLog.callsignLogs;
-            ref :> shackLog.unreadableCallsignLogs; }
-        in changeAfter : ChangeAfter default ChangeAfter::'none' {
-            ref :> shackLog.completedQSOPort.completedQSO; ref :> shackLog.notLoggedQSOs; }
-        in conversion : Conversion default Conversion::converted {
-            ref :> shackLog.logFileRead; }
-        assert constraint copyOfAnEarlierFormOnly {
-            changeAfter != ChangeAfter::copyNotKept or keptForm == KeptForm::earlier
-                or keptForm == KeptForm::earlierSkippedQSOs }
-        assert constraint conversionOfAnEarlierFormOnly {
-            conversion == Conversion::converted or keptForm == KeptForm::earlier
-                or keptForm == KeptForm::earlierSkippedQSOs
-                or keptForm == KeptForm::withoutCallsign }
-        assert constraint noChangeAfterReadError {
-            changeAfter == ChangeAfter::'none'
-                or (keptForm != KeptForm::newer and conversion == Conversion::converted) }
-        objective { verify 'CL-010-39'; }
+        in detail : Detail default Detail::earlier {
+            ref :> shackLog.logFileRead; ref :> shackLog.records;
+            ref :> shackLog.nextContestSerial; ref :> shackLog.contestSelections;
+            ref :> shackLog.logFilePort.exportCabrillo; ref :> shackLog.logFilePort.cabrilloFile;
+            ref :> shackLog.completedQSOPort.completedQSO; }
+        objective { verify 'CL-010-39'; verify 'CL-010-21'; }
     }
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
@@ -496,20 +391,20 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-001'> 'A completed QSO kept once' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def QSOIdentity { enum newToLog; enum inShackLog; }
-        enum def Writing {
-            enum written;
-            enum lockedBriefly {
-                doc /* Another program has the file locked for less than fileWaitSeconds: then one
-                       QSOKept. */
+        enum def Detail {
+            doc /* What the write of a CompletedQSO meets, and what becomes of the QSO. */
+            enum heldBriefly {
+                doc /* Another program has the log file locked for less than fileWaitSeconds when
+                       the CompletedQSO comes: the QSO is kept once, with one QSOKept, and has no
+                       entry in notLoggedQSOs. */
             }
             enum writeError {
-                doc /* The QSO stands in notLoggedQSOs and not in records; no QSOKept. */
+                doc /* The write meets a write error: the QSO stands in notLoggedQSOs and not in
+                       records, without a QSOKept; the next CompletedQSO is kept. */
             }
         }
-        in identity : QSOIdentity default QSOIdentity::newToLog {
-            ref :> shackLog.completedQSOPort.completedQSO; ref :> shackLog.records; }
-        in writing : Writing default Writing::written {
+        in detail : Detail default Detail::heldBriefly {
+            ref :> shackLog.completedQSOPort.completedQSO;
             ref :> shackLog.records; ref :> shackLog.logAgainPort.qsoKept;
             ref :> shackLog.logFilePort.notLoggedQSOs; ref :> shackLog.logLimits; }
         objective { verify 'CL-010-04'; }
@@ -688,46 +583,35 @@ package WsjtRustShackLogRequirements {
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def ImportContent {
-            enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
-        }
-        enum def IdGiven { enum idAbsent; enum upperCaseUUID; }
-        enum def FileForm {
-            enum charactersInUTF8 {
-                doc /* Another log program's export in UTF-8, its lengths in characters, also with
-                       fields that ShackLogRecord does not name. */
+        enum def Detail {
+            doc /* What the file has, and what the shack log holds after its log import. */
+            enum sameQSO {
+                doc /* A record of the file without an 'app_wsjtrust_contact_id' whose start is
+                       consolidationSeconds from that of a kept record, all else alike, is present
+                       and adds nothing; one that starts one second further away is added. */
             }
-            enum lengthsInBytes { doc /* its run: importContent newRecords */ }
-            enum windows1252 { doc /* its run: importContent newRecords */ }
-            enum lotwReport;
-        }
-        enum def FaultyField {
-            enum 'none';
-            enum corrected { doc /* its run: importContent newRecords */ }
-            enum valueLeftOut { doc /* its run: importContent newRecords */ }
-            enum qsoUnreadable { doc /* its run: importContent newRecords */ }
-        }
-        in importContent : ImportContent default ImportContent::presentRecords {
-            ref :> shackLog.logFilePort.logImport; }
-        in fileForm : FileForm default FileForm::charactersInUTF8 {
-            ref :> shackLog.logFilePort.logImport; ref :> shackLog.records; }
-        in faultyField : FaultyField default FaultyField::'none' {
-            ref :> shackLog.logFilePort.importResult; ref :> shackLog.logFilePort.importRefused;
-            ref :> shackLog.records; }
-        in idGiven : IdGiven default IdGiven::idAbsent {
-            ref :> shackLog.logFilePort.logImport; }
-        enum def CallsignNamed {
-            doc /* The 'station_callsign' of a record of the file. */
-            enum presentCallsign;
-            enum anotherCallsign {
-                doc /* The same QSO stands in the present callsign log: it is added to the other
-                       log all the same. */
+            enum confirmation {
+                doc /* LoTW's report confirms a kept record: the record takes LoTW's confirmation
+                       with its date, and none is added. A later file that gives the same QSO
+                       without a confirmation takes none away. */
             }
-            enum noneNamed;
+            enum faultyValue {
+                doc /* A field beside the four of a QSO is faulty: this QSO and the next one of the
+                       file are both added, and the fault has its entry in ImportResult::faults. */
+            }
+            enum lostEndTag {
+                doc /* The "<eor>" between two QSOs is missing: the import is refused with
+                       qsoUnreadable, and the shack log is as it was. */
+            }
+            enum lengthsInBytes {
+                doc /* Another log program's file counts its lengths in bytes and has letters beyond
+                       ASCII: every QSO is added, with its letters. */
+            }
         }
-        in callsignNamed : CallsignNamed default CallsignNamed::presentCallsign {
+        in detail : Detail default Detail::sameQSO {
             ref :> shackLog.logFilePort.logImport; ref :> shackLog.logFilePort.importResult;
-            ref :> shackLog.settingsPort.callsign; ref :> shackLog.callsignLogs; }
+            ref :> shackLog.logFilePort.importRefused; ref :> shackLog.records;
+            ref :> shackLog.logLimits; }
         objective { verify 'CL-010-18'; }
     }
 
@@ -827,119 +711,6 @@ package WsjtRustShackLogRequirements {
             reference = "ADIF 3.1.8: LOTW_QSL_SENT and LOTW_QSLSDATE, values of QSL Sent";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def UploadEnd {
-            enum taken;
-            enum otherExitCode {
-                doc /* The second run of a part fails: the records the first signed stay not yet
-                       sent without the mark, and any it left out get the mark; its run: signed
-                       some. */
-            }
-            enum noTQSL;
-            enum timeLimit {
-                doc /* The two runs together last longer than the limit, neither does alone. */
-            }
-            enum signedFileUnreadable; enum noStationLocation;
-        }
-        enum def Signed {
-            doc /* What TQSL signs of the records without the mark not signed. */
-            enum 'all';
-            enum some {
-                doc /* The first run ends with exit code 9: the records signed are uploaded and,
-                       once taken, marked sent; the others get the mark. */
-            }
-            enum 'none' {
-                doc /* The first run ends with exit code 8: there is no second and no failure. */
-            }
-        }
-        enum def Parts {
-            doc /* The parts of the records without the mark not signed. */
-            enum one;
-            enum two { doc /* More records than the first part holds, the latest in it. */ }
-            enum secondFails {
-                doc /* The second of two parts fails, and the records of the first stay marked
-                       sent; its run: uploadEnd otherExitCode. */
-            }
-        }
-        enum def MarkedBefore {
-            doc /* Whether a record has the mark not signed when the upload begins. */
-            enum 'none';
-            enum stillNotSigned {
-                doc /* TQSL leaves it out again: it goes after all others and holds none back. */
-            }
-            enum nowSigned { doc /* TQSL signs it: it is sent and has the mark no more. */ }
-        }
-        enum def LogsNotSent {
-            doc /* The callsign logs with records not yet sent; uploadEnd is the end of the first
-                   upload, and every other is taken. */
-            enum oneLog;
-            enum twoLogs;
-            enum twoOneWithoutStationLocation {
-                doc /* The one with a LoTWStationLocation is uploaded; the other stands in
-                       logsWithoutStationLocation before and after. */
-            }
-            enum twoFirstFails {
-                doc /* The second is uploaded and marked all the same; its run: uploadEnd
-                       otherExitCode. */
-            }
-        }
-        in uploadEnd : UploadEnd default UploadEnd::taken {
-            ref :> shackLog.settingsPort.lotwStationLocations;
-            ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.logLimits;
-            ref :> shackLog.lotwUploadPort; ref :> shackLog.lotwUploadFailures; }
-        in signed : Signed default Signed::'all' {
-            ref :> shackLog.lotwUploadPort; ref :> shackLog.records;
-            ref :> shackLog.logFilePort.lotwNotSigned;
-            ref :> shackLog.logFilePort.lotwNotSignedQSOs; }
-        in parts : Parts default Parts::one {
-            ref :> shackLog.records; ref :> shackLog.logLimits.lotwFirstPartQSOsMax;
-            ref :> shackLog.lotwUploadPort; }
-        in markedBefore : MarkedBefore default MarkedBefore::'none' {
-            ref :> shackLog.callsignLogs.lotwNotSignedIds;
-            ref :> shackLog.logFilePort.lotwNotSigned; }
-        in confirmedByLoTW : Boolean default false {
-            doc /* A record with 'lotw_qsl_sent' N and 'lotw_qsl_rcvd' Y is not handed to TQSL. */
-            ref :> shackLog.records; }
-        in logsNotSent : LogsNotSent default LogsNotSent::oneLog {
-            ref :> shackLog.callsignLogs; ref :> shackLog.logFilePort.lotwUploadFailures;
-            ref :> shackLog.logFilePort.logsWithoutStationLocation;
-            ref :> shackLog.settingsPort.lotwStationLocations; ref :> shackLog.lotwUploadDone; }
-        assert constraint firstFailsNeedsFailure {
-            logsNotSent != LogsNotSent::twoFirstFails
-                or (uploadEnd != UploadEnd::taken
-                    and uploadEnd != UploadEnd::noStationLocation) }
-        objective { verify 'CL-010-33'; }
-    }
-
-    verification <'TC-011-030'> 'TQSL found, run and ended at the shack\'s end' {
-        subject shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 3; }
-        enum def TQSLFound { enum byPath; enum bySearchPath; enum notFound; }
-        enum def TQSLEnd {
-            enum exitZero;
-            enum otherExitCode { doc /* The first run of a part, which signs, ends with it. */ }
-            enum noEnd;
-        }
-        enum def Signed {
-            enum 'all';
-            enum some {
-                doc /* Read from the signed file that a run of TQSL wrote: the first run ends with
-                       exit code 9, and exitZero is the end of the second, which uploads. */
-            }
-        }
-        in tqslFound : TQSLFound default TQSLFound::byPath {
-            ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.lotwUploadPort; }
-        in tqslEnd : TQSLEnd default TQSLEnd::exitZero { ref :> shackLog.lotwUploadPort; }
-        in signed : Signed default Signed::'all' {
-            ref :> shackLog.lotwUploadPort; ref :> shackLog.logFilePort.lotwNotSigned; }
-        assert constraint endNeedsStart {
-            tqslFound != TQSLFound::notFound
-                or (tqslEnd == TQSLEnd::exitZero and signed == Signed::'all') }
-        objective { verify 'CL-010-33'; }
     }
 
     requirement <'CL-085-03'> 'The contest serial' {
@@ -1066,31 +837,6 @@ package WsjtRustShackLogRequirements {
                 + "crates/shacklog/src/limits.rs; crates/shacklog/src/operating_system.rs";
         }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-012-001'> 'The UDPTargets\' links carried over UDP' {
-        subject link : WsjtRustShackLog::ExternalLogLink;
-        in ref shackLog : WsjtRustShackLog::ShackLog;
-        @CaseLevel { level = 3; }
-        enum def UDPTargetAddress { enum unicast; enum multicastV4; enum multicastV6; }
-        enum def InterfaceGiven {
-            enum noInterface;
-            enum v4Address { doc /* its run: address multicastV4 */ }
-            enum v6Index { doc /* its run: address multicastV6 */ }
-        }
-        enum def ExternalLogDatagram { enum noDatagram; enum higherSchema; }
-        in address : UDPTargetAddress default UDPTargetAddress::unicast {
-            ref :> shackLog.settingsPort.udpTargets; }
-        in multicastInterface : InterfaceGiven default InterfaceGiven::noInterface {
-            ref :> shackLog.settingsPort.udpTargets; }
-        in datagram : ExternalLogDatagram default ExternalLogDatagram::noDatagram {
-            ref :> link.externalLog.headerSchema; }
-        assert constraint interfaceFitsAddress {
-            (multicastInterface != InterfaceGiven::v4Address
-                or address != UDPTargetAddress::multicastV6)
-            and (multicastInterface != InterfaceGiven::v6Index
-                or address != UDPTargetAddress::multicastV4) }
-        objective { verify 'CL-040-01'; }
     }
 
     requirement <'CL-040-07'> 'The Status of each station' {

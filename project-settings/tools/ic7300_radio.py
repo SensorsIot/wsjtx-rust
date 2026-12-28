@@ -47,7 +47,7 @@ from ic7300_simulator import CONFIG, GATE_TOOLS, GRACE_SECONDS, INCONCLUSIVE, RO
 import reachability   # noqa: E402 (of the harness, whose folder ic7300_simulator has put on the path)
 from processes import Group, started   # noqa: E402 (of the harness too)
 from install import Clock   # noqa: E402
-from installer import limits   # noqa: E402
+from installer import kept_files, limits   # noqa: E402
 from installer.outcome import Failed, Unreachable, Unreadable   # noqa: E402
 from installer.places import PROGRAM, Places   # noqa: E402
 from installer.procedure import ANOTHER_RUNS   # noqa: E402
@@ -219,7 +219,7 @@ def is_there(entry, station):
     if not station.running():
         raise Unknown(f"another program holds {entry['port']}")
     try:
-        linked = station.link().radio_port()
+        linked = kept_files.radio_port(station.places.data) if station.link().has_radio() else None
     except (Unreachable, Unreadable) as e:
         raise Unknown(f"{entry['port']} is held, and the installed program cannot be read") from e
     if not isinstance(linked, str) or linked.upper() != entry["port"].upper():
