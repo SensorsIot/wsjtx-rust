@@ -2143,12 +2143,6 @@ impl UdpLink for TestUdpLink {
 #[derive(Clone)]
 pub struct TestTqsl {
     pub ends: Arc<AtomicBool>,
-    /// The file each run gave TQSL, its last argument.
-    pub given: Arc<Mutex<Vec<PathBuf>>>,
-    /// The signed files written so far, each where the run's `-o` names it.
-    pub signed: Arc<Mutex<Vec<PathBuf>>>,
-    /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
-    pub signs_none: Arc<AtomicBool>,
     /// Every run fails: it writes no signed file and ends with TQSL_FAILS.
     pub fails: Arc<AtomicBool>,
     record: Record,
@@ -2172,15 +2166,12 @@ impl TqslRun {
         };
         let given = self.arguments.last().expect("the file for TQSL");
         let given = std::fs::read_to_string(given).expect("the file for TQSL");
-        let none = self.tqsl.signs_none.load(Ordering::SeqCst);
-        let lines = given.lines().filter(|_| !none);
-        let contacts: String = lines.filter_map(signed_contact).collect();
+        let contacts: String = given.lines().filter_map(signed_contact).collect();
         let file = std::fs::File::create(&signed).expect("the signed file");
         let mut gzip = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
         gzip.write_all(contacts.as_bytes())
             .expect("the signed file");
         gzip.finish().expect("the signed file");
-        lock(&self.tqsl.signed).push(signed);
     }
 }
 
@@ -2215,9 +2206,6 @@ impl TestTqsl {
     pub fn new(record: Record) -> Self {
         TestTqsl {
             ends: Arc::default(),
-            given: Arc::default(),
-            signed: Arc::default(),
-            signs_none: Arc::default(),
             fails: Arc::default(),
             record,
         }
@@ -2226,8 +2214,6 @@ impl TestTqsl {
 
 impl TqslSeam for TestTqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
-        let file = command.arguments.last().expect("the file for TQSL");
-        lock(&self.given).push(file.into());
         self.record.push(Happened::TqslStarted);
         Ok(Box::new(TqslRun {
             tqsl: self.clone(),
@@ -2247,8 +2233,7 @@ impl TqslProcess for TqslRun {
             if fails {
                 return Some(TQSL_FAILS);
             }
-            let none = self.tqsl.signs_none.load(Ordering::SeqCst);
-            return Some(if none { 8 } else { 0 });
+            return Some(0);
         }
         None
     }

@@ -117,7 +117,7 @@ fn taking_over_that_failed_at_the_second_log_takes_each_record_once_at_the_next_
         worked(SHACK_CALL, 4),
         worked(OTHER, 5),
     ];
-    let text = kept_text(Some(PRESENT_FORM), "", &mixed);
+    let text = kept_text(&mixed);
     fs::write(b.file_without_callsign(), &text).expect("a file of the test");
     b.put_log(OTHER, &[worked(OTHER, 9)]);
     let held = open_in_another_program(&b.file_of(OTHER));
