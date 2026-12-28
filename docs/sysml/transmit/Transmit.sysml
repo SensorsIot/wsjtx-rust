@@ -276,7 +276,7 @@ package WsjtRustTransmit {
             doc /* The transmitter twin has started the audio. */
         }
         in item audioEnded : AudioEnded {
-            doc /* The transmitter twin has played the last sample. */
+            doc /* The transmitter twin has played the waveform to its end. */
         }
     }
 
@@ -301,7 +301,7 @@ package WsjtRustTransmit {
     }
 
     item def AudioEnded {
-        doc /* The last sample of a waveform is played. */
+        doc /* The last sample of a waveform is played and has left the radio ('CL-009-15'). */
     }
 
     port def TunePort {

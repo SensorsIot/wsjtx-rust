@@ -214,7 +214,9 @@ package WsjtRustRadioControllerRequirements {
              controller does meanwhile nor on the load of the PC.
              The twin gives AudioStarted when it begins writing signal frames. A tone starts at its
              beginning, while a waveform skips both skipSamples and the samples elapsed waiting for
-             the key, with no start if none remain.
+             the key, with no start if none remain; the samples it plays stay at their time. A
+             message that starts later than its first sample, for either reason, rises from nothing
+             as softly as one that starts with it.
              Only a Tune tone and the tone of a level finding follow a change of their level while
              they sound. HaltAudio, withdrawn approval or loss or change of output discards at once
              all audio that has not sounded, also where the output has the whole message already. */
@@ -227,12 +229,24 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-009-06'; }
     }
 
+    verification <'TC-009-030'>
+    'A late message rises softly and keeps its samples at their time'
+    {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        objective { verify 'CL-009-06'; }
+    }
+
     requirement <'CL-009-18'> 'Each break in the sound of a message given for the journal' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* When the sound of a message breaks all the same ('CL-009-06'), the transmitter twin
-             MUST give the shack (journalPort) one AudioBreak for each break, with its length and
-             the station whose message it was.
-             A halt, a withdrawn approval and a loss or change of output are no break, and a tone
+             MUST give the shack (journalPort) one AudioBreak for each break, as soon as it knows
+             of it, with the station whose message it was and the AudioBreakKind, so that the
+             operator sees whether his PC or the way to his radio disturbs his signal.
+             It is inProgram when the output had played all it was given before the message's end,
+             and reportedByWindows when Windows marks a break in the data of the radio's audio
+             input while the message sounds (AudioPacket::discontinuity at the currentSlice).
+             No break are a halt, a withdrawn approval, a loss or change of output, the first data
+             of an input just opened, and input the program itself was too slow to take. A tone
              gives none. */
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -629,10 +643,26 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST give AudioEnded when the output reports the last frame
-             of a waveform played. An audio halt, loss or close discards unplayed frames without
-             reporting completion. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* The transmitter twin MUST give AudioEnded audioTailMs after the output reports the
+             last frame of a waveform played, so that the sound still on its way has left the radio
+             before the PTT is released. The approval and the key stay meanwhile.
+             An audio halt, withdrawn approval, loss or close discards unplayed frames and ends
+             this time at once, without an AudioEnded. */
+        @DiffersFromSource {
+            what = "WSJT-X starts its wait of 200 ms (TxPlaybackDiagnostics::decisionFor, "
+                + "tail_ms; MainWindow::stopTx, ptt0Timer) at the end of its transmit time by the "
+                + "clock, 1.0 s plus the frame length after the period start (tx_duration), which "
+                + "lies after the last sample; the transmitter twin counts the same time from the "
+                + "last sample played, which it knows.";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-009-031'>
+    'The PTT released after the end of a message has left the radio'
+    {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        objective { verify 'CL-009-15'; verify 'CL-008-09'; }
     }
 
     verification <'TC-008-008'> 'The frames of a transmission\'s audio played to their end' {

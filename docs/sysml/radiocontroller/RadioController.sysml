@@ -229,6 +229,11 @@ package WsjtRustRadioController {
         }
         attribute retryAfterMs : Integer[0..1];
         attribute outputAudioEndpoint : String[0..1];
+        attribute audioTailMs : Integer = 200 {
+            doc /* From the last frame of a waveform played to its AudioEnded ('CL-009-15'). It lies
+                 inside transmit's releaseLimits::releaseMarginMs ('CL-009-03'). */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         bind transmitterStatusPort.audioDrives = audioDrives;
         bind transmitterStatusPort.toneLevel = toneLevel;
         bind transmitterStatusPort.tuneLevels = tuneLevels;
@@ -696,7 +701,14 @@ package WsjtRustRadioController {
         attribute stationLetter : String {
             doc /* The station whose message it was. */
         }
-        attribute lengthMs : Integer;
+        attribute kind : AudioBreakKind;
+    }
+
+    enum def AudioBreakKind {
+        doc /* Where a break in the sound of a message was found ('CL-009-18'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        enum inProgram;
+        enum reportedByWindows;
     }
 
     connection def TransmitterAudioLink :> AudioCarrier {

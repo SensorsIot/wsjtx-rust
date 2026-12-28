@@ -168,7 +168,7 @@ package WsjtRustTransmitRequirements {
              Transmit gives the waveform to the transmitter twin (Waveform) with the sample to
              start from (skipSamples); the transmitter twin plays it at the audio drive
              ('CL-044-12') and tells when it has started (AudioStarted) and when its last sample
-             was played (AudioEnded).
+             was played and has left the radio (AudioEnded, 'CL-009-15').
              At AudioStarted the transmission has started: transmit gives the QSO one
              TransmissionStarted with the Message as it goes on the air (sentMessage): its
              content the packed text, its frequency the Tx offset it goes out at, its

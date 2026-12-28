@@ -477,7 +477,8 @@ package WsjtRustShackRequirements {
              what ('CL-010-50', with the station's halt of 'CL-081-02').
              The transmitter on and off, what switched it off where a halt or a fault did, and why a
              transmission due did not go out ('CL-111-12').
-             Each break in the sound of a message, with its length ('CL-009-18').
+             Each break in the sound of a message, in the program or reported by Windows, and which
+             of the two ('CL-009-18').
              The program's start with its version, and its end.
              A line has the UTC time of its event and, where the event is of a station, that
              station.
@@ -505,9 +506,7 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-009-029'>
-    'A break in the sound of a message stands in the journal with its length'
-    {
+    verification <'TC-009-029'> 'Each break in the sound of a message stands in the journal' {
         subject shack : WsjtRustShack::Shack;
         objective {
             verify 'CL-005-25';
