@@ -120,19 +120,34 @@ package WsjtRustTransmit {
     }
 
     port def TransmitJournalPort {
-        doc /* Written from transmit's side: how each transmission and each tune ended goes out, for
-               the journal ('CL-111-12'). The shack uses the conjugate. */
+        doc /* Written from transmit's side: the start and the end of each transmission and each
+               tune, and each Message as it goes on the air, go out, for the journal ('CL-111-12').
+               The shack uses the conjugate. */
         @BuildStatus { build = BuildProgress::planned; }
+        out item transmitStarted : TransmitStarted;
+        out item sentMessage : Message;
         out item transmitEnded : TransmitEnded;
     }
 
+    item def TransmitStarted {
+        doc /* The transmitter twin has approved the transmitter for a transmission or a tune, and
+               keys the radio. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute transmitterUse : TransmitterUse;
+    }
+
     item def TransmitEnded {
-        doc /* A transmission or a tune has ended, and how. */
+        doc /* A transmission due or a tune asked for has ended, whether it started or not, and
+               how. */
         @BuildStatus { build = BuildProgress::planned; }
         attribute transmitterUse : TransmitterUse;
         attribute endCause : TransmitEndCause;
+        attribute refusal : TransmissionRefusal[0..1] {
+            doc /* Present with refused alone. */
+        }
         attribute transmitterRefusal : TransmitterRefusal[0..1] {
-            doc /* The transmitter twin's reason, present with refused alone. */
+            doc /* The transmitter twin's reason, present with refused alone, where that twin
+                   refused. */
         }
     }
 
@@ -146,9 +161,21 @@ package WsjtRustTransmit {
             doc /* Of a tune alone: the operator switched it off. */
         }
         enum halted;
-        enum refused;
+        enum refused {
+            doc /* By transmit or by the transmitter twin, before the start or while it runs. */
+        }
         enum timeLimit {
             doc /* The release deadline of a transmission, or the limit of the tone. */
+        }
+        enum tooLate {
+            doc /* The approval came too late for a start in the period ('CL-009-02'). */
+        }
+        enum messageGone {
+            doc /* Before the audio was given, the message was taken away, or its period was no own
+                   one after a change ('CL-009-03'). */
+        }
+        enum sliceNotLive {
+            doc /* Of a tune alone, which is not taken then ('CL-111-06'). */
         }
     }
 
@@ -207,6 +234,11 @@ package WsjtRustTransmit {
         doc /* The transmitter twin's refusal of a request, or its approval taken back, with the
                reason. */
         attribute reason : TransmitterRefusal;
+        attribute atHalt : Boolean {
+            doc /* The transmitter twin gives it at the shack's HaltTransmitter ('CL-008-09'); false
+                   at a cause a twin saw. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     enum def TransmitterUse {

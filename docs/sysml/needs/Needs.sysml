@@ -738,22 +738,17 @@ package WsjtRustNeeds {
         enum def Course {
             doc /* What happens at a station, and what the journal then holds. In FT4. */
             enum autoAndDoubleClick {
-                doc /* Auto is on and calls the top line; during that answered QSO the operator
-                       double-clicks another station; the QSO ends and is logged; the station
-                       chosen is called. Then he double-clicks a station that is refused, changes
-                       settings, and asks for an emergency halt during a transmission; the program
-                       ends. The journal tells all of it in this order, with why the top line was
-                       called, for which QSO the chosen one waited, why he was called then, why the
-                       other was refused, and what switched the transmitter off. The program's
-                       version stands at its start. Nothing of the changed settings stands in
-                       it. */
+                doc /* Auto works the top line, then the station the operator double-clicked
+                       meanwhile; then a double-click is refused, settings are changed, and an
+                       emergency halt comes during a transmission. The journal tells it from the
+                       program's start to its end, in this order and with each reason, and nothing
+                       of the changed settings stands in it. */
             }
             enum journalNotWritable {
                 doc /* The journal cannot be written: a QSO runs to its end and is logged. */
             }
             enum olderThanSevenDays {
-                doc /* Lines older than journal.keptDays go at a write, and those of the last seven
-                       days stay. */
+                doc /* Older lines go, and those of the last seven days stay. */
             }
         }
         in course : Course default Course::autoAndDoubleClick {
@@ -762,12 +757,19 @@ package WsjtRustNeeds {
             ref :> shack.autoJournalPort.autoStart;
             ref :> shack.autoJournalPort.nextStationWaits;
             ref :> shack.qsoJournalPort.qsoFinished;
+            ref :> shack.transmitJournalPort.transmitStarted;
+            ref :> shack.transmitJournalPort.sentMessage;
             ref :> shack.transmitJournalPort.transmitEnded;
+            ref :> shack.stationJournalPort.actDone;
+            ref :> shack.stationJournalPort.stationHalted;
+            ref :> shack.decodedMessagePort.decodedMessage;
             ref :> shack.haltRequestPort.emergencyHaltRequest;
             ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.records; }
         objective {
             verify 'FR-040';
             verify WsjtRustShackRequirements::'CL-005-25';
+            verify WsjtRustStationRequirements::'CL-081-02' {
+                subject :>> station = shack.stations; }
             verify WsjtRustAutoRequirements::'CL-039-38' {
                 subject :>> auto = shack.stations.auto; }
             verify WsjtRustQSORequirements::'CL-010-50' { subject :>> qso = shack.stations.qso; }

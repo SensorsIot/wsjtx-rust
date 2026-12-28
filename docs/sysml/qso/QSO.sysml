@@ -588,7 +588,9 @@ package WsjtRustQSO {
         attribute leaveReason : LeaveReason[0..1] {
             doc /* Present with givenUp alone. */
         }
-        attribute logHandover : LogHandover;
+        attribute logHandover : LogHandover[0..1] {
+            doc /* Absent for a CQ. */
+        }
     }
 
     enum def QSOEndCause {
@@ -599,7 +601,10 @@ package WsjtRustQSO {
         }
         enum givenUp;
         enum cqCallsMade;
-        enum haltQSOGiven;
+        enum haltQSOGiven {
+            doc /* By the operator's Halt QSO or by a halt of the station; which one, ActDone or
+                   StationHalted says ('CL-081-02'). */
+        }
         enum receiveNotReady;
         enum houndLimit;
         enum activityChanged {

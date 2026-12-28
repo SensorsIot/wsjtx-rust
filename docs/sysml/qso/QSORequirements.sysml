@@ -561,9 +561,8 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-50'> 'How a QSO ended given for the journal' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At each end of a QSO or a CQ (CL-011-04), also at one by a start in its place, the
-             QSO MUST give the shack one QSOFinished (journalPort) with what ended it and whether it
-             was handed to the shack log (CL-085-02).
-             A QSO that goes on at a start (CL-010-34) has not ended. */
+             QSO MUST give the shack one QSOFinished (journalPort) with what ended it and, of a QSO,
+             whether it was handed to the shack log (CL-085-02). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 

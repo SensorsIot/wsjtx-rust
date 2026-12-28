@@ -347,11 +347,16 @@ package WsjtRustTransmitRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-12'> 'How a transmission or a tune ended given for the journal' {
+    requirement <'CL-111-12'> 'Each transmission and each tune given for the journal' {
         subject transmit : WsjtRustTransmit::Transmit;
-        doc /* At the end of each transmission whose audio it has given (CL-009-03) and of each tune
-             it has taken (CL-111-06), transmit MUST give the shack one TransmitEnded (journalPort)
-             with what ended it. */
+        doc /* For each transmission due (CL-009-03), and for each SetTune that switches on and each
+             FindLevel (CL-111-06), transmit MUST give the shack (journalPort) exactly one
+             TransmitEnded with what ended it, whether it started or not.
+             Before it comes a TransmitStarted, where the transmitter twin's approval came while it
+             was under way; and each Message goes out here as at sentMessagePort (CL-009-03).
+             A TransmitterRefused with atHalt true ends it as halted. One at a cause a twin saw ends
+             it as refused, with that twin's reason. A halt with nothing under way gives no
+             TransmitEnded. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 

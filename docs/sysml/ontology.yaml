@@ -388,9 +388,9 @@ radio link log:
 
 journal:
   group: thing
-  is: "The file in which the shack writes, one line for each event with its UTC time and its
-    station, what the operator or an agent asked for, what came of it, what the stations did, and
-    why."
+  is: "The file in which the shack writes, one line for each event with its UTC time and, where it
+    is of one, its station, what the operator or an agent asked for, what came of it, what the
+    stations did, and why."
   for: "Why a station was or was not called can be read afterwards."
   limits: "It stands in the folder Logs of the dataDirectory and never leaves the PC by itself. Not
     every decoded message is in it. Each reason in it comes from the part that decided. No part
