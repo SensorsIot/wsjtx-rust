@@ -706,11 +706,6 @@ pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
     rule(present(keys.leave_calls, calls, 1, 20), || {
         join(prefix, "leaveCalls")
     })?;
-    let heard_low = keys.leave_calls.unwrap_or(1);
-    rule(
-        present(keys.leave_calls_heard, calls, heard_low, 40),
-        || join(prefix, "leaveCallsHeard"),
-    )?;
     let until = keys.leave_mode == LeaveMode::UntilLogged;
     rule(present(keys.gone_minutes, until, 1, 60), || {
         join(prefix, "goneMinutes")

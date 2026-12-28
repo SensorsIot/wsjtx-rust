@@ -1127,11 +1127,12 @@ package WsjtRustSettings {
                former name of an audio drive in forms 4 to 6, a present one in forms 1 to 3,
                lotw_station_location in forms 3 to 6, lotw_station_locations in forms 1 and 2,
                selected_strategy in form 6, selected_strategy_name in forms 1 to 5, and
-               call_first, repetition_limit and calling_stations_first in every form, is passed
-               over, whatever its value, in every object of every JSON file of the settings, and is
-               gone from the file once that file is next written. A request whose text is of this
-               form ('CL-003-08') is taken with such a member, which is passed over in it too, and
-               every other value is as it is written.
+               call_first, repetition_limit, calling_stations_first, leave_calls_heard and
+               leave_for_calling_stations in every form, is passed over, whatever its value, in
+               every object of every JSON file of the settings, and is gone from the file once that
+               file is next written. A request whose text is of this form ('CL-003-08') is taken
+               with such a member, which is passed over in it too, and every other value is as it is
+               written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
                kind, among them null, a number with a fraction or an exponent for an Integer or a
@@ -1141,13 +1142,11 @@ package WsjtRustSettings {
                program that adds or drops a setting leaves every other setting as kept;
                a StationRecord without its selectedStrategyName, and one of form 1 to 5 whose
                selected_strategy has no member name, has the name of Default
-               (BuiltinOperatingStrategies::defaultName); an AutoKeys object without
-               leave_for_calling_stations has leaveForCallingStations true, in every file (an
-               operating strategy, contestKeys, the ContestFile), so that what was kept before
-               reads as the shipped value; the RankingKeys object of an operating strategy without
-               minimum_snr_db, or without skip_worked, has the minimumSnrDb, or the skipWorked,
-               BuiltinOperatingStrategies::base ships, and that of a contest (contestKeys, the
-               ContestFile) has none; without shackId or revision the file is not of its form.
+               (BuiltinOperatingStrategies::defaultName); the RankingKeys object of an operating
+               strategy without minimum_snr_db, or without skip_worked, has the minimumSnrDb, or the
+               skipWorked, BuiltinOperatingStrategies::base ships, and that of a contest
+               (contestKeys, the ContestFile) has none; without shackId or revision the file is
+               not of its form.
                selectedContest and contestSelectedAt are the exception: they stand in the file both
                or neither, and with one of them alone it holds a value outside the rule of its
                definition (contestMoment), so the part shackSettings cannot be used ('CL-005-01').
@@ -1723,25 +1722,17 @@ package WsjtRustSettings {
                ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
                moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
                ranking also limits the answers to a station that repeats after a logged QSO
-               ('CL-097-02'). Of leaveCalls, leaveCallsHeard, goneMinutes and txChanges only those
-               of its leaveMode are present. */
+               ('CL-097-02'). Of leaveCalls, goneMinutes and txChanges only the one of its
+               leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
             doc /* With calls: 1 to 20. */
-        }
-        attribute leaveCallsHeard : Integer[0..1] {
-            doc /* With calls: from leaveCalls to 40. */
         }
         attribute goneMinutes : Integer[0..1] {
             doc /* With untilLogged: 1 to 60. */
         }
         attribute txChanges : Integer[0..1] {
             doc /* With contest: 1 to 20. */
-        }
-        attribute leaveForCallingStations : Boolean {
-            doc /* true: Auto leaves a station that has not answered at once for a station that
-                   calls the station and stands first in the list, and answers that one
-                   ('CL-039-36'); false: it does not. Present under every leaveMode. */
         }
         attribute moveEveryHeard : Integer {
             doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset, 0 for no move, and
@@ -1901,10 +1892,8 @@ package WsjtRustSettings {
             :>> autoKeys {
                 :>> leaveMode default LeaveMode::calls;
                 :>> leaveCalls default 4;
-                :>> leaveCallsHeard default 4;
                 :>> goneMinutes default ();
                 :>> txChanges default ();
-                :>> leaveForCallingStations default true;
                 :>> moveEveryHeard default 0;
                 :>> moveEveryNotHeard default 1;
                 :>> moveEveryNoReports default 2;
@@ -1936,7 +1925,6 @@ package WsjtRustSettings {
             :>> autoKeys {
                 :>> leaveMode default LeaveMode::untilLogged;
                 :>> leaveCalls default ();
-                :>> leaveCallsHeard default ();
                 :>> goneMinutes default 10;
             }
         }
@@ -2078,10 +2066,8 @@ package WsjtRustSettings {
         attribute contestAutoKeys : AutoKeys {
             :>> leaveMode = LeaveMode::contest;
             :>> leaveCalls = ();
-            :>> leaveCallsHeard = ();
             :>> goneMinutes = ();
             :>> txChanges = 2;
-            :>> leaveForCallingStations = true;
             :>> moveEveryHeard = 0;
             :>> moveEveryNotHeard = 2;
             :>> moveEveryNoReports = 2;

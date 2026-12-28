@@ -138,7 +138,6 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     });
     let keys = course.program.selected_strategy(A).auto_keys;
     assert_eq!(keys.leave_mode, LeaveMode::Calls);
-    assert!(keys.leave_for_calling_stations);
     assert!(!keys.cq_when_idle);
     course.sets_auto(true);
 

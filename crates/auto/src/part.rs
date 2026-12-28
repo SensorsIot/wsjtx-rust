@@ -435,8 +435,7 @@ impl Auto {
         if !newest_hz.is_empty() {
             qso.signals_hz = newest_hz;
         }
-        let leaves =
-            keys.leave_for_calling_stations && !counts.has_answered && self.wait_reason.is_none();
+        let leaves = !counts.has_answered && self.wait_reason.is_none();
         let caller = another_caller(list, &qso.other).filter(|_| leaves);
         if caller.is_some_and(|caller| self.call_in_place(list, caller)) {
             return;

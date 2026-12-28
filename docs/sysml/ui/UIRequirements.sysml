@@ -1473,7 +1473,7 @@ package WsjtRustUIRequirements {
              The request carries the whole strategy or all of the contest's keys: the values the
              settings give, with the value changed now and, of the values that stand refused,
              failed or without an answer, only those of its group. The groups are region with
-             regionContinents; leaveMode with leaveCalls, leaveCallsHeard, goneMinutes and
+             regionContinents; leaveMode with leaveCalls, goneMinutes and
              txChanges; and workedSince with its kind and dates. Every other value, the name and
              the whole list of the highlights among them, is a group of its own. So values that are
              valid only together are refused until the last of them is there and are then taken

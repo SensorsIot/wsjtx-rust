@@ -593,8 +593,7 @@ package WsjtRustQSORequirements {
              He hears the station while pskSpotsInUse is true and heardBy holds his callsign
              ('CL-039-20').
              With LeaveMode::calls he is given up at the first unanswered call at which the count
-             reaches or passes AutoKeys::leaveCalls, or AutoKeys::leaveCallsHeard while he hears
-             the station.
+             reaches or passes AutoKeys::leaveCalls, whether he hears the station or not.
              With untilLogged he is given up at the first list of his parity whose period starts
              AutoKeys::goneMinutes or more after the period of his newest decoded message and in
              which he is not decoded. Once he has answered he is given up also, though he is decoded
@@ -625,6 +624,15 @@ package WsjtRustQSORequirements {
         require 'CL-010-44' { in :>> qso = qso; }
         @CoderChoice { what = "his place when called on a message older than the eight periods"; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-043'> 'A station that hears the shack given up after leaveCalls calls' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* With LeaveMode::calls and the spots in use, which say that the other station hears
+               the station, he never answers: he is given up at the unanswered call that reaches
+               leaveCalls, with the LeaveReason repetitions, not one before and not one later. */
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-010-45'; }
     }
 
     requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {

@@ -340,7 +340,7 @@ impl QSO {
         }
         match counts.count(ranked_list, &now, progress) {
             Some(leave_reason) => self.give_up(leave_reason, start_ms),
-            None => self.leave_count = Some(counts.leave_count(&keys, psk_case, start_ms)),
+            None => self.leave_count = Some(counts.leave_count(&keys, start_ms)),
         }
     }
 
@@ -967,11 +967,8 @@ impl QSO {
     fn renew_leave_count(&mut self, period_start_ms: i64) {
         self.leave_count = self.active.as_ref().and_then(|active| {
             let counts = active.counts.as_ref()?;
-            let other = active.other.as_ref()?;
-            (self.activity != Activity::Hound).then(|| {
-                let psk_case = self.psk_case(&other.callsign);
-                counts.leave_count(&self.keys(), psk_case, period_start_ms)
-            })
+            (self.activity != Activity::Hound)
+                .then(|| counts.leave_count(&self.keys(), period_start_ms))
         });
     }
 
