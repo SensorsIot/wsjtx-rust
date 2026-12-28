@@ -347,6 +347,12 @@ pub fn highest_power() -> f64 {
     f64::from(KEYING_AT.load(SeqCst).max(LOWEST_POWER)) / 255.0
 }
 
+/// The highest output power in whole percent within `highest_power`: what a test on the real radio
+/// enters for each band, since the product sets 100 percent where nothing is entered.
+pub fn permitted_pct() -> i64 {
+    (highest_power() * 100.0).floor() as i64
+}
+
 /// The data of RF POWER: four digits.
 fn power_digits(power: u8) -> [u8; 2] {
     [power / 100, power / 10 % 10 * 16 + power % 10]

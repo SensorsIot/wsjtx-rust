@@ -23,6 +23,8 @@ fn swr_fault_shown(program: &TestProgram) -> bool {
     }
 }
 
+/// An SWR fault late in a transmission halts the transmitter too, and nothing is sent until a Tune
+/// has run clean: else the radio's final stage works into a broken antenna.
 // Proves: TC-000-017
 #[test]
 fn an_swr_fault_with_auto_on_ends_all_sending_until_a_tune_runs_clean() {
@@ -32,6 +34,8 @@ fn an_swr_fault_with_auto_on_ends_all_sending_until_a_tune_runs_clean() {
     course.sets_auto(true);
     course.hears("CQ W9XYZ EN37");
     course.begins("W9XYZ K1ABC FN42");
+    // Late in the transmission: the shack reads the SWR to its end.
+    course.run(2700);
     course.swr_rises();
     assert_eq!(
         course.program.station_value(A, StationValueName::OffReason),
@@ -55,6 +59,8 @@ fn an_swr_fault_with_auto_on_ends_all_sending_until_a_tune_runs_clean() {
 
     let tune_max = tune_tone::LIMIT_SECONDS * 1000;
     course.tunes_until("the fault cleared", tune_max, |p| !swr_fault_shown(p));
+    // The Tune ended late in an own period, where a CQ would go out at once with its end alone.
+    course.run(period_ms(OperatingMode::Ft4) / 2);
     course.starts_cq();
     course.sends(CQ);
     course.halts_qso();

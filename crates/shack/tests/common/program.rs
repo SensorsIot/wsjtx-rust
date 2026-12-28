@@ -50,9 +50,9 @@ use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
-    HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioLinkLine, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities,
-    RigModel, SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    HamlibExchange, HamlibRig, HamlibSeam, LevelWarning, Meter, NativeBuffer, NativeFormat,
+    PcSerialPort, RadioAbility, RadioLinkLine, RadioMode, RadioNotReady, RegisteredRig,
+    RigCapabilities, RigModel, SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::RankedMessage;
@@ -60,11 +60,11 @@ use wsjt_rust_receive::{
     operating_mode_figures, DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace,
 };
 use wsjt_rust_settings::{
-    Activity, AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload,
-    CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep,
-    KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings, LoTWStationLocation,
-    MostWantedDownload, MostWantedListSeam, MostWantedQuery, NamedDirectory, OperatingMode,
-    OperatingSystemTimer, PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint,
+    Activity, AudioDirection, AudioEndpointsReading, BandLevel, CabrilloHeader,
+    CountryFileDownload, CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage,
+    KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings,
+    LoTWStationLocation, MostWantedDownload, MostWantedListSeam, MostWantedQuery, NamedDirectory,
+    OperatingMode, OperatingSystemTimer, PcAudioSeam, RadioChoice, RadioKind, ReadAudioEndpoint,
     ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings, StationLetter, StationRecord,
     StorageSeam, WorkingFrequency,
 };
@@ -245,6 +245,9 @@ pub struct Cat {
     pub output_power: f64,
     pub transmitting: bool,
     pub swr: f64,
+    /// The meter of the ALC, and that of the output power on Hamlib's scale.
+    pub alc: Alc,
+    pub po: f64,
     /// It answers no exchange after the opening: the link is missing.
     pub silent: bool,
     /// The exchanges it takes without any effect: a difference that cannot be set back.
@@ -256,6 +259,28 @@ pub struct Cat {
     pub open: bool,
     in_work: Option<CatWork>,
     call_held: bool,
+}
+
+/// What the meter of the ALC shows, on Hamlib's scale.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Alc {
+    /// This, whatever plays.
+    Shows(f64),
+    /// What `alc_of` gives for the sound that plays at the moment.
+    FollowsTheSound,
+}
+
+/// The ALC of an IC-7300 for a sound of this peak, in dB relative to full scale, as measured on the
+/// radio: 0.78 from -5 dB up, 0.05 at -16 dB and 0 from -17 dB down.
+pub fn alc_of(peak_db: i64) -> f64 {
+    const FULL: (i64, f64) = (-5, 0.78);
+    const LEAST: (i64, f64) = (-16, 0.05);
+    let per_db = (FULL.1 - LEAST.1) / (FULL.0 - LEAST.0) as f64;
+    match peak_db {
+        db if db >= FULL.0 => FULL.1,
+        db if db >= LEAST.0 => LEAST.1 + (db - LEAST.0) as f64 * per_db,
+        _ => 0.0,
+    }
 }
 
 struct CatWork {
@@ -281,6 +306,8 @@ pub struct CatRadio {
     failures: Arc<Mutex<Vec<RadioLinkLine>>>,
     clock: TestClock,
     record: Record,
+    /// What the program plays to it.
+    audio: TestAudio,
 }
 
 pub fn ic_7300() -> RegisteredRig {
@@ -324,7 +351,9 @@ pub fn capabilities() -> RigCapabilities {
 }
 
 impl CatRadio {
-    pub fn new(clock: TestClock, record: Record) -> Self {
+    /// Its meters move no audio drive: the ALC is within its limit, and the output power is at the
+    /// power target of a band at 100 percent.
+    pub fn new(clock: TestClock, record: Record, audio: TestAudio) -> Self {
         let cat = Cat {
             dial_hz: DIAL_20M_FT8,
             radio_mode: USB_DATA,
@@ -333,6 +362,8 @@ impl CatRadio {
             output_power: 1.0,
             transmitting: false,
             swr: 1.1,
+            alc: Alc::Shows(0.01),
+            po: 0.9,
             silent: false,
             takes_only: Vec::new(),
             refuses: Vec::new(),
@@ -347,6 +378,7 @@ impl CatRadio {
             failures: Arc::default(),
             clock,
             record,
+            audio,
         }
     }
 
@@ -418,7 +450,17 @@ impl CatRadio {
         }
     }
 
-    fn answer(cat: &Cat, exchange: &HamlibExchange) -> HamlibAnswer {
+    fn alc_now(&self, cat: &Cat) -> f64 {
+        match cat.alc {
+            Alc::Shows(level) => level,
+            Alc::FollowsTheSound => {
+                let peak_db = self.audio.peak_db_at(self.clock.now());
+                peak_db.map_or(0.0, alc_of)
+            }
+        }
+    }
+
+    fn answer(&self, cat: &Cat, exchange: &HamlibExchange) -> HamlibAnswer {
         match exchange {
             HamlibExchange::Open { .. } => HamlibAnswer::Opened(capabilities()),
             HamlibExchange::ReadFrequency => HamlibAnswer::Frequency(cat.dial_hz),
@@ -429,8 +471,8 @@ impl CatRadio {
             HamlibExchange::ReadVox => HamlibAnswer::Switch(cat.vox),
             HamlibExchange::ReadOutputPower => HamlibAnswer::Level(cat.output_power),
             HamlibExchange::ReadMeter(Meter::Swr) => HamlibAnswer::Level(cat.swr),
-            HamlibExchange::ReadMeter(Meter::Alc) => HamlibAnswer::Level(0.05),
-            HamlibExchange::ReadMeter(Meter::Po) => HamlibAnswer::Level(0.9),
+            HamlibExchange::ReadMeter(Meter::Alc) => HamlibAnswer::Level(self.alc_now(cat)),
+            HamlibExchange::ReadMeter(Meter::Po) => HamlibAnswer::Level(cat.po),
             _ => HamlibAnswer::Done,
         }
     }
@@ -467,7 +509,7 @@ impl HamlibSeam for CatRadio {
             }
             HamlibExchange::Open { .. } => {
                 cat.open = true;
-                Ok(Self::answer(&cat, exchange))
+                Ok(self.answer(&cat, exchange))
             }
             HamlibExchange::Close if cat.close_hangs => {
                 if waited < work.times.exchange_max_ms {
@@ -493,7 +535,7 @@ impl HamlibSeam for CatRadio {
             _ if cat.takes_only.iter().any(|m| m(exchange)) => Ok(HamlibAnswer::Done),
             _ => {
                 Self::effect(&mut cat, exchange);
-                Ok(Self::answer(&cat, exchange))
+                Ok(self.answer(&cat, exchange))
             }
         };
         self.note_keying(&cat);
@@ -688,8 +730,26 @@ pub struct TestAudio {
     band: Band,
     record: Record,
     tones: Arc<Mutex<Vec<Tone>>>,
+    peaks: Arc<Mutex<Vec<Peak>>>,
     input_gone: Arc<AtomicBool>,
     output_gone: Arc<AtomicBool>,
+}
+
+/// The highest sample the output has played in one block of BLOCK_MS that was not silent.
+#[derive(Debug, Clone, Copy)]
+struct Peak {
+    from_ms: i64,
+    peak: f32,
+}
+
+impl Peak {
+    /// Long enough for ten periods of a sound of 1000 Hz.
+    const BLOCK_MS: i64 = 10;
+
+    /// In whole dB relative to full scale.
+    fn db(&self) -> i64 {
+        (20.0 * f64::from(self.peak).log10()).round() as i64
+    }
 }
 
 /// One sound the output has played, with silence before it and after it.
@@ -719,6 +779,7 @@ impl TestAudio {
             band,
             record,
             tones: Arc::default(),
+            peaks: Arc::default(),
             input_gone: Arc::default(),
             output_gone: Arc::default(),
         }
@@ -741,10 +802,42 @@ impl TestAudio {
         lock(&self.tones).clone()
     }
 
+    /// The peak in dB of what has played last before this time; none in silence. The output plays in
+    /// steps of the clock, so the last block can be a step old.
+    fn peak_db_at(&self, now_ms: i64) -> Option<i64> {
+        let peaks = lock(&self.peaks);
+        let last = peaks.last()?;
+        (now_ms - last.from_ms <= STEP_MS + Peak::BLOCK_MS).then(|| last.db())
+    }
+
+    /// The peaks in dB the sound had, each once where it stays, in order. Its first and its last
+    /// 100 ms are left out: there a message rises from silence and falls back to it.
+    pub fn peaks_db(&self, tone: &Tone) -> Vec<i64> {
+        const RAMP_MS: f64 = 100.0;
+        let inside = |p: &&Peak| {
+            let from_ms = p.from_ms as f64;
+            tone.from_ms + RAMP_MS <= from_ms && from_ms <= tone.to_ms - RAMP_MS
+        };
+        let peaks = lock(&self.peaks);
+        let mut db: Vec<i64> = peaks.iter().filter(inside).map(Peak::db).collect();
+        db.dedup();
+        db
+    }
+
     fn played(&self, at_ms: f64, sample: f32) {
         if sample == 0.0 {
             return;
         }
+        let from_ms = (at_ms / Peak::BLOCK_MS as f64).floor() as i64 * Peak::BLOCK_MS;
+        let mut peaks = lock(&self.peaks);
+        match peaks.last_mut().filter(|p| p.from_ms == from_ms) {
+            Some(block) => block.peak = block.peak.max(sample.abs()),
+            None => peaks.push(Peak {
+                from_ms,
+                peak: sample.abs(),
+            }),
+        }
+        drop(peaks);
         let mut tones = lock(&self.tones);
         let positive = sample > 0.0;
         match tones.last_mut() {
@@ -2608,6 +2701,18 @@ impl Start {
         self
     }
 
+    /// `with_settings`, with this kept audio drive for the band.
+    pub fn with_audio_drive(self, band: &str, drive_db: i64) -> Start {
+        let mut first = first_settings("127.0.0.1:8080".into());
+        first.reception_reports_sent = false;
+        first.kept_audio_drives = vec![BandLevel {
+            band: band.into(),
+            drive_db,
+        }];
+        put_settings(&self.data_directory, first);
+        self
+    }
+
     /// Puts the settings of `first_settings` where the directory holds none yet. They allow no
     /// ReceptionReports.
     fn settings_there(&self) {
@@ -2717,13 +2822,13 @@ impl TestProgram {
     pub fn start_at(start: &Start, clock: TestClock) -> TestProgram {
         let record = Record::default();
         let band = Band::default();
-        let cat = CatRadio::new(clock.clone(), record.clone());
+        let audio = TestAudio::new(clock.clone(), band.clone(), record.clone());
+        let cat = CatRadio::new(clock.clone(), record.clone(), audio.clone());
         let slices = match start.radio {
             RadioSetup::Cat => 0,
             RadioSetup::Flex(n) => n,
         };
         let flex = FlexStandIn::new(slices, clock.clone(), band.clone(), record.clone());
-        let audio = TestAudio::new(clock.clone(), band.clone(), record.clone());
         let udp = TestUdp::default();
         let pace = Arc::new(TestPace::default());
         let session = TestSession {
@@ -3045,6 +3150,36 @@ impl TestProgram {
         match self.shack_value(ShackValueName::RadioNotReady) {
             Some(ShackValue::RadioNotReady(reasons)) => reasons,
             other => panic!("radioNotReady given: {other:?}"),
+        }
+    }
+
+    /// The output power of the band the page shows, in percent.
+    pub fn tx_power(&self, band: &str) -> Option<i64> {
+        match self.shack_value(ShackValueName::TxPowers) {
+            Some(ShackValue::TxPowers(powers)) => {
+                let of_band = powers.into_iter().find(|p| p.band == band);
+                of_band.map(|p| p.power_pct)
+            }
+            _ => None,
+        }
+    }
+
+    /// The audio drive of the band the page shows, in dB.
+    pub fn audio_drive(&self, band: &str) -> Option<i64> {
+        match self.shack_value(ShackValueName::AudioDrives) {
+            Some(ShackValue::AudioDrives(drives)) => {
+                let of_band = drives.into_iter().find(|d| d.band == band);
+                of_band.map(|d| d.drive_db)
+            }
+            _ => None,
+        }
+    }
+
+    /// The warnings of the transmit signal the page shows.
+    pub fn warnings(&self) -> Vec<LevelWarning> {
+        match self.shack_value(ShackValueName::Warnings) {
+            Some(ShackValue::Warnings(warnings)) => warnings,
+            other => panic!("warnings given: {other:?}"),
         }
     }
 

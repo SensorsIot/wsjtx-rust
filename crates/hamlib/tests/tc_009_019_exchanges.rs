@@ -4,8 +4,7 @@
 //! after the other, while the tester holds the reservation of the simulator. Needed:
 //! 1. a com0com pair whose end named in `WSJT_RUST_TEST_SIMULATOR_PORT` is free: no station and no
 //!    other program has it open;
-//! 2. the IC-7300 simulator, set to 115200 baud and CI-V address 94, with its RF power at the
-//!    lowest. Its transport on the pair's other end is started (`transport_start`) when the test
+//! 2. the IC-7300 simulator, set to 115200 baud and CI-V address 94. Its transport on the pair's other end is started (`transport_start`) when the test
 //!    says so: a deployed simulator can lose its transport when the tests' end is closed, so it is
 //!    asked for again at each opening;
 //! 3. what a test asks for in a line `TESTER:` on the error stream, done within TESTER_MS.
@@ -33,7 +32,7 @@ use common::{civ, comes, ends, ends_beside_a_silent_radio, linked, steps, Log};
 const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
 use wsjt_rust_radiocontroller::{
     cat_link, keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter,
-    RadioAbility, RadioNotReady,
+    MeterReadings, RadioAbility, RadioNotReady,
 };
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
@@ -166,8 +165,9 @@ fn the_radio_is_keyed_and_released_and_read_so() {
     assert!(!civ::transmitting());
 }
 
-// Factor: exchange=meterRead
-// Proves: TC-009-019-P
+/// The page shows what the radio's own meters say: else the operator and the audio drive follow
+/// values that are not there.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_meters_of_a_transmission_are_the_radios() {
@@ -175,24 +175,36 @@ fn the_meters_of_a_transmission_are_the_radios() {
     let (mut w, log) = linked(Setup::cat().direct(), None);
     let mark = log.mark();
     w.transmission(A);
-    let read = log.of(mark, X::ReadMeter);
-    let level = |meter| {
-        let of = read
-            .iter()
-            .find(|e| e.exchange == HamlibExchange::ReadMeter(meter));
-        match of.expect("the meter is read").answer() {
+    let levels = |meter| -> Vec<f64> {
+        let mut read = log.of(mark, X::ReadMeter);
+        read.retain(|e| e.exchange == HamlibExchange::ReadMeter(meter));
+        let of = read.iter().map(|e| match e.answer() {
             Some(HamlibAnswer::Level(level)) => *level,
             other => panic!("{meter:?}: {other:?}"),
-        }
+        });
+        of.collect()
     };
-    let (alc, po, swr) = (level(Meter::Alc), level(Meter::Po), level(Meter::Swr));
-    assert!((0.0..=1.0).contains(&alc), "ALC {alc}");
-    assert!((0.0..=1.0).contains(&po), "Po {po}");
-    assert!(swr >= 1.0, "SWR {swr}");
-    let meters = w.twin().meters.expect("the reading");
-    assert_eq!(meters.alc, Some((alc * 100.0).round() as i64));
-    assert_eq!(meters.po_pct, Some((po * 100.0).round() as i64));
-    assert_eq!(meters.swr_times_ten, Some((swr * 10.0).round() as i64));
+    let (alc, po, swr) = (levels(Meter::Alc), levels(Meter::Po), levels(Meter::Swr));
+    assert!(alc.iter().all(|a| (0.0..=1.0).contains(a)), "ALC {alc:?}");
+    assert!(po.iter().all(|p| (0.0..=1.0).contains(p)), "Po {po:?}");
+    assert!(swr.iter().all(|s| *s >= 1.0), "SWR {swr:?}");
+    // The readings in which all three were read, each in the units of the page.
+    let whole = |level: f64, times: f64| Some((level * times).round() as i64);
+    let read: Vec<_> = alc
+        .iter()
+        .zip(&po)
+        .zip(&swr)
+        .map(|((alc, po), swr)| MeterReadings {
+            alc: whole(*alc, 100.0),
+            po_pct: whole(*po, 100.0),
+            swr_times_ten: whole(*swr, 10.0),
+        })
+        .collect();
+    let shown = w.twin().meters.expect("the reading");
+    assert!(
+        read.contains(&shown),
+        "the page shows what the radio's meters said: {shown:?}, read {read:?}"
+    );
     assert!(!w.twin().meter_read_failed);
     ends(w);
     assert!(!civ::transmitting());
