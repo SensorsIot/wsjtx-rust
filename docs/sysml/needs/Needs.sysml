@@ -588,20 +588,37 @@ package WsjtRustNeeds {
     verification <'TC-000-011'> 'Each station given to an external log' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def GivenMessage {
-            enum status; enum decodedMessage; enum bandChanged; enum qsoLogged;
+        enum def Course {
+            doc /* What a station does while an external log listens, and what that log gets. */
+            enum operating {
+                doc /* A station decodes a period, changes its band and logs a QSO. The external log
+                       gets, under the Id of the station, each decoded message of that period once
+                       as Decode, one Clear and a Status with the new dial frequency at the change
+                       of the band, and the QSO once as QSO Logged and then as Logged ADIF, both
+                       with the values its record has. */
+            }
         }
-        enum def StationsRunning { enum oneStation; enum severalStations; }
-        in given : GivenMessage default GivenMessage::qsoLogged {
+        in course : Course default Course::operating {
+            ref :> environment.externalLog; ref :> environment.externalLogMessages;
+            ref :> environment.shack.radioController.sliceTwins.bandChoicePort.chooseBand;
+            ref :> environment.shack.shackLog.records;
             ref :> environment.shack.shackLog.externalLogPort.stationStatus;
             ref :> environment.shack.shackLog.externalLogPort.stationDecode;
             ref :> environment.shack.shackLog.externalLogPort.decodesCleared;
             ref :> environment.shack.shackLog.externalLogPort.completedQSO; }
-        in stations : StationsRunning default StationsRunning::oneStation {
-            ref :> environment.shack.stations; }
-        in externalLogListens : Boolean default true {
-            ref :> environment.externalLog; ref :> environment.externalLogMessages; }
-        objective { verify 'FR-036'; }
+        objective {
+            verify 'FR-036';
+            verify WsjtRustShackLogRequirements::'CL-040-01' {
+                subject :>> link = environment.externalLogMessages; }
+            verify WsjtRustShackLogRequirements::'CL-040-04' {
+                subject :>> shackLog = environment.shack.shackLog; }
+            verify WsjtRustShackLogRequirements::'CL-040-07' {
+                subject :>> link = environment.externalLogMessages; }
+            verify WsjtRustShackLogRequirements::'CL-040-10' {
+                subject :>> shackLog = environment.shack.shackLog; }
+            verify WsjtRustShackLogRequirements::'CL-112-05' {
+                subject :>> shackLog = environment.shack.shackLog; }
+        }
     }
 
     requirement <'FR-037'> 'The logged QSOs uploaded to LoTW' {
@@ -623,43 +640,47 @@ package WsjtRustNeeds {
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd {
-            enum taken; enum failed; enum noStationLocation;
-            enum twoLogs {
-                doc /* QSOs logged under two callsigns, each with its station location: TQSL takes
-                       two uploads, each of the QSOs of one callsign and signed for it. */
+        enum def Course {
+            doc /* Which QSOs are not yet sent and what TQSL does with them, and what is sent and
+                   marked. */
+            enum twoCallsigns {
+                doc /* QSOs are logged under two callsigns, each with its station location. At the
+                       shack's end TQSL gets the QSOs of each callsign by themselves, with that
+                       callsign and its station location, and each QSO with the values its record
+                       has. Each is marked sent on the UTC day of the shack time. */
             }
-        }
-        enum def QSOsToSend {
-            enum newToTQSL { doc /* TQSL signs each and has signed none before. */ }
-            enum signedBefore {
-                doc /* TQSL has signed the QSO before and LoTW never received it: it is sent and
-                       marked sent. */
+            enum failedThenSent {
+                doc /* The upload fails after TQSL has signed the QSOs: none is marked sent, and the
+                       next start gives the lotwUploadFailure. The next end sends them, though TQSL
+                       has signed them before, and the lotwUploadFailure is gone. */
             }
             enum notSigned {
-                doc /* TQSL cannot sign one of the QSOs: the others are sent, and the next start of
-                       the shack gives it as not signed; once TQSL signs it, it is sent and given
-                       no more. */
+                doc /* TQSL cannot sign one of the QSOs: the others are sent, and the next start
+                       gives it as not signed. Once TQSL signs it, it is sent and given no more. */
             }
             enum largeLog {
                 doc /* More QSOs than one end of the shack can send, and a new one logged before the
                        next end: the first end stops at the time limit and leaves a
                        lotwUploadFailure (timeLimit); the new one goes first at the next; after
                        further ends all are sent, and the end that sends the last part removes the
-                       lotwUploadFailure. */
+                       lotwUploadFailure. After each end exactly the QSOs of the parts TQSL took are
+                       marked sent. */
             }
         }
-        in uploadEnd : UploadEnd default UploadEnd::taken {
+        in course : Course default Course::twoCallsigns {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocations;
+            ref :> environment.shack.shackLog.shackTimePort;
             ref :> environment.shack.shackLog.callsignLogs;
-            ref :> environment.shack.shackLog.lotwUploadFailures; }
-        in qsosToSend : QSOsToSend default QSOsToSend::newToTQSL {
-            ref :> environment.lotwUpload; ref :> environment.shack.shackLog.records;
+            ref :> environment.shack.shackLog.records;
+            ref :> environment.shack.shackLog.lotwUploadFailures;
             ref :> environment.shack.shackLog.logFilePort.lotwNotSigned;
             ref :> environment.shack.shackLog.logFilePort.lotwNotSignedQSOs; }
-        in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
-        objective { verify 'FR-037'; }
+        objective {
+            verify 'FR-037';
+            verify WsjtRustShackLogRequirements::'CL-010-33' {
+                subject :>> shackLog = environment.shack.shackLog; }
+        }
     }
 
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
@@ -739,6 +760,13 @@ package WsjtRustNeeds {
             ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
             ref :> shack.stations.qso.messageToSendPort.messageToSend;
             ref :> shack.stations.bandPicture.receptionReportPort.receptionReport; }
-        objective { verify 'FR-034'; verify 'FR-039'; }
+        objective {
+            verify 'FR-034';
+            verify 'FR-039';
+            verify WsjtRustShackLogRequirements::'CL-010-37' {
+                subject :>> shackLog = shack.shackLog; }
+            verify WsjtRustShackLogRequirements::'CL-010-18' {
+                subject :>> shackLog = shack.shackLog; }
+        }
     }
 }

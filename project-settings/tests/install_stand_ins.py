@@ -93,8 +93,7 @@ class Program:
         self.own = settings.get("callsign")         # the callsign of this run
         self.values = {
             "shack_closing": False, "log_file_read": self.behaviour.log_read,
-            "unusable_saved": list(self.behaviour.unusable), "cat_place": None,
-            "radio_not_ready": [], **settings}
+            "unusable_saved": list(self.behaviour.unusable), "radio_not_ready": [], **settings}
         (pc.settings_folder / "audio_last_names.json").write_text(f'{{"by": "{commit[:4]}"}}', encoding="utf-8")
         (pc.places.data / "Logs").mkdir(exist_ok=True)
         (pc.places.data / "Logs" / "today.log").write_text(commit, encoding="utf-8")

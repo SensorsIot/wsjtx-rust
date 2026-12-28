@@ -1,20 +1,20 @@
-//! A reader of the datagrams of the WSJT-X UDP protocol, and a writer of the few a test sends to
-//! the shack log, from WSJT-X's own description of the format (Network/NetworkMessage.hpp at the
-//! behaviour baseline): big endian; a header of the magic number 0xadbccbda, the schema, the
-//! message type and the Id; utf8 a quint32 length and the bytes, 0xffffffff for a null one;
-//! bool one byte; a float serialized as a double; QTime a quint32 of ms since midnight; QDateTime
-//! a qint64 Julian day, the QTime and a quint8 time spec (1 UTC), with a qint32 offset for spec 2.
+//! A reader of the datagrams of the WSJT-X UDP protocol, from WSJT-X's own description of the
+//! format (Network/NetworkMessage.hpp at the behaviour baseline): big endian; a header of the magic
+//! number 0xadbccbda, the schema, the message type and the Id; utf8 a quint32 length and the bytes,
+//! 0xffffffff for a null one; bool one byte; a float serialized as a double; QTime a quint32 of ms
+//! since midnight; QDateTime a qint64 Julian day, the QTime and a quint8 time spec (1 UTC), with a
+//! qint32 offset for spec 2.
 
-pub const MAGIC: u32 = 0xadbc_cbda;
+const MAGIC: u32 = 0xadbc_cbda;
 
 /// The message types this reader knows.
-pub const HEARTBEAT: u32 = 0;
-pub const STATUS: u32 = 1;
-pub const DECODE: u32 = 2;
-pub const CLEAR: u32 = 3;
-pub const QSO_LOGGED: u32 = 5;
-pub const CLOSE: u32 = 6;
-pub const LOGGED_ADIF: u32 = 12;
+const HEARTBEAT: u32 = 0;
+const STATUS: u32 = 1;
+const DECODE: u32 = 2;
+const CLEAR: u32 = 3;
+const QSO_LOGGED: u32 = 5;
+const CLOSE: u32 = 6;
+const LOGGED_ADIF: u32 = 12;
 
 /// A QDateTime as it is sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -193,7 +193,7 @@ impl<'a> Reader<'a> {
 }
 
 /// Reads one datagram; every byte must belong to a field this reader knows.
-pub fn read(bytes: &[u8]) -> Result<Datagram, String> {
+fn read(bytes: &[u8]) -> Result<Datagram, String> {
     let mut r = Reader { bytes, at: 0 };
     let magic = r.u32()?;
     if magic != MAGIC {
@@ -286,28 +286,4 @@ pub fn read(bytes: &[u8]) -> Result<Datagram, String> {
 #[track_caller]
 pub fn read_sent(bytes: &[u8]) -> Datagram {
     read(bytes).unwrap_or_else(|e| panic!("{e}: {bytes:02x?}"))
-}
-
-/// A Heartbeat as an external log would send it, with this header schema and Id.
-pub fn heartbeat_bytes(schema: u32, id: &str, maximum_schema: u32) -> Vec<u8> {
-    let mut b = header(schema, HEARTBEAT, id);
-    b.extend_from_slice(&maximum_schema.to_be_bytes());
-    put_utf8(&mut b, "2.7.0");
-    put_utf8(&mut b, "");
-    b
-}
-
-/// The header of a datagram.
-pub fn header(schema: u32, kind: u32, id: &str) -> Vec<u8> {
-    let mut b = Vec::new();
-    b.extend_from_slice(&MAGIC.to_be_bytes());
-    b.extend_from_slice(&schema.to_be_bytes());
-    b.extend_from_slice(&kind.to_be_bytes());
-    put_utf8(&mut b, id);
-    b
-}
-
-pub fn put_utf8(b: &mut Vec<u8>, text: &str) {
-    b.extend_from_slice(&(text.len() as u32).to_be_bytes());
-    b.extend_from_slice(text.as_bytes());
 }
