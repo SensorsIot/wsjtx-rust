@@ -46,9 +46,9 @@ package WsjtRustUIRequirements {
              value says (CL-050-05, CL-111-04, CL-037-02, CL-039-31, CL-227-02), the band's as said
              below; every other, and one that comes with the act that closes its place, after that
              or while another tab is open, shows in the result line until the next request. In each
-             of these places the outcome of a change shows as CL-073-01 says where a change has waited or was
-             changed again. A request taken shows nothing more there. Each UI on a page has its own
-             result line, and only a request given in that UI counts for it.
+             of these places the outcome of a change shows as CL-073-01 says where a change has
+             waited or was changed again. A request taken shows nothing more there. Each UI on a
+             page has its own result line, and only a request given in that UI counts for it.
              From the answer to a ChooseBand that the operator link takes until the next request of
              the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
              StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
