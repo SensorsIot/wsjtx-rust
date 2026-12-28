@@ -5,6 +5,7 @@
 //! - `course`: a course on `program`, checked at each step from its start to its end.
 //! - `external_log`: a reader of what an external log is given of a logged QSO.
 //! - `gzip`: a reader of gzip of the tests' own.
+//! - `ipfix`: a reader of the reports to PSK Reporter of the tests' own.
 //! - `web`: the far end of the operator link, a WebSocket client of the tests' own.
 //! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
 //! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
@@ -19,6 +20,7 @@ pub mod band_sound;
 pub mod course;
 pub mod external_log;
 pub mod gzip;
+pub mod ipfix;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another, and
 /// the record of an unfinished change of the settings, as those tests write it.
 #[path = "../../../settings/tests/common/json.rs"]

@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::io::{self, stderr, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
@@ -74,7 +74,7 @@ fn assert_whole(sound: &BandSound) {
 }
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
-pub const STEP_MAX: Duration = Duration::from_secs(180);
+const STEP_MAX: Duration = Duration::from_secs(180);
 /// A QSO with one answer: CQ, report, RRR and the 73 heard, with periods of FT8 missed; a period
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
@@ -188,7 +188,7 @@ impl Printed {
 }
 
 /// What the UIs of the shack were given, in order.
-pub struct Shown {
+struct Shown {
     changes: Arc<Mutex<Vec<Arc<UiChange>>>>,
 }
 
@@ -211,12 +211,12 @@ impl Shown {
     }
 
     /// How many changes were shown: the place from which a test looks on.
-    pub fn mark(&self) -> usize {
+    fn mark(&self) -> usize {
         self.changes.lock().expect("shown").len()
     }
 
     /// What `found` takes of each change from the mark on, in order.
-    pub fn all_from<T>(&self, mark: usize, found: impl Fn(&UiChange) -> Option<T>) -> Vec<T> {
+    fn all_from<T>(&self, mark: usize, found: impl Fn(&UiChange) -> Option<T>) -> Vec<T> {
         let shown = self.changes.lock().expect("shown");
         shown[mark..].iter().filter_map(|c| found(c)).collect()
     }
@@ -226,14 +226,14 @@ impl Shown {
         shown.iter().rev().find_map(|c| found(c))
     }
 
-    pub fn last_station_value(&self, name: StationValueName) -> Option<StationValue> {
+    fn last_station_value(&self, name: StationValueName) -> Option<StationValue> {
         self.last(|change| match change {
             UiChange::StationValue(A, value) if value.name() == name => Some(value.clone()),
             _ => None,
         })
     }
 
-    pub fn last_shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
+    fn last_shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
         self.last(|change| match change {
             UiChange::ShackValue(value) if value.name() == name => Some(value.clone()),
             _ => None,
@@ -351,7 +351,7 @@ extern "system" {
 }
 
 /// The test's own end of the way to the IC-7300 simulator, as `simulator_port_given` names it.
-pub enum OwnEnd {
+enum OwnEnd {
     /// Open for nobody else: it opens only where no other holds the port, before the program starts
     /// and once it has ended.
     SerialPort(File),
@@ -483,7 +483,7 @@ const TRANSMITS: [u8; 2] = [0x1C, 0x00];
 /// The test's own end before the program starts, where the IC-7300 simulator answers: without it the
 /// TestRun can judge nothing.
 #[track_caller]
-pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> OwnEnd {
+fn ic_7300_before_the_start(band_mode: OperatingMode) -> OwnEnd {
     let name = simulator_port_given();
     let prepare = prepare(band_mode);
     let mut port = OwnEnd::open(&name)
@@ -497,7 +497,7 @@ pub fn ic_7300_before_the_start(band_mode: OperatingMode) -> OwnEnd {
 
 /// The simulator's answer to a CI-V command; where it gives none, the TestRun can judge nothing.
 #[track_caller]
-pub fn simulator_answers(port: &mut OwnEnd, command: &[u8]) -> Vec<u8> {
+fn simulator_answers(port: &mut OwnEnd, command: &[u8]) -> Vec<u8> {
     answer_within(port, command, 10).unwrap_or_else(|| {
         panic!("inconclusive: the IC-7300 simulator did not answer {command:02X?}")
     })
@@ -505,23 +505,17 @@ pub fn simulator_answers(port: &mut OwnEnd, command: &[u8]) -> Vec<u8> {
 
 /// Whether the simulator transmits, by its own answer.
 #[track_caller]
-pub fn simulator_transmits(port: &mut OwnEnd) -> bool {
+fn simulator_transmits(port: &mut OwnEnd) -> bool {
     match simulator_answers(port, &TRANSMITS)[..] {
         [on] => on == 1,
         ref other => panic!("whether the simulator transmits: {other:02X?}"),
     }
 }
 
-/// An order to the simulator, in the words `ic7300_simulator.py` (class Tester) knows. The line
-/// goes past the capture of the test's output, in one piece.
-pub fn tester(does: &str) {
-    let _ = stderr().write_all(format!("TESTER: {does}\n").as_bytes());
-}
-
 /// The program in service on the simulators, with the IC-7300 named and station A on 20 m. One
 /// that is dropped without `close`, by a test that fails, is ended by the end of the PC's session,
 /// so that the next test finds the port free.
-pub struct OnSimulators {
+struct OnSimulators {
     /// The serial port or the address given, which alone reaches the IC-7300 simulator.
     port: String,
     program: Option<ShackProgram>,
@@ -532,7 +526,7 @@ pub struct OnSimulators {
     /// The band's sound.
     sound: BandSound,
     /// What the shack has shown.
-    pub shown: Shown,
+    shown: Shown,
     data_directory: PathBuf,
     folder: Option<TestFolder>,
 }
@@ -541,7 +535,7 @@ impl OnSimulators {
     /// `band_mode` is the OperatingMode of the band simulator. The port is judged before all else,
     /// and both simulators are looked at before the program starts.
     #[track_caller]
-    pub fn start(band_mode: OperatingMode) -> OnSimulators {
+    fn start(band_mode: OperatingMode) -> OnSimulators {
         let port = simulator_port_given();
         let prepare = prepare(band_mode);
         let sound = joined(&prepare);
@@ -609,7 +603,7 @@ impl OnSimulators {
 
     /// Waits until this holds, while the band's sound is whole.
     #[track_caller]
-    pub fn until(&self, what: &str, max: Duration, mut holds: impl FnMut() -> bool) {
+    fn until(&self, what: &str, max: Duration, mut holds: impl FnMut() -> bool) {
         holds_within(what, max, || {
             assert_whole(&self.sound);
             holds()
@@ -631,7 +625,7 @@ impl OnSimulators {
     }
 
     #[track_caller]
-    pub fn act(&self, asked: UiAct) -> ActAnswer {
+    fn act(&self, asked: UiAct) -> ActAnswer {
         act(&self.uis, asked)
     }
 
@@ -644,13 +638,13 @@ impl OnSimulators {
         )
     }
 
-    pub fn slice_live(&self) -> bool {
+    fn slice_live(&self) -> bool {
         self.shown.last_station_value(StationValueName::SliceLive)
             == Some(StationValue::SliceLive(true))
     }
 
     /// A message of the band simulator decoded and ranked at station A since the mark.
-    pub fn decoded_since(&self, mark: usize) -> bool {
+    fn decoded_since(&self, mark: usize) -> bool {
         let decoded = |c: &UiChange| match c {
             UiChange::StationItem(A, sourced)
                 if matches!(sourced.item, StationItem::RankedMessage(_)) =>
@@ -663,7 +657,7 @@ impl OnSimulators {
     }
 
     /// Every exchange with the radio that has ended, in order.
-    pub fn exchanges(&self) -> Vec<HamlibEnd> {
+    fn exchanges(&self) -> Vec<HamlibEnd> {
         self.ends.lock().expect("the exchanges").clone()
     }
 
@@ -716,7 +710,7 @@ impl OnSimulators {
     /// The close: the program ends, the port is free and the simulator receives. The test has its own
     /// end then.
     #[track_caller]
-    pub fn close(&mut self) -> OwnEnd {
+    fn close(&mut self) -> OwnEnd {
         let _closing = self.act(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)));
         self.until("the shack ended", LIFE_MAX, || {
             self.program().life() == ShackLife::Ended

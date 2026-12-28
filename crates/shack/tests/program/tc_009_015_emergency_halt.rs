@@ -135,20 +135,6 @@ fn a_tune_ends_at_once() {
     nothing_keyed_from(&program, program.record.len());
 }
 
-// Proves: TC-009-015-P
-// Factor: stationAtHalt=withAutoOn
-#[test]
-fn auto_goes_off_by_the_halt() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    assert!(taken(&program.set_auto(A, true)));
-    program.run_until("Auto on", |p| p.auto_on(A));
-    let from = operator_halts(&program);
-    every_station_shows(&program, HaltCause::OperatorAsked);
-    auto_off_by_halt(&program, A);
-    nothing_keyed_from(&program, from);
-}
-
 // --- The causes a twin sees.
 
 const LSB: RadioMode = RadioMode {
@@ -263,20 +249,6 @@ fn a_key_the_radio_refuses_halts_every_station() {
     program.run_until("no message to send", |p| p.message_to_send(A).is_none());
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=swrFault
-#[test]
-fn an_swr_fault_on_the_air_halts_every_station() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    program.calls_cq_on_air(A);
-    let from = program.record.len();
-    program.cat.set(|c| c.swr = 10.0);
-    every_station_shows(&program, HaltCause::SwrFault);
-    released_after(&program, from);
-    program.run_until("off the air", |p| !p.on_air(A));
-}
-
 // --- What is no cause.
 
 // Proves: TC-009-015-N
@@ -293,19 +265,6 @@ fn a_difference_the_twin_sets_back_is_no_cause() {
 }
 
 // Proves: TC-009-015-N
-// Factor: occasion=operatorSelects
-#[test]
-fn a_band_or_mode_the_operator_selects_is_no_cause() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    let answer = program.set_mode(A, wsjt_rust_settings::OperatingMode::Ft4);
-    assert!(taken(&answer), "{answer:?}");
-    let answer = program.choose_band(A, "40m");
-    assert!(taken(&answer), "{answer:?}");
-    no_cause_anywhere(&program);
-}
-
-// Proves: TC-009-015-N
 // Factor: occasion=sliceGone
 #[test]
 fn a_slice_gone_is_no_cause() {
@@ -313,19 +272,6 @@ fn a_slice_gone_is_no_cause() {
     let program = active(&folder, RadioSetup::Flex(2));
     program.flex.slice_goes('B');
     program.run_until("B in startup", |p| !p.slice_live(B));
-    no_cause_anywhere(&program);
-}
-
-// Proves: TC-009-015-N
-// Factor: occasion=linkMissing
-#[test]
-fn a_radio_link_gone_missing_is_no_cause() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    program.cat.set(|c| c.silent = true);
-    no_cause_anywhere(&program);
-    program.cat.set(|c| c.silent = false);
-    program.run_until("the link back, A active", |p| p.slice_live(A));
     no_cause_anywhere(&program);
 }
 

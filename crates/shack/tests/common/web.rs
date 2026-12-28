@@ -125,13 +125,16 @@ impl Socket {
         Json::read(&inbox.waiting.pop_front().expect("a message comes"))
     }
 
-    /// The next message of this type, and those before it are passed over.
+    /// The messages up to the next one of this type, that one the last.
     #[track_caller]
-    pub fn message_of(&self, kind: &str) -> Json {
+    pub fn messages_to(&self, kind: &str) -> Vec<Json> {
+        let mut messages = Vec::new();
         loop {
             let mut message = self.message();
-            if *message.at(&["type"]) == Json::text(kind) {
-                return message;
+            let is_it = *message.at(&["type"]) == Json::text(kind);
+            messages.push(message);
+            if is_it {
+                return messages;
             }
         }
     }

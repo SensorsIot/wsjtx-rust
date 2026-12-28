@@ -13,7 +13,8 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - The dataDirectory and the program's directory are folders of the test: no test reaches the
 //!   user's own.
-//! - Nothing reaches the network: names do not resolve, a UDP link ends at the test ('TestUdp'),
+//! - Nothing reaches the network: names do not resolve, but for that of PSK Reporter's collector to
+//!   a socket of the test (`Start::collector`); a UDP link ends at the test ('TestUdp'),
 //!   the Fox verifier never answers, and a download has no connection.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
 //!   step waits for the shack's threads to follow it and for the decoder runs at work to end. It
@@ -26,7 +27,7 @@ use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, ThreadId};
@@ -39,6 +40,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
+use wsjt_rust_bandpicture::reception_report_link::{COLLECTOR_HOST, COLLECTOR_PORT};
 use wsjt_rust_bandpicture::NameResolutionSeam;
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, Message, StartCQ,
@@ -49,10 +51,11 @@ use wsjt_rust_radiocontroller::{
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
     FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
     HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
-    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
-    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+    RadioAbility, RadioMode, RadioNotReady, RegisteredRig, RigCapabilities, RigModel,
+    SampleEncoding, SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::RankedMessage;
 use wsjt_rust_receive::{
     operating_mode_figures, DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace,
 };
@@ -90,6 +93,7 @@ use wsjt_rust_ui::{
 };
 
 use super::band_sound::BandSound;
+use super::json::Json;
 use super::signal::{self, Signal, RATE};
 use super::{wait_for, wait_until, web, TestClock, TestFolder, HANGS, T0};
 
@@ -545,9 +549,21 @@ impl SerialPortsSeam for OnlyPort {
 #[derive(Clone, Default)]
 pub struct Band {
     periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
+    /// How far the time of day of the other stations is ahead of the PC clock, in ms.
+    ahead_ms: Arc<AtomicI64>,
 }
 
 impl Band {
+    /// The other stations' time of day is this far ahead of the PC clock from now on.
+    pub fn is_ahead(&self, ms: i64) {
+        self.ahead_ms.store(ms, Ordering::SeqCst);
+    }
+
+    /// Every station stops at once, also one in the middle of its message.
+    pub fn falls_quiet(&self) {
+        lock(&self.periods).clear();
+    }
+
     /// The period is still again.
     fn take_off(&self, period_start_ms: i64) {
         lock(&self.periods).remove(&period_start_ms);
@@ -578,6 +594,7 @@ impl Band {
     /// two channels.
     fn frames(&self, opened_ms: i64, first: u64, frames: usize) -> Vec<f32> {
         let mut samples = Vec::with_capacity(frames * 2);
+        let opened_ms = opened_ms + self.ahead_ms.load(Ordering::SeqCst);
         for frame in first..first + frames as u64 {
             let us = opened_ms * 1000 + (frame as i64 * 1_000_000) / 48_000;
             let sample = self.sample_at(us);
@@ -659,6 +676,7 @@ pub struct TestAudio {
     record: Record,
     tones: Arc<Mutex<Vec<Tone>>>,
     input_gone: Arc<AtomicBool>,
+    output_gone: Arc<AtomicBool>,
 }
 
 /// One sound the output has played, with silence before it and after it.
@@ -689,6 +707,7 @@ impl TestAudio {
             record,
             tones: Arc::default(),
             input_gone: Arc::default(),
+            output_gone: Arc::default(),
         }
     }
 
@@ -696,6 +715,11 @@ impl TestAudio {
     /// again once it is back.
     pub fn input_there(&self, there: bool) {
         self.input_gone.store(!there, Ordering::SeqCst);
+    }
+
+    /// The same for the output AudioEndpoint: a stream of it plays nothing more once it is gone.
+    pub fn output_there(&self, there: bool) {
+        self.output_gone.store(!there, Ordering::SeqCst);
     }
 
     /// Every sound the output has played, in order. What was written and dropped before it played
@@ -806,7 +830,8 @@ impl AudioOutputSeam for TestAudio {
     fn open(&mut self, audio_endpoint: &str, _rate_hz: u32) -> Box<dyn AudioOutputStream> {
         self.record
             .push(Happened::OutputOpened(audio_endpoint.into()));
-        let state = if audio_endpoint != OUTPUT {
+        let gone = self.output_gone.load(Ordering::SeqCst);
+        let state = if audio_endpoint != OUTPUT || gone {
             AudioOutputState::Missing
         } else {
             AudioOutputState::Open(FLOAT_STEREO)
@@ -824,6 +849,12 @@ impl AudioOutputSeam for TestAudio {
 
 impl OutputHandle {
     fn play(&mut self) {
+        if self.audio.output_gone.load(Ordering::SeqCst) {
+            self.state = AudioOutputState::Missing;
+        }
+        if self.state == AudioOutputState::Missing {
+            self.unplayed.clear();
+        }
         let now = self.audio.clock.now();
         let due = ((now - self.tick_ms).max(0) * 48) as usize;
         let began_ms = self.tick_ms as f64;
@@ -838,6 +869,7 @@ impl OutputHandle {
 
 impl AudioOutputStream for OutputHandle {
     fn state(&mut self) -> AudioOutputState {
+        self.play();
         self.state
     }
 
@@ -2013,12 +2045,20 @@ impl CountryFileSeam for TestDownload<CountryFileDownload> {
     }
 }
 
-/// The names of the network: none resolves.
-struct TestNames;
+/// The names of the network: none resolves but PSK Reporter's collector, and that only where the
+/// test has a socket for it.
+#[derive(Default)]
+struct TestNames {
+    collector: Option<SocketAddr>,
+}
 
 impl NameResolutionSeam for TestNames {
-    fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
-        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
+    fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+        let is_collector = (host, port) == (COLLECTOR_HOST, COLLECTOR_PORT);
+        match self.collector.filter(|_| is_collector) {
+            Some(address) => Ok(vec![address]),
+            None => Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned())),
+        }
     }
 }
 
@@ -2091,8 +2131,13 @@ pub struct TestTqsl {
     pub signed: Arc<Mutex<Vec<PathBuf>>>,
     /// TQSL can sign no QSO: its signed file holds none, and it ends with exit code 8.
     pub signs_none: Arc<AtomicBool>,
+    /// Every run fails: it writes no signed file and ends with TQSL_FAILS.
+    pub fails: Arc<AtomicBool>,
     record: Record,
 }
+
+/// An exit code of TQSL that ends no run well ('CL-010-33').
+pub const TQSL_FAILS: i32 = 4;
 
 struct TqslRun {
     tqsl: TestTqsl,
@@ -2155,6 +2200,7 @@ impl TestTqsl {
             given: Arc::default(),
             signed: Arc::default(),
             signs_none: Arc::default(),
+            fails: Arc::default(),
             record,
         }
     }
@@ -2175,8 +2221,14 @@ impl TqslSeam for TestTqsl {
 impl TqslProcess for TqslRun {
     fn exit_code(&mut self) -> Option<i32> {
         if self.tqsl.ends.load(Ordering::SeqCst) {
-            self.sign();
+            let fails = self.tqsl.fails.load(Ordering::SeqCst);
+            if !fails {
+                self.sign();
+            }
             self.tqsl.record.push(Happened::TqslEnded);
+            if fails {
+                return Some(TQSL_FAILS);
+            }
             let none = self.tqsl.signs_none.load(Ordering::SeqCst);
             return Some(if none { 8 } else { 0 });
         }
@@ -2526,6 +2578,9 @@ pub struct Start {
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
+    /// The socket of the test that stands for PSK Reporter's collector; none, its name does not
+    /// resolve.
+    pub collector: Option<SocketAddr>,
 }
 
 impl Start {
@@ -2549,6 +2604,7 @@ impl Start {
             web_bind: None,
             desktop: TestDesktop::default(),
             product_session: false,
+            collector: None,
         }
     }
 
@@ -2759,7 +2815,9 @@ impl TestProgram {
                 flex_session: Arc::new(move || Box::new(flex.linked_anew())),
                 audio_input: Arc::new(move || Box::new(audio_in.clone())),
                 audio_output: Arc::new(move || Box::new(audio_out.clone())),
-                name_resolution: Arc::new(TestNames),
+                name_resolution: Arc::new(TestNames {
+                    collector: start.collector,
+                }),
                 fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
                 udp: Arc::new(move || Box::new(links.clone())),
                 tqsl: Arc::new(move || Box::new(tqsl.clone())),
@@ -3509,6 +3567,60 @@ impl TestProgram {
         })
     }
 
+    /// What Band Activity of the station shows now, as a BrowserPage that opens is given it
+    /// ('CL-003-08'): the contents of its messages. One that Rx Frequency shows too stays in what is
+    /// given when Band Activity is empty.
+    pub fn band_activity(&self, letter: StationLetter) -> Vec<String> {
+        let (changes, _) = mpsc::channel();
+        let given = self.uis.follow(changes);
+        let ranked = given.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedMessage(ranked) => Some(ranked.decoded_message.content.clone()),
+                _ => None,
+            },
+            _ => None,
+        });
+        ranked.collect()
+    }
+
+    /// Why the radio cannot transmit, as the ShackUI shows it.
+    pub fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        match self.shack_value(ShackValueName::RadioNotReady) {
+            Some(ShackValue::RadioNotReady(reasons)) => reasons,
+            other => panic!("radioNotReady: {other:?}"),
+        }
+    }
+
+    /// The last ranking of this message, with what is known of the station that sent it.
+    pub fn ranking_of(&self, letter: StationLetter, content: &str) -> Option<RankedMessage> {
+        let shown = self.seen();
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedMessage(ranked) if ranked.decoded_message.content == content => {
+                    Some((**ranked).clone())
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Whether the last list of a period that names this message gives it a rank.
+    pub fn is_ranked(&self, letter: StationLetter, content: &str) -> bool {
+        let shown = self.seen();
+        let ranked = shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedList(list) => {
+                    let mut messages = list.ranked_messages.iter();
+                    messages.find(|ranked| ranked.decoded_message.content == content)
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        ranked.is_some_and(|ranked| ranked.rank.is_some())
+    }
+
     /// Whether the station was given a QsoKept: a QSO of it was logged.
     pub fn logged(&self, letter: StationLetter) -> bool {
         let shown = self.seen();
@@ -3700,6 +3812,11 @@ impl TestProgram {
     /// its stations active again.
     pub fn restart(&mut self, start: &Start) -> TestProgram {
         self.close();
+        self.started_again(start)
+    }
+
+    /// The start of `restart`, of a program that has ended.
+    pub fn started_again(&self, start: &Start) -> TestProgram {
         let clock = TestClock::at(self.clock.now() + 60_000);
         let program = TestProgram::start_at(start, clock);
         program.wait_in_service();
@@ -3892,12 +4009,18 @@ pub fn wait_answer<T>(program: &TestProgram, answered: &Receiver<T>) -> T {
 /// A BrowserPage of the program, open: its socket has given the whole opening.
 #[track_caller]
 pub fn page(program: &TestProgram) -> web::Socket {
+    page_opened(program).0
+}
+
+/// The same, with every message of the opening.
+#[track_caller]
+pub fn page_opened(program: &TestProgram) -> (web::Socket, Vec<Json>) {
     let origin = program.program().origin().expect("the origin");
     let address = origin.trim_start_matches("http://").to_owned();
     let (path, subprotocol) = (socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
     let socket = web::Socket::open(&address, &origin, path, subprotocol);
-    socket.message_of("values.whole");
-    socket
+    let opening = socket.messages_to("values.whole");
+    (socket, opening)
 }
 
 /// The refusal of the settings the answer is, if it is one.
@@ -4152,7 +4275,7 @@ pub fn on_the_pc_at(
         }),
         audio_input: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
-        name_resolution: Arc::new(TestNames),
+        name_resolution: Arc::new(TestNames::default()),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Arc::new(|| Box::new(TestUdp::default())),
         tqsl: Arc::new(move || Box::new(tqsl.clone())),
