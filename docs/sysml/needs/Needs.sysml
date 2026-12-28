@@ -629,10 +629,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* While the operator allows it (receptionReportsSent), the shack MUST report to PSK
-             Reporter the other stations its stations decode, as WSJT-X does, each station's band
-             picture its own, and send over the receptionReports connection nothing beyond what a
-             reception report gives ('CL-039-28'). */
+        doc /* With the operator's permission (receptionReportsSent), each station MUST
+             report the other stations it decodes to PSK Reporter and send nothing beyond
+             a reception report on that connection ('CL-039-28'). */
         require WsjtRustBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
         @BuildStatus { build = BuildProgress::built; }
@@ -640,24 +639,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-019'> 'Periods only received, ranked and reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the station does with the periods it receives. In FT4. */
-            enum onlyReceiving {
-                doc /* Several periods are only received: the messages are decoded, ranked, and
-                       reported to PSK Reporter while the operator allows it. A station already
-                       reported and decoded again within repeatSeconds is not reported again;
-                       decoded again after them, it is. When he switches it off, what still waits is
-                       sent, and after it nothing is reported. Nothing is transmitted. */
-            }
-        }
-        in course : Course default Course::onlyReceiving {
-            ref :> environment.receiveAudio;
-            ref :> environment.shack.stations.ui.bandActivity.rankingPort.rankedList;
-            ref :> environment.shack.settings.receptionReportsSent;
-            ref :> environment.receptionReports;
-            ref :> environment.shack.stations.transmit.onAir; }
         objective { verify 'FR-038'; }
     }
 

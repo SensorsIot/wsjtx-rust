@@ -57,11 +57,7 @@ package WsjtRustBandPicture {
         attribute currentTimeMs : Integer {
             doc /* The shack time. */
         }
-        attribute stationStatus : StationStatus {
-            doc /* The station's values its Status gives the external log ('CL-040-07'). Their
-                   owners are the station and its parts; the station binds the band picture to them.
-                   */
-        }
+        attribute stationStatus : StationStatus;
         bind stationStatus.stationLetter = stationLetter;
         bind stationStatus.operatingMode = operatingMode;
         bind stationStatus.dialFrequency = dialFrequency;
@@ -69,48 +65,20 @@ package WsjtRustBandPicture {
         bind stationStatus.callsign = settingsPort.callsign;
         bind stationStatus.gridLocator = settingsPort.gridLocator;
         bind stationReportsPort.stationStatus = stationStatus;
-        item pskSpots : PSKSpot[0..*] {
-            doc /* The spots the band picture keeps ('CL-039-20'). The band picture owns them. */
-        }
         attribute spotsWanted : String[0..2] {
             doc /* The callsigns whose spots the band picture asks PSK Reporter for ('CL-039-20').
                    The band picture owns it. */
         }
-        attribute otherStationHearing : OtherStationHearing[0..1] {
-            doc /* Whether the QSO's other station hears the station ('CL-039-20'); absent while
-                   pskSpotsInUse is false and while the QSO has no other station. The band picture
-                   owns it. */
-        }
-        attribute feedCondition : FeedCondition {
-            doc /* The state of PSK Reporter's feed of spots, as the pskSpots connection gives it
-                   ('CL-039-27'); the band picture reads it over pskSpotsPort. */
-        }
+        attribute otherStationHearing : OtherStationHearing[0..1];
+        attribute feedCondition : FeedCondition;
         bind feedCondition = pskSpotsPort.feedCondition;
-        attribute senderRecords : SenderRecord[0..*] ordered {
-            doc /* The other stations decoded that wait for the next send moment ('CL-039-28').
-                   The band picture owns them. */
-        }
-        attribute receptionReportLost : Boolean {
-            doc /* A reception report could not be sent ('CL-039-28'). The band picture owns it. */
-        }
+        attribute receptionReportLost : Boolean;
         attribute pskSpotLimits : PSKSpotLimits;
         attribute receptionReportLimits : ReceptionReportLimits;
-        attribute pskSpotsInUse : Boolean {
-            doc /* PSK Reporter's spots are read: true while pskSpotsRead is on. The band picture
-                   owns it. */
-        }
-        attribute heardBy : String[0..*] {
-            doc /* The callsigns at which a spot of the shack's callsign counts. The band picture
-                   owns it. */
-        }
-        attribute heardByCount : Integer[0..1] {
-            doc /* The number of callsigns in heardBy; absent while unknown ('CL-039-20'). The band
-                   picture owns it. */
-        }
-        attribute sendingPSKSpots : String[0..*] {
-            doc /* The callsigns that send spots to PSK Reporter, as far as the spots kept tell.
-                   The band picture owns it. */
-        }
+        attribute pskSpotsInUse : Boolean;
+        attribute heardBy : String[0..*];
+        attribute heardByCount : Integer[0..1];
+        attribute sendingPSKSpots : String[0..*];
         bind bandPicturePort.receiveReady = decodingPort.receiveReady;
         bind bandPicturePort.pskSpotsInUse = pskSpotsInUse;
         bind bandPicturePort.heardBy = heardBy;
@@ -126,28 +94,18 @@ package WsjtRustBandPicture {
     part def OtherStation;
 
     port def DecodedMessagePort {
-        doc /* Written from the band picture's side: each decoded message it takes and the end of
-               each period's decoding go out. Its readers use the conjugate. */
         out item decodedMessage : DecodedMessage;
         out item periodDecoded : PeriodDecoded;
     }
 
     port def StationReportsPort {
-        doc /* Written from the band picture's side: each decoded message it takes, with its
-               station's letter and OperatingMode, each change of the station's band and the
-               station's status go out. The shack log uses the conjugate. */
         out item stationDecode : StationDecode;
         out item decodesCleared : DecodesCleared;
         out attribute stationStatus : StationStatus;
     }
 
     attribute def StationStatus {
-        doc /* The values of a station that WSJT-X's Status carries and the station has: its
-               letter, the dial frequency its slice actually has, its OperatingMode, the QSO's
-               other station and his grid locator, the signal report the QSO sent last, whether
-               Auto is on, whether it is on the air, whether receive decodes, the Rx and Tx
-               offsets, the shack's callsign and grid locator, the special activity in force and
-               the QSO's message to send. */
+        doc /* The station's part of the external log's Status ('CL-040-07'). */
         attribute stationLetter : String;
         attribute dialFrequency : FrequencyValue[0..1];
         attribute operatingMode : OperatingMode;
@@ -180,14 +138,8 @@ package WsjtRustBandPicture {
     }
 
     port def RxFrequencyPort {
-        doc /* Written from the band picture's side: each decoded message receive marks for Rx
-               Frequency, each new source, who hears the station and how many, whether the QSO's
-               other station hears it, the state of PSK Reporter's feed and a reception report
-               lost go out. Rx Frequency uses the conjugate. */
         out item decodedMessage : DecodedMessage;
-        out item newSource : NewSource {
-            doc /* Each NewSource of receive. */
-        }
+        out item newSource : NewSource;
         out attribute heardBy : String[0..*];
         out attribute heardByCount : Integer[0..1];
         out attribute otherStationHearing : OtherStationHearing[0..1];
@@ -196,26 +148,18 @@ package WsjtRustBandPicture {
     }
 
     port def PSKSpotsPort {
-        doc /* Written from PSK Reporter's side: each spot and the state of the feed go out; the
-               callsigns whose spots the band picture wants come in. The band picture uses the
-               conjugate. */
         out item pskSpot : PSKSpot;
         out attribute feedCondition : FeedCondition;
         in attribute spotsWanted : String[0..2];
     }
 
     port def ReceptionReportPort {
-        doc /* Written from the band picture's side: each reception report goes out. PSK Reporter
-               uses the conjugate. */
         out item receptionReport : ReceptionReport;
     }
 
     item def PSKSpot {
-        doc /* One spot of PSK Reporter: the heard callsign, the receiver, the OperatingMode and
-               the band where it gives them, when it was sent and its SNR. It is read from one JSON
-               object, each feature from the key its doc names; every other key is not read. A
-               payload that does not give heardCallsign, receiver and sentSeconds as their docs say
-               is no PSKSpot. A whole number is a number without a fraction, however JSON writes it,
+        doc /* A spot requires sc, rc and a whole UTC timestamp in one JSON object.
+               A whole number is a number without a fraction, however JSON writes it,
                such as 12.0. */
         @CoderChoice { what = "a whole number written with a point or an exponent is taken"; }
         @FollowsSource {
@@ -271,9 +215,6 @@ package WsjtRustBandPicture {
     }
 
     attribute def PSKSpotLimits {
-        doc /* The limits of the spots the band picture keeps. */
-        attribute heardWindowSeconds : Integer = 600;
-        attribute heardMax : Integer = 256;
         attribute maxFieldLength : Integer = 16;
     }
 
@@ -311,30 +252,12 @@ package WsjtRustBandPicture {
     }
 
     attribute def ReceptionReportLimits {
-        doc /* The limits of the reports to PSK Reporter, as WSJT-X's. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp, its send "
-                + "interval, its spot cache, its limit above 49 MHz, its flushing and its "
-                + "descriptor timer; widgets/mainwindow.cpp, the waits after a change of the dial "
-                + "(applyOperatingFrequencyTransition, displayDialFrequency, okToPost)";
-        }
-        attribute sendSeconds : Integer = 121;
-        attribute repeatSeconds : Integer = 300;
-        attribute limitAboveHz : Integer = 49000000;
-        attribute waitingMax : Integer = 2048;
-        attribute flushSendMoments : Integer = 125;
-        attribute templateSendMoments : Integer = 3;
-        attribute templateSeconds : Integer = 3600;
-        attribute dialSettleFt8Seconds : Integer = 12;
-        attribute dialSettleFt4Seconds : Integer = 6;
+        doc /* The delays after a change of the dial, which receive takes too ('CL-039-28'). */
         attribute dialTakenFt8Ms : Integer = 9000;
         attribute dialTakenFt4Ms : Integer = 4500;
     }
 
     port def BandPicturePort {
-        doc /* Written from the band picture's side: each decoded message it takes, the end of each
-               period's decoding, a new source, receive's readiness, who hears the station and who
-               sends spots go out. Ranking uses the conjugate. */
         out item decodedMessage : DecodedMessage;
         out item periodDecoded : PeriodDecoded;
         out item newSource : NewSource;
@@ -411,18 +334,15 @@ package WsjtRustBandPicture {
     }
 
     attribute def FreeTextFields :> PayloadFields {
-        doc /* The fields of the family freeText: its text. */
         attribute value : String;
     }
 
     attribute def TelemetryFields :> PayloadFields {
-        doc /* The fields of the family telemetry: its hexadecimal digits. */
         attribute value : String;
     }
 
     attribute def StandardFields :> PayloadFields {
-        doc /* The fields of the families standard and portable: to, from, R and the QSO exchange.
-               */
+        doc /* The standard and portable families. */
         attribute toCallsign : CallsignField;
         attribute fromCallsign : CallsignField;
         attribute ack : Boolean;
@@ -430,8 +350,6 @@ package WsjtRustBandPicture {
     }
 
     attribute def RTTYRoundupFields :> PayloadFields {
-        doc /* The fields of the family rttyRoundup: TU, to, from, R, the RST and the QSO exchange.
-               */
         attribute tu : Boolean;
         attribute toCallsign : CallsignField;
         attribute fromCallsign : CallsignField;
@@ -442,8 +360,6 @@ package WsjtRustBandPicture {
     }
 
     attribute def DXpeditionFields :> PayloadFields {
-        doc /* The fields of the family dxpedition: the callsign that gets RR73, the one that gets
-               the signal report, the Fox's hashed callsign and the signal report. */
         attribute firstCallsign : CallsignField;
         attribute secondCallsign : CallsignField;
         attribute hashedCallsign : CallsignField;
@@ -452,8 +368,6 @@ package WsjtRustBandPicture {
     }
 
     attribute def FieldDayFields :> PayloadFields {
-        doc /* The fields of the family fieldDay: to, from, R, the transmitters, the class and the
-               section. */
         attribute toCallsign : CallsignField;
         attribute fromCallsign : CallsignField;
         attribute ack : Boolean;
@@ -475,8 +389,6 @@ package WsjtRustBandPicture {
     }
 
     attribute def EuVHFFields :> PayloadFields {
-        doc /* The fields of the family euVHF: to, from, R, the RS, the contest serial and the grid
-               locator. */
         attribute toCallsign : CallsignField;
         attribute fromCallsign : CallsignField;
         attribute ack : Boolean;
@@ -507,11 +419,8 @@ package WsjtRustBandPicture {
     }
 
     connection def ReceptionReportLink :> UDP {
-        doc /* A band picture's reception reports to PSK Reporter, carried by UDP to PSK Reporter's
-               collector, each ReceptionReport one datagram in the IPFIX form PSK Reporter takes:
-               the templates 0x50e2 and 0x50e3, the fields, their limits of length and the padding
-               as WSJT-X writes them, with a header of the export time, the sequence number and the
-               observation domain. */
+        doc /* Each reception report goes to PSK Reporter as one IPFIX datagram with the
+               receiver and sender records defined by templates 0x50e2 and 0x50e3. */
         @FollowsSource {
             reference = "PSK Reporter, pskreporter.info/pskdev.html; WSJT-X at the behaviour "
                 + "baseline: Network/PSKReporterIPFIX.cpp, Network/PSKReporter.hpp";
@@ -520,9 +429,6 @@ package WsjtRustBandPicture {
         end pskReporter : ~ReceptionReportPort :>> farSide;
         attribute collectorHost : String = "report.pskreporter.info";
         attribute collectorPort : Integer = 4739;
-        attribute maxPayloadBytes : Integer = 952 {
-            doc /* The most bytes of one ReceptionReport, the payload of its UDP datagram. */
-        }
     }
 
     connection def PSKSpotLink :> MQTT {
@@ -535,17 +441,8 @@ package WsjtRustBandPicture {
     }
 
     attribute def FeedSession {
-        doc /* PSK Reporter's own broker, the waits of an attempt and of a session, and the size
-               of a packet the pskSpots connection takes. */
+        doc /* PSK Reporter's own broker. */
         attribute brokerHost : String = "mqtt.pskreporter.info";
         attribute brokerPort : Integer = 1884;
-        attribute stepWaitSeconds : Integer = 10;
-        attribute keepAliveSeconds : Integer = 60;
-        attribute maxPacketBytes : Integer = 4096 {
-            doc /* The longest packet taken, by its Remaining Length (MQTT 3.1.1, 2.2.3). */
-        }
-        attribute firstRetrySeconds : Integer = 5;
-        attribute maxRetrySeconds : Integer = 300;
-        attribute stableSessionSeconds : Integer = 60;
     }
 }
