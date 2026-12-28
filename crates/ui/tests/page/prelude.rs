@@ -278,8 +278,9 @@ pub mod fit {
 
     use crate::prelude::*;
     use crate::tc_010_021_frame::detached_and_kept;
+    use wsjt_rust_auto::NextStation;
     use wsjt_rust_bandpicture::{HearingCondition, OtherStationHearing};
-    use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
+    use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving, StartRefusal};
     use wsjt_rust_ranking::{ContestTally, RankedMessage};
     use wsjt_rust_settings::contest_table;
     use wsjt_rust_shacklog::{LogQSO, QSOKept, UDPCondition, UDPTargetCondition};
@@ -730,6 +731,11 @@ pub mod fit {
                 other_callsign: "DL1XYZ".into(),
                 leave_reason: LeaveReason::Repetitions,
             })),
+            // At its longest: the reason of the most words, and a callsign of 11 characters.
+            StationValue::NextStation(Some(NextStation {
+                callsign: "PJ4/KA1AB/P".into(),
+                start_refusal: Some(StartRefusal::CallsignsNotSendable),
+            })),
             StationValue::OffReason(Some(OffReason::OffByOperator)),
             StationValue::Refusal(Some(TransmissionRefusal::PackRefused)),
             StationValue::HeardBy(vec!["W1AW".into(), "JA1AAA".into()]),
@@ -799,7 +805,7 @@ pub mod fit {
             page,
             &format!(
                 "const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); const missing = []; \
-                 for (const name of ['tx_line', 'auto', 'message_to_send', 'busy_with', 'left', 'logged', \
+                 for (const name of ['tx_line', 'auto', 'message_to_send', 'next_station', 'busy_with', 'left', 'logged', \
                    'result', 'strategy', 'contest', 'late', 'heard']) {{ \
                    const e = ui.querySelector(`[data-text=\"${{name}}\"]`); \
                    if (!e || !shows(e) || e.textContent.trim() === '') missing.push(name); }} \

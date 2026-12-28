@@ -15,7 +15,7 @@ use crate::common::program::{period_ms, taken, RadioSetup, Start};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
 
-fn started(folder: &TestFolder) -> Course {
+pub fn started(folder: &TestFolder) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
     Course::start(&start, OperatingMode::Ft4)
 }
@@ -23,7 +23,7 @@ fn started(folder: &TestFolder) -> Course {
 /// Auto calls this station on his CQ, he answers at once, and the QSO is logged; `also` is on the
 /// band in both periods in which he sends.
 #[track_caller]
-fn works(course: &mut Course, other: &Other, also: &[Signal]) {
+pub fn works(course: &mut Course, other: &Other, also: &[Signal]) {
     let call = other.callsign;
     let report = course.report_for(&other.cq("").text);
     course.sends(&format!("{call} K1ABC FN42"));
@@ -36,7 +36,7 @@ fn works(course: &mut Course, other: &Other, also: &[Signal]) {
 
 /// The rest of a QSO whose other station has called the shack, from the report on.
 #[track_caller]
-fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
+pub fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
     let call = other.callsign;
     let report = course.report_for(&other.calls().text);
     course.sends(&format!("{call} K1ABC {report}"));
@@ -45,7 +45,7 @@ fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
     course.sends(&format!("{call} K1ABC RR73"));
 }
 
-fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
+pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
     let mut signals = vec![first];
     signals.extend_from_slice(also);
     signals
@@ -176,7 +176,7 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
 
 /// The controls name this station as given up after its unanswered calls.
 #[track_caller]
-fn given_up(course: &Course, other: &Other) {
+pub fn given_up(course: &Course, other: &Other) {
     let left = Leaving {
         other_callsign: other.callsign.into(),
         leave_reason: LeaveReason::Repetitions,

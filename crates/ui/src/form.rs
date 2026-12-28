@@ -208,6 +208,7 @@ impl StationValue {
                 LeaveCount,
                 CqPauseLeft,
                 TxChoice,
+                NextStation,
                 UdpConditions,
                 ActualDialFrequency,
                 BandRefusal,

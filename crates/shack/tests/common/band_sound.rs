@@ -89,6 +89,8 @@ struct Joined {
     /// The output opened last, while it is open.
     output: Weak<Mutex<Playing>>,
     lost: Option<String>,
+    /// Whether the band gets silence in place of what the output plays.
+    silent: bool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -124,6 +126,12 @@ impl BandSound {
     pub fn lost(&self) -> Option<String> {
         lock(&self.0).lost.clone()
     }
+
+    /// From now on nobody on the band hears the program, or hears it again. The output plays on all
+    /// the same.
+    pub fn is_silent(&self, silent: bool) {
+        lock(&self.0).silent = silent;
+    }
 }
 
 /// Takes each block of the band and gives its answer, until the program has left the sound.
@@ -143,14 +151,17 @@ fn flow(mut link: TcpStream, joined: &Weak<Mutex<Joined>>) -> Result<(), String>
             return Err(format!("block {number} of the band came after {last:?}"));
         }
         last = Some(block.number);
-        let playing = {
+        let (playing, silent) = {
             let mut joined = lock(&joined);
             joined
                 .inputs
                 .retain(|input| input.send(block.clone()).is_ok());
-            joined.output.upgrade()
+            (joined.output.upgrade(), joined.silent)
         };
-        let sound = playing.map_or_else(|| vec![0; BLOCK * FRAME_BYTES], |p| next_block(&p));
+        let mut sound = playing.map_or_else(|| vec![0; BLOCK * FRAME_BYTES], |p| next_block(&p));
+        if silent {
+            sound.fill(0);
+        }
         link.write_all(&packed(block.at_s, block.number, &sound))
             .map_err(|e| format!("the band took no block {}: {e}", block.number))?;
     }

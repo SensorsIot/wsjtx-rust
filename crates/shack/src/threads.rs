@@ -50,8 +50,8 @@
 //! - A station that takes an EmergencyHalt drops each act that waits before it and starts something:
 //!   a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and a FindLevel.
 //!   Each is answered with ActAnswer::Given, as the owner had it. What ends something is carried
-//!   out: a HaltQSO, a SetAuto with on false and a SetTune that switches off. An act that waits
-//!   behind the EmergencyHalt was given after it: it stays and is carried out.
+//!   out: a HaltQSO, a DropNextStation, a SetAuto with on false and a SetTune that switches off. An
+//!   act that waits behind the EmergencyHalt was given after it: it stays and is carried out.
 //! - A station takes a Transmit's values that know of fewer halts than itself as neither on the air
 //!   nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the station to
 //!   transmit again and clear the cause its controls show.

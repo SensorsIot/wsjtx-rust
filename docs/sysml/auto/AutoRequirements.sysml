@@ -13,8 +13,10 @@ package WsjtRustAutoRequirements {
              How the QSO stands and how it ended it reads there too, never from decoded messages. At
              each list the QSO judges first ('CL-010-41'), and Auto then acts on what the QSO shows.
              Auto exists while autoOn is true. It saves nothing: its memory is the lists of the CQ
-             wait (CL-097-08), the CQ pause (CL-097-11) and the count to its next move of the Tx
-             offset (CL-097-05), and at its start there is no CQ pause and both counts are 0.
+             wait (CL-097-08), the CQ pause (CL-097-11), the count to its next move of the Tx
+             offset (CL-097-05), the next station, and whether the operator chose the other station
+             of the QSO in progress (both CL-039-37); at its start there is no CQ pause and no next
+             station, the operator chose none, and both counts are 0.
              The selection ('CL-010-41') stays the same while Auto is on (CL-039-35). Whether a
              contest's rules allow automatic operation is the operator's to decide. Auto changes no
              setting ('CL-081-01').
@@ -29,7 +31,8 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, Auto MUST have to itself the starts of its station and every value it
              uses that the operator can change: what the operator or an agent asks for then of
-             these is refused, as 'CL-119-09' says for what runs, or held back.
+             these is refused, as 'CL-119-09' says for what runs, or held back. The one start of
+             his that it takes is the double-click on a row (CL-039-37).
              While Auto is on at a station (autoOn), refused are: by the station a
              SetOperatingMode ('CL-008-07'), a SetOperatingStrategy ('CL-063-03'), a
              SetSpecialActivity ('CL-024-06') and a SetLogFields; by transmit a Tune that switches
@@ -40,9 +43,9 @@ package WsjtRustAutoRequirements {
              While Auto is on at any station, refused are: the selection and the end of a contest
              ('CL-063-10'), a change of the radio settings ('CL-005-02'), at which Auto would stay
              on without a live slice, and a change of the callsign.
-             A double-click, the CQ button and Free the StationUI holds back, whether they come from
-             its page or from an agent ('CL-012-02'): no StationChosen, StartCQ or MoveToFreeSlot
-             leaves it, nothing changes, and the answer is v alone ('CL-003-08').
+             The CQ button and Free the StationUI holds back, whether they come from its page or
+             from an agent ('CL-012-02'): no StartCQ or MoveToFreeSlot leaves it, nothing changes,
+             and the answer is v alone ('CL-003-08').
              The refusal of the waterfall's request for an Rx or Tx offset is told by no item: the
              page gives no such request while Auto is on ('CL-010-16'), and one an agent gives then
              changes nothing, its answer is v alone, and the offset among the values shows it.
@@ -54,64 +57,109 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* While it is on, Auto MUST keep its status as values the controls read
-             (autoStatusPort), each as the rule that keeps it last set it: why it waits
-             (waitReason, CL-039-05), the lists left of the CQ pause (cqPauseLeft, CL-097-11) and
-             the Tx offset it chose last (txChoice, CL-039-09).
-             At Auto's start all three are absent; a context reason that holds then is named at once
-             (CL-039-05).
+        doc /* While it is on, Auto MUST give the controls its status (autoStatusPort): why it waits
+             (waitReason, CL-039-05), the lists left of the CQ pause (cqPauseLeft, CL-097-11), the
+             Tx offset it chose last (txChoice, CL-039-09) and the next station (nextStation,
+             CL-039-37).
              Whether Auto is on, and why it went off, is the station's ('CL-081-01'). */
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
+        require 'CL-039-37' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    requirement <'CL-039-37'> 'The station the operator chooses comes before Auto\'s next choice' {
+        subject auto : WsjtRustAuto::Auto;
+        doc /* While it is on, Auto MUST call the station the operator double-clicks (StationChosen
+             via bandActivityChoicePort or rxFrequencyChoicePort) before every station of the list,
+             also before one that calls the station, and also in his retry pause or without a rank,
+             and go on by its own rules after him.
+             At the double-click Auto gives his CallStation at once (startPort) while it waits,
+             while it calls CQ, and while the other station of the QSO in progress has not answered
+             (qsoCounts.hasAnswered false, 'CL-010-44'); it takes the place of what runs
+             ('CL-111-02'). When that station has answered, his QSO goes on to its end, and the
+             chosen one is called then, before Auto judges a list (CL-039-05). While a context
+             reason applies he waits with Auto and is called by the same rule once none applies. An
+             end without the operator, as when receive turns not ready, does not drop him; only
+             after one whose howEnded is halted ('CL-011-04') is he not called before the next
+             list.
+             One station waits at most: that of another double-click takes his place. A double-click
+             on the other station of an answered QSO in progress changes nothing; nor does one on a
+             message that names no station that can be called ('CL-010-01'), which is refused at
+             once (stationNotCallable). The operator's cancel and his Halt QSO drop him
+             (DropNextStation via autoStatusPort), and he goes with Auto when it is switched off or
+             an emergency halt comes ('CL-081-01').
+             nextStation is present while he waits and after a call of him that began nothing, and
+             absent from the call that begins; one called at the double-click never stands in it.
+             Once his call has begun he is worked, given up and paused as every other station, but
+             until he has answered or is given up Auto does not leave him for a station that calls
+             the station (CL-039-36), and a cancel does not change that.
+             When he has waited and his call begins nothing, he waits no more and nothing else
+             changes. The reason goes to the operator as the startRefusal of nextStation until the
+             next double-click that is not refused at once, cancel or Halt QSO. What is refused at
+             the double-click itself is answered by a StartRefused over the port it came by. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-039-063'>
+    'A station double-clicked while Auto is on comes before Auto\'s next choice'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        objective {
+            verify 'CL-039-37' { subject :>> auto = station.auto; }
+            verify 'CL-039-05' { subject :>> auto = station.auto; }
+            verify 'CL-039-36' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
+        }
+    }
+
+    verification <'TC-039-064'>
+    'A chosen station that repeats its report is worked and logged once'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        objective {
+            verify 'CL-039-37' { subject :>> auto = shack.stations.auto; }
+            verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = shack.stations.qso; }
+        }
     }
 
     requirement <'CL-039-05'> 'Auto calls the station in the top line of the list' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* While it is on, Auto MUST call, at the RankedList of each complete period it takes
-             while no QSO and no CQ is in progress, the station of the first RankedMessage of that
-             list when that one has a rank, and start nothing while a context reason applies.
+        doc /* While it is on, Auto MUST call, at each list it takes while no QSO and no CQ is in
+             progress, the station of the first RankedMessage when that one has a rank, and start
+             nothing while a context reason applies. The one exception is the station the operator
+             chooses (CL-039-37).
              Auto takes the lists the QSO takes ('CL-010-44', rankedListPort). A QSO with a station
              is in progress while qsoActive (startPort) is true with an otherCallsign, a CQ while it
-             is true without one; else Auto waits. Each decision is taken at the list that brings
-             what it needs.
+             is true without one; else Auto waits.
              A list has something to call when its first RankedMessage has a rank. Auto chooses
              nothing itself: ranking alone says who has a rank and who stands first ('CL-097-02',
-             'CL-097-03', 'CL-063-04'), and that is the top line Band Activity shows.
-             At a list it takes while waiting without a context reason and with something to call,
-             Auto gives CallStation with the decoded message of the first RankedMessage (startPort).
-             Where that CallStation begins nothing ('CL-111-02'), as for a contest serial too high,
-             Auto calls nobody at this list, which counts nothing for the CQ, and takes the next
-             one. One that gives an answer to a repeat after a logged QSO ('CL-010-42') begins no
-             QSO in progress: Auto stays waiting and takes the next list.
+             'CL-097-03', 'CL-063-04'), and that is the top line Band Activity shows. Auto gives
+             CallStation with the decoded message of that first RankedMessage (startPort). Where it
+             begins nothing ('CL-111-02'), or gives an answer to a repeat after a logged QSO
+             ('CL-010-42'), Auto waits for the next list.
              At a list with nothing to call it follows CL-097-08. While it does not wait Auto calls
-             a station only from the CQ (CL-097-08) and as CL-039-36 says. The StartRefused of a
-             start changes nothing else at Auto. A list that comes between the end of a QSO or a CQ
-             and its QSOEnded is taken at the QSOEnded.
+             a station of a list only from the CQ (CL-097-08) and as CL-039-36 says.
              The context reasons (WaitReason), in this order: noReceive while receive is not
              ready (freeSlotsPort.receiveReady false, 'CL-006-02'); callsignOrGridUnusable while
-             the shack's callsign (settingsPort.callsign) is no standard callsign (here the
-             standard call of Protocol.md 1.3.1 with or without /R or /P, as the QSO's messages
-             take it), or the shack has no grid locator (settingsPort.gridLocator) or, under
-             euVHF, none of the length 'CL-010-12' needs; activitySet while activityInForce is
-             not none and no contest is selected; offBand from a list with RankedList::offBand
-             true to one with it false; noQSOExchange as CL-098-08 gives it.
-             While one applies Auto starts nothing and counts nothing for the CQ; a QSO or a CQ in
-             progress goes on. waitReason names the first that applies, in this order, and is absent
-             with none; the order counts, and every two neighbouring reasons can both apply.
-             At its start Auto takes the context reasons that hold then; offBand comes with the
-             first list it takes.
-             After an end Auto stays on and waits. When the QSOEnded names a period (periodStartMs,
-             'CL-011-04'), the first list it takes as waiting is the one of that period: when it
-             comes after the QSOEnded, at its coming; when it had come before, at the QSOEnded, as
-             ranking gives it again at that end, with the retry pause of the station whose QSO ended
-             ('CL-039-02', 'CL-097-15'). When the QSOEnded names none, as after the operator's Halt
-             QSO, and where no complete list comes for that period, it is the next complete list.
-             */
+             the shack's callsign is no standard callsign or its grid locator is not what the QSO's
+             messages need ('CL-010-12'); activitySet while activityInForce is not none and no
+             contest is selected; offBand while the last list has RankedList::offBand true;
+             noQSOExchange as CL-098-08 gives it. While one applies Auto counts nothing for the CQ,
+             and a QSO or a CQ in progress goes on. waitReason names the first that applies.
+             After an end Auto stays on and waits. The first list it takes then is that of the
+             period the QSOEnded names (periodStartMs, 'CL-011-04'), also when that list had come
+             before and ranking gives it again at the end, with the retry pause of the station whose
+             QSO ended ('CL-039-02', 'CL-097-15'); where it names none, the next one. */
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
-        @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
+        require 'CL-039-37' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -253,17 +301,15 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* While it is on, under every operating strategy and contest, Auto MUST leave the other
              station of the QSO in progress, when he has not answered, at once for a station that
-             calls the station and stands first in the list.
+             calls the station and stands first in the list, unless he is the station the operator
+             chose (CL-039-37).
              It does so at a list it takes whose first RankedMessage is of the kind
              callsOwnCallsign, has a rank and is of another station ('CL-097-02'), while he has not
              answered, that list counted (qsoCounts, 'CL-010-44'), and no context reason applies
              (CL-039-05), also while he is busy. At a list at which he is given up ('CL-010-45')
              CL-039-05 holds instead.
-             Auto gives CallStation with the decoded message of that first RankedMessage
-             (startPort), which takes the place of the QSO as a double-click does ('CL-111-02').
-             Where it begins nothing the QSO goes on. Where it gives an answer to a repeat after a
-             logged QSO ('CL-010-42') Auto waits. He is not given up, and left does not name him
-             ('CL-010-46'). */
+             The CallStation takes the place of the QSO as a double-click does ('CL-111-02'). He is
+             not given up, and left does not name him ('CL-010-46'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -314,9 +360,10 @@ package WsjtRustAutoRequirements {
              The pause lasts cqQuietPeriods lists, counted as the CQ wait counts its lists
              (CL-097-08): each list taken with nothing to call counts one, a list taken while a
              context reason applies counts nothing, and a list whose PeriodDecoded is not complete
-             is not taken. During it Auto calls no CQ and still calls as CL-039-05 says; the QSO
-             such a call starts ends the pause, and the CQ wait follows the QSO's end; a call that
-             gives an answer to a repeat after a logged QSO ('CL-010-42') does not end it. After
+             is not taken. During it Auto calls no CQ and still calls as CL-039-05 says, and the
+             station the operator chose (CL-039-37); the QSO either call starts ends the pause, and
+             the CQ wait follows the QSO's end; a call that gives an answer to a repeat after a
+             logged QSO ('CL-010-42') does not end it. After
              the last list of the pause Auto gives StartCQ at the next list with nothing to call,
              as CL-097-08 does at a count that has reached cqWaitPeriods: the pause takes the place
              of the CQ wait, and the two do not add. With cqQuietPeriods 0 there is no pause, and

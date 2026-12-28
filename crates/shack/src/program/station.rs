@@ -19,7 +19,7 @@ use wsjt_rust_bandpicture::{
     BandPicture, BandPictureSeams, BuiltInRoots, NameResolutionSeam, PSKSpotLink,
 };
 use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, StationChosen};
-use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
+use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, StartRefused, QSO};
 use wsjt_rust_radiocontroller::SliceAudioValues;
 use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
 use wsjt_rust_receive::{
@@ -621,11 +621,11 @@ impl StationThread {
         given
     }
 
-    fn at_auto(&mut self, call: impl FnOnce(&mut Auto)) {
-        if let Some(auto) = &mut self.auto {
-            call(auto);
-            self.follow_qso();
-        }
+    /// None while Auto is off.
+    fn at_auto<V>(&mut self, call: impl FnOnce(&mut Auto) -> V) -> Option<V> {
+        let given = call(self.auto.as_mut()?);
+        self.follow_qso();
+        Some(given)
     }
 
     fn at_manual_selector(&mut self, call: impl FnOnce(&mut ManualSelector)) {
@@ -1005,6 +1005,10 @@ impl StationThread {
                 self.at_own(|own| own.set_auto(set_auto));
                 None
             }
+            StationAct::DropNextStation(drop_next_station) => {
+                self.at_auto(|auto| auto.drop_next_station(drop_next_station));
+                None
+            }
             StationAct::LogAgain(mut log_again) => {
                 log_again.station_letter = letter_name(self.ctx.letter).to_owned();
                 self.ctx.to_log(LogEvent::LogAgain(id, log_again));
@@ -1046,16 +1050,23 @@ impl StationThread {
         ));
     }
 
-    /// The act names no list, so it comes as Band Activity's. Both lists are answered alike.
+    /// Auto takes it while it is on, else the manual selector. The act names no list, so it comes as
+    /// Band Activity's. Both lists are answered alike.
     fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
         // Only while receive is ready is it looked for among the kept messages ('CL-003-08').
-        if !self.ctx.receive_ready.get() {
-            let refused = Context::call(&self.ctx.qso, |qso| qso.call_refused());
-            return refused.map_or(ActAnswer::Given, |refused| {
-                ActAnswer::Item(Box::new(AnswerItem::StartRefused(refused)))
-            });
+        let is_ready = self.ctx.receive_ready.get();
+        if !is_ready && self.auto.is_none() {
+            return start_answer(Context::call(&self.ctx.qso, |qso| qso.call_refused()));
         }
         let named = chosen.ranked_message;
+        if !is_ready {
+            // The station waits with Auto; its row can be of a source that has ended.
+            let shown = self.ui.ranked_message_of_any_source(named).cloned();
+            return match shown {
+                Some(ranked_message) => self.chosen_for_auto(StationChosen { ranked_message }),
+                None => ActAnswer::NotFound,
+            };
+        }
         let kept = Context::call(&self.ctx.band_picture, |band_picture| {
             band_picture
                 .decoded_messages()
@@ -1066,11 +1077,19 @@ impl StationThread {
             return ActAnswer::NotFound;
         };
         let station_chosen = StationChosen { ranked_message };
+        if self.auto.is_some() {
+            return self.chosen_for_auto(station_chosen);
+        }
         self.at_manual_selector(|manual_selector| manual_selector.station_chosen(station_chosen));
         match self.ctx.choice_answer.take() {
             Some(item) => ActAnswer::Item(Box::new(item)),
             None => ActAnswer::Given,
         }
+    }
+
+    fn chosen_for_auto(&mut self, station_chosen: StationChosen) -> ActAnswer {
+        let refused = self.at_auto(|auto| auto.station_chosen(station_chosen));
+        start_answer(refused.flatten())
     }
 
     /// Publishes what has changed, and then sends what the parts gave other threads. That the
@@ -1244,9 +1263,16 @@ impl StationThread {
             UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
             UiValue::CqPauseLeft(auto.and_then(Auto::cq_pause_left)),
             UiValue::TxChoice(auto.and_then(Auto::tx_choice)),
+            UiValue::NextStation(auto.and_then(Auto::next_station)),
         ]);
         values
     }
+}
+
+fn start_answer(refused: Option<StartRefused>) -> ActAnswer {
+    refused.map_or(ActAnswer::Given, |refused| {
+        ActAnswer::Item(Box::new(AnswerItem::StartRefused(refused)))
+    })
 }
 
 fn ranking_refused(answer: Result<(), RankingRefused>) -> Option<AnswerItem> {

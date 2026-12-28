@@ -296,9 +296,14 @@ impl ShownItems {
     }
 
     pub(super) fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
-        if named.source != self.source {
-            return None;
-        }
+        self.ranked_message_of_any_source(named)
+            .filter(|_| named.source == self.source)
+    }
+
+    pub(super) fn ranked_message_of_any_source(
+        &self,
+        named: RankedMessageRef,
+    ) -> Option<&RankedMessage> {
         match &self.ranked.get(&named)?.item.item {
             StationItem::RankedMessage(message) => Some(message),
             _ => None,

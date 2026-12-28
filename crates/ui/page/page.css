@@ -573,7 +573,8 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
   grid-column: 1 / -1;
 }
 
-/* The room of the lines that come and go: two for Auto's, and one for each of the five below. */
+/* The room of the lines that come and go: two for Auto's, that of the next station with its Cancel,
+   and one for each of the five below. */
 :root[data-fitted] .auto-line {
   min-height: calc(2 * 1.35em);
 }
@@ -604,6 +605,14 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
 .auto-line {
   color: var(--dim);
   min-height: 1.3em;
+}
+
+/* As high as its Cancel, on every device, whether it shows or not. */
+.next-line {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 26px;
 }
 
 .lines .line:empty {

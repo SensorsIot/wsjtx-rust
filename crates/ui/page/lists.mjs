@@ -192,14 +192,13 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
 /** Hears the clicks of a list: the second of a double click or a double tap goes with the row the
  * first met, also when that row has moved or is drawn again between the two.
  * @param {HTMLElement} list
- * @param {() => boolean} isHeld whether Auto holds the clicks
  * @param {(met: object) => void} first
  * @param {(met: object) => void} second */
-function hearClicks(list, isHeld, first, second) {
+function hearClicks(list, first, second) {
   let last = null;
   const metBy = (event) => event.target.closest?.("[data-row=received]")?.wsjtRustMessage ?? null;
   list.addEventListener("click", (event) => {
-    if (event.button !== 0 || isHeld()) return;
+    if (event.button !== 0) return;
     const now = performance.now();
     const isCounted = event.detail > 0 && event.detail % 2 === 0;
     // Some browsers count every tap as the first.
@@ -216,7 +215,7 @@ function hearClicks(list, isHeld, first, second) {
   });
   list.addEventListener("dblclick", (event) => {
     const met = last?.met ?? metBy(event);
-    if (isHeld() || !met || last?.isDone) return;
+    if (!met || last?.isDone) return;
     last = { met, at: performance.now(), isDone: true };
     second(met);
   });
@@ -241,7 +240,6 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
 
   let shown = null;
   let hidden = null;
-  let isHeld = false;
   let topKey = null;
   let band;
   let mode;
@@ -250,9 +248,9 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     const callsign = senderOf(message);
     if (callsign) giveDxCall(callsign);
   };
-  hearClicks(list, () => isHeld, giveSender, call);
+  hearClicks(list, giveSender, call);
   list.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || isHeld || event.repeat) return;
+    if (event.key !== "Enter" || event.repeat) return;
     const met = event.target.wsjtRustMessage;
     if (met) giveSender(met);
   });
@@ -356,7 +354,6 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
       if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = hiddenUpTo(shown, hidden, true);
       band = nextBand ?? (nextBand === null ? null : band);
       mode = nextMode ?? mode;
-      isHeld = values.get("auto_on") === true;
       redraw = () => draw(values, shack.values.get("display_settings"));
       redraw();
     },
@@ -419,8 +416,7 @@ export function buildRxFrequency(place, call) {
   let shown = null;
   /** How many of the socket's rows Erase has taken away. */
   let erased = 0;
-  let isHeld = false;
-  hearClicks(list, () => isHeld, () => {}, call);
+  hearClicks(list, () => {}, call);
   list.addEventListener("contextmenu", (event) => event.preventDefault());
 
   function showHeard(values) {
@@ -477,7 +473,6 @@ export function buildRxFrequency(place, call) {
       if (nextShown !== shown) erased = 0;
       shown = nextShown;
       const values = shown.values;
-      isHeld = values.get("auto_on") === true;
       showHeard(values);
       redraw = () => draw(values, shack.values.get("display_settings"));
       redraw();

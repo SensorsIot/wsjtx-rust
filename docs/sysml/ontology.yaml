@@ -207,7 +207,7 @@ BandActivity:
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. The operator changes the ignoreList here, and puts a row's
     callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call and
-    ends no QSO; a double-click calls its station at once and gives the DX call too."
+    ends no QSO; a double-click has its station called and gives the DX call too."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -219,7 +219,7 @@ RxFrequency:
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
     with the highlight ranking gives them, and the station's own messages as transmit sends them,
     and selects none itself; with them, as the band picture gives it, who hears the station and
-    whether the QSO's other station does. A double-click calls the message's station, as in
+    whether the QSO's other station does. A double-click has the message's station called, as in
     Band Activity. It stands to the right of Band Activity."
   not: [BandActivity, rxOffset]
   source: "WSJT-X (Rx Frequency)"
@@ -246,7 +246,8 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, the message to send, or that a
+    station's settings and the contests offered, what Auto does, the NextStation, which the
+    operator can cancel there, the message to send, or that a
     Hound's limit is reached, how far the QSO is from being given up, whom the station gave
     up last and why, whom the other station works (busyWith), and each QSO of the station logged."
   source: "WSJT-X (the controls of its main window)"
@@ -658,12 +659,24 @@ Auto:
   for: "The station works QSOs without the operator."
   limits: "It gives the QSO its starts as the operator does, never a HaltQSO, and adds only its own
     rules. The operator switches it on and off, and an emergency halt off; the QSO in progress stays
-    as it is at either switch. While it is on, only what halts or reads passes from the operator. It
-    leaves a station that has not answered for one that calls, and moves the Tx offset between
-    the calls. It changes no setting and selects no band or OperatingMode."
+    as it is at either switch. While it is on, the only start it takes from the operator is a
+    double-click. It calls the NextStation first, leaves a station that has not answered for one
+    that calls, and moves the Tx offset between the calls. It changes no setting and selects no band or OperatingMode."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
+
+NextStation:
+  group: value
+  is: "The one station the operator has chosen by a double-click while Auto is on and that Auto has
+    still to call, before its own next choice, or whose call began nothing."
+  for: "The operator picks a station and leaves the rest to Auto."
+  limits: "Auto owns it and keeps at most one. It comes before the top line and before a station that
+    calls, but an answered QSO is finished first. Another double-click replaces it; the operator's
+    cancel, Halt QSO, an emergency halt and Auto switched off drop it. Once its call begins it is
+    the OtherStation. Where its call begins nothing it waits no more, and the controls show why."
+  not: [OtherStation]
+  source: "ours"
 
 ManualSelector:
   group: thing
@@ -671,7 +684,7 @@ ManualSelector:
     double-clicks or CQ, and him the QSO's refusal."
   for: "A click in either list and the CQ button reach the QSO as one kind of start."
   limits: "Each station has exactly one, always. It chooses nobody, holds no start, refuses none and
-    asks nothing: what a start does is the QSO's."
+    asks nothing: what a start does is the QSO's. While Auto is on no start reaches it."
   not: [Auto]
   also: manual
   source: "ours: WSJT-X's double-click and its CQ button"
@@ -1617,11 +1630,12 @@ SWR fault:
 autoOn:
   group: value
   is: "Whether Auto is on at a station."
-  for: "Every owner of the station knows that only what halts or reads passes from the operator,
-    and the station knows whether it has its Auto."
+  for: "Every owner of the station knows whether to refuse an act of the operator, hold it back or
+    give it to Auto, and the station knows whether it has its Auto."
   limits: "The station owns it, off at its start and not kept from one run to the next; only the
     operator switches it on, and the operator and an emergency halt switch it off. The parts that
-    refuse or hold back an act by it are bound to it, not the QSO; the slice twin reads it."
+    refuse an act, hold it back or give it to Auto by it are bound to it, not the QSO; the slice
+    twin reads it."
   not: [onAir, transmitAllowed]
   source: "ours: WSJT-X's Enable Tx"
 
@@ -1783,11 +1797,11 @@ QSO start:
   is: "What the QSO is given to begin: a call of the station of a received message, or CQ."
   for: "The QSO begins sending only by a start, so nothing else makes a station transmit for a
     QSO."
-  limits: "The manual selector gives the operator's, Auto its own, and the QSO does not know whose
-    it is. It counts at once and takes the place of a CQ or of a QSO with a station, which ends
-    as at a HaltQSO unless it goes on at that start; a CQ asked for during a CQ changes nothing. A
-    start takes the station's life to transmit. One that cannot be made, as a call while receive is
-    not ready, starts nothing and leaves the QSO as it is."
+  limits: "The manual selector gives the operator's, Auto its own and the call of the NextStation,
+    and the QSO does not know whose it is. It counts at once and takes the place of a CQ or of a
+    QSO with a station, which ends as at a HaltQSO unless it goes on at that start; a CQ asked for
+    during a CQ changes nothing. A start takes the station's life to transmit. One that cannot be
+    made, as a call while receive is not ready, starts nothing and leaves the QSO as it is."
   source: "ours"
 
 call:
@@ -1814,9 +1828,10 @@ double-click:
   is: "The operator's double-click on a message in Band Activity or Rx Frequency: call its
     station."
   for: "The operator picks whom to call with one act, whichever line the station stands in."
-  limits: "It counts at once and asks nothing, also on a CQ that is not for the station: a QSO in
-    progress ends, and the call takes its place, unless that QSO goes on at the call. While Auto is
-    on or receive is not ready it starts nothing and ends nothing."
+  limits: "It asks nothing, also on a CQ that is not for the station. While Auto is off it counts
+    at once: a QSO in progress ends, and the call takes its place, unless that QSO goes on at the
+    call; while receive is not ready it starts nothing and ends nothing. While Auto is on it
+    chooses the NextStation."
   source: "WSJT-X (double-click on a decode)"
 
 Free:
@@ -1846,12 +1861,12 @@ HaltQSO:
   group: act
   is: "The end of the QSO in progress: the station carries on, just not with this QSO."
   for: "The operator leaves a QSO without halting his station."
-  limits: "The operator gives it with Halt QSO; an emergency halt, a slice that is gone and the
-    station's end give it too, Auto never. It ends a CQ too. It
-    lets a transmission on the air run to its end, and nothing is sent after it without a new
-    start. It changes nothing in another station. The QSO it ends is logged only while it sends RRR
-    and one has gone out to its end; else it goes on at a start that soon calls its other station
-    again, on the same band in the same OperatingMode."
+  limits: "The operator gives it with Halt QSO, which also drops the NextStation; an emergency halt,
+    a slice that is gone and the station's end give it too, Auto never. It ends a CQ too. It lets
+    a transmission on the air run to its end, and nothing is sent after it without a new start. It
+    changes nothing in another station. The QSO it ends is logged only while it sends RRR and one
+    has gone out to its end; else it goes on at a start that soon calls its other station again, on
+    the same band in the same OperatingMode."
   not: [EmergencyHalt]
   also: Halt QSO
   replaces: [Cancel contact, StopQSO, stop (as the end of a QSO)]
