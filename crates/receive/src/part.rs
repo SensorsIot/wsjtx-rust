@@ -592,6 +592,8 @@ impl Receive {
         let on_air = self.seams.station.on_air();
         self.note_transmission_start();
         let correction = now.shack.clock_correction;
+        // WSJT-X starts its buffer at the first sample. Here a late start or a gap
+        // must not move the signal's DT relative to the stations setting our clock.
         let first = SampleTime::new(block.first_sample_time_ms, correction);
         let set_back = self
             .latest_period_ms
@@ -748,6 +750,8 @@ impl Receive {
             return;
         }
         let transmit = self.transmitted.contains(start_ms, mode);
+        // Keep the audio stream for the waterfall. Even a short transmission can
+        // leave our own signal in this period, so do not start another pass on it.
         if transmit || self.in_work.is_some() {
             let current = self.current_mut();
             current.cut_short |= last && !transmit;
