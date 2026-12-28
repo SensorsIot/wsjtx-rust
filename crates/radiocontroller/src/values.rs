@@ -61,13 +61,6 @@ pub enum LevelMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ALCKnown {
-    Unknown,
-    Available,
-    Unavailable,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelResult {
     LevelSet,
     AlcBeforeTarget,
@@ -147,8 +140,6 @@ pub enum RadioAbility {
     Split,
     DataRadioMode,
     ReadAlc,
-    ReadPower,
-    ReadSwr,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -190,7 +181,7 @@ pub struct SliceTwinValues {
 
 /// The attributes of TransmitterTwin, all of one moment; TransmitterStatusPort gives its own from
 /// them, with RadioController::retryAfterMs, and leaves out currentSlice, commonAudioDrive,
-/// alcKnown, meterReadFailed, transmitting, actualVox and actualPowerPct.
+/// meterReadFailed, transmitting, actualVox and actualPowerPct.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransmitterTwinValues {
     /// currentSlice, by its letter.
@@ -201,7 +192,6 @@ pub struct TransmitterTwinValues {
     pub tune_levels: Vec<BandLevel>,
     pub tx_powers: Vec<BandPower>,
     pub level_mode: LevelMode,
-    pub alc_known: ALCKnown,
     pub finding: bool,
     pub result: Option<LevelResult>,
     pub meters: Option<MeterReadings>,

@@ -7,9 +7,7 @@ use wsjt_rust_transmit::TransmitterRefusal;
 use crate::limits::audio_drive::{LEVEL_MAX_DB, LEVEL_MIN_DB, STEP_DB};
 use crate::limits::{level_finding, level_monitor};
 use crate::port::{SetAudioDrive, SetTxPower};
-use crate::values::{
-    ALCKnown, LevelMode, LevelResult, LevelWarning, MeterReadings, RadioControllerSettings,
-};
+use crate::values::{LevelMode, LevelResult, LevelWarning, MeterReadings, RadioControllerSettings};
 
 pub(crate) struct Levels {
     remember_tune_level: bool,
@@ -19,7 +17,6 @@ pub(crate) struct Levels {
     pub(crate) common_audio_drive: i64,
     pub(crate) tune_levels: Vec<BandLevel>,
     pub(crate) tx_powers: Vec<BandPower>,
-    pub(crate) alc_known: ALCKnown,
     pub(crate) finding: bool,
     pub(crate) result: Option<LevelResult>,
     pub(crate) meters: Option<MeterReadings>,
@@ -98,7 +95,6 @@ impl Levels {
                 Vec::new()
             },
             tx_powers: settings.kept_tx_powers.clone(),
-            alc_known: ALCKnown::Unknown,
             finding: false,
             result: None,
             meters: None,
@@ -141,7 +137,7 @@ impl Levels {
     }
 
     pub(crate) fn level_mode(&self) -> LevelMode {
-        if self.alc_known == ALCKnown::Unavailable {
+        if self.meters.is_some_and(|m| m.alc.is_none()) {
             LevelMode::Manual
         } else {
             LevelMode::Automatic
@@ -309,11 +305,6 @@ impl Levels {
     fn take_meters(&mut self, reading: MeterReadings) -> bool {
         self.meters = Some(reading);
         self.meter_read_failed = false;
-        self.alc_known = if reading.alc.is_some() {
-            ALCKnown::Available
-        } else {
-            ALCKnown::Unavailable
-        };
         let fault = reading
             .swr_times_ten
             .is_some_and(|swr| swr >= level_finding::SWR_FAULT_X10);
