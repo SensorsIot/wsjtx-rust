@@ -14,7 +14,8 @@ use std::rc::Rc;
 use wsjt_rust_auto::*;
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_qso::{
-    CallStation, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused,
+    CallStation, Leaving, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
+    StartRefused,
 };
 use wsjt_rust_ranking as rk;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -82,13 +83,11 @@ impl Heard {
     }
 }
 
-/// The keys of the tests: left after 3 unanswered calls, 5 while he hears the station, and for a
-/// station that calls the station; no move, no CQ.
+/// The keys of the tests: left after 3 unanswered calls; no move, no CQ.
 pub fn keys() -> AutoKeys {
     AutoKeys {
         leave_mode: LeaveMode::Calls,
         leave_calls: Some(3),
-        leave_calls_heard: Some(5),
         gone_minutes: None,
         tx_changes: None,
         move_every_heard: 0,
@@ -99,7 +98,6 @@ pub fn keys() -> AutoKeys {
         retry_minutes: 10,
         cq_quiet_periods: 2,
         cq_calls: 2,
-        leave_for_calling_stations: true,
     }
 }
 
@@ -130,7 +128,8 @@ pub const CONTEST: &str = "ft8_activity";
 
 /// What the settings, the station and the band picture give Auto. The selection and whether receive is
 /// ready the Bench gives the QSO too. What else both read stands in the values of the QSO's Bench: the
-/// OperatingMode, the activity, the QSO exchange, the own parity and the Tx offset.
+/// OperatingMode, the activity, the QSO exchange, the own parity, the Tx offset and who hears the
+/// shack.
 #[derive(Debug, Clone)]
 pub struct Values {
     pub strategy: OperatingStrategy,
@@ -255,10 +254,10 @@ impl StationSeam for Around {
         self.of_shack(|v| v.qso_exchange.clone())
     }
     fn psk_spots_in_use(&self) -> bool {
-        false
+        self.of_shack(|v| v.heard_by.is_some())
     }
     fn heard_by(&self) -> Vec<String> {
-        Vec::new()
+        self.of_shack(|v| v.heard_by.clone().unwrap_or_default())
     }
     fn sending_psk_spots(&self) -> Vec<String> {
         Vec::new()
@@ -530,6 +529,11 @@ impl Bench {
 
     pub fn active(&self) -> bool {
         self.shack.borrow().active()
+    }
+
+    /// Whom the QSO gave up last, and why.
+    pub fn left(&self) -> Option<Leaving> {
+        self.around.of_qso(|q| q.left().cloned())
     }
 
     /// remaining of the QSO's leave count.
