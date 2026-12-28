@@ -658,10 +658,9 @@ Auto:
   for: "The station works QSOs without the operator."
   limits: "It gives the QSO its starts as the operator does, never a HaltQSO, and adds only its own
     rules. The operator switches it on and off, and an emergency halt off; the QSO in progress stays
-    as it is at either switch. While it is on, no start of the operator's passes but a double-click,
-    which chooses the NextStation, and no change of a value Auto has to itself. It calls
-    the NextStation first, leaves a station that has not answered for one that calls, and moves the
-    Tx offset between the calls. It changes no setting and selects no band or OperatingMode."
+    as it is at either switch. While it is on, the only start it takes from the operator is a
+    double-click. It calls the NextStation first, leaves a station that has not answered for one
+    that calls, and moves the Tx offset between the calls. It changes no setting and selects no band or OperatingMode."
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
