@@ -14,6 +14,9 @@
 mod ffi;
 #[allow(unsafe_code, reason = "it calls the functions of Hamlib, a C library")]
 mod rig;
+#[cfg(test)]
+#[allow(unsafe_code, reason = "it calls a function of Hamlib, a C library")]
+mod tests;
 
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -114,7 +117,7 @@ fn carry_out(
             None => Ok(HamlibAnswer::Done),
         },
         _ => rig
-            .as_mut()
+            .as_ref()
             .ok_or(ExchangeFailure::PortFailed)?
             .exchange(exchange, answer_max_ms),
     }

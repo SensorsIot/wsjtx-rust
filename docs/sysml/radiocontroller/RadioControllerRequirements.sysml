@@ -2245,6 +2245,14 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-008-06'; }
     }
 
+    verification <'TC-009-023'>
+    'After a radio is opened, Hamlib keeps no value to give as its answer, whatever it does by itself'
+    {
+        subject link : WsjtRustRadioController::CatLink;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-008-06'; }
+    }
+
     requirement <'CL-008-21'> 'The radio link log' {
         subject link : WsjtRustRadioController::CatLink;
         @ImplementedIn {
