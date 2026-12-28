@@ -39,7 +39,7 @@ const GAIN_DB = Object.freeze({ min: 10, max: 80, step: 1 });
 const SPEED = Object.freeze({ min: 0.5, max: 8, step: DISPLAY_LEVELS.SPEED_STEP });
 
 /** Why a control that Auto holds is disabled ('CL-010-16'). */
-export const AUTO_HOLDS = "Auto is on and holds this control";
+export const AUTO_HOLDS = "Auto is on: switch Auto off first";
 
 /** Builds the waterfall.
  * @param {HTMLElement} place

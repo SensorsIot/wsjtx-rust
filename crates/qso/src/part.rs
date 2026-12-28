@@ -265,6 +265,7 @@ impl QSO {
         if !is_with_station {
             return;
         }
+        let step_before = self.active.as_ref().map(|active| active.step);
         let from_other_parity =
             self.parity_of(message.period_start_ms) != self.seams.station.own_parity();
         let reading = Reading::of(message);
@@ -288,6 +289,15 @@ impl QSO {
                 // WSJT-X answers it with one more 73, also after its RRR. Here it counts as his
                 // 73 with the callsigns does: after an RRR on the air nothing more is sent.
                 self.count(message, &Said::SeventyThree);
+            }
+        }
+        if let Some(active) = &mut self.active {
+            // By the state, not by the text: a changed contest serial alters the text without an
+            // answer.
+            if Some(active.step) != step_before {
+                if let Some(counts) = &mut active.counts {
+                    counts.answered();
+                }
             }
         }
         self.make_messages();

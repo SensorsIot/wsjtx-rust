@@ -10,7 +10,8 @@ workspace = true
 
 [dependencies]
 # The neighbours whose types cross Auto's ports: the items and values of StartPort, TxChoice and
-# SetTxOffset; RankedList; FreeSlotStatus; OperatingStrategy and Contest.
+# SetTxOffset; StationChosen; RankedList; FreeSlotStatus; OperatingStrategy and Contest.
+wsjt-rust-manualselector = { path = "../manualselector" }
 wsjt-rust-qso = { path = "../qso" }
 wsjt-rust-ranking = { path = "../ranking" }
 wsjt-rust-receive = { path = "../receive" }

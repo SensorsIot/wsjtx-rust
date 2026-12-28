@@ -289,7 +289,7 @@ export function buildStationUI(place, letter, act, now, page) {
   );
   const haltQso = press(
     "Halt QSO",
-    "Halts this station's QSO. A transmission on the air runs to its end.",
+    "Halts this station's QSO and drops the next station. A transmission on the air runs to its end.",
     { "data-act": "halt_qso" },
     () => give("halt_qso", {}),
   );
@@ -329,6 +329,14 @@ export function buildStationUI(place, letter, act, now, page) {
 
   const txLine = el("div", { class: "tx-line", "data-text": "tx_line", role: "status" });
   const autoLine = el("div", { class: "auto-line", "data-text": "auto" });
+  const nextText = el("span", { "data-value": "next_station" });
+  const nextCancel = press(
+    "Cancel",
+    "Drops the next station: Auto does not call it. A call that has begun goes on.",
+    { "data-act": "drop_next_station" },
+    () => give("drop_next_station", {}),
+  );
+  const nextLine = el("div", { class: "next-line", "data-text": "next_station" }, nextText, nextCancel);
   const messageLine = el("div", { class: "line mono", "data-text": "message_to_send" });
   const busyLine = el("div", { class: "line mono", "data-text": "busy_with" });
   const leftLine = el("div", { class: "line", "data-text": "left" });
@@ -351,6 +359,7 @@ export function buildStationUI(place, letter, act, now, page) {
     el("div", { class: "row buttons" }, cq, auto, tune, haltQso, logAgain, erase, halt, settings, help),
     txLine,
     autoLine,
+    nextLine,
     el("div", { class: "lines" }, messageLine, busyLine, leftLine, loggedLine, asking.line),
     problems.element,
   );
@@ -359,7 +368,7 @@ export function buildStationUI(place, letter, act, now, page) {
 
   // --- What the controls give --------------------------------------------------------------------
   function choose(met) {
-    if (isAuto() || !met?.ranked) return;
+    if (!met?.ranked) return;
     const ranked = { source: met.message.source, message_number: met.message.message_number };
     if (met.ranked.dxpedition_addressee) ranked.dxpedition_addressee = met.ranked.dxpedition_addressee;
     give("station_chosen", { ranked_message: ranked });
@@ -604,8 +613,10 @@ export function buildStationUI(place, letter, act, now, page) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
-          item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends, but while Auto is on Auto calls it, as said below; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
+          item("While Auto is on, a click still gives the DX call only. A double-click chooses the station Auto calls next, before the top line and before any caller, and Auto stays on. A station that has not answered is left for it at once; a QSO whose other station has answered is finished and logged first. Until its call begins it stands as Next: <callsign>, and a further double-click replaces it."),
+          item("Cancel beside Next drops that station, and Auto goes on by itself. Halt QSO drops it too and ends the QSO or the call in progress; Auto stays on. An emergency halt and Auto off also drop it."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
         ),
@@ -824,6 +835,14 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(autoLine, parts.join(" · "));
   }
 
+  function showNext() {
+    const next = value("next_station");
+    const refusal = next?.start_refusal;
+    const why = refusal ? ` · not called: ${words("start_refusal", refusal)}` : "";
+    setText(nextText, next ? `Next: ${next.callsign}${why}` : "");
+    nextCancel.hidden = !next;
+  }
+
   function showLines() {
     // The values of one event can come one after the other: a limit goes before the message, and
     // the busy line needs both callsigns.
@@ -966,6 +985,7 @@ export function buildStationUI(place, letter, act, now, page) {
     showButtons();
     showTxLine();
     showAutoLine();
+    showNext();
     showLines();
     showStrategyLine();
     showPeriod();

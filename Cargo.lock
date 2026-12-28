@@ -837,6 +837,7 @@ name = "wsjt-rust-auto"
 version = "0.1.0"
 dependencies = [
  "wsjt-rust-bandpicture",
+ "wsjt-rust-manualselector",
  "wsjt-rust-qso",
  "wsjt-rust-ranking",
  "wsjt-rust-receive",

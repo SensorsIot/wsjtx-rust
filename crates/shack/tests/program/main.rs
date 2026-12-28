@@ -30,6 +30,8 @@ mod tc_010_031_endings;
 mod tc_010_042_late_repeat;
 mod tc_010_045_logged_after_rrr;
 mod tc_039_062_courses;
+mod tc_039_063_courses;
+mod tc_039_064_ft4_simulator;
 mod tc_044_033_very_low_power;
 mod tc_044_034_power_changed;
 mod tc_124_003_wanted_entry;

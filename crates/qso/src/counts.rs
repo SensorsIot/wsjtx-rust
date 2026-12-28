@@ -141,6 +141,12 @@ impl Counts {
         self.transmitted_ms.push_back(period_start_ms);
     }
 
+    /// A decoded message of his has altered messageToSend. All else waits for the list, which finds
+    /// the progress by the text remembered here.
+    pub fn answered(&mut self) {
+        self.has_answered = true;
+    }
+
     /// Takes what a list says of him; gives whether it brought progress. `count` follows at the
     /// same list, unless the Hound runs.
     pub fn follow(&mut self, list: &RankedList, now: &AtList<'_>) -> bool {

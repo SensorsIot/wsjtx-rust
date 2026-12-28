@@ -255,6 +255,7 @@
     ],
     "ShackEnvironment.shack.stations.auto": [
       ["autoStatusPort.cqPauseLeft", "cqPauseLeft"],
+      ["autoStatusPort.nextStation", "nextStation"],
       ["autoStatusPort.txChoice", "txChoice"],
       ["autoStatusPort.waitReason", "waitReason"]
     ],
@@ -412,6 +413,7 @@
       ["receive.receiveWaterfallPort", "ui.waterfall.receiveWaterfallPort"],
       ["transmit.sentMessagePort", "ui.rxFrequency.sentMessagePort"],
       ["transmit.waterfallTxOffsetPort", "ui.waterfall.txOffsetPort"],
+      ["ui.bandActivity.autoChoicePort", "auto.bandActivityChoicePort"],
       ["ui.bandActivity.manualChoicePort", "manualSelector.manualChoicePort"],
       ["ui.controls.autoPort", "autoPort"],
       ["ui.controls.haltQSOPort", "qso.haltQSOPort"],
@@ -419,12 +421,13 @@
       ["ui.controls.operatingModePort", "operatingModePort"],
       ["ui.controls.strategySelectionPort", "strategySelectionPort"],
       ["ui.controls.tunePort", "transmit.tunePort"],
+      ["ui.rxFrequency.autoChoicePort", "auto.rxFrequencyChoicePort"],
       ["ui.rxFrequency.manualChoicePort", "manualSelector.rxFrequencyChoicePort"],
       ["ui.waterfall.freeSlotMovePort", "qso.freeSlotMovePort"]
     ]
   },
   "contracts": {
-    "WsjtRustAuto::AutoStatusPort": {"items": {}},
+    "WsjtRustAuto::AutoStatusPort": {"items": {"dropNextStation": ["in", "WsjtRustAuto::DropNextStation"]}},
     "WsjtRustBandPicture::BandPicturePort": {"items": {"decodedMessage": ["out", "WsjtRustBandPicture::DecodedMessage"], "newSource": ["out", "WsjtRustReceive::NewSource"], "periodDecoded": ["out", "WsjtRustReceive::PeriodDecoded"]}},
     "WsjtRustBandPicture::DecodedMessagePort": {"items": {"decodedMessage": ["out", "WsjtRustBandPicture::DecodedMessage"], "periodDecoded": ["out", "WsjtRustReceive::PeriodDecoded"]}},
     "WsjtRustBandPicture::PSKSpotsPort": {"items": {"pskSpot": ["out", "WsjtRustBandPicture::PSKSpot"]}},
@@ -585,8 +588,10 @@
     "ShackEnvironment.shack.shackUI.transmitterStatusPort": "~WsjtRustRadioController::TransmitterStatusPort",
     "ShackEnvironment.shack.shackUI.uiPort": "WsjtRustUI::UIPort",
     "ShackEnvironment.shack.stations.auto.autoStatusPort": "WsjtRustAuto::AutoStatusPort",
+    "ShackEnvironment.shack.stations.auto.bandActivityChoicePort": "~WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.auto.freeSlotsPort": "~WsjtRustReceive::FreeSlotsPort",
     "ShackEnvironment.shack.stations.auto.rankedListPort": "~WsjtRustRanking::RankedListPort",
+    "ShackEnvironment.shack.stations.auto.rxFrequencyChoicePort": "~WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.auto.settingsPort": "~WsjtRustSettings::SettingsPort",
     "ShackEnvironment.shack.stations.auto.startPort": "WsjtRustQSO::StartPort",
     "ShackEnvironment.shack.stations.auto.txOffsetPort": "~WsjtRustTransmit::TxOffsetPort",
@@ -642,6 +647,7 @@
     "ShackEnvironment.shack.stations.transmit.tunePort": "WsjtRustTransmit::TunePort",
     "ShackEnvironment.shack.stations.transmit.txBeginPort": "~WsjtRustShackTime::TxBeginPort",
     "ShackEnvironment.shack.stations.transmit.waterfallTxOffsetPort": "WsjtRustTransmit::TxOffsetPort",
+    "ShackEnvironment.shack.stations.ui.bandActivity.autoChoicePort": "WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.ui.bandActivity.dxCallPort": "WsjtRustShackLog::DXCallPort",
     "ShackEnvironment.shack.stations.ui.bandActivity.manualChoicePort": "WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.ui.bandActivity.rankingPort": "~WsjtRustRanking::RankingPort",
@@ -656,6 +662,7 @@
     "ShackEnvironment.shack.stations.ui.controls.settingsPort": "~WsjtRustSettings::SettingsPort",
     "ShackEnvironment.shack.stations.ui.controls.strategySelectionPort": "~WsjtRustSettings::StrategySelectionPort",
     "ShackEnvironment.shack.stations.ui.controls.tunePort": "~WsjtRustTransmit::TunePort",
+    "ShackEnvironment.shack.stations.ui.rxFrequency.autoChoicePort": "WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.ui.rxFrequency.manualChoicePort": "WsjtRustManualSelector::ManualChoicePort",
     "ShackEnvironment.shack.stations.ui.rxFrequency.rankingPort": "~WsjtRustRanking::RankedMessagePort",
     "ShackEnvironment.shack.stations.ui.rxFrequency.rxFrequencyPort": "~WsjtRustBandPicture::RxFrequencyPort",

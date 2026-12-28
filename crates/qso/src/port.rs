@@ -72,6 +72,7 @@ pub enum QSOEnd {
 pub struct QSOCounts {
     pub has_progressed: bool,
     pub last_list_progressed: bool,
+    /// True at once, from the decoded message on that answers, before the list of its period.
     pub has_answered: bool,
     pub unanswered_calls: i64,
     pub change_points: i64,

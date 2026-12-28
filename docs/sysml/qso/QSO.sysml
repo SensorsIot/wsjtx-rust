@@ -523,8 +523,9 @@ package WsjtRustQSO {
 
     item def StartRefused {
         doc /* The QSO's answer to a StartCQ or a CallStation that began nothing ('CL-111-02');
-               the manual selector gives it back to where the operator's choice came from
-               ('CL-010-29'). */
+               the manual selector, and Auto for a double-click, give it back to where the
+               operator's choice came from ('CL-010-29', 'CL-039-37'). Auto gives it by itself to a
+               double-click on a message that names no station that can be called. */
         attribute reason : StartRefusal;
     }
 
@@ -575,7 +576,7 @@ package WsjtRustQSO {
             doc /* The last list taken of the other station's parity brought progress. */
         }
         attribute hasAnswered : Boolean {
-            doc /* The other station has answered. */
+            doc /* The other station has answered; true at once, not only at the next list. */
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {

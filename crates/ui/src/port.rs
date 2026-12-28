@@ -38,7 +38,8 @@ pub struct MostWantedListDate {
 }
 
 /// WsjtRustManualSelector::StationChosen as the link carries it: it names its RankedMessage. The
-/// station gives the manual selector the RankedMessage itself (StationUI::ranked_message).
+/// station gives the manual selector, or Auto while it is on, the RankedMessage itself
+/// (StationUI::ranked_message).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationChosen {
     pub ranked_message: RankedMessageRef,

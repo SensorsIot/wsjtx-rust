@@ -21,8 +21,8 @@ package WsjtRustManualSelector {
 
     port def ManualChoicePort {
         doc /* Written from the side of Band Activity or of Rx Frequency: the station the
-               operator double-clicks goes out, and StartRefused comes back. The manual selector
-               uses the conjugate, one port for each of the two. */
+               operator double-clicks goes out, and StartRefused comes back. The manual selector and
+               Auto use the conjugate, each one port for each of the two. */
         out item stationChosen : StationChosen;
         in item startRefused : StartRefused;
     }

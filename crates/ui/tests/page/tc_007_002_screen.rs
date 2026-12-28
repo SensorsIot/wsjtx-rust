@@ -129,8 +129,9 @@ fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Detached);
 }
 
-/// Every line CL-010-16 names comes: everything still stands whole and keeps its size, also once a
-/// line has gone again.
+/// Every line CL-010-16 names comes, the next station with the reason of its refused call among
+/// them: everything still stands whole and keeps its size, also once a line has gone again. Else the
+/// rows move under the pointer, and the operator clicks another station than the one he sees.
 #[track_caller]
 fn assert_all_lines_change_no_size(window: Window) {
     let mut page = window.open();
@@ -151,51 +152,50 @@ fn assert_all_lines_change_no_size(window: Window) {
     );
 }
 
-// Proves: TC-007-002-P
-// Factor: window=wide, lines=all
+/// The rows stay under the pointer in a wide window.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_wide_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Wide);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=roomy, lines=all
+/// The rows stay under the pointer where everything has its full size.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_window_of_the_full_size_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Roomy);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=narrower, lines=all
+/// The rows stay under the pointer in a narrower window.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_narrower_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Narrower);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=small, lines=all
+/// The rows stay under the pointer in a small window.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_small_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Small);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=smallest, lines=all
+/// The rows stay under the pointer in the smallest window, where room is least.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_the_smallest_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Smallest);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=detached, lines=all
+/// The rows stay under the pointer in the window of a detached station.
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Detached);
 }
 
 /// Band Activity may show fewer rows; the rest keeps its size and stands whole.
-// Proves: TC-007-002-P
-// Factor: window=touchAtMin, lines=all
+// Proves: TC-007-002
 #[test]
 fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::TouchAtMin);
@@ -939,10 +939,11 @@ fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
 }
 
 /// The text a control disabled by Auto carries ('CL-010-16').
-const AUTO_TITLE: &str = "Auto is on and holds this control";
+const AUTO_TITLE: &str = "Auto is on: switch Auto off first";
 
-// Proves: TC-007-002-P
-// Factor: autoOn=true
+/// The operator sees what he cannot do while Auto is on and how he gets it back, and he can always
+/// stop.
+// Proves: TC-007-002
 #[test]
 fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_stay() {
     let mut page = open(base_with(StationValue::AutoOn(true)));

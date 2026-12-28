@@ -1175,9 +1175,16 @@ package WsjtRustShack {
         }
         connection manualChoice connect [1] ui.bandActivity.manualChoicePort
             to [1] manualSelector.manualChoicePort {
-            doc /* The operator's double-click on a RankedMessage in Band Activity asks the manual
-                   selector to call its station; the manual selector gives back the QSO's
-                   StartRefused to a choice that begins nothing. It flows both ways. */
+            doc /* The operator's double-click on a RankedMessage in Band Activity while Auto is off
+                   asks the manual selector to call its station; the manual selector gives back the
+                   QSO's StartRefused to a choice that begins nothing. It flows both ways. */
+        }
+        connection autoChoice connect [1] ui.bandActivity.autoChoicePort
+            to [0..1] auto.bandActivityChoicePort {
+            doc /* The operator's double-click on a RankedMessage in Band Activity while Auto is on
+                   asks Auto to call its station next; Auto gives back a StartRefused to a choice
+                   refused at once ('CL-039-37'). It flows both ways. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [1] manualSelector.manualCQPort {
@@ -1187,9 +1194,15 @@ package WsjtRustShack {
         }
         connection rxFrequencyChoice connect [1] ui.rxFrequency.manualChoicePort
             to [1] manualSelector.rxFrequencyChoicePort {
-            doc /* The operator's double-click on a message in Rx Frequency asks the manual
-                   selector to call its station; the manual selector gives back the QSO's
+            doc /* The operator's double-click on a message in Rx Frequency while Auto is off asks
+                   the manual selector to call its station; the manual selector gives back the QSO's
                    StartRefused to a choice that begins nothing. It flows both ways. */
+        }
+        connection rxFrequencyAutoChoice connect [1] ui.rxFrequency.autoChoicePort
+            to [0..1] auto.rxFrequencyChoicePort {
+            doc /* As autoChoice, for a double-click on a message in Rx Frequency. It flows both
+                   ways. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {
@@ -1213,8 +1226,9 @@ package WsjtRustShack {
                    ways. */
         }
         connection autoStatus connect [0..1] auto.autoStatusPort to [1] ui.controls.autoStatusPort {
-            doc /* Auto gives the controls why it waits, the CQ pause and the Tx offset it chose.
-                   */
+            doc /* Auto gives the controls why it waits, the CQ pause, the Tx offset it chose and
+                   the next station; the operator's cancel and his Halt QSO there drop that one.
+                   It flows both ways. */
         }
         connection modeChoice connect [1] ui.controls.operatingModePort to [1] operatingModePort {
             doc /* The station gives its controls its OperatingMode; the operator's choice there
