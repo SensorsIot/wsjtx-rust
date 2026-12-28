@@ -14,7 +14,8 @@ choose **wsjt-rust** in the Start menu again, and its window is back.
 
 **The output power.** On each band the radio transmits at the output power you entered for that band. A band
 for which you entered none transmits at the radio's full power, 100 percent. The program sets this power at
-the radio and sets it back when it is changed by hand there.
+the radio and sets it back when it is changed by hand there. If it cannot set the power of your radio, enter the
+power you set at the radio yourself; otherwise the warning "Output power low" can stay on.
 
 **If you use an amplifier,** enter the output power of your bands before you transmit: on the page under
 **Levels**, in the field **Power** of each band.
