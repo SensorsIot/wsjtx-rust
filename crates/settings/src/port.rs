@@ -9,8 +9,8 @@ use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
     CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    RadioChoice, RenamedStrategy, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
-    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    RadioChoice, RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord,
+    StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -94,7 +94,6 @@ pub struct SettingsValues {
     pub strategies_revision: i64,
     pub wanted_list_revision: i64,
     pub unusable_saved: Vec<SavedPart>,
-    pub renamed_strategies: Vec<RenamedStrategy>,
     pub most_wanted_attribution: String,
     pub country_file_status: CountryFileStatus,
     pub input_audio_endpoint: Option<String>,
