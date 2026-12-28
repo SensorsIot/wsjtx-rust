@@ -202,7 +202,8 @@ package WsjtRustShackLog {
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
             doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once LoTW has taken
-                   the record in an upload, or where a log import brings it so. */
+                   the record in an upload, or where the log import that adds the record brings
+                   it so. */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
             doc /* The day LoTW took the record in an upload, YYYYMMDD. */
@@ -556,7 +557,7 @@ package WsjtRustShackLog {
         enum qsoUnreadable { doc /* What defines a QSO of its file cannot be read. */ }
         enum noCallsign {
             doc /* The run has no present callsign log, and a record of the file names no
-                   callsign. */
+                   callsign that can be read. */
         }
         enum writeError { doc /* Its change met a write error ('CL-010-23'). */ }
     }

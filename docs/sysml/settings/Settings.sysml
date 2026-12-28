@@ -475,8 +475,8 @@ package WsjtRustSettings {
         }
         attribute tqslPath : String[0..1] {
             doc /* The path of ARRL's program TQSL on the shack's PC, by which the shack log
-                   uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
-                   given by an empty path. */
+                   uploads to LoTW ('CL-010-33'); absent at first, and then TQSL is taken
+                   from the PC's search path. Else not empty; none is given by an empty path. */
         }
         attribute lotwStationLocations : LoTWStationLocation[0..*] ordered {
             doc /* The LoTWStationLocation of each callsign of the shack, by which the shack log

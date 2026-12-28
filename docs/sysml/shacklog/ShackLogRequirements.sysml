@@ -29,7 +29,7 @@ package WsjtRustShackLogRequirements {
              A change of a file is made whole or not at all. A write error ends only the change it
              meets; the shack goes on, and the next change is written as ever. A contest selection
              or contest serial that meets one holds for the run all the same, and is kept with the
-             next change written.
+             next change written to the present callsign log.
              At the shack's start the shack log reads its files before it takes anything else; what
              comes meanwhile is taken after the read. logFileRead says how the read ended. At a
              readError the shack's start ends ('CL-005-09'), and unusableLogFile names the file. A
@@ -157,8 +157,9 @@ package WsjtRustShackLogRequirements {
              The uploads begin at ShackEnds, once everything handed to the shack log before it has
              been carried out. Each callsign log goes by itself, and one that fails holds no other
              back. Each upload is bounded in time. lotwUploadDone turns true once the last has
-             ended and its marks are written or have met a write error, or, where there is none,
-             when the first would have begun; the shack ends only then ('CL-005-09').
+             ended and what it changes in its callsign log is written or has met a write error, or,
+             where there is none, when the first would have begun; the shack ends only then
+             ('CL-005-09').
              The shack log tells the ShackUI (logFilePort) why the last upload of a callsign log
              failed, until one succeeds or none of its records is left not yet sent
              (lotwUploadFailures); which callsign logs cannot be uploaded for want of a
