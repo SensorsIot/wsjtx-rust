@@ -423,7 +423,7 @@ package WsjtRustQSORequirements {
         }
         @DiffersFromSource {
             what = "WSJT-X leaves it to the operator to log with Log QSO a QSO whose RRR gets no "
-                + "73; the QSO logs it by itself at its end ('CL-010-02').";
+                + "73; here such a QSO completes by itself at its end ('CL-010-02').";
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the start "
@@ -830,7 +830,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {

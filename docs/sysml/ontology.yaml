@@ -623,7 +623,7 @@ Transmit:
 QSO:
   group: thing
   is: "A station's QSO with one other station, from the start that calls him or a CQ, through
-    the messages that give each other the QSO exchange, until it is logged, given up or halted."
+    the messages that give each other the QSO exchange, until it is completed, given up or halted."
   for: "The messages go back and forth by themselves, so the operator only chooses whom to call,
     and no station is called for ever."
   limits: "One per station at a time; a CQ alone is no QSO. It ends completed or
