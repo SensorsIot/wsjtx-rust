@@ -192,8 +192,9 @@ impl Counts {
         }
         self.unanswered_calls += 1;
         match keys.leave_mode {
-            LeaveMode::Calls => (self.unanswered_calls >= leave_calls(keys, now.psk_case))
-                .then_some(LeaveReason::Repetitions),
+            LeaveMode::Calls => {
+                (self.unanswered_calls >= leave_calls(keys)).then_some(LeaveReason::Repetitions)
+            }
             LeaveMode::UntilLogged => None,
             LeaveMode::Contest => {
                 self.since_change_point += 1;
@@ -247,14 +248,9 @@ impl Counts {
     }
 
     /// QSO::leaveCount as it stands at the list of a period.
-    pub fn leave_count(
-        &self,
-        keys: &AutoKeys,
-        psk_case: PskCase,
-        period_start_ms: i64,
-    ) -> LeaveCount {
+    pub fn leave_count(&self, keys: &AutoKeys, period_start_ms: i64) -> LeaveCount {
         let remaining = match keys.leave_mode {
-            LeaveMode::Calls => (leave_calls(keys, psk_case) - self.unanswered_calls).max(1),
+            LeaveMode::Calls => (leave_calls(keys) - self.unanswered_calls).max(1),
             LeaveMode::UntilLogged => self.minutes_left(period_start_ms, keys),
             LeaveMode::Contest => (tx_changes(keys) - self.change_points).max(0),
         };
@@ -281,13 +277,8 @@ impl Counts {
 // The settings hold the keys of the leaveMode (AutoKeys). Without one he is given up at the first
 // occasion, since nothing else would end the calls.
 
-fn leave_calls(keys: &AutoKeys, psk_case: PskCase) -> i64 {
-    let calls = if psk_case == PskCase::Heard {
-        keys.leave_calls_heard
-    } else {
-        keys.leave_calls
-    };
-    calls.unwrap_or(1)
+fn leave_calls(keys: &AutoKeys) -> i64 {
+    keys.leave_calls.unwrap_or(1)
 }
 
 fn tx_changes(keys: &AutoKeys) -> i64 {
