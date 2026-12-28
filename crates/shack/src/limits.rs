@@ -39,11 +39,6 @@ pub mod app_window_limits {
     pub const CLOSES_MS: i64 = 2000;
 }
 
-pub mod link_traffic_log {
-    pub const FILE_NAME: &str = "link-traffic.log";
-    pub const ROTATE_BYTES: u64 = 4_194_304;
-}
-
 pub mod client_build {
     pub const HEX_DIGITS: usize = 16;
 }

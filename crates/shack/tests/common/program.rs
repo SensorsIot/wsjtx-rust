@@ -1673,8 +1673,7 @@ pub enum FileMoves {
     /// Each is made as the PC makes it.
     #[default]
     Made,
-    /// The first `after` are made, then the next one of a file whose loss is a failure ('CL-005-20':
-    /// none of the link byte log) fails; the moves back are made.
+    /// The first `after` are made, then the next one fails; the moves back are made.
     OneFails { after: usize },
     /// The first `after` are made, then every one fails, the moves back too.
     AllFail { after: usize },
@@ -1704,20 +1703,13 @@ impl TestFileMove {
     }
 }
 
-fn is_link_log(file: &Path) -> bool {
-    let name = file.file_name().and_then(|n| n.to_str());
-    name.is_some_and(|name| name.starts_with("link-traffic."))
-}
-
 impl FileMoveSeam for TestFileMove {
     fn move_file(&mut self, from: &Path, to: &Path) -> io::Result<()> {
         let asked = self.asked.fetch_add(1, Ordering::SeqCst);
         let has_failed = self.failed.load(Ordering::SeqCst);
         let failed = Err(io::ErrorKind::PermissionDenied.into());
         match self.moves {
-            FileMoves::OneFails { after }
-                if asked >= after && !has_failed && !is_link_log(from) =>
-            {
+            FileMoves::OneFails { after } if asked >= after && !has_failed => {
                 self.failed.store(true, Ordering::SeqCst);
                 failed
             }

@@ -42,7 +42,6 @@ use crate::agent_link::AgentLink;
 use crate::convert::Convert;
 use crate::data_directory::{self, FileMoveSeam};
 use crate::log_import::LogUpload;
-use crate::operating_system::TrafficLogFolder;
 use crate::operator_link::{
     source_commit, Answered, AppWindowSeam, ListenRefusalCode, Listening, OperatorLink,
     OperatorLinkSeams, UisSeam,
@@ -303,9 +302,6 @@ fn listen(
             uis,
             log_upload,
             shack_time: Box::new(shared.clock.clone()),
-            traffic_log: Box::new(TrafficLogFolder::new(data_directory::logs(
-                &shared.data_directory,
-            ))),
             passed_time: shared.clock.passed_time(),
             source_commit: source_commit(option_env!("WSJT_RUST_SOURCE_COMMIT")),
         },

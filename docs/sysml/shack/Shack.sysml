@@ -723,7 +723,6 @@ package WsjtRustShack {
         attribute clientBuild : ClientBuild;
         attribute sourceCommit : SourceCommit;
         attribute uploadLimits : UploadLimits;
-        attribute linkTrafficLog : LinkTrafficLog;
     }
 
     connection def AgentLink :> MCP {
@@ -915,12 +914,6 @@ package WsjtRustShack {
             doc /* From the moment the shack begins to close app windows, at its end or those left
                    at its start. */
         }
-    }
-
-    attribute def LinkTrafficLog {
-        doc /* The file of the link byte log and its size ('CL-003-05'). */
-        attribute fileName : String = "link-traffic.log";
-        attribute rotateBytes : Integer = 4194304;
     }
 
     part def OwnStation {
