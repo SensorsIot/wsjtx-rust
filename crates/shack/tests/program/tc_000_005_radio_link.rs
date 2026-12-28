@@ -6,25 +6,29 @@
 //! follows; `SetBack` takes each order back, also when the test fails. radioLink flexApi stays
 //! outstanding until the FlexRadio's real link is there.
 
+use std::fs;
+use std::ops::RangeInclusive;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{
-    link_times, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
+    link_times, radio_link_log, ExchangeFailure, HaltCause, HamlibAnswer, HamlibExchange,
+    RadioLinkLine, RadioNotReady,
 };
 use wsjt_rust_settings::OperatingMode::Ft8;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_shack::{UiAct, UiChange};
+use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::TransmitterRefusal;
 use wsjt_rust_ui::{
     ShackValue, ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
-use crate::common::program::{taken, DIAL_20M_FT8, USB_DATA};
+use crate::common::program::{taken, HamlibEnd, DIAL_20M_FT8, USB_DATA};
 use crate::simulators::{
-    ic_7300_before_the_start, simulator_answers, simulator_transmits, tester, OnSimulators, OwnEnd,
-    STEP_MAX,
+    ic_7300_before_the_start, pc_now_ms, simulator_answers, simulator_transmits, tester,
+    OnSimulators, OwnEnd, STEP_MAX,
 };
 
 const SILENT: &str = "the simulator answers nothing more, its transport on COM5 still open";
@@ -141,16 +145,45 @@ fn transmits_at_a_key(port: &mut OwnEnd) -> bool {
     transmits
 }
 
-/// The waits are those of linkTimes: firstRetrySeconds, then twice as long ('CL-008-04').
-// Factor: base
-// Proves: TC-000-005-P
+/// The exchanges that failed, each with its end; one that is unavailable is no failure
+/// ('CL-008-06').
+fn failed(exchanges: &[HamlibEnd]) -> Vec<(HamlibExchange, ExchangeFailure)> {
+    let failures = exchanges.iter().filter_map(|(asked, end)| match end {
+        Err(ended) if *ended != ExchangeFailure::Unavailable => Some((asked.clone(), *ended)),
+        _ => None,
+    });
+    failures.collect()
+}
+
+/// Whether this is the line of the exchange that failed so, at a time of day within these ms: the
+/// form of the text is left open, so the product's own text for each ms is compared.
+fn is_line_of(
+    line: &str,
+    (asked, ended): &(HamlibExchange, ExchangeFailure),
+    mut within: RangeInclusive<i64>,
+) -> bool {
+    within.any(|ms| {
+        let (at, asked) = (TimeOfDayMs(ms), asked.clone());
+        let ended = *ended;
+        RadioLinkLine { at, asked, ended }.text() == line
+    })
+}
+
+/// The waits are those of linkTimes: firstRetrySeconds, then twice as long ('CL-008-04'). The
+/// readings that failed until the link was missing stand in the radio link log ('CL-008-21').
+// Proves: TC-000-005
 #[test]
 #[ignore = "needs the IC-7300 simulator and the FT-8 Band Simulator; runs in the suite shack-simulator"]
 fn a_lost_link_is_shown_with_the_wait_and_a_start_transmits_nothing_without_a_halt() {
     let mut run = connected();
     let _back = SetBack(&[ANSWERS_AGAIN]);
     let mark = run.shown.mark();
+    let (silent_ms, silent) = (pc_now_ms(), run.exchanges().len());
     loses_the_link(&run);
+    let exchanges = run.exchanges();
+    let (before, since) = exchanges.split_at(silent);
+    let (earlier, lost) = (failed(before).len(), failed(since));
+    assert!(!lost.is_empty(), "readings that failed: {since:?}");
 
     start_cq(&run);
     run.until("the transmitter refused to the start", STEP_MAX, || {
@@ -175,6 +208,19 @@ fn a_lost_link_is_shown_with_the_wait_and_a_start_transmits_nothing_without_a_ha
 
     tester(ANSWERS_AGAIN);
     run.close();
+
+    // The log has a line for each exchange that failed since the start, in their order.
+    let log = run.data_directory.join("Logs");
+    let log = fs::read_to_string(log.join(radio_link_log::FILE_NAME)).expect("the radio link log");
+    let lines: Vec<&str> = log.lines().skip(earlier).take(lost.len()).collect();
+    assert_eq!(lines.len(), lost.len(), "the lines of {lost:?}: {log}");
+    let ended_ms = pc_now_ms();
+    for (line, failure) in lines.into_iter().zip(&lost) {
+        assert!(
+            is_line_of(line, failure, silent_ms..=ended_ms),
+            "the line of {failure:?} since the silence: {line}"
+        );
+    }
 }
 
 /// The dial is turned at the simulator during the silence: it is the station's again only when the

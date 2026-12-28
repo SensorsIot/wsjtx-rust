@@ -103,7 +103,7 @@ fn print_now(line: &str) {
 }
 
 /// The PC's time of day, in ms since the Unix epoch.
-fn pc_now_ms() -> i64 {
+pub fn pc_now_ms() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.expect("after 1970").as_millis() as i64
 }
@@ -533,7 +533,8 @@ pub struct OnSimulators {
     sound: BandSound,
     /// What the shack has shown.
     pub shown: Shown,
-    data_directory: PathBuf,
+    /// The dataDirectory, there as long as this.
+    pub data_directory: PathBuf,
     folder: Option<TestFolder>,
 }
 
