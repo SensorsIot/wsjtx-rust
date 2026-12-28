@@ -206,9 +206,10 @@ BandActivity:
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. It marks the stations that heard the station, or in whose
-    surroundings a receiver did, by the band picture's spots. The operator changes the ignoreList here, and puts a row's
-    callsign on the wantedList or takes it off. A click gives the row's callsign as the DX call and
-    ends no QSO; a double-click has its station called and gives the DX call too."
+    surroundings a receiver did, by the band picture's spots. The operator changes the ignoreList
+    here, and puts a row's callsign on the wantedList or takes it off. A click gives the row's
+    callsign as the DX call and ends no QSO; a double-click has its station called and gives the
+    DX call too."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
