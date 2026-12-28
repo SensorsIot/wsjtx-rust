@@ -335,9 +335,8 @@ package WsjtRustAutoRequirements {
              ask transmit for it (TxOffsetChoice, freeSlotChoiceLimits), whatever holdTx is.
              It chooses for its CQ (forCQ), before the StartCQ, and for a move (forMove). The Tx
              offset of a call the QSO takes ('CL-010-11').
-             While activityInForce is hound Auto makes no choice and asks transmit for no Tx
-             offset, so neither CL-097-05 nor CL-097-13 moves it: only the Hound's own rules do
-             ('CL-024-04').
+             While activityInForce is hound Auto makes no choice: the Tx offset follows the
+             Hound's rules ('CL-024-04').
              The signals of the station worked are the offsets of every decoded message of his in
              his newest period in the list Auto took; where that list has none of his, those of his
              newest period Auto knows in this QSO, first the message Auto called him on.
@@ -372,7 +371,7 @@ package WsjtRustAutoRequirements {
              value of 0 never moves.
              Under LeaveMode::contest the moves come at the change points of 'CL-010-45' instead,
              but not while that value is 0.
-             The move is the Tx offset choice's (CL-039-09), which makes none under the Hound.
+             The move is the Tx offset choice's (CL-039-09).
              After the QSO's first progress no move of the PSK case is made, in every LeaveMode.
              The count goes back to 0 at progress and when a move of the PSK case changes the Tx
              offset; one that leaves the Tx offset where it is keeps the count, so the next
@@ -403,12 +402,11 @@ package WsjtRustAutoRequirements {
              moveOffLimits::clearlyHeardDb; without one it is not. Its last message was
              answered when the last list of the other station's parity brought progress (qsoCounts,
              'CL-010-44'). A CQ has neither.
-             The move is the Tx offset choice's (CL-039-09), which makes none under the Hound and
-             leaves out the candidates whose signal overlaps that of the current Tx offset; Auto
-             asks for it before the next transmission, and it never changes a transmission on the
-             air. At a list at which CL-097-05 moves the Tx offset, at which the other station is
-             given up ('CL-010-45') or at which Auto calls a station (CL-097-08, CL-039-36) this
-             rule makes no move. */
+             The move is the Tx offset choice's (CL-039-09), which leaves out the candidates whose
+             signal overlaps that of the current Tx offset; Auto asks for it before the next
+             transmission, and it never changes a transmission on the air. At a list at which
+             CL-097-05 moves the Tx offset, at which the other station is given up ('CL-010-45') or
+             at which Auto calls a station (CL-097-08, CL-039-36) this rule makes no move. */
         require 'CL-097-05' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
