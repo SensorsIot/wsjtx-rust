@@ -12,7 +12,7 @@ use crate::port::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
 
 /// Auto::startPort (WsjtRustQSO::StartPort). A start takes effect before its call returns: the next
 /// read of the attributes says what the QSO made of it ('CL-039-05'). After a CallStation that gives
-/// an answer to a repeat of the station logged last, which is not refused, qsoActive is false
+/// an answer to a repeat after a logged QSO, which is not refused, qsoActive is false
 /// ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage

@@ -31,7 +31,7 @@ pub struct AutoStart {
     pub start_reason: AutoStartReason,
     /// Why it began nothing; absent where it began.
     pub start_refusal: Option<StartRefusal>,
-    /// It began the answer to a repeat of the station logged last, which is no QSO ('CL-010-42').
+    /// It began the answer to a repeat after a logged QSO, which is no QSO ('CL-010-42').
     pub answers_repeat: bool,
 }
 

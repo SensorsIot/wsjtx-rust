@@ -160,7 +160,7 @@ impl QsoWork {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Begun {
     Qso,
-    /// The answer to a repeat of the station logged last ('CL-010-42').
+    /// The answer to a repeat after a logged QSO ('CL-010-42').
     Answer,
 }
 
