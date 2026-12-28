@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use wsjt_rust_qso::{Leaving, StartCQ};
+use wsjt_rust_qso::{HaltQSO, Leaving, StartCQ};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };
@@ -798,6 +798,14 @@ pub struct ChosenOnSimulators {
     pub told: Vec<Told>,
 }
 
+/// What came of a double-click on a station's CQ.
+enum Answer {
+    /// He gave us his report.
+    ToUs,
+    /// He is to be left or was given up; the next CQ is taken from the lists from this place on.
+    None { list: usize },
+}
+
 /// The end of a message that is a report, with its sign.
 pub fn is_report(end: &str) -> bool {
     end.starts_with(['+', '-']) && end.parse::<i32>().is_ok()
@@ -812,8 +820,10 @@ fn plain_cq(content: &str) -> Option<&str> {
 }
 
 /// The run of `ChosenOnSimulators`. Auto by itself calls nobody in it: the operating strategy
-/// includes one DXCCEntity alone, which is not on the band. A station that answers another is left,
-/// and the operator chooses the next one.
+/// includes one DXCCEntity alone, which is not on the band. On the simulated band a caller of its own
+/// comes before us, so the operator leaves a station that answers another at once: by a double-click
+/// on a CQ of the same list, or, where it has none, by Halt QSO, after which both the even and the odd
+/// periods are heard. A station left can be chosen again at a later CQ.
 pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
     let run = OnSimulators::start(OperatingMode::Ft4);
     run.sets_mode(OperatingMode::Ft4);
@@ -822,16 +832,22 @@ pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
 
     let began = Instant::now();
     let mut tried = Vec::new();
+    let mut lists_from = run.shown.mark();
     let (call, from) = loop {
         assert!(
             began.elapsed() < QSO_MAX,
             "inconclusive: none of the stations chosen answered: {tried:?}"
         );
-        let (call, from) = run.chooses_a_cq(&tried);
-        if run.answers(&call, from) {
-            break (call, from);
+        let (call, from) = run.chooses_a_cq(&tried, lists_from);
+        tried.push(call.clone());
+        print_now(&format!("double-click {}: {call}", tried.len()));
+        match run.answers(&call, from) {
+            Answer::ToUs => break (call, from),
+            Answer::None { list } => lists_from = list,
         }
-        tried.push(call);
+        if run.cq_to_choose(&tried, lists_from).is_none() {
+            run.halts_the_qso();
+        }
     };
     // The R+report is to send, and the band hears nothing of it.
     let r_report = format!("{call} {CALLSIGN} R");
@@ -953,42 +969,53 @@ impl OnSimulators {
         self.shown.last_station_value(StationValueName::OnAir) == Some(StationValue::OnAir(true))
     }
 
-    /// The operator double-clicks the strongest CQ of the next period that has one of a station not
-    /// `tried`, as soon as its list is there. The station's callsign, and the place in what was
-    /// shown before the double-click.
+    /// The CQ the operator chooses in the latest list with one since the mark: of the stations least
+    /// often `tried`, the strongest. The station's callsign and its message.
+    fn cq_to_choose(
+        &self,
+        tried: &[String],
+        lists_from: usize,
+    ) -> Option<(String, RankedMessageRef)> {
+        let lists = self.shown.all_from(lists_from, |c| match c {
+            UiChange::StationItem(A, sourced) => match &sourced.item {
+                StationItem::RankedList(list) if !list.period_decoded.transmit_period => {
+                    let cqs = list.ranked_messages.iter().filter_map(|m| {
+                        let call = plain_cq(&m.decoded_message.content)?;
+                        let ranked_message = RankedMessageRef {
+                            source: sourced.source.unwrap_or(0),
+                            message_number: m.decoded_message.message_number,
+                            dxpedition_addressee: m.dxpedition_addressee,
+                        };
+                        Some((m.decoded_message.snr_db, call.to_owned(), ranked_message))
+                    });
+                    cqs.min_by_key(|(snr_db, call, _)| {
+                        let times = tried.iter().filter(|t| *t == call).count();
+                        (times, std::cmp::Reverse(*snr_db))
+                    })
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        let (_, call, ranked_message) = lists.into_iter().last()?;
+        Some((call, ranked_message))
+    }
+
+    /// The operator double-clicks `cq_to_choose` as soon as there is one. The station's callsign, and
+    /// the place in what was shown before the double-click.
     #[track_caller]
-    fn chooses_a_cq(&self, tried: &[String]) -> (String, usize) {
-        let from = self.shown.mark();
+    fn chooses_a_cq(&self, tried: &[String], lists_from: usize) -> (String, usize) {
         let mut found = None;
         let came = comes_within(STEP_MAX, || {
             assert_whole(&self.sound);
-            let lists = self.shown.all_from(from, |c| match c {
-                UiChange::StationItem(A, sourced) => match &sourced.item {
-                    StationItem::RankedList(list) if !list.period_decoded.transmit_period => {
-                        let cqs = list.ranked_messages.iter().filter_map(|m| {
-                            let call = plain_cq(&m.decoded_message.content)?;
-                            let ranked_message = RankedMessageRef {
-                                source: sourced.source.unwrap_or(0),
-                                message_number: m.decoded_message.message_number,
-                                dxpedition_addressee: m.dxpedition_addressee,
-                            };
-                            Some((m.decoded_message.snr_db, call.to_owned(), ranked_message))
-                        });
-                        let new = cqs.filter(|(_, call, _)| !tried.contains(call));
-                        new.max_by_key(|(snr_db, ..)| *snr_db)
-                    }
-                    _ => None,
-                },
-                _ => None,
-            });
-            found = lists.into_iter().last();
+            found = self.cq_to_choose(tried, lists_from);
             found.is_some()
         });
         assert!(
             came,
             "inconclusive: no station calls CQ on the simulated band"
         );
-        let (_, call, ranked_message) = found.expect("came");
+        let (call, ranked_message) = found.expect("came");
         let from = self.shown.mark();
         let chosen = StationAct::StationChosen(StationChosen { ranked_message });
         let answer = self.act(UiAct::Station(A, chosen));
@@ -996,23 +1023,39 @@ impl OnSimulators {
         (call, from)
     }
 
-    /// Whether the station chosen answers us with his report before he is given up. The sound is
-    /// silent from the moment our R+report is to send.
+    /// The operator's Halt QSO, after which nothing is to send. Auto stays on.
     #[track_caller]
-    fn answers(&self, call: &str, from: usize) -> bool {
+    fn halts_the_qso(&self) {
+        let answer = self.act(UiAct::Station(A, StationAct::HaltQso(HaltQSO)));
+        assert!(taken(&answer), "Halt QSO: {answer:?}");
+        self.until("nothing to send after Halt QSO", STEP_MAX, || {
+            self.message_to_send().is_none()
+        });
+    }
+
+    /// Whether the station chosen answers us with his report before he is to be left (`to_leave`) or
+    /// is given up. The sound is silent from the moment our R+report is to send.
+    #[track_caller]
+    fn answers(&self, call: &str, from: usize) -> Answer {
         let ours = format!("{call} {CALLSIGN} ");
-        let mut answered = false;
+        let mut answer = None;
         self.until(
             "an answer of the station chosen, or his end",
             QSO_MAX,
             || {
                 let to_send = self.message_to_send().unwrap_or_default();
                 let end = to_send.strip_prefix(&ours).unwrap_or_default();
-                answered = end.strip_prefix('R').is_some_and(is_report);
-                if answered {
+                answer = if end.strip_prefix('R').is_some_and(is_report) {
                     self.sound.is_silent(true);
-                }
-                answered || cq_ended(&self.shown, from)
+                    Some(Answer::ToUs)
+                } else if cq_ended(&self.shown, from) {
+                    let list = self.shown.mark();
+                    Some(Answer::None { list })
+                } else {
+                    let list = self.to_leave(call, from);
+                    list.map(|list| Answer::None { list })
+                };
+                answer.is_some()
             },
         );
         let called = |t: &Told| matches!(t, Told::Sent(_, m) if m.starts_with(&ours));
@@ -1020,7 +1063,50 @@ impl OnSimulators {
             self.told(from).iter().any(called),
             "Auto calls the station chosen, {call}"
         );
-        answered
+        answer.expect("the end of the wait")
+    }
+
+    /// The place of the list at which the operator leaves the station chosen: the first after our
+    /// call in which he answers another, or the first after our second call. None once he has
+    /// answered us.
+    fn to_leave(&self, call: &str, from: usize) -> Option<usize> {
+        let ours = format!("{call} {CALLSIGN} ");
+        let to_us = format!("{CALLSIGN} {call} ");
+        let shown = self.shown.changes.lock().expect("shown");
+        let mut calls = Vec::new();
+        let mut leave = None;
+        for (at, change) in shown.iter().enumerate().skip(from) {
+            let UiChange::StationItem(A, sourced) = &**change else {
+                continue;
+            };
+            match &sourced.item {
+                StationItem::SentMessage(m) if m.content.starts_with(&ours) => {
+                    calls.push(m.period_start_ms);
+                }
+                StationItem::RankedList(list) if !list.period_decoded.transmit_period => {
+                    let messages = || {
+                        let ranked = list.ranked_messages.iter();
+                        ranked.map(|m| m.decoded_message.content.as_str())
+                    };
+                    if messages().any(|m| m.starts_with(&to_us)) {
+                        return None;
+                    }
+                    // Ranking can give the list of a period before our call again.
+                    let period = list.period_decoded.period_start_ms;
+                    let heard_after = calls.iter().filter(|sent| **sent < period).count();
+                    let to_another = |m: &str| {
+                        let mut words = m.split(' ');
+                        words.next() != Some("CQ") && words.next() == Some(call)
+                    };
+                    let is_lost = heard_after > 0 && messages().any(to_another);
+                    if leave.is_none() && (is_lost || heard_after > 1) {
+                        leave = Some(at);
+                    }
+                }
+                _ => {}
+            }
+        }
+        leave
     }
 
     fn told(&self, from: usize) -> Vec<Told> {
