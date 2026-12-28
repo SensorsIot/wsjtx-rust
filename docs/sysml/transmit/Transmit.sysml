@@ -34,41 +34,30 @@ package WsjtRustTransmit {
         attribute operatingMode : OperatingMode;
         attribute transmitAllowed : Boolean;
         attribute autoOn : Boolean;
-        attribute qsoActive : Boolean {
-            doc /* The station's QSO is active, as APrioriContext::qsoActive says. The QSO owns it;
-                   transmit is bound to it. */
+        attribute qsoActive : Boolean;
+        attribute txOffset : FrequencyValue;
+        attribute onAir : Boolean {
+            doc /* The transmitter twin's approval holds, even while the key is unconfirmed. */
         }
-
-        attribute txOffset : FrequencyValue {
-            @FollowsSource {
-                reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp, "
-                    + "TxFreq saved with the settings and 1500 at the first start";
-            }
-        }
-        attribute onAir : Boolean;
         attribute refusal : TransmissionRefusal[0..1] {
-            doc /* Why the last transmission due did not start or the last Tune was not taken;
-                   absent from the next start of a transmission or a tone. Transmit owns it. */
+            doc /* Last local refusal, including notApproved before audio starts.
+                   Cleared when a waveform or tone starts playing. */
         }
         attribute transmitterRefusal : TransmitterRefusal[0..1] {
-            doc /* The reason of the transmitter twin's last refusal of this station; absent from
-                   its next approval. Transmit owns it. */
+            doc /* The twin's last reason, cleared at the next approval. */
         }
         attribute tuneOn : Boolean {
-            doc /* A tune is under way: transmit's life is tuning. Transmit owns it; the controls
-                   read it, and it takes the station's life to transmit. */
+            doc /* Includes the wait for permission and the Tune check. */
         }
         attribute tuneRemainingSeconds : Integer {
-            doc /* What is left of the running Tune tone before its limit, in seconds rounded up; 0
-                   without one. Transmit owns it. */
+            doc /* Seconds left rounded up, zero until the tone plays and after it ends. */
         }
         attribute periodGonePct : Integer {
-            doc /* The part of the current period gone by, in whole percent ('CL-009-02').
-                   Transmit owns it. */
+            doc /* Whole percent of the current period elapsed, rounded down. */
         }
         attribute transmitterNeed : TransmitterNeed[0..1] {
-            doc /* What the station needs the transmitter for, also between its transmissions;
-                   absent while it has no message to send. Transmit owns it. */
+            doc /* The transmitter twin uses this need to allocate the transmitter even
+                   between transmissions ('CL-009-17'). */
         }
         assert constraint transmitterNeedGiven {
             transmitterNeed == (if isEmpty(messageToSendPort.messageToSend) ? null
@@ -91,21 +80,7 @@ package WsjtRustTransmit {
                     + "(TxStartLatestPeriodFraction)";
             }
         }
-        attribute startWindow : StartWindow;
         attribute txOffsetRange : TxOffsetRange;
-        attribute releaseLimits : ReleaseLimits;
-        attribute tuneTone : TuneTone;
-        attribute encodeReference : EncodeReference;
-        attribute waveformMatch : WaveformMatch;
-
-        exhibit state life {
-            entry; then idle;
-            state idle;
-            state awaitingPeriod;
-            state asking;
-            state sending;
-            state tuning;
-        }
     }
 
     item def SetTxOffset {
@@ -130,8 +105,7 @@ package WsjtRustTransmit {
     }
 
     item def TransmitStarted {
-        doc /* The transmitter twin has approved the transmitter for a transmission or a tune, and
-               keys the radio. */
+        doc /* Approval for a message, Tune or level finding, before audio starts. */
         @BuildStatus { build = BuildProgress::built; }
         attribute transmitterUse : TransmitterUse;
     }
@@ -152,31 +126,19 @@ package WsjtRustTransmit {
     }
 
     enum def TransmitEndCause {
-        doc /* What ended a transmission ('CL-009-03') or a tune ('CL-111-06'). */
+        doc /* Why the attempt ended, even if no audio started. */
         @BuildStatus { build = BuildProgress::built; }
-        enum ranToEnd {
-            doc /* Of a transmission alone. */
-        }
-        enum switchedOff {
-            doc /* Of a tune alone: the operator switched it off. */
-        }
+        enum ranToEnd;
+        enum switchedOff;
         enum halted;
-        enum refused {
-            doc /* By transmit or by the transmitter twin, before the start or while it runs. */
-        }
-        enum timeLimit {
-            doc /* The release deadline of a transmission, or the limit of the tone. */
-        }
-        enum tooLate {
-            doc /* The approval came too late for a start in the period ('CL-009-02'). */
-        }
+        enum refused;
+        enum timeLimit;
+        enum tooLate;
         enum messageGone {
-            doc /* Before the audio was given, the message was taken away, or its period was no own
-                   one after a change ('CL-009-03'). */
+            doc /* The message disappeared or the OperatingMode or own parity changed
+                   before the waveform was given. */
         }
-        enum sliceNotLive {
-            doc /* Of a tune alone, which is not taken then ('CL-111-06'). */
-        }
+        enum sliceNotLive;
     }
 
     port def TxOffsetPort {
@@ -191,24 +153,13 @@ package WsjtRustTransmit {
                for it and its release go out; the approval, the shift and a refusal come in. The
                transmitter twin uses the conjugate, one port for each station. */
         out attribute transmitterNeed : TransmitterNeed[0..1];
-        out item requestTransmitter : RequestTransmitter {
-            doc /* Transmit asks for the transmitter. */
-        }
-        out item releaseTransmitter : ReleaseTransmitter {
-            doc /* Transmit gives the transmitter back. */
-        }
-        in attribute approved : Boolean {
-            doc /* The transmitter twin has approved this station's request and has not taken the
-                   approval back: the keeper's yes, not the radio's confirmation of the key. The
-                   transmitter twin owns it. */
-        }
+        out item requestTransmitter : RequestTransmitter;
+        out item releaseTransmitter : ReleaseTransmitter;
+        in attribute approved : Boolean;
         in attribute shiftHz : Integer {
-            doc /* The shift of the radio's transmit frequency for the approved request, 0 without
-                   split. The transmitter twin owns it. */
+            doc /* Shift to subtract from the Tx offset, zero without split. */
         }
-        in item transmitterRefused : TransmitterRefused {
-            doc /* The transmitter twin refuses a request or takes its approval back. */
-        }
+        in item transmitterRefused : TransmitterRefused;
     }
 
     enum def TransmitterNeed {
@@ -224,7 +175,7 @@ package WsjtRustTransmit {
     }
 
     item def ReleaseTransmitter {
-        doc /* A station gives the transmitter back; the transmitter twin releases the radio. */
+        doc /* The station gives the transmitter back or cancels a pending request. */
         attribute atHalt : Boolean {
             doc /* Transmit gives it at a halt ('CL-009-16'). */
         }
@@ -245,14 +196,8 @@ package WsjtRustTransmit {
 
     enum def TransmitterRefusal {
         doc /* Why the transmitter twin refuses the transmitter or takes it back. */
-        enum otherStationTransmits {
-            doc /* Another station has the transmitter, also while its QSO only listens, or waits
-                   for it before this one ('CL-009-17'). */
-        }
-        enum radioNotReady {
-            doc /* The radio cannot transmit for the station ('CL-009-09'), its Tune check failed
-                   ('CL-009-11'), or a halt holds the station back ('CL-008-09'). */
-        }
+        enum otherStationTransmits;
+        enum radioNotReady;
         enum swrFaultLasts;
         enum notAutomatic;
         enum bandUnknown;
@@ -263,32 +208,22 @@ package WsjtRustTransmit {
         doc /* Written from transmit's side: a waveform, a tone and the halt of the audio go out;
                the start and the end of the audio come in. The transmitter twin uses the conjugate,
                one port for each station. */
-        out item waveform : Waveform {
-            doc /* The audio of one transmission. */
-        }
-        out item tone : Tone {
-            doc /* An unmodulated tone to play until it is halted. */
-        }
-        out item haltAudio : HaltAudio {
-            doc /* Transmit halts the audio it gave. */
-        }
-        in item audioStarted : AudioStarted {
-            doc /* The transmitter twin has started the audio. */
-        }
-        in item audioEnded : AudioEnded {
-            doc /* The transmitter twin has played the last sample. */
-        }
+        out item waveform : Waveform;
+        out item tone : Tone;
+        out item haltAudio : HaltAudio;
+        in item audioStarted : AudioStarted;
+        in item audioEnded : AudioEnded;
     }
 
     item def Waveform {
-        doc /* The samples of a transmission, mono at 48 kHz, amplitude 1, with the sample to start
-               from. */
+        doc /* The samples of a transmission, mono at 48 kHz, amplitude 1, with skipSamples
+               naming the first sample still due, counting from zero. */
         attribute samples : Real[1..*];
         attribute skipSamples : Integer;
     }
 
     item def Tone {
-        doc /* The Tune tone as audio. */
+        doc /* The unmodulated tone at the requested offset less the approved shift. */
         attribute playedFrequency : FrequencyValue;
     }
 
@@ -297,23 +232,19 @@ package WsjtRustTransmit {
     }
 
     item def AudioStarted {
-        doc /* The first sample of a waveform or a tone is played. */
+        doc /* The transmitter twin begins writing signal frames ('CL-009-06'). */
     }
 
     item def AudioEnded {
-        doc /* The last sample of a waveform is played. */
+        doc /* The output has played the last sample of the waveform. */
     }
 
     port def TunePort {
         doc /* Written from transmit's side: a SetTune and a FindLevel come in; whether a tune is
                on, the seconds left, the refusals and the part of the period gone by go out. The
                controls use the conjugate. */
-        in item setTune : SetTune {
-            doc /* The operator switches the Tune on or off. */
-        }
-        in item findLevel : FindLevel {
-            doc /* The operator asks for the audio drive of the station's band to be found. */
-        }
+        in item setTune : SetTune;
+        in item findLevel : FindLevel;
         out attribute tuneOn : Boolean;
         out attribute tuneRemainingSeconds : Integer;
         out attribute refusal : TransmissionRefusal[0..1];
@@ -333,14 +264,8 @@ package WsjtRustTransmit {
     }
 
     enum def TransmissionRefusal {
-        enum autoOn {
-            doc /* Auto is on at the station: a Tune that switches on and a level finding are not
-                   taken ('CL-039-35'). */
-        }
-        enum qsoActive {
-            doc /* A QSO is active at the station: a Tune that switches on and a level finding
-                   are not taken ('CL-119-09'). */
-        }
+        enum autoOn;
+        enum qsoActive;
         enum busy;
         enum shackTimeNotSynchronized;
         enum packRefused;
@@ -348,68 +273,13 @@ package WsjtRustTransmit {
         enum notApproved;
     }
 
-    attribute def StartWindow {
-        doc /* How long after its period start the audio of a transmission on time begins. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: Modulator.cpp (delay_ms)";
-        }
-        attribute ft8AudioDelayMs : Integer = 500;
-        attribute ft4AudioDelayMs : Integer = 300;
-    }
-
     attribute def TxOffsetRange {
-        doc /* The range of the Tx offset: a request outside it leaves the Tx offset as it is. */
+        doc /* A request outside this inclusive range leaves the Tx offset unchanged. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Tx frequency field "
                 + "(TxFreqSpinBox of widgets/mainwindow.ui)";
         }
         attribute minimumHz : Integer = 200;
         attribute maximumHz : Integer = 5000;
-    }
-
-    attribute def ReleaseLimits {
-        doc /* The margin after the last sample of a transmission by which it has ended and the
-               transmitter is given back at the latest. */
-        attribute releaseMarginMs : Integer = 1000;
-    }
-
-    attribute def TuneTone {
-        doc /* The offset of the Tune tone and the limit of a tone. */
-        attribute toneHz : Integer = 1500 {
-            @DiffersFromSource {
-                what = "WSJT-X plays the Tune tone at the Tx audio frequency "
-                    + "(MainWindow::transmit: request.frequency_hz = TxFreqSpinBox - XIT); "
-                    + "the station plays it at toneHz, the middle of the spectrum, unless its "
-                    + "SetTune names an offset ('CL-111-06').";
-            }
-        }
-        attribute limitSeconds : Integer = 90 {
-            @DiffersFromSource {
-                what = "WSJT-X lets the operator set the time of its Tune watchdog and switch "
-                    + "it off (Configuration.cpp, TuneWatchdog and TuneWatchdogTime, on and 90 "
-                    + "at the first start); the station has no such setting: its Tune tone "
-                    + "always switches off by itself after limitSeconds ('CL-111-06').";
-            }
-        }
-    }
-
-    attribute def EncodeReference {
-        doc /* What transmit's packing and waveform are compared with: for each family the station
-               transmits, the first vector of the family in WSJT-X's vector files (ft8code for FT8,
-               ft4sim for FT4) whose unpacked text equals its text; packed with an empty table it
-               gives the vector's 77 bits, for FT4 before the scrambling; for the family
-               nonstandard, the first vector with a callsign in angle brackets. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5.2, 1.10, part 2, 2.10";
-        }
-        attribute toneZeroHz : Real = 1500.0;
-    }
-
-    attribute def WaveformMatch {
-        doc /* How a waveform is compared with WSJT-X's own: its samples 0, 4, 8 and so on against
-               the noise-free 12 kHz output of ft8sim or ft4sim for the same message at toneZeroHz,
-               both scaled to the same peak and turned to the same initial phase. */
-        attribute minCorrelation : Real = 0.9999;
-        attribute maxDifference : Real = 0.02;
     }
 }

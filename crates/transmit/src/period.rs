@@ -41,6 +41,8 @@ impl Timing {
     /// Whether a transmission may still start `gone_ms` after its period start: the window is open,
     /// and the waveform has not ended.
     pub fn may_start(&self, gone_ms: i64) -> bool {
+        // WSJT-X TxStartPolicy permits keying through the start window, even in the
+        // gap after FT4 audio ends. Require a sample left to avoid keying into silence.
         gone_ms * 100 < transmit::LATEST_START_PCT * self.period_ms
             && gone_ms < self.audio_delay_ms + self.frame_ms
     }

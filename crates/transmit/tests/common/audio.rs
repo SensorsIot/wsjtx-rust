@@ -1,5 +1,4 @@
-//! WSJT-X's own vectors and signals in fixtures/transmit/, and the comparison of a waveform with
-//! them (WsjtRustTransmit::EncodeReference, WaveformMatch).
+//! Compare waveforms with WSJT-X's vectors and signals in fixtures/transmit/.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;

@@ -58,7 +58,8 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     b.assert_course(split, shift_hz as f64);
 }
 
-// Proves: TC-111-022-P
+// The operator must be able to stop the steady Tune tone without leaving the radio keyed.
+// Proves: TC-111-022
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn the_tone_plays_on_the_radio_until_it_is_switched_off() {
@@ -66,8 +67,8 @@ fn the_tone_plays_on_the_radio_until_it_is_switched_off() {
     tune(SplitOperation::NoSplit, None, 0, tone_hz);
 }
 
-// Factor: splitChosen=rig
-// Proves: TC-111-022-P
+// Rig split must tune at the selected frequency without disturbing reception on the first VFO.
+// Proves: TC-111-022
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_rig_the_tone_plays_from_the_second_vfo() {
@@ -75,8 +76,8 @@ fn with_rig_the_tone_plays_from_the_second_vfo() {
     tune(SplitOperation::Rig, Some(2100.0), shift_hz, 1600.0);
 }
 
-// Factor: splitChosen=fakeIt
-// Proves: TC-111-022-P
+// Fake It must keep the tone in the passband and return the operator to the original dial.
+// Proves: TC-111-022
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_fake_it_the_tone_plays_from_the_moved_dial() {

@@ -59,6 +59,7 @@ pub enum Call {
 #[derive(Clone, Default)]
 struct Record {
     calls: Rc<RefCell<Vec<Call>>>,
+    journal: Rc<RefCell<Vec<Entry>>>,
     waveforms: Rc<RefCell<Vec<Waveform>>>,
     packed: Rc<RefCell<VecDeque<rx::PackedText>>>,
 }
@@ -119,11 +120,52 @@ impl RxFrequencySeam for Record {
     }
 }
 
-/// The journal, which no test of this bench reads.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Entry {
+    Approved(TransmitterUse),
+    Sent(Message),
+    Ended(TransmitEnded),
+}
+
 impl JournalSeam for Record {
-    fn transmit_started(&mut self, _: TransmitStarted) {}
-    fn sent_message(&mut self, _: Message) {}
-    fn transmit_ended(&mut self, _: TransmitEnded) {}
+    fn transmit_started(&mut self, start: TransmitStarted) {
+        self.journal
+            .borrow_mut()
+            .push(Entry::Approved(start.transmitter_use));
+    }
+    fn sent_message(&mut self, message: Message) {
+        self.journal.borrow_mut().push(Entry::Sent(message));
+    }
+    fn transmit_ended(&mut self, end: TransmitEnded) {
+        self.journal.borrow_mut().push(Entry::Ended(end));
+    }
+}
+
+pub fn ended(transmitter_use: TransmitterUse, end_cause: TransmitEndCause) -> Entry {
+    Entry::Ended(TransmitEnded {
+        transmitter_use,
+        end_cause,
+        refusal: None,
+        transmitter_refusal: None,
+    })
+}
+
+pub fn denied(transmitter_use: TransmitterUse, reason: TransmitterRefusal) -> Entry {
+    Entry::Ended(TransmitEnded {
+        transmitter_use,
+        end_cause: TransmitEndCause::Refused,
+        refusal: None,
+        transmitter_refusal: Some(reason),
+    })
+}
+
+pub fn refused(transmitter_use: TransmitterUse, reason: TransmissionRefusal) -> Entry {
+    Entry::Ended(TransmitEnded {
+        transmitter_use,
+        end_cause: TransmitEndCause::Refused,
+        refusal: Some(reason),
+        transmitter_refusal: None,
+    })
 }
 
 /// The TestFake of the PC clock.
@@ -137,11 +179,16 @@ impl sh::PcTimeSeam for PcClock {
 
 /// The TestFake of the passed time, which no change of the PC clock moves.
 #[derive(Clone)]
-struct Passed(Rc<Cell<i64>>);
+struct Passed {
+    now: Rc<Cell<i64>>,
+    advance_after_read: Rc<Cell<i64>>,
+}
 
 impl PassedTimeSeam for Passed {
     fn read(&self) -> PassedTimeMs {
-        PassedTimeMs(self.0.get())
+        let now = self.now.get();
+        self.now.set(now + self.advance_after_read.take());
+        PassedTimeMs(now)
     }
 }
 
@@ -182,7 +229,7 @@ fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx:
             qso_active: false,
         },
     };
-    around_receive::receive(&shack_time.0, move || passed.0.get(), station)
+    around_receive::receive(&shack_time.0, move || passed.now.get(), station)
 }
 
 /// The OperatingMode as receive's crate defines it.
@@ -256,7 +303,10 @@ impl Bench {
     pub fn at_start(mode: OperatingMode, tx_offset_hz: Option<i64>) -> Bench {
         let now = -1000;
         let pc_clock = Arc::new(AtomicI64::new(T0 + now));
-        let passed = Passed(Rc::new(Cell::new(5_000_000 + now)));
+        let passed = Passed {
+            now: Rc::new(Cell::new(5_000_000 + now)),
+            advance_after_read: Rc::default(),
+        };
         let shack_time = ShackClock(Rc::new(RefCell::new(sh::ShackTime::new(
             sh::ShackTimeSeams {
                 pc_time: Box::new(PcClock(pc_clock.clone())),
@@ -355,7 +405,7 @@ impl Bench {
     pub fn pass(&mut self, ms: i64) {
         self.now += ms;
         self.pc_clock.fetch_add(ms, SeqCst);
-        self.passed.0.set(self.passed.0.get() + ms);
+        self.passed.now.set(self.passed.now.get() + ms);
     }
 
     /// The decoded signals show that the shack time is off: it is unsynchronized.
@@ -381,6 +431,23 @@ impl Bench {
     /// The transmitter twin approves.
     pub fn approve(&mut self, shift_hz: i64) {
         self.tell(|t| t.approval_changed(true, shift_hz));
+    }
+
+    /// Move the PC clock without advancing the time measured since the request.
+    pub fn adjust_clock(&self, ms: i64) {
+        self.pc_clock.fetch_add(ms, SeqCst);
+    }
+
+    pub fn journal(&self) -> Vec<Entry> {
+        std::mem::take(&mut *self.record.journal.borrow_mut())
+    }
+
+    /// Let time pass between the first window check and handing over the samples.
+    pub fn approve_with_work(&mut self, shift_hz: i64, work_ms: i64) {
+        self.passed.advance_after_read.set(work_ms);
+        self.only(|t| t.approval_changed(true, shift_hz));
+        self.pc_clock.fetch_add(work_ms, SeqCst);
+        self.now += work_ms;
     }
 
     /// The calls since the last take.
