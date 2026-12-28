@@ -41,7 +41,7 @@ pub struct RadioControllerSeams {
     pub passed_time: Box<dyn PassedTimeSeam>,
     /// CatLink of a radio through CAT; in the product the linked Hamlib.
     pub hamlib: Box<dyn HamlibSeam>,
-    /// CatLink::radioLinkLog.
+    /// The local CAT failure log ('CL-008-21').
     pub radio_link_log: Box<dyn RadioLinkLogSeam>,
     /// The PC's serial ports; in the product WindowsSerialPorts.
     pub serial_ports: Box<dyn SerialPortsSeam>,
@@ -274,7 +274,7 @@ impl RadioController {
 
     /// RadioController::dialRange, from the lowest to the highest end of the receive ranges the
     /// radio found last names. None until a radio is found in this run of the shack, and for one
-    /// that names no receive range; no band is then outsideRadio for it ('CL-044-15').
+    /// that names no receive range. The transmit ranges still apply ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         self.core.borrow().dial_range
     }

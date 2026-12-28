@@ -31,9 +31,11 @@ fn read(ports: &mut WindowsSerialPorts) -> Vec<PcSerialPort> {
     }
 }
 
-/// Needed: the simulator's port or the real IC-7300's (common::real), free; no simulator behind it.
-/// The test holds that port open, so that nobody else can open it.
-// Proves: TC-044-025-N
+// The test needs the simulator port or the IC-7300 port free (common::real).
+// The test holds that port open, so that nobody else can open it.
+
+// A busy port must remain visible so the operator can still identify the radio.
+// Proves: TC-044-025
 #[test]
 #[ignore = "needs the simulator's port or the real IC-7300's, free; see common::real"]
 fn a_port_another_program_has_open_is_read_like_the_others() {

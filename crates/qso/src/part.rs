@@ -352,7 +352,6 @@ impl QSO {
             period_ms,
             of_his_parity,
             message_to_send: &message_to_send,
-            busy: active.busy_with.is_some(),
             psk_case,
             in_contest,
         };

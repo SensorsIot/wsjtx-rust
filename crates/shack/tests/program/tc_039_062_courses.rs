@@ -2,7 +2,7 @@
 //! program with TestFakes at the OutsideThings and the test's clock. What holds in every course,
 //! `common::course` checks at each step.
 
-use wsjt_rust_qso::{LeaveReason, Leaving};
+use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode, SettingChange,
@@ -292,4 +292,82 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
         given_up(&course, &NEXT);
     }
     course.ends();
+}
+
+/// The station called works W6ABC instead of answering.
+const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
+
+/// Auto calls a station on his CQ, and he is heard working a third one: after our first call, and
+/// after our further calls too where `in_every_period`. He gets the four calls of the limit, the page
+/// tells whom he works and how many calls are left, and Auto goes on to the next station. His new CQ
+/// within the retry pause is not answered.
+#[track_caller]
+fn works_another_and_is_given_up(in_every_period: bool) {
+    const LIMIT: i64 = 4;
+    const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    let to_another = WORKS_ANOTHER.sends("W6ABC JA1ABC -10");
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_changed(A, |strategy| {
+        assert_eq!(strategy.auto_keys.leave_mode, LeaveMode::Calls);
+        strategy.auto_keys.leave_calls = Some(LIMIT);
+    });
+    course.sets_auto(true);
+
+    course.hears_all(&[WORKS_ANOTHER.cq(""), NEXT.cq("")]);
+    for call in 1..=LIMIT {
+        course.begins("JA1ABC K1ABC FN42");
+        let works = (call > 1).then(|| "W6ABC".to_owned());
+        assert_eq!(
+            course.program.station_value(A, StationValueName::BusyWith),
+            Some(StationValue::BusyWith(works)),
+            "whom he works, on the page at call {call}"
+        );
+        let left = LeaveCount {
+            remaining: LIMIT + 1 - call,
+            staying: false,
+        };
+        assert_eq!(
+            course
+                .program
+                .station_value(A, StationValueName::LeaveCount),
+            Some(StationValue::LeaveCount(Some(left))),
+            "the calls left, on the page at call {call}: each unanswered call counts, also to a \
+             station that works another"
+        );
+        course.transmission_ends();
+        let mut heard = vec![NEXT.cq("")];
+        if call == 1 || in_every_period {
+            heard.push(to_another.clone());
+        }
+        course.hears_all(&heard);
+    }
+
+    let also = if in_every_period {
+        vec![to_another]
+    } else {
+        Vec::new()
+    };
+    works(&mut course, &NEXT, &also);
+    for _ in 0..2 {
+        course.hears_all(&[WORKS_ANOTHER.cq("")]);
+        course.sends_nothing(1);
+    }
+    assert!(course.program.auto_on(A), "Auto stays on");
+    course.ends();
+}
+
+/// Else the transmitter calls without end a station that went to another one and is gone.
+// Proves: TC-039-062
+#[test]
+fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_next_one_called() {
+    works_another_and_is_given_up(false);
+}
+
+/// Else the transmitter calls without end a station that goes on working another one.
+// Proves: TC-039-062
+#[test]
+fn a_station_heard_working_another_in_every_period_is_given_up_and_the_next_one_called() {
+    works_another_and_is_given_up(true);
 }

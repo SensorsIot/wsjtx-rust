@@ -60,8 +60,6 @@ pub struct AtList<'a> {
     /// The list is of the other station's parity.
     pub of_his_parity: bool,
     pub message_to_send: &'a str,
-    /// busyWith is present.
-    pub busy: bool,
     pub psk_case: PskCase,
     /// A contest is selected for the shack.
     pub in_contest: bool,
@@ -112,6 +110,8 @@ impl Counts {
             since_change_point: 0,
             change_points: 0,
             staying: false,
+            // Empty also where an earlier QSO with him goes on: a transmission from before the
+            // CallStation is no call of this QSO, and counted he would be given up a call too early.
             transmitted_ms: VecDeque::new(),
         }
     }
@@ -193,7 +193,7 @@ impl Counts {
             return Some(LeaveReason::Gone);
         }
         let transmitted_before = self.transmitted_ms.contains(&(start_ms - now.period_ms));
-        if !transmitted_before || progress || now.busy || self.staying {
+        if !transmitted_before || progress || self.staying {
             return None;
         }
         self.unanswered_calls += 1;

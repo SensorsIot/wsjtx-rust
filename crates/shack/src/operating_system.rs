@@ -593,13 +593,13 @@ impl StartErrorSeam for OperatingSystemStartError {
     }
 }
 
-/// What the file of the radio link log becomes at rotateBytes, in the place of the older one.
+/// What the file of the radio link log becomes at radio_link_log::ROTATE_BYTES, in the place of the older one.
 const OLDER_RADIO_LINK_LOG: &str = "radio-link.1.log";
 
-/// RadioLinkLogSeam by the file CatLink::radioLinkLog::fileName in a folder of the PC, in the product
+/// RadioLinkLogSeam by the file radio_link_log::FILE_NAME in a folder of the PC, in the product
 /// the folder Logs of the dataDirectory ('CL-005-19'): each RadioLinkLine::text with a line feed,
 /// written on a thread of its own. The bytes of a file that is already there count towards
-/// CatLink::radioLinkLog::rotateBytes. Dropping the log writes the lines that still wait and returns
+/// radio_link_log::ROTATE_BYTES. Dropping the log writes the lines that still wait and returns
 /// once they are written or lost.
 pub struct RadioLinkLogFolder {
     /// None only while it is dropped.
