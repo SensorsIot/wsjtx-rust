@@ -1,5 +1,10 @@
 //! WsjtRustShackLog::ExternalLogLink: the links to the UDPTargets and what goes over them
 //! ('CL-040-01', 'CL-040-07', 'CL-040-04', 'CL-040-10', 'CL-112-05').
+//!
+//! The fields of each message are those WSJT-X sends: Network/NetworkMessage.hpp describes them,
+//! and statusUpdate, postDecode and acceptQSO of widgets/mainwindow.cpp fill them. WSJT-X has one
+//! UDP server; here each UDPTarget of a list has a link, so that several log programs get the
+//! messages at once.
 
 use std::net::Ipv4Addr;
 
@@ -21,7 +26,7 @@ use crate::seams::{
     LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs, UdpLink, UdpOpening, UdpSeam,
 };
 
-/// pulseSeconds in ms.
+/// PULSE_SECONDS in ms.
 const PULSE_MS: i64 = PULSE_SECONDS * 1000;
 /// The value of Frequency Tolerance and T/R Period that the source reads as not applicable.
 const NOT_APPLICABLE: u32 = u32::MAX;
@@ -208,13 +213,15 @@ impl ExternalLog {
         self.send_changed_statuses(statuses);
     }
 
-    /// A decoded message of a station, sent as Decode unless its hold runs.
+    /// A decoded message of a station, sent as Decode unless its hold runs. The hold is that of
+    /// no_decodes_to_UDP of WSJT-X (widgets/mainwindow.cpp): a message decoded late, after a band
+    /// change, is of the band before, and the external log would show it on the new one.
     pub(crate) fn decode(&mut self, decode: &StationDecode, now: PassedTimeMs) {
         let period_ms = match decode.operating_mode {
             OperatingMode::Ft8 => FT8_PERIOD_MS,
             OperatingMode::Ft4 => FT4_PERIOD_MS,
         };
-        // The hold is a whole number of ms by any share the model can give.
+        // Rounded, since the product of a share can lie just beside the whole ms it means.
         let hold_ms = (DECODE_HOLD_SHARE * period_ms as f64).round() as i64;
         let held = self
             .cleared_at
@@ -258,7 +265,9 @@ impl ExternalLog {
         });
     }
 
-    /// QSO Logged and Logged ADIF of a record of the station `letter`.
+    /// QSO Logged and Logged ADIF of a record of the station `letter`. Logged ADIF has the header of
+    /// WSJT-X (MessageClient::logged_ADIF) but for its programid, and leaves out what tells only of
+    /// the shack log's own uploads to LoTW.
     pub(crate) fn logged(&mut self, letter: &str, record: &ShackLogRecord) {
         let id = station_id(letter);
         let start = dates::moment_ms(&record.qso_date, &record.time_on).unwrap_or(0);
@@ -329,6 +338,8 @@ impl ExternalLog {
                     port,
                     multicast: MulticastOptions {
                         ttl: u32::try_from(link.target.multicast_ttl.clamp(0, 255)).unwrap_or(1),
+                        // One interface, where WSJT-X sends each datagram through every one of
+                        // its list (Network/MessageClient.cpp): a UDPTarget for each does the same.
                         interface: link
                             .target
                             .multicast_interface
@@ -566,7 +577,7 @@ fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
         .as_ref()
         .filter(|r| r.exchange_kind == QSOExchangeKind::Report)
         .and_then(|r| r.numeric_value)
-        // A plain decimal number, as WSJT-X's statusUpdate sends it ('CL-040-07').
+        // A plain decimal number, as WSJT-X's statusUpdate sends it, without a plus sign.
         .map(|n| n.to_string())
         .unwrap_or_default();
     StatusFields {

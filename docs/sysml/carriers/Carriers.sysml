@@ -102,7 +102,7 @@ package WsjtRustCarriers {
         end port farSide;
         attribute exitCode : Integer[0..1] {
             doc /* The exit code of TQSL's last run, which says how the run ended; absent before
-                   TQSL has ended. What each code means for the records says 'CL-010-33'. */
+                   TQSL has ended. */
         }
         attribute signedFile : String[0..1] {
             doc /* The content of the signed file of TQSL's last run; absent when it wrote none.

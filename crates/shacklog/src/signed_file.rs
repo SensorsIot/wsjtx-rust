@@ -1,5 +1,4 @@
-//! The signed file of a run of TQSL (WsjtRustCarriers::TQSL, signedFile): which QSOs TQSL signed
-//! ('CL-010-33').
+//! The signed file of a run of TQSL (WsjtRustCarriers::TQSL, signedFile): which QSOs TQSL signed.
 //!
 //! Its values are bytes and are stepped over by their length: a certificate or a signature in it can
 //! hold line breaks, and nothing says that a value is UTF-8.
@@ -17,7 +16,8 @@ use crate::record::effective_band;
 const CONTACT: &str = "tCONTACT";
 
 /// What makes a QSO of the signed file that of a record: the call in capitals, the band in lower
-/// case, and the start in minutes.
+/// case, and the start in minutes. The seconds do not count, since a preference of TQSL writes 00
+/// for them, nor does the mode, which can be LoTW's own name.
 type SignedQSO = (String, String, i64);
 
 /// The QSOs of a signed file.

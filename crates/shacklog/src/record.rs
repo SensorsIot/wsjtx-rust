@@ -1,14 +1,19 @@
 //! A ShackLogRecord as ADIF fields: the form the shack log writes and keeps ('CL-010-23'), its
 //! ADIF mode and effective band ('CL-010-04'), and the frequencies of its bands.
+//!
+//! The text is UTF-8, though ADIF 3.1.8 allows only ASCII in an ADI file: a name or a comment
+//! that a log import brings keeps its letters.
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 /// The ADIF version an export names.
 pub(crate) const ADIF_VERSION: &str = "3.1.8";
-/// The programid an export and Logged ADIF name ('CL-010-23', 'CL-112-05').
+/// The programid an export and Logged ADIF name, where WSJT-X names WSJT-X. By it a log import
+/// knows the shack log's own export, whose lengths count characters.
 pub(crate) const PROGRAM_ID: &str = "WSJTRUST";
 
-/// The fields of ShackLogRecord, in its order.
+/// The fields of ShackLogRecord. Up to freq_rx their order is that of AdifQso::to_adif of WSJT-X
+/// (logbook/AdifQso.cpp), then its contest fields, then those WSJT-X does not write.
 pub(crate) const FIELD_NAMES: [&str; 40] = [
     "call",
     "gridsquare",
@@ -52,7 +57,7 @@ pub(crate) const FIELD_NAMES: [&str; 40] = [
     "app_wsjtrust_contact_id",
 ];
 
-/// The fields written also without a value, of length 0 ('CL-010-23').
+/// The fields written also without a value, of length 0, as AdifQso::to_adif of WSJT-X does.
 const ALWAYS_WRITTEN: [&str; 12] = [
     "call",
     "gridsquare",
@@ -296,7 +301,7 @@ pub(crate) fn freq_hz(mhz: &str) -> Option<u64> {
     whole.checked_mul(1_000_000)?.checked_add(micro)
 }
 
-/// Whether `text` is a positive decimal ('CL-010-18').
+/// Whether `text` is a positive decimal.
 pub(crate) fn is_positive_decimal(text: &str) -> bool {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
     let all_digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
@@ -358,7 +363,9 @@ pub(crate) fn is_band(band: &str) -> bool {
         .any(|(name, _, _)| name.eq_ignore_ascii_case(band))
 }
 
-/// The Cabrillo name of each band from 6m up ('CL-010-21').
+/// The Cabrillo name of each band from 6m up, as cabrillo_frequency_string of WSJT-X
+/// (models/CabrilloLog.cpp) gives it. They are copied also where a name is not the band's own
+/// frequency, as for 2.5mm and 2mm.
 const CABRILLO_BANDS: [(&str, &str); 17] = [
     ("6m", "50"),
     ("4m", "70"),
@@ -380,7 +387,7 @@ const CABRILLO_BANDS: [(&str, &str); 17] = [
 ];
 
 /// The Cabrillo frequency of a record: its band's Cabrillo name from 6m up, else freq in whole
-/// kHz, cut off, else empty ('CL-010-21').
+/// kHz, cut off, else empty.
 pub(crate) fn cabrillo_frequency(record: &ShackLogRecord) -> String {
     let band = effective_band(record.band.as_deref(), record.freq.as_deref());
     if let Some((_, name)) = band

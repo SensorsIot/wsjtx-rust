@@ -2078,7 +2078,8 @@ pub struct TestTqsl {
     record: Record,
 }
 
-/// An exit code of TQSL that ends no run well ('CL-010-33').
+/// An exit code of TQSL that ends no run well: none of 0, 8 and 9, with which it has signed or
+/// had nothing to sign.
 pub const TQSL_FAILS: i32 = 4;
 
 struct TqslRun {

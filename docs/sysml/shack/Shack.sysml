@@ -688,9 +688,7 @@ package WsjtRustShack {
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
             doc /* At the shack's end the shack log uploads the records not yet sent to LoTW, each
-                   callsign log by itself and in parts, carried by TQSL on the shack's PC, whose
-                   exit code says how each run ended; what follows for the records says
-                   'CL-010-33'. */
+                   callsign log by itself and in parts, carried by TQSL. */
         }
     }
 

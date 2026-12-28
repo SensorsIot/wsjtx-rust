@@ -1,5 +1,8 @@
 //! The values of a log import ('CL-010-18'): the limits for a file, the faults of a value, and the
 //! corrections that give a faulty value a reading.
+//!
+//! ADIF 3.1.8 knows none of these corrections. Other log programs write such values, and one of
+//! them shall neither cost the operator the QSO nor refuse a whole log.
 
 use std::borrow::Cow;
 
@@ -49,6 +52,7 @@ pub(crate) fn is_space(c: char) -> bool {
 }
 
 /// `value` with a blank for each line end and each tab, and without any other control character.
+/// Several in a row become as many blanks: nothing of the text is judged to be too much.
 fn without_controls(value: &str) -> String {
     value
         .replace("\r\n", " ")
