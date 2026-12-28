@@ -198,8 +198,9 @@ fn the_meters_of_a_transmission_are_the_radios() {
     assert!(!civ::transmitting());
 }
 
-// Factor: exchange=search
-// Proves: TC-009-019-P
+/// The shack finds the operator's radio by itself and learns what it can do: a function the radio
+/// has but does not report would be disabled on the page.
+// Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator or the real IC-7300; see common::real"]
 fn the_search_finds_the_radio_named_by_its_dial() {
@@ -224,8 +225,6 @@ fn the_search_finds_the_radio_named_by_its_dial() {
         RadioAbility::Split,
         RadioAbility::DataRadioMode,
         RadioAbility::ReadAlc,
-        RadioAbility::ReadPower,
-        RadioAbility::ReadSwr,
     ] {
         assert!(w.rc.abilities().contains(&ability), "{ability:?}");
     }

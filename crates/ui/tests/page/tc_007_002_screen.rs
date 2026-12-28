@@ -4,7 +4,6 @@ use crate::prelude::fit::*;
 use crate::prelude::*;
 use wsjt_rust_qso::{StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
-use wsjt_rust_receive::ReceiveNotReady;
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_ui::{AnswerItem, StationAct, StationItem, StationValueName, TransmitCondition};
 
@@ -402,21 +401,16 @@ fn a_touch_device_one_pixel_lower_than_the_least_high_stacks_the_parts() {
     assert_stacked(&mut page);
 }
 
-// Proves: TC-007-002-P
-// Factor: readiness=receiveNotReady
+/// The operator sees that his station hears nothing and why; else he takes it for a quiet band.
+// Proves: TC-007-002
 #[test]
 fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
-    let values = with_station(
-        base_with(StationValue::ReceiveReady(false)),
-        StationValue::NotReadyReason(Some(ReceiveNotReady::NoSliceAudio)),
+    let mut page = open(base_with(StationValue::ReceiveReady(false)));
+    assert_eq!(
+        page.shown_text(&a(&line("not_ready"))),
+        "Receive not ready · no slice audio",
+        "the operator sees that his station hears nothing"
     );
-    let mut page = open(values);
-    let shown = page.shown_text(&a(&line("not_ready")));
-    let reason = shown
-        .strip_prefix("Receive not ready · ")
-        .unwrap_or_else(|| panic!("the readiness of receive: {shown}"));
-    assert!(!reason.trim().is_empty(), "with its reason in words");
-    assert!(!reason.contains("noSliceAudio"), "in words: {reason}");
     for other in ["slice_not_live", "audio_not_ready", "tx_refused"] {
         assert!(
             !page.exists(&a(&entry(other))),
@@ -425,14 +419,11 @@ fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
     }
 }
 
-// Proves: TC-007-002-N
-// Factor: readiness=notGivenYet
+/// Until receive has told whether it is ready, the operator is not told that his station hears.
+// Proves: TC-007-002
 #[test]
 fn a_readiness_not_given_yet_shows_as_not_known_and_never_as_ready() {
-    let values = without_station(
-        without_station(station_base(A), StationValueName::ReceiveReady),
-        StationValueName::NotReadyReason,
-    );
+    let values = without_station(station_base(A), StationValueName::ReceiveReady);
     let mut page = open(values);
     let shown = page.shown_text(&a(&value("receive_ready")));
     assert!(shown.contains("not known"), "not known: {shown}");
