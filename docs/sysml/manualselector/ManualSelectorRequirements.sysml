@@ -130,8 +130,9 @@ package WsjtRustManualSelectorRequirements {
         subject station : WsjtRustShack::OwnStation;
         @CaseLevel { level = 3; }
         enum def Ending {
-            doc /* What ends the QSO or the CQ, and what follows. Where nothing is sent,
-                   messageToSend is absent. */
+            doc /* What ends the QSO or the CQ, and what follows. At each ending a transmission on
+                   the air runs to its end, and none follows. Where nothing is sent, messageToSend
+                   is absent. */
             enum cqWithoutAnswerAutoOff {
                 doc /* The CQ ends after cqCalls CQs; then nothing is sent until the operator's next
                        start. */
@@ -158,7 +159,8 @@ package WsjtRustManualSelectorRequirements {
                        */
             }
             enum receiveTurnsNotReadyAutoOn {
-                doc /* As receiveTurnsNotReadyAutoOff, while Auto is on. */
+                doc /* Auto is on. Receive turns not ready during the QSO: HaltQSO at once, and
+                       nothing is sent while receive is not ready. */
             }
             enum doubleClickThenHaltQSO {
                 doc /* Auto is off. A double-click begins a QSO with another station in place of

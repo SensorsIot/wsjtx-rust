@@ -163,31 +163,32 @@ package WsjtRustAutoRequirements {
         @ForRegressionTests;
         enum def Course {
             doc /* What the periods and the operator bring, and what the station does. Auto is on at
-                   the start of each. In FT4 where nothing else is said. */
+                   the start of each. In FT4. */
             enum stationsInTurn {
                 doc /* Auto works the station in the top line, logs it and goes on to the next one.
-                       A directed CQ that is not for the shack is not answered. With nobody left
-                       Auto calls CQ and works the station that answers. */
+                       One of the stations heard is wanted and is therefore called before the
+                       others. A directed CQ that is not for the shack is not answered. With nobody
+                       left Auto calls CQ and works the station that answers. */
             }
             enum callerFirst {
                 doc /* After a QSO that has been answered, a station that calls the shack comes
                        first. A station that does not answer is left after leaveCalls calls. */
             }
             enum inContest {
-                doc /* Under a contest the QSO exchange is the contest's, the contest serial goes up
-                       when it is first sent, and a station that brings a new Multiplier comes after
-                       the callers. */
+                doc /* Under a selected contest whose activity carries a contest serial the QSO
+                       exchange is the contest's, the contest serial goes up when it is first sent,
+                       and a station that brings a new Multiplier comes after the callers. */
             }
             enum autoSwitchedOff {
                 doc /* Auto is switched off during an answered QSO: it runs to its end, and nothing
-                       new begins. Switched off during a call without an answer: the call stops. */
+                       new begins. Switched off during a call without an answer: the call stops; a
+                       transmission on the air runs to its end, and none follows. */
             }
-            enum dxpedition { doc /* In FT8: a DXpedition is worked as Hound. */ }
         }
         in course : Course default Course::stationsInTurn {
             ref :> station.receive.decodingPort.decodedMessage;
-            ref :> station.receive.decodingPort.periodDecoded; ref :> station.operatingMode;
-            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.receive.decodingPort.periodDecoded;
+            ref :> station.settingsPort.operatingStrategies; ref :> station.settingsPort.wantedList;
             ref :> station.settingsPort.selectedContest; ref :> station.activityInForce;
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
             ref :> station.qso.completedQSOPort.nextContestSerial;
@@ -198,7 +199,6 @@ package WsjtRustAutoRequirements {
             verify 'CL-097-04' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
             verify WsjtRustStationRequirements::'CL-081-01';
-            verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-03' {
                 subject :>> ranking = station.ranking; }
@@ -208,6 +208,10 @@ package WsjtRustAutoRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-03' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-124-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustShackLogRequirements::'CL-085-03' {
+                subject :>> shackLog = (station.that as WsjtRustShack::Shack).shackLog; }
         }
     }
 

@@ -100,7 +100,9 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
+    verification <'TC-000-017'>
+    'An SWR fault and a PC clock far off shown, and nothing sent meanwhile'
+    {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
@@ -112,10 +114,10 @@ package WsjtRustNeeds {
                        and Auto go off, and nothing is sent until a Tune runs clean. */
             }
             enum pcClockOff {
-                doc /* The PC clock is so far off that no station is decoded ('CL-043-04'): the page
-                       shows that the shack time is not synchronized ('CL-043-01'), and no
-                       transmission starts until it is ('CL-009-02'), although the operator has
-                       started a CQ meanwhile. */
+                doc /* The PC clock is so far off that no station is decoded ('CL-043-04'). Once the
+                       page shows that the shack time is not synchronized ('CL-043-01'), the
+                       operator starts a CQ: no transmission starts from then until it is
+                       ('CL-009-02'). */
             }
         }
         in course : Course default Course::swrFault {
@@ -175,12 +177,13 @@ package WsjtRustNeeds {
             doc /* What the radio loses while the station transmits, and what the station does until
                    it is back. In FT4. */
             enum audioThenCatLost {
-                doc /* During a transmission the audio of the radio goes, then in a later one its
-                       CAT link. Each time the transmitter is off, the page says why, and the
-                       station is back by itself with its dial frequency. Where the radio has
-                       confirmed the release, no emergency halt comes; where it has not, it is one
-                       (radioError), and nothing is sent until a Tune check has cleared the fault.
-                       */
+                doc /* During a transmission the audio of the radio goes in both directions, then in
+                       a later one its CAT link. Each time the shack's tone ends at once, the
+                       release goes out where the link still carries it, the page says why, and the
+                       station is back by itself with its dial frequency. Where the release is
+                       confirmed, no emergency halt comes. Where it is not, it is one (radioError),
+                       a radio still keyed is released on the next link, and nothing is sent until a
+                       Tune check has cleared the fault. */
             }
         }
         in course : Course default Course::audioThenCatLost {
@@ -245,7 +248,7 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
+    verification <'TC-000-016'> 'The page\'s connection lost and back' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
@@ -330,7 +333,8 @@ package WsjtRustNeeds {
         @CaseLevel { level = 3; }
         @ForRegressionTests;
         enum def Course {
-            doc /* What the operator starts or asks for, and what is sent and logged. In FT4. */
+            doc /* What the operator starts or asks for, and what is sent and logged. In FT4 where
+                   nothing else is said. */
             enum stationCalled {
                 doc /* The operator double-clicks a station that calls CQ. The QSO runs to its end,
                        the page shows each step, and the shack log and the external log each get it
@@ -347,17 +351,27 @@ package WsjtRustNeeds {
                        before the last message of the QSO: the transmitter is off at once, nothing
                        more is sent, and nothing is logged. */
             }
+            enum dxpedition {
+                doc /* In FT8 the operator selects the special activity hound and double-clicks the
+                       DXpedition: the QSO runs by the Hound's rules to its end and is logged once.
+                       */
+            }
         }
         in course : Course default Course::stationCalled {
             ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
             ref :> shack.stations.ui.controls.manualCQPort.startCQ;
             ref :> shack.haltRequestPort.emergencyHaltRequest;
+            ref :> shack.stations.operatingModePort.setOperatingMode;
+            ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.split; ref :> shack.stations.transmit.txOffset;
             ref :> shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
             ref :> shack.stations.qso.dialogue; ref :> shack.stations.transmit.onAir;
             ref :> shack.shackLog.records;
             ref :> shack.shackLog.externalLogPort.completedQSO; }
-        objective { verify 'FR-028'; }
+        objective {
+            verify 'FR-028';
+            verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
+        }
     }
 
     requirement <'FR-032'> 'Auto works the station' {
@@ -462,7 +476,9 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
+    verification <'TC-000-018'>
+    'A selection taking effect, and a setting kept over the next start'
+    {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
@@ -471,7 +487,8 @@ package WsjtRustNeeds {
                    OperatingMode. */
             enum bandAndOperatingMode {
                 doc /* Another band and OperatingMode are selected: the radio follows, the decoded
-                       messages of before are gone, and the output power of that band is set. */
+                       messages of before are gone from Band Activity, and the output power of that
+                       band is set. */
             }
             enum settingThenNextStart {
                 doc /* A setting is changed, and the closing is confirmed during a transmission with
@@ -633,7 +650,7 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {
+    verification <'TC-000-019'> 'Periods only received, ranked and reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
@@ -641,8 +658,9 @@ package WsjtRustNeeds {
             doc /* What the station does with the periods it receives. In FT4. */
             enum onlyReceiving {
                 doc /* Several periods are only received: the messages are decoded, ranked, and
-                       reported to PSK Reporter while the operator allows it and not after he has
-                       switched it off. Nothing is transmitted. */
+                       reported to PSK Reporter while the operator allows it. When he switches it
+                       off, what still waits is sent, and after it nothing is reported. Nothing is
+                       transmitted. */
             }
         }
         in course : Course default Course::onlyReceiving {
@@ -676,7 +694,9 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-000-015'> 'A station worked under one callsign of the shack' {
+    verification <'TC-000-020'>
+    'A log of two callsigns imported, and the shack\'s callsign changed'
+    {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
