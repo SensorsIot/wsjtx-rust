@@ -1,6 +1,6 @@
 // WsjtRustUI::ShackUI on the page: the bar, the tabs and the shack's overlays.
 
-import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, isSame, NO_ANSWER, openQuestion, withLinkEntries } from "./asking.mjs";
+import { buildAsking, buildKnown, buildProblems, buildRefusals, haltButton, isSame, NO_ANSWER, openQuestion, revisionNameOf, STOPPING, withLinkEntries } from "./asking.mjs";
 import {
   answerTo,
   ask,
@@ -63,9 +63,6 @@ const ENTRY_SECTIONS = Object.freeze({
 /** Why a control whose value is not known takes no change ('CL-227-01'). */
 const VALUE_NOT_KNOWN = "Its value is not known yet";
 
-/** Why Settings takes no change while the server stops, nor one that waits is given ('CL-227-01'). */
-const STOPPING = "The server is stopping";
-
 /** The line above Settings while the shack has no radio ('CL-010-32'). */
 const CHOOSE_RADIO = "Choose the radio";
 
@@ -73,10 +70,6 @@ const CHOOSE_RADIO = "Choose the radio";
  * usable ('CL-227-01'). */
 const HELD_OVERLAYS = "[data-overlay=settings], [data-overlay=factory_reset]";
 const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [data-control=close], [data-control=cancel]";
-
-/** The revision a request on a collection of the settings is made from; every other request is made
- * from `revision` ('CL-005-07'). */
-const COLLECTION_REVISIONS = Object.freeze({ wanted_list: "wanted_list_revision", operating_strategies: "strategies_revision" });
 
 /** The values of Settings' tab files that one request gives whole ('CL-073-01'). */
 const WHOLE_VALUES = Object.freeze(["cabrillo_header", "udp_targets", "lotw_station_locations"]);
@@ -272,10 +265,11 @@ function followEntries(listNow, isAlike, isAlikeInPlace) {
  * @param {HTMLElement} place
  * @param {(name: string, features: object) => Promise<object>} act
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
+ * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} orders those of the page
  * @returns {{show(shown: import("./link.mjs").Shown, names: string[]): void, tick(): void,
  *   stale(stale: boolean): void, stationPlace(letter: string): HTMLElement}} tick shows the seconds
  *   that have passed since the last value ('CL-010-16') */
-export function buildShackUI(place, act, now) {
+export function buildShackUI(place, act, now, orders) {
   const document = place.ownerDocument;
   const view = document.defaultView;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
@@ -293,28 +287,23 @@ export function buildShackUI(place, act, now) {
   /** Whether the server stops, also while a socket lost since has no successor. */
   const isStopping = () => value("shack_closing") === true;
 
-  /** The revisions by this page's own changes taken on this socket, which the settings may give only
-   * after their answer. */
-  const counted = new Map();
-  const actCounted = async (name, features) => {
+  const { revisionOf } = orders;
+  const isBehind = () => orders.isBehind("revision");
+  /** Gives a SaveShack of one value with the newest revision, in the order of the revision. */
+  const giveSetting = (request, name, given) => request("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] });
+
+  /** Gives a request; one taken raises the revision of the values given whole that were of the
+   * revision it carried. */
+  const actOnWholes = async (name, features) => {
     const answer = await act(name, features);
     const from = features.expected_revision;
-    if (answer.taken && Number.isInteger(from)) {
-      const name = COLLECTION_REVISIONS[features.collection] ?? "revision";
-      counted.set(name, from + 1);
-      if (name === "revision") {
-        for (const whole of wholes.values()) if (whole.revision.expected_revision === from) whole.revision = { expected_revision: from + 1 };
-      }
+    if (answer.taken && Number.isInteger(from) && revisionNameOf(features.collection) === "revision") {
+      for (const whole of wholes.values()) if (whole.revision.expected_revision === from) whole.revision = { expected_revision: from + 1 };
     }
     return answer;
   };
-  const revisionOf = (name) =>
-    Number.isInteger(value(name)) ? { expected_revision: Math.max(value(name), counted.get(name) ?? 0) } : {};
 
-  /** Whether the settings have taken a change of this page and what they give is still from before it. */
-  const isBehind = () => Number.isInteger(value("revision")) && (counted.get("revision") ?? 0) > value("revision");
-
-  const asking = buildAsking(document, actCounted, () => (isStopping() ? STOPPING : null));
+  const asking = buildAsking(document, actOnWholes, orders, isStopping);
   const give = asking.give;
 
   // --- The values of Settings given whole, and its lists --------------------------------------------
@@ -333,8 +322,8 @@ export function buildShackUI(place, act, now) {
   };
   const wholeOf = (name) => (value(name) === undefined || isBehind() ? wholes.get(name)?.value : known.value(name));
   const giveWhole = async (request, name, given) => {
-    const whole = wholes.get(name);
-    const answer = await request("save_shack", { ...whole.revision, changes: [{ [name]: given }] });
+    const { revision } = wholes.get(name);
+    const answer = await request("save_shack", { ...revision, changes: [{ [name]: given }] });
     if (answer.taken) {
       known.took(name, given);
       wholes.get(name).value = given;
@@ -372,7 +361,7 @@ export function buildShackUI(place, act, now) {
     let deletedOrAdded = 0;
     const act = (changed) => {
       deletedOrAdded += 1;
-      return { field: `${name}/${deletedOrAdded}`, changed, give: giveList };
+      return { field: `${name}/${deletedOrAdded}`, order: "revision", changed, give: giveList };
     };
     const has = (entries, row) => entries.some((one) => one.row === row);
     return {
@@ -387,6 +376,7 @@ export function buildShackUI(place, act, now) {
        * @param {(entry: object) => object} changedEntry */
       changed: (row, field, changedEntry) => ({
         field: `${row.key}.${field}`,
+        order: "revision",
         changed: (entries) =>
           has(entries, row) ? entries.map((one) => (one.row === row ? { row, entry: changedEntry(one.entry) } : one)) : entries,
         give: giveList,
@@ -416,8 +406,7 @@ export function buildShackUI(place, act, now) {
     const count = Number(sliceCount.value);
     showBar();
     if (!Number.isInteger(count)) return;
-    const saveCount = (_, request) => request("save_shack", { ...revisionOf("revision"), changes: [{ slice_count: count }] });
-    asking.change("slice_count", { give: saveCount });
+    asking.change("slice_count", { order: "revision", give: (_, request) => giveSetting(request, "slice_count", count) });
   });
   const sliceLabel = el("label", { class: "field" }, "Slices ", sliceCount);
   const time = el("span", { class: "time mono", "data-value": "current_time_ms" });
@@ -745,9 +734,9 @@ export function buildShackUI(place, act, now) {
     return question === "none" || value("shack_closing") === true ? null : question;
   }
 
-  /** Shows a refusal in the question, or in the result line where the question is gone. */
+  /** Shows a refusal in the question, or in the result line where the question is gone or goes. */
   function refuseInQuestion(text) {
-    if (newSettings?.isOpen()) setText(newSettings.reason, text);
+    if (newSettings?.isOpen() && questionShown() !== null) setText(newSettings.reason, text);
     else asking.say(text);
   }
 
@@ -852,7 +841,12 @@ export function buildShackUI(place, act, now) {
       answerOnce(() => {
         settled = field.value;
         field.wsjtRustTyped = false;
-        return giveInQuestion("save_shack", { ...revisionOf("revision"), changes: [{ settings_directory: path }] });
+        setText(newSettings.reason, "");
+        return asking.change("settings_directory", {
+          order: "revision",
+          give: (_, request) => giveSetting(request, "settings_directory", path),
+          refused: refuseInQuestion,
+        });
       });
     });
     const row = el("div", { class: "row path", hidden: true }, field, confirm);
@@ -1144,30 +1138,27 @@ export function buildShackUI(place, act, now) {
         showAll();
         return answer;
       };
-      const change = (name, features, path) => holdTab(request(name, features, path));
-      /** Gives a change of the value of this key, as the change `of` says, once those of it before are
-       * answered ('CL-073-01').
-       * @param {string} key
+      /** What every change made in this tab has, for buildAsking.
        * @param {string|(() => string)} path as of refusedAt
-       * @param {object} of
        * @param {{input: HTMLInputElement, text: string}} [typed] where it is a text the field takes back
        *   as the shack closes */
-      const changeValue = (key, path, of, typed) =>
-        holdTab(
-          asking.change(key, {
-            isTypedWith: true,
-            clear: tab.refusals.clear,
-            refused: refusedAt(path),
-            takeBack() {
-              if (!typed || !drawer?.hasInTab(typed.input)) return false;
-              typed.input.wsjtRustTakeBack(typed.text);
-              return true;
-            },
-            ...of,
-          }),
-        );
-      const giveSetting = (request, name, given) => request("save_shack", { ...revisionOf("revision"), changes: [{ [name]: given }] });
-      const saveSetting = (name, given, typed) => changeValue(name, name, { give: (_, request) => giveSetting(request, name, given) }, typed);
+      const inTab = (path, typed) => ({
+        isTypedWith: true,
+        clear: tab.refusals.clear,
+        refused: refusedAt(path),
+        takeBack() {
+          if (!typed || !drawer?.hasInTab(typed.input)) return false;
+          typed.input.wsjtRustTakeBack(typed.text);
+          return true;
+        },
+      });
+      /** Gives a change of the value of this key, as the change `of` says, once those before it are
+       * answered ('CL-073-01'); path and typed as of inTab. */
+      const changeValue = (key, path, of, typed) => holdTab(asking.change(key, { ...inTab(path, typed), ...of }));
+      /** Creates or deletes a member of a collection, whose list shows the refusal. */
+      const changeMember = (name, collection, features) => holdTab(asking.changeMember(name, collection, features, inTab(collection)));
+      const saveSetting = (name, given, typed) =>
+        changeValue(name, name, { order: "revision", give: (_, request) => giveSetting(request, name, given) }, typed);
 
       /** Gives the changes of a list of buildList from this tab. */
       const listSetting = (list) => ({
@@ -1476,20 +1467,18 @@ export function buildShackUI(place, act, now) {
         const frequencyRow = () => {
           let row = null;
           const path = () => `working_frequencies[${row.at + 1}].dial_frequency`;
-          const valueKey = () => `working_frequencies/${row.key}`;
           const text = el("span");
           const dialInput = el("input", { type: "text", size: "11" });
           const refusal = refusalAt("");
           const showDial = keepField(dialInput, () => (row ? megahertz(row.entry.dial_frequency) : ""), (typed) => {
             const dialFrequency = hzOf(typed, path());
             if (dialFrequency === undefined) return false;
-            changeValue(valueKey(), path, { give: giveDial(row, dialFrequency) }, { input: dialInput, text: typed });
+            const change = { order: "revision", give: giveDial(row, dialFrequency) };
+            changeValue(`working_frequencies/${row.key}`, path, change, { input: dialInput, text: typed });
             return true;
           });
           const remove = button(document, "Delete", "Deletes this working frequency.", { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () => {
-            const giveDelete = (_, request) =>
-              request("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(frequencyOf(row)) });
-            changeValue(valueKey(), "working_frequencies", { isAtOnce: true, give: giveDelete });
+            changeMember("delete_entry", "working_frequencies", () => ({ key: keyOf(frequencyOf(row)) }));
           });
           return {
             element: el("div", { class: "table-row mono" }, text, dialInput, remove, refusal),
@@ -1514,12 +1503,14 @@ export function buildShackUI(place, act, now) {
           const dialFrequency = hzOf(newDial.value.trim(), "working_frequencies");
           if (dialFrequency === undefined) return;
           const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
-          const answer = await change("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
+          const answer = await changeMember("create_entry", "working_frequencies", () => ({ frequency }));
           if (answer.taken) emptyFields([newBand, newDial], typed);
         });
-        const resetFrequencies = button(document, "Reset", "Puts WSJT-X's working frequencies in the place of these.", { "data-act": "reset_frequencies" }, () =>
-          request("reset_frequencies", revisionOf("revision"), "working_frequencies"),
-        );
+        const resetFrequencies = button(document, "Reset", "Puts WSJT-X's working frequencies in the place of these.", { "data-act": "reset_frequencies" }, async () => {
+          const giveReset = (_, request) => request("reset_frequencies", revisionOf("revision"));
+          await asking.change(null, { ...inTab("working_frequencies"), order: "revision", give: giveReset });
+          showAll();
+        });
         const frequencyRows = listOf(el("div", { class: "table" }), "working_frequencies", "Working frequencies", frequencies.rows, (row) => row.key, frequencyRow, addFrequency, resetFrequencies);
         const endpointChoices = (direction) => () =>
           (value("audio_endpoints") ?? [])
@@ -1568,7 +1559,7 @@ export function buildShackUI(place, act, now) {
           const typed = newWanted.value;
           const pattern = typed.trim().toUpperCase();
           if (!pattern) return;
-          const answer = await change("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
+          const answer = await changeMember("create_entry", "wanted_list", () => ({ wanted: { pattern, added_utc_ms: 0 } }));
           if (answer.taken) emptyFields([newWanted], [typed]);
         });
         newWanted.addEventListener("keydown", (event) => {
@@ -1580,7 +1571,7 @@ export function buildShackUI(place, act, now) {
             {},
             el("span", { text: pattern }),
             button(document, "Delete", `Deletes ${pattern} from the wanted list.`, { "data-act": "delete_entry", "data-choice": "wanted_list" }, () =>
-              change("delete_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), key: pattern }, "wanted_list"),
+              changeMember("delete_entry", "wanted_list", () => ({ key: pattern })),
             ),
           ),
           show() {},
@@ -1662,7 +1653,7 @@ export function buildShackUI(place, act, now) {
           const path = `cabrillo_header.${name}`;
           const input = el("input", { type: "text", size: "18", "data-setting": path, "aria-label": label });
           const show = keepField(input, () => value("cabrillo_header")?.[name] ?? "", (text) => {
-            changeValue("cabrillo_header", path, { field: name, text, give: giveHeader }, { input, text });
+            changeValue("cabrillo_header", path, { field: name, text, order: "revision", give: giveHeader }, { input, text });
           });
           fields.push(() => {
             show();
@@ -1949,6 +1940,8 @@ export function buildShackUI(place, act, now) {
      * refused, which a failure is too. */
     const steps = [];
     let stepsMade = 0;
+    /** The place of the first step in the order of its revision, while it waits there. */
+    let place = null;
     /** The step whose answer is awaited. */
     let given = null;
     /** The request taken whose values the settings have not given yet. */
@@ -2010,7 +2003,10 @@ export function buildShackUI(place, act, now) {
       }
       followRename();
       if (isStopping()) giveUp();
-      if (given === null && awaited === null && isFresh() && steps.length > 0) giveStep(steps.shift());
+      if (given === null && awaited === null && place === null && isFresh() && steps.length > 0) {
+        place = { give: giveNext };
+        orders.enter(revisionOfStep(steps[0]), place);
+      }
       if (!isBusy() && wanted?.isThere()) {
         const { open } = wanted;
         wanted = null;
@@ -2021,10 +2017,24 @@ export function buildShackUI(place, act, now) {
       releaseSection();
     }
 
+    const revisionOfStep = (step) => KINDS[step.entry.kind].revision;
+    /** The turn of the first step has come. Where the socket was lost meanwhile the step takes a place
+     * anew once the settings' values are there again. */
+    function giveNext() {
+      place = null;
+      return isFresh() ? giveStep(steps.shift()) : undefined;
+    }
+    /** Drops the steps that wait, and gives them. */
+    function dropSteps() {
+      if (place !== null) orders.leave(place);
+      place = null;
+      return steps.splice(0);
+    }
+
     function enqueue(step) {
       // One that waits is no next request for a reason that shows, but for that of its own group
       // ('CL-073-01').
-      if (!isBusy() && awaited === null && isFresh()) {
+      if (!isBusy() && awaited === null && isFresh() && orders.isFree(revisionOfStep(step))) {
         asking.say("");
         said = null;
         listText = "";
@@ -2138,7 +2148,7 @@ export function buildShackUI(place, act, now) {
     function giveUp() {
       const isCopyWanted = wanted?.isCopy === true;
       if (steps.length === 0 && !isCopyWanted) return;
-      for (const step of steps.splice(0)) refuse(step, { text: NO_ANSWER, isUnanswered: false });
+      for (const step of dropSteps()) refuse(step, { text: NO_ANSWER, isUnanswered: false });
       if (isCopyWanted) {
         wanted = null;
         refuseAtList(NO_ANSWER);
@@ -2572,7 +2582,7 @@ export function buildShackUI(place, act, now) {
       },
       /** Drops everything that is not given ('CL-010-40'). */
       drop() {
-        steps.length = 0;
+        dropSteps();
         wanted = null;
         if (given !== null) given.isDropped = true;
         edits.clear();
@@ -2638,7 +2648,6 @@ export function buildShackUI(place, act, now) {
       if (stale) editor.lost();
       setMark(ui, "data-stale", stale);
       showProblems();
-      if (!stale) counted.clear();
       if (!stale && drawer?.isOpen()) drawer.connected();
     },
     stationPlace(letter) {

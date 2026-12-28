@@ -373,6 +373,16 @@ class Tester(unittest.TestCase):
         self.assertEqual([a for a in sim.asked if a[0] == "configure"],
                          [("configure", {"alc_raw": 40}), ("configure", {"alc_raw": None})])
 
+    def test_a_raised_alc_is_lowered_when_asked_and_stays_so_for_the_next_one(self):
+        sim = Sim()
+        tester = tool.Tester(sim)
+        with mock.patch.object(tool, "ALC_SECONDS", 0.3):
+            tester.step("TESTER: raise the ALC of the simulator above 0 percent now")
+            self.assertEqual(tester.step("TESTER: lower the ALC of the simulator again"), "done")
+        tester.step("TESTER: raise the ALC of the simulator above 0 percent now")
+        time.sleep(0.6)
+        self.assertEqual([a[1]["alc_raw"] for a in sim.asked if a[0] == "configure"], [40, None, 40])
+
     def test_a_key_taken_is_not_followed_until_the_simulator_transmits_again(self):
         sim = Sim()
         tester = tool.Tester(sim)
