@@ -91,8 +91,10 @@ package WsjtRustManualSelectorRequirements {
             enum doubleClickDuringQSO {
                 doc /* It ends the QSO, and the other station is called at once. A later
                        double-click on a message of the first to the shack's callsign goes on with
-                       his QSO, which then completes and gives one CompletedQSO with the start and
-                       the signal reports of the earlier QSO. */
+                       his QSO, which ends with the shack's 73 and gives one CompletedQSO with the
+                       start and the signal reports of the earlier QSO. Then he repeats his RR73: at
+                       the double-click 73 goes to him once more, and the shack log makes no second
+                       record ('CL-010-42'). */
             }
             enum noAnswer {
                 doc /* He is given up after leaveCalls calls; then nothing is sent, also when he
@@ -104,8 +106,11 @@ package WsjtRustManualSelectorRequirements {
                        again: while Auto is off RR73 goes to him once at the double-click, and
                        nothing before it; while Auto is on RR73 goes to him without one, once for
                        each repeat, leaveCalls times in all, the one at the double-click counted.
-                       Then nothing more is sent to him though he goes on. The shack log keeps one
-                       record of his QSO. */
+                       One of these repeats is not decoded: nothing is sent for it, and it does not
+                       set the number of answers back. Then nothing more is sent to him though he
+                       goes on. At the end Auto is off again, he sends 73, and the operator
+                       double-clicks it: nothing begins or is sent, and the page shows the refusal
+                       alreadyLogged ('CL-010-42'). The shack log keeps one record of his QSO. */
             }
         }
         in course : Course default Course::noAnswer {
@@ -113,6 +118,7 @@ package WsjtRustManualSelectorRequirements {
             ref :> station.receive.decodingPort.periodDecoded;
             ref :> station.settingsPort.operatingStrategies;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> station.ui.bandActivity.manualChoicePort.startRefused;
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
             ref :> station.qso.dialogue; ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
@@ -171,6 +177,11 @@ package WsjtRustManualSelectorRequirements {
                        his, and the operator's Halt QSO ends that one: nothing is sent, whichever of
                        the two calls, until the next double-click, and no QSO is logged. */
             }
+            enum autoSwitchedOffNotHeardAgain {
+                doc /* Auto is switched off during a QSO in which he has answered, and he is not
+                       heard again. The QSO runs on, he is given up after leaveCalls calls
+                       ('CL-010-41'), nothing is sent after it, and no QSO is logged. */
+            }
         }
         in ending : Ending default Ending::cqWithoutAnswerAutoOff {
             ref :> station.receive.decodingPort.decodedMessage;
@@ -186,6 +197,7 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustAutoRequirements::'CL-097-04' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-097-08' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-097-11' { subject :>> auto = station.auto; }
+            verify WsjtRustStationRequirements::'CL-081-01';
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-097-15' {

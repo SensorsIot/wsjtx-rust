@@ -115,9 +115,10 @@ package WsjtRustNeeds {
             }
             enum pcClockOff {
                 doc /* The PC clock is so far off that no station is decoded ('CL-043-04'). Once the
-                       page shows that the shack time is not synchronized ('CL-043-01'), the
-                       operator starts a CQ: no transmission starts from then until it is
-                       ('CL-009-02'). */
+                       page shows that the shack time is not synchronized ('CL-043-01'), the band is
+                       quiet and the operator starts his CQ: an own period passes, and nothing is
+                       transmitted ('CL-009-02'). Then stations are heard again, the shack time is
+                       synchronized, and the CQ goes out. */
             }
         }
         in course : Course default Course::swrFault {
@@ -127,7 +128,15 @@ package WsjtRustNeeds {
             ref :> shack.shackTime.pcTimePort;
             ref :> shack.shackUI.timeConditionPort.timeCondition;
             ref :> shack.stations.ui.controls.manualCQPort.startCQ; }
-        objective { verify 'FR-029'; }
+        objective {
+            verify 'FR-029';
+            verify WsjtRustTransmitRequirements::'CL-009-02' {
+                subject :>> transmit = shack.stations.transmit; }
+            verify WsjtRustShackTimeRequirements::'CL-043-01' {
+                subject :>> shackTime = shack.shackTime; }
+            verify WsjtRustReceiveRequirements::'CL-043-04' {
+                subject :>> receive = shack.stations.receive; }
+        }
     }
 
     requirement <'FR-030'> 'The radio connected' {
@@ -180,10 +189,12 @@ package WsjtRustNeeds {
                 doc /* During a transmission the audio of the radio goes in both directions, then in
                        a later one its CAT link. Each time the shack's tone ends at once, the
                        release goes out where the link still carries it, the page says why, and the
-                       station is back by itself with its dial frequency. Where the release is
-                       confirmed, no emergency halt comes. Where it is not, it is one (radioError),
-                       a radio still keyed is released on the next link, and nothing is sent until a
-                       Tune check has cleared the fault. */
+                       station is back by itself with its dial frequency. While the CAT link is gone
+                       the dial is changed at the radio: on the next link the station's dial
+                       frequency is set at the radio again without an act of the operator
+                       ('CL-044-10'). Where the release is confirmed, no emergency halt comes. Where
+                       it is not, it is one (radioError), a radio still keyed is released on the
+                       next link, and nothing is sent until a Tune check has cleared the fault. */
             }
         }
         in course : Course default Course::audioThenCatLost {
@@ -195,7 +206,11 @@ package WsjtRustNeeds {
             ref :> environment.shack.stations.emergencyHaltCause;
             ref :> environment.shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
             ref :> environment.shack.stations.transmit.tunePort.setTune; }
-        objective { verify 'FR-030'; }
+        objective {
+            verify 'FR-030';
+            verify WsjtRustRadioControllerRequirements::'CL-044-10' {
+                subject :>> radioController = environment.shack.radioController; }
+        }
     }
 
     requirement <'FR-019'> 'The shack presented to whoever works it' {
@@ -342,9 +357,10 @@ package WsjtRustNeeds {
             }
             enum cqWithSplit {
                 doc /* The operator calls CQ with the split fakeIt and a Tx offset outside the range
-                       in which the audio is played. A station answers, he double-clicks it, and the
-                       QSO is logged once. The dial moves for each transmission and is set back
-                       after it. */
+                       in which the audio is played. A station answers in more than one period: the
+                       CQ goes on, and nothing is sent to it until he double-clicks it. The QSO is
+                       logged once. The dial moves for each transmission and is set back after it.
+                       */
             }
             enum emergencyHalt {
                 doc /* The operator asks for an emergency halt in the middle of a transmission,
@@ -370,6 +386,8 @@ package WsjtRustNeeds {
             ref :> shack.shackLog.externalLogPort.completedQSO; }
         objective {
             verify 'FR-028';
+            verify WsjtRustManualSelectorRequirements::'CL-010-29' {
+                subject :>> manualSelector = shack.stations.manualSelector; }
             verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = shack.stations.qso; }
         }
     }

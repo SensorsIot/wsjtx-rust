@@ -167,17 +167,21 @@ package WsjtRustAutoRequirements {
             enum stationsInTurn {
                 doc /* Auto works the station in the top line, logs it and goes on to the next one.
                        One of the stations heard is wanted and is therefore called before the
-                       others. A directed CQ that is not for the shack is not answered. With nobody
-                       left Auto calls CQ and works the station that answers. */
+                       others; these follow in the order of the strategy's criteria, the first of
+                       them decoded last. A directed CQ that is not for the shack is not answered.
+                       With nobody left Auto calls CQ and works the station that answers. */
             }
             enum callerFirst {
                 doc /* After a QSO that has been answered, a station that calls the shack comes
-                       first. A station that does not answer is left after leaveCalls calls. */
+                       first, though the strategy excludes its DXCCEntity ('CL-097-02'). A station
+                       that does not answer is left after leaveCalls calls; when it then calls the
+                       shack it is answered, also in its retry pause ('CL-097-15'). */
             }
             enum inContest {
                 doc /* Under a selected contest whose activity carries a contest serial the QSO
                        exchange is the contest's, the contest serial goes up when it is first sent,
-                       and a station that brings a new Multiplier comes after the callers. */
+                       and a station that brings a new Multiplier comes after the callers and before
+                       one that brings none. */
             }
             enum autoSwitchedOff {
                 doc /* Auto is switched off during an answered QSO: it runs to its end, and nothing
@@ -207,6 +211,8 @@ package WsjtRustAutoRequirements {
             verify WsjtRustRankingRequirements::'CL-097-02' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-03' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-124-02' {
                 subject :>> ranking = station.ranking; }
