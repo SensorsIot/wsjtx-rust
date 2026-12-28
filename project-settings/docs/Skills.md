@@ -30,6 +30,8 @@ empty
 - The principal's decisions on an issue stand in its body, in the line `**Decision:**` and where the planner quotes him.
 - A promise that only the radio can prove may name the IC-7300 as its RealDevice; its tests keep the
   SafetyLimits of the section `outside-thing-testing`.
+- A rule that depends on how fast the real radio or its meters follow is measured on the IC-7300 before the build,
+  for the largest step the rule allows and in both directions.
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over a slow link, and after they fail to load.
 
@@ -129,6 +131,9 @@ The text at the top of the first is its specification.
   `14 0A`) is the radio's control from `0000` to `0255`, not watts; the level read back is what
   counts, and CI-V writes only on a difference. On 20 m at -19 dB, `0128` gave Po 34-43 %;
   `0003`, `0013` and `0026` gave 0 to 1 %.
+- A test on the IC-7300 that judges a meter (ALC, power, SWR) transmits for at least 5 seconds and reads the
+  meter all the time. The last value decides. The average of the last second has to agree with it: where it does
+  not, the meter still moves and the reading judges nothing. The ALC needs up to 2.3 s to fall.
 - A test keys the IC-7300 only after it has set the RF power and read it back, and afterwards sets back
   the power and every setting it changed and reads them back.
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
