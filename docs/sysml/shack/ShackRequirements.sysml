@@ -717,9 +717,10 @@ package WsjtRustShackRequirements {
              country file and of the most-wanted list, a change of the wanted list, and an edit of
              the values of an operating strategy, a selected one among them, or of a contest's keys
              ('CL-216-01'), each applied at once: they hurt nothing that runs, the next period uses
-             them, and an edit of the highlights shows at once ('CL-055-02'); a change of the working frequencies, which moves no dial ('CL-008-11');
-             and a part's own request, which is no request of the operator: the transmitter twin
-             keeping an audio drive it found, a station's update of its StationRecord. */
+             them, and an edit of the highlights shows at once ('CL-055-02'); a change of the
+             working frequencies, which moves no dial ('CL-008-11'); and a part's own request, which
+             is no request of the operator: the transmitter twin keeping an audio drive it found, a
+             station's update of its StationRecord. */
         require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.stations.auto; }
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "

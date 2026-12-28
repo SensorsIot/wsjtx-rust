@@ -1747,9 +1747,10 @@ messageToSend:
   is: "The text of the message due in the QSO's state, which transmit sends in each own period
     until it changes."
   for: "The QSO decides what is sent, transmit only when."
-  limits: "The QSO owns it and makes it by its reply rule; nobody else chooses the next message. It is absent outside an active QSO and after a Hound's limit,
-    a halt or the completion; a repeat after a logged QSO brings the last message back for one
-    transmission. Transmit sends it as it stands when transmit gives the audio (Waveform)."
+  limits: "The QSO owns it and makes it by its reply rule; nobody else chooses the next
+    message. It is absent outside an active QSO and after a Hound's limit, a halt or the
+    completion; a repeat after a logged QSO brings the last message back for one transmission.
+    Transmit sends it as it stands when transmit gives the audio (Waveform)."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 
 DX call:

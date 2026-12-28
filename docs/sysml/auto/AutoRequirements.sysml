@@ -24,10 +24,6 @@ package WsjtRustAutoRequirements {
              ('CL-010-44') begin anew, he counts as one that has answered, and the first list taken
              after it gives the text the next is compared with; leaveCount is absent until that
              list. When Auto goes on or off, left ('CL-010-46') is absent.
-             Under hound too Auto counts and leaves by the LeaveMode, and gives HaltQSO at a list it
-             takes while the QSO's messageToSend is absent.
-             While Auto is on, a transmission that started before the CallStation makes an
-             unanswered call of the QSO too.
              Auto reads no shack time: each moment it measures is the periodStartMs of a list it
              took. */
         require WsjtRustManualSelectorRequirements::'CL-010-43' {
