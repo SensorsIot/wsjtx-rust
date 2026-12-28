@@ -20,8 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use wsjt_rust_auto::Leaving;
-use wsjt_rust_qso::StartCQ;
+use wsjt_rust_qso::{Leaving, StartCQ};
 use wsjt_rust_radiocontroller::{
     AudioInputEvent, AudioInputSeam, ChooseBand, HamlibAnswer, HamlibExchange,
 };

@@ -27,6 +27,7 @@ mod tc_005_015_taking_over;
 mod tc_009_015_emergency_halt;
 mod tc_010_030_courses;
 mod tc_010_031_endings;
+mod tc_010_042_late_repeat;
 mod tc_011_008_tqsl_file;
 mod tc_039_062_courses;
 mod tc_124_003_wanted_entry;
