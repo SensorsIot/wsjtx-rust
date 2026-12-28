@@ -183,6 +183,9 @@ package WsjtRustRadioController {
         port transmissionAudioPort : ~TransmissionAudioPort[1..6];
         port transmitterStatusPort : TransmitterStatusPort;
         port audioFramePort : AudioFramePort;
+        port journalPort : AudioJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
 
         attribute audioDrives : BandLevel[0..*] {
             doc /* One drive per band with an entry, shared by the stations. */
@@ -678,6 +681,22 @@ package WsjtRustRadioController {
         doc /* Frames of the audio the transmitter twin plays; each sample goes to every channel of
                the output AudioEndpoint. */
         attribute samples : Real[1..*];
+    }
+
+    port def AudioJournalPort {
+        doc /* Written from the transmitter twin's side: each break in the sound of a message goes
+               out, for the journal ('CL-009-18'). The shack uses the conjugate. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out item audioBreak : AudioBreak;
+    }
+
+    item def AudioBreak {
+        doc /* One break in the sound of a message. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute stationLetter : String {
+            doc /* The station whose message it was. */
+        }
+        attribute lengthMs : Integer;
     }
 
     connection def TransmitterAudioLink :> AudioCarrier {

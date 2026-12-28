@@ -139,13 +139,17 @@ package WsjtRustNeeds {
         }
     }
 
-    verification <'TC-000-021'> 'The audio drive brought in order during a transmission' {
+    verification <'TC-000-023'>
+    'The audio drive brought in order from one message to the next, each at one level'
+    {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
         objective {
             verify WsjtRustRadioControllerRequirements::'CL-044-12' {
                 subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
             verify WsjtRustRadioControllerRequirements::'CL-044-14' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+            verify WsjtRustRadioControllerRequirements::'CL-009-06' {
                 subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
         }
     }
@@ -693,7 +697,7 @@ package WsjtRustNeeds {
         doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
              agent asked for and what its stations did, with the reason of each. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {

@@ -208,14 +208,33 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-009-06'> 'The audio of a transmission played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST play only the approved station's audio after key
-             confirmation, at the applicable drive and within full scale. It gives AudioStarted
-             when it begins writing signal frames. A tone starts at its beginning, while a
-             waveform skips both skipSamples and the samples elapsed waiting for the key, with no
-             start if none remain.
-             Drive corrections and Tune level changes affect subsequent samples. HaltAudio,
-             withdrawn approval or loss or change of output discards outstanding audio. */
+             confirmation, at the applicable drive and within full scale, and a message as one
+             unbroken sound at one audio drive, the one that counts when its audio starts, from its
+             first sample played to its last. This depends neither on what else the radio
+             controller does meanwhile nor on the load of the PC.
+             The twin gives AudioStarted when it begins writing signal frames. A tone starts at its
+             beginning, while a waveform skips both skipSamples and the samples elapsed waiting for
+             the key, with no start if none remain.
+             Only a Tune tone and the tone of a level finding follow a change of their level while
+             they sound. HaltAudio, withdrawn approval or loss or change of output discards at once
+             all audio that has not sounded, also where the output has the whole message already. */
         require 'CL-009-15' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-009-028'> 'A message sounds whole while the radio controller is held up' {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        objective { verify 'CL-009-06'; }
+    }
+
+    requirement <'CL-009-18'> 'Each break in the sound of a message given for the journal' {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        doc /* When the sound of a message breaks all the same ('CL-009-06'), the transmitter twin
+             MUST give the shack (journalPort) one AudioBreak for each break, with its length and
+             the station whose message it was.
+             A halt, a withdrawn approval and a loss or change of output are no break, and a tone
+             gives none. */
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
@@ -261,18 +280,21 @@ package WsjtRustRadioControllerRequirements {
              the tuned band affects its tone. Without an entry the tone starts from the band's
              drive, subject to 'CL-044-21'. With the option off a change during a tone affects
              the tone alone.
-             Automatic correction aims at the power target, follows the meters within the drive range, gives the ALC limit
-             priority over raising power and ignores the power meter at very low requested power.
-             A fault-level SWR reading makes no drive correction. */
+             Automatic correction never alters the drive of the message that sounds. What the
+             meters show in a message changes the drive of the band once, after its audio, for the
+             next message, down or up as far as the readings say. The correction aims at the power
+             target within the drive range, gives the ALC limit priority over raising power and
+             ignores the power meter at very low requested power. A fault-level SWR reading makes
+             no drive correction. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-044-032'>
-    'From 0 dB the ALC within its limit before a short transmission ends'
+    verification <'TC-044-038'>
+    'From 0 dB the ALC within its limit in the third message at the latest'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        objective { verify 'CL-044-12'; }
+        objective { verify 'CL-044-12'; verify 'CL-009-06'; }
     }
 
     verification <'TC-044-034'>

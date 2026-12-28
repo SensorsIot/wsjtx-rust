@@ -243,9 +243,9 @@ package WsjtRustTransmitRequirements {
              After a halt the life is idle and tuneOn is false. While transmitAllowed is false
              transmit asks for nothing: a message to send waits until transmitting is allowed
              again, and nothing transmits by itself.
-             The halt promises nothing about audio already given on: the transmitter twin plays
-             without a time promised under load. Whether the radio has confirmed its release is
-             the transmitter twin's ('CL-008-09'). */
+             The halt promises nothing about audio already given on: the transmitter twin discards
+             it ('CL-009-06'), without a time promised under load. Whether the radio has confirmed
+             its release is the transmitter twin's ('CL-008-09'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 

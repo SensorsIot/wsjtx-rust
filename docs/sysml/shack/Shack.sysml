@@ -38,6 +38,7 @@ package WsjtRustShack {
     private import WsjtRustUI::OffReason;
     private import WsjtRustRadioController::RadioController;
     private import WsjtRustRadioController::SlicePort;
+    private import WsjtRustRadioController::AudioJournalPort;
     private import WsjtRustRadioController::RadioHaltPort;
     private import WsjtRustRadioController::HaltCauseSeen;
     private import WsjtRustRadioController::HaltTransmitter;
@@ -119,6 +120,9 @@ package WsjtRustShack {
         }
         port stationJournalPort : ~StationJournalPort {
             @BuildStatus { build = BuildProgress::built; }
+        }
+        port audioJournalPort : ~AudioJournalPort {
+            @BuildStatus { build = BuildProgress::planned; }
         }
         port decodedMessagePort : ~DecodedMessagePort {
             @BuildStatus { build = BuildProgress::built; }
@@ -357,6 +361,12 @@ package WsjtRustShack {
             doc /* Each station tells the shack each act given to its StationUI, with what came of
                    it, and each halt it gives, for the journal. */
             @BuildStatus { build = BuildProgress::built; }
+        }
+        connection audioJournal connect [1] radioController.transmitterTwin.journalPort
+            to [1] audioJournalPort {
+            doc /* The transmitter twin tells the shack each break in the sound of a message, for
+                   the journal. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         connection messagesHeard connect [1..6] stations.bandPicture.decodedMessagePort
             to [1] decodedMessagePort {
