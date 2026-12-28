@@ -1,8 +1,8 @@
 # Reference outputs
 
 What the programs of the behaviour baseline WSJT-X 3.3.0-beta4 gave for an audio file, each file as
-the program printed it, without carriage returns and trailing blanks. The tolerances are those of
-`DecodeQuality` in `docs/sysml/receive/Receive.sysml`; the tests read them there. No product code
+the program printed it, without carriage returns and trailing blanks. The comparisons and tolerances live in
+`crates/receive/tests/tc_004_001_decoder.rs`. No product code
 made any of these files.
 
 | Files | Program and call | Input |

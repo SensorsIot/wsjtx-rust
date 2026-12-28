@@ -16,7 +16,6 @@
 )]
 
 pub mod corpus;
-pub mod model;
 pub mod reference;
 pub mod signal;
 
@@ -99,6 +98,8 @@ pub struct World {
     pub pc_ms: f64,
     pub clock_correction_ms: i64,
     pub passed_ms: f64,
+    pub on_air: bool,
+    pub auto_on: bool,
     pub audio_ready: bool,
     pub dial: Option<f64>,
     pub callsign: String,
@@ -116,6 +117,8 @@ impl Default for World {
             pc_ms: (T0 - 2000) as f64,
             clock_correction_ms: 0,
             passed_ms: PASSED0 as f64,
+            on_air: false,
+            auto_on: false,
             audio_ready: false,
             dial: Some(DIAL),
             callsign: SHACK.into(),
@@ -207,7 +210,7 @@ impl StationSeam for Neighbours {
         true
     }
     fn auto_on(&self) -> bool {
-        false
+        self.0.borrow().auto_on
     }
     fn own_parity(&self) -> PeriodParity {
         PeriodParity::Even
@@ -219,7 +222,7 @@ impl StationSeam for Neighbours {
         self.0.borrow().tx_offset_hz
     }
     fn on_air(&self) -> bool {
-        false
+        self.0.borrow().on_air
     }
     fn latest_start_pct(&self) -> i64 {
         50

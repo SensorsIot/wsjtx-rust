@@ -3,8 +3,7 @@
 //! A transmission is found by its likelihood: each place in time and frequency at which the tones
 //! of a whole sync pattern stand out is taken for that pattern of a transmission, and every
 //! symbol of the transmission that lies in the audio, also of one cut off, then speaks for or
-//! against it. The most likely transmission gives the rhythm. It starts at a DT from levelDTS,
-//! and the period start is reckoned from the middle of them.
+//! against it. The most likely transmission gives the rhythm.
 
 use crate::fft::{Complex, RealFft};
 use crate::limits::audio_range;
@@ -15,7 +14,8 @@ use crate::waveform::{
     FT4_SYMBOLS, FT4_SYNC, FT4_SYNC_STARTS, FT8_SYMBOLS, FT8_SYNC, FT8_SYNC_STARTS,
 };
 
-/// The middle of the DTs at which the transmissions start, DecodeQuality::levelDTS.
+/// The midpoint of the reference delays (-400 to +500 ms) balances the
+/// largest timing error at the two ends.
 const MIDDLE_DT_MS: i64 = 50;
 /// The spectra of each symbol length.
 const STEPS: usize = 8;

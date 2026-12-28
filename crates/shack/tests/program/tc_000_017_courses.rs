@@ -75,8 +75,8 @@ fn time_condition(program: &TestProgram) -> ShackTimeCondition {
     }
 }
 
-/// Beyond how far off a station is decoded in FT4 (DecoderWindow::ft4BoundMs), and less than half a
-/// period, so that the nearer way round is the right one ('CL-043-04').
+/// Beyond the FT4 decoder window but less than half a period, so the nearer way
+/// round is the right one ('CL-043-04').
 const PC_CLOCK_BEHIND_MS: i64 = 2000;
 
 // After the PC clock was far off, the operator's CQ goes out only once the page shows the shack time as

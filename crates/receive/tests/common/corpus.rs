@@ -1,20 +1,22 @@
-//! The recordings of DecodeQuality, and their decoding: each period by a Receive of its own from the
-//! shack's start, its values read from the SysmlModel.
+//! A fresh receiver for each recording so no callsigns or earlier decodes carry over.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
-use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::OperatingMode;
 use wsjt_rust_receive::{APrioriContext, DecodedMessage};
 
-use super::model::{quality, text};
 use super::reference;
 use super::signal::*;
 use super::{qso_with, Bench, World};
 
-/// The first ms of the year 2000 in UTC, the period start of every decoder run of the recordings
-/// (CL-007-06).
+/// Start at midnight UTC on 2000-01-01 for reproducible period boundaries.
 const START: i64 = 946_684_800_000;
+
+/// The offset at which jt9 made the reference outputs.
+const OFFSET_HZ: i64 = 1500;
+pub const FT4_SAMPLE: &str = "000000_000002";
+pub const FT8_SAMPLE: &str = "210703_133430";
 
 /// The samples of one period decoded from the shack's start.
 pub fn decode(
@@ -22,11 +24,11 @@ pub fn decode(
     audio: &[f32],
     set: impl FnOnce(&mut World),
 ) -> Vec<DecodedMessage> {
-    let mut b = Bench::stored(Some(quality("rxOffsetHz") as i64), |w| {
+    let mut b = Bench::stored(Some(OFFSET_HZ), |w| {
         w.pc_ms = (START - 2000) as f64;
         w.mode = mode;
         w.callsign = String::new();
-        w.tx_offset_hz = quality("rxOffsetHz");
+        w.tx_offset_hz = OFFSET_HZ as f64;
         set(w);
     });
     b.start_audio_at(START);
@@ -51,26 +53,12 @@ pub fn recording_audio(mode: OperatingMode, name: &str) -> Vec<f32> {
     audio
 }
 
-/// The FT8 recordings CL-007-06 names.
+/// The 22 ft8_lib recordings and the WSJT-X FT8 sample.
 pub fn ft8_recordings() -> Vec<String> {
-    let sample = sample_recording(Ft4);
     let mut names = reference::recorded("recordings/jt9");
-    names.retain(|n| *n != sample);
-    assert_eq!(names.len(), 23, "the recordings CL-007-06 names");
+    names.retain(|n| n != FT4_SAMPLE);
+    assert_eq!(names.len(), 23, "the FT8 reference set");
     names
-}
-
-/// The name of WSJT-X's sample recording of the mode.
-fn sample_recording(mode: OperatingMode) -> String {
-    let path = text(
-        "DecodeQuality",
-        match mode {
-            Ft8 => "ft8Recording",
-            Ft4 => "ft4Recording",
-        },
-    );
-    let file = path.rsplit('/').next().unwrap();
-    file.trim_end_matches(".wav").into()
 }
 
 /// Works on every item on all processors, and gives the results in the items' order.

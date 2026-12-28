@@ -89,6 +89,8 @@ impl Decoder {
     /// learned stay.
     pub fn restart(&mut self) {
         self.withdraw();
+        // Transmit still needs this station's learned calls. Copy them so the old
+        // worker cannot change the new decoder's table while it winds down.
         self.callsigns = self.callsigns.parted();
         self.worker = Worker::start(Arc::clone(&self.pace), self.callsigns.clone());
     }
@@ -182,7 +184,8 @@ impl<S: Fn(DecoderPoint) -> DecoderStep> RunHost for Host<'_, S> {
     }
 }
 
-/// The decoders of the two OperatingModes, and what they hold from one decoder run to the next.
+/// Use one worker per station so processor count cannot change the order in
+/// which the QSO sees the standard decoder's messages.
 struct Decoders {
     ft8: Ft8Decoder,
     ft4: Ft4Decoder,
