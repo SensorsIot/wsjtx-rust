@@ -1235,9 +1235,9 @@ in the log already:
   limits: "The shack log judges it from its records, for every station of the shack alike, so it
     holds after a new start too. A callsign with an addition is another station; under a
     contest that counts by grid locator, so is one from another grid. Whether the contest counts
-    the QSO or leaves it out as a duplicate QSO does not matter. Ranking gives
-    such a station no rank unless it calls, and its message to the shack begins no QSO. One the
-    operator begins on its CQ gives no second log entry."
+    the QSO or leaves it out as a duplicate QSO does not matter. Ranking gives such a station no
+    rank unless it calls, and its message to the shack begins no QSO, except under the Hound.
+    One the operator begins on its CQ gives no second log entry."
   not: [WorkedBefore, duplicate QSO]
   source: "ours"
 

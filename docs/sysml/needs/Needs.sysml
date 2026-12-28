@@ -318,10 +318,10 @@ package WsjtRustNeeds {
              The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
              'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where
-             'CL-085-02' gives one, and the shack log always takes it ('CL-010-04'). A
-             station that is in the log already ('CL-010-50') is not worked and logged again on
-             that band and in that OperatingMode: a start on a message of his to the shack begins no
-             QSO but sends the shack's last message once more ('CL-010-42').
+             'CL-085-02' gives one, and the shack log always takes it ('CL-010-04'). A station that
+             is in the log already ('CL-010-50') is not worked and logged again on that band and in
+             that OperatingMode: a start on a message of his to the shack begins no QSO but sends
+             the shack's last message once more, except under the Hound ('CL-010-42').
              When a QSO is logged as a new record, an exact entry of the wanted list with the other
              station's callsign, added before the second in which the QSO ends, is off the list, and
              a pattern stays on it: ranking reports the worked exact entry ('CL-124-03'), and the
