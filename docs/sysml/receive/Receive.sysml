@@ -74,7 +74,10 @@ package WsjtRustReceive {
         attribute receiveReady : Boolean {
             doc /* Receive is ready: its slice twin gives audio. Receive owns it. */
         }
-        attribute decoderRunInWork : Boolean;
+        attribute decoderRunInWork : Boolean {
+            doc /* A decoder run of 'CL-007-05' is in work, one withdrawn that has not ended
+                   included. Receive owns it. */
+        }
         attribute cqOnly : Boolean;
         attribute receiveLevelDb : Integer[0..1] {
             doc /* The level of the slice audio, 0 to maxDb; absent while receive is not ready,

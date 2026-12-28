@@ -8,8 +8,7 @@ package WsjtRustReceiveRequirements {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST tell, while the station is active, whether it is ready.
              It is ready while its slice twin gives audio (audioReady), and not ready otherwise.
-             No part switches it on or off.
-             It gives receiveReady to the band picture and the waterfall. */
+             No part switches it on or off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
