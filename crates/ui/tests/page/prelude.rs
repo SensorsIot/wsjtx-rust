@@ -340,7 +340,7 @@ pub mod fit {
         }
 
         /// Where the pixel (0, 0) of that document lies in the BrowserPage's own window.
-        fn origin(self, page: &mut Page) -> (f64, f64) {
+        pub fn origin(self, page: &mut Page) -> (f64, f64) {
             if self != Window::Detached {
                 return (0.0, 0.0);
             }
