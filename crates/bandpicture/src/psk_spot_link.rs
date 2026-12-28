@@ -28,9 +28,8 @@ pub struct PSKSpotLink {
     accepted_roots: Box<dyn AcceptedRootsSeam>,
     condition: FeedCondition,
     stage: Stage,
-    /// The values of the last `run` whose changes end an attempt or a session.
+    /// Whether the station was active in the last `run`.
     slice_live: bool,
-    callsign: String,
     /// The next attempt is the first since the station became active.
     first_since_active: bool,
     /// When the wait since the last end is over, and how long it was.
@@ -121,7 +120,6 @@ impl PSKSpotLink {
             condition: FeedCondition::Off,
             stage: Stage::Idle,
             slice_live: false,
-            callsign: String::new(),
             first_since_active: false,
             wait: None,
         }
@@ -152,9 +150,9 @@ impl PSKSpotLink {
         self.wait = Some((MonotonicMs(now.0 + seconds * 1000), seconds));
     }
 
-    fn attempt_may_begin(&self, now: MonotonicMs) -> bool {
+    fn attempt_may_begin(&self, inputs: &FeedInputs, now: MonotonicMs) -> bool {
         matches!(self.stage, Stage::Idle)
-            && !self.callsign.is_empty()
+            && !inputs.callsign.is_empty()
             && (self.first_since_active || self.wait.is_none_or(|(over, _)| now >= over))
     }
 
@@ -244,8 +242,6 @@ impl PskSpotsSeam for PSKSpotLink {
             self.first_since_active = true;
         }
         self.slice_live = inputs.slice_live;
-        let callsign_changed = self.callsign != inputs.callsign;
-        self.callsign.clone_from(&inputs.callsign);
 
         // The order of FeedLife for what comes at one moment.
         if !(inputs.slice_live && inputs.psk_spots_read) {
@@ -256,14 +252,8 @@ impl PskSpotsSeam for PSKSpotLink {
         if self.condition == FeedCondition::Off {
             self.condition = FeedCondition::Connecting;
         }
-        if callsign_changed {
-            self.end_by_change(now);
-            if self.condition == FeedCondition::Connected {
-                self.condition = FeedCondition::Connecting;
-            }
-        }
         self.go_on(inputs, now, &mut spots);
-        if self.attempt_may_begin(now) {
+        if self.attempt_may_begin(inputs, now) {
             self.begin_attempt(inputs);
         }
         spots

@@ -21,8 +21,8 @@
 use wsjt_rust_qso::StartCQ;
 use wsjt_rust_radiocontroller::{audio_drive, level_finding, link_times, HaltCause, RadioNotReady};
 use wsjt_rust_receive::coarse_rule;
-use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_settings::{OperatingMode, SettingChange};
 use wsjt_rust_shack::ShackLife;
 use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{ActAnswer, StationAct};
@@ -470,6 +470,14 @@ impl Course {
                 && p.operating_mode(A) == Some(mode)
                 && p.dial_shown(A) == Some(dial)
         });
+    }
+
+    /// The operator switches the reports to PSK Reporter on or off.
+    #[track_caller]
+    pub fn sets_reports(&self, on: bool) {
+        let change = SettingChange::ReceptionReportsSent(on);
+        let answer = self.program.save(vec![change]);
+        assert!(taken(&answer), "the reports: {answer:?}");
     }
 
     /// The operator changes the shack's callsign, before anything is sent, and the shack is active

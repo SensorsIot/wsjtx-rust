@@ -92,9 +92,9 @@ package WsjtRustReceiveRequirements {
              its messages or at its end the station's dial frequency
              (sliceAudioPort.actualDialFrequency) is another than the period's dial frequency of
              the moment the decoder run was made, which receive finds for itself by the rule of
-             'CL-039-28', or activityInForce or the shack's callsign is another than that of its
-             knowledge (CL-010-26). An absent dial frequency, the station's or the period's, is no
-             other one. No other change of the station, of its QSO or of the settings changes it.
+             'CL-039-28', or activityInForce is another than that of its knowledge (CL-010-26). An
+             absent dial frequency, the station's or the period's, is no other one. No other change
+             of the station, of its QSO or of the settings changes it.
              Dropping a message does not withdraw its decoder run; what the decoder holds
              (CL-007-03) and the table of hashed callsigns (CL-024-01) keep what they have of it.
              A decoded message's periodStartMs is the period start of its decoder run; its dt is
@@ -785,9 +785,7 @@ package WsjtRustReceiveRequirements {
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
              For each hash the table gives the callsign learned last with it. Where the shack's
-             callsign is learned, it is entered by its 22-bit hash only; the callsign so kept out
-             of the 10-bit and 12-bit entries is for a decoder run that of its knowledge, for a
-             packed text the settings' callsign when the text comes. Of the 22-bit entries the
+             callsign is learned, it is entered by its 22-bit hash only. Of the 22-bit entries the
              table keeps as many as WSJT-X does, as Protocol.md 1.6.3 says.
              It learns as WSJT-X's tables learn, from three things, each at once, from a message
              when the decoder has unpacked it and not only when it comes (CL-007-05): from each
@@ -801,8 +799,8 @@ package WsjtRustReceiveRequirements {
              Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation also while
              Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in which they
              run, the shack's callsign among them where a text the decoder packs names it; and the
-             shack's callsign of its knowledge by itself only after it has changed, the first one
-             counted as a change. A decoder run whose audio allows no decode (Protocol.md 3.2.1),
+             shack's callsign by itself once, at the first decoder run that can teach something. A
+             decoder run whose audio allows no decode (Protocol.md 3.2.1),
              and the first and second FT8 decoder runs at Decode depth fast, teach nothing at all,
              the shack's callsign included. An a7 entry or an a8 decoding that a decoder run does
              not reach because of a withdrawal teaches nothing.
