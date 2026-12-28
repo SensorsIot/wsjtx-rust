@@ -1,8 +1,8 @@
 - suite: shacklog-simulator
-  run: cargo test --locked -p wsjt-rust-shacklog -- --ignored --show-output --test-threads=1
+  run: cargo test --locked --no-fail-fast -p wsjt-rust-shacklog -- --ignored --show-output --test-threads=1
   filter: >-
     python $HARNESS_PATH/core/tools/filter_run.py shacklog-simulator {filter}
-    @libtest cargo test --locked -p wsjt-rust-shacklog -- --ignored --show-output --test-threads=1
+    @libtest cargo test --locked --no-fail-fast -p wsjt-rust-shacklog -- --ignored --show-output --test-threads=1
   paths:
   - crates/shacklog/
   - crates/bandpicture/

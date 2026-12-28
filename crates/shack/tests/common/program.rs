@@ -314,8 +314,6 @@ pub fn capabilities() -> RigCapabilities {
             RadioAbility::SetPower,
             RadioAbility::Split,
             RadioAbility::ReadAlc,
-            RadioAbility::ReadPower,
-            RadioAbility::ReadSwr,
         ],
         data_mode_in_ranges: true,
         data_mode_in_filters: true,

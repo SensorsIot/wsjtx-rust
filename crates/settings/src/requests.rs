@@ -662,7 +662,6 @@ fn count_change(store: &mut Store, collection: SettingsCollection) -> KeptPartKi
     match collection {
         SettingsCollection::OperatingStrategies => {
             store.values.strategies_revision += 1;
-            store.values.renamed_strategies.clear();
             KeptPartKind::OperatingStrategies
         }
         SettingsCollection::WantedList => {

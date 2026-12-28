@@ -57,7 +57,7 @@ pub use part::{Receive, ReceiveSeams};
 pub use port::{
     APrioriContext, DetailedSpectrumRow, FT8DecoderRun, FreeSlot, FreeSlotGridOffset,
     FreeSlotStatus, HashedCallsign, HashedCallsignTable, LevelMark, NewSource, PackedText,
-    PeriodDecoded, ReceiveNotReady, SetRxOffset, SpectrumRow,
+    PeriodDecoded, SetRxOffset, SpectrumRow,
 };
 pub use seams::{
     BandPictureSeam, DecoderPaceSeam, DecoderPoint, DecoderStep, PassedTimeMs, PassedTimeSeam,

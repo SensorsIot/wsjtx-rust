@@ -3,8 +3,8 @@ and the slow TestSuites start only for a change that can alter their TestResult.
 
 The model tool reads the files the `model` settings of project-settings/config.yaml name (the model
 folder and its paths, the oracle, the sources, the citations, the string places and the hook
-list). A suite that runs it on the checkout (`sysml.py check`, `traces`,
-`test-hooks`, or the checkout's model tests) has each of those roots in its `paths`, so its
+list). A suite that runs it on the checkout (`sysml.py check`, `traces`, or
+the checkout's model tests) has each of those roots in its `paths`, so its
 content fingerprint changes with them. The quick ones have them in their `select` too, so a change
 of one runs them; the slow ones (NARROW) select only what can alter what they alone judge: the
 model, its settings and their own tests. A root is covered by the registry's rule: a declared prefix
@@ -25,7 +25,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 SUITES = os.path.join(ROOT, "project-settings", "suites")
 CONFIG = os.path.join(ROOT, "project-settings", "config.yaml")
 
-READS_CHECKOUT = ("sysml.py check", "sysml.py traces", "sysml.py test-hooks", "project-settings/model-tests")
+READS_CHECKOUT = ("sysml.py check", "sysml.py traces", "project-settings/model-tests")
 ONE = ("folder", "oracle", "ontology", "hooks")
 MANY = ("paths", "needs", "sources", "citations", "strings")
 
@@ -34,7 +34,7 @@ MODEL = ["docs/sysml/", "tools/sysml/architecture-oracle.json", "project-setting
          "project-settings/product-knows-no-test.txt", "project-settings/model-tests/checkout.py"]
 NARROW = {"sysml-checkout-tests": [*MODEL, "project-settings/model-tests/test_tool_on_checkout.py"],
           "sysml-documentation": [*MODEL, "project-settings/model-tests/test_real_model_"]}
-WIDE = ("source-model-traces", "product-knows-no-test")
+WIDE = ("source-model-traces",)
 
 # {slow suite: (changes that start it, changes that do not)}.
 STARTED_BY = {

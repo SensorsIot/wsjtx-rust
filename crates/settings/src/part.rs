@@ -280,7 +280,7 @@ impl ShackSettings {
             return;
         };
         let text = download_body(download.status, download.body.as_ref())
-            .and_then(|body| String::from_utf8(body.to_vec()).map_err(|_| "not UTF-8".to_owned()));
+            .and_then(|body| String::from_utf8(body.to_vec()).map_err(|_| NO_ANSWER.to_owned()));
         match text {
             Err(detail) => self.fail(origin, SettingsFailure::DownloadFailed, Some(detail)),
             Ok(text) => match read_country_file(&text) {

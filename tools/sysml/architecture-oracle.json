@@ -102,7 +102,6 @@
       ["settingsPort.radioList", "radioList"],
       ["settingsPort.receptionReportsSent", "receptionReportsSent"],
       ["settingsPort.rememberTuneLevel", "rememberTuneLevel"],
-      ["settingsPort.renamedStrategies", "renamedStrategies"],
       ["settingsPort.retainPropagationMode", "retainPropagationMode"],
       ["settingsPort.retainQSOComment", "retainQSOComment"],
       ["settingsPort.retainTxPower", "retainTxPower"],
@@ -312,7 +311,6 @@
       ["qsoReceivePort.sliceLive", "sliceAudioPort.sliceLive"],
       ["receiveWaterfallPort.freeSlotStatus", "freeSlotStatus"],
       ["receiveWaterfallPort.levelMark", "levelMark"],
-      ["receiveWaterfallPort.notReadyReason", "notReadyReason"],
       ["receiveWaterfallPort.receiveLevelDb", "receiveLevelDb"],
       ["receiveWaterfallPort.receiveReady", "receiveReady"],
       ["receiveWaterfallPort.rxOffset", "rxOffset"]

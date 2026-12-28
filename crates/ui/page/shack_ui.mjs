@@ -50,7 +50,6 @@ const ENTRY_SECTIONS = Object.freeze({
   lotw_qs_os_not_signed: "files",
   lotw_station_location_missing: "files",
   settings_directory_missing: "files",
-  strategy_renamed: "strategies",
   radio_not_ready: "radio",
   other_radio_found: "radio",
   alc_high: "radio",
@@ -705,9 +704,6 @@ export function buildShackUI(place, act, now) {
     const unusable = value("unusable_saved") ?? [];
     if (unusable.length > 0 && run && !run.missing) {
       add("saved_not_usable", filled(ERROR_ENTRIES.saved_not_usable.text, unusable.map((one) => words("unusable_saved", one)).join(", ")));
-    }
-    for (const renamed of value("renamed_strategies") ?? []) {
-      add("strategy_renamed", filled(ERROR_ENTRIES.strategy_renamed.text, renamed.saved_name, renamed.read_name));
     }
     problems.show(withLinkEntries(ui, link, entries));
   }

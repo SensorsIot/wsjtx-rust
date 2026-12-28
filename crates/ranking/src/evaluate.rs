@@ -597,13 +597,7 @@ impl<'a> Evaluation<'a> {
         if result.duplicate_qso {
             return Outcome::unranked(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
-        let guarded = match contest.duplicate_qso_rule {
-            crate::settings::DuplicateQSORule::PerBandGrid => {
-                call.strip_suffix("/R").unwrap_or(call)
-            }
-            _ => call,
-        };
-        if !passes_guard(guarded) {
+        if !passes_guard(call) {
             return Outcome::unranked(WhyText::CALLSIGN_GUARD);
         }
         if !view.cq && !view.signoff_to_other(my_call, false) {

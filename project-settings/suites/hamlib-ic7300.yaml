@@ -3,12 +3,12 @@
   real_time: true
   run: >-
     python project-settings/tools/ic7300_radio.py --
-    cargo test --locked -p wsjt-rust-hamlib --test windows_input --test windows_output
+    cargo test --locked --no-fail-fast -p wsjt-rust-hamlib --test windows_input --test windows_output
     -- --ignored --show-output --test-threads=1
   filter: >-
     python project-settings/tools/ic7300_radio.py --
     python $HARNESS_PATH/core/tools/filter_run.py hamlib-ic7300 {filter}
-    @libtest cargo test --locked -p wsjt-rust-hamlib --test windows_input --test windows_output
+    @libtest cargo test --locked --no-fail-fast -p wsjt-rust-hamlib --test windows_input --test windows_output
     -- --ignored --show-output --test-threads=1
   # What the two test targets are built from. project-settings/model-tests/test_code_simulator_inputs.py
   # compares the list with the code.

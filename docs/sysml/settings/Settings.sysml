@@ -242,10 +242,6 @@ package WsjtRustSettings {
                    start ('CL-005-01'); empty when every part could. It stays so for the run, also
                    after the next change of such a part. */
         }
-        attribute renamedStrategies : RenamedStrategy[0..*] ordered {
-            doc /* The saved operating strategies read under another name at this start, until
-                   the next change of the strategies ('CL-005-01'). */
-        }
         attribute operatingStrategies : OperatingStrategy[*] ordered {
             doc /* Every built-in operating strategy, Default first, in their order, changed or
                    not, and after them the operator's own, at most
@@ -447,9 +443,7 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate, which the next search asks first ('CL-044-15'); absent at
                    first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). No UI shows it, and the operator link
-                   gives it to every BrowserPage at the opening of its socket, with no tab of
-                   Settings ('CL-003-08'); no radio setting. */
+                   value makes it absent ('CL-005-02'). It is no radio setting. */
         }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
@@ -529,7 +523,6 @@ package WsjtRustSettings {
         bind settingsPort.strategiesRevision = strategiesRevision;
         bind settingsPort.wantedListRevision = wantedListRevision;
         bind settingsPort.unusableSaved = unusableSaved;
-        bind settingsPort.renamedStrategies = renamedStrategies;
         bind settingsPort.mostWantedAttribution = mostWantedAttribution;
         bind settingsPort.countryFileStatus = countryFileStatus;
         bind settingsPort.mostWantedListInUse = mostWantedListInUse;
@@ -661,7 +654,6 @@ package WsjtRustSettings {
         out attribute strategiesRevision : Integer;
         out attribute wantedListRevision : Integer;
         out attribute unusableSaved : SavedPart[0..*];
-        out attribute renamedStrategies : RenamedStrategy[0..*] ordered;
         out attribute mostWantedAttribution : String;
         out attribute countryFileStatus : CountryFileStatus;
         out attribute inputAudioEndpoint : String[0..1];
@@ -1180,12 +1172,6 @@ package WsjtRustSettings {
         }
     }
 
-    attribute def RenamedStrategy {
-        doc /* A saved operating strategy read under another name than it was kept under. */
-        attribute savedName : String;
-        attribute readName : String;
-    }
-
     attribute def LoTWStationLocation {
         doc /* The station location in TQSL under which the QSOs of one callsign of the shack are
                uploaded to LoTW. */
@@ -1409,10 +1395,8 @@ package WsjtRustSettings {
 
     item def MostWantedDownload {
         doc /* Club Log's answer: its status and its body. Without status and body: no answer
-               came, the connection failed, or an answer without a status line broke off before
-               its body came whole. Without a status, with a body: an answer without a status
-               line that came whole, its body the bytes that came. With a status, without a body:
-               the answer broke off before its body came whole. */
+               came, the connection failed, or the answer had no status line. With a status,
+               without a body: the answer broke off before its body came whole. */
         ref item query : MostWantedQuery {
             doc /* The query it answers. */
         }
@@ -1422,10 +1406,9 @@ package WsjtRustSettings {
 
     attribute def AnswerBody {
         doc /* The body of an HTTP answer as it came: its bytes in their order, each a whole
-               number from 0 to 255. The settings read it as UTF-8. The most bytes are 16 MiB for
-               an answer with a status line and 64 KiB (65536 bytes) for one without. An answer
-               whose body is longer is given as one that broke off before its body came whole,
-               with and without a status line. */
+               number from 0 to 255. The settings read it as UTF-8. The most bytes are 16 MiB. An
+               answer whose body is longer is given as one that broke off before its body came
+               whole. */
         @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
         attribute bytes : Integer[0..16777216] ordered nonunique;
     }
@@ -1449,20 +1432,13 @@ package WsjtRustSettings {
 
     item def CountryFileDownload {
         doc /* The answer of country-files.com: its status and its body. Without status and
-               body: no answer came, the connection failed, or an answer without a status line
-               broke off before its body came whole. Without a status, with a body: an answer
-               without a status line that came whole, its body the bytes that came. With a status,
-               without a body: the answer broke off before its body came whole. */
+               body: no answer came, the connection failed, or the answer had no status line. With
+               a status, without a body: the answer broke off before its body came whole. */
         ref item query : CountryFileQuery {
             doc /* The query it answers. */
         }
         attribute status : Integer[0..1];
         attribute body : AnswerBody[0..1];
-    }
-
-    metadata brokenOffWithoutStatusLine : CoderChoice about MostWantedDownload,
-        CountryFileDownload {
-        what = "the form of an answer without a status line that broke off";
     }
 
     attribute def OperatingStrategy {

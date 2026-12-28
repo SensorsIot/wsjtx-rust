@@ -74,10 +74,9 @@ package WsjtRustReceive {
         attribute receiveReady : Boolean {
             doc /* Receive is ready: its slice twin gives audio. Receive owns it. */
         }
-        attribute notReadyReason : ReceiveNotReady[0..1] {
-            doc /* Why receive is not ready; absent while it is. Receive owns it. */
+        attribute decoderRunInWork : Boolean {
+            doc /* A decoder run is in work ('CL-007-05'). Receive owns it. */
         }
-        attribute decoderRunInWork : Boolean;
         attribute cqOnly : Boolean;
         attribute receiveLevelDb : Integer[0..1] {
             doc /* The level of the slice audio, 0 to maxDb; absent while receive is not ready,
@@ -99,7 +98,6 @@ package WsjtRustReceive {
         bind decodingPort.receiveReady = receiveReady;
         bind receiveWaterfallPort.rxOffset = rxOffset;
         bind receiveWaterfallPort.receiveReady = receiveReady;
-        bind receiveWaterfallPort.notReadyReason = notReadyReason;
         bind receiveWaterfallPort.receiveLevelDb = receiveLevelDb;
         bind receiveWaterfallPort.levelMark = levelMark;
         bind receiveWaterfallPort.freeSlotStatus = freeSlotStatus;
@@ -187,11 +185,6 @@ package WsjtRustReceive {
         attribute maximumHz : Integer = 5000;
     }
 
-    enum def ReceiveNotReady {
-        doc /* Why receive is not ready. */
-        enum noSliceAudio;
-    }
-
     port def DecodingPort {
         doc /* Written from receive's side: its readiness, each decoded message, each PeriodDecoded
                and each NewSource go out. The band picture uses the conjugate. */
@@ -221,8 +214,8 @@ package WsjtRustReceive {
 
     port def ReceiveWaterfallPort {
         doc /* Written from receive's side: the spectrum rows, the free slots, the Rx offset, the
-               receive level and its mark, the readiness and its reason go out; a request for a
-               new Rx offset comes in. The waterfall uses the conjugate. */
+               receive level and its mark and the readiness go out; a request for a new Rx offset
+               comes in. The waterfall uses the conjugate. */
         out item spectrumRow : SpectrumRow {
             doc /* One spectrum row. */
         }
@@ -234,7 +227,6 @@ package WsjtRustReceive {
         out attribute receiveLevelDb : Integer[0..1];
         out attribute levelMark : LevelMark[0..1];
         out attribute receiveReady : Boolean;
-        out attribute notReadyReason : ReceiveNotReady[0..1];
         in item setRxOffset : SetRxOffset;
     }
 
