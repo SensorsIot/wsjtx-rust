@@ -233,7 +233,8 @@ export function setRows(place, rows) {
         const hadFocus = entry.element.contains(place.ownerDocument.activeElement);
         if (at === entry.element) at = element;
         entry.element.replaceWith(element);
-        if (hadFocus) element.focus();
+        // The operator may have scrolled on since: nothing scrolls back to the row ('CL-113-01').
+        if (hadFocus) element.focus({ preventScroll: true });
       }
       entry = { signature, element };
     }
