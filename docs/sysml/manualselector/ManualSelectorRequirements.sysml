@@ -70,7 +70,7 @@ package WsjtRustManualSelectorRequirements {
             ref :> station.ui.bandActivity.manualChoicePort.startRefused;
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
             ref :> station.receive.rxOffset; ref :> station.transmit.txOffset;
-            ref :> station.qso.dialogue; ref :> station.qso.completedQSOPort.completedQSO; }
+            ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
             verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
             verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = station.qso; }

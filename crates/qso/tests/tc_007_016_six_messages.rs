@@ -1,5 +1,4 @@
-//! TC-007-016 "The six messages". Base run: an FT8 QSO of two standard callsigns without an
-//! activity; nothing changes while it runs.
+//! TC-007-016 "The six messages".
 
 mod common;
 
@@ -27,7 +26,8 @@ fn texts_after(b: &mut Bench, messages: Vec<DecodedMessage>) -> Vec<String> {
     texts
 }
 
-// Proves: TC-007-016-P
+// The other station needs the right reply at each step and the report from the selected signal.
+// Proves: TC-007-016
 #[test]
 fn a_qso_sends_tx1_to_tx5_as_its_state_changes() {
     let mut b = Bench::new();
@@ -44,8 +44,8 @@ fn a_qso_sends_tx1_to_tx5_as_its_state_changes() {
     assert_eq!(after, expected);
 }
 
-// Factor: otherStationPresent=callingCQ
-// Proves: TC-007-016-P
+// A CQ must give listening stations our callsign and grid locator so they can answer.
+// Proves: TC-007-016
 #[test]
 fn a_cq_sends_tx6() {
     let mut b = Bench::new();
@@ -53,8 +53,8 @@ fn a_cq_sends_tx6() {
     assert_eq!(text(&b), "CQ HB9BLA JN47");
 }
 
-// Factor: stationOperatingMode=ft4
-// Proves: TC-007-016-P
+// An FT4 station must get RR73 at Tx4 so it knows the exchange is complete.
+// Proves: TC-007-016
 #[test]
 fn an_ft4_qso_sends_rr73_as_tx4() {
     let mut b = Bench::ft4();
@@ -62,8 +62,8 @@ fn an_ft4_qso_sends_rr73_as_tx4() {
     assert_eq!(text(&b), "K1ABC HB9BLA RR73");
 }
 
-// Factor: activity=withoutActivity; the signal report at its edges, from the requirement
-// Proves: TC-007-016-E
+// A report needs the correct sign, width and range for the other station to decode it.
+// Proves: TC-007-016
 #[test]
 fn the_report_is_the_snr_in_its_range_with_sign_and_two_digits() {
     for (snr, report) in [
@@ -93,16 +93,16 @@ fn grid_exchange(activity: Activity, cq_word: &str) {
     assert_eq!(after, ["K1ABC HB9BLA R JN47", "K1ABC HB9BLA RRR"]);
 }
 
-// Factor: activity=gridTest
-// Proves: TC-007-016-P
+// NA VHF and ARRL Digi stations need the TEST call and our grid locator to score the QSO.
+// Proves: TC-007-016
 #[test]
 fn the_na_vhf_and_arrl_digi_messages_carry_the_grid_locator_and_test() {
     grid_exchange(Activity::NaVhf, "TEST");
     grid_exchange(Activity::ArrlDigi, "TEST");
 }
 
-// Factor: activity=wwDigi
-// Proves: TC-007-016-P
+// A WW Digi station needs the WW call and our locator to recognise the contest exchange.
+// Proves: TC-007-016
 #[test]
 fn the_ww_digi_messages_carry_the_grid_locator_and_ww() {
     grid_exchange(Activity::WwDigi, "WW");
@@ -127,8 +127,8 @@ fn written_exchange(
     assert_eq!(after, [tx3.as_str(), "K1ABC HB9BLA RRR"]);
 }
 
-// Factor: activity=fieldDay
-// Proves: TC-007-016-P
+// Field Day stations need our FD call, class and section to log the exchange.
+// Proves: TC-007-016
 #[test]
 fn the_field_day_messages_carry_the_station_s_exchange_and_fd() {
     let his = |ack| field_day(OWN, HIS, ack, "3A EMA");
@@ -136,8 +136,8 @@ fn the_field_day_messages_carry_the_station_s_exchange_and_fd() {
     written_exchange(Activity::FieldDay, "1D DX", cq, "1D DX", his);
 }
 
-// Factor: activity=rttyState
-// Proves: TC-007-016-P
+// A Roundup station needs our RU call, signal report and location to claim credit.
+// Proves: TC-007-016
 #[test]
 fn the_rtty_messages_carry_the_rst_with_the_station_s_exchange_and_ru() {
     let his = |ack| rtty(OWN, HIS, ack, 579, "MA");
@@ -145,8 +145,8 @@ fn the_rtty_messages_carry_the_rst_with_the_station_s_exchange_and_ru() {
     written_exchange(Activity::Rtty, "CT", cq, "549 CT", his);
 }
 
-// Factor: activity=rttySerial
-// Proves: TC-007-016-P
+// Roundup must send the operator's chosen serial so the other log matches ours.
+// Proves: TC-007-016
 #[test]
 fn the_rtty_messages_carry_the_contest_serial_or_a_fixed_one() {
     let his = |ack| rtty(OWN, HIS, ack, 579, "0013");
@@ -156,8 +156,8 @@ fn the_rtty_messages_carry_the_contest_serial_or_a_fixed_one() {
     written_exchange(Activity::Rtty, "0123", cq, "549 0123", his);
 }
 
-// Factor: activity=euVHF
-// Proves: TC-007-016-P
+// EU VHF needs both callsigns, the report, serial and full locator to identify the exchange.
+// Proves: TC-007-016
 #[test]
 fn the_eu_vhf_messages_carry_rs_serial_and_locator_of_six() {
     let mut b = Bench::under(Activity::EuVhf);
@@ -175,8 +175,8 @@ fn the_eu_vhf_messages_carry_rs_serial_and_locator_of_six() {
     assert_eq!(after, expected);
 }
 
-// Factor: activity=rttyState; the digit n of 5n9 at its edges, from the requirement
-// Proves: TC-007-016-E
+// A weak or strong signal must still yield a valid strength digit for Roundup.
+// Proves: TC-007-016
 #[test]
 fn the_digit_of_the_rst_follows_the_report_from_2_to_9() {
     for (snr, digit) in [
@@ -213,16 +213,16 @@ fn tx3_after(mode: OperatingMode, transmission_ms: i64, rr73_ms: i64) -> String 
 const TRANSMISSION_MS: i64 = LAST_TRANSMISSION_S * 1000;
 const RR73_MS: i64 = LAST_RR73_S * 1000;
 
-// Factor: activity=rttyTu, stationOperatingMode=ft4
-// Proves: TC-007-016-P
+// A prompt FT4 Roundup reply must thank the station that just signed off.
+// Proves: TC-007-016
 #[test]
 fn tx3_to_the_next_station_in_time_begins_with_the_thanks_to_the_previous_one() {
     let tx3 = tx3_after(Ft4, TRANSMISSION_MS, RR73_MS);
     assert_eq!(tx3, "TU; K1ABC HB9BLA R 549 CT");
 }
 
-// Factor: activity=rttyTu, stationOperatingMode=ft4; outside a time of the window, and in FT8; from the requirement
-// Proves: TC-007-016-N
+// A delayed reply or an FT8 reply must not thank an unrelated station.
+// Proves: TC-007-016
 #[test]
 fn tx3_thanks_nobody_outside_either_time_or_in_ft8() {
     for (mode, transmission_ms, rr73_ms) in [
@@ -235,8 +235,8 @@ fn tx3_thanks_nobody_outside_either_time_or_in_ft8() {
     }
 }
 
-// Factor: activity=rttyTu, stationOperatingMode=ft4; the times of the window set by a QSO, from the requirement
-// Proves: TC-007-016-P
+// Only a relevant RR73 should let the next Roundup reply thank the station we worked.
+// Proves: TC-007-016
 #[test]
 fn a_transmission_and_a_counted_rr73_set_the_times_the_station_keeps() {
     let mut b = Bench::with(|s| {
@@ -257,8 +257,8 @@ fn a_transmission_and_a_counted_rr73_set_the_times_the_station_keeps() {
     assert_eq!(b.values.borrow().last_transmission_start_ms, Some(started));
 }
 
-// Factor: activity=rttyTu, stationOperatingMode=ft4; an RR73 in the received message of a start, from the requirement
-// Proves: TC-007-016-P
+// An RR73 selected by the operator must also let the next reply acknowledge the last station.
+// Proves: TC-007-016
 #[test]
 fn an_rr73_to_the_station_in_the_received_message_of_a_start_opens_the_window() {
     let mut b = Bench::with(|s| {
@@ -277,8 +277,8 @@ fn an_rr73_to_the_station_in_the_received_message_of_a_start_opens_the_window() 
     assert_eq!(text(&b), "TU; W9XYZ HB9BLA R 549 CT");
 }
 
-// Factor: callsignForm=otherStationNonstandard
-// Proves: TC-007-016-P
+// The other station must see its full nonstandard callsign when we acknowledge and sign off.
+// Proves: TC-007-016
 #[test]
 fn a_nonstandard_other_station_stands_in_full_in_tx4_and_tx5_and_hashed_before() {
     let mut b = Bench::new();
@@ -309,8 +309,8 @@ fn shack(activity: Activity, callsign: &str, grid: &str) -> Bench {
     })
 }
 
-// Factor: callsignForm=ownNonstandard
-// Proves: TC-007-016-P
+// A nonstandard shack callsign must still identify us in calls and signoffs that omit the grid.
+// Proves: TC-007-016
 #[test]
 fn a_nonstandard_own_callsign_stands_in_full_in_tx1_tx4_tx5_and_tx6_without_grid() {
     let mut b = shack(Activity::None, OWN_FULL, OWN_GRID);
@@ -329,8 +329,8 @@ fn a_nonstandard_own_callsign_stands_in_full_in_tx1_tx4_tx5_and_tx6_without_grid
     assert_eq!(texts_after(&mut b, his.into()), expected);
 }
 
-// Factor: callsignForm=ownNonstandard; with a nonstandard other station, from the requirement
-// Proves: TC-007-016-N
+// Two nonstandard callsigns must not start a QSO whose messages cannot be sent.
+// Proves: TC-007-016
 #[test]
 fn two_nonstandard_callsigns_make_no_message_and_start_no_qso() {
     let mut b = shack(Activity::None, OWN_FULL, OWN_GRID);
@@ -338,8 +338,8 @@ fn two_nonstandard_callsigns_make_no_message_and_start_no_qso() {
     b.assert_not_started();
 }
 
-// Factor: activity=euVHF; the lengths of the callsigns and of the grid locator, from the requirement
-// Proves: TC-007-016-E
+// EU VHF must refuse calls that cannot fit both callsigns and the required locator.
+// Proves: TC-007-016
 #[test]
 fn eu_vhf_messages_need_a_locator_of_six_and_callsigns_that_fit() {
     // Callsigns of 10, 11 and 12 characters.
@@ -366,6 +366,7 @@ fn eu_vhf_messages_need_a_locator_of_six_and_callsigns_that_fit() {
     }
 }
 
+// Changing the grid locator must not give a station two different locations in one QSO.
 // Proves: TC-007-016
 #[test]
 fn a_changed_grid_locator_changes_the_messages_of_the_next_qso() {
@@ -378,8 +379,8 @@ fn a_changed_grid_locator_changes_the_messages_of_the_next_qso() {
     assert_eq!(text(&b), "K1ABC HB9BLA JN36");
 }
 
-// Factor: change=activityChanged
-// Proves: TC-007-016-P
+// A new activity must put its QSO exchange into the next reply before it goes out.
+// Proves: TC-007-016
 #[test]
 fn a_changed_activity_makes_the_message_anew_at_once() {
     let mut b = Bench::in_state(State::SignalReport);
@@ -389,8 +390,8 @@ fn a_changed_activity_makes_the_message_anew_at_once() {
     assert_eq!(b.step(), State::SignalReport.step());
 }
 
-// Factor: change=changedCannotMake
-// Proves: TC-007-016-P
+// An incomplete activity change must not leave the operator without a sendable reply.
+// Proves: TC-007-016
 #[test]
 fn a_changed_activity_whose_messages_cannot_be_made_leaves_the_message() {
     let mut b = Bench::in_state(State::SignalReport);
@@ -408,8 +409,8 @@ fn serial_qso() -> Bench {
     b
 }
 
-// Factor: change=serialChangedBeforeSent, activity=rttySerial
-// Proves: TC-007-016-P
+// A number taken elsewhere before we transmit must not be issued a second time.
+// Proves: TC-007-016
 #[test]
 fn a_serial_changed_before_the_message_is_sent_is_the_one_sent_and_told_once() {
     let mut b = serial_qso();
@@ -422,8 +423,8 @@ fn a_serial_changed_before_the_message_is_sent_is_the_one_sent_and_told_once() {
     assert_eq!(b.log.borrow().next_contest_serial(), 8);
 }
 
-// Factor: change=serialChangedAfterSent, activity=rttySerial
-// Proves: TC-007-016-P
+// Repeats must carry the serial the other station heard without spending another number.
+// Proves: TC-007-016
 #[test]
 fn a_serial_once_sent_stays_the_qso_s_and_is_told_no_more() {
     let mut b = serial_qso();
@@ -439,8 +440,8 @@ fn a_serial_once_sent_stays_the_qso_s_and_is_told_no_more() {
     assert_eq!(serials(&b.take()), [0i64; 0]);
 }
 
-// Factor: change=serialChangedAfterSent, activity=rttySerial; the next QSO, from the requirement
-// Proves: TC-007-016-P
+// A serial already on the air must stay used even when the operator halts the QSO.
+// Proves: TC-007-016
 #[test]
 fn a_qso_halted_after_its_serial_leaves_the_next_one_to_the_next_qso() {
     let mut b = serial_qso();
@@ -450,8 +451,8 @@ fn a_qso_halted_after_its_serial_leaves_the_next_one_to_the_next_qso() {
     assert_eq!(text(&b), "W9XYZ HB9BLA 549 0002");
 }
 
-// Factor: change=qsoExchangeChanged, activity=fieldDay
-// Proves: TC-007-016-P
+// An edited Field Day exchange must reach the next reply without losing the last usable text.
+// Proves: TC-007-016
 #[test]
 fn a_changed_exchange_of_the_station_stands_in_the_message_at_once() {
     let mut b = Bench::exchanging(Activity::FieldDay, "1D DX");

@@ -1,6 +1,4 @@
-//! TC-007-010 "The QSO goes on". Base run: a QSO in rogers whose Tx4 is RRR and has gone on the
-//! air (tx4Sent), without an activity, its message present, counts the other station's 73, alone
-//! in his period.
+//! TC-007-010 "The QSO goes on".
 
 mod common;
 
@@ -27,7 +25,7 @@ fn assert_in(b: &mut Bench, state: State, why: &str) {
     assert_eq!(ended(&calls), [false; 0], "{why}");
 }
 
-/// A QSO in rogers whose Tx4 has gone on the air (tx4Sent).
+/// A QSO in rogers whose Tx4 has gone on the air.
 #[track_caller]
 fn rogers_after_tx4(b: &mut Bench) {
     assert_eq!(b.step(), State::Rogers.step(), "inconclusive: in rogers");
@@ -47,7 +45,8 @@ fn in_rogers_after_tx4() -> Bench {
     b
 }
 
-// Proves: TC-007-010-P
+// A 73 after our RRR must finish the QSO so the operator gets one log entry.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_rogers_completes_the_qso() {
     let mut b = in_rogers_after_tx4();
@@ -55,8 +54,8 @@ fn his_73_in_rogers_completes_the_qso() {
     assert_completed(&mut b);
 }
 
-// Factor: tx4Sent=false
-// Proves: TC-007-010-P
+// If our RRR has not gone out, we owe the other station a 73 before logging.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_completes() {
     let mut b = Bench::in_state(State::Rogers);
@@ -67,6 +66,7 @@ fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_compl
     assert_completed(&mut b);
 }
 
+// A new station must get its own signoff even if we sent RRR to the last station.
 // Proves: TC-007-010
 #[test]
 fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
@@ -80,8 +80,8 @@ fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
     assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA 73"));
 }
 
-// Factor: tx4Sent=true; a Tx4 sent before a step back, from the requirement
-// Proves: TC-007-010-P
+// Repeating a report must not erase the RRR that earned the other station's 73.
+// Proves: TC-007-010
 #[test]
 fn a_tx4_sent_before_a_step_back_still_counts_when_rogers_comes_again() {
     let mut b = in_rogers_after_tx4();
@@ -109,22 +109,22 @@ fn same_period(tails: [&str; 2]) {
     }
 }
 
-// Factor: samePeriod=rogersThenReport, qsoState=inRogerSignalReport
-// Proves: TC-007-010-P
+// A report decoded after RRR in one period must not take back the signoff we owe.
+// Proves: TC-007-010
 #[test]
 fn his_rrr_then_his_report_in_one_period_go_to_signoff() {
     same_period(["RRR", "-12"]);
 }
 
-// Factor: samePeriod=reportThenRogers, qsoState=inRogerSignalReport
-// Proves: TC-007-010-P
+// A late RRR in the same period must take us past the report to our signoff.
+// Proves: TC-007-010
 #[test]
 fn his_report_then_his_rrr_in_one_period_go_to_signoff() {
     same_period(["-12", "RRR"]);
 }
 
-// Factor: qsoState=inRogerSignalReport; his RRR and his report one period of his apart, from the requirement
-// Proves: TC-007-010-E
+// A report repeated in a later period asks for another reply before we sign off.
+// Proves: TC-007-010
 #[test]
 fn his_report_in_his_next_period_after_his_rrr_steps_back() {
     let mut b = Bench::in_state(State::RogerSignalReport);
@@ -139,8 +139,8 @@ fn his_report_in_his_next_period_after_his_rrr_steps_back() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
 }
 
-// Factor: trigger=started
-// Proves: TC-007-010-N
+// Starting RRR alone must leave time for the other station to acknowledge it.
+// Proves: TC-007-010
 #[test]
 fn the_start_of_tx4_rrr_completes_nothing() {
     let mut b = Bench::in_state(State::Rogers);
@@ -149,8 +149,8 @@ fn the_start_of_tx4_rrr_completes_nothing() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RRR"));
 }
 
-// Factor: trigger=started; Tx4 RR73 and Tx5, from the requirement
-// Proves: TC-007-010-P
+// Starting our final RR73 or 73 must log the QSO without waiting for another reply.
+// Proves: TC-007-010
 #[test]
 fn the_start_of_tx4_rr73_or_of_tx5_completes_the_qso() {
     for (mode, state) in [(Ft4, State::Rogers), (Ft8, State::Signoff)] {
@@ -208,22 +208,22 @@ fn one_message(state: State, tail: &str) {
     }
 }
 
-// Factor: qsoState=inReplying
-// Proves: TC-007-010-N
+// A stray 73 while we are still calling must not cut the call short.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_replying_changes_nothing() {
     one_message(State::Replying, "73");
 }
 
-// Factor: qsoState=inSignalReport
-// Proves: TC-007-010-N
+// A 73 before we have exchanged reports must not skip the other station's report.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_signal_report_changes_nothing() {
     one_message(State::SignalReport, "73");
 }
 
-// Factor: qsoState=inRogerSignalReport
-// Proves: TC-007-010-P
+// Once we have his report, a 73 must let us sign off instead of repeating Tx3.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_roger_signal_report_gives_tx5() {
     one_message(State::RogerSignalReport, "73");
@@ -242,9 +242,7 @@ fn free_text(text: &str, frequency_hz: f64) -> DecodedMessage {
     }
 }
 
-/// A 73 in free text names nobody, so only its place on the band says that it is for the shack: up
-/// to 25 Hz from the Tx offset it ends the QSO; farther away it is another station's, and the QSO
-/// must not end by it.
+// A nearby free text can end the exchange, so a 73 beyond the tolerance must leave it alone.
 // Proves: TC-007-010
 #[test]
 fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
@@ -271,52 +269,52 @@ fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
     }
 }
 
-// Factor: qsoState=inSignoff
-// Proves: TC-007-010-N
+// A second 73 must leave our own signoff ready to send.
+// Proves: TC-007-010
 #[test]
 fn his_73_in_signoff_changes_nothing() {
     one_message(State::Signoff, "73");
 }
 
-// Factor: messageKind=grid
-// Proves: TC-007-010-P
+// A repeated locator asks for our report again so the other station can finish.
+// Proves: TC-007-010
 #[test]
 fn his_grid_in_rogers_steps_back_to_tx2() {
     one_message(State::Rogers, "FN42");
 }
 
-// Factor: messageKind=report
-// Proves: TC-007-010-P
+// A repeated report asks for our acknowledged report again before we sign off.
+// Proves: TC-007-010
 #[test]
 fn his_report_in_rogers_steps_back_to_tx3() {
     one_message(State::Rogers, "-12");
 }
 
-// Factor: messageKind=rogerReport
-// Proves: TC-007-010-N
+// Repeating an acknowledged report must keep our RRR ready for a station that missed it.
+// Proves: TC-007-010
 #[test]
 fn his_r_and_report_in_rogers_leaves_tx4() {
     one_message(State::Rogers, "R-12");
 }
 
-// Factor: messageKind=roger
-// Proves: TC-007-010-P
+// An RR73 while we send RRR must give the other station a final 73.
+// Proves: TC-007-010
 #[test]
 fn his_rr73_in_rogers_gives_tx5() {
     one_message(State::Rogers, "RR73");
 }
 
-// Factor: messageKind=other
-// Proves: TC-007-010-N
+// A message without a QSO exchange must not displace the RRR we still owe.
+// Proves: TC-007-010
 #[test]
 fn his_message_without_exchange_in_rogers_changes_nothing() {
     one_message(State::Rogers, "");
 }
 
-// Factor: qsoState=inReplying, messageKind=grid; every other pair of state and message, from the requirement
-// Proves: TC-007-010-P
+// Each reply must fit the current step so a repeat cannot skip a needed message or log too soon.
+// Proves: TC-007-010
 #[test]
-fn every_state_goes_on_with_every_message_as_the_life_says() {
+fn each_message_gets_the_reply_due_at_each_step() {
     for state in State::WITH_A_STATION {
         for tail in HIS_TAILS {
             one_message(state, tail);
@@ -324,8 +322,8 @@ fn every_state_goes_on_with_every_message_as_the_life_says() {
     }
 }
 
-// Factor: tx4=rr73
-// Proves: TC-007-010-P
+// A late 73 after our FT4 RR73 must not create a second record.
+// Proves: TC-007-010
 #[test]
 fn in_ft4_the_tx4_rr73_completes_before_his_73_which_then_starts_nothing() {
     let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
@@ -339,8 +337,8 @@ fn in_ft4_the_tx4_rr73_completes_before_his_73_which_then_starts_nothing() {
     b.assert_not_started();
 }
 
-// Factor: tx4=rr73, tx4Sent=false; from the requirement
-// Proves: TC-007-010-P
+// An early 73 in FT4 still needs an answer if our RR73 never went out.
+// Proves: TC-007-010
 #[test]
 fn in_ft4_his_73_before_the_tx4_rr73_went_on_the_air_gives_tx5() {
     let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
@@ -349,6 +347,7 @@ fn in_ft4_his_73_before_the_tx4_rr73_went_on_the_air_gives_tx5() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
 }
 
+// A Fox answering a silent Hound must still get the report it needs to finish.
 // Proves: TC-007-010
 #[test]
 fn the_fox_s_report_after_the_hound_s_calling_limit_goes_on_and_sends_again() {
@@ -361,8 +360,8 @@ fn the_fox_s_report_after_the_hound_s_calling_limit_goes_on_and_sends_again() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
 }
 
-// Factor: counted=notCounted
-// Proves: TC-007-010-N
+// A message for another station or in our own period must not finish our QSO.
+// Proves: TC-007-010
 #[test]
 fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
     let mut b = in_rogers_after_tx4();
@@ -375,8 +374,8 @@ fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
     assert_eq!(b.qso.dialogue(), before);
 }
 
-// Factor: counted=notCounted, qsoState=inSignalReport, messageKind=rogerReport; the same message twice, from the requirement
-// Proves: TC-007-010-N
+// A second decode of one message must not undo a later report or inflate the dialogue.
+// Proves: TC-007-010
 #[test]
 fn a_message_decoded_twice_in_a_period_counts_once() {
     // His R and report gives rogers, his report rogerSignalReport, both from signalReport: the
@@ -395,8 +394,8 @@ fn a_message_decoded_twice_in_a_period_counts_once() {
     assert_eq!((last.text.as_str(), last.count), ("HB9BLA K1ABC -12", 1));
 }
 
-// Factor: counted=fromOtherStation; his callsign as a hash filled in, from the requirement
-// Proves: TC-007-010-P
+// A resolved hash must let the right station finish even when its full callsign is missing.
+// Proves: TC-007-010
 #[test]
 fn a_message_with_his_hash_filled_in_counts() {
     let mut b = in_rogers_after_tx4();
@@ -420,8 +419,8 @@ fn his_73_under(activity: Activity, exchange: Option<&str>, his: DecodedMessage)
     b
 }
 
-// Factor: activity=gridQSOExchange
-// Proves: TC-007-010-P
+// A 73 after a grid exchange must log the QSO even though no signal report was due.
+// Proves: TC-007-010
 #[test]
 fn his_73_completes_a_qso_whose_exchange_is_the_grid_locator() {
     let mut b = his_73_under(Activity::WwDigi, None, to_me("R FN42"));
@@ -429,8 +428,8 @@ fn his_73_completes_a_qso_whose_exchange_is_the_grid_locator() {
     assert_completed(&mut b);
 }
 
-// Factor: activity=qsoExchangeFamily
-// Proves: TC-007-010-P
+// A Field Day station must be able to finish after exchanging class and section.
+// Proves: TC-007-010
 #[test]
 fn his_73_completes_a_field_day_qso() {
     let his = field_day(OWN, HIS, true, "3A EMA");
@@ -439,8 +438,8 @@ fn his_73_completes_a_field_day_qso() {
     assert_completed(&mut b);
 }
 
-// Factor: activity=euVHF
-// Proves: TC-007-010-P
+// An EU VHF station must be able to finish after exchanging serials and locators.
+// Proves: TC-007-010
 #[test]
 fn his_73_completes_an_eu_vhf_qso() {
     let his = eu_vhf(OWN, HIS, true, 57, 13, "FN42AX");
@@ -449,8 +448,8 @@ fn his_73_completes_an_eu_vhf_qso() {
     assert_completed(&mut b);
 }
 
-// Factor: activity=euVHFOtherHash
-// Proves: TC-007-010-N
+// An unknown or unrelated EU VHF hash must not change the reply to our station.
+// Proves: TC-007-010
 #[test]
 fn an_eu_vhf_message_with_another_hash_does_not_count() {
     let his = eu_vhf(OWN, HIS, true, 57, 13, "FN42AX");
@@ -484,10 +483,8 @@ fn classed(activity: Activity, exchange: Option<&str>, his: impl Fn(bool) -> Dec
     assert_in(&mut b, State::Rogers, &why);
 }
 
-// Factor: activity=gridQSOExchange, qsoState=inSignalReport, messageKind=report; his exchange without and with R, from the requirement
-// Factor: activity=qsoExchangeFamily, qsoState=inSignalReport, messageKind=report; from the requirement
-// Factor: activity=euVHF, qsoState=inSignalReport, messageKind=report; from the requirement
-// Proves: TC-007-010-P
+// Each contest needs its own QSO exchange acknowledged at the right step to earn credit.
+// Proves: TC-007-010
 #[test]
 fn his_exchange_of_the_activity_counts_as_a_report_and_with_r_as_r_and_report() {
     for activity in [Activity::NaVhf, Activity::WwDigi, Activity::ArrlDigi] {
@@ -507,8 +504,8 @@ fn his_exchange_of_the_activity_counts_as_a_report_and_with_r_as_r_and_report() 
     });
 }
 
-// Factor: activity=qsoExchangeFamily, qsoState=inSignalReport, messageKind=report; an exchange of another activity, from the requirement
-// Proves: TC-007-010-N
+// A message for another contest must not move our QSO past its own exchange.
+// Proves: TC-007-010
 #[test]
 fn an_exchange_of_another_activity_counts_as_no_message() {
     let field = || field_day(OWN, HIS, false, "3A EMA");
@@ -540,8 +537,8 @@ fn an_exchange_of_another_activity_counts_as_no_message() {
     }
 }
 
-// Factor: trigger=started, qsoState=inSignoff; a transmission of the QSO before, from the requirement
-// Proves: TC-007-010-N
+// A delayed transmission notice must not log the station we just started calling.
+// Proves: TC-007-010
 #[test]
 fn a_late_start_of_the_previous_qso_s_message_completes_no_new_qso() {
     let mut b = Bench::in_state(State::Signoff);
@@ -555,8 +552,8 @@ fn a_late_start_of_the_previous_qso_s_message_completes_no_new_qso() {
     assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA 73"));
 }
 
-// Factor: trigger=otherStationMessage, messageKind=report; a report beyond the range, from the requirement
-// Proves: TC-007-010-E
+// An outlying decoded report must stay within the range the QSO can use.
+// Proves: TC-007-010
 #[test]
 fn his_report_is_kept_within_the_range() {
     for (given, kept) in [(231, 49), (50, 49), (49, 49), (-50, -50)] {

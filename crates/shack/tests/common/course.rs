@@ -295,7 +295,7 @@ impl Course {
     }
 
     /// The report the shack gives in a QSO started on this message, heard before: its SNR with its
-    /// sign and two digits ('CL-010-01', 'CL-010-12').
+    /// sign and two digits ('CL-010-12').
     #[track_caller]
     pub fn report_for(&self, content: &str) -> String {
         let heard = self.program.heard(A, content).expect("heard before");

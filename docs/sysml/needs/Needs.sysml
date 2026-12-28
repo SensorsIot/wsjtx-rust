@@ -327,45 +327,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-001'> 'A QSO carried on and logged' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the operator starts or asks for, and what is sent and logged. In FT4 where
-                   nothing else is said. */
-            enum stationCalled {
-                doc /* The operator double-clicks a station that calls CQ. The QSO runs to its end,
-                       the page shows each step, and the shack log and the external log each get it
-                       once. */
-            }
-            enum cqWithSplit {
-                doc /* The operator calls CQ with the split fakeIt and a Tx offset outside the range
-                       in which the audio is played. A station answers in more than one period: the
-                       CQ goes on, and nothing is sent to it until he double-clicks it. The QSO is
-                       logged once. The dial moves for each transmission and is set back after it.
-                       */
-            }
-            enum emergencyHalt {
-                doc /* The operator asks for an emergency halt in the middle of a transmission,
-                       before the last message of the QSO: the transmitter is off at once, nothing
-                       more is sent, and nothing is logged. */
-            }
-            enum dxpedition {
-                doc /* In FT8 the operator selects the special activity hound and double-clicks the
-                       DXpedition: the QSO runs by the Hound's rules to its end and is logged once.
-                       */
-            }
-        }
-        in course : Course default Course::stationCalled {
-            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> shack.stations.ui.controls.manualCQPort.startCQ;
-            ref :> shack.haltRequestPort.emergencyHaltRequest;
-            ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.stations.strategySelectionPort.setSpecialActivity;
-            ref :> shack.settings.split; ref :> shack.stations.transmit.txOffset;
-            ref :> shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
-            ref :> shack.stations.qso.dialogue; ref :> shack.stations.transmit.onAir;
-            ref :> shack.shackLog.records;
-            ref :> shack.shackLog.externalLogPort.completedQSO; }
         objective {
             verify 'FR-028';
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {

@@ -1,4 +1,4 @@
-//! QSO::dialogue ('CL-050-06').
+//! The active exchange, including the history a resumed QSO can carry forward.
 
 use crate::limits::dialogue_limits;
 use crate::port::DialogueEntry;

@@ -15,7 +15,7 @@ use crate::reading::{within_report_range, Class, Party, Reading, Said};
 /// for its period.
 const REMEMBERED_MESSAGES: usize = 32;
 
-/// The states of QSO::life::active.
+/// The current reply determines both the outgoing message and receive's decoding hints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Calling,
@@ -74,14 +74,20 @@ impl Step {
     /// Where a counted message takes the QSO when no Hound runs; `tx4_sent`: a Tx4 of the QSO has
     /// gone on the air.
     pub fn after(self, class: Class, tx4_sent: bool) -> Next {
+        // WSJT-X lets the operator choose each message with Auto Seq off. Here the operator
+        // chooses the station. There is no message selector, so each reply follows the decode.
         match (class, self) {
             (_, Self::Calling) | (Class::Other, _) => Next::Stay,
             (Class::Grid, _) => Next::Go(Self::SignalReport),
             (Class::Report, _) => Next::Go(Self::RogerSignalReport),
             (Class::RogerReport, _) => Next::Go(Self::Rogers),
+            // In WSJT-X a plain 73 at RogerReport can leave Tx3 repeating until the watchdog
+            // stops it. We have his report, so send one 73 to close the exchange.
             (Class::Rogers, _) | (Class::Signoff, Self::RogerSignalReport) => {
                 Next::Go(Self::Signoff)
             }
+            // WSJT-X can request logging at Rogers before RRR has gone out. Without a Tx4
+            // on the air he still needs our acknowledgement, so let Tx5 complete the QSO.
             (Class::Signoff, Self::Rogers) if tx4_sent => Next::Complete,
             (Class::Signoff, Self::Rogers) => Next::Go(Self::Signoff),
             (Class::Signoff, _) => Next::Stay,
@@ -197,7 +203,7 @@ pub struct Active {
     tx4_periods: BTreeSet<i64>,
     /// The period of a Tx4 RRR on the air whose end is still to come.
     pub rrr_on_air: Option<i64>,
-    /// tx4Completed: a Tx4 RRR has gone out to its end.
+    /// A Tx4 RRR has gone out to its end.
     tx4_completed: bool,
     /// His periods with an R and signal report to the shack.
     roger_report_periods: BTreeSet<i64>,
@@ -279,7 +285,7 @@ impl Active {
         self.first_tx3_ms = earlier.first_tx3_ms.or(self.first_tx3_ms);
     }
 
-    /// tx4Sent: a Tx4 has gone on the air.
+    /// A Tx4 has gone on the air.
     pub fn tx4_sent(&self) -> bool {
         !self.tx4_periods.is_empty()
     }
@@ -295,6 +301,8 @@ impl Active {
 
     /// Whether an end now completes it, whatever ends it ('CL-010-02').
     pub fn completes_at_end(&self) -> bool {
+        // WSJT-X leaves an unanswered RRR to the operator's Log QSO command. We have no
+        // such prompt. Preserve the exchange on departure only if a whole RRR went out.
         self.step == Step::Rogers && self.tx4_completed
     }
 
@@ -401,6 +409,8 @@ impl Active {
 
     /// What the Hound does at a Fox's signal report: its answer, and the Tx offset it asks for.
     pub fn take_fox_report(&mut self, message: &DecodedMessage) -> i64 {
+        // Treat a direct start like a decoded Fox report so repeated replies alternate
+        // frequencies as in WSJT-X HoundTransmissionPolicy.cpp.
         const FOX_IS_LOW_HZ: i64 = 600;
         const SHIFT_HZ: i64 = 300;
         self.report_db = within_report_range(message.snr_db);

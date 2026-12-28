@@ -49,17 +49,11 @@ pub enum Said {
 /// The classes of the messages to the shack's callsign.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
-    /// GridReceived.
     Grid,
-    /// SignalReportReceived.
     Report,
-    /// RogerSignalReportReceived.
     RogerReport,
-    /// RogersReceived.
     Rogers,
-    /// SignoffReceived.
     Signoff,
-    /// None of them.
     Other,
 }
 
@@ -222,7 +216,7 @@ pub fn free_text_says_73(text: &str) -> bool {
             .any(|word| matches!(word, "73" | "RR73"))
 }
 
-/// A signal report brought into signalReportRange.
+/// A decoded report can exceed the range a QSO can send.
 pub fn within_report_range(report_db: i32) -> i32 {
     report_db.clamp(
         signal_report_range::MINIMUM_DB,
