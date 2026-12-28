@@ -141,12 +141,11 @@ package WsjtRustShackLogRequirements {
              end the start counts ('qso_date' and 'time_on'). Two callsigns are the same only when
              all their characters are, without regard to letter case: K1ABC and K1ABC/P are two
              stations.
-             While a contest is selected (settingsPort.selectedContest), its own rule decides in the
-             place of that time: such a record counts only when it is counted for the contest
-             ('CL-063-09') and a new QSO on that band and in that OperatingMode would be a duplicate
-             QSO of it by the contest's DuplicateQSORule. So a QSO logged before the contest was
-             selected does not count, and under perBandGrid gridLocators names the grid locators
-             that do, unless a counted record has none.
+             While a contest is selected (settingsPort.selectedContest), that time does not matter:
+             such a record puts him there when it was logged under the contest since its selection,
+             by the 'contest_id' and the start as 'CL-063-09' says, also where the contest's count
+             leaves it out as a duplicate QSO. Under perBandGrid it does so for its grid locator
+             only (gridLocators), one without a grid locator for every one.
              It counts whichever station of the shack logged the QSO, also one of a log import; a
              QSO not logged (CL-010-04) does not count. */
         require 'CL-010-04' { in :>> shackLog = shackLog; }

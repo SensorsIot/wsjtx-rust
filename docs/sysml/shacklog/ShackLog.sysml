@@ -238,8 +238,8 @@ package WsjtRustShackLog {
             doc /* The longest value of a field. */
         }
         attribute inLogHours : Integer = 24 {
-            doc /* How long after its end a QSO keeps its other station in the log already
-                   ('CL-010-50'). */
+            doc /* How long after its end a QSO keeps its other station in the log already, while no
+                   contest is selected ('CL-010-50'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
     }
@@ -252,8 +252,8 @@ package WsjtRustShackLog {
         attribute band : String;
         attribute operatingMode : OperatingMode;
         attribute gridLocators : String[0..*] {
-            doc /* The first four characters of each grid locator with which he is, where the
-                   contest selected counts by it; empty: whatever his grid locator. */
+            doc /* Under a contest with perBandGrid the first four characters of each grid locator
+                   with which he is; empty: whatever his grid locator. */
         }
         attribute endMs : Integer {
             doc /* The end of the latest QSO that puts him there, its start where the record has

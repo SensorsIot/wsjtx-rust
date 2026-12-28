@@ -1228,13 +1228,14 @@ WorkedBefore:
 in the log already:
   group: value
   is: "Said of a station with which the present CallsignLog holds a QSO on the band and in the
-    OperatingMode that ended a short time ago or, while a contest is selected, that it counts."
+    OperatingMode: one that ended a short time ago or, while a contest is selected, one logged
+    under it since its selection."
   for: "A station is worked and logged once, and one that did not copy the shack's last message
     gets it again instead of a second QSO."
   limits: "The shack log judges it from its records, for every station of the shack alike, so it
-    holds after a new start too. A callsign with an addition is another station. While a contest
-    is selected, its rule on the duplicate QSO decides in place of the time. Ranking gives such a
-    station no rank unless it calls, and its message to the shack begins no QSO. One the operator
+    holds after a new start too. A callsign with an addition is another station; under a
+    contest that counts by grid locator, so is one from another grid. Whether the contest counts
+    the QSO or leaves it out as a duplicate QSO does not matter. Ranking gives such a station no rank unless it calls, and its message to the shack begins no QSO. One the operator
     begins on its CQ gives no second log entry."
   not: [WorkedBefore, duplicate QSO]
   source: "ours"
