@@ -634,7 +634,7 @@ QSO:
     is not ready; a HaltQSO ends it, or a start in its place unless it goes on. It completes by its
     RR73 or 73 sent, his 73 after its RRR, as a Hound the Fox's RR73, or, in RRR, at its end once
     one went out in full. Unlogged, it goes on at a start that soon calls him again. Logged, never:
-    a repeat gets an answer, as no QSO."
+    a repeat gets at most an answer, as no QSO."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
@@ -1255,7 +1255,8 @@ RankedMessage:
 RetryPause:
   group: value
   is: "The time after a QSO with a station has ended in which that station has no rank unless it
-    calls; after a QSO that ended unlogged, a repeat of what it sent last is no call."
+    calls. A repeat of what it sent last is no call; for the station logged last ranking limits
+    the calls by the number of answers instead."
   for: "A station just worked or given up is not called again at once, and the others get their
     turn."
   limits: "Ranking owns it, for the station's callsign on the band and in the
@@ -1804,7 +1805,7 @@ messageToSend:
     until it changes."
   for: "The QSO decides what is sent, transmit only when."
   limits: "The QSO owns it and makes it by its reply rule; nobody else chooses the next
-    message. It is absent outside an active QSO and after a Hound's limit; a repeat of the
+    message. It is absent outside an active QSO and after a Hound's limit; an answer to the
     station logged last brings the last message back for one transmission. Transmit sends it as
     it stands when transmit gives the audio (Waveform)."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
