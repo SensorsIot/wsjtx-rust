@@ -601,7 +601,7 @@ package WsjtRustQSORequirements {
              messageToSend another text than at the last list taken, or before the first list than
              at the CallStation. */
         @CoderChoice { what = "a transmission from before the CallStation counts as no call"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {

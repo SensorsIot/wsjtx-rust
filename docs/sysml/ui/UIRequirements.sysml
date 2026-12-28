@@ -191,7 +191,7 @@ package WsjtRustUIRequirements {
                 + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
                 + "all at full size where this rule says so";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -535,7 +535,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X's single click gives nothing; here every click gives the DX call, the "
                 + "rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
@@ -639,7 +639,7 @@ package WsjtRustUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-037-02'> 'The error field' {
@@ -790,7 +790,7 @@ package WsjtRustUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
@@ -831,7 +831,7 @@ package WsjtRustUIRequirements {
              begins ('CL-039-37'), a line of its own, apart from the QSO in progress, reads
              'Next: <callsign>', with its startRefusal in words where it has one, and a Cancel
              beside it, which gives Auto the DropNextStation. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {

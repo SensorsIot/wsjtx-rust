@@ -24,7 +24,7 @@ package WsjtRustAutoRequirements {
              took or of a QSOEnded. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-35'> 'What the operator cannot do while Auto is on' {
@@ -52,7 +52,7 @@ package WsjtRustAutoRequirements {
              Halt QSO, Emergency halt, a Tune switched off, Auto switched off and all else that
              'CL-119-09' always lets pass pass here too. Auto's own starts and its requests for a Tx
              offset are no requests of the operator. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
@@ -66,7 +66,7 @@ package WsjtRustAutoRequirements {
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-37'> 'The station the operator chooses comes before Auto\'s next choice' {
@@ -98,7 +98,7 @@ package WsjtRustAutoRequirements {
              changes. The reason goes to the operator as the startRefusal of nextStation until the
              next double-click that is not refused at once, cancel or Halt QSO. What is refused at
              the double-click itself is answered by a StartRefused over the port it came by. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-063'>
@@ -159,7 +159,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -309,7 +309,7 @@ package WsjtRustAutoRequirements {
              CL-039-05 holds instead.
              The CallStation takes the place of the QSO as a double-click does ('CL-111-02'). He is
              not given up, and left does not name him ('CL-010-46'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
@@ -371,7 +371,7 @@ package WsjtRustAutoRequirements {
              it. It is absent once the last list of the pause is counted, and with cqQuietPeriods
              0. */
         @CoderChoice { what = "cqPauseLeft at the pause's end"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-09'> 'The Tx offset choice' {

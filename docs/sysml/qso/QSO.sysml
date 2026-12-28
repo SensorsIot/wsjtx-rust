@@ -552,7 +552,7 @@ package WsjtRustQSO {
 
     attribute def QSOCounts {
         doc /* What is counted for a QSO with a station ('CL-010-44', 'CL-010-45'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute hasProgressed : Boolean {
             doc /* The QSO has had progress since the counts began. */
         }

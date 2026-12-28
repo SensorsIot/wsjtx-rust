@@ -1183,7 +1183,7 @@ package WsjtRustShack {
             doc /* The operator's double-click on a RankedMessage in Band Activity while Auto is on
                    asks Auto to call its station next; Auto gives back a StartRefused to a choice
                    refused at once ('CL-039-37'). It flows both ways. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
             to [1] manualSelector.manualCQPort {
@@ -1201,7 +1201,7 @@ package WsjtRustShack {
             to [0..1] auto.rxFrequencyChoicePort {
             doc /* As autoChoice, for a double-click on a message in Rx Frequency. It flows both
                    ways. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection rxFrequencyRanking connect [1] ranking.rxFrequencyRankingPort
             to [1] ui.rxFrequency.rankingPort {

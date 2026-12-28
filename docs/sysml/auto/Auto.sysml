@@ -75,7 +75,7 @@ package WsjtRustAuto {
     }
 
     attribute def NextStation {
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute startRefusal : StartRefusal[0..1] {
             doc /* Why the call of him began nothing: he waits no more. Absent while he waits. */
@@ -84,7 +84,7 @@ package WsjtRustAuto {
 
     item def DropNextStation {
         doc /* The operator drops the next station; without one it changes nothing. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def WaitReason {
