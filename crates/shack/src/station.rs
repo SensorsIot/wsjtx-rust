@@ -81,6 +81,46 @@ pub trait StationReadersSeam {
     /// is gone, which a change of the radio settings brings too, and at ShutDownStation, also when
     /// it was false already ('CL-008-20').
     fn transmit_allowed(&mut self, transmit_allowed: bool);
+    /// OwnStation::journalPort, StationJournalPort::stationHalted: each halt, before what it does.
+    /// The port's actDone comes from the thread of the station, which gives the acts to their
+    /// owners.
+    fn station_halted(&mut self, station_halted: StationHalted);
+}
+
+/// An act of the operator or an agent, and what came of it ('CL-081-02').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ActDone {
+    /// The act in words, with the message it was on.
+    pub act: String,
+    pub outcome: ActOutcome,
+    /// The owner's reason, as its answer gives it; present with `Refused` alone.
+    pub refusal_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ActOutcome {
+    Taken,
+    /// Also of a message that the station has not ('CL-003-08').
+    Refused,
+    /// Auto is on ('CL-039-35').
+    HeldBack,
+    /// Dropped at an emergency halt ('CL-008-20'), or in the station's shutdown.
+    DroppedAtHalt,
+}
+
+/// The station has halted its QSO and its transmit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StationHalted {
+    pub station_halt: StationHalt,
+    /// Present with `EmergencyHalt` alone.
+    pub halt_cause: Option<HaltCause>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StationHalt {
+    EmergencyHalt,
+    SliceGone,
+    Shutdown,
 }
 
 /// The attributes the station owns, but transmitAllowed, which StationReadersSeam::transmit_allowed
@@ -228,6 +268,7 @@ impl OwnStation {
             match self.life {
                 StationLife::Startup if slice_live => self.life = StationLife::Receive,
                 StationLife::Receive | StationLife::Transmit if !slice_live => {
+                    self.tell_halt(StationHalt::SliceGone, None);
                     self.halt_transmit();
                     self.seams.qso.halt_qso();
                     self.life = StationLife::Startup;
@@ -345,6 +386,7 @@ impl OwnStation {
         if self.in_shutdown() {
             return;
         }
+        self.tell_halt(StationHalt::EmergencyHalt, Some(halt_cause));
         self.halt_transmit();
         if self.life == StationLife::Transmit {
             self.life = StationLife::Receive;
@@ -362,6 +404,7 @@ impl OwnStation {
         if self.in_shutdown() {
             return;
         }
+        self.tell_halt(StationHalt::Shutdown, None);
         self.halt_transmit();
         self.seams.qso.halt_qso();
         self.life = StationLife::Shutdown;
@@ -482,6 +525,13 @@ impl OwnStation {
     fn halt_transmit(&mut self) {
         self.transmit_allowed = false;
         self.seams.readers.transmit_allowed(false);
+    }
+
+    fn tell_halt(&mut self, station_halt: StationHalt, halt_cause: Option<HaltCause>) {
+        self.seams.readers.station_halted(StationHalted {
+            station_halt,
+            halt_cause,
+        });
     }
 
     /// What runs and uses the operatingMode ('CL-119-09').

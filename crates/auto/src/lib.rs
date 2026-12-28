@@ -7,6 +7,7 @@
 //! - TransmitSeam hands its SetTxOffset, which is `Send`, to the station's Transmit on the radio
 //!   thread, before what the QSO gives Transmit for the start that follows. Its filler puts it in
 //!   that thread's queue and does not wait.
+//! - JournalSeam hands its items to the thread that writes the journal, and does not wait.
 //! - What SettingsSeam and TransmitSeam read is the value as its owner's thread last published it.
 
 #![forbid(unsafe_code)]
@@ -21,8 +22,11 @@ mod seams;
 
 pub use limits::move_off_limits;
 pub use part::{Auto, AutoSeams};
-pub use port::{DropNextStation, NextStation, WaitReason};
+pub use port::{
+    AutoStart, AutoStartReason, DropNextStation, DropReason, NextStation, NextStationDropped,
+    NextStationWaits, WaitReason,
+};
 pub use seams::{
-    QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
-    TransmitSeam,
+    JournalSeam, QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute,
+    StationSeam, TransmitSeam,
 };

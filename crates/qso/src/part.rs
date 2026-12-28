@@ -15,14 +15,15 @@ use crate::limits::tu_window;
 use crate::messages::{self, Basis, Own, Text, Tx4Form};
 use crate::port::{
     CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount,
-    LeaveReason, Leaving, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset,
-    StartCQ, StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
+    LeaveReason, Leaving, LogHandover, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause,
+    QSOEnded, QSOFinished, SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionCompleted,
+    TransmissionStarted,
 };
 use crate::reading::{free_text_says_73, within_report_range, Class, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
 use crate::seams::{
-    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
-    ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+    FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam,
+    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
 use crate::unlogged::{Alike, Logged, LoggedQSOs, UnloggedQSOs};
@@ -47,6 +48,8 @@ pub struct QSOSeams {
     pub fox_verification: Box<dyn FoxVerificationSeam>,
     /// The PC's random source; in the product OperatingSystemRandom.
     pub random: Box<dyn RandomSeam>,
+    /// QSO::journalPort.
+    pub journal: Box<dyn JournalSeam>,
 }
 
 const MINUTE_MS: i64 = 60_000;
@@ -213,7 +216,7 @@ impl QSO {
     /// StartPort::haltQSO, HaltQSOPort::haltQSO and the station's own HaltQSO.
     pub fn halt_qso(&mut self, _halt_qso: HaltQSO) {
         if self.active.is_some() {
-            self.end(QSOEnd::Halted, None);
+            self.end(QSOEndCause::HaltQsoGiven, None, None);
         } else if self.answer.take().is_some() {
             self.publish();
         }
@@ -342,7 +345,7 @@ impl QSO {
         };
         let Some(message_to_send) = active.message_to_send().map(str::to_string) else {
             if !is_hound {
-                self.end(QSOEnd::Halted, Some(start_ms));
+                self.end(QSOEndCause::HoundLimit, None, Some(start_ms));
             }
             return;
         };
@@ -407,7 +410,7 @@ impl QSO {
         } else {
             active.cq_calls_made += 1;
             if active.cq_calls_made >= self.keys().cq_calls {
-                self.end(QSOEnd::CqCallsMade, Some(sent.period_start_ms));
+                self.end(QSOEndCause::CqCallsMade, None, Some(sent.period_start_ms));
                 return;
             }
         }
@@ -437,7 +440,7 @@ impl QSO {
             StationAttribute::ReceiveReady => {
                 self.follow_station();
                 if !self.seams.station.receive_ready() && self.other_callsign().is_some() {
-                    self.end(QSOEnd::Halted, None);
+                    self.end(QSOEndCause::ReceiveNotReady, None, None);
                 }
             }
         }
@@ -595,8 +598,12 @@ impl QSO {
     /// The QSO a start replaces, and that does not go on at it, ends: one its RRR has completed is
     /// logged before anything of the new one is given ('CL-011-04').
     fn end_replaced(&mut self, replaced: Option<Active>) {
-        if let Some(ended) = replaced.filter(Active::completes_at_end) {
-            self.log_at_end(&ended);
+        if let Some(ended) = replaced {
+            let log_handover = match ended.completes_at_end() {
+                true => self.log_at_end(&ended),
+                false => LogHandover::NotCompleted,
+            };
+            self.finished(&ended, QSOEndCause::NewStart, None, log_handover);
         }
     }
 
@@ -1022,7 +1029,7 @@ impl QSO {
             let now_ms = self.now_ms();
             if let Some(active) = &mut self.active {
                 if active.step == Step::Calling {
-                    self.end(QSOEnd::Halted, None);
+                    self.end(QSOEndCause::ActivityChanged, None, None);
                     return;
                 }
                 if active.step != Step::RogerSignalReport {
@@ -1102,32 +1109,33 @@ impl QSO {
         self.follow_dial();
         if let Some(ended) = self.active.take() {
             let dial_hz = self.seams.receive.actual_dial_frequency_hz();
-            self.log(&ended, dial_hz, 0);
+            let log_handover = self.log(&ended, dial_hz, 0);
+            self.finished(&ended, QSOEndCause::Completed, None, log_handover);
         }
         self.tell_ended(QSOEnd::Logged, Some(period_start_ms));
     }
 
     /// Logs a QSO that its RRR has completed, at its end ('CL-010-02').
-    fn log_at_end(&mut self, ended: &Active) {
+    fn log_at_end(&mut self, ended: &Active) -> LogHandover {
         let answers = ended.tx4_answers(self.period_ms());
-        self.log(ended, ended.dial_hz, answers);
+        self.log(ended, ended.dial_hz, answers)
     }
 
     /// Gives a QSO that completes to the shack log and remembers it, but not one of the Hound
     /// ('CL-010-42'); the one kept of the same station goes ('CL-010-34'). After a logged QSO, one
     /// without a signal report of the shack gives nothing ('CL-085-02'). `dial_hz`: the dial
     /// frequency of its record; `answers`: the number its answers begin at.
-    fn log(&mut self, active: &Active, dial_hz: Option<f64>, answers: u32) {
+    fn log(&mut self, active: &Active, dial_hz: Option<f64>, answers: u32) -> LogHandover {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
         let Some(other) = active.other.clone() else {
-            return;
+            return LogHandover::NotCompleted;
         };
         let alike = self.alike_of(active);
         if let Some(alike) = &alike {
             // A start in its place has kept the completing QSO itself by now.
             self.unlogged.take(alike, now_ms);
             if self.logged.find(alike).is_some() && !active.has_sent_report() {
-                return;
+                return LogHandover::LoggedAlready;
             }
         }
         let written = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
@@ -1161,6 +1169,24 @@ impl QSO {
         if let Some(alike) = alike.filter(|_| self.activity != Activity::Hound) {
             self.logged.remember(alike, now_ms, answers);
         }
+        LogHandover::HandedOver
+    }
+
+    /// Tells the journal of an ended QSO or CQ.
+    fn finished(
+        &mut self,
+        ended: &Active,
+        end_cause: QSOEndCause,
+        leave_reason: Option<LeaveReason>,
+        log_handover: LogHandover,
+    ) {
+        let other = ended.other.as_ref();
+        self.seams.journal.qso_finished(QSOFinished {
+            other_callsign: other.map(|other| other.callsign.clone()),
+            end_cause,
+            leave_reason,
+            log_handover: other.map(|_| log_handover),
+        });
     }
 
     /// The QSO gives up its station at the list of a period. `left` names no station whose QSO
@@ -1172,24 +1198,37 @@ impl QSO {
             other_callsign: other.callsign.clone(),
             leave_reason,
         });
-        self.end(QSOEnd::GivenUp, Some(period_start_ms));
+        self.end(
+            QSOEndCause::GivenUp,
+            Some(leave_reason),
+            Some(period_start_ms),
+        );
     }
 
-    /// The QSO ends otherwise than by a message that completes it. `how_ended` holds for one that
-    /// its RRR has not completed; else it is logged.
-    fn end(&mut self, how_ended: QSOEnd, period_start_ms: Option<i64>) {
+    /// The QSO ends otherwise than by a message that completes it. One that its RRR has completed is
+    /// logged. `leave_reason`: of one given up.
+    fn end(
+        &mut self,
+        end_cause: QSOEndCause,
+        leave_reason: Option<LeaveReason>,
+        period_start_ms: Option<i64>,
+    ) {
         self.follow_dial();
-        let how_ended = match self.active.take() {
-            Some(ended) if ended.completes_at_end() => {
-                self.log_at_end(&ended);
-                QSOEnd::Logged
-            }
-            Some(ended) => {
-                self.keep(ended);
-                how_ended
-            }
-            None => how_ended,
+        let mut how_ended = match end_cause {
+            QSOEndCause::GivenUp => QSOEnd::GivenUp,
+            QSOEndCause::CqCallsMade => QSOEnd::CqCallsMade,
+            _ => QSOEnd::Halted,
         };
+        if let Some(ended) = self.active.take() {
+            let log_handover = if ended.completes_at_end() {
+                how_ended = QSOEnd::Logged;
+                self.log_at_end(&ended)
+            } else {
+                self.keep(ended.clone());
+                LogHandover::NotCompleted
+            };
+            self.finished(&ended, end_cause, leave_reason, log_handover);
+        }
         self.tell_ended(how_ended, period_start_ms);
     }
 
@@ -1309,6 +1348,12 @@ impl QSO {
             PeriodParity::Odd
         }
     }
+}
+
+/// Whether a decoded message says something to the station of this callsign.
+pub fn speaks_to(message: &DecodedMessage, callsign: &str) -> bool {
+    let callsign = callsign.trim().to_ascii_uppercase();
+    Reading::of(message).is_some_and(|reading| reading.said_to(&callsign).is_some())
 }
 
 fn selection_of(seams: &QSOSeams) -> Selection {

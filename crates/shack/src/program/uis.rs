@@ -11,6 +11,7 @@ use wsjt_rust_settings::{RadioChoice, StationLetter};
 use wsjt_rust_ui::{ActAnswer, ActId, LinksSeam, ShackAct, ShackValue, SourcedItem, StationAct};
 
 use super::shared::{index_of, Shared, StationPlace};
+use crate::journal::EMERGENCY_HALT_ASKED;
 use crate::operator_link::{Answered, UiAct, UiChange, UisSeam};
 use crate::shack::STATION_LETTERS;
 use crate::threads::{ShackEvent, StationEvent};
@@ -160,6 +161,9 @@ impl UisSeam for Uis {
         }
         match act {
             UiAct::Shack(act) => {
+                if matches!(act, ShackAct::EmergencyHaltRequest(_)) {
+                    self.0.to_journal(None, EMERGENCY_HALT_ASKED.to_owned());
+                }
                 let _ = self.0.to_shack.send(ShackEvent::Act(act, answered));
             }
             UiAct::Station(letter, act) => {
@@ -168,6 +172,9 @@ impl UisSeam for Uis {
                     return;
                 };
                 if matches!(act, StationAct::EmergencyHaltRequest(_)) {
+                    // Before the shack has it, so that its line stands before what it does.
+                    self.0
+                        .to_journal(Some(letter), EMERGENCY_HALT_ASKED.to_owned());
                     // It goes to the shack from here, so that it waits for nothing the station's
                     // thread does; the station only answers it.
                     let _ = self.0.to_shack.send(ShackEvent::EmergencyHaltRequest);

@@ -3,9 +3,10 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
+use wsjt_rust_auto::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
 use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso::{
-    HaltQSO, QSOCounts, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused,
+    HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOFinished, SetTxOffset, StartCQ, StartRefused,
 };
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -19,7 +20,8 @@ use wsjt_rust_ui::{AnswerItem, StationItem};
 
 use super::{BandPicture, CallStation, Context, SetByQso, StationThread, QSO};
 use crate::convert::Convert;
-use crate::station::{letter_name, StationValue, FIRST_OFFSET_HZ};
+use crate::journal;
+use crate::station::{letter_name, StationHalted, StationValue, FIRST_OFFSET_HZ};
 use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 
 /// ranking as it writes its neighbours' definitions.
@@ -204,6 +206,10 @@ impl crate::station::StationReadersSeam for Ends {
                 receive.station_changed(receive::StationAttribute::TransmitAllowed);
             });
         });
+    }
+
+    fn station_halted(&mut self, station_halted: StationHalted) {
+        self.0.note(journal::station_halted(station_halted));
     }
 }
 
@@ -464,7 +470,14 @@ impl band_picture::StationSeam for Ends {
 }
 
 impl band_picture::QsoSeam for Ends {
+    /// For the journal too, the shack's end of decodedMessagePort.
     fn decoded_message(&mut self, decoded_message: band_picture::DecodedMessage) {
+        let to_shack = self.0.settings(|settings| {
+            wsjt_rust_qso::speaks_to(&decoded_message, &settings.values.callsign)
+        });
+        if to_shack {
+            self.0.note(journal::heard(&decoded_message.content));
+        }
         self.step(|station| station.at_qso(|qso| qso.decoded_message(decoded_message)));
     }
 
@@ -912,7 +925,33 @@ impl wsjt_rust_qso::ShackLogSeam for Ends {
     }
 }
 
+impl wsjt_rust_qso::JournalSeam for Ends {
+    fn qso_finished(&mut self, qso_finished: QSOFinished) {
+        self.0.note(journal::qso_finished(&qso_finished));
+    }
+}
+
 // Auto and the manual selector.
+
+impl wsjt_rust_auto::JournalSeam for Ends {
+    fn wait_reason_changed(&mut self, wait_reason: Option<WaitReason>) {
+        self.0.note(journal::wait_reason(wait_reason));
+    }
+
+    fn auto_start(&mut self, auto_start: AutoStart) {
+        self.0.note(journal::auto_start(&auto_start));
+    }
+
+    fn next_station_waits(&mut self, next_station_waits: NextStationWaits) {
+        self.0
+            .note(journal::next_station_waits(&next_station_waits));
+    }
+
+    fn next_station_dropped(&mut self, next_station_dropped: NextStationDropped) {
+        self.0
+            .note(journal::next_station_dropped(&next_station_dropped));
+    }
+}
 
 impl wsjt_rust_auto::QsoSeam for Ends {
     fn call_station(&mut self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {

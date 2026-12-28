@@ -11,11 +11,12 @@ use crate::limits::{release_limits, tune_tone, tx_offset_range};
 use crate::period::{period_gone_pct, timing, Period, SAMPLES_PER_MS};
 use crate::port::{
     AudioEnded, AudioStarted, FindLevel, HaltAudio, ReleaseTransmitter, RequestTransmitter,
-    SetTune, Tone, TransmissionRefusal, TransmitterNeed, TransmitterRefusal, TransmitterRefused,
-    TransmitterUse, Waveform,
+    SetTune, Tone, TransmissionRefusal, TransmitEndCause, TransmitEnded, TransmitStarted,
+    TransmitterNeed, TransmitterRefusal, TransmitterRefused, TransmitterUse, Waveform,
 };
 use crate::seams::{
-    PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam, TransmitterTwinSeam,
+    JournalSeam, PassedTimeSeam, QsoSeam, ReceiveSeam, RxFrequencySeam, ShackTimeSeam,
+    TransmitterTwinSeam,
 };
 
 /// The rate of the samples the transmitter twin plays.
@@ -35,6 +36,8 @@ pub struct TransmitSeams {
     pub transmitter_twin: Box<dyn TransmitterTwinSeam>,
     /// Transmit::sentMessagePort.
     pub rx_frequency: Box<dyn RxFrequencySeam>,
+    /// Transmit::journalPort.
+    pub journal: Box<dyn JournalSeam>,
 }
 
 /// WsjtRustTransmit::Transmit of one station.
@@ -225,9 +228,13 @@ impl Transmit {
         if transmit_allowed {
             self.ask_for_tune();
         } else {
+            let halted = self.transmitter_use();
             self.course = Course::Nothing;
             self.seams.transmitter_twin.halt_audio(HaltAudio);
             self.release(true);
+            if let Some(transmitter_use) = halted {
+                self.ended(transmitter_use, TransmitEndCause::Halted);
+            }
         }
     }
 
@@ -262,7 +269,7 @@ impl Transmit {
         // Once the waveform is given, the message taken away leaves the transmission ('CL-009-03').
         let waveform_given = matches!(&self.course, Course::Asking(asked) if asked.given.is_some());
         if self.message_to_send.is_none() && !waveform_given {
-            self.give_back_what_is_asked();
+            self.give_back_what_is_asked(TransmitEndCause::MessageGone);
         }
     }
 
@@ -303,12 +310,17 @@ impl Transmit {
     /// A change of TransmitterSlicePort::approved or shiftHz, with both values. An approval taken
     /// back comes as `transmitter_refused` alone.
     pub fn approval_changed(&mut self, approved: bool, shift_hz: i64) {
+        let was_approved = self.approved;
         self.approved = approved;
         self.shift_hz = shift_hz;
         if !approved {
             return;
         }
         self.transmitter_refusal = None;
+        if let Some(transmitter_use) = self.transmitter_use().filter(|_| !was_approved) {
+            let started = TransmitStarted { transmitter_use };
+            self.seams.journal.transmit_started(started);
+        }
         match self.course {
             Course::Asking(_) => self.start_audio_if_due(),
             Course::Tuning(ref mut tune) => {
@@ -331,6 +343,12 @@ impl Transmit {
     pub fn transmitter_refused(&mut self, transmitter_refused: TransmitterRefused) {
         self.approved = false;
         self.transmitter_refusal = Some(transmitter_refused.reason);
+        let refused = |transmitter_use| TransmitEnded {
+            transmitter_use,
+            end_cause: TransmitEndCause::Refused,
+            refusal: None,
+            transmitter_refusal: Some(transmitter_refused.reason),
+        };
         match &self.course {
             Course::Nothing => {}
             Course::Asking(asked) => {
@@ -338,19 +356,27 @@ impl Transmit {
                 self.refusal = Some(TransmissionRefusal::NotApproved);
                 self.course = Course::Nothing;
                 self.seams.transmitter_twin.halt_audio(HaltAudio);
+                let refused = refused(TransmitterUse::ForMessage);
+                self.seams.journal.transmit_ended(refused);
             }
             Course::Sending { .. } => {
                 self.course = Course::Nothing;
                 self.seams.transmitter_twin.halt_audio(HaltAudio);
+                let refused = refused(TransmitterUse::ForMessage);
+                self.seams.journal.transmit_ended(refused);
             }
             Course::Tuning(tune) => match tune.stage {
                 // It answers a request of before this tune.
                 TuneStage::NotAsked => {}
                 TuneStage::Asked | TuneStage::ToneGiven => {
+                    let refused = refused(tune.transmitter_use);
                     self.refusal = Some(TransmissionRefusal::NotApproved);
-                    self.end_tune();
+                    self.end_tune(refused);
                 }
-                TuneStage::Playing { .. } => self.end_tune(),
+                TuneStage::Playing { .. } => {
+                    let refused = refused(tune.transmitter_use);
+                    self.end_tune(refused);
+                }
             },
         }
     }
@@ -376,7 +402,8 @@ impl Transmit {
                 self.seams.qso.transmission_started(TransmissionStarted {
                     sent_message: sent_message.clone(),
                 });
-                self.seams.rx_frequency.sent_message(sent_message);
+                self.seams.rx_frequency.sent_message(sent_message.clone());
+                self.seams.journal.sent_message(sent_message);
             }
             Course::Tuning(tune) if tune.stage == TuneStage::ToneGiven => {
                 tune.stage = TuneStage::Playing { since_ms: now_ms };
@@ -395,6 +422,7 @@ impl Transmit {
             self.release(false);
             let completed = TransmissionCompleted { sent_message };
             self.seams.qso.transmission_completed(completed);
+            self.ended(TransmitterUse::ForMessage, TransmitEndCause::RanToEnd);
         }
     }
 
@@ -402,8 +430,11 @@ impl Transmit {
         if set_tune.enabled {
             let tx_offset_hz = set_tune.tx_offset_hz.unwrap_or(tune_tone::TONE_HZ as f64);
             self.take_tune(tx_offset_hz, TransmitterUse::ForTune);
-        } else if self.tune_on() {
-            self.end_tune();
+        } else if let Course::Tuning(tune) = &self.course {
+            self.end_tune(ended_by(
+                tune.transmitter_use,
+                TransmitEndCause::SwitchedOff,
+            ));
         }
     }
 
@@ -482,11 +513,15 @@ impl Transmit {
                 self.course = Course::Nothing;
                 self.seams.transmitter_twin.halt_audio(HaltAudio);
                 self.release(false);
+                self.ended(TransmitterUse::ForMessage, TransmitEndCause::TimeLimit);
             }
             Course::Tuning(Tune {
+                transmitter_use,
                 stage: TuneStage::Playing { since_ms },
                 ..
-            }) if now_ms - since_ms >= tune_tone::LIMIT_SECONDS * 1000 => self.end_tune(),
+            }) if now_ms - since_ms >= tune_tone::LIMIT_SECONDS * 1000 => {
+                self.end_tune(ended_by(*transmitter_use, TransmitEndCause::TimeLimit));
+            }
             _ => {}
         }
     }
@@ -557,19 +592,29 @@ impl Transmit {
     fn refuse(&mut self, period: Period, refusal: TransmissionRefusal) {
         self.refusal = Some(refusal);
         self.spent = Some(period);
-        self.give_back_what_is_asked();
+        self.take_back_what_is_asked();
+        self.refused(TransmitterUse::ForMessage, refusal);
     }
 
     /// Ends a transmission whose audio has not started, without a refusal.
-    fn give_back_what_is_asked(&mut self) {
-        if let Course::Asking(asked) = &self.course {
-            let audio_given = asked.given.is_some();
-            self.course = Course::Nothing;
-            if audio_given {
-                self.seams.transmitter_twin.halt_audio(HaltAudio);
-            }
-            self.release(false);
+    fn give_back_what_is_asked(&mut self, end_cause: TransmitEndCause) {
+        if self.take_back_what_is_asked() {
+            self.ended(TransmitterUse::ForMessage, end_cause);
         }
+    }
+
+    /// Gives back the transmitter a transmission has asked for; whether there was one.
+    fn take_back_what_is_asked(&mut self) -> bool {
+        let Course::Asking(asked) = &self.course else {
+            return false;
+        };
+        let audio_given = asked.given.is_some();
+        self.course = Course::Nothing;
+        if audio_given {
+            self.seams.transmitter_twin.halt_audio(HaltAudio);
+        }
+        self.release(false);
+        true
     }
 
     /// Gives back what is asked for a period that is none of the own periods.
@@ -579,7 +624,7 @@ impl Transmit {
                 && (asked.operating_mode != self.operating_mode
                     || asked.period.parity() != self.own_parity)
             {
-                self.give_back_what_is_asked();
+                self.give_back_what_is_asked(TransmitEndCause::MessageGone);
             }
         }
     }
@@ -659,12 +704,13 @@ impl Transmit {
     /// Gives back a transmitter approved too late for a start in its period.
     fn give_back_too_late(&mut self, period: Period) {
         self.spent = Some(period);
-        self.give_back_what_is_asked();
+        self.give_back_what_is_asked(TransmitEndCause::TooLate);
     }
 
     /// Takes a tune, or refuses it.
     fn take_tune(&mut self, tx_offset_hz: f64, transmitter_use: TransmitterUse) {
         if !self.slice_live {
+            self.ended(transmitter_use, TransmitEndCause::SliceNotLive);
             return;
         }
         let awaiting_period = self.message_to_send.is_some() && self.transmit_allowed;
@@ -679,8 +725,9 @@ impl Transmit {
         } else {
             None
         };
-        if refusal.is_some() {
-            self.refusal = refusal;
+        if let Some(refusal) = refusal {
+            self.refusal = Some(refusal);
+            self.refused(transmitter_use, refusal);
             return;
         }
         self.course = Course::Tuning(Tune {
@@ -707,9 +754,42 @@ impl Transmit {
         }
     }
 
-    fn end_tune(&mut self) {
+    fn end_tune(&mut self, transmit_ended: TransmitEnded) {
         self.course = Course::Nothing;
         self.seams.transmitter_twin.halt_audio(HaltAudio);
         self.release(false);
+        self.seams.journal.transmit_ended(transmit_ended);
+    }
+
+    /// What the transmitter is asked for or used for now.
+    fn transmitter_use(&self) -> Option<TransmitterUse> {
+        match &self.course {
+            Course::Nothing => None,
+            Course::Asking(_) | Course::Sending { .. } => Some(TransmitterUse::ForMessage),
+            Course::Tuning(tune) => Some(tune.transmitter_use),
+        }
+    }
+
+    fn ended(&mut self, transmitter_use: TransmitterUse, end_cause: TransmitEndCause) {
+        let transmit_ended = ended_by(transmitter_use, end_cause);
+        self.seams.journal.transmit_ended(transmit_ended);
+    }
+
+    /// Transmit itself has refused it.
+    fn refused(&mut self, transmitter_use: TransmitterUse, refusal: TransmissionRefusal) {
+        self.seams.journal.transmit_ended(TransmitEnded {
+            refusal: Some(refusal),
+            ..ended_by(transmitter_use, TransmitEndCause::Refused)
+        });
+    }
+}
+
+/// An end without a reason of a refusal.
+fn ended_by(transmitter_use: TransmitterUse, end_cause: TransmitEndCause) -> TransmitEnded {
+    TransmitEnded {
+        transmitter_use,
+        end_cause,
+        refusal: None,
+        transmitter_refusal: None,
     }
 }

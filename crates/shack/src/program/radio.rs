@@ -17,15 +17,17 @@ use wsjt_rust_receive::{AudioBlock, PackedText};
 use wsjt_rust_settings::{SaveShack, SettingsConnection, SettingsRequest, StationLetter};
 use wsjt_rust_transmit::{
     AudioEnded, AudioStarted, HaltAudio, ReleaseTransmitter, RequestTransmitter, Tone, Transmit,
-    TransmitSeams, TransmitterNeed, TransmitterRefused, Waveform,
+    TransmitEnded, TransmitSeams, TransmitStarted, TransmitterNeed, TransmitterRefused, Waveform,
 };
+use wsjt_rust_ui::StationAct;
 
 use super::shared::{index_of, sleep, EndsAllAtPanic, RadioValues, Shared, StationPlace};
 use super::Filler;
 use crate::data_directory;
+use crate::journal;
 use crate::operating_system::RadioLinkLogFolder;
 use crate::shack::STATION_LETTERS;
-use crate::station::letter_name;
+use crate::station::{letter_name, ActDone, ActOutcome};
 use crate::threads::{
     RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
 };
@@ -180,7 +182,16 @@ impl RadioThread {
             }
             RadioEvent::StationChanged(letter, values) => self.station_changed(letter, values),
             RadioEvent::ChooseBand(letter, choose_band) => {
+                let act = StationAct::ChooseBand(choose_band.clone());
                 self.controller.choose_band(letter, choose_band);
+                let twin = self.controller.slice_twin(letter);
+                match twin.and_then(|twin| twin.band_refusal) {
+                    Some(refusal) => {
+                        let reason = Some(journal::band_refusal(refusal));
+                        self.act_done(letter, &act, ActOutcome::Refused, reason);
+                    }
+                    None => self.act_done(letter, &act, ActOutcome::Taken, None),
+                }
             }
             RadioEvent::SliceLostAnswer(answer) => self.controller.slice_lost_answer(answer),
             RadioEvent::SetAudioDrive(set_audio_drive) => {
@@ -188,12 +199,46 @@ impl RadioThread {
             }
             RadioEvent::SetTxPower(set_tx_power) => self.controller.set_tx_power(set_tx_power),
             RadioEvent::Transmit(letter, event) => {
-                if handed_on(&event, self.halts) {
+                let handed_on = handed_on(&event, self.halts);
+                let act = match &event {
+                    TransmitEvent::SetTune { set_tune, .. } => Some(StationAct::SetTune(*set_tune)),
+                    TransmitEvent::FindLevel { find_level, .. } => {
+                        Some(StationAct::FindLevel(*find_level))
+                    }
+                    _ => None,
+                };
+                if let Some(act) = act {
+                    let outcome = match handed_on {
+                        true => ActOutcome::Taken,
+                        false => ActOutcome::DroppedAtHalt,
+                    };
+                    self.act_done(letter, &act, outcome, None);
+                }
+                if handed_on {
                     self.at_transmit(letter, |transmit| give(transmit, event));
                 }
             }
         }
         self.hand_on();
+    }
+
+    /// The line of an act whose owner is on this thread, which alone knows what comes of it.
+    fn act_done(
+        &self,
+        letter: StationLetter,
+        act: &StationAct,
+        outcome: ActOutcome,
+        refusal_reason: Option<String>,
+    ) {
+        if let Some(act) = journal::act(act, None) {
+            let act_done = ActDone {
+                act,
+                outcome,
+                refusal_reason,
+            };
+            self.shared
+                .to_journal(Some(letter), journal::act_done(&act_done));
+        }
     }
 
     /// The radio controller runs and every `audio_ended` is handed on before a Transmit runs, which
@@ -258,6 +303,7 @@ impl RadioThread {
                     receive: ends(),
                     transmitter_twin: ends(),
                     rx_frequency: ends(),
+                    journal: Box::new(JournalEnds(letter, Arc::clone(&self.shared))),
                 },
                 values.operating_mode,
                 tx_offset_hz,
@@ -470,6 +516,26 @@ impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnds {
     fn sent_message(&mut self, sent_message: Message) {
         self.1
             .to_station(self.0, StationEvent::SentMessage(sent_message));
+    }
+}
+
+/// The end of the journalPort of the station's Transmit.
+struct JournalEnds(StationLetter, Arc<Shared>);
+
+impl wsjt_rust_transmit::JournalSeam for JournalEnds {
+    fn transmit_started(&mut self, transmit_started: TransmitStarted) {
+        self.1
+            .to_journal(Some(self.0), journal::transmit_started(transmit_started));
+    }
+
+    fn sent_message(&mut self, sent_message: Message) {
+        self.1
+            .to_journal(Some(self.0), journal::sent_message(&sent_message));
+    }
+
+    fn transmit_ended(&mut self, transmit_ended: TransmitEnded) {
+        self.1
+            .to_journal(Some(self.0), journal::transmit_ended(transmit_ended));
     }
 }
 

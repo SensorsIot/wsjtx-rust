@@ -9,7 +9,9 @@ use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
-use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
+use crate::port::{
+    FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOFinished, SetTxOffset,
+};
 
 /// QSO::settingsPort (~WsjtRustSettings::SettingsPort).
 pub trait SettingsSeam {
@@ -114,6 +116,13 @@ pub trait ShackLogSeam {
     /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02'); a QSO that
     /// goes on after it ended unlogged gives one record ('CL-010-34').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);
+}
+
+/// QSO::journalPort (QSOJournalPort).
+pub trait JournalSeam {
+    /// QSOJournalPort::qsoFinished: one at each end of a QSO or a CQ, also at one by a start in its
+    /// place ('CL-010-50').
+    fn qso_finished(&mut self, qso_finished: QSOFinished);
 }
 
 /// QSO::shackTimePort (~WsjtRustShackTime::ShackTimePort).
