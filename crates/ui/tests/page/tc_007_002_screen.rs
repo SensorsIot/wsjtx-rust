@@ -889,7 +889,7 @@ fn a_start_refused_shows_its_reason_in_words_in_the_result_line() {
         answer_with(&mut page, name, &refused);
         start(&mut page);
         let shown = result_of(&mut page, A);
-        assert_eq!(Some(shown.as_str()), refused.message(), "{name}");
+        assert_eq!(Some(shown.as_str()), refused.message().as_deref(), "{name}");
         assert!(shown.contains(' ') && !shown.contains("noQSOExchange"));
         choose_band(&mut page, A, "40m");
         assert_eq!(result_of(&mut page, A), "", "until the next request");
