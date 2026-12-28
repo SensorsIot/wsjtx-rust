@@ -264,7 +264,7 @@ package WsjtRustAutoRequirements {
              Where it begins nothing the QSO goes on. Where it gives an answer to a repeat after a
              logged QSO ('CL-010-42') Auto waits. He is not given up, and left does not name him
              ('CL-010-46'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {

@@ -168,9 +168,10 @@ package WsjtRustRankingRequirements {
              are fewer than the LeaveMode of the selection (CL-039-02) allows for a message that
              stays the same: with calls leaveCalls; with untilLogged the own periods in
              goneMinutes, 2 a minute in FT8 and 4 in FT4; with contest txChanges and 1, times the
-             moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none of them is a
-             call, in his retry pause and after it, while keptCallsigns holds that entry. A period
-             without a message of his changes nothing in it.
+             moveEvery value of his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they
+             are not fewer, none of them is a call, in his retry pause and after it, while
+             keptCallsigns holds that entry. A period without a message of his changes nothing
+             in it.
              A decoded message of a station with whom the station's QSO has ended is no call when
              its period starts no later than the newest period at that end (CL-097-15). Where that
              QSO ended unlogged, it is no call either, during his retry pause, when it is of the
@@ -236,7 +237,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',

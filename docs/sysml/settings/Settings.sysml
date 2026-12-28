@@ -1145,7 +1145,8 @@ package WsjtRustSettings {
                (BuiltinOperatingStrategies::defaultName); the RankingKeys object of an operating
                strategy without minimum_snr_db, or without skip_worked, has the minimumSnrDb, or the
                skipWorked, BuiltinOperatingStrategies::base ships, and that of a contest
-               (contestKeys, the ContestFile) has none; without shackId or revision the file is not of its form.
+               (contestKeys, the ContestFile) has none; without shackId or revision the file is
+               not of its form.
                selectedContest and contestSelectedAt are the exception: they stand in the file both
                or neither, and with one of them alone it holds a value outside the rule of its
                definition (contestMoment), so the part shackSettings cannot be used ('CL-005-01').

@@ -1568,7 +1568,7 @@ package WsjtRustUIRequirements {
                 + "shows on each colour passed over; where the choice is left without one, the "
                 + "line shows the background as before";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-07'> 'The OperatorAlerts announced and listed' {

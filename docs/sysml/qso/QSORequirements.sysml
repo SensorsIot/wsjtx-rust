@@ -620,7 +620,7 @@ package WsjtRustQSORequirements {
              AutoKeys::moveEveryNoReports. */
         require 'CL-010-44' { in :>> qso = qso; }
         @CoderChoice { what = "his place when called on a message older than the eight periods"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'> 'A station that hears the shack given up after leaveCalls calls' {
