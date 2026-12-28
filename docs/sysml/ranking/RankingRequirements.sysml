@@ -171,10 +171,11 @@ package WsjtRustRankingRequirements {
              fewer than the LeaveMode of the selection (CL-039-02) allows for a message that stays
              the same: with calls leaveCalls; with untilLogged the own periods in goneMinutes, 2 a
              minute in FT8 and 4 in FT4; with contest txChanges and 1, times the moveEvery value of
-             his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none of them is a call, in his retry
-             pause and after it, while keptCallsigns holds that entry. A period without a message of
-             his changes nothing in it. While activityInForce is hound the number of answers is not
-             asked: a message of his is a call only where that of a station not logged last is one.
+             his PSK case ('CL-010-45'), a value of 0 counting as 1. Once they are not fewer, none
+             of them is a call, in his retry pause and after it, while keptCallsigns holds that
+             entry. A period without a message of his changes nothing in it. While activityInForce
+             is hound the number of answers is not asked: a message of his is a call only where that
+             of a station not logged last is one.
              A decoded message of a station with whom the station's QSO has ended is no call when
              its period starts no later than the newest period at that end (CL-097-15). Unless the
              number of answers decides, it is no call either, during his retry pause, when it is of
