@@ -274,7 +274,7 @@ flows! {
     /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
     /// one the station binds. A value two parts read has one row, since it has one owner. The settings
     /// have none here: they are the shack's, and every StationUI reads them there.
-    /// `fox_verification_result` has every result of the periods Band Activity shows, in the order
+    /// `fox_verification_result` has every result of the period Band Activity shows, in the order
     /// they came ('CL-057-03'), and is empty where there is none.
     StationValue,
     /// The names of StationValue.

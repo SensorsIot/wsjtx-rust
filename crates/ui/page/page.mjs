@@ -20,7 +20,7 @@
 //   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
 //   data-text="<name>"                  a line of text made of several values: strategy, contest,
-//                                       late, header and divider (of a period) in Band Activity;
+//                                       late, and header in Band Activity;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
 //                                       busy_with, left, logged in the controls; result, the result
@@ -32,7 +32,6 @@
 //   data-column="utc | db | dt | freq | message | dxcc | distance"   a cell (RowColumn)
 //   data-highlight="<#rrggbb>"          on a received row and on the name of a HighlightClass in
 //                                       the editor, the highlight it stands on
-//   data-period="even | odd"            on Band Activity's rows of one period, under each other
 //   data-empty                          the line Band Activity shows in place of rows
 // Errors and overlays
 //   data-entry="<name>" data-severity="error | warn"   an entry of the error field, by its name in

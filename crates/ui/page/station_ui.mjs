@@ -851,7 +851,7 @@ export function buildStationUI(place, letter, act, now) {
       contestLine = parts.join(" · ");
     }
     setText(contestText, contestLine);
-    const late = latestList()?.period_decoded?.decoded_late === true;
+    const late = (shown?.ranked_lists ?? []).some((list) => list.period_decoded.decoded_late === true);
     setText(lateText, late ? "Decoding fell behind" : "");
   }
 

@@ -888,10 +888,10 @@ package WsjtRustShackRequirements {
              change of a value of another. A change of a value of a tab goes with the revision that
              counts it, where one counts it.
              At the opening it is given these events too, in this order: for each station the
-             periods Band Activity shows and the one whose RankedList has not come yet, but none
-             that a change of the band or OperatingMode has hidden (CL-057-03), of each its
-             RankedMessages as ranking last gave them and after them its RankedList; and for each
-             station the latest rows of Rx Frequency, decoded messages and own transmissions, at
+             period Band Activity shows, one the station has transmitted in since and the one whose
+             RankedList has not come yet, but none that a change of the band or OperatingMode has
+             hidden (CL-057-03), of each its RankedMessages as ranking last gave them and after
+             them its RankedList; and for each station the latest rows of Rx Frequency, decoded messages and own transmissions, at
              most RxFrequencyRows::atOpening, oldest first, each decoded message with its
              RankedMessage, also one of a hidden period.
              Where the latest RankedList of a period given at the opening came without a

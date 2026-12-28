@@ -44,10 +44,6 @@ const UPLOAD_CHUNK_BYTES = 16384;
 /** How often in a row an upload is reserved again whose answer was lost. */
 const UPLOAD_ATTEMPTS = 5;
 
-/** The half of the shortest period, FT4's, in ms: RankedLists of different OperatingModes and
- * parities differ in the remainder of their start by four of these. */
-const PARITY_STEP_MS = 7500;
-
 /** How long the decoded messages of earlier periods are kept beside those a row shows, in ms. */
 const MESSAGES_KEPT_MS = 60000;
 
@@ -396,10 +392,12 @@ function takeRankedList(ui, list) {
     return;
   }
   ui.ranked_lists.push(list);
-  const alike = (one) =>
-    (one.period_decoded.period_start_ms - start) % (4 * PARITY_STEP_MS) === 0;
-  const older = ui.ranked_lists.filter(alike);
-  if (older.length > 2) ui.ranked_lists.splice(ui.ranked_lists.indexOf(older[0]), 1);
+  // Band Activity shows the last period received, also while this station transmits after it.
+  const starts = (one) => one.period_decoded.period_start_ms;
+  const received = ui.ranked_lists
+    .filter((one) => one.period_decoded.transmit_period !== true)
+    .reduce((last, one) => (last && starts(last) > starts(one) ? last : one), null);
+  ui.ranked_lists = ui.ranked_lists.filter((one) => one === list || one === received);
   forget(ui, start);
 }
 

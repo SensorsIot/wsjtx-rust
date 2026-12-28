@@ -809,6 +809,13 @@ impl Page {
         self.click_at(x, y, "left", 0);
     }
 
+    /// The second click of a double-click whose first one was given before.
+    pub fn second_click_at(&mut self, x: f64, y: f64) {
+        self.mouse("mousePressed", x, y, "left", 2, 0);
+        self.mouse("mouseReleased", x, y, "left", 2, 0);
+        self.settle();
+    }
+
     /// A double-click: two clicks, the second with the count 2.
     pub fn double_click(&mut self, selector: &str) {
         let (x, y) = self.centre(selector);
