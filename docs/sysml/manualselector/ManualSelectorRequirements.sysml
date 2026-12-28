@@ -79,20 +79,15 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'In manual only the operator\'s double-click starts, and nothing is sent after an end'
+    'After an end only the operator\'s double-click starts, and with Auto on a repeat is answered'
     {
         subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 2; }
+        @CaseLevel { level = 3; }
         @ForRegressionTests;
         enum def Course {
-            doc /* What the periods and the operator bring while Auto is off, in autoSwitchedOff
-                   also what came before, and what the station does. Where nothing is sent,
+            doc /* What the periods and the operator bring, and what the station does. Auto is off
+                   and the OperatingMode is FT4 where nothing else is said. Where nothing is sent,
                    messageToSend is absent. */
-            enum cqAnswered {
-                doc /* A station answers the operator's CQ in several periods: the CQ goes on, and
-                       nothing is sent to him. At the double-click the QSO with him starts, runs and
-                       gives one CompletedQSO. */
-            }
             enum doubleClickDuringQSO {
                 doc /* It ends the QSO, and the other station is called at once. A later
                        double-click on a message of the first to the shack's callsign goes on with
@@ -104,64 +99,20 @@ package WsjtRustManualSelectorRequirements {
                        calls the shack in several periods, until the double-click on his message.
                        */
             }
-            enum cqWithoutAnswer {
-                doc /* The CQ ends after cqCalls CQs; then nothing is sent until the operator's next
-                       start. */
-            }
-            enum repeatsWithoutEnd {
-                doc /* He answers and then sends the same message in every period: he is given up by
-                       the LeaveMode, and nothing is sent after it. */
-            }
             enum repeatsAfterLogged {
-                doc /* In FT8: the shack's 73 has logged the QSO, and the operator has called CQ
-                       since. He sends RRR again: nothing is sent to him until the double-click;
-                       then 73, once. At his next RRR nothing is sent until the next double-click;
-                       then 73 once more. A double-click on his 73 begins nothing. His QSO has given
-                       one CompletedQSO, with both signal reports. */
-            }
-            enum haltQSO {
-                doc /* The operator's Halt QSO: nothing is sent after it, also when he calls, until
-                       the next double-click. */
-            }
-            enum emergencyHalt { doc /* As haltQSO, by an emergency halt. */ }
-            enum doubleClickThenHaltQSO {
-                doc /* A double-click begins a QSO with another station in place of his, and Halt
-                       QSO ends that one: then as haltQSO, whichever of the two calls. */
-            }
-            enum receiveTurnsNotReady {
-                doc /* Receive turns not ready during the QSO: HaltQSO at once, then as haltQSO. */
-            }
-            enum autoSwitchedOff {
-                doc /* Auto called a station that has answered once, and is switched off during that
-                       QSO; he is not heard again. The QSO runs on, he is given up after leaveCalls
-                       calls, and nothing is sent after it. */
+                doc /* The shack's RR73 has logged the QSO. Then he sends his R and signal report
+                       again: while Auto is off RR73 goes to him once at the double-click, and
+                       nothing before it; while Auto is on RR73 goes to him without one. The shack
+                       log keeps one record of his QSO. */
             }
         }
-        enum def LeaveModeOfCourse {
-            enum calls { doc /* The LeaveReason is repetitions. */ }
-            enum untilLogged {
-                doc /* He is given up with gone though he is decoded; its run: course
-                       repeatsWithoutEnd. */
-            }
-            enum contest {
-                doc /* He is given up with txChangesUsed; its run: course repeatsWithoutEnd. */
-            }
-        }
-        in course : Course default Course::cqAnswered {
+        in course : Course default Course::noAnswer {
             ref :> station.receive.decodingPort.decodedMessage;
             ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.receive.receiveReady; ref :> station.operatingMode;
             ref :> station.settingsPort.operatingStrategies;
-            ref :> station.ui.controls.manualCQPort.startCQ;
             ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> station.ui.controls.haltQSOPort.haltQSO;
-            ref :> station.emergencyHaltPort.haltGiven; ref :> station.autoPort.setAuto;
-            ref :> station.qso.messageToSend; ref :> station.qso.dialogue;
-            ref :> station.ui.bandActivity.rankingPort.rankedList;
-            ref :> station.qso.completedQSOPort.completedQSO; }
-        in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
-            ref :> station.settingsPort.operatingStrategies;
-            ref :> station.ui.controls.manualCQPort.left; ref :> station.qso.messageToSend; }
+            ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
+            ref :> station.qso.dialogue; ref :> station.qso.completedQSOPort.completedQSO; }
         objective {
             verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
             verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
@@ -172,7 +123,67 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
-            verify WsjtRustStationRequirements::'CL-081-01';
+        }
+    }
+
+    verification <'TC-010-031'> 'A QSO or a CQ ended, and nothing sent after it' {
+        subject station : WsjtRustShack::OwnStation;
+        @CaseLevel { level = 3; }
+        enum def Ending {
+            doc /* What ends the QSO or the CQ, and what follows. Where nothing is sent,
+                   messageToSend is absent. */
+            enum cqWithoutAnswerAutoOff {
+                doc /* The CQ ends after cqCalls CQs; then nothing is sent until the operator's next
+                       start. */
+            }
+            enum cqWithoutAnswerAutoOn {
+                doc /* cqWhenIdle on: the CQ ends after cqCalls CQs, none is sent for
+                       cqQuietPeriods lists, and then Auto calls CQ again. */
+            }
+            enum repeatsWithoutEndCalls {
+                doc /* Auto is on. He answers and then sends the same message in every period: he is
+                       left by LeaveMode::calls, with the LeaveReason repetitions, and nothing is
+                       sent to him in his retry pause though he goes on. */
+            }
+            enum repeatsWithoutEndUntilLogged {
+                doc /* As repeatsWithoutEndCalls, by LeaveMode::untilLogged: he is left with gone
+                       though he is decoded. */
+            }
+            enum repeatsWithoutEndContest {
+                doc /* As repeatsWithoutEndCalls, by LeaveMode::contest: he is left with
+                       txChangesUsed. */
+            }
+            enum receiveTurnsNotReadyAutoOff {
+                doc /* Receive turns not ready during the QSO: HaltQSO at once, and nothing is sent.
+                       */
+            }
+            enum receiveTurnsNotReadyAutoOn {
+                doc /* As receiveTurnsNotReadyAutoOff, while Auto is on. */
+            }
+            enum doubleClickThenHaltQSO {
+                doc /* Auto is off. A double-click begins a QSO with another station in place of
+                       his, and the operator's Halt QSO ends that one: nothing is sent, whichever of
+                       the two calls, until the next double-click, and no QSO is logged. */
+            }
+        }
+        in ending : Ending default Ending::cqWithoutAnswerAutoOff {
+            ref :> station.receive.decodingPort.decodedMessage;
+            ref :> station.receive.decodingPort.periodDecoded; ref :> station.receive.receiveReady;
+            ref :> station.settingsPort.operatingStrategies;
+            ref :> station.ui.controls.manualCQPort.startCQ;
+            ref :> station.ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> station.ui.controls.haltQSOPort.haltQSO; ref :> station.autoPort.setAuto;
+            ref :> station.ui.controls.autoStatusPort.left; ref :> station.qso.messageToSend;
+            ref :> station.qso.completedQSOPort.completedQSO; }
+        objective {
+            verify 'CL-010-41' { subject :>> manualSelector = station.manualSelector; }
+            verify WsjtRustAutoRequirements::'CL-097-04' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-097-08' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-097-11' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
         }
     }
 }

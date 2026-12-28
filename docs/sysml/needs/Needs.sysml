@@ -100,6 +100,34 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
+    verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* What is wrong at the radio or at the PC clock, and what the page shows and the
+                   station does until it is gone. In FT4. */
+            enum swrFault {
+                doc /* An SWR fault comes while the station transmits with Auto on: the transmitter
+                       and Auto go off, and nothing is sent until a Tune runs clean. */
+            }
+            enum pcClockOff {
+                doc /* The PC clock is so far off that no station is decoded ('CL-043-04'): the page
+                       shows that the shack time is not synchronized ('CL-043-01'), and no
+                       transmission starts until it is ('CL-009-02'), although the operator has
+                       started a CQ meanwhile. */
+            }
+        }
+        in course : Course default Course::swrFault {
+            ref :> shack.shackUI.transmitterStatusPort.warnings;
+            ref :> shack.stations.emergencyHaltCause; ref :> shack.stations.autoOn;
+            ref :> shack.stations.transmit.tunePort.setTune; ref :> shack.stations.transmit.onAir;
+            ref :> shack.shackTime.pcTimePort;
+            ref :> shack.shackUI.timeConditionPort.timeCondition;
+            ref :> shack.stations.ui.controls.manualCQPort.startCQ; }
+        objective { verify 'FR-029'; }
+    }
+
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
@@ -142,12 +170,28 @@ package WsjtRustNeeds {
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def RadioLink { enum cat; enum flexApi; }
-        enum def LinkEvent { enum linkLost; enum linkBack; enum errorNotCured; }
-        in radioLink : RadioLink default RadioLink::cat { ref :> environment.radio; }
-        in linkEvent : LinkEvent default LinkEvent::linkLost {
+        @ForRegressionTests;
+        enum def Course {
+            doc /* What the radio loses while the station transmits, and what the station does until
+                   it is back. In FT4. */
+            enum audioThenCatLost {
+                doc /* During a transmission the audio of the radio goes, then in a later one its
+                       CAT link. Each time the transmitter is off, the page says why, and the
+                       station is back by itself with its dial frequency. Where the radio has
+                       confirmed the release, no emergency halt comes; where it has not, it is one
+                       (radioError), and nothing is sent until a Tune check has cleared the fault.
+                       */
+            }
+        }
+        in course : Course default Course::audioThenCatLost {
+            ref :> environment.cat; ref :> environment.transmitAudio;
+            ref :> environment.receiveAudio;
+            ref :> environment.shack.shackUI.transmitterStatusPort.radioNotReady;
             ref :> environment.shack.radioController.retryAfterMs;
-            ref :> environment.shack.radioHaltPort.haltCauseSeen; }
+            ref :> environment.shack.radioHaltPort.haltCauseSeen;
+            ref :> environment.shack.stations.emergencyHaltCause;
+            ref :> environment.shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
+            ref :> environment.shack.stations.transmit.tunePort.setTune; }
         objective { verify 'FR-030'; }
     }
 
@@ -199,6 +243,24 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
+        subject environment : WsjtRustShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* What happens to the page, and what it shows then. In FT4. */
+            enum connectionLost {
+                doc /* The page loses its connection and comes back: it shows the present state, and
+                       nothing is transmitted because of it. */
+            }
+        }
+        in course : Course default Course::connectionLost {
+            ref :> environment.operatorShack; ref :> environment.operatorStations;
+            ref :> environment.shack.shackUI; ref :> environment.shack.stations.ui;
+            ref :> environment.shack.stations.transmit.onAir; }
+        objective { verify 'FR-019'; }
     }
 
     requirement <'FR-028'> 'QSOs worked' {
@@ -267,24 +329,34 @@ package WsjtRustNeeds {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def StartedBy { enum byManualSelector; enum byAuto; }
-        enum def QSOEnd { enum completed; enum halted; }
-        enum def WantedEntryKind {
-            enum noEntry;
-            enum exactEntry { doc /* The other station's exact callsign, added before the second
-                in which the QSO ends. */ }
-            enum patternEntry { doc /* A pattern that matches the other station's callsign, added
-                before the second in which the QSO ends. */ }
+        enum def Course {
+            doc /* What the operator starts or asks for, and what is sent and logged. In FT4. */
+            enum stationCalled {
+                doc /* The operator double-clicks a station that calls CQ. The QSO runs to its end,
+                       the page shows each step, and the shack log and the external log each get it
+                       once. */
+            }
+            enum cqWithSplit {
+                doc /* The operator calls CQ with the split fakeIt and a Tx offset outside the range
+                       in which the audio is played. A station answers, he double-clicks it, and the
+                       QSO is logged once. The dial moves for each transmission and is set back
+                       after it. */
+            }
+            enum emergencyHalt {
+                doc /* The operator asks for an emergency halt in the middle of a transmission,
+                       before the last message of the QSO: the transmitter is off at once, nothing
+                       more is sent, and nothing is logged. */
+            }
         }
-        in startedBy : StartedBy default StartedBy::byManualSelector {
-            ref :> shack.stations.manualSelector.startPort;
-            ref :> shack.stations.auto.startPort; }
-        in qsoEnd : QSOEnd default QSOEnd::completed {
-            ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
-        in wantedEntry : WantedEntryKind default WantedEntryKind::noEntry {
-            ref :> shack.settings.wantedList; }
-        in operatingMode : WsjtRustSettings::OperatingMode default WsjtRustSettings::OperatingMode::ft8 {
-            ref :> shack.stations.operatingModePort.setOperatingMode; }
+        in course : Course default Course::stationCalled {
+            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
+            ref :> shack.stations.ui.controls.manualCQPort.startCQ;
+            ref :> shack.haltRequestPort.emergencyHaltRequest;
+            ref :> shack.settings.split; ref :> shack.stations.transmit.txOffset;
+            ref :> shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
+            ref :> shack.stations.qso.dialogue; ref :> shack.stations.transmit.onAir;
+            ref :> shack.shackLog.records;
+            ref :> shack.shackLog.externalLogPort.completedQSO; }
         objective { verify 'FR-028'; }
     }
 
@@ -388,6 +460,35 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* What the operator changes, and what holds then. In FT4 until he selects another
+                   OperatingMode. */
+            enum bandAndOperatingMode {
+                doc /* Another band and OperatingMode are selected: the radio follows, the decoded
+                       messages of before are gone, and the output power of that band is set. */
+            }
+            enum settingThenNextStart {
+                doc /* A setting is changed, and the closing is confirmed during a transmission with
+                       Auto on: the transmitter goes off, and the upload to LoTW fails. After the
+                       next start the setting, the band, the OperatingMode and the shack log are as
+                       before, and Auto is off. */
+            }
+        }
+        in course : Course default Course::bandAndOperatingMode {
+            ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
+            ref :> shack.stations.operatingModePort.setOperatingMode;
+            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
+            ref :> shack.settings.keptTxPowers; ref :> shack.settings.settingsPort.saveShack;
+            ref :> shack.settings.stationRecords; ref :> shack.shackLifePort.shackCloseAnswer;
+            ref :> shack.stations.transmit.onAir; ref :> shack.stations.autoOn;
+            ref :> shack.shackLog.lotwUploadFailures; ref :> shack.shackLog.records; }
+        objective { verify 'FR-033'; }
     }
 
     requirement <'FR-034'> 'The shack log updated from a file' {
@@ -532,6 +633,27 @@ package WsjtRustNeeds {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {
+        subject environment : WsjtRustShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* What the station does with the periods it receives. In FT4. */
+            enum onlyReceiving {
+                doc /* Several periods are only received: the messages are decoded, ranked, and
+                       reported to PSK Reporter while the operator allows it and not after he has
+                       switched it off. Nothing is transmitted. */
+            }
+        }
+        in course : Course default Course::onlyReceiving {
+            ref :> environment.receiveAudio;
+            ref :> environment.shack.stations.ui.bandActivity.rankingPort.rankedList;
+            ref :> environment.shack.settings.receptionReportsSent;
+            ref :> environment.receptionReports;
+            ref :> environment.shack.stations.transmit.onAir; }
+        objective { verify 'FR-038'; }
+    }
+
     requirement <'FR-039'> 'The shack\'s callsign changed' {
         subject shack : WsjtRustShack::Shack;
         doc /* When the operator changes the shack's callsign, the shack MUST start again and work
@@ -552,5 +674,25 @@ package WsjtRustNeeds {
         }
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-000-015'> 'A station worked under one callsign of the shack' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        enum def Course {
+            doc /* Which QSOs the shack log holds, and under which callsign of the shack. In FT4. */
+            enum logOfTwoCallsigns {
+                doc /* A log with QSOs of two callsigns is imported: each QSO is there once, and a
+                       station worked before is shown so. The shack's callsign is changed: the new
+                       one works with its own log. */
+            }
+        }
+        in course : Course default Course::logOfTwoCallsigns {
+            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.callsignLogs;
+            ref :> shack.settings.settingsPort.saveShack; ref :> shack.life;
+            ref :> shack.stations.ranking.workedBeforePort.records;
+            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList; }
+        objective { verify 'FR-034'; verify 'FR-039'; }
     }
 }

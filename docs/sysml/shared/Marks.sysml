@@ -39,8 +39,9 @@ package WstxMarks {
     }
 
     metadata def ForRegressionTests {
-        doc /* The mark of a test case that proves a main thing of the product: its base run serves
-               as a RegressionTest. A test case without it proves no less; it is only not chosen
+        doc /* The mark of a VerificationCase that holds whole courses of the assembled program,
+               which show what the product must never lose: each of its courses is a
+               RegressionTest. A VerificationCase without it proves no less; it is only not chosen
                for that. */
     }
 

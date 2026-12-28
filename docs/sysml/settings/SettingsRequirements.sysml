@@ -232,7 +232,6 @@ package WsjtRustSettingsRequirements {
     verification <'TC-022-014'> 'Kept settings of another version read and changed' {
         subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def KeptForm {
             enum present;
             enum presentWithFormerMembers {
@@ -431,7 +430,6 @@ package WsjtRustSettingsRequirements {
     verification <'TC-022-001'> 'A change of the settings' {
         subject settings : WsjtRustSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def ChangedValue {
             enum shackValue;
             enum directory;

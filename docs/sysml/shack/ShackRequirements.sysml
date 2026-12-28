@@ -75,15 +75,22 @@ package WsjtRustShackRequirements {
     verification <'TC-009-015'> 'An emergency halt from each cause' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def StationAtHalt {
-            enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
-            enum withAutoOn;
+            enum inStartup; enum inReceive;
+            enum qsoInProgress {
+                doc /* its runs: occasion radioDiffers, occasion radioError, askedInOtherStation */
+            }
+            enum inTune;
+            enum withAutoOn { doc /* its run: occasion operatorInShackStartup */ }
         }
         enum def Occasion {
-            enum operatorAsked; enum radioDiffers; enum radioError; enum swrFault;
-            enum differenceSetBack; enum operatorSelects; enum sliceGone; enum linkMissing;
-            enum linkDoesNotClose;
+            enum operatorAsked {
+                doc /* The operator asks while the shack is in service, or while it closes: then
+                       it halts nothing more. */
+            }
+            enum radioDiffers;
+            enum radioError { doc /* The radio refuses a key. */ }
+            enum differenceSetBack; enum sliceGone; enum linkDoesNotClose;
             enum causeWithStationInStartup {
                 doc /* The shack is in service, and a station is in startup because its slice is
                        gone (a FlexRadio with two slices, B's slice closed outside). A twin then
@@ -116,20 +123,15 @@ package WsjtRustShackRequirements {
         }
         enum def WaitingAct {
             enum noAct;
-            enum tuneOn { doc /* its run: stationAtHalt inReceive */ }
-            enum findLevel { doc /* its run: stationAtHalt inReceive */ }
-            enum startCQ { doc /* its run: stationAtHalt inReceive */ }
-            enum stationChosen { doc /* its run: stationAtHalt inReceive */ }
-            enum autoOn { doc /* its run: stationAtHalt inReceive */ }
+            enum tuneOn; enum findLevel; enum startCQ; enum stationChosen; enum autoOn;
         }
         in occasion : Occasion default Occasion::operatorAsked {
             ref :> shack.haltRequestPort.emergencyHaltRequest;
             ref :> shack.radioHaltPort.haltCauseSeen;
             ref :> shack.radioController.transmitterTwin.transmitterSlicePort.transmitterRefused;
-            ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.radioController.sliceTwins.sliceLive;
             ref :> shack.life; }
-        in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
+        in stationAtHalt : StationAtHalt default StationAtHalt::inReceive {
             ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
         in askedInOtherStation : Boolean default false {
             ref :> shack.emergencyHaltPort.haltGiven; }
@@ -291,7 +293,6 @@ package WsjtRustShackRequirements {
     verification <'TC-005-004'> 'The start and the end of the shack' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def ShackStart {
             enum alone;
             enum otherShack { doc /* The other shack holds the PC until the start has ended. */ }
@@ -587,7 +588,6 @@ package WsjtRustShackRequirements {
     verification <'TC-005-015'> 'The files of an earlier version taken over or left' {
         subject shack : WsjtRustShack::Shack;
         @CaseLevel { level = 3; }
-        @ForRegressionTests;
         enum def ProgramDirectoryHolds {
             enum nothingKept;
             enum everyFile {

@@ -76,7 +76,6 @@ package WsjtRustRankingRequirements {
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
         enum def SpanKept {
@@ -372,7 +371,6 @@ package WsjtRustRankingRequirements {
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
         subject ranking : WsjtRustRanking::Ranking;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def WorkedBeforeThingChecked {
             enum dxccChecked; enum callsignChecked; enum gridChecked; enum prefixChecked;
         }
@@ -739,6 +737,28 @@ package WsjtRustRankingRequirements {
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-124-003'> 'The wanted entry at the end of a QSO' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def WantedEntryKind {
+            enum exactEntry {
+                doc /* The other station's exact callsign, added before the second in which the QSO
+                       ends: it is off the list once the QSO is logged. */
+            }
+            enum patternEntry {
+                doc /* A pattern that matches the other station's callsign, added before the second
+                       in which the QSO ends: it stays on the list. */
+            }
+        }
+        in wantedEntry : WantedEntryKind default WantedEntryKind::exactEntry {
+            ref :> shack.settings.wantedList; ref :> shack.shackLog.records; }
+        objective {
+            verify 'CL-124-03' { subject :>> ranking = shack.stations.ranking; }
+            verify WsjtRustSettingsRequirements::'CL-039-01' {
+                subject :>> settings = shack.settings; }
+        }
     }
 
     requirement <'CL-042-04'>

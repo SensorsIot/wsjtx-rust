@@ -114,7 +114,6 @@ package WsjtRustAutoRequirements {
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
         subject auto : WsjtRustAuto::Auto;
         @CaseLevel { level = 1; }
-        @ForRegressionTests;
         enum def PickList {
             enum severalRanked { doc /* Auto calls the first, whatever its kind. */ }
             enum firstWithoutRank { doc /* No RankedMessage of the list has a rank. */ }
@@ -160,94 +159,54 @@ package WsjtRustAutoRequirements {
 
     verification <'TC-039-062'> 'Auto works the top line, one QSO after another' {
         subject station : WsjtRustShack::OwnStation;
-        @CaseLevel { level = 2; }
+        @CaseLevel { level = 3; }
         @ForRegressionTests;
         enum def Course {
-            doc /* What the periods bring while Auto is on, and what the station does. Each station
-                   called is that of the first RankedMessage of the RankedList Band Activity was
-                   given last before the CallStation. */
+            doc /* What the periods and the operator bring, and what the station does. Auto is on at
+                   the start of each. In FT4 where nothing else is said. */
             enum stationsInTurn {
-                doc /* In one period come the CQs of two candidates, the one the strategy's criteria
-                       put first decoded last; a CQ of a wanted station; a call of a station that is
-                       worked before and whose DXCCEntity the strategy excludes; and a CQ of another
-                       station of that DXCCEntity. Auto calls the caller, then the wanted one, then
-                       the two candidates in the order of the criteria, and never the last one. Each
-                       QSO gives one CompletedQSO. */
+                doc /* Auto works the station in the top line, logs it and goes on to the next one.
+                       A directed CQ that is not for the shack is not answered. With nobody left
+                       Auto calls CQ and works the station that answers. */
             }
-            enum stationsInTurnInContest {
-                doc /* As stationsInTurn, under a selected contest, whose rankingKeys exclude that
-                       DXCCEntity: of the two candidates the one that brings a new Multiplier comes
-                       first, though decoded last. */
+            enum callerFirst {
+                doc /* After a QSO that has been answered, a station that calls the shack comes
+                       first. A station that does not answer is left after leaveCalls calls. */
             }
-            enum noAnswer {
-                doc /* He is left after leaveCalls calls. In his retry pause his CQ is not called,
-                       and its RankedMessage has no rank and the why retryPauseText; his call to the
-                       shack is answered at the list of its period. */
+            enum inContest {
+                doc /* Under a contest the QSO exchange is the contest's, the contest serial goes up
+                       when it is first sent, and a station that brings a new Multiplier comes after
+                       the callers. */
             }
-            enum nobodyToCall {
-                doc /* cqWhenIdle on: after cqWaitPeriods lists StartCQ, and the station that
-                       answers is called. */
+            enum autoSwitchedOff {
+                doc /* Auto is switched off during an answered QSO: it runs to its end, and nothing
+                       new begins. Switched off during a call without an answer: the call stops. */
             }
-            enum cqWithoutAnswer {
-                doc /* cqWhenIdle on: the CQ ends after cqCalls CQs, none is sent for
-                       cqQuietPeriods lists, and then Auto calls CQ again. */
-            }
-            enum repeatsWithoutEnd {
-                doc /* He answers and then sends the same message in every period: he is left by the
-                       LeaveMode, and nothing is sent to him in his retry pause though he goes on.
-                       */
-            }
-            enum repeatsAfterLogged {
-                doc /* In FT4: the shack's RR73 has logged the QSO, and Auto has worked another
-                       station since. Then he sends his R and signal report again in every period
-                       but one that is not decoded: his RankedMessage stands first, of the kind
-                       callsOwnCallsign, and RR73 goes to him once for each, leaveCalls times in
-                       all, the missed period setting nothing back; then his RankedMessage has no
-                       rank and nothing is sent to him though he goes on. His QSO has given one
-                       CompletedQSO, with both signal reports. */
-            }
-            enum receiveTurnsNotReady {
-                doc /* During the QSO: HaltQSO at once, and nothing is sent. */
-            }
-        }
-        enum def LeaveModeOfCourse {
-            enum calls { doc /* The LeaveReason is repetitions. */ }
-            enum untilLogged {
-                doc /* He is left with gone though he is decoded; its run: course
-                       repeatsWithoutEnd. */
-            }
-            enum contest {
-                doc /* He is left with txChangesUsed; its run: course repeatsWithoutEnd. */
-            }
+            enum dxpedition { doc /* In FT8: a DXpedition is worked as Hound. */ }
         }
         in course : Course default Course::stationsInTurn {
             ref :> station.receive.decodingPort.decodedMessage;
-            ref :> station.receive.decodingPort.periodDecoded;
-            ref :> station.receive.receiveReady; ref :> station.operatingMode;
+            ref :> station.receive.decodingPort.periodDecoded; ref :> station.operatingMode;
             ref :> station.settingsPort.operatingStrategies;
-            ref :> station.settingsPort.selectedContest; ref :> station.settingsPort.wantedList;
+            ref :> station.settingsPort.selectedContest; ref :> station.activityInForce;
             ref :> station.autoPort.setAuto; ref :> station.qso.messageToSend;
+            ref :> station.qso.completedQSOPort.nextContestSerial;
             ref :> station.ui.bandActivity.rankingPort.rankedList;
             ref :> station.qso.completedQSOPort.completedQSO; }
-        in leaveMode : LeaveModeOfCourse default LeaveModeOfCourse::calls {
-            ref :> station.settingsPort.operatingStrategies;
-            ref :> station.ui.controls.autoStatusPort.left; ref :> station.qso.messageToSend; }
         objective {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-04' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
-            verify 'CL-097-11' { subject :>> auto = station.auto; }
-            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
+            verify WsjtRustStationRequirements::'CL-081-01';
+            verify WsjtRustQSORequirements::'CL-024-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
+            verify WsjtRustRankingRequirements::'CL-039-03' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-063-04' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-03' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-097-15' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-124-02' {
                 subject :>> ranking = station.ranking; }
         }
     }
