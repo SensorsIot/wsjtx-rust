@@ -465,7 +465,7 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-043'> 'One receive period, and the station clicked is the one called' {
+    verification <'TC-010-044'> 'One receive period, and the station clicked is the one called' {
         subject bandActivity : WsjtRustUI::BandActivity;
         objective {
             verify 'CL-057-03' { subject :>> bandActivity = bandActivity; }
