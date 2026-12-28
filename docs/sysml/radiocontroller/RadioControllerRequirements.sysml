@@ -1273,11 +1273,15 @@ package WsjtRustRadioControllerRequirements {
              ALC within the ALC limit during the first transmission. It lowers the audio drive in
              the running transmission while the ALC is above the ALC limit or more than the band's
              output power goes out, and raises it in the running transmission while much less than
-             the band's output power goes out and the audio drive can go up. When the last good
-             reading of a transmission shows an output power only a little below the power target
-             and the audio drive can go up, it raises the audio drive by one audioDrive::stepDb for
-             the next transmission. The audio drive stays from audioDrive::levelMinDb to
-             audioDrive::levelMaxDb and below the ceiling of the band.
+             the band's output power goes out and the audio drive can go up. After the audio drive
+             has gone down in a transmission, an ALC above the ALC limit lowers it again only when
+             the ALC has stopped falling, so that the audio drive does not end far lower than the
+             ALC limit needs: a radio's ALC meter can follow the audio drive down slowly, an
+             IC-7300's in up to 2.3 s. When the last good reading of a transmission shows an output
+             power only a little below the power target and the audio drive can go up, it raises the
+             audio drive by one audioDrive::stepDb for the next transmission. The audio drive stays
+             from audioDrive::levelMinDb to audioDrive::levelMaxDb and below the ceiling of the
+             band.
              The audio drive cannot go up while the ALC is at or above the ALC limit, while it is at
              levelMaxDb, while the audio drive one stepDb up would reach the ceiling of the band,
              and while levelMode is manual.
