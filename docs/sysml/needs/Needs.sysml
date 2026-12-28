@@ -139,6 +139,18 @@ package WsjtRustNeeds {
         }
     }
 
+    verification <'TC-000-021'> 'The audio drive brought in order during a transmission' {
+        subject shack : WsjtRustShack::Shack;
+        @CaseLevel { level = 3; }
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustRadioControllerRequirements::'CL-044-12' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-14' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        }
+    }
+
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
@@ -511,7 +523,9 @@ package WsjtRustNeeds {
             enum bandAndOperatingMode {
                 doc /* Another band and OperatingMode are selected: the radio follows, the decoded
                        messages of before are gone from Band Activity, and the output power of that
-                       band is set. */
+                       band is set. A band for which nothing was entered shows 100 percent and is
+                       set so at the radio, and an output power changed by hand at the radio is set
+                       back. */
             }
             enum settingThenNextStart {
                 doc /* A setting is changed, and the closing is confirmed during a transmission with
@@ -524,6 +538,7 @@ package WsjtRustNeeds {
             ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
+            ref :> shack.shackUI.transmitterStatusPort.txPowers;
             ref :> shack.settings.keptTxPowers; ref :> shack.settings.settingsPort.saveShack;
             ref :> shack.settings.stationRecords; ref :> shack.shackLifePort.shackCloseAnswer;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.autoOn;
