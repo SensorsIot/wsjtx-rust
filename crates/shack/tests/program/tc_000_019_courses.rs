@@ -43,7 +43,7 @@ fn what_is_heard_is_reported_while_the_operator_allows_it_and_what_waits_goes_at
         assert!(off.abs() <= 3.0, "{heard:?} is {off} Hz off");
     }
 
-    // Both again within repeatSeconds: SECOND early, which must not start them anew, and FIRST as
+    // Both again within REPEAT_SECONDS: SECOND early, which must not start them anew, and FIRST as
     // late as fits, four periods before their end.
     let repeat = REPEAT_SECONDS * 1000;
     let waits_for_the_last = repeat - 4 * period_ms(OperatingMode::Ft4);
@@ -53,7 +53,7 @@ fn what_is_heard_is_reported_while_the_operator_allows_it_and_what_waits_goes_at
     assert!(now() - first_heard <= repeat, "inconclusive: too late");
     // SECOND once more, in the first period after them.
     course.run(second_heard + repeat - now());
-    let again = "a station heard again within repeatSeconds is not reported again";
+    let again = "a station heard again within REPEAT_SECONDS is not reported again";
     assert_eq!(collector.reported().len(), 2, "{again}");
     course.hears_ranked(&SECOND);
     course.run_until("the report of SECOND again", sending, |_| {

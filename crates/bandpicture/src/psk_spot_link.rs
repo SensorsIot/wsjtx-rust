@@ -97,9 +97,9 @@ enum Asked {
 /// The attempt or the session has ended by itself.
 struct EndedByItself;
 
-/// The connection's own silence after which a PINGREQ goes, well before keepAliveSeconds.
+/// The connection's own silence after which a PINGREQ goes, well before KEEP_ALIVE_SECONDS.
 const PING_AFTER_MS: i64 = KEEP_ALIVE_SECONDS * 1000 * 3 / 4;
-/// One and a half times keepAliveSeconds.
+/// One and a half times KEEP_ALIVE_SECONDS.
 const BROKER_SILENCE_MS: i64 = KEEP_ALIVE_SECONDS * 1000 * 3 / 2;
 const STEP_WAIT_MS: i64 = STEP_WAIT_SECONDS * 1000;
 
@@ -459,7 +459,8 @@ fn broker(named: Option<&str>) -> (String, u16) {
     (host.to_owned(), port)
 }
 
-/// The client identifier of the CONNECT.
+/// A broker disconnects a client when another connects with the same identifier.
+/// Reserve room for the shack id and station letter in MQTT 3.1.1's 23 characters.
 fn client_id(inputs: &FeedInputs) -> String {
     const CALLSIGN_CHARS: usize = 7;
     let callsign: String = inputs
