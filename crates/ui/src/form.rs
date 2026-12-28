@@ -238,6 +238,7 @@ impl SourcedItem {
                 RankedList,
                 SentMessage,
                 QsoKept,
+                QsoInLogAlready,
                 SpectrumRow,
                 DetailedSpectrumRow,
             }

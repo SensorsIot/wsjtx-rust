@@ -15,9 +15,13 @@ pub enum Activity {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeptCallsign {
     pub callsign: String,
+    /// He is the station logged last; else his QSO ended unlogged and can go on.
     pub was_logged: bool,
     /// Present exactly when was_logged is true.
     pub answers: Option<u32>,
+    /// The first four characters of the grid locator he is logged last for; absent: he is it for
+    /// every one.
+    pub grid_locator: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -33,9 +33,12 @@ pub enum StartRefusal {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct KeptCallsign {
     pub callsign: String,
+    /// He is the station logged last; else his QSO ended unlogged and can go on.
     pub was_logged: bool,
-    /// answers; None while his QSO ended unlogged.
+    /// answers; None while was_logged is false.
     pub answers: Option<u32>,
+    /// gridLocator, that of his StationLoggedLast; None while was_logged is false.
+    pub grid_locator: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,6 +68,13 @@ pub enum QSOEnd {
     GivenUp,
     CqCallsMade,
     Halted,
+}
+
+/// WsjtRustQSO::QSOInLogAlready: a QSO completed with the station logged last, which gave no
+/// CompletedQSO ('CL-085-02').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct QSOInLogAlready {
+    pub other_callsign: String,
 }
 
 /// WsjtRustQSO::QSOCounts, as they stand once the QSO has judged a list ('CL-010-44').

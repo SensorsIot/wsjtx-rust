@@ -7,7 +7,7 @@ use wsjt_rust_auto::{NextStation, WaitReason};
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message, NoFreeSlot,
-    StartRefusal, StartRefused, TxChoice,
+    QSOInLogAlready, StartRefusal, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
@@ -778,6 +778,7 @@ impl OnLink for Message {
     }
 }
 item!(QSOKept { qso });
+item!(QSOInLogAlready { other_callsign });
 impl OnLink for SpectrumRow {
     fn json(&self) -> Json {
         object!(

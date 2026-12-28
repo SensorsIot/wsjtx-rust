@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use wsjt_rust_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_settings::Contest;
+use wsjt_rust_settings::{Contest, DuplicateQSORule, OperatingMode};
 
 use crate::cabrillo;
 use crate::callsign_logs::{
@@ -22,10 +22,11 @@ use crate::kept::{self, ContestSelection, Kept, UploadFailure};
 use crate::limits::log_limits::LOTW_UPLOAD_MAX_SECONDS;
 use crate::neighbours::{CompletedQSO, ContestSerialSent};
 use crate::port::{
-    ADIFFile, CabrilloFile, CabrilloRefused, CallsignLogCount, DXCallGiven, ExportCabrillo,
-    ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned, LoTWNotSignedQSO,
-    LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
-    LogWithoutStationLocation, QSOKept, ShackLogValue, UDPTargetCondition,
+    first_four, ADIFFile, CabrilloFile, CabrilloRefused, CallsignLogCount, DXCallGiven,
+    ExportCabrillo, ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned,
+    LoTWNotSignedQSO, LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead,
+    LogImport, LogQSO, LogWithoutStationLocation, QSOKept, ShackLogValue, StationLoggedLast,
+    UDPTargetCondition,
 };
 use crate::record;
 use crate::seams::{
@@ -265,6 +266,7 @@ struct Values {
     records_revision: u64,
     not_logged_qsos: usize,
     next_contest_serial: i64,
+    station_logged_last: Option<StationLoggedLast>,
     udp_conditions: Vec<UDPTargetCondition>,
     lotw_upload_done: bool,
     lotw_upload_failures: Vec<LoTWUploadFailure>,
@@ -337,6 +339,7 @@ pub struct ShackLog {
     wait: FileWait,
     not_logged_qsos: Vec<LogQSO>,
     next_contest_serial: i64,
+    station_logged_last: Option<StationLoggedLast>,
     /// The contest selected for the shack as last told, with the moment of its selection.
     selected: Option<(Contest, String)>,
     /// The last record of each station's QSO kept in this run, by the station's letter.
@@ -379,6 +382,7 @@ impl ShackLog {
             wait: FileWait::default(),
             not_logged_qsos: Vec::new(),
             next_contest_serial: 1,
+            station_logged_last: None,
             selected,
             last_qsos: Vec::new(),
             shack_ended: false,
@@ -584,6 +588,11 @@ impl ShackLog {
         self.next_contest_serial
     }
 
+    /// ShackLog::stationLoggedLast ('CL-010-50').
+    pub fn station_logged_last(&self) -> Option<&StationLoggedLast> {
+        self.station_logged_last.as_ref()
+    }
+
     pub fn udp_conditions(&self) -> &[UDPTargetCondition] {
         self.external_log.conditions()
     }
@@ -714,6 +723,10 @@ impl ShackLog {
                 ShackLogValue::NextContestSerial,
             ),
             (
+                before.station_logged_last != after.station_logged_last,
+                ShackLogValue::StationLoggedLast,
+            ),
+            (
                 before.udp_conditions != after.udp_conditions,
                 ShackLogValue::UdpConditions,
             ),
@@ -752,6 +765,7 @@ impl ShackLog {
             records_revision: self.records_revision,
             not_logged_qsos: self.not_logged_qsos.len(),
             next_contest_serial: self.next_contest_serial,
+            station_logged_last: self.station_logged_last.clone(),
             udp_conditions: self.udp_conditions().to_vec(),
             lotw_upload_done: self.lotw_upload_done,
             lotw_upload_failures: self.lotw_upload_failures(),
@@ -819,6 +833,7 @@ impl ShackLog {
             }
             self.selected_at_start();
         }
+        self.judge_logged_last();
         for act in std::mem::take(&mut self.early) {
             act(self);
         }
@@ -894,10 +909,17 @@ impl ShackLog {
         let Some(log) = self.logs.get_mut(&callsign) else {
             return;
         };
-        if is_present && kept.records != log.kept().records {
-            self.records_revision += 1;
-        }
+        let records_changed = is_present && kept.records != log.kept().records;
         log.keep(kept);
+        if records_changed {
+            self.records_revision += 1;
+            self.judge_logged_last();
+        }
+    }
+
+    /// Judges stationLoggedLast anew, after a change of the present records or of the selection.
+    fn judge_logged_last(&mut self) {
+        self.station_logged_last = logged_last(self.records(), self.selected.as_ref());
     }
 
     /// What the log of `callsign` keeps; nothing where it has no file or cannot be read.
@@ -1145,6 +1167,7 @@ impl ShackLog {
         if let Some((contest, selected_at)) = selected {
             self.select(contest, selected_at);
         }
+        self.judge_logged_last();
     }
 
     /// A selection of a contest in the present callsign log.
@@ -1153,10 +1176,7 @@ impl ShackLog {
             return;
         }
         let selection = ContestSelection {
-            logged_contest_id: contest
-                .adif_contest_id
-                .filter(|id| !id.is_empty())
-                .unwrap_or_else(|| contest.id.clone()),
+            logged_contest_id: logged_contest_id(&contest).to_owned(),
             contest_id: contest.id,
             selected_at,
         };
@@ -1443,6 +1463,55 @@ fn selection(settings: &dyn SettingsSeam) -> Option<(Contest, String)> {
     settings
         .selected_contest()
         .zip(settings.contest_selected_at())
+}
+
+/// The 'contest_id' a QSO under the contest is logged with.
+fn logged_contest_id(contest: &Contest) -> &str {
+    let adif_id = contest.adif_contest_id.as_deref();
+    adif_id.filter(|id| !id.is_empty()).unwrap_or(&contest.id)
+}
+
+/// The station logged last by these records, under the contest selected ('CL-010-50').
+fn logged_last(
+    records: &[ShackLogRecord],
+    selected: Option<&(Contest, String)>,
+) -> Option<StationLoggedLast> {
+    // Of several with the same end max_by_key gives the last.
+    let last = records.iter().max_by_key(|record| end_ms(record))?;
+    let mut grid_locator = None;
+    if let Some((contest, selected_at)) = selected {
+        let contest_id = last.contest_id.as_deref()?.trim();
+        let start_ms = dates::moment_ms(&last.qso_date, &last.time_on)?;
+        if !contest_id.eq_ignore_ascii_case(logged_contest_id(contest).trim())
+            || start_ms < dates::parse_selected_at(selected_at)?
+        {
+            return None;
+        }
+        if contest.duplicate_qso_rule == DuplicateQSORule::PerBandGrid {
+            let grid = last.gridsquare.as_deref().filter(|grid| !grid.is_empty());
+            grid_locator = grid.map(|grid| first_four(grid).to_owned());
+        }
+    }
+    Some(StationLoggedLast {
+        callsign: last.call.clone(),
+        band: record::effective_band(last.band.as_deref(), last.freq.as_deref())?,
+        operating_mode: match record::adif_mode(&last.mode, last.submode.as_deref()).as_str() {
+            "FT8" => OperatingMode::Ft8,
+            "FT4" => OperatingMode::Ft4,
+            _ => return None,
+        },
+        grid_locator,
+    })
+}
+
+/// The end of a record's QSO, its start where a field of the end is missing.
+fn end_ms(record: &ShackLogRecord) -> Option<i64> {
+    let end = record
+        .qso_date_off
+        .as_deref()
+        .zip(record.time_off.as_deref());
+    end.and_then(|(date, time)| dates::moment_ms(date, time))
+        .or_else(|| dates::moment_ms(&record.qso_date, &record.time_on))
 }
 
 fn has_id(records: &[ShackLogRecord], contact_id: &str) -> bool {

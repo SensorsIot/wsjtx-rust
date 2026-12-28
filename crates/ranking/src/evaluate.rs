@@ -149,6 +149,7 @@ struct Station<'v> {
     entity: Option<DXCCEntity>,
     /// The decoded message calls the station.
     calls: bool,
+    is_logged_last: bool,
     in_retry_pause: bool,
 }
 
@@ -291,6 +292,7 @@ impl<'a> Evaluation<'a> {
             call,
             entity: self.sets.country().entity_of(call),
             calls: calls_station,
+            is_logged_last: self.is_logged_last(view, call),
             in_retry_pause: self.in_retry_pause(call, message.period_start_ms),
         });
         let outcome = match (&station, &self.inputs.selection, self.count) {
@@ -378,24 +380,40 @@ impl<'a> Evaluation<'a> {
         if is_rr73 && view.addressee.is_some() {
             return false;
         }
-        let kept = self
-            .inputs
-            .kept_callsigns
-            .iter()
-            .find(|kept| kept.callsign.trim().eq_ignore_ascii_case(call));
         let kind = view.kind(self.inputs.activity);
-        let is_call = match (kind, kept) {
-            (MessageKind::SeventyThree, kept) => kept.is_some_and(|kept| !kept.was_logged),
-            (MessageKind::RogerReport | MessageKind::Rogers, Some(kept)) if kept.was_logged => {
-                kept.answers.unwrap_or(0) < self.answers_allowed(call)
-            }
-            (MessageKind::Rogers, None) => !is_rr73,
+        let kept = self.kept(call);
+        // Under the Hound the number of answers is not asked.
+        let last = kept
+            .filter(|_| self.inputs.activity != Activity::Hound && self.is_logged_last(view, call));
+        let can_go_on = kept.is_some_and(|kept| !kept.was_logged);
+        let is_call = match (kind, last) {
+            (MessageKind::SeventyThree, _) => can_go_on,
+            (_, Some(last)) => last.answers.unwrap_or(0) < self.answers_allowed(call),
+            (MessageKind::Rogers, None) if is_rr73 => can_go_on,
             _ => true,
         };
+        // In his retry pause what he said last in the QSO is no call, unless the number decides.
         is_call
             && !self.ended_with(call).any(|ended| {
-                ended.takes(kind, period_start_ms, self.in_pause(ended, period_start_ms))
+                ended.has_period(period_start_ms)
+                    || (last.is_none()
+                        && ended.last_kind == Some(kind)
+                        && self.in_pause(ended, period_start_ms))
             })
+    }
+
+    fn kept(&self, call: &str) -> Option<&KeptCallsign> {
+        let mut kept = self.inputs.kept_callsigns.iter();
+        kept.find(|kept| kept.callsign.trim().eq_ignore_ascii_case(call))
+    }
+
+    /// The other station is the station logged last, for the grid locator in its message
+    /// ('CL-097-02').
+    fn is_logged_last(&self, view: &View, call: &str) -> bool {
+        self.kept(call).is_some_and(|kept| {
+            let grids = kept.grid_locator.as_deref().zip(view.grid.as_deref());
+            kept.was_logged && grids.is_none_or(|(logged, his)| logged.eq_ignore_ascii_case(his))
+        })
     }
 
     fn ended_with<'e>(&'e self, call: &'e str) -> impl Iterator<Item = &'e EndedQSO> {
@@ -417,7 +435,7 @@ impl<'a> Evaluation<'a> {
             .any(|ended| self.in_pause(ended, period_start_ms))
     }
 
-    /// How often the LeaveMode of the selection lets a repeat after a logged QSO be answered
+    /// How often the LeaveMode of the selection lets the station logged last be answered
     /// ('CL-097-02').
     fn answers_allowed(&self, call: &str) -> u32 {
         let keys = self.inputs.selection.auto_keys();
@@ -493,6 +511,9 @@ impl<'a> Evaluation<'a> {
         }
         if st.calls {
             return Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT);
+        }
+        if st.is_logged_last {
+            return Outcome::unranked(WhyText::WORKED);
         }
         if st.in_retry_pause {
             return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT);
@@ -609,8 +630,11 @@ impl<'a> Evaluation<'a> {
         if st.in_retry_pause {
             return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT).with_contest(Some(result));
         }
-        // A contest has no minimum SNR.
-        if let Some(why) = self.wanted_why(view, call, true) {
+        // A contest has no minimum SNR. A QSO with the station logged last would give no entry.
+        let wanted_why = (!st.is_logged_last)
+            .then(|| self.wanted_why(view, call, true))
+            .flatten();
+        if let Some(why) = wanted_why {
             return Outcome::ranked(Group::Wanted, why).with_contest(Some(result));
         }
         if result.duplicate_qso {

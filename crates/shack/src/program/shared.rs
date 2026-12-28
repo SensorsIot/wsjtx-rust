@@ -18,7 +18,7 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{
     LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadFailure, LogFileRead, LogQSO,
-    LogWithoutStationLocation, UDPTargetCondition,
+    LogWithoutStationLocation, StationLoggedLast, UDPTargetCondition,
 };
 use wsjt_rust_shacktime::{
     CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues,
@@ -368,6 +368,7 @@ pub(super) struct LogValues {
     pub records: Arc<Vec<ShackLogRecord>>,
     pub not_logged_qsos: Vec<LogQSO>,
     pub next_contest_serial: i64,
+    pub station_logged_last: Option<StationLoggedLast>,
     pub udp_conditions: Vec<UDPTargetCondition>,
     pub lotw_upload_done: bool,
     pub lotw_upload_failures: Vec<LoTWUploadFailure>,
@@ -386,6 +387,7 @@ impl Default for LogValues {
             records: Arc::default(),
             not_logged_qsos: Vec::new(),
             next_contest_serial: 1,
+            station_logged_last: None,
             udp_conditions: Vec::new(),
             lotw_upload_done: false,
             lotw_upload_failures: Vec::new(),

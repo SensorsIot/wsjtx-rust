@@ -858,7 +858,19 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(busyLine, other && busyWith ? `${other} works ${busyWith}` : "");
     const left = isManual ? value("left") : null;
     setText(leftLine, left ? `${left.other_callsign} left · ${words("left", left.leave_reason)}` : "");
-    setText(loggedLine, logged.map((one) => `✓ Logged ${one.call}`).join(" · "));
+    setText(loggedLine, logged.map((one) => one.text).join(" · "));
+  }
+
+  /** Shows what became of a completed QSO for loggedSeconds. */
+  function showLogged(text) {
+    const one = { text };
+    logged.push(one);
+    showLines();
+    const call = () => {
+      logged.splice(logged.indexOf(one), 1);
+      showLines();
+    };
+    ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
   }
 
   function showStrategyLine() {
@@ -1008,16 +1020,8 @@ export function buildStationUI(place, letter, act, now, page) {
       waterfall.row(item);
       return;
     }
-    if (name === "qso_kept" && item?.qso?.station_letter === letter) {
-      const one = { call: item.qso.call };
-      logged.push(one);
-      showLines();
-      const call = () => {
-        logged.splice(logged.indexOf(one), 1);
-        showLines();
-      };
-      ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
-    }
+    if (name === "qso_kept" && item?.qso?.station_letter === letter) showLogged(`✓ Logged ${item.qso.call}`);
+    if (name === "qso_in_log_already" && item) showLogged(`${item.other_callsign} is in the log already`);
   });
   hear(place, "sized", waterfall.redraw);
   hear(place, "updated", ({ isUpdated }) => {

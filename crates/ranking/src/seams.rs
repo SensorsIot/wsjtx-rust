@@ -77,8 +77,7 @@ pub trait StationSeam {
     fn other_callsign(&self) -> Option<String>;
     /// Ranking::activityInForce. Ranking reads it when it evaluates and is told of no change.
     fn activity_in_force(&self) -> Activity;
-    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and at the end of a QSO, and is
-    /// told of no change.
+    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and is told of no change.
     fn kept_callsigns(&self) -> Vec<KeptCallsign>;
     /// Whether the QSO's messages can go to a station of this callsign, in capitals, under
     /// activityInForce ('CL-097-02'). The rule is the QSO's, whose crate ranking cannot name.

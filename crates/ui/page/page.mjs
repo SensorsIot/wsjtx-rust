@@ -504,7 +504,7 @@ export function start(document, window, browser) {
     } else {
       const one = stations.get(station);
       if (one && item) tell(one.place, "item", { name: names[0], item });
-      const isRow = names[0] === "spectrum_row" || names[0] === "detailed_spectrum_row" || names[0] === "qso_kept";
+      const isRow = ["spectrum_row", "detailed_spectrum_row", "qso_kept", "qso_in_log_already"].includes(names[0]);
       if (one && shackShown && !(item && isRow)) one.ui.show(link.shown(station), shackShown, names);
     }
     maybeReload();

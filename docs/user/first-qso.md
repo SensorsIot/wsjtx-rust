@@ -8,6 +8,10 @@ A contact, a QSO, can begin in three ways. Once it has begun, the program sends 
 answer and writes the finished QSO into the log at once, without a question. You then see "✓ Logged" with the
 callsign for a few seconds.
 
+The log never gets the same station twice in a row on the same band and in the same mode. If you call the
+station logged last again, the QSO is made, but there is no second entry: you then see, for example, "W9XYZ is in
+the log already".
+
 ## By hand: answer a station
 
 1. Look at **Band Activity**. A message that begins with CQ is from a station that wants a contact.

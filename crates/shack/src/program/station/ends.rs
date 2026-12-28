@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso::{
-    HaltQSO, QSOCounts, QSOEnded, QSOExchange, SetTxOffset, StartCQ, StartRefused,
+    HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOInLogAlready, SetTxOffset, StartCQ, StartRefused,
 };
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -13,7 +13,7 @@ use wsjt_rust_settings::{
     Activity, Contest, OperatingMode, OperatingStrategy, SettingsCollection, SettingsConnection,
     SettingsRequest, StationLetter, StationRecord, UpdateEntry,
 };
-use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
+use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_transmit::transmit::LATEST_START_PCT;
 use wsjt_rust_ui::{AnswerItem, StationItem};
 
@@ -77,7 +77,7 @@ impl Ends {
         Context::read(&self.0.qso, |qso| qso.message_to_send().map(str::to_owned)).flatten()
     }
 
-    /// StartPort::qsoActive, which an answer to a repeat after a logged QSO does not raise.
+    /// StartPort::qsoActive, which an answer to a repeat of the station logged last does not raise.
     fn qso_in_progress(&self) -> bool {
         Context::read(&self.0.qso, QSO::qso_in_progress).unwrap_or(false)
     }
@@ -899,6 +899,10 @@ impl wsjt_rust_qso::ShackLogSeam for Ends {
         self.0.shared.log.read().next_contest_serial
     }
 
+    fn station_logged_last(&self) -> Option<StationLoggedLast> {
+        self.0.shared.log.read().station_logged_last.clone()
+    }
+
     fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent) {
         self.0
             .to_log(LogEvent::ContestSerialSent(contest_serial_sent));
@@ -909,6 +913,16 @@ impl wsjt_rust_qso::ShackLogSeam for Ends {
             self.0.letter,
             Box::new(completed_qso),
         ));
+    }
+}
+
+impl wsjt_rust_qso::ControlsSeam for Ends {
+    fn qso_in_log_already(&mut self, qso_in_log_already: QSOInLogAlready) {
+        self.step(|station| {
+            station
+                .ui
+                .item(StationItem::QsoInLogAlready(qso_in_log_already));
+        });
     }
 }
 

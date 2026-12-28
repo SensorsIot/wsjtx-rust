@@ -23,7 +23,7 @@ use wsjt_rust_auto::{DropNextStation, NextStation, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, NoFreeSlot,
-    SetTxOffset, StartCQ, StartRefused, TxChoice,
+    QSOInLogAlready, SetTxOffset, StartCQ, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -340,6 +340,7 @@ flows! {
         ranked_list => RankedList(Box<RankedList>),
         sent_message => SentMessage(Message),
         qso_kept => QsoKept(QSOKept),
+        qso_in_log_already => QsoInLogAlready(QSOInLogAlready),
         spectrum_row => SpectrumRow(SpectrumRow),
         detailed_spectrum_row => DetailedSpectrumRow(Box<DetailedSpectrumRow>),
     }

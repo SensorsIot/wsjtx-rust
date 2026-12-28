@@ -4,7 +4,7 @@
 //! ManualSelector. It is made on that thread and never leaves it, so none of its CodeSeams need be
 //! `Send`.
 //!
-//! - StationSeam, SelectorSeam and ReceiveSeam stay on the station's thread.
+//! - StationSeam, SelectorSeam, ReceiveSeam and ControlsSeam stay on the station's thread.
 //! - TransmitSeam hands its items to the station's Transmit on the radio thread, in the order in
 //!   which the QSO gives them, and ShackLogSeam its ContestSerialSent and its CompletedQSO to the
 //!   log thread, in that order too. These items are `Send`, and so is what comes back. Their
@@ -46,12 +46,12 @@ pub use part::{QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
     FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, Message,
-    MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset, StartCQ, StartRefusal,
-    StartRefused, TransmissionCompleted, TransmissionStarted,
+    MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, QSOInLogAlready, SetTxOffset, StartCQ,
+    StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
 };
 pub use seams::{
-    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
-    ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+    ControlsSeam, FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam,
+    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 
@@ -59,4 +59,4 @@ pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 pub use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
 pub use wsjt_rust_receive::PeriodParity;
 pub use wsjt_rust_settings::Activity;
-pub use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
+pub use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};

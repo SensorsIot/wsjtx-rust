@@ -6,10 +6,12 @@
 
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
-use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
+use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
-use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
+use crate::port::{
+    FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOInLogAlready, SetTxOffset,
+};
 
 /// QSO::settingsPort (~WsjtRustSettings::SettingsPort).
 pub trait SettingsSeam {
@@ -106,6 +108,8 @@ pub trait ReceiveSeam {
 /// adds the station's letter.
 pub trait ShackLogSeam {
     fn next_contest_serial(&self) -> i64;
+    /// CompletedQSOPort::stationLoggedLast. A CompletedQSO just given may not be in it yet.
+    fn station_logged_last(&self) -> Option<StationLoggedLast>;
     /// CompletedQSOPort::contestSerialSent: one at the TransmissionStarted of the first message
     /// that carries the serial, none at a repeat ('CL-010-12'). It comes before the CompletedQSO of
     /// its QSO, and also where that QSO is halted later.
@@ -114,6 +118,12 @@ pub trait ShackLogSeam {
     /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02'); a QSO that
     /// goes on after it ended unlogged gives one record ('CL-010-34').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);
+}
+
+/// QSO::haltQSOPort (~HaltQSOPort), its item to the controls. The port's attributes are values of
+/// QSO, and its haltQSO is QSO::halt_qso.
+pub trait ControlsSeam {
+    fn qso_in_log_already(&mut self, qso_in_log_already: QSOInLogAlready);
 }
 
 /// QSO::shackTimePort (~WsjtRustShackTime::ShackTimePort).

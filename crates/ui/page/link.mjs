@@ -362,7 +362,7 @@ function takeItem(ui, name, item) {
       takeRankedList(ui, item);
       break;
     default:
-      // A row of the spectrum and a QSOKept go to the UI as they come and are not kept.
+      // A row of the spectrum, a QSOKept and a QSOInLogAlready go to the UI as they come and are not kept.
       break;
   }
 }

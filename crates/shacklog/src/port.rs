@@ -3,6 +3,8 @@
 //! An answer holds the request it answers (the model's `ref item`): the request goes to the shack
 //! log with the call that hands it over and comes back inside its answer.
 
+use wsjt_rust_settings::OperatingMode;
+
 /// WsjtRustShackLog::LogFileRead: how the read of the log file at the shack's start ended
 /// ('CL-010-23').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -234,6 +236,45 @@ pub enum ADIFaultKind {
     RepeatedField,
 }
 
+/// WsjtRustShackLog::StationLoggedLast: the other station of the last QSO in the present callsign
+/// log ('CL-010-50').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StationLoggedLast {
+    pub callsign: String,
+    /// The effective band of the QSO, in lower case.
+    pub band: String,
+    pub operating_mode: OperatingMode,
+    /// gridLocator: the first four characters of the one he is logged last for; None: he is it for
+    /// every one.
+    pub grid_locator: Option<String>,
+}
+
+impl StationLoggedLast {
+    /// Whether it holds for the station of `callsign` on this band and in this OperatingMode.
+    /// `grid_locator`: his in the message or the QSO asked about; without one it holds for any.
+    pub fn holds_for(
+        &self,
+        callsign: &str,
+        band: &str,
+        operating_mode: OperatingMode,
+        grid_locator: Option<&str>,
+    ) -> bool {
+        let is_his_grid = match (&self.grid_locator, grid_locator) {
+            (Some(logged), Some(asked)) => first_four(asked).eq_ignore_ascii_case(logged),
+            _ => true,
+        };
+        self.callsign.eq_ignore_ascii_case(callsign)
+            && self.band.eq_ignore_ascii_case(band)
+            && self.operating_mode == operating_mode
+            && is_his_grid
+    }
+}
+
+/// The square of a grid locator: its first four characters.
+pub(crate) fn first_four(grid_locator: &str) -> &str {
+    grid_locator.get(..4).unwrap_or(grid_locator)
+}
+
 /// The attributes the shack log owns and its readers read: their changes go out through
 /// ReadersSeam.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -249,6 +290,8 @@ pub enum ShackLogValue {
     NotLoggedQSOs,
     /// ShackLog::nextContestSerial, on completedQSOPort.
     NextContestSerial,
+    /// ShackLog::stationLoggedLast, on completedQSOPort.
+    StationLoggedLast,
     /// ShackLog::udpConditions, on logAgainPort.
     UdpConditions,
     /// ShackLog::lotwUploadDone, which the shack reads.

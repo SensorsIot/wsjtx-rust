@@ -374,6 +374,7 @@ impl StationThread {
             transmit: Ends::of(&ctx),
             receive: Ends::of(&ctx),
             shack_log: Ends::of(&ctx),
+            controls: Ends::of(&ctx),
             shack_time: Box::new(ctx.shared.clock.clone()),
             fox_verification: (start.fox_verification)(),
             random: Box::new(wsjt_rust_qso::OperatingSystemRandom),

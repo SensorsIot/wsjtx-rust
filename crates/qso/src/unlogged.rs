@@ -1,5 +1,7 @@
-//! The QSOs that ended and that a start on a message of their station still belongs to: an unlogged
-//! one goes on ('CL-010-34'), a logged one gets an answer to his repeat ('CL-010-42').
+//! What stays of the QSOs that ended: the unlogged ones, which a start on a message of their station
+//! lets go on ('CL-010-34'), and the numbers of answers to repeats ('CL-010-42').
+
+use std::collections::HashMap;
 
 use wsjt_rust_settings::{Activity, OperatingMode};
 
@@ -17,15 +19,6 @@ pub struct Alike {
     pub activity: Activity,
     /// The selected contest's id and the moment of its selection; None: none is selected.
     pub contest: Option<(String, Option<String>)>,
-}
-
-impl Alike {
-    /// Whether the three are the same by which a logged QSO is remembered.
-    fn is_same_as_logged(&self, logged: &Self) -> bool {
-        self.other_callsign == logged.other_callsign
-            && self.band == logged.band
-            && self.operating_mode == logged.operating_mode
-    }
 }
 
 fn is_kept_at(ended_ms: i64, now_ms: i64) -> bool {
@@ -61,12 +54,11 @@ impl UnloggedQSOs {
         });
     }
 
-    /// The QSO that can go on, with its end.
-    pub fn find(&self, alike: &Alike, now_ms: i64) -> Option<(&Active, i64)> {
+    /// Whether a QSO can go on.
+    pub fn has(&self, alike: &Alike, now_ms: i64) -> bool {
         self.0
             .iter()
-            .find(|kept| kept.alike == *alike && is_kept_at(kept.ended_ms, now_ms))
-            .map(|kept| (&kept.qso, kept.ended_ms))
+            .any(|kept| kept.alike == *alike && is_kept_at(kept.ended_ms, now_ms))
     }
 
     /// The other station of each QSO, also of one that can go on no more.
@@ -74,7 +66,7 @@ impl UnloggedQSOs {
         self.0.iter().map(|kept| kept.alike.other_callsign.as_str())
     }
 
-    /// Gives the QSO that goes on, or drops the one a logged QSO leaves behind.
+    /// Gives the QSO that goes on, or drops the one a completed QSO leaves behind.
     pub fn take(&mut self, alike: &Alike, now_ms: i64) -> Option<Active> {
         let kept = self.0.remove(self.place_of(alike)?);
         is_kept_at(kept.ended_ms, now_ms).then_some(kept.qso)
@@ -85,52 +77,30 @@ impl UnloggedQSOs {
     }
 }
 
-/// A logged QSO that is remembered.
-#[derive(Debug)]
-pub struct Logged {
-    alike: Alike,
-    pub ended_ms: i64,
-    /// The number of answers counted for it.
-    pub answers: u32,
+/// Whose repeats are counted together.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Repeating {
+    pub other_callsign: String,
+    pub band: String,
+    pub operating_mode: OperatingMode,
 }
 
-/// The logged QSOs remembered, the latest one of the same three.
+/// The numbers of answers to the repeats of the stations worked since the shack's start.
 #[derive(Debug, Default)]
-pub struct LoggedQSOs(Vec<Logged>);
+pub struct Answers(HashMap<Repeating, u32>);
 
-impl LoggedQSOs {
-    /// `answers`: the number they begin at.
-    pub fn remember(&mut self, alike: Alike, now_ms: i64, answers: u32) {
-        self.0
-            .retain(|logged| !alike.is_same_as_logged(&logged.alike));
-        self.0.push(Logged {
-            alike,
-            ended_ms: now_ms,
-            answers,
-        });
+impl Answers {
+    /// A QSO with him has completed: the number begins anew, at `answers`.
+    pub fn begin(&mut self, repeating: Repeating, answers: u32) {
+        self.0.insert(repeating, answers);
     }
 
-    pub fn find(&self, alike: &Alike) -> Option<&Logged> {
-        self.0
-            .iter()
-            .find(|logged| alike.is_same_as_logged(&logged.alike))
+    /// An answer has gone on the air.
+    pub fn count(&mut self, repeating: Repeating) {
+        *self.0.entry(repeating).or_default() += 1;
     }
 
-    /// The other station of each QSO.
-    pub fn other_callsigns(&self) -> impl Iterator<Item = &str> {
-        self.0
-            .iter()
-            .map(|logged| logged.alike.other_callsign.as_str())
-    }
-
-    /// An answer for the QSO has gone on the air.
-    pub fn count_answer(&mut self, alike: &Alike) {
-        let logged = self
-            .0
-            .iter_mut()
-            .find(|logged| alike.is_same_as_logged(&logged.alike));
-        if let Some(logged) = logged {
-            logged.answers += 1;
-        }
+    pub fn of(&self, repeating: &Repeating) -> u32 {
+        self.0.get(repeating).copied().unwrap_or_default()
     }
 }

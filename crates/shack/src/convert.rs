@@ -188,7 +188,9 @@ convert_period!(receive => band_picture, band_picture => ranking);
 
 convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 
-convert_struct!(qso::KeptCallsign => ranking { callsign, was_logged, answers });
+convert_struct!(qso::KeptCallsign => ranking {
+    callsign, was_logged, answers, grid_locator,
+});
 
 // What ranking reads of the settings.
 convert_struct!(settings::OperatingStrategy => ranking {

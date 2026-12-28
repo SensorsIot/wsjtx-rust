@@ -64,6 +64,7 @@ pub enum Call {
     SetRxOffset(f64),
     SerialSent(i64),
     Completed(Box<CompletedQSO>),
+    InLogAlready(QSOInLogAlready),
     Ended(QSOEnded),
     Query(String, FoxVerificationQuery),
 }
@@ -248,11 +249,20 @@ impl ShackLogSeam for Around {
     fn next_contest_serial(&self) -> i64 {
         self.log.borrow().next_contest_serial()
     }
+    fn station_logged_last(&self) -> Option<StationLoggedLast> {
+        self.log.borrow().station_logged_last().cloned()
+    }
     fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent) {
         self.push(Call::SerialSent(contest_serial_sent.serial));
     }
     fn completed_qso(&mut self, completed_qso: CompletedQSO) {
         self.push(Call::Completed(Box::new(completed_qso)));
+    }
+}
+
+impl ControlsSeam for Around {
+    fn qso_in_log_already(&mut self, qso_in_log_already: QSOInLogAlready) {
+        self.push(Call::InLogAlready(qso_in_log_already));
     }
 }
 
@@ -421,6 +431,7 @@ impl Bench {
             transmit: Box::new(around.clone()),
             receive: Box::new(around.clone()),
             shack_log: Box::new(around.clone()),
+            controls: Box::new(around.clone()),
             shack_time: Box::new(around.clone()),
             fox_verification: Box::new(around.clone()),
             random: Box::new(around.clone()),
@@ -491,7 +502,7 @@ impl Bench {
                 }
                 Call::SerialSent(serial) => self.serial_sent(serial),
                 Call::Completed(qso) => self.log.borrow_mut().completed_qso("A".into(), *qso),
-                Call::OwnParity(_) | Call::Ended(_) | Call::Query(..) => {}
+                Call::OwnParity(_) | Call::InLogAlready(_) | Call::Ended(_) | Call::Query(..) => {}
             }
         }
         let context = self.qso.a_priori_context();

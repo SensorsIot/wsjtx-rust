@@ -55,15 +55,14 @@ pub(crate) struct EndedQSO {
     pub pause: RetryPause,
     /// The newest period at its end.
     pub newest_period_ms: i64,
-    /// Of an unlogged one, the kind of his newest message to the shack's callsign in it.
+    /// The kind of his newest message to the shack's callsign in it.
     pub last_kind: Option<MessageKind>,
 }
 
 impl EndedQSO {
-    /// Whether a message of his of the period of `period_start_ms` is of that QSO still, or says in
-    /// his retry pause what he said last in it. `in_pause`: the pause holds for that message.
-    pub(crate) fn takes(&self, kind: MessageKind, period_start_ms: i64, in_pause: bool) -> bool {
-        period_start_ms <= self.newest_period_ms || (in_pause && self.last_kind == Some(kind))
+    /// Whether a message of his of the period of `period_start_ms` is of that QSO still.
+    pub(crate) fn has_period(&self, period_start_ms: i64) -> bool {
+        period_start_ms <= self.newest_period_ms
     }
 }
 

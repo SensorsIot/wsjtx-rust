@@ -34,8 +34,8 @@ pub use port::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount, DXCallGiven,
     ExportCabrillo, ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWNotSigned,
     LoTWNotSignedQSO, LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead,
-    LogImport, LogQSO, LogWithoutStationLocation, QSOKept, ShackLogValue, UDPCondition,
-    UDPTargetCondition,
+    LogImport, LogQSO, LogWithoutStationLocation, QSOKept, ShackLogValue, StationLoggedLast,
+    UDPCondition, UDPTargetCondition,
 };
 pub use seams::{
     ControlsSeam, FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,

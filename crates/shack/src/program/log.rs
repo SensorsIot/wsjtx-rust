@@ -208,6 +208,7 @@ impl LogThread {
                 records,
                 not_logged_qsos: log.not_logged_qsos().to_vec(),
                 next_contest_serial: log.next_contest_serial(),
+                station_logged_last: log.station_logged_last().cloned(),
                 udp_conditions: log.udp_conditions().to_vec(),
                 lotw_upload_done: log.lotw_upload_done(),
                 lotw_upload_failures: log.lotw_upload_failures(),

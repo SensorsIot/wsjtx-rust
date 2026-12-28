@@ -309,17 +309,10 @@ impl Ranking {
         let Some(newest_period_ms) = self.newest_period_ms else {
             return;
         };
-        let was_logged = self.seams.station.kept_callsigns().iter().any(|kept| {
-            kept.was_logged
-                && kept
-                    .callsign
-                    .trim()
-                    .eq_ignore_ascii_case(&qso.other_callsign)
-        });
         let last_kind = self
             .to_shack
             .get(&qso.other_callsign)
-            .filter(|(period_ms, _)| !was_logged && Some(*period_ms) >= qso.from_period_ms)
+            .filter(|(period_ms, _)| Some(*period_ms) >= qso.from_period_ms)
             .map(|(_, kind)| *kind);
         let retry_ms = i64::from(self.selection().auto_keys().retry_minutes) * MS_PER_MINUTE;
         let pause = RetryPause {

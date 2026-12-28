@@ -6,26 +6,26 @@ use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExc
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
 use wsjt_rust_settings::{Activity, AutoKeys, OperatingMode, ShackSettings};
-use wsjt_rust_shacklog::ContestSerialSent;
+use wsjt_rust_shacklog::{ContestSerialSent, StationLoggedLast};
 
 use crate::active::{Active, Next, OtherStation, Step};
 use crate::counts::{AtList, Counts, PskCase};
 use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
-use crate::messages::{self, Basis, Own, Text, Tx4Form};
+use crate::messages::{self, Basis, Number, Own, Text, Tx4Form};
 use crate::port::{
     CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount,
-    LeaveReason, Leaving, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, SetTxOffset,
-    StartCQ, StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
+    LeaveReason, Leaving, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEnded, QSOInLogAlready,
+    SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
 };
 use crate::reading::{free_text_says_73, within_report_range, Class, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
 use crate::seams::{
-    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam, ShackLogSeam,
-    ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+    ControlsSeam, FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsSeam,
+    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
-use crate::unlogged::{Alike, Logged, LoggedQSOs, UnloggedQSOs};
+use crate::unlogged::{Alike, Answers, Repeating, UnloggedQSOs};
 
 /// The ports of WsjtRustQSO::QSO, filled by the entry point.
 pub struct QSOSeams {
@@ -41,6 +41,8 @@ pub struct QSOSeams {
     pub receive: Box<dyn ReceiveSeam>,
     /// QSO::completedQSOPort.
     pub shack_log: Box<dyn ShackLogSeam>,
+    /// QSO::haltQSOPort, its item to the controls.
+    pub controls: Box<dyn ControlsSeam>,
     /// QSO::shackTimePort.
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// QSO::foxVerificationPort; in the product a FoxVerificationLink.
@@ -70,8 +72,8 @@ const FREE_TEXT_73_TOLERANCE_HZ: i64 = 25;
 /// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
 /// but `left` and `fox_verification_result` ('CL-011-04'). It keeps a QSO with a station that ended unlogged:
 /// a start on his next message to the shack's callsign lets that QSO go on, and so does his
-/// continuing it in a new QSO ('CL-010-34'). It remembers the logged ones, whose repeat a start
-/// answers once ('CL-010-42').
+/// continuing it in a new QSO ('CL-010-34'). A repeat of the station logged last, whom the shack log
+/// names, a start answers once ('CL-010-42').
 pub struct QSO {
     seams: QSOSeams,
     /// activityInForce as the QSO has last taken it.
@@ -83,7 +85,7 @@ pub struct QSO {
     /// It waits only in starting.
     answer: Option<Answer>,
     unlogged: UnloggedQSOs,
-    logged: LoggedQSOs,
+    answers: Answers,
     left: Option<Leaving>,
     leave_count: Option<LeaveCount>,
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
@@ -113,11 +115,11 @@ enum Selection {
     Strategy(String),
 }
 
-/// The one message that answers a repeat after a logged QSO, until it goes on the air.
+/// The one message that answers a repeat of the station logged last, until it goes on the air.
 struct Answer {
     text: Text,
-    /// What the logged QSO is found by.
-    alike: Alike,
+    /// Whose repeat it answers.
+    repeating: Repeating,
 }
 
 /// The decoded messages `recent` keeps: more than one period brings.
@@ -147,7 +149,7 @@ impl QSO {
             active: None,
             answer: None,
             unlogged: UnloggedQSOs::default(),
-            logged: LoggedQSOs::default(),
+            answers: Answers::default(),
             left: None,
             leave_count: None,
             last_list_ms: None,
@@ -377,7 +379,7 @@ impl QSO {
             .answer
             .take_if(|answer| answer.text.is_sent_as(&sent.content))
         {
-            self.logged.count_answer(&answer.alike);
+            self.answers.count(answer.repeating);
             self.publish();
             return;
         }
@@ -481,26 +483,38 @@ impl QSO {
             return Vec::new();
         }
         let now_ms = self.now_ms();
-        let others: BTreeSet<&str> = self
-            .unlogged
-            .other_callsigns()
-            .chain(self.logged.other_callsigns())
-            .collect();
-        others
+        let logged_last = self.station_logged_last_now();
+        let is_logged_last = |callsign: &str| {
+            logged_last
+                .as_ref()
+                .is_some_and(|last| last.callsign.eq_ignore_ascii_case(callsign))
+        };
+        let others: BTreeSet<&str> = self.unlogged.other_callsigns().collect();
+        let mut kept: Vec<KeptCallsign> = others
             .into_iter()
-            .filter_map(|other_callsign| {
-                let alike = self.alike_now(other_callsign)?;
-                let answers = self.answerable(&alike, now_ms).map(|logged| logged.answers);
-                if answers.is_none() {
-                    self.unlogged.find(&alike, now_ms)?;
-                }
-                Some(KeptCallsign {
-                    callsign: other_callsign.to_string(),
-                    was_logged: answers.is_some(),
-                    answers,
-                })
+            .filter(|other| !is_logged_last(other))
+            .filter(|other| {
+                self.alike_now(other)
+                    .is_some_and(|alike| self.unlogged.has(&alike, now_ms))
             })
-            .collect()
+            .map(|other| KeptCallsign {
+                callsign: other.to_string(),
+                was_logged: false,
+                answers: None,
+                grid_locator: None,
+            })
+            .collect();
+        if let Some(last) = logged_last {
+            let callsign = last.callsign.to_ascii_uppercase();
+            let repeating = self.repeating_now(&callsign);
+            kept.push(KeptCallsign {
+                was_logged: true,
+                answers: Some(repeating.map_or(0, |repeating| self.answers.of(&repeating))),
+                grid_locator: last.grid_locator,
+                callsign,
+            });
+        }
+        kept
     }
 
     pub fn qso_exchange_sent(&self) -> Option<&QSOExchange> {
@@ -614,8 +628,8 @@ impl QSO {
         Ok(())
     }
 
-    /// Starts the QSO with the station of a received message, or the answer to his repeat after a
-    /// logged one.
+    /// Starts the QSO with the station of a received message, or the answer to the repeat of the
+    /// station logged last.
     fn start_with(
         &mut self,
         message: &DecodedMessage,
@@ -639,28 +653,32 @@ impl QSO {
         let step = Step::of_start(self.activity, said);
         let now_ms = self.now_ms();
         let class = said.and_then(|said| said.class(self.activity));
-        let mut alike = said.and_then(|_| self.alike_now(callsign));
-        let is_repeat = class.is_some_and(follows_report)
-            && alike
-                .as_ref()
-                .is_some_and(|alike| self.answerable(alike, now_ms).is_some());
-        if is_repeat && class == Some(Class::Signoff) {
-            return Err(StartRefusal::AlreadyLogged);
-        }
-        let answered = alike.take_if(|_| is_repeat);
-        let mut basis = self.basis_of_start(message.snr_db, true);
-        self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
-        let texts = messages::with_station(&own, callsign, &basis)
-            .ok_or_else(|| messages::why_not_made(&basis))?;
-
-        let earlier = alike
-            .as_ref()
-            .and_then(|alike| self.unlogged.take(alike, now_ms));
-        let replaced_goes_on = earlier.is_some()
+        let alike = said.and_then(|_| self.alike_now(callsign));
+        let repeating = said
+            .and_then(|said| self.logged_last_now(callsign, said.grid()))
+            .and_then(|_| self.repeating_now(callsign));
+        let is_replaced = alike.is_some()
             && replaced
                 .as_ref()
                 .and_then(|replaced| self.alike_of(replaced))
                 == alike;
+        // Of the station logged last only the active QSO goes on, no kept one ('CL-010-34').
+        let earlier = alike
+            .as_ref()
+            .filter(|_| repeating.is_none() || is_replaced)
+            .and_then(|alike| self.unlogged.take(alike, now_ms));
+        let replaced_goes_on = earlier.is_some() && is_replaced;
+        let answered = repeating.filter(|_| earlier.is_none() && !is_hound);
+        if answered.is_some() && class == Some(Class::Signoff) {
+            return Err(StartRefusal::AlreadyLogged);
+        }
+        let mut basis = self.basis_of_start(message.snr_db, true);
+        // The contest serial an earlier QSO that goes on has sent stays its serial.
+        if let Some(serial) = earlier.as_ref().and_then(|earlier| earlier.serial_sent) {
+            basis.contest_serial = serial;
+        }
+        let texts = messages::with_station(&own, callsign, &basis)
+            .ok_or_else(|| messages::why_not_made(&basis))?;
         // Only a QSO that did not end in between counts the end of an RRR still on the air.
         let rrr_on_air = replaced
             .as_ref()
@@ -674,10 +692,13 @@ impl QSO {
         let offset_hz = message.frequency_hz.round();
         // The Hound answers the Fox's signal report on the Fox's frequency.
         let answers_fox = is_hound && step == Step::RogerSignalReport;
-        self.answer = answered.and_then(|alike| {
-            let mut texts = texts.iter();
-            let text = texts.find(|text| text.number == step.message())?.clone();
-            Some(Answer { text, alike })
+        self.answer = answered.and_then(|repeating| {
+            let number = match class {
+                Some(Class::RogerReport) => Number::Tx4,
+                _ => Number::Tx5,
+            };
+            let text = texts.iter().find(|text| text.number == number)?.clone();
+            Some(Answer { text, repeating })
         });
         if self.answer.is_none() {
             let mut active = Active::new(step, own, basis, texts, now_ms);
@@ -815,18 +836,34 @@ impl QSO {
         }
     }
 
-    /// The logged QSO whose repeat a start answers now ('CL-010-42'): the kept unlogged one with him
-    /// that ended later goes on instead.
-    fn answerable(&self, alike: &Alike, now_ms: i64) -> Option<&Logged> {
-        if self.activity == Activity::Hound {
-            return None;
-        }
-        let logged = self.logged.find(alike)?;
-        let unlogged_later = self
-            .unlogged
-            .find(alike, now_ms)
-            .is_some_and(|(_, ended_ms)| ended_ms > logged.ended_ms);
-        (!unlogged_later).then_some(logged)
+    /// The station logged last, while he is it on the station's band and in its OperatingMode
+    /// ('CL-010-42').
+    fn station_logged_last_now(&self) -> Option<StationLoggedLast> {
+        let band = self.band_now()?;
+        let operating_mode = self.seams.station.operating_mode();
+        let last = self.seams.shack_log.station_logged_last()?;
+        last.holds_for(&last.callsign, &band, operating_mode, None)
+            .then_some(last)
+    }
+
+    /// The same where he is the station of `callsign`; `his_grid`: the grid locator in his message.
+    fn logged_last_now(&self, callsign: &str, his_grid: Option<&str>) -> Option<StationLoggedLast> {
+        self.station_logged_last_now()
+            .filter(|last| last.holds_for(callsign, &last.band, last.operating_mode, his_grid))
+    }
+
+    /// Whose repeats the answers to a station count for now; None while the band is unknown.
+    fn repeating_now(&self, callsign: &str) -> Option<Repeating> {
+        Some(Repeating {
+            other_callsign: callsign.to_string(),
+            band: self.band_now()?,
+            operating_mode: self.seams.station.operating_mode(),
+        })
+    }
+
+    /// The band of the dial frequency receive gives now.
+    fn band_now(&self) -> Option<String> {
+        band(self.seams.receive.actual_dial_frequency_hz()?)
     }
 
     /// What a start with a station now has alike with a kept QSO ('CL-010-34'); None while the band
@@ -854,14 +891,6 @@ impl QSO {
             operating_mode: self.seams.station.operating_mode(),
             activity: self.activity,
         })
-    }
-
-    /// The contest serial an earlier QSO that goes on has sent stays its serial.
-    fn keep_serial_sent(&self, basis: &mut Basis, alike: Option<&Alike>, now_ms: i64) {
-        let earlier = alike.and_then(|alike| self.unlogged.find(alike, now_ms));
-        if let Some(serial) = earlier.and_then(|(earlier, _)| earlier.serial_sent) {
-            basis.contest_serial = serial;
-        }
     }
 
     /// The shack's side of the messages; None without a callsign or a grid locator.
@@ -943,7 +972,7 @@ impl QSO {
         if active.has_counted(message) {
             return;
         }
-        let earlier = self.continued_by(class, now_ms);
+        let earlier = self.continued_by(class, said.grid(), now_ms);
         let goes_on = earlier.is_some();
         let Some(active) = &mut self.active else {
             return;
@@ -986,13 +1015,19 @@ impl QSO {
 
     /// The kept QSO the other station goes on with by the first message counted in a new one: only
     /// what he sends after a signal report says that he does ('CL-010-34').
-    fn continued_by(&mut self, class: Class, now_ms: i64) -> Option<Active> {
+    fn continued_by(
+        &mut self,
+        class: Class,
+        his_grid: Option<&str>,
+        now_ms: i64,
+    ) -> Option<Active> {
         let active = self.active.as_ref()?;
         if !active.has_counted_none() || !follows_report(class) {
             return None;
         }
-        let alike = self.alike_now(&active.other.as_ref()?.callsign)?;
-        if self.answerable(&alike, now_ms).is_some() {
+        let other_callsign = &active.other.as_ref()?.callsign;
+        let alike = self.alike_now(other_callsign)?;
+        if self.logged_last_now(other_callsign, his_grid).is_some() {
             return None;
         }
         self.unlogged.take(&alike, now_ms)
@@ -1112,20 +1147,40 @@ impl QSO {
         self.log(ended, ended.dial_hz, answers);
     }
 
-    /// Gives a QSO that completes to the shack log and remembers it, but not one of the Hound
-    /// ('CL-010-42'); the one kept of the same station goes ('CL-010-34'). After a logged QSO, one
-    /// without a signal report of the shack gives nothing ('CL-085-02'). `dial_hz`: the dial
-    /// frequency of its record; `answers`: the number its answers begin at.
+    /// Gives a QSO that completes to the shack log, and one with the station logged last to the
+    /// controls instead ('CL-085-02'). The one kept of the same station goes ('CL-010-34'), and the
+    /// number of answers to him begins at `answers` ('CL-010-42'). `dial_hz`: the dial frequency of
+    /// its record.
     fn log(&mut self, active: &Active, dial_hz: Option<f64>, answers: u32) {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
         let Some(other) = active.other.clone() else {
             return;
         };
-        let alike = self.alike_of(active);
-        if let Some(alike) = &alike {
+        if let Some(alike) = self.alike_of(active) {
             // A start in its place has kept the completing QSO itself by now.
-            self.unlogged.take(alike, now_ms);
-            if self.logged.find(alike).is_some() && !active.has_sent_report() {
+            self.unlogged.take(&alike, now_ms);
+        }
+        if let Some(band) = dial_hz.and_then(band) {
+            let operating_mode = self.seams.station.operating_mode();
+            let last = self.seams.shack_log.station_logged_last();
+            let is_logged_last = last.is_some_and(|last| {
+                last.holds_for(
+                    &other.callsign,
+                    &band,
+                    operating_mode,
+                    other.grid.as_deref(),
+                )
+            });
+            let repeating = Repeating {
+                other_callsign: other.callsign.clone(),
+                band,
+                operating_mode,
+            };
+            self.answers.begin(repeating, answers);
+            if is_logged_last {
+                self.seams.controls.qso_in_log_already(QSOInLogAlready {
+                    other_callsign: other.callsign,
+                });
                 return;
             }
         }
@@ -1157,9 +1212,6 @@ impl QSO {
         self.seams
             .shack_log
             .completed_qso(completed_qso(completion));
-        if let Some(alike) = alike.filter(|_| self.activity != Activity::Hound) {
-            self.logged.remember(alike, now_ms, answers);
-        }
     }
 
     /// The QSO gives up its station at the list of a period. `left` names no station whose QSO
