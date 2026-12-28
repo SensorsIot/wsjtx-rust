@@ -242,11 +242,14 @@ fn a_click_on_another_station_or_halt_qso_logs_after_a_complete_rrr_and_not_duri
     course.halts_qso();
     logged_at_once(&course, 2);
 
-    // A second QSO with him. His R and signal report in it is no repeat after the logged one.
+    // A second QSO with him.
     let cq = SECOND.cq("");
     course.hears_all(std::slice::from_ref(&cq));
     course.double_clicks(&cq.text);
+    let report = course.report_for(&cq.text);
     course.sends("N5KO K1ABC FN42");
+    course.hears_all(&[SECOND.calls()]);
+    course.sends(&format!("N5KO K1ABC {report}"));
     hears(&course, &SECOND, "R-10");
     course.sends(&rrr(&SECOND));
     goes_on_at_the_double_click(&mut course, &SECOND);
