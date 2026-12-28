@@ -78,8 +78,9 @@ fn reports(witness: &Witness) -> Vec<Option<i32>> {
         .collect()
 }
 
-// Factor: base
-// Proves: TC-039-052-P
+/// The operator sees who heard him, and where that receiver is, only if the product reads the feed as
+/// PSK Reporter sends it.
+// Proves: TC-039-052
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
@@ -121,6 +122,16 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         reports.contains(&hearing.snr_db),
         "{:?} of the spots {reports:?}",
         hearing.snr_db
+    );
+    let squares: Vec<_> =
+        b.bp.heard_by_receivers()
+            .into_iter()
+            .map(|receiver| (receiver.callsign, receiver.grid_square))
+            .collect();
+    assert_eq!(
+        squares,
+        [(OTHER.to_owned(), Some("FN42".to_owned()))],
+        "the receiver comes with the square the feed names, or no region is ever marked"
     );
     ask_simulator("pskr_stop");
     until_live(

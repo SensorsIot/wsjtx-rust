@@ -554,6 +554,17 @@ impl Page {
         self.push(&values_message(Some(station), named));
     }
 
+    /// The shack sends its time, as it does by itself while the page is connected: `station.tick`.
+    pub fn tick(&mut self, current_time_ms: i64) {
+        self.push(&object(vec![
+            ("v", Json::Number("1".into())),
+            ("type", string("station.tick")),
+            ("current_time_ms", Json::Number(current_time_ms.to_string())),
+            ("period_gone_pct", object(Vec::new())),
+        ]));
+        self.settle();
+    }
+
     /// The shack sends an item of a StationUI.
     pub fn item(&mut self, station: StationLetter, item: SourcedItem) {
         self.push(&item_message(station, &item));

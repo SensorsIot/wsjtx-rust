@@ -201,6 +201,104 @@ fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::TouchAtMin);
 }
 
+/// The first rows of Band Activity, and in them the cells, each with its text.
+const FIRST_ROWS: &str = "\
+    const list = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"] [data-part=\"band_activity\"]'); \
+    const rows = [...list.querySelectorAll('[data-row=\"received\"]')].slice(0, 5); \
+    const cells = (row) => [...row.querySelectorAll('[data-column]')]; \
+    const textBox = (e) => { const range = doc.createRange(); range.selectNodeContents(e); return range.getBoundingClientRect(); };";
+
+/// Where each cell of the first rows and its text stand.
+fn cell_places(page: &mut Page, window: Window) -> Vec<String> {
+    let places = window.run(
+        page,
+        &format!(
+            "{FIRST_ROWS} const at = (b) => [b.left, b.top, b.right, b.bottom].map((n) => n.toFixed(1)).join(' '); \
+             return rows.flatMap((row) => cells(row).map((e) => \
+               `${{row.dataset.message}} ${{e.dataset.column}}: ${{at(box(e))}}, text ${{at(textBox(e))}}`));"
+        ),
+    );
+    let places = texts_of(places);
+    assert_eq!(places.len(), 5 * 8, "{window:?}: five rows of eight cells");
+    places
+}
+
+/// The mark is a column of its own in every window. Else a mark that comes with a spot covers the message
+/// or pushes it aside, and the operator misreads the callsign or taps another row.
+// Proves: TC-007-002
+#[test]
+fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
+    for window in [
+        Window::Wide,
+        Window::Roomy,
+        Window::Narrower,
+        Window::Small,
+        Window::Smallest,
+        Window::Detached,
+        Window::Phone,
+        Window::TouchAtMin,
+        Window::TouchLow,
+        Window::TouchNarrow,
+    ] {
+        let mut page = window.open();
+        let mut messages = many_messages(T0, 1);
+        // The first row has a text of the greatest length in each column.
+        let longest = &mut messages[0];
+        longest.decoded_message.content = "<PJ4/K1ABC> <W9XYZ/P> R 570001 IO91NP".into();
+        longest.decoded_message.a_priori = Some(7);
+        longest.decoded_message.low_confidence = true;
+        let entity = longest.dxcc_entity.as_mut().expect("a DXCC entity");
+        entity.shown_name = "Saint Peter and Saint Paul Rocks Islands".into();
+        longest.grid_distance.as_mut().expect("a distance").km = 19_999;
+        for item in period(T0, messages) {
+            page.item(A, item);
+        }
+        let before = cell_places(&mut page, window);
+
+        // All rows are in FN42: one receiver marks each, and the station of row 2 is a receiver itself.
+        let heard = |callsign: &str| wsjt_rust_bandpicture::SpotReceiver {
+            callsign: callsign.into(),
+            grid_square: Some("FN42".into()),
+            spot_seconds: T0 / 1000,
+            snr_db: Some(-12),
+        };
+        let receivers = vec![heard("W1AW"), heard("K2AA")];
+        page.station(A, vec![StationValue::HeardByReceivers(receivers)]);
+        page.settle();
+        let wrong = window.run(
+            &mut page,
+            &format!(
+                "{FIRST_ROWS} const wrong = []; const kinds = []; \
+                 for (const row of rows) {{ \
+                   const mark = row.querySelector('[data-column=\"heard_mark\"]'); kinds.push(mark.dataset.heard); \
+                   if (!shows(mark)) wrong.push(`${{nameOf(row)}}: no place for the mark`); \
+                   const by = cuts(mark, box(mark), false); if (by) wrong.push(`${{nameOf(mark)}} cut by ${{by}}`); \
+                   for (const e of cells(row)) {{ if (e === mark || e.textContent.trim() === '') continue; \
+                     if (overlap(box(mark), box(e)) || overlap(box(mark), textBox(e))) wrong.push(`the mark covers ${{nameOf(e)}}`); \
+                     if (cuts(e, textBox(e), false)) wrong.push(`the text of ${{nameOf(e)}} is cut`); }} }} \
+                 const wanted = 'surroundings station surroundings surroundings surroundings'; \
+                 if (kinds.join(' ') !== wanted) wrong.push(`the marks: ${{kinds.join(' ')}}`); \
+                 return wrong;"
+            ),
+        );
+        let wrong = texts_of(wrong);
+        assert!(wrong.is_empty(), "{window:?}: {wrong:#?}");
+        assert_eq!(
+            cell_places(&mut page, window),
+            before,
+            "{window:?}: a mark that comes moves a field of its row"
+        );
+
+        page.station(A, vec![StationValue::HeardByReceivers(Vec::new())]);
+        page.settle();
+        assert_eq!(
+            cell_places(&mut page, window),
+            before,
+            "{window:?}: a mark that goes moves a field of its row"
+        );
+    }
+}
+
 /// Settings is open over the screen: it is as much smaller as everything else, lies in the window and
 /// changes the size of nothing.
 // Proves: TC-007-002-E
