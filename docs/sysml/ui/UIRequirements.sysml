@@ -1083,10 +1083,9 @@ package WsjtRustUIRequirements {
                  settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }
         enum pskReporter {
-            doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
-                 Spotting, as WSJT-X's; the broker of the spots.
-                 Given with it: pskSpotsRead, pskSpotsUsed, pskSpotsBroker, receptionReportsSent.
-                 */
+            doc /* 'Use PSK Reporter spots', the one switch for the spots; 'Enable PSK Reporter
+                 Spotting', as WSJT-X's; the broker of the spots.
+                 Given with it: pskSpotsRead, pskSpotsBroker, receptionReportsSent. */
         }
         enum strategies {
             doc /* The editor of the operating strategies and of the contests' keys (CL-097-12).

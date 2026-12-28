@@ -202,8 +202,9 @@ package WsjtRustSettingsRequirements {
              of the CountryFile is read as country-files.com gives it, whichever version kept it.
              Every value of such a file counts as kept, also one that has another name or form now,
              but for the station location that SettingsFiles passes over while the callsign kept is
-             empty; a value the present version does not have is passed over, and one the file lacks
-             has what SettingsFiles says of it. Reading writes nothing; the file gets the present
+             empty; a value the present version does not have is passed over, but for a
+             psk_spots_used that is false (SettingsFiles), and one the file lacks has what
+             SettingsFiles says of it. Reading writes nothing; the file gets the present
              form with its next change.
              The first change of a file of an earlier version that can be used, its taking away
              among them, keeps the copy in the same step, in the file's directory under the name
@@ -235,12 +236,14 @@ package WsjtRustSettingsRequirements {
         enum def KeptForm {
             enum present;
             enum presentWithFormerMembers {
-                doc /* Of the present form, the file of shackSettings has call_first and
-                       repetition_limit; of the kept operating strategies, of contestKeys and of the
-                       ContestFile the RankingKeys have calling_stations_first and the AutoKeys
-                       leave_for_calling_stations false, those with leaveMode calls also
-                       leave_calls_heard with another number than leave_calls: each part is used,
-                       and every other value, leave_calls among them, is as it is written. */
+                doc /* Of the present form, the file of shackSettings has call_first,
+                       repetition_limit and psk_spots_used; of the kept operating strategies, of
+                       contestKeys and of the ContestFile the RankingKeys have
+                       calling_stations_first and the AutoKeys leave_for_calling_stations false,
+                       those with leaveMode calls also leave_calls_heard with another number than
+                       leave_calls: each part is used; of the four combinations of psk_spots_read
+                       and psk_spots_used, pskSpotsRead is on only where both are true; and every
+                       other value, leave_calls among them, is as it is written. */
             }
             enum earlier {
                 doc /* The file of every part, with a value for each it can hold, the station

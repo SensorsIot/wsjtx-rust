@@ -44,59 +44,35 @@ package WsjtRustBandPictureRequirements {
     requirement <'CL-039-20'> 'Who hears the station' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST take the PSK spots of PSK Reporter over its pskSpots connection
-             ('CL-039-27') while its station is active (sliceLive), keep those it uses, tell from
-             those that count which other stations hear the station, whether the other station of
-             its QSO hears it and whether he sends spots, and mark what PSK Reporter cannot tell
-             (heardBy, sendingPSKSpots, otherStationHearing, pskSpotsInUse).
-             While the station is not active no spot comes; the spots kept stay and age, and every
-             value follows the same rules.
-             The band picture asks PSK Reporter for the spots of the shack's callsign while
-             pskSpotsRead is on, and for those received by the QSO's other station while
-             pskSpotsRead and pskSpotsUsed are on and the QSO has one (spotsWanted via
-             pskSpotsPort), each a setting (settingsPort); a callsign is asked for only when it
-             has 1 to PSKSpotLimits::maxFieldLength characters, each a capital letter, a digit or
-             "/".
-             A spot is used when its heard callsign is the shack's callsign or its receiver the
-             QSO's other station; any other is dropped. Its time is its sent time, or the shack
-             time at its arrival where the sent time lies ahead. A spot is recent until its time
-             is PSKSpotLimits::heardWindowSeconds old. The shack time is taken here in whole
-             seconds, rounded down. A spot counts while it is recent, of the
-             station's band and of its OperatingMode, whatever its frequency on that band, so also
-             one from before a change of the dial frequency on it; without a band none counts. The
-             newest spot is the one with the latest time, of two with the same time the later come.
-             The band picture keeps at most PSKSpotLimits::heardMax other stations that heard the
-             shack's callsign, over every band and OperatingMode; for one more when it is full
-             it first gives up those with no recent spot, then, while it is still full, the one
-             with the oldest time, that of its newest spot, and then keeps the new one, also when
-             the new spot is the oldest.
+             ('CL-039-27') while its station is active (sliceLive), tell from those that count
+             which other stations hear the station, whether the other station of its QSO hears it
+             and whether he sends spots, and mark what PSK Reporter cannot tell (heardBy,
+             sendingPSKSpots, otherStationHearing, pskSpotsInUse).
+             While the setting pskSpotsRead is on (settingsPort), pskSpotsInUse is true and the
+             band picture asks PSK Reporter for the spots of the shack's callsign and for those
+             received by the QSO's other station while there is one (spotsWanted via pskSpotsPort).
+             A callsign is asked for only when it has 1 to PSKSpotLimits::maxFieldLength
+             characters, each a capital letter, a digit or "/".
+             A spot counts while it is recent, less than PSKSpotLimits::heardWindowSeconds old, and
+             of the station's band and OperatingMode.
              heardBy: the callsigns at which a counting spot of the shack's callsign was
              received, each once. heardByCount is their number while there is one or more, also
-             while the feed is not connected, since those spots still count. With none it is 0
-             while pskSpotsInUse is true, the feed is connected (feedCondition), the station has a
-             band and the shack's callsign may be asked for; in every other case it is absent,
-             which means unknown.
+             while the feed is not connected. With none it is 0 while pskSpotsInUse is true, the
+             feed is connected (feedCondition), the station has a band and the shack's callsign may
+             be asked for; in every other case it is absent, which means unknown.
              otherStationHearing gives the QSO's other station heard while a counting spot of
              the shack's callsign received by him exists, with the time and the SNR of the
              newest; no while the feed is connected (feedCondition), the station has a band, his
              callsign may be asked for, no such spot counts and sendingPSKSpots holds his
              callsign; notReporting in the same case while sendingPSKSpots does not hold it;
-             unknown in every other case.
+             unknown in every other case. It is absent while the QSO has no other station.
              sendingPSKSpots: the callsigns at which a counting spot of any station was received,
              each once.
-             When the QSO's other station changes or goes, the spots he received from other
-             stations are forgotten; those of the shack's callsign stay. When pskSpotsRead goes
-             off, every spot is forgotten. The end of the feed forgets none.
-             While pskSpotsRead and pskSpotsUsed are not both on, pskSpotsInUse is false, heardBy
-             and sendingPSKSpots are empty, and otherStationHearing is absent, which means unknown,
-             never no; while both are on pskSpotsInUse is true. otherStationHearing is absent also
-             while the QSO has no other station.
+             While pskSpotsRead is off, pskSpotsInUse is false, heardBy and sendingPSKSpots are
+             empty, and otherStationHearing is absent, which means unknown, never no.
              Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
              (rxFrequencyPort). Ranking, the QSO and Auto are given pskSpotsInUse,
              heardBy and sendingPSKSpots, and read all three. */
-        @LeftOpen {
-            what = "which of two other stations with the same oldest time is given up when the "
-                + "band picture keeps heardMax of them";
-        }
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
@@ -331,32 +307,23 @@ package WsjtRustBandPictureRequirements {
         doc /* While the setting receptionReportsSent is on, the band picture MUST report to PSK
              Reporter the other stations its station decodes, as WSJT-X does, and send over the
              receptionReports connection nothing beyond what ReceptionReport and
-             ReceptionReportLink give (receptionReportPort, ReceptionReportLimits,
-             eclipseMoments).
-             The sending starts at the shack's start while the setting is on and when it is
-             switched on; it ends when it is switched off.
-             The band picture takes each decoded message receive writes into it (decodingPort), and
-             keeps one
-             SenderRecord of it until the next send moment when all of these are true: its
-             fields are StandardFields whose fromCallsign is a callsign; it carries a grid
-             locator or is a CQ; it is not of low confidence; its text does not contain both the
-             base of the shack's callsign and the first four characters of the shack's grid
-             locator, which every text contains while the shack has none; the shack has a
-             callsign and the station a dial frequency; that dial frequency holds for the message;
-             and its callsign may be kept. The SenderRecord's frequency is that dial frequency plus
-             the message's frequency, rounded to the nearest whole Hz, a half up; its OperatingMode
-             is the station's.
+             ReceptionReportLink give (receptionReportPort, ReceptionReportLimits).
+             It keeps one SenderRecord of a decoded message of receive (decodingPort) until the
+             next send moment when all of these are true: its fields are StandardFields whose
+             fromCallsign is a callsign; it carries a grid locator or is a CQ; it is not of low
+             confidence; its text does not contain both the base of the shack's callsign and the
+             first four characters of the shack's grid locator, which every text contains while the
+             shack has none; the shack has a callsign and the station a dial frequency; that dial
+             frequency holds for the message; and its callsign may be kept. The SenderRecord gives
+             that dial frequency plus the message's frequency, and the station's OperatingMode.
              The dial frequency holds for a decoded message when it equals the period's dial
              frequency (periodDialFrequency) of the moment the message's decoder run was made, did
              so at each earlier decoded message of that decoder run, and more than
              ReceptionReportLimits::dialSettleFt8Seconds or dialSettleFt4Seconds, by the station's
-             OperatingMode when the message comes, have passed from its last change to the message,
-             each of the two moments in whole seconds of the shack time, rounded down.
+             OperatingMode, have passed since its last change.
              The last dial frequency of the station is the one it has or, while it has none, the
              last one it had. A change of the dial frequency is a value other than that one, and
-             the first value since the shack's start; an absence by itself is no change. A decoder
-             run is made when stationStatus.decoding becomes true; a decoded message belongs to the
-             decoder run made last ('CL-007-05').
+             the first value since the shack's start; an absence by itself is no change.
              The period's dial frequency takes the last dial frequency of the station
              ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
              frequency, by the station's OperatingMode at that change, whatever the PC clock and
@@ -369,68 +336,27 @@ package WsjtRustBandPictureRequirements {
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
              the first "/" when that side is not shorter than the side before it, else the side
              before it.
-             A callsign may be kept when none of it was kept since the shack's start, when
-             more than ReceptionReportLimits::repeatSeconds have passed since the last was kept,
-             whatever the band, when the SenderRecord's frequency is above
-             ReceptionReportLimits::limitAboveHz,
-             or when the shack time is within ReceptionReportLimits::eclipseHours before or after
-             a moment of eclipseMoments, both ends included. A decoded message whose callsign may
-             not be kept gives no SenderRecord and leaves the time its callsign was last kept as
-             it is. These times are taken in whole seconds of the shack time.
-             With ReceptionReportLimits::waitingMax SenderRecords waiting, one more drops the
-             oldest.
-             The send moments are: every ReceptionReportLimits::sendSeconds from the start of the
-             sending, each change of the station's band ('CL-008-03') while it runs, and the switch
-             off. At a send moment the band picture sends the SenderRecords that wait, in the order
-             kept, each ReceptionReport filled before the next, in as few as
-             ReceptionReportLink::maxPayloadBytes allows; they wait no more. The receiver of each
-             ReceptionReport is the shack's callsign, and its grid locator and rigInformation as the
-             settings give these two at the send moment, also for SenderRecords kept before a
-             change of them; such a change is no send moment and drops no SenderRecord. While
-             none waits the band picture sends one ReceptionReport with the receiver alone,
-             except at a send moment of sendSeconds that carries no templates and whose number is
-             no multiple of ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
-             moment counts every one since the shack's start, whatever its cause. The first
-             templateSendMoments send moments after the start of the sending, and the first
-             templateSendMoments after each templateSeconds since that start, carry PSK
-             Reporter's templates, in their first ReceptionReport only. sendSeconds and
-             templateSeconds count the time that has passed, which no change of the PC clock or of
-             the shack time moves. Where send moments of sendSeconds pass while the program stands
-             still, as while the PC sleeps, the last of them comes when the program goes on, and
-             the others are no send moments. Whether it carries the templates is judged by the time
-             at which it should have come; its export time is the shack time when it comes.
-             While the shack has no callsign, and while the station is not active (sliceLive),
-             there is no send moment, neither at a change of the band nor at the switch off; the
-             SenderRecords that wait stay until the next one, or until the sending ends, which
-             drops them.
-             The header of a ReceptionReport gives as the export time the shack time in whole
-             seconds, rounded down; as the observation domain a number the band picture draws at
-             random at the shack's start and keeps until the shack ends; and as the sequence number
-             the count of the SenderRecords of every ReceptionReport of this band picture before it
-             since the shack's start, also of one the PC did not take, but not of one lost because
-             the collector's name did not resolve.
-             Each ReceptionReport goes to the first of the collector's addresses, in the order the
-             name resolution gives them, to which the PC takes its datagram. From the shack's start
-             on all go from the same port of the PC, one for IPv4 and one for IPv6.
-             A ReceptionReport cannot be sent when the name of the collector does not resolve or the
-             PC takes its datagram to none of the collector's addresses. It is lost with its
-             SenderRecords; receptionReportLost is true from then until one is sent again or the
-             sending ends, and Rx Frequency shows it. A lost ReceptionReport changes no send
-             moment. */
+             A callsign may be kept when it was not kept since the shack's start, when more than
+             ReceptionReportLimits::repeatSeconds have passed since it was last kept, whatever the
+             band, or when the SenderRecord's frequency is above
+             ReceptionReportLimits::limitAboveHz.
+             The SenderRecords that wait are sent at each send moment: every
+             ReceptionReportLimits::sendSeconds, at each change of the station's band
+             ('CL-008-03') and when receptionReportsSent goes off. While the shack has no callsign,
+             and while the station is not active (sliceLive), there is no send moment, and what
+             waits when receptionReportsSent goes off then is dropped.
+             A ReceptionReport that cannot be sent, because the collector's name does not resolve or
+             the PC takes its datagram to none of the collector's addresses, is lost with its
+             SenderRecords; receptionReportLost is true from then until one is sent again or
+             receptionReportsSent goes off, and Rx Frequency shows it. */
         @CoderChoice {
             what = "the order where a change of the dial frequency or a decoder run falls on the "
                 + "moment the period's dial frequency is taken";
         }
-        @CoderChoice {
-            what = "of the send moments that pass while the program stands still only the last "
-                + "comes, and whether it carries the templates is judged by the time at which it "
-                + "should have come";
-        }
-        @CoderChoice { what = "the collector's address and the PC's port of a ReceptionReport"; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "
-                + "cache and the descriptor timer), Network/PSKReporter.hpp, eclipse.txt, and "
+                + "cache and the descriptor timer), Network/PSKReporter.hpp, and "
                 + "widgets/mainwindow.cpp (pskPost, pskSetLocal, applyBandChange, okToPost, "
                 + "displayDialFrequency, applyOperatingFrequencyTransition, "
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
