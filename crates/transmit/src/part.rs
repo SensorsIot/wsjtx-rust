@@ -194,7 +194,7 @@ impl Transmit {
                 hashed_callsigns: Vec::new(),
             },
             slice_live: false,
-            // StationRecord takes any offset; above the range nobody would read what is sent.
+            // StationRecord takes any offset; outside the range others may not read what is sent.
             tx_offset_hz: tx_offset_hz
                 .unwrap_or(FIRST_TX_OFFSET_HZ)
                 .clamp(tx_offset_range::MINIMUM_HZ, tx_offset_range::MAXIMUM_HZ)
