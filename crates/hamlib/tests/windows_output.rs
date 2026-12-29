@@ -33,23 +33,22 @@ use wsjt_rust_settings::AudioDirection::{Input, Output};
 const ALC_LIMIT: f64 = 0.02;
 /// The lowest audio drive in dB the shack may find from 0 dB at the real IC-7300.
 const LOWEST_FOUND_DB: i64 = -25;
-/// How far the last ALC may lie from the average of the last second: two steps of the radio's
-/// meter. Farther off the meter still moves, and its reading judges nothing.
-const SETTLED: f64 = 0.016;
+/// How far the last ALC may lie from each of the two before it: two steps of the radio's meter, each
+/// 1/120. Farther off the meter still moves, and its reading judges nothing.
+const SETTLED: f64 = 0.017;
 
-/// The last ALC of a message, in whole percent on Hamlib's scale, as the product judges it.
+/// The last ALC of a message, in whole percent on Hamlib's scale, as the product judges it. The
+/// product reads it about once a second, so readings are counted here and not the time between them.
 #[track_caller]
 fn settled(alc: &[(u128, f64)]) -> f64 {
-    let (last_ms, last) = *alc.last().expect("an ALC");
-    let last_second: Vec<f64> = alc
-        .iter()
-        .filter(|(ms, _)| ms + 1000 >= last_ms)
-        .map(|(_, alc)| *alc)
-        .collect();
-    let average = last_second.iter().sum::<f64>() / last_second.len() as f64;
+    let [.., (_, second_last_but_one), (_, last_but_one), (last_ms, last)] = *alc else {
+        panic!("inconclusive: fewer than three readings of the ALC: {alc:?}");
+    };
+    let agrees = |before: f64| (last - before).abs() <= SETTLED;
     assert!(
-        last_ms >= 5000 && last_second.len() > 1 && (last - average).abs() <= SETTLED,
-        "inconclusive: the ALC has not settled: {average} on average in the last second, ALC {alc:?}"
+        last_ms >= 5000 && agrees(last_but_one) && agrees(second_last_but_one),
+        "inconclusive: the ALC has not settled: the last reading comes before 5000 ms or is not within \
+         {SETTLED} of the two before it, ALC {alc:?}"
     );
     (last * 100.0).round() / 100.0
 }
