@@ -189,8 +189,8 @@ package WsjtRustQSORequirements {
              The stations he works are all those other than the shack he sent to in the last
              period in which he sent to such a station or called CQ, also in the whole period of
              the message he was called on and in periods without a call of the shack. An unresolved
-             callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a message to the
-             shack or a free text does not alter which stations he works.
+             callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
+             message to the shack or a free text does not alter which stations he works.
              Progress is a change of messageToSend text since the start or last list. Progress or
              a fresh call resets unanswered calls and change points. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
@@ -208,8 +208,9 @@ package WsjtRustQSORequirements {
              other station's period. With calls it leaves at leaveCalls unanswered calls even if
              he hears the shack.
              With contest each moveEvery interval of unanswered calls gives a change point, and
-             with zero every unanswered call gives one. The limit is reached at the first change point after
-             txChanges, even if the Tx offset did not move, also when it falls into the stay.
+             with zero every unanswered call gives one. The limit is reached at the first change
+             point after txChanges, even if the Tx offset did not move, also when it falls into
+             the stay.
              Only the giving up waits while he stays: he is decoded in the period judged, hears
              the shack, has yet to answer, and no other ranked station precedes him. When the
              limit was reached during the stay, he is given up at the first list at which he no
