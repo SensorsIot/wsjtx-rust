@@ -158,10 +158,6 @@ empty
 
 empty
 
-## rule-sweep
-
-empty
-
 ## sysml-authoring
 
 - How each thing is written: the skill's `references/content.md` and `references/forms.md`. The

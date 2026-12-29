@@ -156,8 +156,6 @@ pub struct StorageState {
     pub pending: Vec<(KeepingId, KeepStep)>,
     /// Every keeping begun, in order.
     pub steps: Vec<KeepStep>,
-    /// The outcome of the keepings the bench ends.
-    pub outcome: Option<KeepOutcome>,
 }
 
 impl StorageState {
@@ -476,8 +474,7 @@ impl Bench {
         self.settings.request(connection, request);
     }
 
-    /// Gives a request, ends every keeping Kept (or as `storage.outcome` says) and returns its
-    /// one answer.
+    /// Gives a request, ends every keeping Kept and returns its one answer.
     pub fn ask(
         &mut self,
         connection: SettingsConnection,
@@ -536,19 +533,8 @@ impl Bench {
     }
 
     fn end_keeping(&mut self, id: KeepingId, step: &KeepStep) {
-        let outcome = self.storage.borrow().outcome.unwrap_or(KeepOutcome::Kept);
-        if outcome == KeepOutcome::Kept {
-            self.storage.borrow_mut().apply(step);
-        }
-        self.settings.kept(id, outcome);
-    }
-
-    pub fn fail_keepings(&mut self) {
-        self.storage.borrow_mut().outcome = Some(KeepOutcome::Failed);
-    }
-
-    pub fn keep_keepings(&mut self) {
-        self.storage.borrow_mut().outcome = None;
+        self.storage.borrow_mut().apply(step);
+        self.settings.kept(id, KeepOutcome::Kept);
     }
 
     pub fn pending_keepings(&self) -> usize {
