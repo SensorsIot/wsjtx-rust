@@ -22,7 +22,7 @@ import {
 } from "./dom.mjs";
 import { LICENCE_TEXT } from "./licence.mjs";
 import { passedSince } from "./link.mjs";
-import { buildBandActivity, buildRxFrequency, HEARD_HELP } from "./lists.mjs";
+import { buildBandActivity, buildRxFrequency, HEARD_HELP, isLate, tallyOf } from "./lists.mjs";
 import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
 import {
   ERROR_ENTRIES,
@@ -887,21 +887,12 @@ export function buildStationUI(place, letter, act, now, page) {
       const parts = [contest.name];
       const at = shackValue("contest_selected_at");
       if (at) parts.push(`selected ${at}`);
-      const tally = latestList()?.tally;
+      const tally = tallyOf(shown);
       if (tally) parts.push(`${tally.qsos} QSOs · ${tally.multipliers} multipliers · score ${tally.score}`);
       contestLine = parts.join(" · ");
     }
     setText(contestText, contestLine);
-    const late = (shown?.ranked_lists ?? []).some((list) => list.period_decoded.decoded_late === true);
-    setText(lateText, late ? "Decoding fell behind" : "");
-  }
-
-  function latestList() {
-    let latest = null;
-    for (const list of shown?.ranked_lists ?? []) {
-      if (!latest || list.period_decoded.period_start_ms >= latest.period_decoded.period_start_ms) latest = list;
-    }
-    return latest;
+    setText(lateText, isLate(shown) ? "Decoding fell behind" : "");
   }
 
   function showPeriod() {

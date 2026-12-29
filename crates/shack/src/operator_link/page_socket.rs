@@ -152,7 +152,8 @@ pub(crate) fn run(http: HttpWire, link: &Link, to_tell: ToTell<'_>) {
     }
 }
 
-fn take_text(text: &str, feed: &mut PageFeed, uis: &dyn UisSeam) {
+/// Gives the feed what a text of the page asks for.
+pub(crate) fn take_text(text: &str, feed: &mut PageFeed, uis: &dyn UisSeam) {
     match ClientMessage::read(text) {
         Err(refusal) => feed.reply(refusal),
         Ok(ClientMessage { id, request }) => match request {

@@ -457,6 +457,11 @@ export function start(document, window, browser) {
     },
     now,
     changed,
+    ended(letter) {
+      takeStationAway(letter);
+      // Until the shack no longer names the letter, a page opened now shows an empty StationUI there.
+      placeStations();
+    },
     connected(isOpen) {
       isConnected = isOpen;
       showLink();
@@ -509,6 +514,11 @@ export function start(document, window, browser) {
   }
 
   // --- The StationUIs ---------------------------------------------------------------------------
+  function takeStationAway(letter) {
+    stations.get(letter)?.place.replaceChildren();
+    stations.delete(letter);
+  }
+
   /** Builds each active station's StationUI where it shows, and asks for its rows. */
   function placeStations() {
     if (!shackShown) return;
@@ -538,11 +548,7 @@ export function start(document, window, browser) {
       if (otherBuild !== null) tell(place, "updated", { isUpdated: true });
       ui.show(link.shown(letter), shackShown, [...link.shown(letter).values.keys()]);
     }
-    for (const [letter, known] of stations) {
-      if (active.includes(letter)) continue;
-      known.place.replaceChildren();
-      stations.delete(letter);
-    }
+    for (const letter of stations.keys()) if (!active.includes(letter)) takeStationAway(letter);
     askRows();
   }
 

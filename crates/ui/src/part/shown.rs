@@ -42,9 +42,16 @@ struct Come {
 struct Ranked {
     /// As ranking gave it last, by itself or inside a RankedList.
     item: SourcedItem,
-    /// As ranking gave it last by itself, whose highlight its row has ('CL-010-09'); absent while it
-    /// came only inside a RankedList.
-    by_itself: Option<SourcedItem>,
+    /// Absent while it came only inside a RankedList.
+    by_itself: Option<ByItself>,
+}
+
+/// A RankedMessage as ranking gave it last by itself, whose highlight its row has ('CL-010-09').
+struct ByItself {
+    /// Its place among all those given by themselves, by the first time it came. Of the two of a
+    /// DXpedition message the row in Rx Frequency has the one that came first.
+    place: u64,
+    item: SourcedItem,
 }
 
 /// The items kept.
@@ -59,7 +66,12 @@ pub(super) struct ShownItems {
     periods: Vec<Period>,
     /// The latest periods that have come, in the order they came.
     come: VecDeque<Come>,
+    /// The latest RankedList while it is one of a hidden period: its tally still counts
+    /// ('CL-003-08').
+    hidden_list: Option<SourcedItem>,
     rows: VecDeque<SourcedItem>,
+    /// How many RankedMessages have come by themselves.
+    came_by_themselves: u64,
 }
 
 impl ShownItems {
@@ -68,12 +80,20 @@ impl ShownItems {
         self.next_number = 0;
     }
 
-    /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03').
-    pub(super) fn begin_empty(&mut self) {
-        self.periods.clear();
+    /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03'). Gives
+    /// the latest RankedList shown until now, marked hidden, for the pages that are open.
+    pub(super) fn begin_empty(&mut self) -> Option<SourcedItem> {
         for period in &mut self.come {
             period.hidden = true;
         }
+        let mut latest = self
+            .periods
+            .drain(..)
+            .filter_map(|period| period.list)
+            .last()?;
+        latest.hidden = true;
+        self.hidden_list = Some(latest.clone());
+        Some(latest)
     }
 
     /// Keeps the item as far as it is shown later, and gives it with its source.
@@ -185,8 +205,11 @@ impl ShownItems {
             self.hold(message, alone, false);
         }
         if item.hidden {
+            self.periods.retain(|period| period.list.is_none());
+            self.hidden_list = Some(item.clone());
             return;
         }
+        self.hidden_list = None;
         let start_ms = list.period_decoded.period_start_ms;
         let known = self
             .periods
@@ -226,10 +249,16 @@ impl ShownItems {
             dxpedition_addressee: message.dxpedition_addressee,
         };
         self.next_number = self.next_number.max(key.message_number as usize + 1);
+        let before = self.ranked.remove(&key).and_then(|held| held.by_itself);
         let by_itself = if by_itself {
-            Some(item.clone())
+            let place = before.map_or(self.came_by_themselves, |before| before.place);
+            self.came_by_themselves += 1;
+            Some(ByItself {
+                place,
+                item: item.clone(),
+            })
         } else {
-            self.ranked.remove(&key).and_then(|held| held.by_itself)
+            before
         };
         self.ranked.insert(key, Ranked { item, by_itself });
         if self.ranked.len() > RANKED_HELD {
@@ -250,32 +279,38 @@ impl ShownItems {
         });
     }
 
-    /// The RankedMessages of a row that came by themselves.
+    /// The RankedMessages of a row that came by themselves, in the order they first came.
     fn ranked_of(&self, row: &SourcedItem) -> Vec<RankedMessageRef> {
         use wsjt_rust_ranking::DXpeditionAddressee::{FirstCallsign, SecondCallsign};
         let (Some(source), StationItem::DecodedMessage(message)) = (row.source, &row.item) else {
             return Vec::new();
         };
-        [None, Some(FirstCallsign), Some(SecondCallsign)]
-            .into_iter()
-            .map(|dxpedition_addressee| RankedMessageRef {
-                source,
-                message_number: message.message_number,
-                dxpedition_addressee,
-            })
-            .filter(|key| self.by_itself(key).is_some())
-            .collect()
+        let mut came: Vec<(u64, RankedMessageRef)> =
+            [None, Some(FirstCallsign), Some(SecondCallsign)]
+                .into_iter()
+                .map(|dxpedition_addressee| RankedMessageRef {
+                    source,
+                    message_number: message.message_number,
+                    dxpedition_addressee,
+                })
+                .filter_map(|key| {
+                    let by_itself = self.ranked.get(&key)?.by_itself.as_ref()?;
+                    Some((by_itself.place, key))
+                })
+                .collect();
+        came.sort_by_key(|(place, _)| *place);
+        came.into_iter().map(|(_, key)| key).collect()
     }
 
     /// The RankedMessage of the key as ranking gave it last by itself.
     fn by_itself(&self, key: &RankedMessageRef) -> Option<&SourcedItem> {
-        self.ranked.get(key)?.by_itself.as_ref()
+        Some(&self.ranked.get(key)?.by_itself.as_ref()?.item)
     }
 
     /// StationUI::shown, its items.
     pub(super) fn shown(&self) -> Vec<&SourcedItem> {
         let mut given = HashSet::new();
-        let mut items = Vec::new();
+        let mut items: Vec<&SourcedItem> = self.hidden_list.iter().collect();
         for period in &self.periods {
             for key in &period.ranked {
                 if let Some(ranked) = self.by_itself(key).filter(|_| given.insert(*key)) {
