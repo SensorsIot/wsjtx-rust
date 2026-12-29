@@ -3,8 +3,8 @@
 //! Each TestFake is built from the interface the SysmlModel gives its port
 //! (docs/sysml/shacklog/ShackLog.sysml): it keeps the promises of the neighbour it stands for and
 //! records what the tests read of what the shack log gives it. The store is the product's LogFolder
-//! on a folder of the test's own. No TestFake reaches the network, TQSL or a file outside the
-//! test's folder.
+//! on a folder of the test's own, unless a test puts another there. No TestFake reaches the network,
+//! TQSL or a file outside the test's folder.
 
 #![allow(
     dead_code,
@@ -50,14 +50,16 @@ pub const FILE_WAIT_MS: i64 = log_limits::FILE_WAIT_SECONDS * 1000;
 // ---------------------------------------------------------------------------------------------
 // The neighbours' values.
 
-/// SettingsPort's values that a test sets; it names no UDPTarget, no TQSL and no LoTW station
-/// location, which the tests that need them set in the real settings.
+/// SettingsPort's values that a test sets; it names no UDPTarget and no TQSL, which the tests that
+/// need them set in the real settings.
 #[derive(Debug, Clone)]
 pub struct SettingsValues {
     callsign: String,
     /// The shack's contest and the moment of its selection, absent together ('CL-063-10').
     pub selected_contest: Option<Contest>,
     pub contest_selected_at: Option<String>,
+    /// None at first, so that nothing is uploaded.
+    pub lotw_station_locations: Vec<LoTWStationLocation>,
 }
 
 #[derive(Clone)]
@@ -77,7 +79,7 @@ impl SettingsSeam for Settings {
         None
     }
     fn lotw_station_locations(&self) -> Vec<LoTWStationLocation> {
-        Vec::new()
+        self.0.borrow().lotw_station_locations.clone()
     }
     fn selected_contest(&self) -> Option<Contest> {
         self.0.borrow().selected_contest.clone()
@@ -261,13 +263,16 @@ impl UploadFileSeam for NoUpload {
     }
 }
 
-/// The PC's random source: numbers of a fixed sequence, every value as likely.
-struct Numbers(u32);
+/// The PC's random source: numbers of a fixed sequence, every value as likely. The sequence goes on
+/// over the starts of a bench, as no PC gives the same numbers again after a start.
+#[derive(Clone)]
+struct Numbers(Rc<Cell<u32>>);
 
 impl RandomSeam for Numbers {
     fn random_u32(&mut self) -> u32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        self.0
+        let next = self.0.get().wrapping_mul(1_664_525);
+        self.0.set(next.wrapping_add(1_013_904_223));
+        self.0.get()
     }
 }
 
@@ -367,18 +372,30 @@ pub struct Bench {
     pub clock: ShackClock,
     passed: Passed,
     controls: Controls,
+    numbers: Numbers,
     pub ui: Ui,
     /// The PC's own fillers in place of TestFakes, for the tests on a simulator.
     pub pc: PcSeams,
 }
 
-/// Which seams the PC or a real neighbour fills at the next start.
+/// Gives a test's own fillers of the seams of the store, of TQSL and of the files for it.
+pub type OwnSeams = Rc<
+    dyn Fn() -> (
+        Box<dyn StoreSeam>,
+        Box<dyn TqslSeam>,
+        Box<dyn UploadFileSeam>,
+    ),
+>;
+
+/// Which seams the PC, the test or a real neighbour fills at the next start.
 #[derive(Clone, Default)]
 pub struct PcSeams {
     /// OperatingSystemUdp in place of the UDP TestFake.
     pub udp: bool,
     /// OperatingSystemTqsl, and an UploadFolder on this folder, in place of NoUpload.
     pub tqsl_upload_folder: Option<PathBuf>,
+    /// The test's own in place of the LogFolder, of TQSL and of the files for it.
+    pub own: Option<OwnSeams>,
     /// The real settings in place of their TestFake.
     settings: Option<Rc<real::RealSettings>>,
     /// The real ShackTime in place of the TestFake of the shack time.
@@ -412,11 +429,13 @@ impl Bench {
                 callsign: SHACK_CALL.into(),
                 selected_contest: None,
                 contest_selected_at: None,
+                lotw_station_locations: Vec::new(),
             }))),
             reports: Reports(Rc::new(RefCell::new(vec![status("A")]))),
             clock: ShackClock(SharedMs::new(T0 + 120 * MINUTE_MS)),
             passed: Passed(Rc::new(Cell::new(1_000_000))),
             controls: Controls::default(),
+            numbers: Numbers(Rc::new(Cell::new(7))),
             ui: Ui::default(),
             pc: PcSeams::default(),
         }
@@ -482,7 +501,7 @@ impl Bench {
     /// Starts the shack log, which reads its log file.
     pub fn start(&mut self) {
         assert!(self.log.is_none(), "one shack log at a time");
-        let seams = ShackLogSeams {
+        let mut seams = ShackLogSeams {
             settings: match &self.pc.settings {
                 Some(real) => Box::new(real_port::RealSettingsPort(real.clone())),
                 None => Box::new(self.settings.clone()),
@@ -509,9 +528,12 @@ impl Bench {
                 Some(folder) => Box::new(UploadFolder::new(folder.clone())),
                 None => Box::new(NoUpload),
             },
-            random: Box::new(Numbers(7)),
+            random: Box::new(self.numbers.clone()),
             program_version: "0.1.0-test".into(),
         };
+        if let Some(own) = &self.pc.own {
+            (seams.store, seams.tqsl, seams.upload_file) = own();
+        }
         self.log = Some(ShackLog::new(seams));
     }
 
