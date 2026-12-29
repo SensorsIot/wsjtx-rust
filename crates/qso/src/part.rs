@@ -450,12 +450,17 @@ impl QSO {
     /// QSO::aPrioriContext; its otherCallsign is that of StartPort too. Its qsoActive is true also
     /// while an answer waits, by which the station may transmit ('CL-010-42').
     pub fn a_priori_context(&self) -> APrioriContext {
-        context_of(self.active.as_ref(), self.answer.is_some())
+        context_of(self.active.as_ref(), self.answer_waiting())
     }
 
     /// QSO::qsoInProgress, StartPort::qsoActive.
     pub fn qso_in_progress(&self) -> bool {
         self.active.is_some()
+    }
+
+    /// QSO::answerWaiting, StartPort::answerWaiting ('CL-010-42').
+    pub fn answer_waiting(&self) -> bool {
+        self.answer.is_some()
     }
 
     pub fn message_to_send(&self) -> Option<&str> {

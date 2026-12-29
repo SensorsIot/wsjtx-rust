@@ -63,8 +63,9 @@ package WsjtRustQSORequirements {
              MUST get one answer per accepted CallStation without a new QSO. His 73 gives
              alreadyLogged. If the active QSO continues, neither rule applies.
              The answer waits until its transmission starts, HaltQSO, another accepted start or
-             entry into the Hound. While it waits, aPrioriContext.qsoActive is true and
-             startPort.qsoActive is false. It has no otherCallsign and gives no QSOEnded.
+             entry into the Hound. While it waits, aPrioriContext.qsoActive and
+             startPort.answerWaiting are true and startPort.qsoActive is false. It has no
+             otherCallsign and gives no QSOEnded.
              For the current band and OperatingMode the entry for the station logged last gives
              ranking his grid locator where available and the number of answers even under the
              Hound. Each transmitted answer adds one. Completion resets the count to zero except
@@ -156,6 +157,10 @@ package WsjtRustQSORequirements {
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-05' {
+                subject :>> auto = shack.stations.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-37' {
+                subject :>> auto = shack.stations.auto; }
         }
     }
 
