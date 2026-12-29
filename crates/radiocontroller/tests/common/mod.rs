@@ -29,12 +29,12 @@ use std::time::{Duration, Instant};
 
 use wsjt_rust_qso::{Message, PeriodParity, TransmissionCompleted, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    AudioBlock, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
-    FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
-    NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
-    RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam, SettingsSeam, ShackSeam,
-    SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
-    TransmitSeam, TransmitterTwinValues,
+    AudioBlock, AudioBreak, AudioJournalSeam, BandPower, ChooseBand, ExchangeFailure,
+    ExchangeTimes, FlexCommand, FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter,
+    HamlibAnswer, HamlibExchange, NamedAudioEndpoints, RadioController, RadioControllerSeams,
+    RadioControllerSettings, RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam,
+    SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation,
+    StationValues, TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -159,6 +159,8 @@ pub enum Event {
     Refused(StationLetter, TransmitterRefusal),
     AudioStarted(StationLetter),
     AudioEnded(StationLetter),
+    /// What the radio controller gives the shack for the journal.
+    AudioBreaks(AudioBreak),
     /// What a station's transmit gives the radio controller.
     Need(StationLetter, Option<TransmitterNeed>),
     Request(StationLetter, RequestTransmitter),
@@ -269,6 +271,12 @@ impl ShackSeam for TwinEnd {
     fn halt_cause_seen(&mut self, seen: HaltCauseSeen) {
         self.events.push(Event::Halt(seen.halt_cause));
         self.halts.set(self.halts.get() + 1);
+    }
+}
+
+impl AudioJournalSeam for TwinEnd {
+    fn audio_break(&mut self, audio_break: AudioBreak) {
+        self.events.push(Event::AudioBreaks(audio_break));
     }
 }
 
@@ -542,6 +550,7 @@ impl World {
             transmit: Box::new(end.clone()),
             receive: Box::new(end.clone()),
             shack: Box::new(end.clone()),
+            audio_journal: Box::new(end.clone()),
             settings: Box::new(end.clone()),
             slice_twin_time: Box::new(shack_time.clone()),
             passed_time: Box::new(clock.clone()),

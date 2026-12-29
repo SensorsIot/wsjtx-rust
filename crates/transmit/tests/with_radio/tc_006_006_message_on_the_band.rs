@@ -13,13 +13,15 @@ use wsjt_rust_radiocontroller::{split_rule, SplitOperation};
 use crate::bench::{Bench, NOT_ON_THE_REAL_RADIO};
 use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;
-use crate::ear::is_waveform;
+use crate::ear::{is_waveform, RATE_HZ};
 use crate::real::skips_on_the_real_radio;
 use crate::world::{A, FT8_PERIOD_MS};
 
 const TEXT: &str = "CQ HB9BLA JN47";
 /// A Tx offset whose shift is one step of the split operation.
 const TX_OFFSET_HZ: i64 = 2400;
+/// The samples of the 48 ms in which a message that begins late comes up from nothing.
+const LATE_RISE: usize = 48 * RATE_HZ / 1000;
 
 #[track_caller]
 fn on_the_band(split: SplitOperation, shift_hz: i64) {
@@ -48,7 +50,9 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
     let sent = samples_of(Ft8, &vector(Ft8, TEXT).tones, tone_zero_hz);
     assert!(missed < sent.len() / 2, "{missed} samples missed");
     let heard = &b.heard()[played_at_key..];
-    if let Err(why) = is_waveform(heard, &sent[missed..], b.scale) {
+    // One that has lost its start comes up from nothing instead; every later sample keeps its place.
+    let rise = if missed > 0 { LATE_RISE } else { 0 };
+    if let Err(why) = is_waveform(heard, &sent[missed..], b.scale, rise) {
         panic!("{TEXT} from its sample {missed} on: {why}");
     }
     b.assert_course(split, shift_hz as f64);

@@ -20,6 +20,9 @@ use crate::audio::{
 };
 use crate::limits::capture_stream;
 
+#[cfg(test)]
+mod tests;
+
 type Failed = Box<dyn std::error::Error>;
 
 /// The longest wait for an AudioEndpoint's event, after which its state is asked.

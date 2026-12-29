@@ -37,6 +37,7 @@ impl Input {
             age_ms,
             silent: false,
             discontinuity: false,
+            read_late: false,
         };
         self.0.borrow_mut().push(AudioInputEvent::Buffer(buffer));
     }

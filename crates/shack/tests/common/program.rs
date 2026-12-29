@@ -26,7 +26,7 @@ use std::io::{self, Write};
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::{self, ThreadId};
@@ -876,6 +876,18 @@ pub struct TestAudio {
     peaks: Arc<Mutex<Vec<Peak>>>,
     input_gone: Arc<AtomicBool>,
     output_gone: Arc<AtomicBool>,
+    /// The breaks of the output so far, and the mark that the next buffer of the input carries.
+    output_breaks: Arc<AtomicU64>,
+    input_break: Arc<Mutex<Option<InputBreak>>>,
+}
+
+/// Why Windows marks a break before a buffer of the input.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InputBreak {
+    /// The sound broke on its way from the radio to Windows.
+    OnTheWay,
+    /// The program read the input too late.
+    ReadLate,
 }
 
 /// The highest sample the output has played in one block of BLOCK_MS that was not silent.
@@ -926,7 +938,20 @@ impl TestAudio {
             peaks: Arc::default(),
             input_gone: Arc::default(),
             output_gone: Arc::default(),
+            output_breaks: Arc::default(),
+            input_break: Arc::default(),
         }
+    }
+
+    /// The output has run dry while samples waited for it, and tells it from now on. What it plays
+    /// has no gap from it.
+    pub fn output_breaks(&self) {
+        self.output_breaks.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Windows marks a break before the next buffer of the input. Its sound has no gap from it.
+    pub fn input_breaks(&self, input_break: InputBreak) {
+        *lock(&self.input_break) = Some(input_break);
     }
 
     /// Whether the PC has the input AudioEndpoint: a stream of it ends when it goes, and it opens
@@ -1059,13 +1084,16 @@ impl AudioInputStream for InputHandle {
             let frames = (due - self.given) as usize;
             let samples = self.audio.band.frames(self.opened_ms, self.given, frames);
             let data = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+            let marked = lock(&self.audio.input_break).take();
             events.push(AudioInputEvent::Buffer(NativeBuffer {
                 data,
                 frames,
                 first_frame: self.given,
                 age_ms: Some(frames as f64 / 48.0),
                 silent: false,
-                discontinuity: false,
+                // Windows marks the first buffer of every opening.
+                discontinuity: marked.is_some() || self.given == 0,
+                read_late: marked == Some(InputBreak::ReadLate),
             }));
             self.given = due;
         }
@@ -1155,6 +1183,10 @@ impl AudioOutputStream for OutputHandle {
     fn drop_unplayed(&mut self) {
         self.play();
         self.unplayed.clear();
+    }
+
+    fn breaks(&mut self) -> u64 {
+        self.audio.output_breaks.load(Ordering::SeqCst)
     }
 }
 

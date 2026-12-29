@@ -17,16 +17,36 @@ fn sounding(samples: &[f32]) -> &[f32] {
 }
 
 /// The one sound in what was heard is this waveform at this scale, with each sample once and in
-/// its place; else what is wrong.
-pub fn is_waveform(heard: &[f32], waveform: &[f32], scale: f32) -> Result<(), String> {
-    let (heard, waveform) = (sounding(heard), sounding(waveform));
-    let mut pairs = heard.iter().zip(waveform);
-    if let Some(n) = pairs.position(|(h, w)| (h - w * scale).abs() > 1e-6) {
+/// its place; else what is wrong. In its first `rise` samples it may be lower: there it comes up from
+/// nothing.
+pub fn is_waveform(heard: &[f32], waveform: &[f32], scale: f32, rise: usize) -> Result<(), String> {
+    let waveform = sounding(waveform);
+    let Some((mut first, last)) = sound(heard) else {
+        return Err("no sound".into());
+    };
+    if rise > 0 {
+        // What comes up from nothing begins with samples that cannot be told from silence.
+        let whole = (last + 1).saturating_sub(waveform.len());
+        if first < whole || first > whole + rise {
+            let sounds = last + 1 - first;
+            return Err(format!("{sounds} samples, expected {}", waveform.len()));
+        }
+        first = whole;
+        if heard[first].abs() > scale / 100.0 {
+            return Err(format!("it begins with a jump to {}", heard[first]));
+        }
+    }
+    let heard = &heard[first..=last];
+    let is_wrong = |n: usize, h: f32, w: f32| {
+        let is_lower = n < rise && h * w >= 0.0 && h.abs() <= w.abs() + 1e-6;
+        (h - w).abs() > 1e-6 && !is_lower
+    };
+    let mut pairs = heard.iter().zip(waveform).enumerate();
+    if let Some((n, _)) = pairs.find(|(n, (h, w))| is_wrong(*n, **h, **w * scale)) {
         let expected = waveform[n] * scale;
         return Err(format!("sample {n} is {}, not {expected}", heard[n]));
     }
     match (heard.len(), waveform.len()) {
-        (0, _) => Err("no sound".into()),
         (heard, expected) if heard != expected => {
             Err(format!("{heard} samples, expected {expected}"))
         }

@@ -26,7 +26,7 @@ fn journal(data_directory: &Path) -> PathBuf {
 /// The UTC time as a line of the journal begins with it, for the days of December 2026 that these
 /// tests use. Two of them stand in the order of their texts.
 #[track_caller]
-fn utc(ms: i64) -> String {
+pub(crate) fn utc(ms: i64) -> String {
     // T0 is noon of 14 December 2026.
     let since = ms - (T0 - 12 * HOUR_MS);
     let day = 14 + since.div_euclid(DAY_MS);
@@ -38,11 +38,11 @@ fn utc(ms: i64) -> String {
 }
 
 /// The lines of the journal of a program that has ended.
-struct Lines(Vec<String>);
+pub(crate) struct Lines(Vec<String>);
 
 impl Lines {
     #[track_caller]
-    fn read(data_directory: &Path) -> Lines {
+    pub(crate) fn read(data_directory: &Path) -> Lines {
         let text = fs::read_to_string(journal(data_directory)).expect("the journal");
         Lines(text.lines().map(str::to_owned).collect())
     }
@@ -77,7 +77,7 @@ impl Lines {
         next - 1
     }
 
-    fn with(&self, word: &str) -> Vec<&String> {
+    pub(crate) fn with(&self, word: &str) -> Vec<&String> {
         self.0.iter().filter(|line| line.contains(word)).collect()
     }
 }

@@ -223,6 +223,7 @@ impl AudioInputStream for Input {
                 age_ms: Some(age_ms(block.at_s)),
                 silent: false,
                 discontinuity: false,
+                read_late: false,
             }));
         }
         events
@@ -277,5 +278,10 @@ impl AudioOutputStream for Output {
 
     fn drop_unplayed(&mut self) {
         lock(&self.playing).unplayed.clear();
+    }
+
+    /// The band takes a block at a time whatever the program does: nothing here can break.
+    fn breaks(&mut self) -> u64 {
+        0
     }
 }

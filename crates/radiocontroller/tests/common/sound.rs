@@ -54,6 +54,8 @@ pub struct OutputStream {
     played: u64,
     /// The frames of silence the AudioEndpoint itself played because none was there.
     pub starved: u64,
+    /// The breaks it has told ('AudioOutputStream::breaks'), which the test counts up.
+    pub breaks: u64,
 }
 
 impl OutputStream {
@@ -128,6 +130,7 @@ impl AudioOutputSeam for FakeOutput {
             data: Vec::new(),
             played: 0,
             starved: 0,
+            breaks: 0,
         });
         Box::new(OutputHandle {
             at: streams.len() - 1,
@@ -163,6 +166,10 @@ impl AudioOutputStream for OutputHandle {
             let played = s.played as usize * FRAME_BYTES;
             s.data.truncate(played);
         });
+    }
+
+    fn breaks(&mut self) -> u64 {
+        self.output.at(self.at, |s| s.breaks)
     }
 }
 

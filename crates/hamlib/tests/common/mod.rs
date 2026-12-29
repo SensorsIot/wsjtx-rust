@@ -14,6 +14,7 @@ pub mod civ;
 pub mod heard;
 pub mod keying;
 pub mod real;
+pub mod recorded;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
 pub mod steps;

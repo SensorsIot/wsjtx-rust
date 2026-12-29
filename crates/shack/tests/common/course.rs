@@ -82,9 +82,10 @@ impl Other {
     }
 }
 
-/// How long after the last sample the release may come: the station gives the transmitter back, a
-/// reading in work ends, and the release goes out, each at most a step, with one for its end.
-const RELEASED_WITHIN_MS: f64 = 4.0 * STEP_MS as f64;
+/// How long after the last sample the release may come: the sound leaves the radio, which takes
+/// 200 ms; then the station gives the transmitter back, a reading in work ends, and the release goes
+/// out, each at most a step, with one for its end.
+const RELEASED_WITHIN_MS: f64 = 200.0 + 4.0 * STEP_MS as f64;
 /// At once: in the step of the halt or the fault or in the next.
 const CUT_WITHIN_MS: i64 = 2 * STEP_MS;
 

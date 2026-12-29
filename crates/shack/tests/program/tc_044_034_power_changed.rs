@@ -56,11 +56,13 @@ fn a_power_raised_on_the_air_is_judged_from_the_next_transmission_and_ends_the_c
 
     // Much less than 100 percent, and enough for 10.
     course.program.cat.set(|c| c.po = 0.3);
-    course.begins(CQ);
-    course.run_until("a drive above the ceiling of before", 3000, |p| {
-        p.audio_drive(BAND) > Some(CEILING_DB)
-    });
-    course.transmission_ends();
+    course.sends(CQ);
+    let drive = course.program.audio_drive(BAND);
+    assert!(
+        drive > Some(CEILING_DB),
+        "judged by 100 percent the drive goes up for the next one, above the ceiling of before: \
+         {drive:?}"
+    );
     course.halts_qso();
     course.ends();
 }
