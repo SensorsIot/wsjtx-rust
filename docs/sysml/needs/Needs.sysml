@@ -222,6 +222,7 @@ package WsjtRustNeeds {
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
+        require WsjtRustStationRequirements::'CL-081-04' { in :>> station = shack.stations; }
         require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
         require WsjtRustStationRequirements::'CL-010-48' { in :>> station = shack.stations; }

@@ -108,7 +108,7 @@ enum Work {
 /// A QSO with a station as Auto works it.
 struct QsoWork {
     other: String,
-    /// The operator chose him ('CL-039-37').
+    /// The operator chose him ('CL-039-37'), or Auto found him being called ('CL-039-36').
     is_chosen: bool,
     /// Keep clear of the last known signals even if a decode is missed. When Auto joins
     /// a running QSO it has no starting message and must learn them from the lists.
@@ -475,7 +475,11 @@ impl Auto {
             (Some(other), Some(Work::Qso(qso))) if qso.other == other => {}
             (Some(other), _) => {
                 let counts = self.seams.qso.qso_counts();
-                self.work = Some(Work::Qso(QsoWork::new(other, Vec::new(), counts)));
+                let mut qso = QsoWork::new(other, Vec::new(), counts);
+                // Auto cannot tell who began it: to leave the operator's station for a caller
+                // would do more harm than to stay with one an earlier Auto called.
+                qso.is_chosen = true;
+                self.work = Some(Work::Qso(qso));
             }
         }
     }
@@ -581,7 +585,8 @@ impl Auto {
 
     /// Takes a list while no QSO and no CQ is in progress.
     fn take_waiting(&mut self, list: &RankedList) {
-        if self.wait_reason.is_some() {
+        // A start would take the place of the answer, and the station logged last would not get it.
+        if self.wait_reason.is_some() || self.seams.qso.answer_waiting() {
             return;
         }
         if let Some(first) = to_call(list) {
@@ -720,7 +725,6 @@ impl Auto {
             qso.signals_hz = newest_hz;
         }
         // A new start lets the QSO keep the unfinished QSO for a possible return.
-        // Only a choice made through this Auto carries the operator's priority.
         let leaves = !counts.has_answered && !qso.is_chosen && self.wait_reason.is_none();
         let caller = another_caller(list, &qso.other).filter(|_| leaves);
         let calls = AutoStartReason::CallsStation;
