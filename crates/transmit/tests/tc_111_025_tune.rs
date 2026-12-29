@@ -27,7 +27,8 @@ fn off(t: &mut Transmit) {
 #[test]
 fn only_a_live_free_station_can_start_a_tone_in_range() {
     let mut b = Bench::new(Ft4);
-    let outside = tune(Some(5001.0));
+    let highest_hz = tx_offset_range::MAXIMUM_HZ as f64;
+    let outside = tune(Some(highest_hz + 1.0));
     b.tell(|t| t.auto_on_changed(true));
     b.tell(|t| t.qso_active_changed(true));
     b.message(TEXT);
@@ -62,8 +63,8 @@ fn only_a_live_free_station_can_start_a_tone_in_range() {
     b.tell(|t| t.slice_live_changed(true));
     assert!(!b.transmit.tune_on());
     assert!(b.take().is_empty());
-    b.tell(|t| t.set_tune(tune(Some(5000.0))));
-    assert_eq!(b.take(), [request_for(5000.0, ForTune)]);
+    b.tell(|t| t.set_tune(tune(Some(highest_hz))));
+    assert_eq!(b.take(), [request_for(highest_hz, ForTune)]);
 }
 
 // A halt or switch-off during the Tune check must prevent a late approval from keying a tone.

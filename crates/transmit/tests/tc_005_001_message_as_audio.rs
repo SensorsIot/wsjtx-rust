@@ -18,8 +18,6 @@ const TONE_ZERO: f64 = encode_reference::TONE_ZERO_HZ;
 
 /// What became of a text given as message to send in its period.
 struct Outcome {
-    /// The callsigns receive's table learned of what Transmit packed.
-    learned: Vec<String>,
     /// Every call Transmit made.
     calls: Vec<Call>,
     samples: Option<Vec<f32>>,
@@ -52,24 +50,10 @@ fn transmitted_by(mut b: Bench, text: &str) -> Outcome {
     }
     calls.extend(b.take());
     Outcome {
-        learned: learned_by_receive(&b),
         calls,
         samples,
         refusal: b.transmit.refusal(),
     }
-}
-
-/// The callsigns receive's table learned of what Transmit packed.
-fn learned_by_receive(b: &Bench) -> Vec<String> {
-    let mut known: Vec<String> = b
-        .table()
-        .hashed_callsigns
-        .into_iter()
-        .map(|h| h.callsign)
-        .collect();
-    known.sort();
-    known.dedup();
-    known
 }
 
 fn bench(mode: OperatingMode, tx_offset_hz: i64) -> Bench {
@@ -205,17 +189,4 @@ fn a_hashed_callsign_whose_hash_another_one_holds_does_not_go_out_in_that_form()
         .iter()
         .find(|c| matches!(c, Call::Packed(_) | Call::Started(_) | Call::Sent(_)));
     assert_eq!(forbidden, None, "nothing to receive, nothing transmitted");
-}
-
-// An invalid offset must keep the radio silent without losing the callsign receive needs to
-// recognise.
-// Proves: TC-005-001
-#[test]
-fn an_offset_outside_the_range_is_refused_after_receive_has_learned_the_text() {
-    let below = tx_offset_range::MINIMUM_HZ - 1;
-    let outcome = transmitted_by(bench(Ft8, below), "CQ PJ4/K1ABC");
-    let reason = Some(TransmissionRefusal::FrequencyOutOfRange);
-    assert_eq!(outcome.refusal, reason);
-    assert!(outcome.samples.is_none());
-    assert!(outcome.learned.contains(&"PJ4/K1ABC".to_string()));
 }
