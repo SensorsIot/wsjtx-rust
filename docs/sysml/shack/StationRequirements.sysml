@@ -71,7 +71,7 @@ package WsjtRustStationRequirements {
             in :>> bandActivity = station.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = station.ui.rxFrequency; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-071'> 'Invented pictures of the band keep the two rules for a CQ' {

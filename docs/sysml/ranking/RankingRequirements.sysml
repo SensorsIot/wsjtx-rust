@@ -109,11 +109,12 @@ package WsjtRustRankingRequirements {
              Somebody else is another continent or country than the shack's own; DX, unless both
              continents are known and differ; the participants of a contest that is not selected;
              and whoever answers on another frequency, named by three digits. USA names the United
-             States as K does, a US state its country, and ASIA the continent as AS does. While the
-             shack's own continent or country is unknown, a CQ that names one is for somebody else.
+             States as K does, a US state its country, and ASIA the continent as AS does. The
+             shack's own country is that of its callsign. While its own continent or country is
+             unknown, a CQ that names one is for somebody else.
              Every other word leaves nobody out, also an unknown one. A word accepted by the shack
              or the selection is for the station all the same. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-33'> 'The station\'s continent kept' {
@@ -143,7 +144,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-012'>
@@ -167,7 +168,7 @@ package WsjtRustRankingRequirements {
             what = "WSJT-X colours every CQ; ranking colours only one worth a call, so that the "
                 + "operator sees whom he can still work ('CL-081-03').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
