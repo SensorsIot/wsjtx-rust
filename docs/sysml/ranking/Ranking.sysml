@@ -132,7 +132,9 @@ package WsjtRustRanking {
                    without one and while the shack has no grid locator. */
         }
         attribute gridSquare : String[0..1] {
-            doc /* The square for Band Activity's mark ('CL-055-02'), absent while unknown. */
+            doc /* The square of the message's own grid locator, for the tip and Band Activity's
+                   mark; without one, that of an earlier message, for the mark alone
+                   ('CL-055-02'). Absent while unknown. */
         }
         attribute flags : NotWorkedBeforeFlag[0..12] {
             doc /* No flags without a sender and no band flags without a band. */
