@@ -78,8 +78,7 @@ fn all_else(messages: &[RankedMessage]) -> Vec<RankedMessage> {
     messages.iter().map(without).collect()
 }
 
-/// A station that ends its QSO with RR73 is still marked by the square it sent before. That square must
-/// change nothing else, or Auto calls another station than the one the operator's strategy chooses.
+// A remembered square must locate the station on the page without steering Auto to another call.
 // Proves: TC-055-012
 #[test]
 fn a_locator_sent_earlier_gives_the_square_alone_and_leaves_facts_rank_and_order() {

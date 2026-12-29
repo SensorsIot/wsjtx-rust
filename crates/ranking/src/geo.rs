@@ -1,8 +1,11 @@
-//! Grid locators and great circles on the sphere of QSOValueOrder::earthRadiusKm.
+//! WSJT-X azdist uses the Clarke 1866 ellipsoid and grid2deg fills a missing subsquare
+//! with "mm". Here the spherical distance to the centre of the reported four-character
+//! square gives stations in that square the same target for ranking and contest points.
+//! Ranking can use the shack's subsquare as origin, while contest points use its square.
 
 use crate::types::QSOValueOrder;
 
-/// The kilometres of one mile, as WSJT-X's azdist divides by them ('CL-055-02').
+/// The kilometres of one mile, as in WSJT-X azdist before rounding.
 const KM_PER_MILE: f64 = 1.609_344;
 
 /// A position in degrees, latitude positive north, longitude positive east.
