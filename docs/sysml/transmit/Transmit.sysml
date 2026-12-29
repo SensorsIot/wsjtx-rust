@@ -282,6 +282,7 @@ package WsjtRustTransmit {
                 + "200 to 5000 Hz; the Tx offset ends at maximumHz, so that another station "
                 + "receives what is sent ('CL-010-52').";
         }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
         attribute minimumHz : Integer = 200;
         attribute maximumHz : Integer = 3450;
     }
