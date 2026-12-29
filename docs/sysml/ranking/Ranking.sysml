@@ -116,7 +116,7 @@ package WsjtRustRanking {
             doc /* Present exactly when rank is. */
         }
         attribute grey : Boolean {
-            doc /* Whether it is a CQ that 'CL-039-03' greys. */
+            doc /* Whether it is a CQ that 'CL-055-07' greys. */
         }
         attribute why : String[0..1] {
             doc /* The reason of the rank, or why there is none. */

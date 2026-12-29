@@ -39,9 +39,9 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under an operating strategy ranking MUST rank eligible calls to the shack, eligible
              wanted stations and candidates that pass the strategy's filters. The station's own
-             messages, ignored stations, grey CQs and messages off the strategy's bands have no
-             rank. Outside the Hound, ranking also excludes DXpedition messages and callsigns the
-             QSO cannot call under the activity in force.
+             messages, ignored stations and messages off the strategy's bands have no rank.
+             Outside the Hound, ranking also excludes DXpedition messages and callsigns the QSO
+             cannot call under the activity in force.
              Ranking uses the QSO's keptCallsigns to recognise calls that can continue an unlogged
              QSO and to limit answers to the station logged last by the selection's LeaveMode,
              except under the Hound. A DXpedition RR73 is no call. The station logged last has no
@@ -51,7 +51,7 @@ package WsjtRustRankingRequirements {
              shack. The reason gives the first exclusion or what qualified the message and may be
              empty for a candidate. */
         require 'CL-042-09' { in :>> ranking = ranking; }
-        require 'CL-039-03' { in :>> ranking = ranking; }
+        require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
@@ -102,17 +102,18 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-042-01'; }
     }
 
-    requirement <'CL-039-03'>
-    'A CQ that is not for the station, or whose sender the selection skips, greyed'
-    {
+    requirement <'CL-039-39'> 'A CQ is for the station unless it names somebody else' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* When its CQ directive leaves the station out, or the selection skips its sender as
-             worked ('CL-097-02') or for a duplicate QSO ('CL-063-04'), ranking MUST mark a CQ grey
-             and give it a reason and no rank, unless the sender is ignored or unknown. With
-             skipWorked on, the station logged last counts as worked for grey too.
-             The directive does not leave the station out when it is a word accepted by the shack or
-             the selection, the station's own continent, or DX while both continents are known and
-             different. */
+        doc /* Ranking MUST take a CQ as for the station unless its CQ directive names somebody
+             else, and give a CQ that is not for the station no rank.
+             Somebody else is another continent or country than the shack's own; DX, unless both
+             continents are known and differ; the participants of a contest that is not selected;
+             and whoever answers on another frequency, named by three digits. USA names the United
+             States as K does, a US state its country, and ASIA the continent as AS does. The
+             shack's own country is that of its callsign. While its own continent or country is
+             unknown, a CQ that names one is for somebody else.
+             Every other word leaves nobody out, also an unknown one. A word accepted by the shack
+             or the selection is for the station all the same. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -127,16 +128,17 @@ package WsjtRustRankingRequirements {
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give Band Activity and Rx Frequency the same individual RankedMessages
-             on arrival, even while receive is not ready. They carry the display facts and
-             highlight without rank, kind or contest result, and a reason only when grey. The
-             flags and callsign standing use the full shack log regardless of the strategy's
-             window.
+             on arrival, even while receive is not ready. They are judged as for a list and carry
+             the display facts, grey and highlight, but no rank, kind or contest result, and a
+             reason only when grey. The flags and callsign standing use the full shack log
+             regardless of the strategy's window.
              After a worked set or band change, ranking refreshes the messages it still holds
              from the latest period and those received since. On receipt of a PeriodDecoded or
-             at the end of a QSO with another station, changes to grey or its reason reach both
-             displays before the list. On a change of highlights alone both displays get the
-             kept messages again, and Band Activity alone gets the latest list if still held,
-             with order and all facts but the highlight and its HighlightClass unchanged.
+             at the end of a QSO with another station, changes to grey, its reason, the highlight
+             or its HighlightClass reach both displays before the list. On a change of the
+             selection's highlights alone both displays get the kept messages again, and Band
+             Activity alone gets the latest list if still held, with order and all facts but the
+             highlight and its HighlightClass unchanged.
              For Band Activity's mark alone, a missing grid square can come from the last locator
              this station received from that callsign during this run, across changes of band,
              OperatingMode and source. */
@@ -155,11 +157,18 @@ package WsjtRustRankingRequirements {
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give each RankedMessage the first enabled HighlightClass that applies in
-             the selected contest or operating strategy, with its background, or neither, even for
-             a grey or unranked message. Callsigns count through decoded fields, with either
-             DXpedition addressee counting for both messages. WorkedBefore flags and a new contest
-             Multiplier can give a highlight only on a CQ with the corresponding flag or contest
-             result. */
+             the selected contest or operating strategy, with its background, or neither.
+             A message is worth a call when it does not go to the shack and has, or in a list would
+             have, a rank. Every HighlightClass but toOwnCallsign and namesOwnCallsign applies only
+             to such a message, be it a CQ or an RRR, RR73 or 73 to another station. A CQ that is
+             not worth a call is grey with its reason, whatever the reason, and no other message is
+             grey.
+             Callsigns count through decoded fields, with either DXpedition addressee counting for
+             both messages. */
+        @DiffersFromSource {
+            what = "WSJT-X colours every CQ; ranking colours only one worth a call, so that the "
+                + "operator sees whom he can still work ('CL-081-03').";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -193,8 +202,8 @@ package WsjtRustRankingRequirements {
     requirement <'CL-042-09'> 'An ignored station ranked by no operating strategy' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST leave a sender whose whole callsign matches an ignore list entry
-             unranked and without grey under either selection, even when it calls the shack. The
-             reason identifies the ignored callsign and, for a pattern, the matching entry. */
+             unranked under either selection, even when it calls the shack. The reason identifies
+             the ignored callsign and, for a pattern, the matching entry. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -261,17 +270,17 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under a contest ranking MUST apply the same group priority and exclusions for ignored
-             stations, grey CQs, own messages and callability as under an operating strategy, on
+             stations, own messages and callability as under an operating strategy, on
              bands allowed by both the contest and its ranking keys. Calls and eligible wanted
              messages can rank even for a duplicate QSO, while other candidates must pass the
              contest's filters and be no duplicate. The reason gives the exclusion or the grounds
-             for the rank and can be empty.
+             for the rank, and only the grounds can be empty.
              Within each group a new Multiplier comes first, then more points, stronger SNR and
              lower messageNumber, as the QSO also compares them. Missing contest facts count as no
              new Multiplier and missing points as zero. Unranked messages follow in that order
              with messages without a sender last. */
         require 'CL-042-09' { in :>> ranking = ranking; }
-        require 'CL-039-03' { in :>> ranking = ranking; }
+        require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
@@ -304,13 +313,14 @@ package WsjtRustRankingRequirements {
             verify 'CL-042-02';
             verify 'CL-042-09';
             verify 'CL-042-04';
+            verify 'CL-055-07';
         }
     }
 
     verification <'TC-055-013'> 'The same facts and colours on both displays' {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
-            verify 'CL-039-03';
+            verify 'CL-039-39';
             verify 'CL-039-33';
             verify 'CL-055-02';
             verify 'CL-055-07';
@@ -326,7 +336,6 @@ package WsjtRustRankingRequirements {
             verify 'CL-063-04';
             verify 'CL-063-09';
             verify 'CL-124-02';
-            verify 'CL-039-03';
             verify 'CL-055-07';
         }
     }

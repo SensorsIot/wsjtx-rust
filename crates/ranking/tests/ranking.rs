@@ -223,8 +223,12 @@ fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
         assert_eq!(order(&list)[0], "CQ DL1ABC JO51");
         assert_eq!(list.ranked_messages[0].rank, Some(0));
         for r in &list.ranked_messages[1..] {
-            assert_eq!((r.rank, r.result_kind, r.grey), (None, None, false));
+            let content = &r.decoded_message.content;
+            assert_eq!((r.rank, r.result_kind), (None, None), "{content}");
+            let is_cq = content.starts_with("CQ ");
+            assert_eq!(r.grey, is_cq, "{content}: a CQ without a rank is grey");
         }
+        assert_eq!(ranked(&list, "CQ AS K2ABC").highlight, None);
         assert_eq!(
             ranked(&list, "HB9BLA K1ABC -10").why.as_deref(),
             Some("K1ABC is ignored (ignore list)")
@@ -446,6 +450,9 @@ fn colour_edits_refresh_the_displays_alone() {
         colour(ranked(&first, "CQ HB9BLA")),
         Some(("#ffff00", HighlightClass::NamesOwnCallsign))
     );
+    // Nobody answers his own CQ: only the class of its callsign colours it.
+    let own = ranked(&first, "CQ HB9BLA");
+    assert_eq!((own.rank, own.grey), (None, true));
     assert_eq!(colour(ranked(&first, "HB9BLA 73")), None);
     for r in first
         .ranked_messages
@@ -468,7 +475,7 @@ fn colour_edits_refresh_the_displays_alone() {
     assert_eq!(out.band_activity_lists.len(), 2);
     let mut expected = first;
     for row in &mut expected.ranked_messages {
-        if row.decoded_message.content.starts_with("CQ ") {
+        if row.decoded_message.content == "CQ K1ABC FN42" {
             row.highlight = Some("#AABBCC".into());
             row.highlight_class = Some(HighlightClass::Cq);
         }
@@ -488,7 +495,7 @@ fn colour_edits_refresh_the_displays_alone() {
 // Both displays must explain a CQ left to another continent before the operator tries to answer.
 // Proves: TC-055-013
 #[test]
-fn directed_cqs_change_grey_without_losing_their_colour() {
+fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
     let mut b = Bench::new();
     let dx = || std_fields(token("CQ DX"), call("DL1ABC"), exch_grid("JO51"));
     b.give(dx());
@@ -496,8 +503,7 @@ fn directed_cqs_change_grey_without_losing_their_colour() {
     let grey = b.out.borrow().rx_messages[0].clone();
     assert!(grey.grey);
     assert_eq!(grey.why.as_deref(), Some("CQ DX — not for EU"));
-    let new_continent = Some(("#ff9900", HighlightClass::NotWorkedBeforeContinent));
-    assert_eq!(colour(&grey), new_continent);
+    assert_eq!(colour(&grey), None);
     assert!(b.ranking.operator_alert_history().is_empty());
     b.settings(SettingsAttribute::ShackContinent, |s| {
         s.continent = Some(Continent::Na)
@@ -509,6 +515,7 @@ fn directed_cqs_change_grey_without_losing_their_colour() {
     assert_eq!(out.rx_messages, out.band_activity_messages);
     assert_eq!(out.rx_messages.len(), 2);
     assert!(!out.rx_messages[1].grey);
+    assert_eq!(out.rx_messages[1].highlight.as_deref(), Some("#ff9900"));
     assert_eq!(out.rx_messages[1].why, None);
     drop(out);
     b.settings(SettingsAttribute::ShackContinent, |s| s.continent = None);
@@ -663,9 +670,8 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
     });
     let both = || vec![cq("K1ABC", Some("FN42")), cq("W1AW", Some("FN31"))];
     b.period(both());
-    for content in [K1ABC, W1AW] {
-        assert_eq!(shown(&b, content), green, "{content} with skip worked off");
-    }
+    assert_eq!(shown(&b, W1AW), green, "with skip worked off");
+    assert_eq!(shown(&b, K1ABC), worked, "logged last, so not called again");
 
     // Changed together with the colours, which reach Band Activity alone and not Auto: before and
     // after the next period no CQ is grey and green, or neither.
@@ -697,10 +703,66 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
         } else {
             (Some(edited), None)
         };
-        for content in [K1ABC, W1AW] {
-            assert_eq!(shown(&b, content), expected, "skip worked: {skip_worked}");
-        }
+        assert_eq!(shown(&b, W1AW), expected, "skip worked: {skip_worked}");
+        assert_eq!(shown(&b, K1ABC), worked, "skip worked: {skip_worked}");
     }
+}
+
+// A colour says that the station can be called. That of a sign-off which only a later message of the
+// period makes worth a call must reach both displays, or the operator misses him; and after a QSO is
+// logged no row may keep a colour that its list denies.
+// Proves: TC-055-013
+#[test]
+fn a_us_state_sent_later_colours_the_row_in_both_displays_and_it_stays_so_after_a_qso() {
+    const SIGN_OFF: &str = "W1AW K1ABC RR73";
+    const W9XYZ: &str = "CQ W9XYZ EN52";
+    let in_ma = |from: &str| {
+        decoded(
+            &format!("W1AW {from} 579 MA"),
+            Some(MessageFamily::RttyRoundup),
+            Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
+                tu: false,
+                to_callsign: call("W1AW"),
+                from_callsign: call(from),
+                ack: false,
+                rst: 579,
+                exchange: QSOExchange {
+                    exchange_kind: QSOExchangeKind::StateOrProvince,
+                    text_value: Some("MA".into()),
+                    numeric_value: None,
+                },
+            })),
+        )
+    };
+    let mut setup = Setup::default();
+    setup.keys.treat73_as_cq = Some(true);
+    setup.keys.states.included.push("MA".into());
+    let mut b = Bench::start(setup);
+
+    b.give(std_fields(call("W1AW"), call("K1ABC"), exch_roger("RR73")));
+    b.give(cq("W9XYZ", Some("EN52")));
+    let alone = b.out.borrow().rx_messages[0].clone();
+    assert_eq!((alone.highlight, alone.grey), (None, false), "no state yet");
+    b.give(in_ma("K1ABC"));
+    b.give(in_ma("W9XYZ"));
+    let list = b.end_period();
+    assert!(ranked(&list, SIGN_OFF).rank.is_some());
+    let (colour, grey) = shown(&b, SIGN_OFF);
+    assert!(colour.is_some(), "worth a call by the state sent later");
+    assert_eq!(grey, None);
+    let (colour, grey) = shown(&b, W9XYZ);
+    assert!(colour.is_some(), "his CQ too");
+    assert_eq!(grey, None);
+
+    b.log(|l| {
+        l.records
+            .push(rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42"))
+    });
+    assert_eq!(ranked(&b.last_list(), SIGN_OFF).rank, None);
+    assert_eq!(shown(&b, SIGN_OFF), (None, None), "his QSO is in the log");
+    let (colour, grey) = shown(&b, W9XYZ);
+    assert!(colour.is_some(), "the other station can still be called");
+    assert_eq!(grey, None);
 }
 
 // A QSO outside today's window must still look worked when a station is eligible again.

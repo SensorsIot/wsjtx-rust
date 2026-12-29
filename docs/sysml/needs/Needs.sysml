@@ -349,6 +349,8 @@ package WsjtRustNeeds {
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }
+        require WsjtRustStationRequirements::'CL-081-03' {
+            in :>> station = environment.shack.stations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = environment.shack.stations.ranking; }
         require WsjtRustAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }

@@ -137,6 +137,8 @@ impl WhyText {
     pub const MOST_WANTED_MARK: &str = " · Most Wanted #";
     pub const NOT_FOR: &str = " — not for ";
     pub const THIS_STATION: &str = "this station";
+    pub const CONTEST_NOT_SELECTED: &str = " — contest not selected";
+    pub const LISTENS_ELSEWHERE: &str = " — listens on another frequency";
     pub const IGNORED_TEXT: &str = " is ignored (ignore list)";
     pub const IGNORED_BY: &str = " is ignored (ignore list: ";
     pub const CQ_PREFIX: &str = "CQ ";

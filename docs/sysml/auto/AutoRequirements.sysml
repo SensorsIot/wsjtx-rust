@@ -123,7 +123,7 @@ package WsjtRustAutoRequirements {
             verify WsjtRustQSORequirements::'CL-010-46' { subject :>> qso = station.qso; }
             verify WsjtRustStationRequirements::'CL-081-01';
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
-            verify WsjtRustRankingRequirements::'CL-039-03' {
+            verify WsjtRustRankingRequirements::'CL-039-39' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-063-04' {
                 subject :>> ranking = station.ranking; }

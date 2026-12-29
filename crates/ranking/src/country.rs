@@ -11,6 +11,17 @@ const DROPPED_ENDINGS: [&str; 13] = [
     "A", "M", "P", "Q", "R", "QRP", "FD", "FF", "AM", "MM", "LH", "LT", "LGT",
 ];
 
+/// The DXCCEntities whose stations have a US state, as the CountryFile names them.
+pub(crate) const US_STATE_ENTITIES: [&str; 3] = ["United States", "Alaska", "Hawaii"];
+
+/// The US states and the District of Columbia, as a CQ names them.
+const US_STATES: [&str; 51] = [
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
+    "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
+    "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+    "WI", "WY", "DC",
+];
+
 /// The CountryFile with its entries looked up by key.
 pub(crate) struct CountryIndex {
     file: Arc<CountryFile>,
@@ -98,6 +109,23 @@ impl CountryIndex {
             entity.longitude_deg = lon;
         }
         Some(entity)
+    }
+
+    /// Whether the word of a CQ names a country, and then whether it is that of `own`; none for a word
+    /// that names none ('CL-039-39'). Some words are both a US state and a prefix, such as PA and CO:
+    /// either reading may be the own country, since a CQ passed over in error is a QSO lost.
+    pub(crate) fn names_own_country(&self, word: &str, own: Option<&DXCCEntity>) -> Option<bool> {
+        // The file has no prefix USA. The whole word counts: by its beginning POTA were Indonesia.
+        let prefix = if word == "USA" { "K" } else { word };
+        let of_prefix = self.entry(prefix).filter(|e| !e.exact);
+        let is_state = US_STATES.contains(&word);
+        if of_prefix.is_none() && !is_state {
+            return None;
+        }
+        Some(own.is_some_and(|own| {
+            of_prefix.is_some_and(|e| e.dxcc_entity.name == own.name)
+                || (is_state && US_STATE_ENTITIES.contains(&own.name.as_str()))
+        }))
     }
 
     /// NearestDXCCEntity: of two equally near, the first in the file.

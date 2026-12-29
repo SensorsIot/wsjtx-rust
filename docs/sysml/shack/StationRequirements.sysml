@@ -60,6 +60,33 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-081-03'> 'Only what Auto may call shown as worth a call' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* Of the messages that neither go to the shack nor name it, the station MUST show as
+             worth a call only those Auto may call by its own choice: those that ranking gives a
+             rank. */
+        require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = station.ranking; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
+        require WsjtRustUIRequirements::'CL-010-09' {
+            in :>> bandActivity = station.ui.bandActivity; }
+        require WsjtRustUIRequirements::'CL-050-09' {
+            in :>> rxFrequency = station.ui.rxFrequency; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-039-071'> 'Invented pictures of the band keep the two rules for a CQ' {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-081-03';
+            verify WsjtRustRankingRequirements::'CL-055-07' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-039-39' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
+        }
+    }
+
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST strictly follow the protocol of its OperatingMode.
