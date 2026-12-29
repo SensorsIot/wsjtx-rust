@@ -234,7 +234,8 @@ package WsjtRustShackRequirements {
              applicable.
              The page gets strategyNames and contestNames, the MostWantedList date and
              countryFileStatus. Station records, catPlace, shackId, saved audio drives, Tune
-             levels and output powers stay private. A hidden RankedList stays marked hidden.
+             levels and output powers stay private. A hidden RankedList stays marked hidden, also
+             in an opening, which gives the latest one until a later RankedList comes.
              Source and message number identify a decoded message across lists, with
              dxpeditionAddressee for a choice. With receive ready a choice needs the current
              source and a message still held by the band picture and StationUI. Otherwise the
@@ -355,7 +356,7 @@ package WsjtRustShackRequirements {
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_feed.rs; "
                 + "crates/ui/src/part/shown.rs; crates/ui/page/link.mjs; "
-                + "crates/ui/page/lists.mjs";
+                + "crates/ui/page/lists.mjs; crates/ui/page/station_ui.mjs";
         }
         doc /* Once the operator link has nothing left to send, an open BrowserPage MUST show what
              a BrowserPage opened at that moment shows, whatever changes came before, whether its

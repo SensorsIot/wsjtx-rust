@@ -135,9 +135,9 @@ package WsjtRustUIRequirements {
              transmitted since and whether decoding fell behind. In Hound activity the operator also
              sees that period's Fox verification results.
              A period is identified by source and start, with an empty repeat for a known start
-             preserving its rows across a source change. Changing band or OperatingMode clears
-             the period with its indication that decoding fell behind and keeps hidden periods
-             out of later openings. */
+             preserving its rows across a source change. Changing band or OperatingMode hides
+             the period with its indication that decoding fell behind, also on a BrowserPage
+             opened later. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -148,6 +148,7 @@ package WsjtRustUIRequirements {
             verify 'CL-057-03' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-037-05' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-039-31' { subject :>> controls = ui.controls; }
+            verify 'CL-039-04';
         }
     }
 
