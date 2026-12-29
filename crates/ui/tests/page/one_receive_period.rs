@@ -3,7 +3,11 @@
 //! Auto calls; an older period beside it would give a second order.
 
 use crate::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 use wsjt_rust_auto::{DropNextStation, NextStation};
+use wsjt_rust_ranking::ContestTally;
+use wsjt_rust_settings::contest_table;
 use wsjt_rust_shacklog::DXCallGiven;
 use wsjt_rust_ui::{
     ActAnswer, ActId, LinksSeam, SourcedItem, StationAct, StationLinksSeam, StationOwnersSeam,
@@ -233,4 +237,100 @@ fn a_page_opened_later_shows_the_last_receive_period_through_an_empty_list_and_a
     page.item(A, given_again);
     page.settle();
     assert_shown(&mut page, "CQ K1ABC FN42", 1);
+}
+
+/// Keeps what a StationUI gives its links, in the order it came, for the page that is open.
+#[derive(Clone, Default)]
+struct ForThePage(Rc<RefCell<Vec<Given>>>);
+
+enum Given {
+    Value(StationValue),
+    Item(SourcedItem),
+}
+
+impl ForThePage {
+    fn hand_on(&self, page: &mut Page) {
+        for given in self.0.take() {
+            match given {
+                Given::Value(value) => page.station(A, vec![value]),
+                Given::Item(item) => page.item(A, item),
+            }
+        }
+        page.settle();
+    }
+}
+
+impl LinksSeam<StationValue> for ForThePage {
+    fn shown_value(&mut self, value: &StationValue) {
+        self.0.borrow_mut().push(Given::Value(value.clone()));
+    }
+    fn act_answer(&mut self, _: ActId, _: ActAnswer) {}
+}
+
+impl StationLinksSeam for ForThePage {
+    fn shown_item(&mut self, item: &SourcedItem) {
+        self.0.borrow_mut().push(Given::Item(item.clone()));
+    }
+}
+
+/// The page shows the tally of the contest, so many received rows, and the late mark or not.
+#[track_caller]
+fn assert_contest_shown(page: &mut Page, which: &str, received: usize, late: bool) {
+    let tally = page.shown_text(&a(&line("contest")));
+    assert!(
+        tally.contains("17 QSOs · 9 multipliers · score 306"),
+        "{which} shows the tally: {tally}"
+    );
+    let shown = page.count(&rows("received"));
+    assert_eq!(shown, received, "{which}: the rows of Band Activity");
+    let text = page.shown_text("body");
+    assert_eq!(
+        text.contains("Decoding fell behind"),
+        late,
+        "{which}: the late mark goes with its period: {text}"
+    );
+}
+
+// The score must not seem lost, nor a warning stand over an empty list, when the band changes.
+// Proves: TC-010-044
+#[test]
+fn after_a_change_of_band_in_a_contest_an_open_and_a_new_page_show_the_tally_alone() {
+    let contest = Box::new(contest_table().into_iter().next());
+    let selected_at = Some("2026-12-20T11:00:00Z".into());
+    let shack = with_shack(shack_base(), ShackValue::SelectedContest(contest));
+    let shack = with_shack(shack, ShackValue::ContestSelectedAt(selected_at));
+    let given = ForThePage::default();
+    let mut station = StationUI::new(StationUISeams {
+        owners: Box::new(Nobody),
+        links: Box::new(given.clone()),
+    });
+    for value in station_base(A) {
+        station.value(value);
+    }
+    given.0.take();
+    let mut open = Page::open(Opening::new(shack.clone(), station_base(A)));
+
+    let heard = ranked(1, "CQ K1ABC FN42", T0);
+    let mut list = ranked_list(T0, vec![heard.clone()]);
+    list.period_decoded.decoded_late = true;
+    list.tally = Some(ContestTally {
+        qsos: 17,
+        multipliers: 9,
+        points: 34,
+        score: 306,
+    });
+    station.item(StationItem::RankedMessage(Box::new(heard)));
+    station.item(StationItem::RankedList(Box::new(list)));
+    given.hand_on(&mut open);
+    assert_contest_shown(&mut open, "the open page before the change", 1, true);
+
+    station.value(StationValue::Band(Some("40m".into())));
+    given.hand_on(&mut open);
+    assert_contest_shown(&mut open, "the open page", 0, false);
+
+    let (values, items) = station.shown();
+    let values = values.into_iter().cloned().collect();
+    let items = items.into_iter().cloned().collect();
+    let mut new = Page::open(Opening::new(shack, values).items(items));
+    assert_contest_shown(&mut new, "a page opened now", 0, false);
 }

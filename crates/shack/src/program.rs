@@ -8,6 +8,9 @@ mod shared;
 mod station;
 mod uis;
 
+#[cfg(test)]
+mod tc_003_013_invented_courses;
+
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
