@@ -29,6 +29,20 @@ package WsjtRustShackRequirements {
         objective { verify 'CL-008-20'; }
     }
 
+    verification <'TC-009-032'> 'Invented courses with faults keep the rules of the transmitter' {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-008-20';
+            verify WsjtRustRadioControllerRequirements::'CL-008-09' {
+                subject :>> transmitterTwin = shack.radioController.transmitterTwin; }
+            verify WsjtRustTransmitRequirements::'CL-009-16' {
+                subject :>> transmit = shack.stations.transmit; }
+            verify WsjtRustStationRequirements::'CL-081-01' {
+                subject :>> station = shack.stations; }
+        }
+    }
+
     requirement <'CL-005-09'> 'The shack started and ended' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST start its parts under the PC claim of 'CL-005-22'. A failure to
