@@ -468,7 +468,6 @@ impl StationThread {
             manual_selector: ManualSelector::new(ManualSelectorSeams {
                 qso: Ends::of(&ctx),
                 manual_choice: Ends::of(&ctx),
-                rx_frequency_choice: Ends::of(&ctx),
                 manual_cq: Ends::of(&ctx),
             }),
             ui: StationUI::new(StationUISeams {
@@ -897,9 +896,7 @@ impl StationThread {
     fn receive_ready_changed(&mut self, receive_ready: bool) {
         self.ctx.receive_ready.set(receive_ready);
         self.at_band_picture(BandPicture::receive_ready_changed);
-        self.at_ranking(|ranking| {
-            ranking.band_picture_changed(wsjt_rust_ranking::BandPictureAttribute::ReceiveReady);
-        });
+        self.at_ranking(Ranking::receive_ready_changed);
         self.at_auto(Auto::receive_ready_changed);
         self.at_qso(|qso| qso.station_changed(wsjt_rust_qso::StationAttribute::ReceiveReady));
         self.at_own(OwnStation::run);
@@ -1182,8 +1179,8 @@ impl StationThread {
         ));
     }
 
-    /// Auto takes it while it is on, else the manual selector. The act names no list, so it comes as
-    /// Band Activity's. Both lists are answered alike.
+    /// Auto takes it while it is on, else the manual selector. The act names no list: both lists
+    /// are answered alike.
     fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
         // Only while receive is ready is it looked for among the kept messages ('CL-003-08').
         let is_ready = self.ctx.receive_ready.get();

@@ -982,7 +982,6 @@ dependencies = [
  "windows-sys 0.61.2",
  "wsjt-rust-auto",
  "wsjt-rust-bandpicture",
- "wsjt-rust-manualselector",
  "wsjt-rust-qso",
  "wsjt-rust-radiocontroller",
  "wsjt-rust-ranking",

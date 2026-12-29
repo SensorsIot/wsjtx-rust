@@ -13,9 +13,8 @@ use wsjt_rust_ranking::settings::{
     RegionKind, WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
 };
 use wsjt_rust_ranking::{
-    BandPictureAttribute, ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand,
-    RankedList, RankedMessage, RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute,
-    StationAttribute,
+    ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand, RankedList, RankedMessage,
+    RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute, StationAttribute,
 };
 
 fn order(list: &RankedList) -> Vec<&str> {
@@ -119,9 +118,7 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
             ],
         })
     });
-    b.band_picture(BandPictureAttribute::HeardBy, |p| {
-        p.heard = vec!["DL1AAA".into()]
-    });
+    b.band_picture.borrow_mut().heard = vec!["DL1AAA".into()];
     let signals = || {
         vec![
             cq("DL1AAA", None).snr(-11),
@@ -148,7 +145,7 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
         first.ranked_messages[0].why.as_deref(),
         Some(format!("new call on 20m · Most Wanted #{}", 2).as_str())
     );
-    b.band_picture(BandPictureAttribute::HeardBy, |p| p.spots = true);
+    b.band_picture.borrow_mut().spots = true;
     let next = b.period(signals());
     assert_eq!(
         order(&next),

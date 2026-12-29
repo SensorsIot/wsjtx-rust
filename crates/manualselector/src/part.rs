@@ -9,10 +9,9 @@ use crate::seams::{ManualCQSeam, ManualChoiceSeam, QsoSeam};
 pub struct ManualSelectorSeams {
     /// ManualSelector::startPort.
     pub qso: Box<dyn QsoSeam>,
-    /// ManualSelector::manualChoicePort, of Band Activity.
+    /// ManualSelector::manualChoicePort, of Band Activity, and rxFrequencyChoicePort, of Rx
+    /// Frequency.
     pub manual_choice: Box<dyn ManualChoiceSeam>,
-    /// ManualSelector::rxFrequencyChoicePort, of Rx Frequency.
-    pub rx_frequency_choice: Box<dyn ManualChoiceSeam>,
     /// ManualSelector::manualCQPort, of the controls.
     pub manual_cq: Box<dyn ManualCQSeam>,
 }
@@ -28,19 +27,11 @@ impl ManualSelector {
         Self { seams }
     }
 
-    /// manualChoicePort, ManualChoicePort::stationChosen.
+    /// manualChoicePort and rxFrequencyChoicePort, ManualChoicePort::stationChosen.
     pub fn station_chosen(&mut self, station_chosen: StationChosen) {
         let received_message = station_chosen.ranked_message.decoded_message;
         if let Some(refused) = self.seams.qso.call_station(received_message) {
             self.seams.manual_choice.start_refused(refused);
-        }
-    }
-
-    /// rxFrequencyChoicePort, ManualChoicePort::stationChosen.
-    pub fn station_chosen_in_rx_frequency(&mut self, station_chosen: StationChosen) {
-        let received_message = station_chosen.ranked_message.decoded_message;
-        if let Some(refused) = self.seams.qso.call_station(received_message) {
-            self.seams.rx_frequency_choice.start_refused(refused);
         }
     }
 

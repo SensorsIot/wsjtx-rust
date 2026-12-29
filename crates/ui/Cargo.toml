@@ -13,7 +13,6 @@ workspace = true
 # settings also the JSON they are written in.
 wsjt-rust-auto = { path = "../auto" }
 wsjt-rust-bandpicture = { path = "../bandpicture" }
-wsjt-rust-manualselector = { path = "../manualselector" }
 wsjt-rust-qso = { path = "../qso" }
 wsjt-rust-radiocontroller = { path = "../radiocontroller" }
 wsjt-rust-ranking = { path = "../ranking" }
