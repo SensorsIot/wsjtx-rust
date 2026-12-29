@@ -342,8 +342,8 @@ package WsjtRustQSO {
     }
 
     attribute def LeaveCount {
-        doc /* What is left before the giving up, by the LeaveMode in unanswered calls or in
-               change points ('CL-010-46'), and whether the station stays. */
+        doc /* What remains by 'CL-010-46', in unanswered calls or in change points, and whether
+               the station stays. */
         attribute remaining : Integer;
         attribute staying : Boolean;
     }
