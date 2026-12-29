@@ -56,8 +56,9 @@ const BIN_HZ: usize = 20;
 const PASSBAND_HZ: (usize, usize) = (500, 2500);
 /// How far to each side of the tone it is to be free.
 const SPOT_HZ: f64 = 300.0;
-/// 6 dB: noise alone stays below it by far, in the mean of LISTEN_MS and in each FRAME of a spot.
-const OVER_THE_NOISE: f64 = 4.0;
+/// 10 dB: the local noise at the radio crackles, and at 6 dB a free frequency is taken for a used one.
+/// Speech, CW and FT8 that are well readable are over it; what stays below it counts as free.
+const OVER_THE_NOISE: f64 = 10.0;
 /// A crackle of the atmosphere or of a switch in the house: so many frames in a row over the limit
 /// at the most, and so many in LISTEN_MS. Speech and CW hold more.
 const CRACKLE_IN_A_ROW: usize = 2;
