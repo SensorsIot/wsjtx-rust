@@ -245,6 +245,7 @@ package WsjtRustNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
         require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
+        require WsjtRustShackRequirements::'CL-005-26' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
