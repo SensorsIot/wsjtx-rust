@@ -122,6 +122,8 @@ pub struct Radio {
     pub alc: Option<f64>,
     /// The meter of the SWR on Hamlib's scale; none: the radio refuses to give it.
     pub swr: Option<f64>,
+    /// The serial ports that cannot be opened, though the PC may list them.
+    pub fails_to_open: Vec<String>,
     open: Option<(String, i64)>,
     scripts: Vec<Script>,
     in_work: Option<InWork>,
@@ -196,6 +198,7 @@ impl FakeRadio {
             // transmission moves no level.
             alc: Some(0.01),
             swr: Some(1.1),
+            fails_to_open: Vec::new(),
             open: None,
             scripts: Vec::new(),
             in_work: None,
@@ -278,6 +281,11 @@ impl Radio {
 
     /// What it does with no script: nothing where it is not asked at its port and rate.
     fn by_itself(&self, exchange: &HamlibExchange) -> Does {
+        if let HamlibExchange::Open { serial_port, .. } = exchange {
+            if self.fails_to_open.contains(serial_port) {
+                return Does::Fails(ExchangeFailure::PortFailed);
+            }
+        }
         let answers = match (exchange, &self.open) {
             (HamlibExchange::Open { .. } | HamlibExchange::Close, _) => true,
             (_, Some((port, rate))) => (port.as_str(), *rate) == ANSWERS_AT,

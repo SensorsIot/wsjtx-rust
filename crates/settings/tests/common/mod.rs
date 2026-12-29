@@ -57,6 +57,8 @@ pub struct ShackState {
     pub hamlib_rigs: Vec<HamlibRig>,
     pub on_air_at_stations: Vec<bool>,
     pub tune_on_at_stations: Vec<bool>,
+    /// Where the radio is attached; none while it does not answer.
+    pub radio_place: Option<RadioPlace>,
 }
 
 impl Default for ShackState {
@@ -68,6 +70,7 @@ impl Default for ShackState {
             hamlib_rigs: vec![rig("Icom", "IC-7300", true)],
             on_air_at_stations: vec![false],
             tune_on_at_stations: vec![false],
+            radio_place: None,
         }
     }
 }
@@ -88,7 +91,7 @@ impl ShackSeam for FakeShack {
         self.0.borrow().hamlib_rigs.clone()
     }
     fn radio_place(&self) -> Option<RadioPlace> {
-        None
+        self.0.borrow().radio_place.clone()
     }
     fn on_air_at_stations(&self) -> Vec<bool> {
         self.0.borrow().on_air_at_stations.clone()
@@ -286,11 +289,14 @@ impl StorageSeam for FakeStorage {
     }
 }
 
-/// The TwinPart of the clock for the settings' timers: none elapses.
-pub struct FakeTimer;
+/// The TwinPart of the clock for the settings' timers: every timer started, with its seconds, in
+/// order. None elapses but by the test ('Bench::reads_again').
+pub struct FakeTimer(pub Rc<RefCell<Vec<(TimerId, i64)>>>);
 
 impl TimerSeam for FakeTimer {
-    fn start_timer(&mut self, _: TimerId, _: i64) {}
+    fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
+        self.0.borrow_mut().push((timer, after_seconds));
+    }
 }
 
 /// The PC's random source: the numbers scripted, then 0.
@@ -338,6 +344,7 @@ pub struct Bench {
     pub clock: Rc<RefCell<i64>>,
     pub out: Rc<RefCell<Outbox>>,
     pub storage: Rc<RefCell<StorageState>>,
+    pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
     /// Over real files: the dataDirectory and the ends of the product's own keepings.
     files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
@@ -413,6 +420,7 @@ impl Bench {
         let clock = Rc::new(RefCell::new(setup.time_ms));
         let out = Rc::new(RefCell::new(Outbox::default()));
         let random = Rc::new(RefCell::new(setup.random));
+        let timers = Rc::new(RefCell::new(Vec::new()));
         let mut seams = SettingsSeams {
             settings_port: Box::new(FakePort(port.clone())),
             shack: Box::new(FakeShack(shack.clone())),
@@ -421,7 +429,7 @@ impl Bench {
             most_wanted_list: Box::new(FakeClubLog(out.clone())),
             country_file: Box::new(FakeCountryFiles(out.clone())),
             storage: Box::new(FakeStorage(storage.clone())),
-            timer: Box::new(FakeTimer),
+            timer: Box::new(FakeTimer(timers.clone())),
             random: Box::new(FakeRandom(random)),
         };
         fill(&mut seams);
@@ -433,6 +441,7 @@ impl Bench {
             clock,
             out,
             storage,
+            timers,
             files,
         };
         if let Some(endpoints) = setup.start_endpoints {
@@ -574,6 +583,39 @@ impl Bench {
                 failed,
             });
         self.finish_keepings();
+    }
+
+    /// How many reads of the AudioEndpoints the settings have sent.
+    pub fn read_count(&self) -> usize {
+        self.out.borrow().reads.len()
+    }
+
+    /// The radio answers at this place, or is gone.
+    pub fn radio_at(&mut self, place: Option<RadioPlace>) {
+        self.shack(ShackAttribute::RadioPlace, |s| s.radio_place = place);
+    }
+
+    /// The wait of ReadAudioEndpoints::AGAIN_SECONDS the settings have begun elapses.
+    #[track_caller]
+    pub fn wait_elapses(&mut self) {
+        let is_wait = |t: &(TimerId, i64)| t.1 == ReadAudioEndpoints::AGAIN_SECONDS;
+        let at = self.timers.borrow().iter().rposition(is_wait);
+        let at = at.expect("the settings wait to look again for the radio's sound device");
+        let (timer, _) = self.timers.borrow_mut().remove(at);
+        self.settings.timer_elapsed(timer);
+    }
+
+    /// The wait elapses, and the settings send a read by themselves; its identity.
+    #[track_caller]
+    pub fn reads_again(&mut self) -> ReadId {
+        let before = self.read_count();
+        self.wait_elapses();
+        assert_eq!(
+            self.read_count(),
+            before + 1,
+            "the settings look again for the radio's sound device by themselves"
+        );
+        self.last_read()
     }
 
     /// ListAudioEndpoints of the operator, answered by this reading; its answer.

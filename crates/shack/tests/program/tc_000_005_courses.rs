@@ -57,6 +57,9 @@ fn link_log_has_what_failed(program: &TestProgram) {
     assert_eq!(text.lines().collect::<Vec<_>>(), expected);
 }
 
+/// A radio whose sound or CAT link is lost on the air must not stay keyed, nothing goes out until what
+/// is missing is back, and the page names what is missing: else the radio transmits without a signal,
+/// or the operator looks for the fault in the wrong place.
 // Proves: TC-000-005
 #[test]
 fn the_audio_then_the_cat_link_lost_on_the_air_end_the_tone_and_only_the_second_is_a_fault() {
@@ -71,6 +74,13 @@ fn the_audio_then_the_cat_link_lost_on_the_air_end_the_tone_and_only_the_second_
     course.audio_goes();
     course.run(own_period);
     assert_eq!(course.program.halt_cause(A), None, "released: no halt");
+    // With the output alone missing, the CQ still to send waits: the course checks that none goes
+    // out.
+    course.input_comes_back();
+    course.run_until("the output alone missing on the page", own_period, |p| {
+        p.radio_not_ready() == [RadioNotReady::AudioOutputMissing]
+    });
+    course.run(own_period);
     course.audio_comes_back();
     station_is_back(&course);
     course.run_until("the transmitter ready", own_period, |p| {
