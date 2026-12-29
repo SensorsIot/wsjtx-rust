@@ -187,12 +187,12 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-26'> 'Nothing from outside disturbs a QSO' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST NOT let a fault of PSK Reporter, Club Log, country-files.com, the Fox
-             verifier, an external log, or a page or agent at the operator link, alone or
-             together, cost, delay or change a message of a running QSO or end the QSO.
-             The radio, its sound and the PC clock are not meant, and an act of the operator or
-             an agent still takes effect.
+             verifier or an external log, or a burst of requests from a page or an agent, alone
+             or together, cost, delay or change a message of a running QSO or end the QSO.
+             This does not cover the radio, its sound and the PC clock, and an act of the
+             operator or an agent still takes effect.
              What these outside things deliver or fail to deliver counts as another rule says,
-             as in 'CL-010-45', but waiting for it holds nothing up. */
+             as in 'CL-010-45'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -201,7 +201,10 @@ package WsjtRustShackRequirements {
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
-        objective { verify 'CL-005-26'; }
+        objective {
+            verify 'CL-005-26';
+            verify 'CL-005-09';
+        }
     }
 
     verification <'TC-005-008'> 'Every part up with the shack and ended before it ends' {
