@@ -423,13 +423,22 @@ function takeRankedList(ui, list) {
     const { ranked_messages, source } = again;
     const isKept = isEmpty && ranked_messages.length > 0;
     ui.ranked_lists[ui.ranked_lists.indexOf(again)] = isKept ? { ...list, ranked_messages, source } : list;
+    keepLastReceived(ui);
     return;
   }
-  // Band Activity shows the last period received, also while this station transmits after it.
-  const isTransmit = (one) => one.period_decoded.transmit_period === true;
-  ui.ranked_lists = ui.ranked_lists.filter((one) => isTransmit(list) && !isTransmit(one));
   ui.ranked_lists.push(list);
+  keepLastReceived(ui);
   forget(ui, start);
+}
+
+/** Keeps the last RankedList, and where this station transmitted in its period the last received one
+ * before it, which Band Activity still shows. One given again can have become the other kind: the
+ * shack time was set back into its period. */
+function keepLastReceived(ui) {
+  const isTransmit = (one) => one.period_decoded.transmit_period === true;
+  ui.ranked_lists = ui.ranked_lists.filter((one, at, all) =>
+    all.slice(at + 1).every((later) => isTransmit(later) && !isTransmit(one)),
+  );
 }
 
 /** The RankedList kept of the period a RankedList of this start and source is of ('CL-057-03');

@@ -26,7 +26,16 @@ struct Period {
     /// Its latest RankedList, with the RankedMessages and the source of the last one that had any
     /// ('CL-003-08'); absent until one has come.
     list: Option<SourcedItem>,
-    transmit: bool,
+}
+
+impl Period {
+    /// Whether the station transmitted in it, by its RankedList.
+    fn transmit(&self) -> Option<bool> {
+        match &self.list.as_ref()?.item {
+            StationItem::RankedList(list) => Some(list.period_decoded.transmit_period),
+            _ => None,
+        }
+    }
 }
 
 /// A period of which a RankedMessage or a RankedList has come, shown or not.
@@ -90,7 +99,7 @@ impl ShownItems {
             .periods
             .drain(..)
             .filter_map(|period| period.list)
-            .last()?;
+            .next_back()?;
         latest.hidden = true;
         self.hidden_list = Some(latest.clone());
         Some(latest)
@@ -184,7 +193,6 @@ impl ShownItems {
                 start_ms,
                 ranked: Vec::new(),
                 list: None,
-                transmit: false,
             });
             self.periods.len() - 1
         });
@@ -217,24 +225,42 @@ impl ShownItems {
             .position(|period| period.source == period_source && period.start_ms == start_ms);
         if let Some(before) = known.and_then(|at| self.periods[at].list.as_mut()) {
             *before = with_rows_of(before, item);
+            self.keep_last_received();
             return;
         }
         let ranked = known.map_or_else(Vec::new, |at| self.periods.remove(at).ranked);
-        // One the station transmitted in takes no received one away.
-        let transmit = list.period_decoded.transmit_period;
-        self.periods
-            .retain(|shown| shown.list.is_none() || (transmit && !shown.transmit));
         let come = Period {
             source: period_source,
             start_ms,
             ranked,
             list: Some(item.clone()),
-            transmit,
         };
         // A later period whose RankedMessages have begun to come stays the latest.
         let waits = self.periods.iter().position(|period| period.list.is_none());
         self.periods
             .insert(waits.unwrap_or(self.periods.len()), come);
+        self.keep_last_received();
+    }
+
+    /// Keeps of the periods with a RankedList the last, and where the station transmitted in it the
+    /// last received one before it. One listed again can have become the other kind: the shack time
+    /// was set back into it.
+    fn keep_last_received(&mut self) {
+        let (mut is_last, mut only_transmitted_since) = (true, true);
+        let mut kept = Vec::new();
+        for period in self.periods.drain(..).rev() {
+            if let Some(transmit) = period.transmit() {
+                let stays = is_last || (only_transmitted_since && !transmit);
+                is_last = false;
+                only_transmitted_since &= transmit;
+                if !stays {
+                    continue;
+                }
+            }
+            kept.push(period);
+        }
+        kept.reverse();
+        self.periods = kept;
     }
 
     fn hold(
@@ -307,18 +333,11 @@ impl ShownItems {
         Some(&self.ranked.get(key)?.by_itself.as_ref()?.item)
     }
 
-    /// StationUI::shown, its items.
+    /// StationUI::shown, its items. The rows of Rx Frequency first: at a RankedList a page drops the
+    /// older messages that no row shows.
     pub(super) fn shown(&self) -> Vec<&SourcedItem> {
         let mut given = HashSet::new();
         let mut items: Vec<&SourcedItem> = self.hidden_list.iter().collect();
-        for period in &self.periods {
-            for key in &period.ranked {
-                if let Some(ranked) = self.by_itself(key).filter(|_| given.insert(*key)) {
-                    items.push(ranked);
-                }
-            }
-            items.extend(&period.list);
-        }
         for row in &self.rows {
             items.push(row);
             for key in self.ranked_of(row) {
@@ -326,6 +345,14 @@ impl ShownItems {
                     items.push(ranked);
                 }
             }
+        }
+        for period in &self.periods {
+            for key in &period.ranked {
+                if let Some(ranked) = self.by_itself(key).filter(|_| given.insert(*key)) {
+                    items.push(ranked);
+                }
+            }
+            items.extend(&period.list);
         }
         items
     }
