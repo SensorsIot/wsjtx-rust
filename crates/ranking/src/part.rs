@@ -554,12 +554,13 @@ impl Ranking {
         self.seams.band_activity.ranked_list(list);
     }
 
-    /// Each highlight as the evaluation of its message alone gives it now, with the grey last given
-    /// ('CL-055-07').
+    /// Each highlight and its class as the evaluation of its message alone gives them now, with the
+    /// grey last given ('CL-055-07').
     fn renew_highlights(&mut self, inputs: &Inputs, ranked_messages: &mut [RankedMessage]) {
         for ranked in ranked_messages {
             self.renew_sets(inputs, ranked.decoded_message.period_start_ms);
-            ranked.highlight = self.evaluation(inputs).highlight_anew(ranked);
+            let entry = self.evaluation(inputs).highlight_anew(ranked);
+            ranked.set_highlight(entry);
         }
     }
 

@@ -334,9 +334,10 @@ impl<'a> Evaluation<'a> {
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,
+            highlight_class: None,
         };
         self.add_facts(&mut rm, view, station.as_ref());
-        rm.highlight = self.highlight(&rm, view, calls_shack);
+        rm.set_highlight(self.highlight(&rm, view, calls_shack));
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
             (Selection::Strategy(s), Some(st)) => {
@@ -1024,9 +1025,9 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// The highlight now of a RankedMessage given before that keeps its grey: the colour and the
-    /// grey of a row must agree, also where an evaluation now would grey it otherwise.
-    pub(crate) fn highlight_anew(&self, given: &RankedMessage) -> Option<String> {
+    /// The entry that highlights now a RankedMessage given before that keeps its grey: the colour
+    /// and the grey of a row must agree, also where an evaluation now would grey it otherwise.
+    pub(crate) fn highlight_anew(&self, given: &RankedMessage) -> Option<&'a HighlightEntry> {
         let message = &given.decoded_message;
         let message_views = views(message);
         let view = message_views
@@ -1043,9 +1044,14 @@ impl<'a> Evaluation<'a> {
         self.highlight(&anew, view, calls_shack)
     }
 
-    /// The highlight of a RankedMessage that has its grey, its facts and its contest facts
-    /// ('CL-055-07'): the background of the selection's first entry that is on and applies.
-    fn highlight(&self, rm: &RankedMessage, view: &View, calls_shack: bool) -> Option<String> {
+    /// The entry that highlights a RankedMessage that has its grey, its facts and its contest facts
+    /// ('CL-055-07'): the selection's first that is on and applies.
+    fn highlight(
+        &self,
+        rm: &RankedMessage,
+        view: &View,
+        calls_shack: bool,
+    ) -> Option<&'a HighlightEntry> {
         let my_call = self.inputs.my_call.as_str();
         // Both RankedMessages of a DXpedition message go to the shack when either does.
         let to_shack = view.to(my_call) || (view.addressee.is_some() && calls_shack);
@@ -1069,7 +1075,6 @@ impl<'a> Evaluation<'a> {
             .highlights()
             .iter()
             .find(|entry| entry.on && applies(entry.highlight_class))
-            .map(|entry| entry.background.clone())
     }
 }
 

@@ -1,6 +1,8 @@
 use crate::band_picture::DecodedMessage;
 use crate::receive::PeriodDecoded;
-use crate::settings::{Continent, OperatingMode, OperatorAlertSound};
+use crate::settings::{
+    Continent, HighlightClass, HighlightEntry, OperatingMode, OperatorAlertSound,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RankedList {
@@ -26,6 +28,16 @@ pub struct RankedMessage {
     pub callsign_standing: Option<WorkedBeforeResult>,
     /// Of the form of HighlightEntry::background.
     pub highlight: Option<String>,
+    /// The class whose background the highlight is.
+    pub highlight_class: Option<HighlightClass>,
+}
+
+impl RankedMessage {
+    /// Takes the highlight and its class from one entry, or neither ('CL-055-07').
+    pub(crate) fn set_highlight(&mut self, entry: Option<&HighlightEntry>) {
+        self.highlight = entry.map(|entry| entry.background.clone());
+        self.highlight_class = entry.map(|entry| entry.highlight_class);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

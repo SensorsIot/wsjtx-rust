@@ -660,6 +660,7 @@ item!(RankedMessage {
     flags,
     callsign_standing,
     highlight,
+    highlight_class,
 });
 choice!(DXpeditionAddressee {
     FirstCallsign,
@@ -721,6 +722,24 @@ choice!(wsjt_rust_ranking::settings::Continent {
     Na,
     Oc,
     Sa
+});
+choice!(wsjt_rust_ranking::settings::HighlightClass {
+    ToOwnCallsign,
+    NamesOwnCallsign,
+    NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
+    NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
+    NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
+    NotWorkedBeforeDXCCEntity,
+    NotWorkedBeforeDXCCEntityBand,
+    NotWorkedBeforeGrid,
+    NotWorkedBeforeGridBand,
+    NotWorkedBeforeCallsign,
+    NotWorkedBeforeCallsignBand,
+    Cq,
+    NewMultiplier,
 });
 choice!(wsjt_rust_ranking::settings::OperatingMode { Ft8, Ft4 });
 choice!(wsjt_rust_ranking::settings::OperatorAlertSound {
