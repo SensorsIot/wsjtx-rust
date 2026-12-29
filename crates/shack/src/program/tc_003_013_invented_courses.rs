@@ -125,7 +125,7 @@ enum Does {
     HighlightsChange(usize),
     QsoEnds(usize, u64),
     /// The receiver starts anew; true: the clock was set back, and the period just listed comes
-    /// again, for which receive then no longer knows whether the station transmitted in it.
+    /// again, for which receive then does not know whether the station transmitted in it.
     NewSource(usize, bool),
     ReceiverStops(usize),
     Band(usize, u8),
