@@ -61,7 +61,7 @@ export function hear(place, name, take) {
   });
 }
 
-/** The size everything in this document has, as a fraction of its full size ('CL-010-16'). The
+/** The size everything in this document has, as a fraction of its full size. The
  * browser tells the place of a pointer and of an element (getBoundingClientRect) in pixels of the
  * window; a style and a clientWidth are in pixels at full size.
  * @returns {number} above 0, at most 1 */
@@ -99,8 +99,10 @@ export function setText(element, text) {
   if (element.textContent !== text) element.textContent = text;
 }
 
+// WSJT-X resolves foreground and background independently, so two rules can colour one row.
+// Here one highlight identifies the reason and contrasting text keeps the callsign readable.
 /** The text colour on a highlight: black or white, whichever has the higher contrast ratio of WCAG 2
- * to it, black where both are equal ('CL-010-16').
+ * to it, black where both are equal.
  * @param {string} background as "#rrggbb"
  * @returns {string} */
 export function textOn(background) {
@@ -267,8 +269,8 @@ export function keepRows(place, members, keyOf, build) {
 
 /** Keeps a field of text of a setting: it shows its owner's value, and gives a text typed once, with
  * Enter or, where Enter was not pressed on it, when the operator leaves it, as the browser's own
- * event change comes. Left, it shows the owner's value again ('CL-227-01'). In a field of several
- * lines Enter begins a new line, and only leaving it gives the text ('CL-097-12').
+ * event change comes. On leaving it shows the owner's value again. In a field of several
+ * lines Enter begins a new line, and only leaving it gives the text.
  * @param {HTMLInputElement|HTMLTextAreaElement} input `wsjtRustTyped` says whether a text typed in it is not given yet;
  *   `wsjtRustDrop` drops that text; `wsjtRustKeep` leaves the field and gives nothing: a text typed
  *   stays until the operator, in the field again, presses Enter or leaves it; `wsjtRustTakeBack` puts
@@ -477,7 +479,7 @@ export function openOverlay(layer, with_, content) {
     close() {
       if (!handle.isOpen() || with_.stays?.()) return;
       isClosing = true;
-      // Closing leaves the field, which gives the text typed in it ('CL-227-01').
+      // Closing leaves the field, which gives the text typed in it.
       if (overlay.contains(document.activeElement)) document.activeElement.blur();
       with_.closing?.();
       overlay.remove();
@@ -507,6 +509,8 @@ export function openOverlay(layer, with_, content) {
   return handle;
 }
 
+// WSJT-X binds shortcuts in its main window and Esc stops transmission and aborts the QSO.
+// The page keeps browser keys for navigation so dismissing a question cannot halt a contact.
 /** Esc closes the open question, else the open overlay, and does nothing else ('CL-010-08'); what is
  * inert behind a question stays.
  * @param {Document} document
@@ -523,7 +527,7 @@ export function closeByEscape(document) {
 }
 
 /** Shows the help of the control that has the keyboard's focus beside it, as hovering shows its
- * title ('CL-010-16').
+ * title.
  * @param {Document} document
  * @returns {() => void} takes it away */
 export function helpOnFocus(document) {

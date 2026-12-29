@@ -5,8 +5,8 @@ use wsjt_rust_qso::{callsign_callable, Activity};
 use wsjt_rust_ranking::band_picture::{DecodedMessage, PayloadFields};
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 
-/// The callsign of the station a message names to be called; none where the QSO would call nobody
-/// on it ('CL-010-01'), which takes no DXpedition message either.
+/// Screen the sender before queuing a choice. The QSO can still refuse the start, for
+/// example on the wrong parity in the Hound.
 pub(crate) fn callable(
     message: &DecodedMessage,
     activity: Activity,
@@ -49,8 +49,7 @@ pub(crate) fn another_caller<'a>(list: &'a RankedList, other: &str) -> Option<&'
     })
 }
 
-/// The signals of a station in a list: the frequencies of his decoded messages of its newest period
-/// in it ('CL-039-09'), each once.
+/// Keep clear of every signal in the station's newest period, even if only one was ranked.
 pub(crate) fn signals_of(list: &RankedList, callsign: &str) -> Vec<f64> {
     let newest_ms = messages_of(list, callsign)
         .map(|message| message.period_start_ms)

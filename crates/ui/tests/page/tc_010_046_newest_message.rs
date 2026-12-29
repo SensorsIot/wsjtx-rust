@@ -131,10 +131,7 @@ fn wheel_up(page: &mut Page) -> Seen {
     up
 }
 
-/// The operator looks at the newest message of Rx Frequency for the answer to his call. It stays in
-/// sight when he makes the window lower or the waterfall higher. When he has scrolled up to read back
-/// in his QSO, the list stays there until a new row comes; each new row, a message received or his own
-/// transmission, brings it to its end again, else he would miss the answer and lose the QSO.
+// The operator can read earlier messages without missing the next reply or transmission.
 // Proves: TC-010-046
 #[test]
 fn rx_frequency_shows_its_newest_message_and_stays_scrolled_up_only_until_the_next_one() {

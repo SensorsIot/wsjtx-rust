@@ -174,16 +174,31 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST give startPort its counts when it has judged a complete RankedList,
-             ignoring another list for the last period taken. Progress is a change of
-             messageToSend text since the start or last list. A start on a message to the shack or
-             a decoded change of step marks the station as having answered at once, and progress
-             also marks him as having answered.
-             An unanswered call needs a transmission start in the preceding period and no progress
-             in the other station's period, subject to 'CL-010-45'. Progress or a fresh call
-             resets unanswered calls and change points. A change of selection or leaving the Hound
-             resets them too and retains whether he answered. The Hound can show progress but
-             counts no unanswered calls. */
+        doc /* The QSO MUST count as unanswered calls, only outside the Hound, how often the other
+             station could have answered the shack and did not. This holds for every station and
+             QSO alike, in manual, in Auto, under every operating strategy and in a contest, which
+             say only what follows from the count.
+             After each transmission of the shack to him his next period decides, before and after
+             he has answered, with at most one count a period. It counts nothing when he brings
+             progress, whatever else he sends in it, or when he is heard and sends only to
+             stations he was already working. It counts one in every other case, even if only one
+             of his messages is such a case: he begins with a station he was not working before,
+             also while he goes on with another, calls CQ, sends the shack a message that brings
+             no progress, a repeat of his last one among them, sends a free text or anything else,
+             or is not heard.
+             The stations he works are all those other than the shack he sent to in the last
+             period in which he sent to such a station or called CQ, also in the whole period of
+             the message he was called on and in periods without a call of the shack. An unresolved
+             callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
+             message to the shack or a free text does not alter which stations he works.
+             Progress is a change of messageToSend text since the start or last list. Progress or
+             a fresh call resets unanswered calls and change points. A change of selection or
+             leaving the Hound resets them too and retains whether he answered. The Hound can show
+             progress; its own limits stand in 'CL-111-10'.
+             The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
+             another list for the last period taken. A start on a message to the shack or a
+             decoded change of step marks the station as having answered at once, and progress
+             also marks him as having answered. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -191,30 +206,37 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* Outside the Hound, the QSO MUST give up its station by the selected LeaveMode in the
              other station's period. With calls it leaves at leaveCalls unanswered calls even if
-             he hears the shack. With untilLogged it leaves after goneMinutes without a decode of
-             him or, once he has answered, without progress even if still decoded.
-             With contest, a decoded station that hears the shack and has yet to answer stays
-             without using calls if no other ranked station precedes him. Under a selected contest
-             an unranked message uses the original ranked message for this comparison where
-             available.
-             Otherwise each moveEvery interval of unanswered calls gives a change point, with zero
-             counting every call. The next point after txChanges ends calling even if the Tx
-             offset did not move.
+             he hears the shack.
+             With contest each moveEvery interval of unanswered calls gives a change point, and
+             with zero every unanswered call gives one. The limit is reached at the first change
+             point after txChanges, even if the Tx offset did not move, also when it falls into
+             the stay.
+             Only the giving up waits while he stays: he is decoded in the period judged, hears
+             the shack, has yet to answer, and no other ranked station precedes him. When the
+             limit was reached during the stay, he is given up at the first list at which he no
+             longer stays and which follows a transmission of the shack in the preceding period,
+             even if that period counts nothing, unless the counts have begun anew ('CL-010-44').
+             Under a selected contest an unranked message uses the original ranked message for the
+             comparison with other stations where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-043'> 'A station that hears the shack given up after leaveCalls calls' {
+    verification <'TC-010-043'>
+    'A station that hears the shack given up after leaveCalls unanswered calls'
+    {
         subject qso : WsjtRustQSO::QSO;
         objective { verify 'CL-010-45'; }
     }
 
     requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound,
-             in calls, minutes or change points remaining, with staying for the contest exception.
+        doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
+             what remains by the count of 'CL-010-44', in calls or, with contest, in the change
+             points left up to txChanges, with staying for the contest exception. There 0 can
+             still leave one change point to come ('CL-010-45').
              When giving up leaves the QSO uncompleted, left names the station and the reason
              until the next accepted start. */
         @BuildStatus { build = BuildProgress::built; }
@@ -225,7 +247,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give the controls the other callsign and, outside the Hound, busyWith
              when his messages show whom he is working, with <...> for an unresolved hash. At
              PeriodDecoded a message of his to the shack takes precedence, and silence leaves the
-             indication unchanged. Being busy alone neither ends the QSO nor moves the Tx offset. */
+             indication unchanged. Being busy alone neither ends the QSO nor moves the Tx offset;
+             what his messages count stands in 'CL-010-44'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -384,6 +407,23 @@ package WsjtRustQSORequirements {
             verify 'CL-010-28';
             verify 'CL-010-35';
             verify 'CL-010-47';
+        }
+    }
+
+    verification <'TC-010-054'> 'Invented courses of a QSO keep the general rules' {
+        subject qso : WsjtRustQSO::QSO;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-111-02';
+            verify 'CL-010-03';
+            verify 'CL-010-02';
+            verify 'CL-010-11';
+            verify 'CL-010-01';
+            verify 'CL-011-04';
+            verify 'CL-085-02';
+            verify 'CL-010-42';
+            verify 'CL-010-12';
+            verify 'CL-010-34';
         }
     }
 }

@@ -39,9 +39,9 @@ pub struct AutoStart {
 pub enum AutoStartReason {
     /// The next station, or one called at the double-click ('CL-039-37').
     ChosenByOperator,
-    /// He calls the station, and Auto leaves for him one that has not answered ('CL-039-36').
+    /// Another station called us before the first answered ('CL-039-36').
     CallsStation,
-    /// He calls the station during Auto's CQ ('CL-097-08').
+    /// The station called us during CQ ('CL-097-08').
     AnswersCq,
     /// He stands in the top line, and none of the others applies ('CL-039-05').
     TopLine,

@@ -1,6 +1,8 @@
 use crate::band_picture::DecodedMessage;
 use crate::receive::PeriodDecoded;
-use crate::settings::{Continent, OperatingMode, OperatorAlertSound};
+use crate::settings::{
+    Continent, HighlightClass, HighlightEntry, OperatingMode, OperatorAlertSound,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RankedList {
@@ -26,6 +28,16 @@ pub struct RankedMessage {
     pub callsign_standing: Option<WorkedBeforeResult>,
     /// Of the form of HighlightEntry::background.
     pub highlight: Option<String>,
+    /// The class whose background the highlight is.
+    pub highlight_class: Option<HighlightClass>,
+}
+
+impl RankedMessage {
+    /// Takes the highlight and its class from one entry, or neither ('CL-055-07').
+    pub(crate) fn set_highlight(&mut self, entry: Option<&HighlightEntry>) {
+        self.highlight = entry.map(|entry| entry.background.clone());
+        self.highlight_class = entry.map(|entry| entry.highlight_class);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,7 +122,7 @@ impl WhyText {
     pub const REGION_TEXT: &str = "region";
     pub const BELOW_MIN_SNR: &str = "below min SNR";
     pub const NOT_NEW: &str = "not new";
-    pub const WORKED: &str = "worked on this band";
+    pub const WORKED: &str = "worked on this band and in this mode";
     pub const DXCC_ENTITY_LIST: &str = "country list";
     pub const STATE_LIST: &str = "state list";
     pub const CQ_DIRECTIVE: &str = "CQ target";

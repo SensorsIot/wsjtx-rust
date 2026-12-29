@@ -356,6 +356,9 @@ pub struct Bench {
     open: Option<(i64, u32)>,
     /// The end of the latest period whose PeriodDecoded has come.
     decoded_to: i64,
+    /// The longest time that passes between two calls of `run`: RUN_INTERVAL_MS, unless the test
+    /// has nothing that comes from the passing of time alone and sets more.
+    pub longest_step_ms: i64,
     _folder: TestFolder,
 }
 
@@ -384,6 +387,12 @@ impl Bench {
 
     /// The shack as `change` makes it before the QSO starts.
     pub fn with(change: impl FnOnce(&mut Start)) -> Bench {
+        Bench::on(None, change)
+    }
+
+    /// The same. `running`: the settings of an earlier Bench, for a test that alters none; they
+    /// stay as they are, and `settings` of the Start has no effect.
+    pub fn on(running: Option<Rc<RealSettings>>, change: impl FnOnce(&mut Start)) -> Bench {
         let mut start = Start {
             values: Values {
                 mode: Ft8,
@@ -412,7 +421,9 @@ impl Bench {
         let clock = SharedMs::new(T0);
         let passed = SharedMs::new(5_000_000);
         let shack_time = real::shack_time(clock.clone());
-        let settings = RealSettings::start(shack_time.clone(), folder.path(), start.settings);
+        let settings = running.unwrap_or_else(|| {
+            RealSettings::start(shack_time.clone(), folder.path(), start.settings)
+        });
         let values = Rc::new(RefCell::new(start.values));
         let context = Rc::new(RefCell::new(rx::APrioriContext {
             other_callsign: None,
@@ -461,6 +472,7 @@ impl Bench {
             messages: 0,
             open: None,
             decoded_to: 0,
+            longest_step_ms: QSO::RUN_INTERVAL_MS as i64,
             _folder: folder,
         };
         bench.run();
@@ -719,13 +731,13 @@ impl Bench {
         self.clock.get() - T0
     }
 
-    /// Time passes until `ms` after T0, with a `run` at least every RUN_INTERVAL_MS and one at
+    /// Time passes until `ms` after T0, with a `run` at least every `longest_step_ms` and one at
     /// that moment.
     #[track_caller]
     pub fn to(&mut self, ms: i64) {
         assert!(ms >= self.now(), "inconclusive: time does not go back");
         while self.now() < ms {
-            let step = (ms - self.now()).min(QSO::RUN_INTERVAL_MS as i64);
+            let step = (ms - self.now()).min(self.longest_step_ms);
             self.clock.set(self.clock.get() + step);
             self.passed.set(self.passed.get() + step);
             self.periods_ended();

@@ -17,8 +17,8 @@ pub struct ManualSelectorSeams {
     pub manual_cq: Box<dyn ManualCQSeam>,
 }
 
-/// WsjtRustManualSelector::ManualSelector of one station. It keeps nothing: each start goes on at
-/// once, and the QSO's refusal goes back over the port the start came by ('CL-010-29').
+/// A rank advises the operator. Filtering here would prevent a deliberate call on a grey
+/// or unranked row, so the QSO alone decides whether the start succeeds ('CL-010-29').
 pub struct ManualSelector {
     seams: ManualSelectorSeams,
 }

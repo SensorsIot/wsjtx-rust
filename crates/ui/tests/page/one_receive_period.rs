@@ -83,6 +83,7 @@ fn called(page: &mut Page) -> Vec<u32> {
     chosen.map(number).collect()
 }
 
+// The operator needs the last receive period in Auto's order even while the station transmits.
 // Proves: TC-010-044
 #[test]
 fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission() {
@@ -122,8 +123,7 @@ fn band_activity_shows_the_last_receive_period_alone_also_through_a_transmission
     assert_all_shown(&mut page, &in_order, 1);
 }
 
-/// Why: a new period comes every 15 s, also between the two clicks. The operator would call a
-/// station he never chose.
+// A new period between clicks must not redirect the call to the station now under the pointer.
 // Proves: TC-010-044
 #[test]
 fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_between() {
@@ -141,8 +141,7 @@ fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_b
     );
 }
 
-/// Why: with Auto on a double-click still means "call him". The operator must see that his choice
-/// waits and be able to take it back, and a mere click must start nothing.
+// With Auto on the operator can choose and cancel one call without a single click starting a QSO.
 // Proves: TC-010-044
 #[test]
 fn with_auto_on_a_click_starts_nothing_a_double_click_chooses_once_and_cancel_drops_him_once() {
@@ -209,9 +208,7 @@ impl StationLinksSeam for Nobody {
     fn shown_item(&mut self, _: &SourcedItem) {}
 }
 
-/// Why: a page opened or connected again in the middle of a QSO would be empty until the next
-/// period. The empty list is the one ranking gives again when a new source has begun; it looks like
-/// a period without a decode and is none.
+// A later page needs the same stations to call after an empty update and a transmission.
 // Proves: TC-010-044
 #[test]
 fn a_page_opened_later_shows_the_last_receive_period_through_an_empty_list_and_a_transmission() {

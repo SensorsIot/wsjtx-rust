@@ -102,12 +102,17 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-042-01'; }
     }
 
-    requirement <'CL-039-03'> 'A CQ that is not for the station greyed' {
+    requirement <'CL-039-03'>
+    'A CQ that is not for the station, or whose sender the selection skips, greyed'
+    {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* When a CQ directive leaves the station out, ranking MUST mark the CQ grey and
-             give it a reason and no rank, unless the sender is ignored or unknown. A word
-             accepted by the shack or the selection admits the CQ. DX also admits it when
-             both continents are known and different. */
+        doc /* When its CQ directive leaves the station out, or the selection skips its sender as
+             worked ('CL-097-02') or for a duplicate QSO ('CL-063-04'), ranking MUST mark a CQ grey
+             and give it a reason and no rank, unless the sender is ignored or unknown. With
+             skipWorked on, the station logged last counts as worked for grey too.
+             The directive does not leave the station out when it is a word accepted by the shack or
+             the selection, the station's own continent, or DX while both continents are known and
+             different. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -131,7 +136,7 @@ package WsjtRustRankingRequirements {
              at the end of a QSO with another station, changes to grey or its reason reach both
              displays before the list. On a change of highlights alone both displays get the
              kept messages again, and Band Activity alone gets the latest list if still held,
-             with order and other facts unchanged.
+             with order and all facts but the highlight and its HighlightClass unchanged.
              For Band Activity's mark alone, a missing grid square can come from the last locator
              this station received from that callsign during this run, across changes of band,
              OperatingMode and source. */
@@ -149,12 +154,12 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST give each RankedMessage the background of the first enabled
-             HighlightClass that applies in the selected contest or operating strategy, or none,
-             even for a grey or unranked message. Callsigns count through decoded fields, with
-             either DXpedition addressee counting for both messages. WorkedBefore flags and a new
-             contest Multiplier can give a highlight only on a CQ with the corresponding flag or
-             contest result. */
+        doc /* Ranking MUST give each RankedMessage the first enabled HighlightClass that applies in
+             the selected contest or operating strategy, with its background, or neither, even for
+             a grey or unranked message. Callsigns count through decoded fields, with either
+             DXpedition addressee counting for both messages. WorkedBefore flags and a new contest
+             Multiplier can give a highlight only on a CQ with the corresponding flag or contest
+             result. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -313,12 +318,16 @@ package WsjtRustRankingRequirements {
         }
     }
 
-    verification <'TC-063-015'> 'The contest order and score including duplicate QSOs' {
+    verification <'TC-063-015'>
+    'The order, score, grey and colour of a contest including duplicate QSOs'
+    {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
             verify 'CL-063-04';
             verify 'CL-063-09';
             verify 'CL-124-02';
+            verify 'CL-039-03';
+            verify 'CL-055-07';
         }
     }
 

@@ -336,17 +336,14 @@ package WsjtRustQSO {
         enum repetitions {
             doc /* His unanswered calls. */
         }
-        enum gone {
-            doc /* Not decoded or, after his answer, without progress for goneMinutes. */
-        }
         enum txChangesUsed {
-            doc /* The Tx offset changes used up. */
+            doc /* The change points used up ('CL-010-45'). */
         }
     }
 
     attribute def LeaveCount {
-        doc /* What is left before the giving up, by the LeaveMode: the unanswered calls, the
-               minutes or the Tx offset changes; and whether the station stays. */
+        doc /* What remains by 'CL-010-46', in unanswered calls or in change points, and whether
+               the station stays. */
         attribute remaining : Integer;
         attribute staying : Boolean;
     }

@@ -9,7 +9,7 @@ import { utc, words } from "./words.mjs";
  * does not count them itself. */
 const DOUBLE_MS = 500;
 
-/** The RowColumn, left to right, with their headers; Rx Frequency has those of `rx`. */
+/** The columns, left to right, with their headers; Rx Frequency has those of `rx`. */
 const COLUMNS = Object.freeze([
   { name: "utc", header: "UTC", rx: true },
   { name: "db", header: "dB", rx: true },
@@ -57,6 +57,38 @@ export function distanceText(ranked) {
   }
   if (Number.isFinite(entity?.miles)) return `~${entity.miles} mi`;
   return Number.isFinite(entity?.km) ? `~${entity.km} km` : "";
+}
+
+/** What can be new about a station, the most valuable first, by the name of the flag for what is new at
+ * all, with its value; the flag for the band has `_band` behind it. A HighlightClass has the name of its
+ * flag. */
+const NEW_THINGS = Object.freeze({
+  not_worked_before_dxcc_entity: (ranked) => ranked.dxcc_entity?.shown_name,
+  not_worked_before_cq_zone: (ranked) => ranked.dxcc_entity?.cq_zone,
+  not_worked_before_continent: (ranked) => ranked.dxcc_entity?.continent.toUpperCase(),
+  not_worked_before_itu_zone: (ranked) => ranked.dxcc_entity?.itu_zone,
+  not_worked_before_grid: (ranked) => ranked.grid_square,
+  not_worked_before_callsign: (_, message) => senderOf(message),
+});
+
+/** The tip of a received row ('CL-010-16'): why it has its highlight, what else is new about its
+ * station, and the reason ranking gives.
+ * @param {object} message
+ * @param {object|null|undefined} ranked
+ * @returns {string} empty where there is nothing to say */
+export function tipOf(message, ranked) {
+  if (!ranked) return "";
+  const thingOf = (name) => name.replace(/_band$/, "");
+  const things = Object.keys(NEW_THINGS);
+  const names = [...things, ...things.map((thing) => `${thing}_band`)].filter((name) => ranked.flags?.includes(name));
+  if (ranked.highlight_class) names.unshift(ranked.highlight_class);
+  // The first name of a thing is the one said: that of the highlight, else new at all before new on the band.
+  const isFirst = (name, at) => names.findIndex((one) => thingOf(one) === thingOf(name)) === at;
+  const said = names.filter(isFirst).map((name) => {
+    const value = NEW_THINGS[thingOf(name)]?.(ranked, message);
+    return `${words("highlight_class", name)}${value ? `: ${value}` : ""}`;
+  });
+  return [...said, ranked.why].filter(Boolean).join(" · ");
 }
 
 /** The help of the mark of who heard the own station ('CL-010-49'). */
@@ -152,7 +184,7 @@ export function periodsOf(shown, hidden) {
       // A DXpedition message has one row, in the place of the first of its two.
       if (!message || messages.has(message)) continue;
       const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-      // The tip is the RankedList's, also where that has none ('CL-010-09').
+      // The reason is the RankedList's, also where that has none ('CL-010-09').
       const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
       messages.set(message, { message, ranked: { ...facts, ...own } });
     }
@@ -228,11 +260,12 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
     texts.distance = distanceText(ranked ?? {});
     texts.heard_mark = "";
   }
+  const tip = tipOf(message, ranked);
   const row = buildRow(
     document,
     {
       tabindex: isRx ? undefined : "0",
-      title: ranked?.why ?? undefined,
+      title: tip || undefined,
       "data-row": "received",
       "data-source": message.source,
       "data-message": message.message_number,
@@ -251,7 +284,9 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
   const entity = ranked?.dxcc_entity;
   if (entity && !isRx) {
     const zones = `${entity.continent.toUpperCase()} · CQ zone ${entity.cq_zone} · ITU zone ${entity.itu_zone}`;
-    row.querySelector("[data-column=dxcc]").title = `${entity.shown_name} · ${zones}`;
+    // Over the cell the browser shows the cell's title alone, so the row's stands in it too.
+    const lines = [tip, `${entity.shown_name} · ${zones}`];
+    row.querySelector("[data-column=dxcc]").title = lines.filter(Boolean).join("\n");
   }
   row.wsjtRustMessage = { message, ranked };
   return row;
@@ -364,6 +399,8 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let band;
   let mode;
 
+  // WSJT-X selects a call on double-click. A single click here gives the DX call to the log
+  // so the operator can look up a station without interrupting a QSO.
   const giveSender = ({ message }) => {
     const callsign = senderOf(message);
     if (callsign) giveDxCall(callsign);
@@ -575,6 +612,8 @@ export function buildRxFrequency(place, call) {
   hearClicks(list, () => {}, call);
   table.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  // WSJT-X sends spots to PSK Reporter without listing who hears us in Rx Frequency.
+  // Here the band picture supplies those reports so the operator can judge the return path.
   function showHeard(values) {
     const condition = values.get("feed_condition");
     const known = { off: "off", connecting: "connecting", connected: "connected", error: "error" };
@@ -595,6 +634,8 @@ export function buildRxFrequency(place, call) {
     const built = [];
     const lastBefore = last;
     last = -1;
+    // WSJT-X can erase both panes on a band change. Keep the Rx history here so the
+    // operator can still read a reply after changing band or mode.
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
       // A message transmit gave has no RankedMessages.
@@ -648,7 +689,7 @@ export function buildRxFrequency(place, call) {
   };
 }
 
-/** Whether the other station hears this one ('CL-050-09'); empty while no QSO has another station. */
+/** Missing hearing information is unknown, even when no QSO is in progress ('CL-050-09'). */
 export function hearingText(hearing) {
   if (!hearing) return "Hears us: unknown";
   const snr = Number.isFinite(hearing.snr_db) ? ` · ${hearing.snr_db} dB` : "";

@@ -10,10 +10,8 @@ use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
 use crate::port::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
 
-/// Auto::startPort (WsjtRustQSO::StartPort). A start takes effect before its call returns: the next
-/// read of the attributes says what the QSO made of it ('CL-039-05'). After a CallStation that gives
-/// an answer to a repeat after a logged QSO, which is not refused, qsoActive is false
-/// ('CL-010-42').
+/// Auto::startPort (WsjtRustQSO::StartPort). Read the result as soon as the start returns.
+/// An accepted call can leave qsoActive false when answering a repeat ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen; gives the StartPort::startRefused that answers it, where one does.
@@ -23,7 +21,7 @@ pub trait QsoSeam {
     fn qso_active(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
-    /// StartPort::qsoCounts; the QSO has judged each list before Auto takes it ('CL-010-41').
+    /// The QSO judges the list first so an answer on this list protects the QSO ('CL-039-22').
     fn qso_counts(&self) -> Option<QSOCounts>;
 }
 

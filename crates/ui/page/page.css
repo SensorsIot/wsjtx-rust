@@ -1,4 +1,4 @@
-/* The look of the UIs. A size of WsjtRustUI::ScreenLayout stands in words.mjs: page.mjs sets
+/* The look of the UIs. Each window boundary stands in words.mjs: page.mjs sets
    data-layout of the body from it, so that no size stands here a second time. It also sets, on
    every device but a touch device, data-fitted of the root with --size, the size of everything as a
    fraction of its full size, --view-width and --view-height, the window's at full size, --spare,
@@ -7,7 +7,7 @@
 :root {
   --mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
   --sans: system-ui, "Segoe UI", Roboto, sans-serif;
-  /* The fixed colours of CL-010-16, the same in every theme. */
+  /* Status colours stay recognizable across themes. */
   --green: #2e9e44;
   --red: #d33a2c;
   --error: #e5484d;
@@ -445,7 +445,7 @@ body.detached {
   grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
 }
 
-/* 25 rows of one line, the head and the Tx row ('CL-113-01'). */
+/* 25 rows of one line, the head and the Tx row. */
 :root[data-fitted] .band-activity .list {
   flex: none;
   height: calc(27 * 1.35em + 1px + var(--spare));
@@ -662,7 +662,7 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
   display: none;
 }
 
-/* Of one height, so that no entry moves the controls ('CL-037-02'). */
+/* Of one height, so that no entry moves the controls. */
 .controls .problems {
   flex: none;
   height: 4.2em;
@@ -1233,7 +1233,7 @@ body[data-layout="stacked"] .list {
   min-height: 8em;
 }
 
-/* Band Activity keeps 25 rows here too (CL-113-01): room for 25 rows of two lines, each high enough
+/* Band Activity keeps 25 rows here too, with room for 25 rows of two lines, each high enough
    to tap, with the Tx row, and the page scrolls instead of the list. */
 body[data-layout="stacked"] .band-activity .list {
   flex: none;

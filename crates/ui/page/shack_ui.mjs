@@ -122,9 +122,8 @@ const RANKING_KEYS = Object.freeze([
   { key: "order", label: "Order", kind: "list" },
 ]);
 const AUTO_KEYS = Object.freeze([
-  { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "until_logged", "contest"] },
+  { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "contest"] },
   { key: "leave_calls", label: "Leave after calls", kind: "number?" },
-  { key: "gone_minutes", label: "Gone after minutes", kind: "number?" },
   { key: "tx_changes", label: "Tx offset changes", kind: "number?" },
   { key: "move_every_heard", label: "Move every, heard", kind: "number" },
   { key: "move_every_not_heard", label: "Move every, not heard", kind: "number" },
@@ -143,10 +142,9 @@ const TOGETHER = Object.freeze([
   { choice: "ranking_keys.region", others: ["ranking_keys.region_continents"], has: { selected: ["ranking_keys.region_continents"] } },
   {
     choice: "auto_keys.leave_mode",
-    others: ["auto_keys.leave_calls", "auto_keys.gone_minutes", "auto_keys.tx_changes"],
+    others: ["auto_keys.leave_calls", "auto_keys.tx_changes"],
     has: {
       calls: ["auto_keys.leave_calls"],
-      until_logged: ["auto_keys.gone_minutes"],
       contest: ["auto_keys.tx_changes"],
     },
   },
@@ -673,6 +671,8 @@ export function buildShackUI(place, act, now, orders) {
     for (const path of value("unreadable_callsign_logs") ?? []) {
       add("callsign_log_unreadable", filled(ERROR_ENTRIES.callsign_log_unreadable.text, path));
     }
+    // WSJT-X warns about a failed log write in a dismissible dialog. Keep each reported loss
+    // visible for the run so the operator can recover the missing contact after the next QSO.
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
     }
@@ -1791,6 +1791,8 @@ export function buildShackUI(place, act, now, orders) {
             })),
           );
         });
+        // WSJT-X has no log record list here. Show the contacts TQSL cannot sign so the operator
+        // can check the certificate, station location, band and mode for the affected contacts.
         const logsNotSigned = el("div", { "data-value": "lotw_not_signed" });
         const notSigned = el(
           "div",

@@ -15,7 +15,7 @@ use crate::browser::{
 };
 use crate::server::{Server, PAGE_BUILD};
 
-/// A constant of the page, as `words.mjs` states it for the SysmlModel's value:
+/// A constant of the page, from `words.mjs`:
 /// `export const <object> = Object.freeze({ ... <name>: <number>, ... })`.
 pub fn page_constant(object: &str, name: &str) -> f64 {
     let file = wsjt_rust_ui::PAGE_FILES
@@ -38,20 +38,6 @@ pub fn page_constant(object: &str, name: &str) -> f64 {
         .trim()
         .parse()
         .unwrap_or_else(|_| panic!("{object}.{name} is a number"))
-}
-
-/// An Integer attribute of an attribute def in a file of docs/sysml/.
-pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
-    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let (_, attributes) = text
-        .split_once(&format!("attribute def {definition} {{"))
-        .unwrap_or_else(|| panic!("{definition} in {path}"));
-    let (_, value) = attributes
-        .split_once(&format!("attribute {name} : Integer = "))
-        .unwrap_or_else(|| panic!("{name} in {definition}"));
-    let (value, _) = value.split_once(';').expect("the end of the value");
-    value.trim().parse().expect("an Integer")
 }
 
 /// The tabs of the shack's Settings in the order of WsjtRustUIRequirements::ShackSettingsSection,
@@ -141,35 +127,34 @@ fn list_names(values: &[ShackValue]) -> Vec<(&'static str, Json)> {
     names
 }
 
-/// WsjtRustUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
+/// Keep the tested boundaries fixed so a change to the page cannot silently move the tests.
 pub mod layout {
-    use super::{model_integer, page_constant};
+    use super::page_constant;
 
     #[track_caller]
-    fn bound(code: &str, model: &str) -> u32 {
+    fn bound(code: &str, promised: i64) -> u32 {
         let given = page_constant("SCREEN_LAYOUT", code);
-        let promised = model_integer("ui/UI.sysml", "ScreenLayout", model);
         assert_eq!(
             given, promised as f64,
-            "words.mjs SCREEN_LAYOUT.{code} is ScreenLayout::{model}"
+            "words.mjs SCREEN_LAYOUT.{code} matches the tested boundary"
         );
         given as u32
     }
 
     pub fn min_width_px() -> u32 {
-        bound("MIN_WIDTH_PX", "minWidthPx")
+        bound("MIN_WIDTH_PX", 1366)
     }
     pub fn min_height_px() -> u32 {
-        bound("MIN_HEIGHT_PX", "minHeightPx")
+        bound("MIN_HEIGHT_PX", 800)
     }
     pub fn phone_width_px() -> u32 {
-        bound("PHONE_WIDTH_PX", "phoneWidthPx")
+        bound("PHONE_WIDTH_PX", 360)
     }
     pub fn full_size_width_px() -> u32 {
-        bound("FULL_SIZE_WIDTH_PX", "fullSizeWidthPx")
+        bound("FULL_SIZE_WIDTH_PX", 2560)
     }
     pub fn full_size_height_px() -> u32 {
-        bound("FULL_SIZE_HEIGHT_PX", "fullSizeHeightPx")
+        bound("FULL_SIZE_HEIGHT_PX", 1372)
     }
 }
 
@@ -275,7 +260,7 @@ pub struct Opening {
 }
 
 impl Opening {
-    /// A window of ScreenLayout's least wide size on no touch device, the page's own build, and these
+    /// A window of the least wide size on no touch device, the page's own build, and these
     /// values.
     pub fn new(shack: Vec<ShackValue>, station: Vec<StationValue>) -> Self {
         Opening {
@@ -354,7 +339,7 @@ pub struct Page {
     pub browser: ManuallyDrop<Browser>,
 }
 
-/// Whether the browser shows the page on a touch device ('CL-010-16').
+/// Whether the browser shows the page on a touch device.
 const IS_TOUCH: &str = "matchMedia('(pointer: coarse)').matches";
 
 /// The address of the server of all pages, which runs as long as the test process.
@@ -568,6 +553,21 @@ impl Page {
     /// The shack sends an item of a StationUI.
     pub fn item(&mut self, station: StationLetter, item: SourcedItem) {
         self.push(&item_message(station, &item));
+        self.settle();
+    }
+
+    /// Deliver each socket item in order and wait for paint where the test first reads the page.
+    pub fn items(&mut self, station: StationLetter, items: impl IntoIterator<Item = SourcedItem>) {
+        let messages = Json::Array(
+            items
+                .into_iter()
+                .map(|item| item_message(station, &item))
+                .collect(),
+        );
+        self.eval(&format!(
+            "for (const message of {}) __wsjtRust.push(message)",
+            messages.text()
+        ));
         self.settle();
     }
 

@@ -1,4 +1,4 @@
-//! The tests of the UIs with their page (WsjtRustUI, CaseLevel 3): the BrowserPage in the PC's
+//! The tests of the UIs with their page (WsjtRustUI): the BrowserPage in the PC's
 //! browser without a window, over its DevTools protocol, with the TestFake of the operator link a
 //! layer above and of the browser's own sounds, windows and downloads.
 //!
@@ -13,6 +13,7 @@ mod prelude;
 mod server;
 
 mod one_receive_period;
+mod station_status;
 mod tc_007_002_screen;
 mod tc_010_021_frame;
 mod tc_010_046_newest_message;

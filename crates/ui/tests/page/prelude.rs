@@ -271,7 +271,7 @@ pub fn body_text(post: &Post, name: &str) -> Option<String> {
 
 pub mod fit {
     //! Whether everything a StationUI shows stands whole and uncovered in its window, in which size, and
-    //! every line that can stand in its layout ('CL-010-16', 'CL-113-01'). All is measured in the pixels
+    //! every line that can stand in its layout. All is measured in the pixels
     //! of the window: by the boxes of the elements and by what lies at a place of it.
 
     use std::collections::BTreeMap;
@@ -287,7 +287,7 @@ pub mod fit {
     use wsjt_rust_transmit::TransmissionRefusal;
     use wsjt_rust_ui::OffReason;
 
-    /// A window of VerificationCase TC-007-002, by its name there.
+    /// A window exercised by the operating screen tests.
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub enum Window {
         Wide,
@@ -534,8 +534,7 @@ pub mod fit {
         assert!(missed.is_empty(), "{window:?}: {missed:#?}");
     }
 
-    /// The heights in pixels of the window of the controls and of the texts that always show, each by its
-    /// name: what 'CL-010-16' calls the size of text and controls.
+    /// Heights of controls and persistent text in window pixels, keyed by name.
     #[track_caller]
     pub fn heights(page: &mut Page, window: Window) -> BTreeMap<String, f64> {
         let found = window.run(
@@ -636,9 +635,7 @@ pub mod fit {
 
     /// The period that starts then comes with more messages than Band Activity shows at once.
     pub fn give_many_rows(page: &mut Page, start: i64) {
-        for item in period(start, many_messages(start, 1)) {
-            page.item(A, item);
-        }
+        page.items(A, period(start, many_messages(start, 1)));
     }
 
     /// The rows of a decoded message and of a Fox that the operator sees whole in Band Activity without
@@ -689,11 +686,9 @@ pub mod fit {
         }
     }
 
-    /// The QSO with this station is logged now: its 'Logged' line stands for messageLines::loggedSeconds
-    /// of the page's clock, which the test alone moves.
-    pub fn give_logged(page: &mut Page, call: &str) {
-        let kept = QSOKept { qso: logged(call) };
-        page.item(A, sourced(StationItem::QsoKept(kept)));
+    /// The page keeps the notice until the test advances its clock.
+    pub fn logged_item(call: &str) -> wsjt_rust_ui::SourcedItem {
+        sourced(StationItem::QsoKept(QSOKept { qso: logged(call) }))
     }
 
     /// A request of station A is refused with this text, which its result line then shows.
@@ -753,7 +748,7 @@ pub mod fit {
         ]
     }
 
-    /// Every line CL-010-16 names shows in this window, each with a text of one line, and each block of
+    /// Every status line shows in this window, each with a text of one line, and each block of
     /// problems has more entries than it shows at its greatest height. The period that starts then comes
     /// decoded late, under a contest, with more messages than Band Activity shows at once.
     #[track_caller]
@@ -775,11 +770,12 @@ pub mod fit {
             points: 34,
             score: 306,
         });
-        for message in messages {
-            page.item(A, sourced(StationItem::RankedMessage(Box::new(message))));
-        }
-        page.item(A, sourced(StationItem::RankedList(Box::new(list))));
-        give_logged(page, "K1ABC");
+        let facts = messages
+            .into_iter()
+            .map(|message| sourced(StationItem::RankedMessage(Box::new(message))));
+        let order = sourced(StationItem::RankedList(Box::new(list)));
+        page.items(A, facts.chain([order]));
+        page.item(A, logged_item("K1ABC"));
         refuse_a_mode(page, window, "Refused: a QSO runs");
         if window != Window::Detached {
             page.refuse("emergency_halt_request", 409, "notNow", "Refused once");

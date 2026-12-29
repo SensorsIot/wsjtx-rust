@@ -88,7 +88,6 @@ package WsjtRustUI {
         part rxFrequency : RxFrequency;
         part waterfall : Waterfall;
         part controls : Controls;
-        attribute screenLayout : ScreenLayout;
         bind controls.activityInForce = bandActivity.activityInForce;
         bind bandActivity.displaySettings = controls.settingsPort.displaySettings;
         bind bandActivity.wantedList = controls.settingsPort.wantedList;
@@ -133,9 +132,7 @@ package WsjtRustUI {
         attribute band : String[0..1];
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
-        attribute freeSlotMarks : FreeSlotMarks;
         attribute displayLevels : DisplayLevels;
-        attribute rxTxStrip : RxTxStrip;
     }
 
     part def Controls {
@@ -158,8 +155,6 @@ package WsjtRustUI {
         attribute onAir : Boolean;
         attribute houndVerified : Boolean;
         attribute transmitCondition : TransmitCondition;
-        attribute txLine : TxLine;
-        attribute messageLines : MessageLines;
     }
 
     port def ShackLifePort {
@@ -217,49 +212,14 @@ package WsjtRustUI {
         enum offByOperator;
     }
 
-    attribute def ScreenLayout {
-        doc /* The window sizes of 'CL-010-16', in CSS pixels. */
-        attribute minWidthPx : Integer = 1366;
-        attribute minHeightPx : Integer = 800;
-        attribute phoneWidthPx : Integer = 360;
-        attribute fullSizeWidthPx : Integer = 2560;
-        attribute fullSizeHeightPx : Integer = 1372;
-    }
-
-    attribute def TxLine {
-        doc /* The texts of the transmit line ('CL-111-04'). */
-        attribute on : String = "Tx on";
-        attribute onAuto : String = "Tx on · Auto";
-        attribute off : String = "Tx off";
-        attribute halted : String = "Tx off · halted · <cause>";
-        attribute sliceNotLive : String = "Tx off · slice not live";
-    }
-
-    attribute def MessageLines {
-        doc /* The time of 'CL-050-05'. */
-        attribute loggedSeconds : Integer = 8;
-    }
-
     attribute def RxFrequencyRows {
         doc /* The most rows of Rx Frequency a BrowserPage is given when its socket opens
                ('CL-003-08', 'CL-050-09'). */
         attribute atOpening : Integer = 50;
     }
 
-    attribute def FreeSlotMarks {
-        doc /* The bars of the free slots ('CL-006-08'), in CSS pixels. */
-        attribute barHeightPx : Integer = 8;
-    }
-
     attribute def DisplayLevels {
-        doc /* The values of 'CL-054-02'. */
-        attribute referenceDbfs : Integer = -85;
+        doc /* The increment accepted by settings for waterfall speed. */
         attribute speedStep : Real = 0.5;
-    }
-
-    attribute def RxTxStrip {
-        doc /* The steps of the strip ('CL-050-01'), in Hz. */
-        attribute stepHz : Integer = 1;
-        attribute shiftStepHz : Integer = 10;
     }
 }

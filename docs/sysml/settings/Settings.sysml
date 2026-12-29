@@ -1312,13 +1312,10 @@ package WsjtRustSettings {
                ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
                moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
                ranking also limits the answers to the station logged last ('CL-097-02').
-               Of leaveCalls, goneMinutes and txChanges only the one of its leaveMode is present. */
+               Of leaveCalls and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
             doc /* With calls: 1 to 20. */
-        }
-        attribute goneMinutes : Integer[0..1] {
-            doc /* With untilLogged: 1 to 60. */
         }
         attribute txChanges : Integer[0..1] {
             doc /* With contest: 1 to 20. */
@@ -1350,10 +1347,8 @@ package WsjtRustSettings {
 
     enum def LeaveMode {
         doc /* How the QSO gives up a station with whom it makes no progress ('CL-010-45'): after a
-               number of calls; when for a number of minutes he is not decoded or, once he has
-               answered, there is no progress; after a number of Tx offset changes. */
+               number of unanswered calls or after a number of change points. */
         enum calls;
-        enum untilLogged;
         enum contest;
     }
 
@@ -1387,7 +1382,7 @@ package WsjtRustSettings {
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum cq {
-            doc /* Every CQ. */
+            doc /* Every CQ that is not grey ('CL-039-03'). */
         }
         enum newMultiplier {
             doc /* A CQ that brings a new Multiplier; a contest's class alone. */

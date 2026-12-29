@@ -114,8 +114,7 @@ fn reason(page: &mut Page, content: &str) -> String {
     page.help(&mark(content)).expect("the mark says why")
 }
 
-/// The operator looks for the direction in which the band is open for his own signal. The marks show him
-/// the stations near a receiver that heard him, and go when that ends.
+// The operator must see why a station is marked and when that evidence expires.
 // Proves: TC-010-048
 #[test]
 fn the_rows_near_a_receiver_are_marked_with_the_reason_until_its_spot_goes() {
@@ -232,8 +231,7 @@ fn assert_dx_call(page: &mut Page, callsign: &str) {
     );
 }
 
-/// On a phone no pointer shows the reason, so a tap must; and the tap on the mark is one on the row, or
-/// the operator misses the station he meant.
+// A tap on a hearing mark must explain it and identify the correct DX call.
 // Proves: TC-010-048
 #[test]
 fn a_tap_on_the_mark_shows_its_reason_until_the_next_press_and_gives_the_dx_call() {

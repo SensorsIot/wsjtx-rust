@@ -7,8 +7,7 @@ package WsjtRustManualSelector {
     private import WsjtRustRanking::RankedMessage;
 
     part def ManualSelector {
-        doc /* It gives the QSO the station the operator double-clicks and his CQ, and gives him the
-               QSO's refusal back. */
+        doc /* The station's source of manual QSO starts ('CL-010-29'). */
         @ImplementedIn {
             module = "crates/manualselector/src/lib.rs; crates/manualselector/src/part.rs; "
                 + "crates/manualselector/src/port.rs; crates/manualselector/src/seams.rs";
@@ -20,22 +19,20 @@ package WsjtRustManualSelector {
     }
 
     port def ManualChoicePort {
-        doc /* Written from the side of Band Activity or of Rx Frequency: the station the
-               operator double-clicks goes out, and StartRefused comes back. The manual selector and
-               Auto use the conjugate, each one port for each of the two. */
+        doc /* Band Activity and Rx Frequency each have a choice port to the manual selector
+               and one to Auto. */
         out item stationChosen : StationChosen;
         in item startRefused : StartRefused;
     }
 
     port def ManualCQPort {
-        doc /* Written from the controls' side: the operator's CQ goes out, and StartRefused comes
-               back. The manual selector uses the conjugate. */
+        doc /* The CQ button's connection to the manual selector. */
         out item startCQ : StartCQ;
         in item startRefused : StartRefused;
     }
 
     item def StationChosen {
-        doc /* The RankedMessage the operator double-clicks: call its station. */
+        doc /* The row the operator double-clicked. */
         ref item rankedMessage : RankedMessage;
     }
 }
