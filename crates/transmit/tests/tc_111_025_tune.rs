@@ -8,6 +8,8 @@ use wsjt_rust_transmit::TransmitEndCause::*;
 use wsjt_rust_transmit::TransmitterUse::*;
 use wsjt_rust_transmit::*;
 
+const LOWEST_HZ: f64 = tx_offset_range::MINIMUM_HZ as f64;
+
 fn tune(tx_offset_hz: Option<f64>) -> SetTune {
     SetTune {
         enabled: true,
@@ -118,10 +120,10 @@ fn the_watchdog_counts_from_audio_start_and_keeps_the_frequency_fixed() {
     b.adjust_clock(-60_000);
     b.tell(|t| {
         t.set_tx_offset_by_waterfall(SetTxOffset {
-            frequency_hz: 200.0,
+            frequency_hz: LOWEST_HZ,
         })
     });
-    assert_eq!(b.transmit.tx_offset_hz(), 200.0);
+    assert_eq!(b.transmit.tx_offset_hz(), LOWEST_HZ);
     b.tell(|t| t.set_tune(tune(None)));
     assert_eq!(b.transmit.refusal(), Some(Busy));
     assert_eq!(b.transmit.tune_remaining_seconds(), 89);
@@ -187,12 +189,15 @@ fn the_twin_can_refuse_before_sound_or_end_a_running_level_finding() {
 #[test]
 fn a_running_tone_takes_precedence_over_an_unsynchronized_message() {
     let mut b = Bench::new(Ft4);
-    b.tell(|t| t.set_tune(tune(Some(200.0))));
+    b.tell(|t| t.set_tune(tune(Some(LOWEST_HZ))));
     b.approve(0);
     b.tell(|t| t.audio_started(AudioStarted));
     assert_eq!(
         b.take(),
-        [request_for(200.0, ForTune), Call::Tone { hz: 200.0 }]
+        [
+            request_for(LOWEST_HZ, ForTune),
+            Call::Tone { hz: LOWEST_HZ }
+        ]
     );
     b.message(TEXT);
     b.unsynchronize();
