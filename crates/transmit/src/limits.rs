@@ -11,9 +11,11 @@ pub mod start_window {
     pub const FT4_AUDIO_DELAY_MS: i64 = 300;
 }
 
+// WSJT-X's Tx frequency field goes up to 5000 Hz, where receive finds no signal. This range ends
+// lower, so that another station with this program reads what is sent ('CL-010-52').
 pub mod tx_offset_range {
     pub const MINIMUM_HZ: i64 = 200;
-    pub const MAXIMUM_HZ: i64 = 5000;
+    pub const MAXIMUM_HZ: i64 = 3450;
 }
 
 pub mod release_limits {

@@ -171,9 +171,9 @@ impl Transmit {
     pub const RUN_INTERVAL_MS: u64 = 10;
 
     /// WsjtRustTransmit::Transmit at the shack's start. `tx_offset_hz` is the one the station's
-    /// StationRecord keeps, none at the first start. Until it is told another value,
-    /// transmitAllowed, autoOn, qsoActive, sliceLive and approved are false, ownParity is odd,
-    /// messageToSend is absent and the table of hashed callsigns is empty.
+    /// StationRecord keeps, none at the first start; it is clamped to txOffsetRange. Until it is
+    /// told another value, transmitAllowed, autoOn, qsoActive, sliceLive and approved are false,
+    /// ownParity is odd, messageToSend is absent and the table of hashed callsigns is empty.
     pub fn new(
         seams: TransmitSeams,
         operating_mode: OperatingMode,
@@ -194,7 +194,11 @@ impl Transmit {
                 hashed_callsigns: Vec::new(),
             },
             slice_live: false,
-            tx_offset_hz: tx_offset_hz.unwrap_or(FIRST_TX_OFFSET_HZ) as f64,
+            // StationRecord takes any offset; above the range nobody would read what is sent.
+            tx_offset_hz: tx_offset_hz
+                .unwrap_or(FIRST_TX_OFFSET_HZ)
+                .clamp(tx_offset_range::MINIMUM_HZ, tx_offset_range::MAXIMUM_HZ)
+                as f64,
             approved: false,
             shift_hz: 0,
             refusal: None,
@@ -554,10 +558,6 @@ impl Transmit {
         let Some(text) = self.pack(message_to_send) else {
             return self.refuse(period, TransmissionRefusal::PackRefused);
         };
-        // Receive learns even a message we cannot send at this offset.
-        if !within_tx_offset_range(self.tx_offset_hz) {
-            return self.refuse(period, TransmissionRefusal::FrequencyOutOfRange);
-        }
         let period_start_ms = self.passed_ms() - gone_ms;
         self.seams
             .transmitter_twin
