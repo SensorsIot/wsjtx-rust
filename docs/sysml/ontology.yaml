@@ -203,7 +203,7 @@ StationUI:
 BandActivity:
   group: thing
   is: "The list of the messages a station received on its band in the last period, as ranking
-    treats them: ranked, with their reason, highlight and alerts."
+    treats them: ranked, with the reason of their rank, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. It marks each row whose other station, or a receiver in the
@@ -220,8 +220,8 @@ RxFrequency:
     the shack's callsign, and those with the shack's callsign and its other station's."
   for: "The operator follows his QSO as it happens, as in WSJT-X, without the rest of the band."
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
-    with the highlight ranking gives them, and the station's own messages as transmit sends them,
-    and selects none itself; with them, as the band picture gives it, who hears the station and
+    with the highlight and the reason ranking gives them, and the station's own messages as
+    transmit sends them, and selects none itself; with them, as the band picture gives it, who hears the station and
     whether the QSO's other station does. A double-click has the message's station called, as in
     Band Activity. It stands to the right of Band Activity."
   not: [BandActivity, rxOffset]
