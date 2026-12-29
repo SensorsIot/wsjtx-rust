@@ -9,7 +9,7 @@ use wsjt_rust_ranking::band_picture::{
 };
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
-use wsjt_rust_ranking::settings::Continent as RankingContinent;
+use wsjt_rust_ranking::settings::{Continent as RankingContinent, HighlightClass};
 use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
@@ -22,7 +22,7 @@ use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue, TransmitC
 /// The start of the base period: 12:00:00 UTC, an even FT8 period.
 pub const T0: i64 = 1_797_768_000_000;
 
-/// The highlight the fixtures give, one with black text.
+/// The highlight the fixtures give, one with black text: as shipped, that of toOwnCallsign.
 pub const BLACK_ON: &str = "#ff6666";
 
 /// The display settings of the first start.
@@ -398,6 +398,7 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         flags: Vec::new(),
         callsign_standing: None,
         highlight: Some(BLACK_ON.into()),
+        highlight_class: Some(HighlightClass::ToOwnCallsign),
     }
 }
 

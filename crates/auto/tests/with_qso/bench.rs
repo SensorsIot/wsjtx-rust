@@ -591,6 +591,7 @@ fn ranked(heard: &[Heard]) -> Vec<rk::RankedMessage> {
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,
+            highlight_class: None,
         });
     }
     messages
