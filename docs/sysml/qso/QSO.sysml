@@ -70,6 +70,10 @@ package WsjtRustQSO {
             doc /* The QSO calls CQ or works a station. A waiting answer alone leaves this
                    false ('CL-010-42'). */
         }
+        attribute answerWaiting : Boolean {
+            doc /* An answer to a repeat waits for its transmission ('CL-010-42'). */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute qsoCounts : QSOCounts[0..1] {
             doc /* What is counted for the QSO with a station ('CL-010-44'); absent without one. The
                    QSO owns it. */
@@ -82,6 +86,7 @@ package WsjtRustQSO {
             doc /* The station given up last and the reason ('CL-010-46'). */
         }
         bind startPort.qsoActive = qsoInProgress;
+        bind startPort.answerWaiting = answerWaiting;
         bind startPort.otherCallsign = aPrioriContext.otherCallsign;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
         bind startPort.qsoCounts = qsoCounts;
@@ -175,14 +180,17 @@ package WsjtRustQSO {
 
     port def StartPort {
         doc /* Written from the side of a part that gives the QSO its starts: the start goes out;
-               whether the QSO is active, its other station, his QSO exchange, the counts of the
-               QSO, the refusal of a start and the QSO's end come back. The QSO uses the
-               conjugate. */
+               whether the QSO is active, whether an answer to a repeat waits, its other station,
+               his QSO exchange, the counts of the QSO, the refusal of a start and the QSO's end
+               come back. The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
         out item startCQ : StartCQ;
         in attribute qsoActive : Boolean;
+        in attribute answerWaiting : Boolean {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         in attribute otherCallsign : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
         in attribute qsoCounts : QSOCounts[0..1];

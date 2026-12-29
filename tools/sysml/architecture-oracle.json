@@ -294,6 +294,7 @@
       ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],
       ["qsoReceivePort.aPrioriContext", "aPrioriContext"],
+      ["startPort.answerWaiting", "answerWaiting"],
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "qsoInProgress"],
       ["startPort.qsoCounts", "qsoCounts"],

@@ -4,7 +4,7 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* When switched on, Auto MUST start with no saved choices or counts and leave any QSO
+        doc /* When switched on, Auto MUST start with no waiting choice or counts and leave any QSO
              or CQ in progress alone. It gives only CallStation and StartCQ over startPort, never
              HaltQSO. The QSO judges each RankedList before Auto acts on the QSO's state and
              counts. */
@@ -40,10 +40,12 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-37'> 'The station the operator chooses comes before Auto\'s next choice' {
         subject auto : WsjtRustAuto::Auto;
         doc /* Auto MUST call the station the operator double-clicks in either list before its own
-             choice, even without a rank or in a retry pause. It calls at once, including during CQ
-             or an unanswered QSO, unless a wait reason applies, the other station has answered or
-             Auto awaits QSOEnded. A choice held through a halted end waits for a new complete
-             list.
+             choice, even without a rank or in a retry pause. It calls at once, including during
+             CQ, an unanswered QSO or a waiting answer to a repeat, unless a wait reason applies,
+             the other station has answered or Auto awaits QSOEnded. A choice held through a
+             halted end waits for a new complete list.
+             While startPort.answerWaiting is true Auto makes no choice of its own, neither a call
+             nor a CQ.
              Auto keeps at most one waiting choice and calls it as soon as conditions allow.
              Choosing the station that has already answered or a message with no callable station
              leaves the choice intact. Another accepted choice takes its place, and Cancel,
@@ -51,7 +53,7 @@ package WsjtRustAutoRequirements {
              A message with no callable station gets stationNotCallable. An immediate refusal
              goes back to the sender as StartRefused. A refusal after waiting stays in nextStation
              until cleared or superseded, with no automatic retry of the choice. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-38'> 'What Auto did, and why, given for the journal' {
@@ -151,9 +153,10 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* If the first RankedMessage has a rank and comes from a different station calling the
              shack, Auto MUST request CallStation while the current station has yet to answer,
-             counting this list. A wait reason or a current station chosen by the operator through
-             Auto prevents the switch. The switch does not count as giving up the station. */
-        @BuildStatus { build = BuildProgress::built; }
+             counting this list. A wait reason or a current station chosen by the operator prevents
+             the switch. A station being called when Auto is switched on counts as chosen by the
+             operator. The switch does not count as giving up the station. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
