@@ -147,7 +147,7 @@ package WsjtRustSettingsRequirements {
                controller save of radio or sliceCount advances revision and WantedWorked advances
                wantedListRevision. A directory change that writes no shackSettings advances
                revision for this run only. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {
@@ -253,7 +253,7 @@ package WsjtRustSettingsRequirements {
                without warning or backup. Automatic name writes stop while the directory is
                missing or settingsQuestion is pending. */
         require 'CL-044-20' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-044-25'> 'The radio\'s own AudioEndpoints chosen' {
@@ -269,7 +269,7 @@ package WsjtRustSettingsRequirements {
                They name none while a station is on the air or tunes, and do it afterwards. They
                name none where 'CL-005-01' or 'CL-005-24' lets no setting be kept. */
         require 'CL-044-07' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-024'> 'The radio\'s own sound device chosen or left to the operator' {

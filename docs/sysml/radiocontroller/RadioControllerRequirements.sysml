@@ -169,7 +169,7 @@ package WsjtRustRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-010'> 'The radio ready to transmit or not' {
@@ -576,11 +576,11 @@ package WsjtRustRadioControllerRequirements {
         subject link : WsjtRustRadioController::CatLink;
         doc /* The cat connection MUST give settings the CAT model and available container and
              USB parent of the radio's port (radioPlace) each time the radio through CAT answers,
-             also at its kept place (catPlace) without a search, so settings can identify the
-             radio's AudioEndpoints. Without a CAT result and while the link is missing, radioPlace
+             also at its kept place (catPlace), so settings can identify the radio's
+             AudioEndpoints. Without a CAT result and while the link is missing, radioPlace
              is absent, so that each return of the radio reaches the settings as a change. */
         require 'CL-044-22' { in :>> link = link; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-039'> 'A serial port that comes back is asked next' {
