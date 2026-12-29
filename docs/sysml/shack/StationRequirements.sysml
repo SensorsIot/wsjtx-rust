@@ -56,6 +56,38 @@ package WsjtRustStationRequirements {
         }
     }
 
+    requirement <'CL-081-04'> 'The station double-clicked last is the next one called' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* Each double-click on a station in either list, with Auto off or on, MUST make the
+             next transmission go to that station, or the operator is given the reason why not.
+             With Auto on, a QSO whose other station has answered is finished first. A later act
+             of the operator or a loss of reception can end the choice. */
+        require WsjtRustManualSelectorRequirements::'CL-010-29' {
+            in :>> manualSelector = station.manualSelector; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = station.auto; }
+        require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = station.auto; }
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = station.qso; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-039-072'>
+    'Invented courses of double-clicks call the station chosen last or say why not'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-081-04';
+            verify WsjtRustManualSelectorRequirements::'CL-010-29' {
+                subject :>> manualSelector = station.manualSelector; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-36' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
+        }
+    }
+
     requirement <'CL-010-48'> 'The protocol of the selected mode followed' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST strictly follow the protocol of its OperatingMode.

@@ -981,6 +981,10 @@ impl wsjt_rust_auto::QsoSeam for Ends {
         self.qso_in_progress()
     }
 
+    fn answer_waiting(&self) -> bool {
+        Context::read(&self.0.qso, QSO::answer_waiting).unwrap_or(false)
+    }
+
     fn other_callsign(&self) -> Option<String> {
         self.0.a_priori_context().other_callsign
     }
