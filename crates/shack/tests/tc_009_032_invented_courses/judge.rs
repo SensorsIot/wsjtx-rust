@@ -142,7 +142,11 @@ impl Judge {
         } else if self.key_sent_ms.is_some() {
             self.judged.emergency_halts_in_keying += 1;
         }
-        self.cuts("an emergency halt");
+        self.halts_all("an emergency halt");
+    }
+
+    fn halts_all(&mut self, by: &'static str) {
+        self.cuts(by);
         self.ended = Some(Ended::ByEmergencyHalt);
         self.message_asked = false;
         self.tune_asked = false;
@@ -275,7 +279,9 @@ impl Judge {
                     if self.sounds {
                         self.judged.swr_faults += 1;
                     }
-                    self.cuts("a bad SWR");
+                    // It is an emergency halt by itself ('CL-008-20'), of a message, a Tune and a
+                    // level finding alike, whether or not the program says so.
+                    self.halts_all("a bad SWR");
                 }
                 Seen::PortFailed => self.cuts("a failed serial port"),
             }

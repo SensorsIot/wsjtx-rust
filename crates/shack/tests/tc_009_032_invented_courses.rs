@@ -399,7 +399,7 @@ impl Play {
             self.fault(thing);
         }
         self.station.runs();
-        // What sounded in this step the program could no longer change.
+        // What sounded in this step was out before the program ran.
         let sounds = self.station.w.output.sounded();
         self.judge.hears(&self.station.w, sounds);
         self.sounded |= sounds;
