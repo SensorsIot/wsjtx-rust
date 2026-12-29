@@ -864,8 +864,8 @@ enum End {
 
 #[derive(Debug, Clone, PartialEq)]
 enum Step {
-    /// `old`: made from the revisions read at the start of the program, which are older once
-    /// something was changed.
+    /// `old`: made from the revisions read at the start of the program, which each change taken
+    /// since makes older ones.
     Gives { who: Who, what: What, old: bool },
     /// The open keeping ends; on real files each that is open and each that follows it.
     KeepingEnds,
