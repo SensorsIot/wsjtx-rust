@@ -174,8 +174,8 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST count as unanswered calls how often the other station could have
-             answered the shack and did not. Outside the Hound this holds for every station and
+        doc /* The QSO MUST count as unanswered calls, only outside the Hound, how often the other
+             station could have answered the shack and did not. This holds for every station and
              QSO alike, in manual, in Auto, under every operating strategy and in a contest, which
              say only what follows from the count.
              After each transmission of the shack to him his next period decides, before and after
@@ -187,19 +187,19 @@ package WsjtRustQSORequirements {
              no progress, a repeat of his last one among them, sends a free text or anything else,
              or is not heard.
              The stations he works are all those other than the shack he sent to in the last
-             period in which he sent to such a station or called CQ, also in the message he was
-             called on and in periods without a call of the shack. An unresolved callsign (<...>)
-             is one station of its own. A CQ alone leaves none, and silence, a message to the
+             period in which he sent to such a station or called CQ, also in the whole period of
+             the message he was called on and in periods without a call of the shack. An unresolved
+             callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a message to the
              shack or a free text does not alter which stations he works.
              Progress is a change of messageToSend text since the start or last list. Progress or
              a fresh call resets unanswered calls and change points. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress but counts no unanswered calls; its own limits stand in 'CL-111-10'.
+             progress; its own limits stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
              also marks him as having answered. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {
@@ -207,8 +207,8 @@ package WsjtRustQSORequirements {
         doc /* Outside the Hound, the QSO MUST give up its station by the selected LeaveMode in the
              other station's period. With calls it leaves at leaveCalls unanswered calls even if
              he hears the shack.
-             With contest each moveEvery interval of unanswered calls gives a change point, with
-             zero counting every call. The limit is reached at the first change point after
+             With contest each moveEvery interval of unanswered calls gives a change point, and
+             with zero every unanswered call gives one. The limit is reached at the first change point after
              txChanges, even if the Tx offset did not move, also when it falls into the stay.
              Only the giving up waits while he stays: he is decoded in the period judged, hears
              the shack, has yet to answer, and no other ranked station precedes him. When the
@@ -220,7 +220,7 @@ package WsjtRustQSORequirements {
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'>
@@ -238,7 +238,7 @@ package WsjtRustQSORequirements {
              still leave one change point to come ('CL-010-45').
              When giving up leaves the QSO uncompleted, left names the station and the reason
              until the next accepted start. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
