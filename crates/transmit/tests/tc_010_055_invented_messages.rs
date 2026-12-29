@@ -612,11 +612,23 @@ fn cut_down(mut period: Period) -> Period {
             less.sent[0] = sent;
             less
         });
-        match less.into_iter().find(is_lost) {
+        let mut less = less.filter(is_first_apart);
+        match less.find(is_lost) {
             Some(less) => period = less,
             None => return period,
         }
     }
+}
+
+/// Whether the first message of a period keeps the distance and the hashes the plan gives all: on
+/// another one's place it would be lost for that alone.
+fn is_first_apart(period: &Period) -> bool {
+    let first = &period.sent[0];
+    let known = hashes(&first.message.callsigns());
+    period.sent[1..].iter().all(|other| {
+        (other.hz - first.hz).abs() >= spacing_hz(first.message.mode)
+            && known.is_disjoint(&hashes(&other.message.callsigns()))
+    })
 }
 
 fn in_words(sent: &Sent) -> String {
