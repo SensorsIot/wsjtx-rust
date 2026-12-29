@@ -135,7 +135,6 @@ pub enum QSOValueCriterion {
 pub struct AutoKeys {
     pub leave_mode: LeaveMode,
     pub leave_calls: Option<i64>,
-    pub gone_minutes: Option<i64>,
     pub tx_changes: Option<i64>,
     pub move_every_heard: i64,
     pub move_every_not_heard: i64,
@@ -150,7 +149,6 @@ pub struct AutoKeys {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveMode {
     Calls,
-    UntilLogged,
     Contest,
 }
 
@@ -289,7 +287,6 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Calls,
             leave_calls: Some(4),
-            gone_minutes: None,
             tx_changes: None,
             move_every_heard: 0,
             move_every_not_heard: 1,
@@ -322,9 +319,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             WorkedBeforeBasis::NotConfirmed,
             &[QSOValueCriterion::MostWanted, QSOValueCriterion::Snr],
         );
-        s.auto_keys.leave_mode = LeaveMode::UntilLogged;
-        s.auto_keys.leave_calls = None;
-        s.auto_keys.gone_minutes = Some(10);
+        s.auto_keys.leave_calls = Some(10);
         s
     };
     let casual = |name: &str| {

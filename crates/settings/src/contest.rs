@@ -117,7 +117,6 @@ pub fn contest_table() -> Vec<Contest> {
     let auto_keys = AutoKeys {
         leave_mode: LeaveMode::Contest,
         leave_calls: None,
-        gone_minutes: None,
         tx_changes: Some(2),
         move_every_heard: 0,
         move_every_not_heard: 2,

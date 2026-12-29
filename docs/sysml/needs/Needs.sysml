@@ -273,7 +273,8 @@ package WsjtRustNeeds {
              station's operating strategy, and ranks a station that calls the shack at the top
              ('CL-039-02').
              The contest or the operating strategy says when the QSO gives up its station and after
-             how many calls a CQ ends ('CL-010-41').
+             how many calls a CQ ends ('CL-010-41'). What counts as an unanswered call stands in
+             'CL-010-44'.
              The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
              'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where
@@ -298,6 +299,7 @@ package WsjtRustNeeds {
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
         require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
         require WsjtRustStationRequirements::'CL-010-48' { in :>> station = shack.stations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }

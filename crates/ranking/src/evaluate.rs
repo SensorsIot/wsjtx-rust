@@ -456,13 +456,6 @@ impl<'a> Evaluation<'a> {
         let keys = self.inputs.selection.auto_keys();
         match keys.leave_mode {
             LeaveMode::Calls => keys.leave_calls.unwrap_or(1),
-            LeaveMode::UntilLogged => {
-                let own_periods_a_minute = match self.inputs.mode {
-                    OperatingMode::Ft8 => 2,
-                    OperatingMode::Ft4 => 4,
-                };
-                keys.gone_minutes.unwrap_or(1) * own_periods_a_minute
-            }
             LeaveMode::Contest => {
                 let holds = |callsigns: &[String]| {
                     self.inputs.psk_spots_in_use

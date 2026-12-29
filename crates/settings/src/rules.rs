@@ -706,10 +706,6 @@ pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
     rule(present(keys.leave_calls, calls, 1, 20), || {
         join(prefix, "leaveCalls")
     })?;
-    let until = keys.leave_mode == LeaveMode::UntilLogged;
-    rule(present(keys.gone_minutes, until, 1, 60), || {
-        join(prefix, "goneMinutes")
-    })?;
     let contest = keys.leave_mode == LeaveMode::Contest;
     rule(present(keys.tx_changes, contest, 1, 20), || {
         join(prefix, "txChanges")

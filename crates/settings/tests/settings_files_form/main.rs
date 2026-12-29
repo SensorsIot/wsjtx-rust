@@ -353,25 +353,23 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             (text, since)
         }
     };
-    let (leave, leave_mode, calls, gone, changes) = [
+    let (leave, leave_mode, calls, changes) = [
         (
             r#""leave_mode":"calls","leave_calls":4"#,
             LeaveMode::Calls,
             Some(4),
             None,
-            None,
         ),
+        // The sets up to form 6 give up by time here, which becomes a limit of 10 calls.
         (
-            r#""leave_mode":"until_logged","gone_minutes":11"#,
-            LeaveMode::UntilLogged,
-            None,
-            Some(11),
+            r#""leave_mode":"calls","leave_calls":10"#,
+            LeaveMode::Calls,
+            Some(10),
             None,
         ),
         (
             r#""leave_mode":"contest","tx_changes":3"#,
             LeaveMode::Contest,
-            None,
             None,
             Some(3),
         ),
@@ -453,7 +451,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         auto_keys: AutoKeys {
             leave_mode,
             leave_calls: calls,
-            gone_minutes: gone,
             tx_changes: changes,
             move_every_heard: 1,
             move_every_not_heard: 2,
@@ -512,7 +509,6 @@ fn contest_keys() -> (String, ContestKeys) {
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Contest,
             leave_calls: None,
-            gone_minutes: None,
             tx_changes: Some(3),
             move_every_heard: 0,
             move_every_not_heard: 2,

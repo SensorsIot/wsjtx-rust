@@ -122,9 +122,8 @@ const RANKING_KEYS = Object.freeze([
   { key: "order", label: "Order", kind: "list" },
 ]);
 const AUTO_KEYS = Object.freeze([
-  { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "until_logged", "contest"] },
+  { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "contest"] },
   { key: "leave_calls", label: "Leave after calls", kind: "number?" },
-  { key: "gone_minutes", label: "Gone after minutes", kind: "number?" },
   { key: "tx_changes", label: "Tx offset changes", kind: "number?" },
   { key: "move_every_heard", label: "Move every, heard", kind: "number" },
   { key: "move_every_not_heard", label: "Move every, not heard", kind: "number" },
@@ -143,10 +142,9 @@ const TOGETHER = Object.freeze([
   { choice: "ranking_keys.region", others: ["ranking_keys.region_continents"], has: { selected: ["ranking_keys.region_continents"] } },
   {
     choice: "auto_keys.leave_mode",
-    others: ["auto_keys.leave_calls", "auto_keys.gone_minutes", "auto_keys.tx_changes"],
+    others: ["auto_keys.leave_calls", "auto_keys.tx_changes"],
     has: {
       calls: ["auto_keys.leave_calls"],
-      until_logged: ["auto_keys.gone_minutes"],
       contest: ["auto_keys.tx_changes"],
     },
   },

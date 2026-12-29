@@ -88,8 +88,8 @@ use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::{SetTune, SetTxOffset};
 use wsjt_rust_ui::{
     ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
-    SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue, ShackValueName, StationAct,
-    StationChosen, StationItem, StationValue, StationValueName,
+    SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
+    ShackValueName, StationAct, StationChosen, StationItem, StationValue, StationValueName,
 };
 
 use super::band_sound::BandSound;
@@ -3994,6 +3994,17 @@ impl TestProgram {
                 _ => None,
             }
         })
+    }
+
+    /// The operator selects this operating strategy for the station.
+    #[track_caller]
+    pub fn strategy_selected(&self, letter: StationLetter, name: &str) {
+        let set = SetOperatingStrategy { name: name.into() };
+        let answer = self.station_act(letter, StationAct::SetOperatingStrategy(set));
+        assert!(taken(&answer), "the strategy {name}: {answer:?}");
+        self.run_until("the strategy selected", |p| {
+            p.selected_strategy(letter).name == name
+        });
     }
 
     /// The operator changes the operating strategy the station works by, as the settings page does.
