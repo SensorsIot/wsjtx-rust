@@ -75,13 +75,15 @@ package WsjtRustSettings {
         }
         attribute onAirAtStations : Boolean[0..6] {
             doc /* Whether a transmission is on the air, of each station; while one is, a change of
-                   the radio settings is refused ('CL-119-09'). The stations' transmits own it; the
-                   shack binds the settings to it. */
+                   the radio settings is refused ('CL-119-09') and the settings name no AudioEndpoint
+                   themselves ('CL-044-25'). The stations' transmits own it; the shack binds the
+                   settings to it. */
         }
         attribute tuneOnAtStations : Boolean[0..6] {
             doc /* Whether a Tune, a level finding among them, is on, of each station; while one
-                   is, a change of the radio settings is refused ('CL-119-09'). The stations'
-                   transmits own it; the shack binds the settings to it. */
+                   is, a change of the radio settings is refused ('CL-119-09') and the settings name
+                   no AudioEndpoint themselves ('CL-044-25'). The stations' transmits own it; the
+                   shack binds the settings to it. */
         }
         attribute slicesOffered : Integer {
             doc /* The slices the radio offers, as the radio controller gives it, at most six
@@ -319,8 +321,8 @@ package WsjtRustSettings {
         attribute radioPlace : RadioPlace[0..1] {
             doc /* Where the radio is attached to the PC, and its model, by which the list of the
                    AudioEndpoints marks the radio's ('CL-044-07') and the settings name them
-                   ('CL-044-25'); absent while the link to the radio is missing. The radio
-                   controller owns it ('CL-044-24'); the shack binds the settings to it. */
+                   ('CL-044-25'). The radio controller owns it, and 'CL-044-24' says when it is
+                   present; the shack binds the settings to it. */
         }
         attribute catPlace : CatPlace[0..1] {
             doc /* Where the radio through CAT that radio names last answered a search, its serial

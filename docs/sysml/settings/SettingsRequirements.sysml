@@ -245,7 +245,8 @@ package WsjtRustSettingsRequirements {
                MUST give the UI numbered labels for duplicate names in each direction and identify
                a missing selection by its id and last known name if available. Mark the radio model
                only for a unique match in that direction by container or by USB parent ignoring
-               case and excluding root hubs.
+               case and excluding root hubs. Each change of radioPlace, also to absent, updates
+               the marks on the current list at once, without waiting for a new reading.
                A failed list clears the entries and reports audioUnavailable or audioEndpointLimit
                without renewing names. Settings keep renewed names separately without advancing
                revision, retry after write failure on another renewal and disregard unusable names
@@ -262,19 +263,18 @@ package WsjtRustSettingsRequirements {
                reading, and exactly one present AudioEndpoint of that direction is the radio's by
                the comparison of 'CL-044-07'. With none or several the setting stays as it is. A
                named one that is present stays, also where it is not the radio's.
-               Settings read the AudioEndpoints anew when radioPlace becomes present or changes,
-               and again from time to time while radioPlace is present and a direction has no
-               present AudioEndpoint named.
+               When the radio answers, settings choose by the AudioEndpoints then present. One that
+               Windows brings only after the radio has answered is named too, without an act of
+               the operator.
                They name none while a station is on the air or tunes, and do it afterwards. They
-               name none while the directory is missing or settingsQuestion is pending. A failed
-               write leaves the setting as it was and is tried again. */
+               name none where 'CL-005-01' or 'CL-005-24' lets no setting be kept. */
         require 'CL-044-07' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-022-024'> 'The radio\'s own sound device chosen or left to the operator' {
         subject settings : WsjtRustSettings::ShackSettings;
-        objective { verify 'CL-044-25'; }
+        objective { verify 'CL-044-25'; verify 'CL-005-07'; }
     }
 
     verification <'TC-022-023'> 'New settings and the recovery of a damaged file' {

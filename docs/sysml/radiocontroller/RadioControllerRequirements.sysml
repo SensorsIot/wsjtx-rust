@@ -39,10 +39,9 @@ package WsjtRustRadioControllerRequirements {
              port, its identity and rate. The rates shared with settings are 115200, 57600,
              38400, 19200, 9600, 4800, 2400 and 1200 baud. A serial port that was not
              there when the last search began, or that comes during a search, is asked before all
-             ports still to be asked, the radio's kept port (catPlace) first. This holds in the
-             middle of a search, and for a port that failed before it went. The first search of a
-             run has no earlier one, and only the kept port goes first. A failed search during a
-             retry leaves the earlier result in place.
+             ports still to be asked, also where it failed before it went, and the radio's kept
+             port (catPlace) first. A failed search during a retry leaves the earlier result in
+             place.
              The radio's abilities and ranges come from its last report or the answering CAT
              model. An absent receive range or empty transmit list imposes no restriction of its
              own. */

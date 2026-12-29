@@ -59,8 +59,7 @@ package WsjtRustRadioController {
             doc /* The linked Hamlib catalogue in registration order for settings. */
         }
         attribute radioPlace : RadioPlace[0..1] {
-            doc /* The attachment for matching audio devices, given each time the radio through CAT
-                   answers and absent while the link to it is missing ('CL-044-24'). */
+            doc /* The attachment for matching audio devices ('CL-044-24'). */
         }
         bind radioControllerPort.radioFound = radioFound;
         bind radioControllerPort.radioDiffers = radioDiffers;

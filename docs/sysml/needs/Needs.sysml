@@ -205,6 +205,8 @@ package WsjtRustNeeds {
             verify 'FR-030';
             verify WsjtRustRadioControllerRequirements::'CL-044-10' {
                 subject :>> radioController = environment.shack.radioController; }
+            verify WsjtRustRadioControllerRequirements::'CL-009-09' {
+                subject :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
         }
     }
 
