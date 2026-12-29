@@ -149,15 +149,8 @@ struct Around {
     asked: Rc<RefCell<Vec<Asked>>>,
     /// Every decoded message given.
     heard: Rc<RefCell<Vec<bp::DecodedMessage>>>,
-    /// The StartRefused the manual selector gave, each with the list it went back to.
-    refused: Rc<RefCell<Vec<(List, StartRefused)>>>,
-}
-
-/// The two lists the operator double-clicks in.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum List {
-    BandActivity,
-    RxFrequency,
+    /// The StartRefused the manual selector gave to the double-click it has just taken.
+    refused: Rc<RefCell<Option<StartRefused>>>,
 }
 
 impl Around {
@@ -291,13 +284,9 @@ impl ms::QsoSeam for Around {
     }
 }
 
-/// The end of the manual selector's port at one of the two lists.
-struct AtList(List, Around);
-
-impl ms::ManualChoiceSeam for AtList {
+impl ms::ManualChoiceSeam for Around {
     fn start_refused(&mut self, start_refused: StartRefused) {
-        let AtList(list, around) = self;
-        around.refused.borrow_mut().push((*list, start_refused));
+        self.refused.replace(Some(start_refused));
     }
 }
 
@@ -650,27 +639,16 @@ impl Bench {
         self.shack.borrow().values.borrow_mut().auto_on = on;
     }
 
-    /// The operator double-clicks this message, one given before; the StartRefused that goes back
-    /// to that list.
-    pub fn double_click(
-        &mut self,
-        list: List,
-        message: &bp::DecodedMessage,
-    ) -> Option<StartRefused> {
+    /// The operator double-clicks this message, one given before, in either list; the StartRefused
+    /// that goes back to him.
+    pub fn double_click(&mut self, message: &bp::DecodedMessage) -> Option<StartRefused> {
         let ranked_message = ranked(&[heard(message.clone())]).remove(0);
         let station_chosen = ms::StationChosen { ranked_message };
         let refused = if self.auto_on {
             self.auto.station_chosen(station_chosen)
         } else {
-            match list {
-                List::BandActivity => self.manual_selector.station_chosen(station_chosen),
-                List::RxFrequency => self
-                    .manual_selector
-                    .station_chosen_in_rx_frequency(station_chosen),
-            }
-            let given = std::mem::take(&mut *self.around.refused.borrow_mut());
-            let mut to_this_list = given.into_iter().filter(|(to, _)| *to == list);
-            to_this_list.next().map(|(_, refused)| refused)
+            self.manual_selector.station_chosen(station_chosen);
+            self.around.refused.take()
         };
         self.hand_on();
         refused
@@ -787,8 +765,7 @@ impl Bench {
 fn manual_selector(around: &Around) -> ms::ManualSelector {
     ms::ManualSelector::new(ms::ManualSelectorSeams {
         qso: Box::new(around.clone()),
-        manual_choice: Box::new(AtList(List::BandActivity, around.clone())),
-        rx_frequency_choice: Box::new(AtList(List::RxFrequency, around.clone())),
+        manual_choice: Box::new(around.clone()),
         manual_cq: Box::new(around.clone()),
     })
 }

@@ -7,8 +7,8 @@ use wsjt_rust_ranking::settings::{
     DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RankingKeys,
 };
 use wsjt_rust_ranking::{
-    BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
-    StationAttribute, WhyText,
+    DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute, StationAttribute,
+    WhyText,
 };
 
 fn bands(b: &[&str]) -> Option<OperatingStrategyBands> {
@@ -330,11 +330,7 @@ fn after_a_new_source_the_list_given_again_names_the_period_and_holds_nothing() 
 // Proves: TC-039-040
 #[test]
 fn after_receive_becomes_not_ready_the_list_given_again_names_the_period_and_holds_nothing() {
-    let (list, again) = ranked_then_dropped(|b| {
-        b.band_picture(BandPictureAttribute::ReceiveReady, |p| {
-            p.receive_ready = false
-        })
-    });
+    let (list, again) = ranked_then_dropped(|b| b.set_receive_ready(false));
     assert_eq!(again.period_decoded, list.period_decoded);
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
@@ -392,9 +388,7 @@ fn message_given_while_receive_was_not_ready_has_no_ranked_message() {
     setup.receive_ready = false;
     let mut bench = Bench::start(setup);
     bench.give(cq("K1ABC", Some("FN42")));
-    bench.band_picture(BandPictureAttribute::ReceiveReady, |p| {
-        p.receive_ready = true
-    });
+    bench.set_receive_ready(true);
     let kept = bench.give(cq("JA1XYZ", Some("PM95")));
     let list = bench.end_period();
     assert_eq!(list.ranked_messages.len(), 1, "{list:#?}");

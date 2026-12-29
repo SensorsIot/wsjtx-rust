@@ -15,7 +15,7 @@ pub trait QsoSeam {
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
 }
 
-/// ManualSelector::manualChoicePort or rxFrequencyChoicePort (~ManualChoicePort), its out item,
+/// ManualSelector::manualChoicePort and rxFrequencyChoicePort (~ManualChoicePort), their out item,
 /// which answers a StationChosen within its call.
 pub trait ManualChoiceSeam {
     fn start_refused(&mut self, start_refused: StartRefused);

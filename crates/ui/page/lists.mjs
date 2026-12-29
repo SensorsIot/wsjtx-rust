@@ -97,9 +97,8 @@ export const HEARD_HELP =
   "the eight squares around it. A filled disc: the row's station itself. Point at the mark or tap it to see why. It " +
   "is an aid only: a row without a mark says nothing about its region.";
 
-/** How many squares lie around the earth, and how many between the poles. */
+/** How many squares lie around the earth. */
 const SQUARES_AROUND = 180;
-const SQUARES_UP = 180;
 
 /** The place of a grid square, counted from 180° west and from the south pole; null for none.
  * @param {string|null|undefined} square
