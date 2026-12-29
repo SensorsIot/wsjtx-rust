@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_bandpicture::{NameResolutionSeam, PskSpotsSeam};
 use wsjt_rust_qso::FoxVerificationSeam;
 use wsjt_rust_radiocontroller::{HaltCause, NamedAudioEndpoints};
 use wsjt_rust_receive::DecoderPaceSeam;
@@ -261,6 +261,7 @@ pub(super) struct SettingsFillers {
 #[derive(Clone)]
 pub(super) struct StationFillers {
     pub decoder_pace: Arc<dyn DecoderPaceSeam>,
+    pub psk_spots: Filler<dyn PskSpotsSeam>,
     pub name_resolution: Arc<dyn NameResolutionSeam>,
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
 }
@@ -503,6 +504,7 @@ impl crate::shack::StationsSeam for Ends {
             halts,
             before: ctx.take_station_thread(letter),
             decoder_pace: Arc::clone(&ctx.station_fillers.decoder_pace),
+            psk_spots: Arc::clone(&ctx.station_fillers.psk_spots),
             name_resolution: Arc::clone(&ctx.station_fillers.name_resolution),
             fox_verification: Arc::clone(&ctx.station_fillers.fox_verification),
         };

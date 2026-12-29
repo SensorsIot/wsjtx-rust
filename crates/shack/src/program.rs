@@ -21,6 +21,7 @@ use std::thread::JoinHandle;
 
 use wsjt_rust_bandpicture::{
     AcceptedRootsSeam, BuiltInRoots, NameResolutionSeam, OperatingSystemNameResolution,
+    PSKSpotLink, PskSpotsSeam,
 };
 use wsjt_rust_hamlib::LinkedHamlib;
 use wsjt_rust_qso::{FoxVerificationLink, FoxVerificationSeam};
@@ -115,8 +116,10 @@ pub struct ProgramSeams {
     /// The audio to the radio, written in the format the AudioEndpoint opened with
     /// (AudioOutputStream::write); in the product WindowsAudio.
     pub audio_output: Filler<dyn AudioOutputSeam>,
-    /// The addresses of PSK Reporter, of its spots and of its collector; in the product
-    /// OperatingSystemNameResolution.
+    /// The spots of PSK Reporter, one for each station; in the product a PSKSpotLink, which resolves
+    /// the name of the broker itself.
+    pub psk_spots: Filler<dyn PskSpotsSeam>,
+    /// The address of PSK Reporter's collector; in the product OperatingSystemNameResolution.
     pub name_resolution: Arc<dyn NameResolutionSeam>,
     /// The Fox verifier, one for each station; in the product a FoxVerificationLink.
     pub fox_verification: Filler<dyn FoxVerificationSeam>,
@@ -197,6 +200,7 @@ impl ShackProgram {
             },
             station: shack::StationFillers {
                 decoder_pace: seams.decoder_pace,
+                psk_spots: seams.psk_spots,
                 name_resolution: seams.name_resolution,
                 fox_verification: seams.fox_verification,
             },
@@ -323,6 +327,12 @@ fn product() -> ProgramSeams {
         flex_session: Arc::new(|| Box::new(NoFlexRadio::default())),
         audio_input: Arc::new(|| Box::new(WindowsAudio)),
         audio_output: Arc::new(|| Box::new(WindowsAudio)),
+        psk_spots: Arc::new(|| {
+            Box::new(PSKSpotLink::new(
+                Arc::new(OperatingSystemNameResolution),
+                Box::new(BuiltInRoots),
+            ))
+        }),
         name_resolution: Arc::new(OperatingSystemNameResolution),
         fox_verification: Arc::new(|| {
             Box::new(FoxVerificationLink::new(
