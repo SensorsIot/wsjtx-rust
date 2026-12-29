@@ -6,8 +6,8 @@ use crate::evaluate::{first_of_two, highlight, Entry, Evaluation, Inputs, Select
 use crate::geo::locator_centre;
 use crate::receive::{NewSource, PeriodDecoded};
 use crate::seams::{
-    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
-    SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
+    AutoSeam, BandActivitySeam, BandPictureSeam, RxFrequencySeam, SettingsAttribute, SettingsSeam,
+    StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::sets::Sets;
 use crate::settings::{
@@ -175,10 +175,9 @@ impl Ranking {
         self.drop_kept();
     }
 
-    /// A change of an attribute of Ranking::bandPicturePort.
-    pub fn band_picture_changed(&mut self, changed: BandPictureAttribute) {
-        if changed == BandPictureAttribute::ReceiveReady && !self.seams.band_picture.receive_ready()
-        {
+    /// A change of Ranking::bandPicturePort.receiveReady.
+    pub fn receive_ready_changed(&mut self) {
+        if !self.seams.band_picture.receive_ready() {
             self.drop_kept();
         }
     }

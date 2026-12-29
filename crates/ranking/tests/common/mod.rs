@@ -32,9 +32,9 @@ use wsjt_rust_ranking::settings::{
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{
-    AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RankedList, RankedMessage,
-    Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute,
-    StationSeam, WorkedBeforeSeam,
+    AutoSeam, BandActivitySeam, BandPictureSeam, RankedList, RankedMessage, Ranking, RankingSeams,
+    RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
+    WorkedBeforeSeam,
 };
 
 /// 2026-12-14T12:00:00Z in ms of UTC: the start of the first period of a test.
@@ -488,13 +488,9 @@ impl Bench {
         self.ranking.worked_before_changed();
     }
 
-    pub fn band_picture(
-        &mut self,
-        changed: BandPictureAttribute,
-        f: impl FnOnce(&mut BandPictureState),
-    ) {
-        f(&mut self.band_picture.borrow_mut());
-        self.ranking.band_picture_changed(changed);
+    pub fn set_receive_ready(&mut self, receive_ready: bool) {
+        self.band_picture.borrow_mut().receive_ready = receive_ready;
+        self.ranking.receive_ready_changed();
     }
 
     /// The RankedLists Band Activity got, after asserting that Auto got the same ones.

@@ -112,6 +112,10 @@ pub enum ServerMessage {
         /// TunePort::periodGonePct of each station whose detail has it due.
         period_gone_pct: Vec<(StationLetter, i64)>,
     },
+    /// `station.ended`: `{"v":1,"type":"station.ended","station":"A"}`, the station of that letter has
+    /// ended. What follows of the letter is of another station, which begins with nothing shown and
+    /// with SpectrumDetail::Off.
+    StationEnded(StationLetter),
     /// `heartbeat`.
     Heartbeat,
     /// `refusal` of a text message: invalidJSON, invalidRequest, unsupportedVersion,
@@ -238,6 +242,7 @@ impl ServerMessage {
                 ("item", Json::Object(item.clone())),
             ]),
             ServerMessage::Whole | ServerMessage::Heartbeat => {}
+            ServerMessage::StationEnded(station) => members.push(station_of(station)),
             ServerMessage::SpectrumSubscription {
                 id,
                 station,
@@ -284,6 +289,7 @@ impl ServerMessage {
             ServerMessage::SpectrumSubscription { .. } => "spectrum.subscription",
             ServerMessage::SettingsSubscription { .. } => "settings.subscription",
             ServerMessage::StationTick { .. } => "station.tick",
+            ServerMessage::StationEnded(_) => "station.ended",
             ServerMessage::Heartbeat => "heartbeat",
             ServerMessage::Refusal { .. } => "refusal",
         }

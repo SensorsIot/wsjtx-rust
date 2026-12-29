@@ -11,8 +11,8 @@ use wsjt_rust_receive::AudioBlock;
 use crate::audio::AudioPacket;
 use crate::limits::{capture_clock, capture_stream};
 
-/// The attenuation the filter is made for, in dB: enough below STOPBAND_DB, and with it a ripple
-/// far below PASSBAND_RIPPLE_DB.
+/// The attenuation the filter is made for, in dB: more than enough for a stopband at least 60 dB
+/// down and a ripple of at most 0.1 dB.
 const FILTER_DB: f64 = 80.0;
 
 /// The slice audio of one stream of packets.

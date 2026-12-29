@@ -103,11 +103,11 @@ impl Hub {
         state.followers.clear();
     }
 
-    fn has_station(&self, letter: StationLetter) -> bool {
+    pub fn has_station(&self, letter: StationLetter) -> bool {
         self.lock().stations[index_of(letter)].is_some()
     }
 
-    fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
+    pub fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
         let mut state = self.lock();
         let mut shown = state.shack.clone();
         for (letter, station) in STATION_LETTERS.into_iter().zip(&state.stations) {

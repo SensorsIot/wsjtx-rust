@@ -158,8 +158,8 @@ package WsjtRustNeeds {
         doc /* The operator MUST have a ShackUI for shared matters and a StationUI for each active
              station. An agent uses the same UIs with the same requests, owners and refusals. By
              agreement, either the operator or one agent works the shack at a time.
-             Each BrowserPage receives changes without polling and the current state on
-             reconnection. Reconnecting starts no transmission. */
+             Each BrowserPage receives changes without polling. Reconnecting starts no
+             transmission. */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
@@ -196,7 +196,11 @@ package WsjtRustNeeds {
     verification <'TC-000-016'> 'The page\'s connection lost and back' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @ForRegressionTests;
-        objective { verify 'FR-019'; }
+        objective {
+            verify 'FR-019';
+            verify WsjtRustShackRequirements::'CL-003-18' {
+                subject :>> link = environment.operatorStations; }
+        }
     }
 
     requirement <'FR-028'> 'QSOs worked' {
