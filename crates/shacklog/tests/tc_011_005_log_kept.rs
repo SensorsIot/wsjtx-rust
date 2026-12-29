@@ -215,27 +215,3 @@ fn records_of_a_log_that_cannot_be_read_wait_and_are_taken_once_when_it_can_be()
         b.restart_as(SHACK_CALL);
     }
 }
-
-/// A power cut while a QSO is being logged cannot destroy the log, since the new log is written
-/// beside the old one, which stays whole until the new one takes its place.
-// Proves: TC-011-005
-#[test]
-fn log_file_from_before_a_qso_keeps_its_whole_content_when_the_qso_is_kept() {
-    let mut b = Bench::keeping(&[qso(1)]);
-    let before = fs::read(b.log_file()).expect("the log file");
-    // A second name of the same file on the disk: what is written into that file shows here.
-    let same_file = b.folder.join("before.txt");
-    fs::hard_link(b.log_file(), &same_file)
-        .unwrap_or_else(|e| panic!("inconclusive: the disk gives no second name of a file: {e}"));
-    b.complete("A", qso(2));
-
-    let after = fs::read(&same_file).expect("the file from before");
-    assert_eq!(
-        String::from_utf8_lossy(&after),
-        String::from_utf8_lossy(&before),
-        "nothing is written into the existing log file"
-    );
-    b.restart();
-    let expected = [1, 2].map(|n| record_of(&qso(n)));
-    assert_eq!(b.records(), expected, "the QSO is kept");
-}

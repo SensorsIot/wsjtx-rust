@@ -203,6 +203,18 @@ package WsjtRustShackLogRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-011-034'> 'Invented courses of the shack log lose and change no QSO' {
+        subject shackLog : WsjtRustShackLog::ShackLog;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-010-23';
+            verify 'CL-010-37';
+            verify 'CL-010-04';
+            verify 'CL-010-18';
+            verify 'CL-010-33';
+        }
+    }
+
     requirement <'CL-085-03'> 'The contest serial' {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST keep the contest serial the shack transmits next, one in each
