@@ -135,18 +135,21 @@ package WsjtRustUIRequirements {
              transmitted since and whether decoding fell behind. In Hound activity the operator also
              sees that period's Fox verification results.
              A period is identified by source and start, with an empty repeat for a known start
-             preserving its rows across a source change. Changing band or OperatingMode clears
-             the period and keeps hidden periods out of later openings. */
+             preserving its rows across a source change. Changing band or OperatingMode hides
+             the period with its indication that decoding fell behind. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-044'> 'One receive period, and the station clicked is the one called' {
+    verification <'TC-010-044'>
+    'One receive period, the contest tally kept, and the station clicked is the one called'
+    {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-057-03' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-037-05' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-039-31' { subject :>> controls = ui.controls; }
+            verify 'CL-039-04';
         }
     }
 
@@ -180,6 +183,8 @@ package WsjtRustUIRequirements {
              selected contest and show the current selection, missing continent, ended contest and
              available tally. Choosing a strategy during a contest changes the strategy only if
              clearing the contest succeeds.
+             The tally counts the log, not the period. While the same contest selection stands it
+             stays through a change of band or OperatingMode.
              The operator can inspect alerts and the ignore list, and can edit the list while
              Auto is off. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }

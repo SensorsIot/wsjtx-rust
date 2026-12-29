@@ -43,21 +43,13 @@ pub enum SettingsAttribute {
     DisplaySettings,
 }
 
-/// Ranking::bandPicturePort (~WsjtRustBandPicture::BandPicturePort), its attributes.
+/// Ranking::bandPicturePort (~WsjtRustBandPicture::BandPicturePort), its attributes. Ranking is told
+/// of a change of receiveReady alone; it reads the others when it evaluates.
 pub trait BandPictureSeam {
     fn receive_ready(&self) -> bool;
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
     fn sending_psk_spots(&self) -> Vec<String>;
-}
-
-/// Changes reported through Ranking::bandPicturePort.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BandPictureAttribute {
-    ReceiveReady,
-    PskSpotsInUse,
-    HeardBy,
-    SendingPskSpots,
 }
 
 /// Ranking::workedBeforePort (~WsjtRustShackLog::WorkedBeforePort).

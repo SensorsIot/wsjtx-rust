@@ -97,9 +97,8 @@ export const HEARD_HELP =
   "the eight squares around it. A filled disc: the row's station itself. Point at the mark or tap it to see why. It " +
   "is an aid only: a row without a mark says nothing about its region.";
 
-/** How many squares lie around the earth, and how many between the poles. */
+/** How many squares lie around the earth. */
 const SQUARES_AROUND = 180;
-const SQUARES_UP = 180;
 
 /** The place of a grid square, counted from 180° west and from the south pole; null for none.
  * @param {string|null|undefined} square
@@ -167,17 +166,17 @@ export function dtText(seconds) {
  * whose RankedList is marked hidden. Deliberately no running list as in WSJT-X: every row is fresh,
  * and the top line is the station Auto calls.
  * @param {import("./link.mjs").Shown} shown
- * @param {{start: number, source: number}|null} hidden the latest period that was erased; it and
+ * @param {{start: number, source: number}|null} erased the latest period that was erased; it and
  *   those before it do not show again
  * @returns {{received: Period|null, sent: Period|null}}
  * @typedef {{start: number, source: number, transmit: boolean, list: object,
  *   messages: {message: object, ranked: object}[]}} Period */
-export function periodsOf(shown, hidden) {
-  const isHidden = (start, source) => hidden && start <= hidden.start && source <= hidden.source;
+export function periodsOf(shown, erased) {
+  const isErased = (start, source) => erased && start <= erased.start && source <= erased.source;
   const found = [];
   for (const list of shown.ranked_lists) {
     const start = list.period_decoded.period_start_ms;
-    if (list.hidden || isHidden(start, list.source)) continue;
+    if (list.hidden || isErased(start, list.source)) continue;
     const messages = new Map();
     for (const own of list.ranked_messages) {
       const message = shown.messages.get(messageKey(list.source, own.message_number));
@@ -201,26 +200,35 @@ export function periodsOf(shown, hidden) {
   return { received, sent: found[0]?.transmit ? found[0] : null };
 }
 
-/** The latest period hidden, by which Erase and another band or OperatingMode hide those up to it
- * ('CL-057-03'). A period comes at its RankedList: Erase hides those whose RankedList has come;
- * another band or OperatingMode also those whose RankedMessages have come.
+/** The latest period erased, by which Erase hides those up to it: every one whose RankedList has
+ * come.
  * @param {import("./link.mjs").Shown} shown
- * @param {{start: number, source: number}|null} hidden the latest period hidden so far
- * @param {boolean} isSourceChange whether the band or the OperatingMode changed
+ * @param {{start: number, source: number}|null} erased the latest period erased so far
  * @returns {{start: number, source: number}|null} */
-export function hiddenUpTo(shown, hidden, isSourceChange) {
-  let latest = hidden;
-  const take = (start, source) => {
+function erasedUpTo(shown, erased) {
+  let latest = erased;
+  for (const { period_decoded: { period_start_ms: start }, source } of shown.ranked_lists) {
     latest = {
       start: Math.max(start, latest?.start ?? start),
       source: Math.max(source, latest?.source ?? source),
     };
-  };
-  for (const list of shown.ranked_lists) take(list.period_decoded.period_start_ms, list.source);
-  if (isSourceChange) {
-    for (const message of shown.messages.values()) take(message.period_start_ms, message.source);
   }
   return latest;
+}
+
+/** The ContestTally of the latest RankedList, also of a hidden one: it counts the log, not the period
+ * ('CL-039-04').
+ * @param {import("./link.mjs").Shown} shown
+ * @returns {object|null} */
+export function tallyOf(shown) {
+  return shown.ranked_lists.at(-1)?.tally ?? null;
+}
+
+/** Whether decoding fell behind in a period shown ('CL-057-03').
+ * @param {import("./link.mjs").Shown} shown
+ * @returns {boolean} */
+export function isLate(shown) {
+  return shown.ranked_lists.some((list) => !list.hidden && list.period_decoded.decoded_late === true);
 }
 
 function buildHeader(document, isRx) {
@@ -394,9 +402,8 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let shown = null;
   /** The shack time as last given. */
   let timeMs;
-  let hidden = null;
+  let erased = null;
   let topKey = null;
-  let band;
   let mode;
 
   // WSJT-X selects a call on double-click. A single click here gives the DX call to the log
@@ -490,7 +497,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   function draw(values, display) {
     const modeText = mode ? words("operating_mode", mode) : "";
     const time = (period) => utc(period.start, mode === "ft4");
-    const { received, sent } = periodsOf(shown, hidden);
+    const { received, sent } = periodsOf(shown, erased);
     const built = [];
     if (!received && !sent) {
       setText(header, modeText ? `${modeText} · no period yet` : "");
@@ -522,18 +529,9 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   return {
     show(nextShown, shack) {
       const values = nextShown.values;
-      if (nextShown !== shown) {
-        hidden = null;
-        band = undefined;
-        mode = undefined;
-      }
+      if (nextShown !== shown) erased = null;
       shown = nextShown;
-      const nextBand = values.get("band");
-      const nextMode = values.get("operating_mode");
-      const isOther = (last, next) => last !== undefined && next !== undefined && last !== next;
-      if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = hiddenUpTo(shown, hidden, true);
-      band = nextBand ?? (nextBand === null ? null : band);
-      mode = nextMode ?? mode;
+      mode = values.get("operating_mode");
       timeMs = shack.values.get("current_time_ms");
       redraw = () => draw(values, shack.values.get("display_settings"));
       redraw();
@@ -544,7 +542,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     },
     erase() {
       if (!shown) return;
-      hidden = hiddenUpTo(shown, hidden, false);
+      erased = erasedUpTo(shown, erased);
       redraw();
     },
   };

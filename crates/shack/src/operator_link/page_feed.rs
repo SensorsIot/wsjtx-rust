@@ -80,6 +80,7 @@ pub(crate) struct PageFeed {
     ping_waits: bool,
     ticked_at: i64,
     replies: VecDeque<ServerMessage>,
+    /// The items, and where a station has ended, in their order.
     items: VecDeque<ServerMessage>,
     current_time_ms: Option<i64>,
     shack: Gathered,
@@ -515,9 +516,14 @@ impl PageFeed {
         } else {
             // What waits of a station that has ended would show it again.
             self.stations.retain(|feed| feed.letter != letter);
-            self.items.retain(
-                |item| !matches!(item, ServerMessage::Item { station, .. } if *station == letter),
-            );
+            self.items.retain(|message| match message {
+                ServerMessage::Item { station, .. } | ServerMessage::StationEnded(station) => {
+                    *station != letter
+                }
+                _ => true,
+            });
+            // Its letter can be another's before the page learns of it by a value.
+            self.items.push_back(ServerMessage::StationEnded(letter));
         }
     }
 

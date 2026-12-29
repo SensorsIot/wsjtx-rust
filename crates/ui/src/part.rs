@@ -140,7 +140,11 @@ impl StationUI {
         );
         let before = self.values.insert(value.name() as usize, value.clone());
         if begins_empty && before.is_some_and(|before| before != value) {
-            self.items.begin_empty();
+            // As an item, so that an open page hides the periods before it gets one that comes after
+            // the change: the values reach it later than the items.
+            if let Some(hidden) = self.items.begin_empty() {
+                self.seams.links.shown_item(&hidden);
+            }
         }
     }
 
@@ -186,17 +190,18 @@ impl StationUI {
 
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
     /// each as last given, in the order of the list; and these items, in this order:
-    /// 1. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
-    ///    the one whose RankedList has not come yet, but none that a change of the band or OperatingMode has hidden, of each its
-    ///    RankedMessages as ranking last gave them by themselves and after them its RankedList,
-    ///    which has the RankedMessages and the source of the last one with any where the latest came
-    ///    without;
+    /// 1. the latest RankedList alone, marked hidden, where a change of the band or OperatingMode has
+    ///    hidden its period and no later one has come;
     /// 2. the latest rows of Rx Frequency, decoded messages and own transmissions, at most
     ///    rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
-    ///    RankedMessages, also those of a hidden period.
+    ///    RankedMessages, also those of a hidden period;
+    /// 3. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
+    ///    the one whose RankedList has not come yet, of each its RankedMessages as ranking last gave
+    ///    them by themselves and after them its RankedList, which has the RankedMessages and the
+    ///    source of the last one with any where the latest came without.
     ///
-    /// Each item stands there once: a RankedMessage that has come with its period does not come
-    /// again with its row. Two RankedMessages are the same where `source`, `message_number` and
+    /// Each item stands there once: a RankedMessage that has come with its row does not come again
+    /// with its period. Two RankedMessages are the same where `source`, `message_number` and
     /// `dxpedition_addressee` are, since a DXpedition message has two.
     pub fn shown(&self) -> (Vec<&StationValue>, Vec<&SourcedItem>) {
         (self.values.values().collect(), self.items.shown())

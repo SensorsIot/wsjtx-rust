@@ -17,10 +17,10 @@
  * @property {Map<string, object>} messages the decoded messages, whole, by
  *   "<source>/<message_number>", each with its ranked_messages: one, or two that differ in
  *   dxpedition_addressee
- * @property {object[]} ranked_lists the RankedLists, oldest first, each with its source; its
+ * @property {object[]} ranked_lists the RankedLists, the latest last, each with its source; its
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
  *   and contest_result; hidden is true in one of a period that a change of the band or
- *   OperatingMode has hidden, else absent
+ *   OperatingMode has hidden, which then stands alone, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message */
 
@@ -82,6 +82,8 @@ export function messageKey(source, number) {
  *   it returns cancels the call
  * @param {() => number} with_.now the time that passes, in ms
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
+ * @param {(station: string) => void} with_.ended the station of that letter has ended, and nothing of
+ *   it is kept; one that comes later under the letter begins empty
  * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
  *   its values are given to `changed`; false when the socket is lost
  * @param {(status: {version: string, build: string}) => void} with_.opened the whole opening has
@@ -92,7 +94,7 @@ export function messageKey(source, number) {
  *   of that letter ('CL-006-08'), off until it is called; settings asks for the values of a tab of
  *   Settings by its section, in place of those of the one before, and closes it at null
  *   ('CL-003-08'). Each new socket asks again what was last asked */
-export function openLink({ openSocket, after, now, changed, connected, opened }) {
+export function openLink({ openSocket, after, now, changed, ended, connected, opened }) {
   let uis = new Map();
   /** What the new socket has given before its values.whole; null once they are shown. */
   let opening = null;
@@ -107,7 +109,10 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
   /** Cancels the link's one timer: the silence of `socket`, or without one the wait before the next. */
   let cancelTimer = () => {};
   let nextId = 0;
+  /** The rows last asked for, by the letter of the station. */
   const details = new Map();
+  /** The letters of the stations this socket has given something of and has not said ended. */
+  const there = new Set();
   /** The open tab of Settings, and the id under which it was asked for last. */
   let tab = null;
   let tabId = null;
@@ -137,6 +142,15 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     tabId = ask(`settings.${tab ?? "off"}`);
   };
 
+  /** Something of the station has come. The socket gives no row of a station that begins: what was
+   * asked for before counts for the one that had the letter then, or was refused without one. */
+  function comes(letter) {
+    if (letter === null || there.has(letter)) return;
+    there.add(letter);
+    const detail = details.get(letter) ?? "off";
+    if (detail !== "off") askRows(letter, detail);
+  }
+
   /** Takes the values of the tab that is open now; an answer for a tab left meanwhile is none. */
   function takeTab({ id, section, values }) {
     if (id !== tabId || section !== tab) return;
@@ -154,6 +168,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     const before = uis;
     uis = opening;
     opening = null;
+    const given = [...uis.keys()];
     for (const letter of before.keys()) uiOf(uis, letter);
     const shack = uiOf(uis, null);
     const kept = before.get(null);
@@ -168,7 +183,8 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
     isConnected = true;
     saidLost = false;
     connected(true);
-    for (const [letter, detail] of details) askRows(letter, detail);
+    there.clear();
+    given.forEach(comes);
     if (tab !== null) askTab();
     // The ShackUI first: the stations read the settings there.
     const letters = [...uis.keys()].sort((a, b) => (a ?? "").localeCompare(b ?? ""));
@@ -210,15 +226,26 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
         break;
       case "values": {
         const names = takeValues(uiOf(into, station), message.values);
-        if (!opening && names.length > 0) changed({ station, names });
+        if (opening) break;
+        comes(station);
+        if (names.length > 0) changed({ station, names });
         break;
       }
       case "item": {
         if (station === null || message.item === null || typeof message.item !== "object") break;
         takeItem(uiOf(into, station), message.name, message.item);
-        if (!opening) changed({ station, names: [message.name], item: message.item });
+        if (opening) break;
+        comes(station);
+        changed({ station, names: [message.name], item: message.item });
         break;
       }
+      case "station.ended":
+        if (station === null) break;
+        into.delete(station);
+        if (opening) break;
+        there.delete(station);
+        ended(station);
+        break;
       case "values.whole":
         if (opening) takeOpening();
         break;
@@ -299,7 +326,7 @@ export function openLink({ openSocket, after, now, changed, connected, opened })
       if (details.get(station) === detail) return;
       if (!details.has(station) && detail === "off") return;
       details.set(station, detail);
-      if (isConnected) askRows(station, detail);
+      if (isConnected && there.has(station)) askRows(station, detail);
     },
     settings(section) {
       tab = section;
@@ -380,25 +407,38 @@ function keepMessage(ui, source, decoded) {
 function takeRankedList(ui, list) {
   const start = list.period_decoded?.period_start_ms;
   if (!Number.isFinite(start) || !Array.isArray(list.ranked_messages)) return;
+  if (list.hidden) {
+    // Its period is hidden and every one before it: Band Activity begins empty.
+    ui.ranked_lists = [list];
+    return;
+  }
+  ui.ranked_lists = ui.ranked_lists.filter((one) => !one.hidden);
   // Ranking gives a RankedList again when a worked set or the highlights change, and after a change
   // of a worked set without its messages once their source has ended: the period then stays as it
   // stands.
   const isEmpty = list.ranked_messages.length === 0;
   const again = listedPeriod(ui, start, list.source, isEmpty);
   if (again) {
-    const { ranked_messages, source, ...facts } = list;
-    Object.assign(again, facts);
-    if (!isEmpty) again.ranked_messages = ranked_messages;
+    // Whole in place of the one before: what it lacks, such as a tally, is gone.
+    const { ranked_messages, source } = again;
+    const isKept = isEmpty && ranked_messages.length > 0;
+    ui.ranked_lists[ui.ranked_lists.indexOf(again)] = isKept ? { ...list, ranked_messages, source } : list;
+    keepLastReceived(ui);
     return;
   }
   ui.ranked_lists.push(list);
-  // Band Activity shows the last period received, also while this station transmits after it.
-  const starts = (one) => one.period_decoded.period_start_ms;
-  const received = ui.ranked_lists
-    .filter((one) => one.period_decoded.transmit_period !== true)
-    .reduce((last, one) => (last && starts(last) > starts(one) ? last : one), null);
-  ui.ranked_lists = ui.ranked_lists.filter((one) => one === list || one === received);
+  keepLastReceived(ui);
   forget(ui, start);
+}
+
+/** Keeps the last RankedList, and where this station transmitted in its period the last received one
+ * before it, which Band Activity still shows. One given again can have become the other kind: the
+ * shack time was set back into its period. */
+function keepLastReceived(ui) {
+  const isTransmit = (one) => one.period_decoded.transmit_period === true;
+  ui.ranked_lists = ui.ranked_lists.filter((one, at, all) =>
+    all.slice(at + 1).every((later) => isTransmit(later) && !isTransmit(one)),
+  );
 }
 
 /** The RankedList kept of the period a RankedList of this start and source is of ('CL-057-03');

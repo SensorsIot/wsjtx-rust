@@ -614,8 +614,7 @@ impl Parts {
             Event::ReadyChanged(ready) => {
                 self.station.borrow().ready.set(ready);
                 self.at_band_picture(bp::BandPicture::receive_ready_changed);
-                let changed = rk::BandPictureAttribute::ReceiveReady;
-                self.ranking.borrow_mut().band_picture_changed(changed);
+                self.ranking.borrow_mut().receive_ready_changed();
             }
             Event::InWork(in_work) => {
                 self.station.borrow().decoding.set(in_work);

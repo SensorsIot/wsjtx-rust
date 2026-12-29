@@ -26,8 +26,7 @@ use wsjt_rust_settings::OperatingMode;
 
 use crate::bench::shack::real::RealSettings;
 use crate::bench::{
-    self, cq_keys, heard, keys, standard, Asked, Bench, Heard, How, List, Odd, AS_EVER, HIS, OTHER,
-    OWN,
+    self, cq_keys, heard, keys, standard, Asked, Bench, Heard, How, Odd, AS_EVER, HIS, OTHER, OWN,
 };
 
 const COURSES: u64 = 2000;
@@ -101,6 +100,13 @@ struct Said {
     ranked: bool,
     /// Its place among the like ones of the list.
     place: u64,
+}
+
+/// The two lists the operator double-clicks in; the parts are not told which one it was.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum List {
+    BandActivity,
+    RxFrequency,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -754,7 +760,7 @@ impl<'a> Play<'a> {
         let is_repeat = is_logged_last && to_shack && his.is_none();
         let to_send_before = self.b.to_send();
 
-        if let Some(refused) = self.b.double_click(click.list, &message) {
+        if let Some(refused) = self.b.double_click(&message) {
             let reason = refused.reason;
             self.says(format!("  -> refused: {reason:?}"));
             self.saw("a double-click refused at once");

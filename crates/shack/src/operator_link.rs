@@ -40,7 +40,7 @@ pub(crate) mod answers;
 mod connection;
 pub(crate) mod http;
 mod listener;
-mod page_feed;
+pub(crate) mod page_feed;
 mod page_files;
 mod page_socket;
 pub(crate) mod requests;
