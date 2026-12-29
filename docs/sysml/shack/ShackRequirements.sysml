@@ -355,8 +355,9 @@ package WsjtRustShackRequirements {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
             module = "crates/shack/src/operator_link/page_feed.rs; crates/shack/src/socket.rs; "
-                + "crates/ui/src/part/shown.rs; crates/ui/page/link.mjs; "
-                + "crates/ui/page/lists.mjs; crates/ui/page/station_ui.mjs";
+                + "crates/ui/src/part.rs; crates/ui/src/part/shown.rs; crates/ui/page/link.mjs; "
+                + "crates/ui/page/lists.mjs; crates/ui/page/station_ui.mjs; "
+                + "crates/ui/page/page.mjs";
         }
         doc /* Once the operator link has nothing left to send, an open, connected BrowserPage MUST
              show what a BrowserPage opened at that moment shows, whatever changes came before,
