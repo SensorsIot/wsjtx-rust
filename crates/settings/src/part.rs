@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use crate::audio::{
     self, AudioDirection, AudioEndpointFailure, AudioEndpointsReading, NamedAudioEndpoint,
-    ReadAudioEndpoint, ReadAudioEndpoints, ReadId,
+    RadioPlace, ReadAudioEndpoint, ReadAudioEndpoints, ReadId,
 };
 use crate::country::{
     read_country_file, status_of, CountryFileDownload, CountryFileQuery, CountryFileQueryId,
@@ -83,6 +83,12 @@ pub struct ShackSettings {
     audio_keeping: Option<(KeepingId, Vec<NamedAudioEndpoint>)>,
     /// audioLastNames were renewed while a keeping of them was open.
     audio_renewed: bool,
+    /// The last reading is new: the radio's own AudioEndpoints are to be chosen from it.
+    reading_is_new: bool,
+    /// The AudioEndpoints are to be read for that choice.
+    own_reading_due: bool,
+    /// The wait to the next such reading.
+    own_reading_timer: Option<TimerId>,
     /// The open keeping of the end of the contest's selection at the start ('CL-063-10').
     selection_end_keeping: Option<KeepingId>,
     next_id: u64,
@@ -93,7 +99,8 @@ type Origin = (SettingsConnection, SettingsRequest);
 
 /// What the settings wait for.
 enum Busy {
-    /// A read of the AudioEndpoints: the one at the shack's start, or a ListAudioEndpoints.
+    /// A read of the AudioEndpoints: the settings' own, without an origin, or a
+    /// ListAudioEndpoints.
     Listing {
         origin: Option<Origin>,
         read: ReadId,
@@ -109,9 +116,11 @@ enum Busy {
         query: CountryFileQueryId,
         timer: TimerId,
     },
-    /// The keeping of a request's change, in one step, and the settings it leaves.
+    /// The keeping of a change, in one step, and the settings it leaves. Without an origin it is the
+    /// settings' own choice of an AudioEndpoint. Requests wait for that one too: beside it, one of
+    /// the two would be written over the other.
     Keeping {
-        origin: Origin,
+        origin: Option<Origin>,
         keeping: KeepingId,
         after: Box<Store>,
         set_aside: Vec<KeptPartKind>,
@@ -201,6 +210,9 @@ impl ShackSettings {
             audio_last_names: started.audio_last_names,
             audio_keeping: None,
             audio_renewed: false,
+            reading_is_new: false,
+            own_reading_due: false,
+            own_reading_timer: None,
             selection_end_keeping: None,
             next_id: 0,
         };
@@ -332,13 +344,17 @@ impl ShackSettings {
         else {
             return;
         };
-        match outcome {
-            KeepOutcome::Failed => self.fail(origin, SettingsFailure::StorageUnavailable, None),
-            KeepOutcome::SettingsFound => self.fail(origin, SettingsFailure::SettingsFound, None),
-            KeepOutcome::DirectoryNotFound => {
-                self.fail(origin, SettingsFailure::DirectoryNotFound, None);
-            }
-            KeepOutcome::Kept => {
+        let failure = match outcome {
+            KeepOutcome::Failed => Some(SettingsFailure::StorageUnavailable),
+            KeepOutcome::SettingsFound => Some(SettingsFailure::SettingsFound),
+            KeepOutcome::DirectoryNotFound => Some(SettingsFailure::DirectoryNotFound),
+            KeepOutcome::Kept => None,
+        };
+        match (failure, origin) {
+            (Some(reason), Some(origin)) => self.fail(origin, reason, None),
+            // The settings choose again after the next reading.
+            (Some(_), None) => {}
+            (None, origin) => {
                 let mut after = *after;
                 let live = &self.store.values;
                 after.values.radio_list = live.radio_list.clone();
@@ -346,8 +362,12 @@ impl ShackSettings {
                 after.values.audio_endpoint_failure = live.audio_endpoint_failure;
                 self.store = after;
                 self.unusable.retain(|kind| !set_aside.contains(kind));
-                let (connection, request) = origin;
-                self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+                match origin {
+                    Some((connection, request)) => {
+                        self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+                    }
+                    None => self.renew_list(),
+                }
             }
         }
         self.pump();
@@ -355,6 +375,12 @@ impl ShackSettings {
 
     /// A timer TimerSeam::start_timer started has elapsed.
     pub fn timer_elapsed(&mut self, timer: TimerId) {
+        if self.own_reading_timer == Some(timer) {
+            self.own_reading_timer = None;
+            self.own_reading_due |= self.lacks_audio_endpoint();
+            self.pump();
+            return;
+        }
         match &self.busy {
             Some(Busy::Listing { timer: t, .. }) if *t == timer => {
                 let Some(Busy::Listing { origin, .. }) = self.busy.take() else {
@@ -390,7 +416,11 @@ impl ShackSettings {
                 self.store.values.radio_list =
                     defaults::radio_list(&self.seams.shack.hamlib_rigs());
             }
-            ShackAttribute::RadioPlace => self.mark_list(),
+            ShackAttribute::RadioPlace => {
+                self.mark_list();
+                self.own_reading_due = self.seams.shack.radio_place().is_some();
+                self.pump();
+            }
             _ => {}
         }
     }
@@ -416,14 +446,109 @@ impl ShackSettings {
         );
     }
 
-    /// Takes the requests that wait, one after the other, until one is open.
+    /// Takes the requests that wait, one after the other, until one is open. With none left the
+    /// settings see to the radio's own AudioEndpoints.
     fn pump(&mut self) {
         while self.busy.is_none() {
             let Some((connection, request)) = self.queue.pop_front() else {
+                self.follow_own_choice();
                 break;
             };
             self.take(connection, request);
         }
+    }
+
+    /// Chooses the radio's own AudioEndpoints from a new reading, or sees to the next reading for
+    /// that choice ('CL-044-25').
+    fn follow_own_choice(&mut self) {
+        let is_new = std::mem::take(&mut self.reading_is_new);
+        let Some(place) = self.seams.shack.radio_place() else {
+            return;
+        };
+        if self.missing || self.asks() {
+            return;
+        }
+        // Nobody tells the settings when a transmission or a Tune ends, so they look again later.
+        let shack = &self.seams.shack;
+        let on_air = shack.on_air_at_stations().contains(&true)
+            || shack.tune_on_at_stations().contains(&true);
+        // A reading begun before the radio answered may lack what came with it.
+        if is_new && !self.own_reading_due && !on_air {
+            if let Some(after) = self.with_radios_own(&place) {
+                self.keep_own_choice(after);
+                return;
+            }
+        }
+        if self.own_reading_due && !on_air {
+            self.own_reading_due = false;
+            self.start_listing(None);
+        } else if self.own_reading_timer.is_none()
+            && (self.own_reading_due || self.lacks_audio_endpoint())
+        {
+            let timer = TimerId(self.next_id());
+            self.seams
+                .timer
+                .start_timer(timer, ReadAudioEndpoints::AGAIN_SECONDS);
+            self.own_reading_timer = Some(timer);
+        }
+    }
+
+    fn named_audio_endpoints(&self) -> audio::NamedIds<'_> {
+        let values = &self.store.values;
+        [
+            (
+                AudioDirection::Input,
+                values.input_audio_endpoint.as_deref(),
+            ),
+            (
+                AudioDirection::Output,
+                values.output_audio_endpoint.as_deref(),
+            ),
+        ]
+    }
+
+    /// A direction has no AudioEndpoint named, or the last reading lacks the one named.
+    fn lacks_audio_endpoint(&self) -> bool {
+        let endpoints = self.last_reading.as_deref().unwrap_or_default();
+        self.named_audio_endpoints().iter().any(|(direction, id)| {
+            !id.is_some_and(|id| audio::is_present(endpoints, *direction, id))
+        })
+    }
+
+    /// The settings with the radio's own AudioEndpoint named for each direction that lacks one;
+    /// none where that changes nothing.
+    fn with_radios_own(&self, place: &RadioPlace) -> Option<Store> {
+        let endpoints = self.last_reading.as_deref()?;
+        let mut after = None;
+        for (direction, id) in self.named_audio_endpoints() {
+            if id.is_some_and(|id| audio::is_present(endpoints, direction, id)) {
+                continue;
+            }
+            let Some(own) = audio::radios_own(endpoints, direction, place) else {
+                continue;
+            };
+            let values = &mut after.get_or_insert_with(|| self.store.clone()).values;
+            let named = match direction {
+                AudioDirection::Input => &mut values.input_audio_endpoint,
+                AudioDirection::Output => &mut values.output_audio_endpoint,
+            };
+            *named = Some(own.id.clone());
+        }
+        after
+    }
+
+    /// Keeps the settings' own choice of an AudioEndpoint, which advances no revision ('CL-005-07').
+    fn keep_own_choice(&mut self, after: Store) {
+        let kind = KeptPartKind::ShackSettings;
+        let mut set_aside = self.unusable.clone();
+        set_aside.retain(|unusable| *unusable == kind);
+        let step = KeepStep::Parts {
+            directory: self.directory.clone(),
+            set_aside: set_aside.clone(),
+            removed: Vec::new(),
+            parts: after.part(kind, &[]).into_iter().collect(),
+        };
+        self.begin_step(None, step, after, set_aside);
     }
 
     fn take(&mut self, connection: SettingsConnection, request: SettingsRequest) {
@@ -514,7 +639,7 @@ impl ShackSettings {
                     directory: self.directory.clone(),
                     shack_settings: Box::new(after.kept_shack_settings()),
                 };
-                self.begin_step(origin, step, after, Vec::new());
+                self.begin_step(Some(origin), step, after, Vec::new());
             }
         }
     }
@@ -562,7 +687,7 @@ impl ShackSettings {
             after.values.question_directory = Some(path);
             let directory = directory.clone();
             let step = KeepStep::DirectoryName { directory };
-            self.begin_step(origin, step, after, Vec::new());
+            self.begin_step(Some(origin), step, after, Vec::new());
             return;
         }
         let parts = if self.missing { &[] } else { parts };
@@ -615,12 +740,12 @@ impl ShackSettings {
                 }
             }
         };
-        self.begin_step(origin, step, after, set_aside);
+        self.begin_step(Some(origin), step, after, set_aside);
     }
 
     fn begin_step(
         &mut self,
-        origin: Origin,
+        origin: Option<Origin>,
         step: KeepStep,
         after: Store,
         set_aside: Vec<KeptPartKind>,
@@ -695,19 +820,21 @@ impl ShackSettings {
             self.list_failed(failure);
             return;
         }
-        let values = &self.store.values;
-        let named = [
-            (
-                AudioDirection::Input,
-                values.input_audio_endpoint.as_deref(),
-            ),
-            (
-                AudioDirection::Output,
-                values.output_audio_endpoint.as_deref(),
-            ),
-        ];
-        self.audio_last_names = audio::renewed_names(&endpoints, &named, &self.audio_last_names);
         self.last_reading = Some(endpoints);
+        self.reading_is_new = true;
+        self.renew_list();
+    }
+
+    /// The last known names and audioEndpoints, made anew from the last reading.
+    fn renew_list(&mut self) {
+        let Some(endpoints) = &self.last_reading else {
+            return;
+        };
+        self.audio_last_names = audio::renewed_names(
+            endpoints,
+            &self.named_audio_endpoints(),
+            &self.audio_last_names,
+        );
         self.mark_list();
         self.keep_audio_last_names();
     }
@@ -719,17 +846,7 @@ impl ShackSettings {
             return;
         };
         let place = self.seams.shack.radio_place();
-        let values = &self.store.values;
-        let named = [
-            (
-                AudioDirection::Input,
-                values.input_audio_endpoint.as_deref(),
-            ),
-            (
-                AudioDirection::Output,
-                values.output_audio_endpoint.as_deref(),
-            ),
-        ];
+        let named = self.named_audio_endpoints();
         let entries = audio::entries(endpoints, &named, &self.audio_last_names, place.as_ref());
         self.store.values.audio_endpoints = entries;
         self.store.values.audio_endpoint_failure = None;

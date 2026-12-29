@@ -128,6 +128,7 @@ pub enum RadioNotReady {
     LinkMissing,
     CannotKey,
     AudioInputMissing,
+    AudioOutputMissing,
     KeyNotConfirmed,
     ValueNotSetBack,
     LinkError,

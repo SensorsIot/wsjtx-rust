@@ -830,8 +830,8 @@ AudioEndpoint:
   group: thing
   is: "One input or one output of a SoundDevice: the input gives the audio of the radio's slice,
     the output takes the audio of its transmitter."
-  for: "The operator names the two the radio uses, by their names, and the shack keeps them open
-    while it runs, so a lost one shows at once."
+  for: "The operator names the two the radio uses, by their names, or the settings name the radio's
+    own, and the shack keeps them open while it runs, so a lost one shows at once."
   limits: "Named by its id in the settings; none is named at first. A missing one is opened again
     by itself and halts nothing; a format the shack cannot take is a cause of the emergency halt.
     A FlexRadio needs none."
@@ -914,8 +914,8 @@ PCAudio:
   group: thing
   is: "The PC's audio system: it gives the active AudioEndpoints of the PC's SoundDevices, each
     with its id, its friendly name, its direction and where it is attached."
-  for: "The operator chooses the two AudioEndpoints of a radio through CAT by name from what the PC
-    has, and the radio's own are found, as in WSJT-X's Settings, Audio."
+  for: "The operator names the two AudioEndpoints of a radio through CAT, by their names, from what
+    the PC has, as in WSJT-X's Settings, Audio, or the settings name the radio's own."
   limits: "The shack only reads its list, through the OperatingSystem; the audio itself goes by
     the SoundDevice of the radio, not by it."
   not: [SoundDevice, AudioEndpoint, OperatingSystem]

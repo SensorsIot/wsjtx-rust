@@ -521,13 +521,16 @@ package WsjtRustRadioController {
     enum def RadioNotReady {
         doc /* Why the radio cannot transmit. */
         enum linkMissing {
-            doc /* Control, initial release confirmation or CAT output is missing. */
+            doc /* Control or initial release confirmation is missing. */
         }
         enum cannotKey {
             doc /* The radio link is there, and the radio cannot be keyed over it. */
         }
         enum audioInputMissing {
             doc /* On CAT the input is missing, opening or unselected. */
+        }
+        enum audioOutputMissing {
+            doc /* On CAT the link is there, and the output is missing, opening or unselected. */
         }
         enum keyNotConfirmed {
             doc /* A key or a release was not confirmed. */

@@ -97,11 +97,11 @@ fn linked(codec: &Codec, output: Course) -> (World, Log) {
     w.in_service();
     until_it_opens(&mut w);
     if output == Course::ClosedWhileOpening {
-        closed_and_named_again(&mut w, codec);
+        closed_and_named_again(&mut w, codec, output);
     }
     until_linked(&mut w);
     if output == Course::ClosedWhileOpen {
-        closed_and_named_again(&mut w, codec);
+        closed_and_named_again(&mut w, codec, output);
         w.until_ready();
     }
     w.until("the receive audio", 10_000, |w| w.audio_ready(A));
@@ -125,11 +125,18 @@ pub fn until_it_opens(w: &mut World) {
     });
 }
 
+/// The page names the missing output; while the link is still missing it may name the link instead.
 #[track_caller]
-fn closed_and_named_again(w: &mut World, codec: &Codec) {
+fn closed_and_named_again(w: &mut World, codec: &Codec, output: Course) {
     w.name_output(None);
     w.run_ms(3000);
-    assert!(w.not_ready().contains(&RadioNotReady::LinkMissing));
+    let reasons = w.not_ready();
+    let link_may_be_missing = output == Course::ClosedWhileOpening;
+    assert!(
+        reasons.contains(&RadioNotReady::AudioOutputMissing)
+            || (link_may_be_missing && reasons.contains(&RadioNotReady::LinkMissing)),
+        "the closed output named, {output:?}: {reasons:?}"
+    );
     w.name_output(Some(&codec.output));
 }
 

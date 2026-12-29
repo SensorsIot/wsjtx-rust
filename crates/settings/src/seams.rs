@@ -89,8 +89,8 @@ pub trait StorageSeam {
 pub struct TimerId(pub u64);
 
 /// The timers of the settings: how long an open read at ShackSettings::pcAudioPort or an open fetch
-/// at mostWantedListPort or countryFilePort waits for its answer. The SysmlModel has no port or part
-/// for them.
+/// at mostWantedListPort or countryFilePort waits for its answer, and when the AudioEndpoints are
+/// read again to find the radio's own ('CL-044-25'). The SysmlModel has no port or part for them.
 pub trait TimerSeam {
     /// Starts a timer; ShackSettings::timer_elapsed gets its identity once `after_seconds`
     /// have passed.

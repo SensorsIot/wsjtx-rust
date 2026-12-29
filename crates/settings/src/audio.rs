@@ -13,6 +13,9 @@ pub struct ReadAudioEndpoints {
 
 impl ReadAudioEndpoints {
     pub const ANSWER_MAX_SECONDS: i64 = 5;
+    /// The wait to the next read while the radio is there and a direction lacks its AudioEndpoint
+    /// ('CL-044-25'). Windows can bring the sound of a radio some seconds after its serial port.
+    pub const AGAIN_SECONDS: i64 = 2;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -154,23 +157,20 @@ pub(crate) fn entries(
         }
         let model = place.and_then(|p| p.model.as_deref());
         if let (Some(place), Some(model)) = (place, model) {
-            let at_place: Vec<usize> = (0..endpoints.len())
-                .filter(|&i| {
-                    endpoints[i].direction == direction && at_radio_place(&endpoints[i], place)
-                })
-                .collect();
-            if let [only] = at_place[..] {
-                list[only].radio_model = Some(model.to_owned());
-                list[only].label = format!("{} \u{2014} {}", list[only].label, model);
+            let own = radios_own(endpoints, direction, place);
+            let entry = own.and_then(|own| {
+                list.iter_mut()
+                    .find(|e| e.direction == direction && e.id == own.id)
+            });
+            if let Some(entry) = entry {
+                entry.radio_model = Some(model.to_owned());
+                entry.label = format!("{} \u{2014} {}", entry.label, model);
             }
         }
     }
     for &(direction, id) in named {
         let Some(id) = id else { continue };
-        if endpoints
-            .iter()
-            .any(|e| e.direction == direction && e.id == id)
-        {
+        if is_present(endpoints, direction, id) {
             continue;
         }
         let name = last_names
@@ -191,6 +191,29 @@ pub(crate) fn entries(
         });
     }
     list
+}
+
+/// Whether an AudioEndpoint named so is present in a reading.
+pub(crate) fn is_present(
+    endpoints: &[ReadAudioEndpoint],
+    direction: AudioDirection,
+    id: &str,
+) -> bool {
+    endpoints
+        .iter()
+        .any(|e| e.direction == direction && e.id == id)
+}
+
+/// The one AudioEndpoint of a direction at the radio's place; none where there are none or several.
+pub(crate) fn radios_own<'a>(
+    endpoints: &'a [ReadAudioEndpoint],
+    direction: AudioDirection,
+    place: &RadioPlace,
+) -> Option<&'a ReadAudioEndpoint> {
+    let mut at_place = endpoints
+        .iter()
+        .filter(|e| e.direction == direction && at_radio_place(e, place));
+    at_place.next().filter(|_| at_place.next().is_none())
 }
 
 fn at_radio_place(endpoint: &ReadAudioEndpoint, place: &RadioPlace) -> bool {

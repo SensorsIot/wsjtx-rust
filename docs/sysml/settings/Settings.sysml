@@ -75,13 +75,15 @@ package WsjtRustSettings {
         }
         attribute onAirAtStations : Boolean[0..6] {
             doc /* Whether a transmission is on the air, of each station; while one is, a change of
-                   the radio settings is refused ('CL-119-09'). The stations' transmits own it; the
-                   shack binds the settings to it. */
+                   the radio settings is refused ('CL-119-09') and the settings name no AudioEndpoint
+                   themselves ('CL-044-25'). The stations' transmits own it; the shack binds the
+                   settings to it. */
         }
         attribute tuneOnAtStations : Boolean[0..6] {
             doc /* Whether a Tune, a level finding among them, is on, of each station; while one
-                   is, a change of the radio settings is refused ('CL-119-09'). The stations'
-                   transmits own it; the shack binds the settings to it. */
+                   is, a change of the radio settings is refused ('CL-119-09') and the settings name
+                   no AudioEndpoint themselves ('CL-044-25'). The stations' transmits own it; the
+                   shack binds the settings to it. */
         }
         attribute slicesOffered : Integer {
             doc /* The slices the radio offers, as the radio controller gives it, at most six
@@ -289,15 +291,19 @@ package WsjtRustSettings {
                    takes it at the shack's start and asks the settings to keep its own. */
         }
         attribute saving : Boolean {
-            doc /* The shack waits at shutdown while a request, a write of audio names or the end
-                   of a contest selection at startup is pending. */
+            doc /* The shack waits at shutdown while a request, a write of audio names, a write of
+                   an AudioEndpoint the settings name themselves ('CL-044-25') or the end of a
+                   contest selection at startup is pending. */
         }
         attribute inputAudioEndpoint : String[0..1] {
-            doc /* The saved CAT audio input may be absent ('CL-044-07'). */
+            doc /* The id of the input AudioEndpoint of a radio through CAT, named by the operator
+                   or by the settings themselves ('CL-044-25'); none at first. It may name one that
+                   is not present ('CL-044-07'). */
         }
         attribute outputAudioEndpoint : String[0..1] {
-            doc /* The id of the output AudioEndpoint of a radio through CAT; none at first.
-                   WSJT-X's Soundcard Output. Its rule is inputAudioEndpoint's. */
+            doc /* The id of the output AudioEndpoint of a radio through CAT, named by the operator
+                   or by the settings themselves; none at first. WSJT-X's Soundcard Output.
+                   Its rule is inputAudioEndpoint's. */
         }
         attribute audioLastNames : NamedAudioEndpoint[0..2] {
             doc /* The last known name of the input and of the output AudioEndpoint named, at most
@@ -314,8 +320,9 @@ package WsjtRustSettings {
         }
         attribute radioPlace : RadioPlace[0..1] {
             doc /* Where the radio is attached to the PC, and its model, by which the list of the
-                   AudioEndpoints marks the radio's ('CL-044-07'); absent while it is not known. The
-                   radio controller owns it ('CL-044-24'); the shack binds the settings to it. */
+                   AudioEndpoints marks the radio's ('CL-044-07') and the settings name them
+                   ('CL-044-25'). The radio controller owns it, and 'CL-044-24' says when it is
+                   present; the shack binds the settings to it. */
         }
         attribute catPlace : CatPlace[0..1] {
             doc /* Where the radio through CAT that radio names last answered a search, its serial

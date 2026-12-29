@@ -177,6 +177,8 @@ pub(crate) struct Cat {
     pub(crate) found: Option<CatPlace>,
     /// The catPlace last asked of the settings, not asked again while they have not taken it.
     pub(crate) keeping: Option<CatPlace>,
+    /// The serial ports that were there when the last search began; none before the first.
+    pub(crate) searched_ports: Option<Vec<SerialPortEntry>>,
 }
 
 /// The FlexRadio, as its reports say.
@@ -231,6 +233,7 @@ pub(crate) struct Core {
     pub(crate) rigs: Vec<RegisteredRig>,
     pub(crate) searched: bool,
     pub(crate) radio_found: Option<RadioChoice>,
+    /// Absent while the link is missing, so that each return of the radio is a change ('CL-044-24').
     pub(crate) radio_place: Option<RadioPlace>,
     pub(crate) serial_ports: Vec<SerialPortEntry>,
     pub(crate) abilities: Vec<RadioAbility>,
@@ -315,6 +318,7 @@ impl Core {
                 poll_made: Vec::new(),
                 found: None,
                 keeping: None,
+                searched_ports: None,
             },
             flex: Flex::default(),
         }
@@ -398,13 +402,8 @@ impl Core {
     }
 
     /// A search has ended.
-    pub(crate) fn search_ended(
-        &mut self,
-        found: Option<RadioChoice>,
-        radio_place: Option<RadioPlace>,
-    ) {
+    pub(crate) fn search_ended(&mut self, found: Option<RadioChoice>) {
         self.searched = true;
-        self.radio_place = radio_place;
         if let (None, Some(found)) = (&self.settings.radio, &found) {
             self.own_naming = Some(found.clone());
             self.save(vec![SettingChange::Radio(Some(found.clone()))]);
@@ -412,10 +411,15 @@ impl Core {
         self.radio_found = found;
     }
 
-    /// The radio through CAT answered at `place`: the settings are asked to keep it where it
-    /// differs from catPlace, or from the place last asked while they have not taken that
-    /// ('CL-044-15').
+    /// The radio through CAT answered at `place`, which radioPlace gives from now on. The settings
+    /// are asked to keep it where it differs from catPlace, or from the place last asked while they
+    /// have not taken that ('CL-044-15').
     pub(crate) fn answered_at(&mut self, place: CatPlace) {
+        self.radio_place = Some(RadioPlace {
+            container: place.container.clone(),
+            usb_parent: place.usb_parent.clone(),
+            model: self.settings.radio.as_ref().map(|r| r.model.clone()),
+        });
         let kept = self
             .cat
             .keeping
@@ -442,6 +446,7 @@ impl Core {
         self.failed_at_ms = at_ms;
         self.retry_after_ms = Some(seconds * 1000);
         self.life = Life::Waiting;
+        self.radio_place = None;
     }
 
     /// The radio link is there: the radio has reported a dial frequency.
