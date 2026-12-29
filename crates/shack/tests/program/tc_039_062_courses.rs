@@ -24,8 +24,14 @@ pub fn started(folder: &TestFolder) -> Course {
 /// band in both periods in which he sends.
 #[track_caller]
 pub fn works(course: &mut Course, other: &Other, also: &[Signal]) {
+    works_on(course, other, &other.cq(""), also);
+}
+
+/// The same on this CQ of his.
+#[track_caller]
+fn works_on(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
     let call = other.callsign;
-    let report = course.report_for(&other.cq("").text);
+    let report = course.report_for(&cq.text);
     course.sends(&format!("{call} K1ABC FN42"));
     course.hears_all(&with(other.says("-10"), also));
     course.sends(&format!("{call} K1ABC R{report}"));
@@ -51,11 +57,14 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
     signals
 }
 
+// Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
+// a CQ meant for another continent.
 // Proves: TC-039-062
 #[test]
 fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
     const WANTED: Other = Other::new("W3ABC", "FM19", 700.0);
     const NEAR: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    /// His CQ is for North America, the shack's own continent.
     const FAR: Other = Other {
         snr_db: -11.0,
         ..Other::new("K6ABC", "CM87", 2300.0)
@@ -80,20 +89,22 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     course.sets_auto(true);
 
     let not_for_us = NOT_FOR_US.cq("EU ");
-    let others = [NEAR.cq(""), FAR.cq(""), not_for_us.clone()];
+    let for_our_continent = FAR.cq("NA ");
+    let others = [NEAR.cq(""), for_our_continent.clone(), not_for_us.clone()];
     course.hears_all(&with(WANTED.cq(""), &others));
     let number = |cq: &Signal| {
         let heard = course.program.heard(A, &cq.text).expect("heard");
         heard.message_number
     };
-    let last = number(&FAR.cq(""));
+    let last = number(&for_our_continent);
     for other in [&WANTED, &NEAR] {
         assert!(number(&other.cq("")) < last, "{FAR:?} decoded last");
     }
     works(&mut course, &WANTED, &others);
     course.hears_all(&others);
-    works(&mut course, &FAR, &[NEAR.cq(""), not_for_us.clone()]);
-    course.hears_all(&[NEAR.cq(""), not_for_us.clone()]);
+    let left = [NEAR.cq(""), not_for_us.clone()];
+    works_on(&mut course, &FAR, &for_our_continent, &left);
+    course.hears_all(&left);
     works(&mut course, &NEAR, std::slice::from_ref(&not_for_us));
     for sent in course.program.sent_items(A) {
         assert_eq!(sent.frequency_hz, OPERATORS_HZ, "with Hold Tx: {sent:?}");

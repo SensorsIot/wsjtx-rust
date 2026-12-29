@@ -130,6 +130,13 @@ impl Outcome {
         }
     }
 
+    fn grey(why: impl Into<String>) -> Self {
+        Self {
+            grey: true,
+            ..Self::unranked(why)
+        }
+    }
+
     fn ranked(group: Group, why: impl Into<String>) -> Self {
         Self {
             group: Some(group),
@@ -488,14 +495,22 @@ impl<'a> Evaluation<'a> {
         if let Some(why) = self.ignored_why(call) {
             return Outcome::unranked(why);
         }
-        if let Some(why) = self.grey_why(view, st, keys, None) {
-            return Outcome {
-                grey: true,
-                ..Outcome::unranked(why)
-            };
+        if let Some(why) = self.not_for_us_why(view, st, keys, None) {
+            return Outcome::grey(why);
         }
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
+        }
+        let wanted_why = self.wanted_why(view, st, !below_minimum(keys, message));
+        let set = self.window_set;
+        let skipped = keys.skip_worked.unwrap_or(false)
+            && (st.is_logged_last
+                || (self.band.is_some()
+                    && set.result(call, self.band.as_deref(), self.inputs.mode)
+                        == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
+        // Before the band and the retry pause: right after the QSO his CQ would else stay green.
+        if view.cq && skipped && wanted_why.is_none() {
+            return Outcome::grey(WhyText::WORKED);
         }
         if let Some(bands) = &keys.bands {
             match &self.band {
@@ -518,15 +533,10 @@ impl<'a> Evaluation<'a> {
         if st.in_retry_pause {
             return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT);
         }
-        if let Some(why) = self.wanted_why(view, call, !below_minimum(keys, message)) {
+        if let Some(why) = wanted_why {
             return Outcome::ranked(Group::Wanted, why);
         }
-        let set = self.window_set;
-        if keys.skip_worked.unwrap_or(false)
-            && self.band.is_some()
-            && set.result(call, self.band.as_deref(), self.inputs.mode)
-                == WorkedBeforeResult::WorkedThisBandAndOperatingMode
-        {
+        if skipped {
             return Outcome::unranked(WhyText::WORKED);
         }
         if !passes_guard(call) {
@@ -600,14 +610,17 @@ impl<'a> Evaluation<'a> {
         if let Some(why) = self.ignored_why(call) {
             return Outcome::unranked(why);
         }
-        if let Some(why) = self.grey_why(view, st, keys, Some(contest)) {
-            return Outcome {
-                grey: true,
-                ..Outcome::unranked(why)
-            };
+        if let Some(why) = self.not_for_us_why(view, st, keys, Some(contest)) {
+            return Outcome::grey(why);
         }
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
+        }
+        // A contest has no minimum SNR.
+        let wanted_why = self.wanted_why(view, st, true);
+        // Before the bands: a contest can count each callsign once on all of them.
+        if view.cq && result.duplicate_qso && wanted_why.is_none() {
+            return Outcome::grey(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
         let Some(band) = self.band.as_deref() else {
             return Outcome::unranked(WhyText::UNKNOWN_BAND);
@@ -629,10 +642,6 @@ impl<'a> Evaluation<'a> {
         if st.in_retry_pause {
             return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT).with_contest(Some(result));
         }
-        // A contest has no minimum SNR. A QSO with the station logged last would give no entry.
-        let wanted_why = (!st.is_logged_last)
-            .then(|| self.wanted_why(view, call, true))
-            .flatten();
         if let Some(why) = wanted_why {
             return Outcome::ranked(Group::Wanted, why).with_contest(Some(result));
         }
@@ -680,8 +689,8 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The why of a CQ that leaves the station out ('CL-039-03'); none for one for it.
-    fn grey_why(
+    /// The why of a CQ whose directive leaves the station out ('CL-039-03'); none for one for it.
+    fn not_for_us_why(
         &self,
         view: &View,
         st: &Station<'_>,
@@ -697,6 +706,7 @@ impl<'a> Evaluation<'a> {
         let differ = own.is_some() && other.is_some() && own != other;
         let listed = |words: &[String]| words.iter().any(|w| w.eq_ignore_ascii_case(directive));
         if (directive == "DX" && differ)
+            || own.is_some_and(|own| continent_code(own) == directive)
             || listed(&self.inputs.cq_words)
             || listed(&keys.cq_directives.included)
             || contest.is_some_and(|c| listed(&c.cq_words))
@@ -711,11 +721,16 @@ impl<'a> Evaluation<'a> {
         ))
     }
 
-    /// The why of a wanted station whose decoded message can be called ('CL-124-02').
-    /// The strategy and contest check the band first. A message addressed to the shack
+    /// The why of a wanted station that has its priority and whose decoded message can be called
+    /// ('CL-124-02'). The strategy and contest check the band. A message addressed to the shack
     /// can qualify even below the strategy's minimum SNR.
-    fn wanted_why(&self, view: &View, call: &str, snr_ok: bool) -> Option<String> {
+    fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
+        // A QSO with the station logged last would give no entry.
+        if st.is_logged_last || st.in_retry_pause {
+            return None;
+        }
         let my_call = self.inputs.my_call.as_str();
+        let call = st.call;
         let callable = passes_guard(call)
             && ((snr_ok && (view.cq || view.signoff_to_other(my_call, true))) || view.to(my_call));
         if !callable {
@@ -1002,8 +1017,27 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// The highlight of a RankedMessage that has its facts and its contest facts ('CL-055-07'): the
-    /// background of the selection's first entry that is on and applies.
+    /// The highlight now of a RankedMessage given before that keeps its grey: the colour and the
+    /// grey of a row must agree, also where an evaluation now would grey it otherwise.
+    pub(crate) fn highlight_anew(&self, given: &RankedMessage) -> Option<String> {
+        let message = &given.decoded_message;
+        let message_views = views(message);
+        let view = message_views
+            .iter()
+            .find(|v| v.addressee == given.dxpedition_addressee)?;
+        let calls_shack = message_views.iter().any(|v| v.to(&self.inputs.my_call));
+        let mut anew = self
+            .evaluate(std::slice::from_ref(message))
+            .entries
+            .into_iter()
+            .map(|e| e.message)
+            .find(|m| m.dxpedition_addressee == given.dxpedition_addressee)?;
+        anew.grey = given.grey;
+        self.highlight(&anew, view, calls_shack)
+    }
+
+    /// The highlight of a RankedMessage that has its grey, its facts and its contest facts
+    /// ('CL-055-07'): the background of the selection's first entry that is on and applies.
     fn highlight(&self, rm: &RankedMessage, view: &View, calls_shack: bool) -> Option<String> {
         let my_call = self.inputs.my_call.as_str();
         // Both RankedMessages of a DXpedition message go to the shack when either does.
@@ -1013,7 +1047,9 @@ impl<'a> Evaluation<'a> {
             HighlightClass::NamesOwnCallsign => {
                 !to_shack && view.named.iter().any(|c| c == my_call)
             }
-            HighlightClass::Cq => view.cq,
+            // WSJT-X colours every CQ. Here green means a CQ worth a call, so that the operator
+            // sees whom he can still work.
+            HighlightClass::Cq => view.cq && !rm.grey,
             // WSJT-X has no new multiplier colour. A contest CQ can add a multiplier
             // even in a country already worked, which the usual colours cannot show.
             HighlightClass::NewMultiplier => {

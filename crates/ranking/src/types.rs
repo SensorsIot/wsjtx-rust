@@ -110,7 +110,7 @@ impl WhyText {
     pub const REGION_TEXT: &str = "region";
     pub const BELOW_MIN_SNR: &str = "below min SNR";
     pub const NOT_NEW: &str = "not new";
-    pub const WORKED: &str = "worked on this band";
+    pub const WORKED: &str = "worked on this band and in this mode";
     pub const DXCC_ENTITY_LIST: &str = "country list";
     pub const STATE_LIST: &str = "state list";
     pub const CQ_DIRECTIVE: &str = "CQ target";

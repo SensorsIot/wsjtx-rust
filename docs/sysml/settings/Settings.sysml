@@ -1382,7 +1382,7 @@ package WsjtRustSettings {
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum cq {
-            doc /* Every CQ. */
+            doc /* Every CQ that is not grey ('CL-039-03'). */
         }
         enum newMultiplier {
             doc /* A CQ that brings a new Multiplier; a contest's class alone. */
