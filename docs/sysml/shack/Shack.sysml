@@ -364,8 +364,8 @@ package WsjtRustShack {
         }
         connection audioJournal connect [1] radioController.transmitterTwin.journalPort
             to [1] audioJournalPort {
-            doc /* The transmitter twin tells the shack each break in the sound of a message, for
-                   the journal. */
+            doc /* The transmitter twin tells the shack each break in the sound of a transmission,
+                   for the journal. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         connection messagesHeard connect [1..6] stations.bandPicture.decodedMessagePort

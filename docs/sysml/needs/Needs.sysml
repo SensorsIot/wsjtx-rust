@@ -140,7 +140,7 @@ package WsjtRustNeeds {
     }
 
     verification <'TC-000-023'>
-    'The audio drive brought in order from one message to the next, each at one level'
+    'The audio drive brought in order from one transmission to the next, each at one level'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -610,7 +610,8 @@ package WsjtRustNeeds {
     requirement <'FR-040'> 'What happened can be read afterwards' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
-             agent asked for and what its stations did, with the reason of each. */
+             agent asked for and what its stations did, with the reason of each, and what broke a
+             station's signal. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

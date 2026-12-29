@@ -208,46 +208,55 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-009-06'> 'The audio of a transmission played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST play only the approved station's audio after key
-             confirmation, at the applicable drive and within full scale, and a message as one
-             unbroken sound at one audio drive, the one that counts when its audio starts, from its
-             first sample played to its last. This depends neither on what else the radio
-             controller does meanwhile nor on the load of the PC.
+             confirmation, at the applicable drive and within full scale. It plays a transmission as
+             one unbroken sound at one audio drive: the drive that counts when its audio starts
+             holds from its first sample played to its last. This depends neither on what else the
+             radio controller does meanwhile nor on the load of the PC.
              The twin gives AudioStarted when it begins writing signal frames. A tone starts at its
              beginning, while a waveform skips both skipSamples and the samples elapsed waiting for
              the key, with no start if none remain; the samples it plays stay at their time. A
-             message that starts later than its first sample, for either reason, rises from nothing
-             as softly as one that starts with it.
+             transmission that starts later than its first sample, for either reason, rises from
+             nothing as softly as one that starts with it.
              Only a Tune tone and the tone of a level finding follow a change of their level while
              they sound. HaltAudio, withdrawn approval or loss or change of output discards at once
-             all audio that has not sounded, also where the output has the whole message already. */
+             all audio that has not sounded. */
         require 'CL-009-15' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-009-028'> 'A message sounds whole while the radio controller is held up' {
-        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        objective { verify 'CL-009-06'; }
-    }
-
-    verification <'TC-009-030'>
-    'A late message rises softly and keeps its samples at their time'
+    verification <'TC-009-028'>
+    'A transmission sounds whole while the radio controller is held up'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-009-06'; }
     }
 
-    requirement <'CL-009-18'> 'Each break in the sound of a message given for the journal' {
+    verification <'TC-009-030'>
+    'A late transmission rises softly and keeps its samples at their time'
+    {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* When the sound of a message breaks all the same ('CL-009-06'), the transmitter twin
-             MUST give the shack (journalPort) one AudioBreak for each break, as soon as it knows
-             of it, with the station whose message it was and the AudioBreakKind, so that the
-             operator sees whether his PC or the way to his radio disturbs his signal.
-             It is inProgram when the output had played all it was given before the message's end,
-             and reportedByWindows when Windows marks a break in the data of the radio's audio
-             input while the message sounds (AudioPacket::discontinuity at the currentSlice).
-             No break are a halt, a withdrawn approval, a loss or change of output, the first data
-             of an input just opened, and input the program itself was too slow to take. A tone
-             gives none. */
+        objective { verify 'CL-009-06'; }
+    }
+
+    requirement <'CL-009-18'> 'Each break in the sound of a transmission given for the journal' {
+        subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
+        doc /* When the sound of a transmission breaks all the same ('CL-009-06'), the transmitter
+             twin MUST give the shack (journalPort) one AudioBreak for each break, as soon as it
+             knows of it, with the station whose transmission it was and the AudioBreakKind, so
+             that the operator sees what disturbs his signal: with inProgram his PC or the program,
+             with reportedByWindows the way between Windows and his radio. The transmitter twin
+             learns of the latter from the currentSlice ('CL-009-19').
+             An intended end, by a halt, a withdrawn approval or a changed output, is no break, and
+             a tone gives none. */
+        require 'CL-009-19' { in :>> sliceTwin = transmitterTwin.currentSlice; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    requirement <'CL-009-19'> 'Each break Windows reports in the radio\'s sound passed on' {
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
+        doc /* The slice twin MUST give the transmitter twin (inputBreakPort) one InputBreak for
+             each break Windows reports in the sound its slice receives, as soon as it knows of it,
+             and none for a break the program itself caused. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -288,24 +297,24 @@ package WsjtRustRadioControllerRequirements {
              for working bands, station bands and bands with entries.
              Drive starts in automatic mode. The last successful meter reading selects manual
              mode if ALC is absent and automatic mode otherwise. Only manual mode accepts
-             SetAudioDrive within the AudioDrive range. A manual change for message audio applies
-             to the next transmission.
+             SetAudioDrive within the AudioDrive range. 'CL-009-06' says when a drive counts for a
+             transmission.
              With rememberTuneLevel on, settings also keep Tune levels by band and a change for
              the tuned band affects its tone. Without an entry the tone starts from the band's
              drive, subject to 'CL-044-21'. With the option off a change during a tone affects
              the tone alone.
-             Automatic correction never alters the drive of the message that sounds. What the
-             meters show in a message changes the drive of the band once, after its audio, for the
-             next message, down or up as far as the readings say. The correction aims at the power
-             target within the drive range, gives the ALC limit priority over raising power and
-             ignores the power meter at very low requested power. A fault-level SWR reading makes
-             no drive correction. */
+             In automatic mode the transmitter twin corrects the drive of the band once after the
+             audio of each transmission, by what the meters showed in it, down or up, towards the
+             power target within the drive range. The ALC limit has priority over more power, and a
+             raise is limited so that a power meter that reads too low cannot drive the radio far
+             beyond the ALC limit. The power meter is ignored at very low requested power, and a
+             fault-level SWR reading makes no correction. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-038'>
-    'From 0 dB the ALC within its limit in the third message at the latest'
+    'Each transmission unbroken at one level, and the ALC brought within its limit after a few'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-12'; verify 'CL-009-06'; }
@@ -643,23 +652,15 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST give AudioEnded audioTailMs after the output reports the
-             last frame of a waveform played, so that the sound still on its way has left the radio
-             before the PTT is released. The approval and the key stay meanwhile.
-             An audio halt, withdrawn approval, loss or close discards unplayed frames and ends
-             this time at once, without an AudioEnded. */
-        @DiffersFromSource {
-            what = "WSJT-X starts its wait of 200 ms (TxPlaybackDiagnostics::decisionFor, "
-                + "tail_ms; MainWindow::stopTx, ptt0Timer) at the end of its transmit time by the "
-                + "clock, 1.0 s plus the frame length after the period start (tx_duration), which "
-                + "lies after the last sample; the transmitter twin counts the same time from the "
-                + "last sample played, which it knows.";
-        }
+        doc /* The transmitter twin MUST give AudioEnded once the sound of the last frame of a
+             waveform has left the radio, so that the PTT is not released before, and before
+             transmit's release deadline ('CL-009-03'). The approval and the key stay meanwhile.
+             Audio discarded by 'CL-009-06' gives no AudioEnded. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-031'>
-    'The PTT released after the end of a message has left the radio'
+    'The PTT released after the end of a transmission has left the radio'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-009-15'; verify 'CL-008-09'; }

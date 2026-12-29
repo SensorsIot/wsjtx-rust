@@ -76,6 +76,12 @@ package WsjtRustRadioController {
         part transmitterTwin : TransmitterTwin {
             ref part :>> currentSlice :> sliceTwins;
         }
+        connection inputBreaks connect [1..6] sliceTwins.inputBreakPort
+            to [1] transmitterTwin.inputBreakPort {
+            doc /* Each slice twin tells the transmitter twin each break Windows reports in the
+                   sound its slice receives. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute retryAfterMs : Integer[0..1] {
             doc /* The length of the current retry wait in milliseconds, absent outside a wait.
                  It does not count down. */
@@ -115,6 +121,9 @@ package WsjtRustRadioController {
         port audioPacketPort : ~AudioPacketPort;
         port bandChoicePort : BandChoicePort;
         port sliceTwinTimePort : ~SliceTwinTimePort;
+        port inputBreakPort : InputBreakPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute letter : String;
         bind letter = stationPort.letter;
         attribute attached : Boolean {
@@ -183,6 +192,9 @@ package WsjtRustRadioController {
         port transmissionAudioPort : ~TransmissionAudioPort[1..6];
         port transmitterStatusPort : TransmitterStatusPort;
         port audioFramePort : AudioFramePort;
+        port inputBreakPort : ~InputBreakPort[1..6] {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         port journalPort : AudioJournalPort {
             @BuildStatus { build = BuildProgress::planned; }
         }
@@ -229,11 +241,6 @@ package WsjtRustRadioController {
         }
         attribute retryAfterMs : Integer[0..1];
         attribute outputAudioEndpoint : String[0..1];
-        attribute audioTailMs : Integer = 200 {
-            doc /* From the last frame of a waveform played to its AudioEnded ('CL-009-15'). It
-                 ends before transmit's release deadline ('CL-009-03'). */
-            @BuildStatus { build = BuildProgress::planned; }
-        }
         bind transmitterStatusPort.audioDrives = audioDrives;
         bind transmitterStatusPort.toneLevel = toneLevel;
         bind transmitterStatusPort.tuneLevels = tuneLevels;
@@ -688,24 +695,37 @@ package WsjtRustRadioController {
         attribute samples : Real[1..*];
     }
 
+    port def InputBreakPort {
+        doc /* Written from the slice twin's side: each break Windows reports in the sound its slice
+               receives goes out ('CL-009-19'). The transmitter twin uses the conjugate, one port
+               for each slice twin. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out item inputBreak : InputBreak;
+    }
+
+    item def InputBreak {
+        doc /* Windows has reported one break in the sound received from the radio. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
     port def AudioJournalPort {
-        doc /* Written from the transmitter twin's side: each break in the sound of a message goes
-               out, for the journal ('CL-009-18'). The shack uses the conjugate. */
+        doc /* Written from the transmitter twin's side: each break in the sound of a transmission
+               goes out, for the journal ('CL-009-18'). The shack uses the conjugate. */
         @BuildStatus { build = BuildProgress::planned; }
         out item audioBreak : AudioBreak;
     }
 
     item def AudioBreak {
-        doc /* One break in the sound of a message. */
+        doc /* One break in the sound of a transmission. */
         @BuildStatus { build = BuildProgress::planned; }
         attribute stationLetter : String {
-            doc /* The station whose message it was. */
+            doc /* The station whose transmission it was. */
         }
         attribute kind : AudioBreakKind;
     }
 
     enum def AudioBreakKind {
-        doc /* Where a break in the sound of a message was found ('CL-009-18'). */
+        doc /* Where a break in the sound of a transmission was found ('CL-009-18'). */
         @BuildStatus { build = BuildProgress::planned; }
         enum inProgram;
         enum reportedByWindows;

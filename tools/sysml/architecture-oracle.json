@@ -402,6 +402,9 @@
       ["stations.ui.controls.haltRequestPort", "haltRequestPort"],
       ["stations.ui.controls.logAgainPort", "shackLog.logAgainPort"]
     ],
+    "ShackEnvironment.shack.radioController": [
+      ["sliceTwins.inputBreakPort", "transmitterTwin.inputBreakPort"]
+    ],
     "ShackEnvironment.shack.stations": [
       ["auto.autoStatusPort", "ui.controls.autoStatusPort"],
       ["auto.startPort", "qso.startPort"],
@@ -459,6 +462,7 @@
     "WsjtRustRadioController::AudioPacketPort": {"items": {"audioPacket": ["out", "WsjtRustRadioController::AudioPacket"]}},
     "WsjtRustRadioController::BandChoicePort": {"items": {"chooseBand": ["in", "WsjtRustRadioController::ChooseBand"]}},
     "WsjtRustRadioController::CatPort": {"items": {"closeSlice": ["in", "WsjtRustRadioController::CloseSlice"], "key": ["in", "WsjtRustRadioController::KeyRadio"], "openSlice": ["in", "WsjtRustRadioController::OpenSlice"], "release": ["in", "WsjtRustRadioController::ReleaseRadio"]}},
+    "WsjtRustRadioController::InputBreakPort": {"items": {"inputBreak": ["out", "WsjtRustRadioController::InputBreak"]}},
     "WsjtRustRadioController::RadioControllerPort": {"items": {"sliceLostAnswer": ["in", "WsjtRustRadioController::SliceLostAnswer"]}},
     "WsjtRustRadioController::RadioHaltPort": {"items": {"haltCauseSeen": ["out", "WsjtRustRadioController::HaltCauseSeen"], "haltTransmitter": ["in", "WsjtRustRadioController::HaltTransmitter"]}},
     "WsjtRustRadioController::SliceAudioPort": {"items": {"audioBlock": ["out", "WsjtRustRadioController::AudioBlock"]}},
@@ -567,10 +571,12 @@
     "ShackEnvironment.shack.radioController.settingsPort": "~WsjtRustSettings::SettingsPort",
     "ShackEnvironment.shack.radioController.sliceTwins.audioPacketPort": "~WsjtRustRadioController::AudioPacketPort",
     "ShackEnvironment.shack.radioController.sliceTwins.bandChoicePort": "WsjtRustRadioController::BandChoicePort",
+    "ShackEnvironment.shack.radioController.sliceTwins.inputBreakPort": "WsjtRustRadioController::InputBreakPort",
     "ShackEnvironment.shack.radioController.sliceTwins.sliceAudioPort": "WsjtRustRadioController::SliceAudioPort",
     "ShackEnvironment.shack.radioController.sliceTwins.sliceTwinTimePort": "~WsjtRustShackTime::SliceTwinTimePort",
     "ShackEnvironment.shack.radioController.sliceTwins.stationPort": "~WsjtRustRadioController::SlicePort",
     "ShackEnvironment.shack.radioController.transmitterTwin.audioFramePort": "WsjtRustRadioController::AudioFramePort",
+    "ShackEnvironment.shack.radioController.transmitterTwin.inputBreakPort": "~WsjtRustRadioController::InputBreakPort",
     "ShackEnvironment.shack.radioController.transmitterTwin.journalPort": "WsjtRustRadioController::AudioJournalPort",
     "ShackEnvironment.shack.radioController.transmitterTwin.transmissionAudioPort":"~WsjtRustTransmit::TransmissionAudioPort",
     "ShackEnvironment.shack.radioController.transmitterTwin.transmitterSlicePort": "~WsjtRustTransmit::TransmitterSlicePort",

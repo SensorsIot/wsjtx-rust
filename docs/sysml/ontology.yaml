@@ -390,11 +390,12 @@ journal:
   group: thing
   is: "The file in which the shack writes, one line for each event with its UTC time and, where it
     is of one, its station, what the operator or an agent asked for, what came of it, what the
-    stations did, and why."
-  for: "Why a station was or was not called can be read afterwards."
+    stations did, and why, and what broke a station's signal."
+  for: "Why a station was or was not called, and what broke a station's signal, can be read
+    afterwards."
   limits: "It stands in the folder Logs of the dataDirectory and never leaves the PC by itself. Not
-    every decoded message is in it, but each break in the sound of a message is. Each reason in
-    it comes from the part that decided. No part reads it, and nothing waits for it."
+    every decoded message is in it, but each break in the sound of a transmission is. Each reason
+    in it comes from the part that decided. No part reads it, and nothing waits for it."
   not: [ShackLog, radio link log]
   source: "ours"
 
@@ -1011,7 +1012,7 @@ transmission:
   limits: "It starts in the next own period inside its start window. Once started it runs to its
     end: Halt QSO, the QSO's end and a changed message let it finish; only a halt of the
     station's life or the transmitter twin's refusal ends it at once. It keeps the OperatingMode
-    and the audio drive of its start."
+    of its start."
   not: [Message, Tune]
   replaces: [Tx (as a transmission)]
   source: "amateur radio usage"
@@ -1625,10 +1626,10 @@ audio drive:
   for: "Each band gets the drive its radio needs without overdriving, one for all stations."
   limits: "The transmitter twin owns it, one level for each band; the settings keep it from one
     run to the next. In manual LevelMode only the operator sets it; in automatic a level finding
-    finds it and the meters correct it from one message to the next, towards the power target. It
-    is fixed for a message at its start: what the meters show in a message and a change by the
-    operator count from the next one; a Tune tone follows every change at once. 0 dB is full
-    scale. No station has a level of its own."
+    finds it and the meters correct it from one transmission to the next, towards the power
+    target. It is fixed for a transmission when its audio starts: what the meters show in a
+    transmission and a change by the operator count from the next one; a Tune tone follows every
+    change at once. 0 dB is full scale. No station has a level of its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
