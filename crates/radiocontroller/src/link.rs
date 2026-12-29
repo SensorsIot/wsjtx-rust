@@ -260,16 +260,15 @@ impl Link {
                 return Searched::Stopped;
             }
             self.with(|core| {
-                let place = found.as_ref().map(|at| at.place.clone());
                 let radio = core.settings.radio.clone().filter(|_| found.is_some());
-                core.search_ended(radio, place);
+                core.search_ended(radio);
             });
         } else {
             let found = self.search_flex().await;
             if self.with(|core| core.closing()) {
                 return Searched::Stopped;
             }
-            self.with(|core| core.search_ended(found, None));
+            self.with(|core| core.search_ended(found));
         }
         Searched::Done
     }

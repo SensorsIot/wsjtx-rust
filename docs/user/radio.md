@@ -27,11 +27,16 @@ Press **Settings** at the top of the page and choose the tab **Radio**.
 
 1. In **Radio**, choose your model, for example "Icom IC-7300". You need not name a serial port or a speed:
    the program looks for the radio itself, which can take a little while.
-2. In **Soundcard input**, choose the sound that comes from the radio. The IC-7300 is a "USB Audio CODEC".
-3. In **Soundcard output**, choose the same device. **Do not choose the loudspeakers of the PC.** Once the
-   radio is found and its sound is open, the line "Radio not ready" goes away.
-4. If the radio is not in these lists, connect it and press **Refresh**.
-5. Press **Close**.
+2. Wait until **Soundcard input** and **Soundcard output** show the sound of the radio. The program chooses
+   both itself once it has found the radio. The line "Radio not ready" then goes away.
+3. Press **Close**.
+
+You can plug the radio into another USB socket at any time: the program finds it and its sound again. A sound
+device that you choose yourself stays chosen as long as it is connected.
+
+If a soundcard line stays empty or says "not present", the program cannot tell which sound is the radio's.
+Choose it yourself, for the input and for the output: the IC-7300 is a "USB Audio CODEC". **Do not choose the
+loudspeakers of the PC.** If the radio is not in the lists, connect it and press **Refresh**.
 
 The page now shows the station with its waterfall. Choose the **Mode**, FT8 or FT4, and then the **Band**. Where
 a band has several frequencies, the list shows each: the usual one for FT8 on 20 m is "20m · 14.074000 MHz".
@@ -39,7 +44,8 @@ Within about half a minute, the stations heard appear under Band Activity, if th
 
 If the line "Radio not ready" stays, it names the reason. At "no link to the radio", look whether another program
 uses the radio, for example WSJT-X or a log program: only one can. The PC may also lack the USB driver, which
-Icom offers for the IC-7300. At "the soundcard input is not open", choose the sound again.
+Icom offers for the IC-7300. At "the soundcard input is not open" or "the soundcard output is not
+open", look in **Settings**, tab **Radio**, whether the radio's sound is chosen there.
 
 ## Set the output power
 

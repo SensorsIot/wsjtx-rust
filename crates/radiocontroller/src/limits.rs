@@ -77,6 +77,12 @@ pub mod cat_link {
     pub const FAILED_READINGS: i64 = 3;
 }
 
+pub mod port_search {
+    /// Windows can list a port that has just come before it lets a program open it.
+    pub const OPENINGS_MAX: usize = 3;
+    pub const REOPEN_MS: i64 = 1000;
+}
+
 pub mod radio_link_log {
     pub const FILE_NAME: &str = "radio-link.log";
     pub const ROTATE_BYTES: u64 = 4_194_304;
