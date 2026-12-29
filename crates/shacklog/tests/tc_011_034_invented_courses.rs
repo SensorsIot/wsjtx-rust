@@ -1135,7 +1135,7 @@ impl Play {
         }
     }
 
-    /// What this source gave can no longer come into the log.
+    /// Takes away what this source gave: from now on it cannot bring a QSO into the log.
     fn forget(&mut self, source: Source, of: impl Fn(&Key) -> bool) {
         for (_, known) in self.known.iter_mut().filter(|(key, _)| of(key)) {
             known.given.retain(|(s, _)| *s != source);
