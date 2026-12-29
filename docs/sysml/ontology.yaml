@@ -1365,10 +1365,11 @@ duplicate QSO:
 
 CQ directive:
   group: value
-  is: "The word of a CQ between CQ and the callsign that says whom it is for, such as DX or
-    POTA."
+  is: "The word or the digits of a CQ between CQ and the callsign that say whom it is for or what
+    it is about, such as DX or POTA."
   for: "A station calls no CQ that leaves it out, and the operator can ask for CQs of an event."
-  limits: "Ranking judges it by the continents, the shack's CQ words and the selection's."
+  limits: "It leaves a station out only by naming somebody else. Ranking judges it, and a word the
+    shack or the selection accepts leaves nobody out."
   source: "amateur radio usage"
 
 # --- The station's values ---
