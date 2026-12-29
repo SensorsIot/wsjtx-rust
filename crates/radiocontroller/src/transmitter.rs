@@ -126,8 +126,7 @@ impl Core {
     pub(crate) fn radio_not_ready(&self) -> Vec<RadioNotReady> {
         let transmitter = &self.transmitter;
         let linked = self.linked() && !self.closing();
-        let link_missing =
-            !linked || !transmitter.released_on_link || (self.on_cat() && !self.output.is_open());
+        let link_missing = !linked || !transmitter.released_on_link;
         [
             (RadioNotReady::LinkMissing, link_missing),
             (
@@ -137,6 +136,10 @@ impl Core {
             (
                 RadioNotReady::AudioInputMissing,
                 linked && self.audio_input_missing(),
+            ),
+            (
+                RadioNotReady::AudioOutputMissing,
+                linked && self.on_cat() && !self.output.is_open(),
             ),
             (
                 RadioNotReady::KeyNotConfirmed,
@@ -333,6 +336,7 @@ impl Core {
 
     /// The link begins to close: no approval and no check in its steps outlasts it.
     pub(crate) fn link_closes(&mut self) {
+        self.radio_place = None;
         self.take_approval_back(TransmitterRefusal::RadioNotReady);
         if self.ending
             || self

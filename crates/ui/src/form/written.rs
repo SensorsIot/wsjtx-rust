@@ -264,6 +264,7 @@ choice!(RadioNotReady {
     LinkMissing,
     CannotKey,
     AudioInputMissing,
+    AudioOutputMissing,
     KeyNotConfirmed,
     ValueNotSetBack,
     LinkError,

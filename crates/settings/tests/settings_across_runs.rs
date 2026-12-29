@@ -221,6 +221,202 @@ fn an_absent_input_keeps_its_own_name_after_a_failed_read() {
     assert_eq!(next.audio_endpoints[0].name.as_deref(), Some("New name"));
 }
 
+/// Where the radio of these tests is attached.
+fn place_of_the_radio() -> RadioPlace {
+    RadioPlace {
+        container: Some("{container of the radio}".into()),
+        usb_parent: Some("USB\\VID_08BB&PID_2901\\radio".into()),
+        model: Some("Icom IC-7300".into()),
+    }
+}
+
+/// The same sound device as one of the radio's own.
+fn of_the_radio(endpoint: ReadAudioEndpoint) -> ReadAudioEndpoint {
+    let place = place_of_the_radio();
+    ReadAudioEndpoint {
+        container_id: place.container,
+        usb_parent: place.usb_parent,
+        ..endpoint
+    }
+}
+
+/// The radio answers, and the settings read the sound devices; the read, still open.
+#[track_caller]
+fn radio_answers(bench: &mut Bench) -> ReadId {
+    let before = bench.read_count();
+    bench.radio_at(Some(place_of_the_radio()));
+    assert_eq!(
+        bench.read_count(),
+        before + 1,
+        "read when the radio answers"
+    );
+    bench.last_read()
+}
+
+fn names(input: &str, output: &str) -> Vec<SettingChange> {
+    vec![
+        SettingChange::InputAudioEndpoint(Some(input.into())),
+        SettingChange::OutputAudioEndpoint(Some(output.into())),
+    ]
+}
+
+#[track_caller]
+fn assert_chosen(bench: &Bench, input: Option<&str>, output: Option<&str>, why: &str) {
+    let v = bench.values();
+    let chosen = (
+        v.input_audio_endpoint.as_deref(),
+        v.output_audio_endpoint.as_deref(),
+    );
+    assert_eq!(chosen, (input, output), "{why}");
+}
+
+// The program must not take away a sound device the operator uses, nor guess between two: he would
+// hear or transmit on another one than he chose.
+// Proves: TC-022-024
+#[test]
+fn a_present_choice_stays_and_one_that_is_gone_is_replaced_only_by_the_radios_single_device() {
+    let folder = TestFolder::new();
+    let mut bench = start_new(folder.path());
+    assert_taken(&bench.save(names("other-in", "gone-out")));
+    let revision = bench.values().revision;
+    let inputs = || {
+        vec![
+            input("other-in", "Another receiver"),
+            of_the_radio(input("radio-in", "USB Audio CODEC")),
+        ]
+    };
+    let with_outputs = |outputs: Vec<ReadAudioEndpoint>| [inputs(), outputs].concat();
+
+    let read = radio_answers(&mut bench);
+    let two = vec![
+        of_the_radio(output("radio-out-1", "USB Audio CODEC")),
+        of_the_radio(output("radio-out-2", "USB Audio CODEC")),
+    ];
+    bench.reading(read, with_outputs(two), false);
+    let left = "two of the radio: the operator chooses";
+    assert_chosen(&bench, Some("other-in"), Some("gone-out"), left);
+
+    let read = bench.reads_again();
+    let none = vec![output("speaker", "Speaker")];
+    bench.reading(read, with_outputs(none), false);
+    let left = "none of the radio: the operator chooses";
+    assert_chosen(&bench, Some("other-in"), Some("gone-out"), left);
+    let listed = bench.values().audio_endpoints;
+    let gone = listed.iter().find(|e| e.id == "gone-out");
+    assert!(
+        gone.is_some_and(|e| !e.present),
+        "the page says that the chosen output is not there: {listed:?}"
+    );
+
+    let read = bench.reads_again();
+    let one = vec![of_the_radio(output("radio-out-1", "USB Audio CODEC"))];
+    bench.reading(read, with_outputs(one), false);
+    let taken = "the output is the radio's one, and the operator's present input stays";
+    assert_chosen(&bench, Some("other-in"), Some("radio-out-1"), taken);
+    assert_eq!(bench.values().revision, revision);
+    assert_chosen(
+        &bench.next_start(),
+        Some("other-in"),
+        Some("radio-out-1"),
+        "the same after a restart",
+    );
+}
+
+// Another sound device in the middle of a transmission would send the rest of it elsewhere, with the
+// radio keyed.
+// Proves: TC-022-024
+#[test]
+fn no_sound_device_changes_on_the_air_or_in_a_tune_and_it_does_afterwards() {
+    type Sets = fn(&mut ShackState, bool);
+    let on_air: Sets = |s, on| s.on_air_at_stations = vec![on];
+    let tune: Sets = |s, on| s.tune_on_at_stations = vec![on];
+    for (what, attribute, sets) in [
+        ("on the air", ShackAttribute::OnAirAtStations, on_air),
+        ("in a Tune", ShackAttribute::TuneOnAtStations, tune),
+    ] {
+        let folder = TestFolder::new();
+        let mut bench = start_new(folder.path());
+        assert_taken(&bench.save(names("old-in", "old-out")));
+        let there = || {
+            vec![
+                of_the_radio(input("radio-in", "USB Audio CODEC")),
+                of_the_radio(output("radio-out", "USB Audio CODEC")),
+            ]
+        };
+        let looks_again = |bench: &mut Bench| {
+            let before = bench.read_count();
+            bench.wait_elapses();
+            if bench.read_count() > before {
+                bench.reading(bench.last_read(), there(), false);
+            }
+        };
+
+        let read = radio_answers(&mut bench);
+        bench.shack(attribute, |s| sets(s, true));
+        bench.reading(read, there(), false);
+        assert_chosen(&bench, Some("old-in"), Some("old-out"), what);
+        looks_again(&mut bench);
+        assert_chosen(&bench, Some("old-in"), Some("old-out"), what);
+
+        bench.shack(attribute, |s| sets(s, false));
+        looks_again(&mut bench);
+        let after = format!("taken once the station is no longer {what}");
+        assert_chosen(&bench, Some("radio-in"), Some("radio-out"), &after);
+    }
+}
+
+// Windows can bring the sound of a radio seconds after its serial port, and the operator may be saving
+// a setting just then: the station must hear by itself, and his edit must not be refused or lost.
+// Proves: TC-022-024
+#[test]
+fn devices_that_come_late_are_taken_and_edits_made_at_the_same_moment_are_kept() {
+    let folder = TestFolder::new();
+    let mut bench = start_new(folder.path());
+    let revision = bench.values().revision;
+    let read = radio_answers(&mut bench);
+    bench.reading(read, vec![], false);
+    assert_chosen(&bench, None, None, "no sound device is there yet");
+
+    // The edit comes while the program's own choice is being kept.
+    let read = bench.reads_again();
+    let radio_in = of_the_radio(input("radio-in", "USB Audio CODEC"));
+    bench
+        .settings
+        .audio_endpoints_reading(AudioEndpointsReading {
+            read,
+            endpoints: vec![radio_in.clone()],
+            failed: false,
+        });
+    assert!(bench.settings.saving(), "the choice is being kept");
+    let edit = save(Some(revision), vec![callsign("K1ABC")]);
+    let before = bench.answer_count();
+    bench.send(op(), edit.clone());
+    bench.finish_keepings();
+    assert_taken(&bench.answer_since(before, op(), &edit));
+    assert_chosen(&bench, Some("radio-in"), None, "the input has come");
+    assert_eq!(bench.values().callsign, "K1ABC");
+    assert_eq!(bench.values().revision, revision + 1, "the edit alone");
+
+    // The edit comes just before the reading from which the program chooses.
+    let read = bench.reads_again();
+    let edit = save(Some(revision + 1), vec![callsign("K2ABC")]);
+    let before = bench.answer_count();
+    bench.send(op(), edit.clone());
+    let radio_out = of_the_radio(output("radio-out", "USB Audio CODEC"));
+    bench.reading(read, vec![radio_in, radio_out], false);
+    assert_taken(&bench.answer_since(before, op(), &edit));
+
+    let restarted = bench.next_start();
+    assert_chosen(
+        &restarted,
+        Some("radio-in"),
+        Some("radio-out"),
+        "both devices, also after a restart",
+    );
+    assert_eq!(restarted.values().callsign, "K2ABC");
+    assert_eq!(restarted.values().revision, revision + 2, "the edits alone");
+}
+
 // Working one call must leave the operator waiting for other calls that match the pattern.
 // Proves: TC-022-020
 #[test]

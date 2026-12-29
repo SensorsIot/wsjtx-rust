@@ -37,8 +37,11 @@ package WsjtRustRadioControllerRequirements {
              CAT discovery needs a named serial model and a dial answer. It tries the saved
              attachment first where possible and asks settings to keep changes to the answering
              port, its identity and rate. The rates shared with settings are 115200, 57600,
-             38400, 19200, 9600, 4800, 2400 and 1200 baud. A failed search during a retry leaves
-             the earlier result in place.
+             38400, 19200, 9600, 4800, 2400 and 1200 baud. A serial port that was not
+             there when the last search began, or that comes during a search, is asked before all
+             ports still to be asked, also where it failed before it went, and the radio's kept
+             port (catPlace) first. A failed search during a retry leaves the earlier result in
+             place.
              The radio's abilities and ranges come from its last report or the answering CAT
              model. An absent receive range or empty transmit list imposes no restriction of its
              own. */
@@ -572,10 +575,17 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-044-24'> 'Where the radio is attached' {
         subject link : WsjtRustRadioController::CatLink;
         doc /* The cat connection MUST give settings the CAT model and available container and
-             USB parent from the successful search so settings can identify the radio's
-             AudioEndpoints. Without a CAT result radioPlace is absent. */
+             USB parent of the radio's port (radioPlace) each time the radio through CAT answers,
+             also at its kept place (catPlace), so settings can identify the radio's
+             AudioEndpoints. Without a CAT result and while the link is missing, radioPlace
+             is absent, so that each return of the radio reaches the settings as a change. */
         require 'CL-044-22' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-044-039'> 'A serial port that comes back is asked next' {
+        subject radioController : WsjtRustRadioController::RadioController;
+        objective { verify 'CL-044-15'; }
     }
 
     requirement <'CL-008-02'> 'The slice audio' {

@@ -427,9 +427,22 @@ impl Course {
         self.program.audio.output_there(false);
         self.run_until("the audio missing on the page", 5 * STEP_MS, |p| {
             let reasons = p.radio_not_ready();
-            let named = [RadioNotReady::LinkMissing, RadioNotReady::AudioInputMissing];
+            let named = [
+                RadioNotReady::AudioOutputMissing,
+                RadioNotReady::AudioInputMissing,
+            ];
             named.iter().all(|r| reasons.contains(r)) && !p.on_air(A) && !p.keyed()
         });
+        let reasons = self.program.radio_not_ready();
+        assert!(
+            !reasons.contains(&RadioNotReady::LinkMissing),
+            "the radio answers, and the page does not say that the link is missing: {reasons:?}"
+        );
+    }
+
+    /// The input AudioEndpoint alone comes back.
+    pub fn input_comes_back(&self) {
+        self.program.audio.input_there(true);
     }
 
     pub fn audio_comes_back(&self) {

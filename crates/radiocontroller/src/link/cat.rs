@@ -1,26 +1,22 @@
 //! A radio through CAT: one exchange at a time through Hamlib ('CL-008-06'), its search on the
 //! serial ports ('CL-044-15', 'CL-044-22') and its values.
 
-use wsjt_rust_settings::{at_same_place, CatPlace, RadioPlace, StationLetter, SERIAL_RATES};
+use std::collections::VecDeque;
+
+use wsjt_rust_settings::{at_same_place, CatPlace, StationLetter, SERIAL_RATES};
 
 use super::{again, stopped, By, Fail, Kept, Link, Stop, Until, Value, OTHER};
 use crate::core::{Core, Port};
 use crate::hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, Meter, RegisteredRig,
 };
-use crate::limits::{cat_link, keying_limits, link_times, radio_mode_limits};
+use crate::limits::{cat_link, keying_limits, link_times, port_search, radio_mode_limits};
 use crate::seams::RadioLinkLine;
 use crate::serial_ports::{entries, SerialPortEntry};
 use crate::values::{MeterReadings, RadioAbility};
 
 /// The one slice of a radio through CAT.
 const SLICE: StationLetter = StationLetter::A;
-
-/// Where the radio answered.
-pub(super) struct FoundAt {
-    pub(super) place: RadioPlace,
-    dial_hz: f64,
-}
 
 /// How the radio was asked for on a serial port at a rate.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -380,49 +376,48 @@ impl Link {
         asked
     }
 
-    async fn read_serial_ports(&self) -> Vec<SerialPortEntry> {
+    /// The serial ports there now; none where they could not be read.
+    async fn read_serial_ports(&self) -> Option<Vec<SerialPortEntry>> {
         self.with(|core| core.seams.serial_ports.begin_reading());
         let reading = self.until(|core| core.seams.serial_ports.reading()).await;
-        let ports = reading.map(entries).unwrap_or_default();
-        self.with(|core| core.serial_ports.clone_from(&ports));
+        let ports = reading.map(entries).ok();
+        self.with(|core| core.serial_ports = ports.clone().unwrap_or_default());
         ports
     }
 
-    /// Searches for the radio the settings name on the serial ports: first at the kept place
-    /// (catPlace) unless `kept_asked`, then on every port at every rate without the kept port at
-    /// the kept rate. The port where it answers stays open for the link of an attempt.
-    pub(super) async fn search_ports(&self, for_link: bool, kept_asked: bool) -> Option<FoundAt> {
+    /// Searches for the radio the settings name on the serial ports, in the order of PortSearch,
+    /// and gives its dial frequency. The kept place is left out where it was just asked
+    /// (`kept_asked`). The port where the radio answers stays open for the link of an attempt.
+    pub(super) async fn search_ports(&self, for_link: bool, kept_asked: bool) -> Option<f64> {
         self.with(|core| core.cat.found = None);
-        let ports = self.read_serial_ports().await;
+        let ports = self.read_serial_ports().await?;
         let rig = self.with(|core| core.named_rig())?;
-        let model = self.with(|core| core.settings.radio.as_ref().map(|r| r.model.clone()));
         let kept = self.with(|core| core.settings.cat_place.clone());
-        let kept = kept.and_then(|k| Some((kept_port(&ports, &k)?.clone(), k.serial_rate)));
+        let before = self.with(|core| core.cat.searched_ports.replace(ports.clone()));
         let rates = SERIAL_RATES
             .into_iter()
-            .filter(|r| (rig.lowest_serial_rate..=rig.highest_serial_rate).contains(r));
-        let is_kept = |port: &SerialPortEntry, rate: i64| {
-            kept.as_ref()
-                .is_some_and(|(k, kept_rate)| k.name == port.name && *kept_rate == rate)
-        };
-        let first = kept.clone().filter(|_| !kept_asked);
-        let in_order = ports
-            .iter()
-            .flat_map(|port| rates.clone().map(move |rate| (port.clone(), rate)))
-            .filter(|(port, rate)| !is_kept(port, *rate));
-        let mut failed: Vec<String> = Vec::new();
-        for (port, rate) in first.into_iter().chain(in_order) {
-            if failed.contains(&port.name) {
-                continue;
-            }
+            .filter(|r| (rig.lowest_serial_rate..=rig.highest_serial_rate).contains(r))
+            .collect();
+        let mut search = PortSearch::new(ports, before.as_deref(), kept, rates, kept_asked);
+        while let Some((port, rate)) = search.next.pop_front() {
             if self.with(|core| core.closing()) || !self.port_is_free().await {
                 return None;
             }
             match self.ask(&rig, &port.name, rate, OTHER).await {
                 Asked::NotHere => {}
-                Asked::PortFails => failed.push(port.name),
+                Asked::PortFails => {
+                    if search.port_failed(port, rate) {
+                        let waited = self.wait(port_search::REOPEN_MS, By::Nothing).await;
+                        waited.ok()?;
+                    }
+                }
                 Asked::Nowhere => return None,
                 Asked::Answers { dial_hz } => {
+                    self.with(|core| {
+                        let place = cat_place(&port, rate);
+                        core.cat.found = Some(place.clone());
+                        core.answered_at(place);
+                    });
                     if !for_link {
                         let asked = self.now();
                         let over = move |core: &Core| {
@@ -430,18 +425,16 @@ impl Link {
                         };
                         self.close_port(over).await;
                     }
-                    self.with(|core| {
-                        let place = cat_place(&port, rate);
-                        core.cat.found = Some(place.clone());
-                        core.answered_at(place);
-                    });
-                    let place = RadioPlace {
-                        container: port.container,
-                        usb_parent: port.usb_parent,
-                        model,
-                    };
-                    return Some(FoundAt { place, dial_hz });
+                    return Some(dial_hz);
                 }
+            }
+            if self.with(|core| core.closing()) {
+                return None;
+            }
+            // One question can take seconds, and a search of every port minutes: a port that comes
+            // meanwhile is most likely the radio's.
+            if let Some(ports) = self.read_serial_ports().await {
+                search.ports_now(ports);
             }
         }
         None
@@ -481,13 +474,17 @@ impl Link {
         // After a search that found none, only the kept place is asked.
         let mut kept_asked = false;
         if let Some(kept) = self.with(|core| core.settings.cat_place.clone()) {
-            let ports = self.read_serial_ports().await;
+            let ports = self.read_serial_ports().await.unwrap_or_default();
             if let Some(port) = kept_port(&ports, &kept) {
-                kept_asked = true;
                 let rate = kept.serial_rate;
-                if let Asked::Answers { dial_hz } = self.ask(&rig, &port.name, rate, until).await {
-                    self.with(|core| core.answered_at(cat_place(port, rate)));
-                    return self.cat_linked(dial_hz);
+                match self.ask(&rig, &port.name, rate, until).await {
+                    Asked::Answers { dial_hz } => {
+                        self.with(|core| core.answered_at(cat_place(port, rate)));
+                        return self.cat_linked(dial_hz);
+                    }
+                    // The radio itself was not asked: the search opens the port again.
+                    Asked::PortFails => {}
+                    Asked::NotHere | Asked::Nowhere => kept_asked = true,
                 }
             }
         }
@@ -496,15 +493,15 @@ impl Link {
         }
         let found = self.search_ports(true, kept_asked).await;
         self.with(|core| core.failed_at_ms = core.now());
-        let Some(found) = found else {
+        let Some(dial_hz) = found else {
             *searched = true;
             return false;
         };
         self.with(|core| {
             let radio = core.settings.radio.clone();
-            core.search_ended(radio, Some(found.place));
+            core.search_ended(radio);
         });
-        self.cat_linked(found.dial_hz)
+        self.cat_linked(dial_hz)
     }
 
     fn cat_linked(&self, dial_hz: f64) -> bool {
@@ -792,6 +789,113 @@ fn must_be_set(kept: Kept, desired: Value) -> bool {
         Kept::Dial | Kept::SecondVfo => true,
         Kept::Split => desired == Value::Switch(true),
         Kept::RadioMode | Kept::Vox | Kept::Power => false,
+    }
+}
+
+/// What a search still asks: each serial port at each rate. The kept place comes first, then the
+/// ports that were not there when the search before began, then the others. A port that comes during
+/// the search goes before all that are left, also one that was asked before it went ('CL-044-15').
+struct PortSearch {
+    /// The serial ports there at the last reading.
+    ports: Vec<SerialPortEntry>,
+    kept: Option<CatPlace>,
+    rates: Vec<i64>,
+    next: VecDeque<(SerialPortEntry, i64)>,
+    /// The names of the kept port and of the new ones, once for each time one is opened again after
+    /// its opening failed.
+    reopenings: Vec<String>,
+}
+
+impl PortSearch {
+    fn new(
+        ports: Vec<SerialPortEntry>,
+        before: Option<&[SerialPortEntry]>,
+        kept: Option<CatPlace>,
+        rates: Vec<i64>,
+        kept_asked: bool,
+    ) -> Self {
+        let mut search = PortSearch {
+            ports,
+            kept,
+            rates,
+            next: VecDeque::new(),
+            reopenings: Vec::new(),
+        };
+        // In the first search of a run no port is new.
+        let (old, new): (Vec<_>, Vec<_>) = search
+            .ports
+            .iter()
+            .cloned()
+            .partition(|port| before.is_none_or(|before| before.contains(port)));
+        search.next = search.questions(old).into();
+        search.ask_next(new);
+        if let Some(first) = search.kept_place() {
+            search.next.retain(|question| *question != first);
+            if !kept_asked {
+                search.reopens(&first.0.name);
+                search.next.push_front(first);
+            }
+        }
+        search
+    }
+
+    /// The kept port as it is there now, with its rate.
+    fn kept_place(&self) -> Option<(SerialPortEntry, i64)> {
+        let kept = self.kept.as_ref()?;
+        Some((kept_port(&self.ports, kept)?.clone(), kept.serial_rate))
+    }
+
+    /// These ports, each at every rate.
+    fn questions(&self, ports: Vec<SerialPortEntry>) -> Vec<(SerialPortEntry, i64)> {
+        let at_rates = |port: SerialPortEntry| self.rates.iter().map(move |r| (port.clone(), *r));
+        ports.into_iter().flat_map(at_rates).collect()
+    }
+
+    /// Asks these ports before all that are left, the kept port first and at its rate first.
+    fn ask_next(&mut self, new: Vec<SerialPortEntry>) {
+        for port in &new {
+            self.reopens(&port.name);
+        }
+        let kept = self.kept_place();
+        let mut questions = self.questions(new);
+        questions.sort_by_key(|question| match &kept {
+            Some(kept) if question == kept => 0,
+            Some((port, _)) if question.0 == *port => 1,
+            _ => 2,
+        });
+        for question in questions.into_iter().rev() {
+            self.next.push_front(question);
+        }
+    }
+
+    fn reopens(&mut self, name: &str) {
+        self.reopenings.retain(|n| n != name);
+        let again = port_search::OPENINGS_MAX - 1;
+        self.reopenings
+            .extend(std::iter::repeat_n(name.to_owned(), again));
+    }
+
+    /// The port could not be opened or failed: true where it is to be opened again after a wait,
+    /// else nothing more of it is asked.
+    fn port_failed(&mut self, port: SerialPortEntry, rate: i64) -> bool {
+        let again = self.reopenings.iter().position(|n| *n == port.name);
+        match again {
+            Some(at) => {
+                self.reopenings.remove(at);
+                self.next.push_front((port, rate));
+            }
+            None => self.next.retain(|(p, _)| p.name != port.name),
+        }
+        again.is_some()
+    }
+
+    /// A new reading: a port that went is asked no more, and one that came is asked next.
+    fn ports_now(&mut self, ports: Vec<SerialPortEntry>) {
+        self.next.retain(|(port, _)| ports.contains(port));
+        let before = std::mem::replace(&mut self.ports, ports);
+        let new = self.ports.iter().filter(|p| !before.contains(p));
+        let new = new.cloned().collect();
+        self.ask_next(new);
     }
 }
 

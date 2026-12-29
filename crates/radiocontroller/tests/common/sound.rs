@@ -182,8 +182,10 @@ pub fn scale(drive_db: i64) -> f32 {
 // ---------------------------------------------------------------------------------------------
 // The serial ports.
 
+/// A clone has the same list.
+#[derive(Clone)]
 pub struct FakePorts {
-    list: Vec<PcSerialPort>,
+    list: Rc<RefCell<Vec<PcSerialPort>>>,
     reading: bool,
     events: Events,
 }
@@ -191,11 +193,23 @@ pub struct FakePorts {
 impl FakePorts {
     /// The ports of these names, each with facts of its own.
     pub fn new(events: Events, names: &[&str]) -> FakePorts {
+        let list = names.iter().map(|name| port(name)).collect();
         FakePorts {
-            list: names.iter().map(|name| port(name)).collect(),
+            list: Rc::new(RefCell::new(list)),
             reading: false,
             events,
         }
+    }
+
+    /// The port leaves the PC's list.
+    pub fn goes(&self, name: &str) {
+        self.list.borrow_mut().retain(|p| p.name != name);
+    }
+
+    /// The PC lists the port as the last one, with the facts `port` gives it.
+    pub fn comes(&self, name: &str) {
+        self.goes(name);
+        self.list.borrow_mut().push(port(name));
     }
 }
 
@@ -218,6 +232,6 @@ impl SerialPortsSeam for FakePorts {
     }
 
     fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
-        mem::take(&mut self.reading).then(|| Ok(self.list.clone()))
+        mem::take(&mut self.reading).then(|| Ok(self.list.borrow().clone()))
     }
 }

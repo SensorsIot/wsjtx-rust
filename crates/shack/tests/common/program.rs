@@ -2,7 +2,7 @@
 //! TestFakes only at the OutsideThings and at the clock.
 //!
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
-//!   alone, an invented port. On the simulators (`on_the_pc`) and in the LiveTest on the real
+//!   alone, an invented port, unless the test moves the radio ('TestUsb'). On the simulators (`on_the_pc`) and in the LiveTest on the real
 //!   IC-7300 (`on_the_pc_at`) the test names the port, again as the one port of the list. Where it
 //!   names an address in its place, the list holds MADE_UP_PORT alone, and Hamlib gets the address.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
@@ -231,6 +231,136 @@ pub fn is_link_close(h: &Happened) -> bool {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The USB of the PC.
+
+/// The radio in one socket: what Windows gives it there.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadioInSocket {
+    pub port: String,
+    pub input: String,
+    pub output: String,
+    pub container: String,
+    pub usb_parent: String,
+}
+
+impl RadioInSocket {
+    /// Where the radio of every test is at first, on this port.
+    fn first(port: &str) -> Self {
+        RadioInSocket {
+            port: port.into(),
+            input: INPUT.into(),
+            output: OUTPUT.into(),
+            container: "{test-container}".into(),
+            usb_parent: "{test-parent}".into(),
+        }
+    }
+}
+
+struct Usb {
+    /// The serial ports of other devices, which open and give no answer. They stand first in the
+    /// list.
+    other_ports: Vec<String>,
+    radio: Option<RadioInSocket>,
+}
+
+/// What is plugged into the PC: the serial ports and the AudioEndpoints the PC lists. At first it is
+/// the radio alone, on COM4 with INPUT and OUTPUT.
+#[derive(Clone)]
+pub struct TestUsb(Arc<Mutex<Usb>>);
+
+impl Default for TestUsb {
+    fn default() -> Self {
+        Self::with_radio_on(COM4)
+    }
+}
+
+impl TestUsb {
+    pub fn with_radio_on(port: &str) -> Self {
+        TestUsb(Arc::new(Mutex::new(Usb {
+            other_ports: Vec::new(),
+            radio: Some(RadioInSocket::first(port)),
+        })))
+    }
+
+    /// Another device brings a serial port.
+    pub fn other_port_comes(&self, port: &str) {
+        lock(&self.0).other_ports.push(port.into());
+    }
+
+    /// The radio is unplugged: its serial port and its AudioEndpoints are gone.
+    pub fn radio_goes(&self) {
+        lock(&self.0).radio = None;
+    }
+
+    pub fn radio_comes(&self, socket: RadioInSocket) {
+        lock(&self.0).radio = Some(socket);
+    }
+
+    fn radio(&self) -> Option<RadioInSocket> {
+        lock(&self.0).radio.clone()
+    }
+
+    fn is_other_port(&self, port: &str) -> bool {
+        lock(&self.0).other_ports.iter().any(|p| p == port)
+    }
+
+    fn has_input(&self, id: &str) -> bool {
+        self.radio().is_some_and(|r| r.input == id)
+    }
+
+    fn has_output(&self, id: &str) -> bool {
+        self.radio().is_some_and(|r| r.output == id)
+    }
+
+    fn serial_ports(&self) -> Vec<PcSerialPort> {
+        let port = |name: &str, container: String, usb_parent: String| PcSerialPort {
+            name: name.into(),
+            friendly_name: Some(format!("Silicon Labs CP210x USB to UART Bridge ({name})")),
+            usb_vendor: Some("10C4".into()),
+            usb_product: Some("EA60".into()),
+            container: Some(container),
+            usb_parent: Some(usb_parent),
+        };
+        let usb = lock(&self.0);
+        let others = usb.other_ports.iter().map(|name| {
+            let (container, parent) = (
+                format!("{{container {name}}}"),
+                format!("{{parent {name}}}"),
+            );
+            port(name, container, parent)
+        });
+        let radio = usb.radio.iter();
+        let radio = radio.map(|r| port(&r.port, r.container.clone(), r.usb_parent.clone()));
+        others.chain(radio).collect()
+    }
+
+    fn audio_endpoints(&self) -> Vec<ReadAudioEndpoint> {
+        let Some(radio) = self.radio() else {
+            return Vec::new();
+        };
+        let endpoint = |id: &str, name: &str, direction| ReadAudioEndpoint {
+            id: id.into(),
+            friendly_name: name.into(),
+            direction,
+            container_id: Some(radio.container.clone()),
+            usb_parent: Some(radio.usb_parent.clone()),
+        };
+        vec![
+            endpoint(
+                &radio.input,
+                "USB Audio CODEC (input)",
+                AudioDirection::Input,
+            ),
+            endpoint(
+                &radio.output,
+                "USB Audio CODEC (output)",
+                AudioDirection::Output,
+            ),
+        ]
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The radio over CAT.
 
 pub type ExchangeMatch = fn(&HamlibExchange) -> bool;
@@ -257,6 +387,8 @@ pub struct Cat {
     /// Hamlib's call of the close does not return until `call_returns`.
     pub close_hangs: bool,
     pub open: bool,
+    /// What is open is the port of another device, not the radio's.
+    at_other_port: bool,
     in_work: Option<CatWork>,
     call_held: bool,
 }
@@ -375,6 +507,7 @@ impl CatRadio {
             refuses: Vec::new(),
             close_hangs: false,
             open: false,
+            at_other_port: false,
             in_work: None,
             call_held: false,
         };
@@ -507,19 +640,24 @@ impl HamlibSeam for CatRadio {
 
     fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>> {
         let now = self.clock.now();
+        let radio = self.audio.usb.radio();
+        let radio_is_there = radio.is_some();
         let mut cat = lock(&self.state);
         let work = cat.in_work.take()?;
         let waited = now - work.began_ms;
         let asked = work.exchange.clone();
         let exchange = &work.exchange;
         let end = match exchange {
-            HamlibExchange::Open { serial_port, .. } if serial_port != COM4 => {
-                Err(ExchangeFailure::PortFailed)
-            }
-            HamlibExchange::Open { .. } if cat.port_gone => Err(ExchangeFailure::PortFailed),
-            HamlibExchange::Open { .. } => {
-                cat.open = true;
-                Ok(self.answer(&cat, exchange))
+            HamlibExchange::Open { serial_port, .. } => {
+                let at_radio = radio.is_some_and(|r| r.port == *serial_port) && !cat.port_gone;
+                let at_other_port = self.audio.usb.is_other_port(serial_port);
+                if at_radio || at_other_port {
+                    cat.open = true;
+                    cat.at_other_port = at_other_port;
+                    Ok(self.answer(&cat, exchange))
+                } else {
+                    Err(ExchangeFailure::PortFailed)
+                }
             }
             HamlibExchange::Close if cat.close_hangs => {
                 if waited < work.times.exchange_max_ms {
@@ -534,8 +672,10 @@ impl HamlibSeam for CatRadio {
                 Self::effect(&mut cat, exchange);
                 Ok(HamlibAnswer::Done)
             }
-            _ if cat.port_gone => Err(ExchangeFailure::PortFailed),
-            _ if cat.silent => {
+            _ if !cat.at_other_port && (cat.port_gone || !radio_is_there) => {
+                Err(ExchangeFailure::PortFailed)
+            }
+            _ if cat.silent || cat.at_other_port => {
                 if waited < work.times.answer_max_ms.min(work.times.exchange_max_ms) {
                     cat.in_work = Some(work);
                     return None;
@@ -566,25 +706,24 @@ impl HamlibSeam for CatRadio {
     }
 }
 
-/// The serial ports of the PC as a test gives them: one port alone, COM4 unless the test names
-/// another.
-pub struct OnlyPort {
-    port: String,
+/// The serial ports of the PC as its TestUsb has them.
+struct PcPorts {
+    usb: TestUsb,
     reading: bool,
     record: Record,
 }
 
-impl OnlyPort {
-    pub fn new(port: &str, record: Record) -> Self {
-        OnlyPort {
-            port: port.into(),
+impl PcPorts {
+    fn new(usb: TestUsb, record: Record) -> Self {
+        PcPorts {
+            usb,
             reading: false,
             record,
         }
     }
 }
 
-impl SerialPortsSeam for OnlyPort {
+impl SerialPortsSeam for PcPorts {
     fn begin_reading(&mut self) {
         self.reading = true;
         self.record.push(Happened::PortsRead);
@@ -594,15 +733,7 @@ impl SerialPortsSeam for OnlyPort {
         if !std::mem::take(&mut self.reading) {
             return None;
         }
-        let port = &self.port;
-        Some(Ok(vec![PcSerialPort {
-            name: port.clone(),
-            friendly_name: Some(format!("Silicon Labs CP210x USB to UART Bridge ({port})")),
-            usb_vendor: Some("10C4".into()),
-            usb_product: Some("EA60".into()),
-            container: Some("{test-container}".into()),
-            usb_parent: Some("{test-parent}".into()),
-        }]))
+        Some(Ok(self.usb.serial_ports()))
     }
 }
 
@@ -740,6 +871,7 @@ pub struct TestAudio {
     clock: TestClock,
     band: Band,
     record: Record,
+    usb: TestUsb,
     tones: Arc<Mutex<Vec<Tone>>>,
     peaks: Arc<Mutex<Vec<Peak>>>,
     input_gone: Arc<AtomicBool>,
@@ -784,11 +916,12 @@ impl Tone {
 }
 
 impl TestAudio {
-    pub fn new(clock: TestClock, band: Band, record: Record) -> Self {
+    pub fn new(clock: TestClock, band: Band, record: Record, usb: TestUsb) -> Self {
         TestAudio {
             clock,
             band,
             record,
+            usb,
             tones: Arc::default(),
             peaks: Arc::default(),
             input_gone: Arc::default(),
@@ -910,7 +1043,8 @@ impl AudioInputStream for InputHandle {
         if self.told_missing {
             return Vec::new();
         }
-        if self.id != INPUT || self.audio.input_gone.load(Ordering::SeqCst) {
+        let gone = self.audio.input_gone.load(Ordering::SeqCst);
+        if gone || !self.audio.usb.has_input(&self.id) {
             self.told_missing = true;
             return vec![AudioInputEvent::Missing];
         }
@@ -962,7 +1096,7 @@ impl AudioOutputSeam for TestAudio {
         self.record
             .push(Happened::OutputOpened(audio_endpoint.into()));
         let gone = self.output_gone.load(Ordering::SeqCst);
-        let state = if audio_endpoint != OUTPUT || gone {
+        let state = if gone || !self.usb.has_output(audio_endpoint) {
             AudioOutputState::Missing
         } else {
             AudioOutputState::Open(FLOAT_STEREO)
@@ -980,7 +1114,8 @@ impl AudioOutputSeam for TestAudio {
 
 impl OutputHandle {
     fn play(&mut self) {
-        if self.audio.output_gone.load(Ordering::SeqCst) {
+        let gone = self.audio.output_gone.load(Ordering::SeqCst);
+        if gone || !self.audio.usb.has_output(&self.id) {
             self.state = AudioOutputState::Missing;
         }
         if self.state == AudioOutputState::Missing {
@@ -2089,26 +2224,21 @@ impl Write for Text {
     }
 }
 
-struct PcAudio(Sender<AudioEndpointsReading>);
+/// The list of the PC's AudioEndpoints as its TestUsb has them. One that a test takes away with
+/// `TestAudio::input_there` or `output_there` stays in it.
+struct PcAudio {
+    answers: Sender<AudioEndpointsReading>,
+    usb: TestUsb,
+}
 
 impl PcAudioSeam for PcAudio {
     fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints) {
-        let endpoint = |id: &str, name: &str, direction| ReadAudioEndpoint {
-            id: id.into(),
-            friendly_name: name.into(),
-            direction,
-            container_id: Some("{test-container}".into()),
-            usb_parent: Some("{test-parent}".into()),
-        };
         let reading = AudioEndpointsReading {
             read: read.read,
-            endpoints: vec![
-                endpoint(INPUT, "USB Audio CODEC (input)", AudioDirection::Input),
-                endpoint(OUTPUT, "USB Audio CODEC (output)", AudioDirection::Output),
-            ],
+            endpoints: self.usb.audio_endpoints(),
             failed: false,
         };
-        let _ = self.0.send(reading);
+        let _ = self.answers.send(reading);
     }
 }
 
@@ -2648,6 +2778,8 @@ pub struct Start {
     pub web_bind: Option<String>,
     /// The desktop of the Windows user who starts the program. Starts of one `Start` are of one user.
     pub desktop: TestDesktop,
+    /// What is plugged into the PC. Starts of one `Start` are on one PC.
+    pub usb: TestUsb,
     /// The end of the PC's session comes by the product's own window
     /// ('TestProgram::session_window'), in place of the TestSession.
     pub product_session: bool,
@@ -2671,6 +2803,7 @@ impl Start {
             hold_at_start: Vec::new(),
             web_bind: None,
             desktop: TestDesktop::default(),
+            usb: TestUsb::default(),
             product_session: false,
             collector: None,
         }
@@ -2804,7 +2937,8 @@ impl TestProgram {
     pub fn start_at(start: &Start, clock: TestClock) -> TestProgram {
         let record = Record::default();
         let band = Band::default();
-        let audio = TestAudio::new(clock.clone(), band.clone(), record.clone());
+        let usb = start.usb.clone();
+        let audio = TestAudio::new(clock.clone(), band.clone(), record.clone(), usb.clone());
         let cat = CatRadio::new(clock.clone(), record.clone(), audio.clone());
         let slices = match start.radio {
             RadioSetup::Cat => 0,
@@ -2844,6 +2978,7 @@ impl TestProgram {
             let desktop = start.desktop.clone();
             let linked_desktop = start.desktop.clone();
             let (product_session, made) = (start.product_session, window.clone());
+            let listed = usb.clone();
             ProgramSeams {
                 data_directory: directory.clone(),
                 tls_cert: None,
@@ -2883,11 +3018,14 @@ impl TestProgram {
                     storage.first_callsign = first_callsign.clone();
                     Box::new(storage)
                 }),
-                pc_audio: Arc::new(|answers| Box::new(PcAudio(answers))),
+                pc_audio: Arc::new(move |answers| {
+                    let usb = listed.clone();
+                    Box::new(PcAudio { answers, usb })
+                }),
                 most_wanted_list: Arc::new(|answers| Box::new(TestDownload(answers))),
                 country_file: Arc::new(|answers| Box::new(TestDownload(answers))),
                 hamlib: Arc::new(move || Box::new(cat.linked_anew())),
-                serial_ports: Arc::new(move || Box::new(OnlyPort::new(COM4, r3.clone()))),
+                serial_ports: Arc::new(move || Box::new(PcPorts::new(usb.clone(), r3.clone()))),
                 flex_session: Arc::new(move || Box::new(flex.linked_anew())),
                 audio_input: Arc::new(move || Box::new(audio_in.clone())),
                 audio_output: Arc::new(move || Box::new(audio_out.clone())),
@@ -4373,7 +4511,10 @@ pub fn on_the_pc(
 ) -> OnThePc {
     let mut on = on_the_pc_at(port, data_directory, lock_file, hamlib);
     let (input, output) = (sound.clone(), sound.clone());
-    on.seams.pc_audio = Arc::new(|answers| Box::new(PcAudio(answers)));
+    on.seams.pc_audio = Arc::new(|answers| {
+        let usb = TestUsb::default();
+        Box::new(PcAudio { answers, usb })
+    });
     on.seams.audio_input = Arc::new(move || Box::new(input.clone()));
     on.seams.audio_output = Arc::new(move || Box::new(output.clone()));
     on
@@ -4427,7 +4568,10 @@ pub fn on_the_pc_at(
         hamlib: Arc::new(move || {
             Box::new(WrittenDown::new(&hamlib_port, hamlib(), Arc::clone(&ends)))
         }),
-        serial_ports: Arc::new(move || Box::new(OnlyPort::new(&port, r3.clone()))),
+        serial_ports: Arc::new(move || {
+            let usb = TestUsb::with_radio_on(&port);
+            Box::new(PcPorts::new(usb, r3.clone()))
+        }),
         // No FlexRadio on the network: a search finds none at once.
         flex_session: Arc::new(|| {
             let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
