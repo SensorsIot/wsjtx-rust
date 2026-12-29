@@ -201,12 +201,12 @@ impl FakePorts {
         }
     }
 
-    /// The PC no longer lists the port.
+    /// The port leaves the PC's list.
     pub fn goes(&self, name: &str) {
         self.list.borrow_mut().retain(|p| p.name != name);
     }
 
-    /// The PC lists the port, with the same facts as before, as the last one.
+    /// The PC lists the port as the last one, with the facts `port` gives it.
     pub fn comes(&self, name: &str) {
         self.goes(name);
         self.list.borrow_mut().push(port(name));
