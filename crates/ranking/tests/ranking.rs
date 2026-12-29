@@ -9,12 +9,12 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::settings::{
     Continent, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, HighlightClass,
-    MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key, RegionKind,
-    WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
+    HighlightEntry, MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key,
+    RegionKind, WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
 };
 use wsjt_rust_ranking::{
     BandPictureAttribute, ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand,
-    RankedList, RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute,
+    RankedList, RankedMessage, RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute,
     StationAttribute,
 };
 
@@ -388,7 +388,7 @@ fn last_logged_and_unfinished_calls_have_different_endings() {
     ]);
     assert_eq!(
         ranked(&list, "CQ K1ABC").why.as_deref(),
-        Some("worked on this band")
+        Some("worked on this band and in this mode")
     );
     assert_eq!(ranked(&list, "HB9BLA K1ABC RR73").rank, Some(0));
     assert_eq!(ranked(&list, "HB9BLA DL1ABC 73").rank, Some(1));
@@ -512,6 +512,182 @@ fn directed_cqs_change_grey_without_losing_their_colour() {
     assert_eq!(b.period(vec![dx()]).ranked_messages[0].rank, Some(0));
 }
 
+/// The background the shipped highlights give a CQ of which nothing is new.
+fn cq_green(highlights: &[HighlightEntry]) -> String {
+    let entry = highlights
+        .iter()
+        .find(|e| e.highlight_class == HighlightClass::Cq)
+        .expect("the class cq");
+    assert!(entry.on, "the class cq is on as shipped");
+    entry.background.clone()
+}
+
+/// The highlight of the message and, when it is grey, the reason, as the operator sees them last:
+/// alike in Rx Frequency, in Band Activity and in its list.
+#[track_caller]
+fn shown(b: &Bench, content: &str) -> (Option<String>, Option<String>) {
+    let out = b.out.borrow();
+    assert_eq!(
+        out.rx_messages, out.band_activity_messages,
+        "Rx Frequency and Band Activity show the same"
+    );
+    let seen = |r: &RankedMessage| {
+        let grey = r.grey.then(|| r.why.clone().unwrap_or_default());
+        (r.highlight.clone(), grey)
+    };
+    let message = out
+        .rx_messages
+        .iter()
+        .rfind(|r| r.decoded_message.content == content)
+        .unwrap_or_else(|| panic!("{content} was shown"));
+    let list = out.band_activity_lists.last().expect("a RankedList");
+    assert_eq!(
+        seen(message),
+        seen(ranked(list, content)),
+        "{content}: the message and its row in the list look the same"
+    );
+    seen(message)
+}
+
+// Green must mean a CQ worth a call: the operator would call stations he has worked, or answer a CQ
+// meant for others, and would miss one he wants to work again.
+// Proves: TC-055-013
+#[test]
+fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_worked_change() {
+    const K1ABC: &str = "CQ K1ABC FN42";
+    const W1AW: &str = "CQ W1AW FN31";
+    const DL1ABC: &str = "CQ DL1ABC JO51";
+    const FOR_EU: &str = "CQ EU JA1ABC PM95";
+    const FOR_NA: &str = "CQ NA JA1ABC PM95";
+    let from_japan = |to| std_fields(token(to), call("JA1ABC"), exch_grid("PM95"));
+
+    let mut setup = Setup::default();
+    setup.keys.worked_before_thing.clear();
+    // Continent, zone and country of every station are worked: only the class cq can colour a CQ.
+    let before = |callsign, band| rec(callsign, Some(band), "20261213", "120000").confirmed();
+    setup.records = vec![
+        before("W1AW", "20m"),
+        before("W1AW", "40m"),
+        before("JA2ABC", "20m"),
+        before("DL1ABC", "20m"),
+    ];
+    let mut b = Bench::start(setup);
+    b.settings(SettingsAttribute::OperatingStrategies, |s| {
+        s.operating_strategies[0].auto_keys.retry_minutes = 1
+    });
+    let green = (Some(cq_green(&strategy_highlights())), None);
+    let grey = |why: &str| (None, Some(why.to_string()));
+    let worked = grey("worked on this band and in this mode");
+
+    let first = b.period(vec![
+        cq("K1ABC", Some("FN42")),
+        from_japan("CQ EU"),
+        from_japan("CQ NA"),
+        cq("DL1ABC", Some("JO51")),
+    ]);
+    assert_eq!(shown(&b, K1ABC), green, "not worked yet");
+    assert!(ranked(&first, K1ABC).rank.is_some());
+    assert_eq!(shown(&b, FOR_EU), green, "a CQ for our own continent");
+    assert!(ranked(&first, FOR_EU).rank.is_some());
+    assert_eq!(shown(&b, FOR_NA), grey("CQ NA — not for EU"));
+    assert_eq!(ranked(&first, FOR_NA).rank, None);
+    assert_eq!(shown(&b, DL1ABC), worked, "worked yesterday");
+    assert_eq!(ranked(&first, DL1ABC).rank, None);
+
+    // The QSO with K1ABC, who calls CQ once more before it is in the log.
+    b.station(StationAttribute::OtherCallsign, |s| {
+        s.other = Some("K1ABC".into())
+    });
+    b.give(cq("K1ABC", Some("FN42")));
+    b.log(|l| {
+        l.records
+            .push(rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42"))
+    });
+    assert_eq!(shown(&b, K1ABC), worked, "his QSO is in the log");
+    let logged_last = KeptCallsign {
+        callsign: "K1ABC".into(),
+        was_logged: true,
+        answers: None,
+        grid_locator: None,
+    };
+    b.station(StationAttribute::OtherCallsign, |s| {
+        s.other = None;
+        s.kept = vec![logged_last.clone()];
+    });
+    assert_eq!(b.ranking.retry_pauses().len(), 1);
+    assert_eq!(shown(&b, K1ABC), worked, "the QSO has ended");
+    b.end_period();
+
+    b.settings(SettingsAttribute::WantedList, |s| {
+        s.wanted.push(wanted("DL1ABC"))
+    });
+    let next = b.period(vec![cq("K1ABC", Some("FN42")), cq("DL1ABC", Some("JO51"))]);
+    assert_eq!(b.ranking.retry_pauses().len(), 1);
+    assert_eq!(shown(&b, K1ABC), worked, "his next CQ, in the retry pause");
+    assert_eq!(ranked(&next, K1ABC).rank, None);
+    assert_eq!(shown(&b, DL1ABC), green, "worked before he was wanted");
+    let again = ranked(&next, DL1ABC);
+    assert_eq!(
+        (again.rank, again.result_kind, again.why.as_deref()),
+        (Some(0), Some(Kind::Wanted), Some("wanted (DL1ABC)"))
+    );
+
+    // The QSO names the station logged last on the band of that QSO alone.
+    b.station(StationAttribute::Band, |s| {
+        s.band = Some("40m".into());
+        s.kept.clear();
+    });
+    b.period(vec![cq("K1ABC", Some("FN42"))]);
+    assert_eq!(shown(&b, K1ABC), green, "not worked on 40m");
+
+    b.station(StationAttribute::Band, |s| {
+        s.band = Some("20m".into());
+        s.kept = vec![logged_last];
+    });
+    b.settings(SettingsAttribute::OperatingStrategies, |s| {
+        s.operating_strategies[0].ranking_keys.skip_worked = Some(false)
+    });
+    let both = || vec![cq("K1ABC", Some("FN42")), cq("W1AW", Some("FN31"))];
+    b.period(both());
+    for content in [K1ABC, W1AW] {
+        assert_eq!(shown(&b, content), green, "{content} with skip worked off");
+    }
+
+    // Changed together with the colours, which reach Band Activity alone and not Auto: before and
+    // after the next period no CQ is grey and green, or neither.
+    for (skip_worked, colour) in [(true, "#AABBCC"), (false, "#BBCCDD")] {
+        b.settings(SettingsAttribute::OperatingStrategies, |s| {
+            let strategy = &mut s.operating_strategies[0];
+            strategy.ranking_keys.skip_worked = Some(skip_worked);
+            for entry in &mut strategy.highlights {
+                if entry.highlight_class == HighlightClass::Cq {
+                    entry.background = colour.into();
+                }
+            }
+        });
+        for content in [K1ABC, W1AW] {
+            let (highlight, reason) = shown(&b, content);
+            let expected = reason.is_none().then(|| colour.to_string());
+            assert_eq!(highlight, expected, "{content}, grey for {reason:?}");
+        }
+        for message in both() {
+            b.give(message);
+        }
+        let period = b.period_decoded();
+        b.ranking.period_decoded(period);
+        b.period_start += PERIOD_MS;
+        b.period_first = b.next_number;
+        let expected = if skip_worked {
+            worked.clone()
+        } else {
+            (Some(colour.to_string()), None)
+        };
+        for content in [K1ABC, W1AW] {
+            assert_eq!(shown(&b, content), expected, "skip worked: {skip_worked}");
+        }
+    }
+}
+
 // A QSO outside today's window must still look worked when a station is eligible again.
 // Proves: TC-055-013
 #[test]
@@ -547,7 +723,7 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
     assert_eq!(updated.ranked_messages[0].rank, None);
     assert_eq!(
         updated.ranked_messages[0].why.as_deref(),
-        Some("worked on this band")
+        Some("worked on this band and in this mode")
     );
     let out = b.out.borrow();
     assert_eq!(out.rx_messages, out.band_activity_messages);
@@ -557,7 +733,8 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
     assert_ne!(last.highlight, next.ranked_messages[0].highlight);
 }
 
-// A new multiplier can be worth more than a louder distant station and must stand out on the page.
+// A new multiplier can be worth more than a louder distant station and must stand out on the page,
+// while a duplicate, which counts nothing, must not look worth a call unless he is wanted.
 // Proves: TC-063-015
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
@@ -616,15 +793,28 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!(rows[7].rank, None);
     assert_eq!(rows[7].why.as_deref(), Some("dupe"));
     assert!(rows[7].contest_result.unwrap().duplicate_qso);
-    assert_ne!(rows[7].highlight.as_deref(), Some("#0066ff"));
+    let green = cq_green(&contest_highlights());
+    let (counts, duplicate) = ("CQ JA2ABC PM96", "CQ JA1ABC PM95");
+    assert_eq!(shown(&b, counts), (Some(green.clone()), None));
+    assert_eq!(shown(&b, duplicate), (None, Some("dupe".into())));
     let out = b.out.borrow();
     assert_eq!(out.rx_messages[4].highlight, rows[1].highlight);
     assert_eq!(out.rx_messages[4].contest_result, None);
+    drop(out);
     assert!(!b
         .ranking
         .operator_alert_history()
         .iter()
         .any(|a| a.callsign == "JA2ABC"));
+
+    b.settings(SettingsAttribute::WantedList, |s| {
+        s.wanted.push(wanted("JA1ABC"))
+    });
+    let list = b.period(vec![cq("W1AW", Some("FN42")), cq("JA1ABC", Some("PM95"))]);
+    let row = ranked(&list, duplicate);
+    assert_eq!((row.rank, row.result_kind), (Some(0), Some(Kind::Wanted)));
+    assert!(row.contest_result.unwrap().duplicate_qso);
+    assert_eq!(shown(&b, duplicate), (Some(green), None), "wanted");
 }
 
 // A rover in a different square can score again unless the log lacks the square needed to tell.
