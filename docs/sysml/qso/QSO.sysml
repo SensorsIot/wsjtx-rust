@@ -72,7 +72,7 @@ package WsjtRustQSO {
         }
         attribute answerWaiting : Boolean {
             doc /* An answer to a repeat waits for its transmission ('CL-010-42'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute qsoCounts : QSOCounts[0..1] {
             doc /* What is counted for the QSO with a station ('CL-010-44'); absent without one. The
@@ -191,7 +191,7 @@ package WsjtRustQSO {
         in attribute answerWaiting : Boolean {
             doc /* The shack's own one answer to a repeat of the station logged last waits for its
                    transmission ('CL-010-42'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         in attribute otherCallsign : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];

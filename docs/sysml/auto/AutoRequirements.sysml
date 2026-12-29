@@ -102,7 +102,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -155,7 +155,7 @@ package WsjtRustAutoRequirements {
              counting this list. A wait reason or a current station chosen by the operator prevents
              the switch. A station being called when Auto is switched on counts as chosen by the
              operator. The switch does not count as giving up the station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {

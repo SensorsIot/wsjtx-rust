@@ -71,7 +71,7 @@ package WsjtRustQSORequirements {
              Hound. Each transmitted answer adds one. Completion resets the count to zero except
              for completion at the end after RRR, when the first Tx4 and those repeated directly
              after his R and report count. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
