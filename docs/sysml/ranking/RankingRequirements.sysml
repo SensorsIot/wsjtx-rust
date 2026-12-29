@@ -102,16 +102,18 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-042-01'; }
     }
 
-    requirement <'CL-039-03'> 'A CQ that is not for the station or already worked greyed' {
+    requirement <'CL-039-03'>
+    'A CQ that is not for the station, or whose sender the selection skips, greyed'
+    {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When its CQ directive leaves the station out, or the selection skips its sender as
              worked ('CL-097-02') or for a duplicate QSO ('CL-063-04'), ranking MUST mark a CQ grey
              and give it a reason and no rank, unless the sender is ignored or unknown. With
              skipWorked on, the station logged last counts as worked for grey too.
-             A word accepted by the shack or the selection admits the CQ, and so does the station's
-             own continent when that is known. DX also admits it when both continents are known and
+             The directive does not leave the station out when it is a word accepted by the shack or
+             the selection, the station's own continent, or DX while both continents are known and
              different. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-33'> 'The station\'s continent kept' {
@@ -158,7 +160,7 @@ package WsjtRustRankingRequirements {
              either DXpedition addressee counting for both messages. WorkedBefore flags and a new
              contest Multiplier can give a highlight only on a CQ with the corresponding flag or
              contest result. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
