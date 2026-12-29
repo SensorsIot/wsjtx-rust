@@ -399,6 +399,8 @@ package WsjtRustQSORequirements {
             verify 'CL-011-04';
             verify 'CL-085-02';
             verify 'CL-010-42';
+            verify 'CL-010-12';
+            verify 'CL-010-34';
         }
     }
 }
