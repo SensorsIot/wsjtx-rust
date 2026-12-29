@@ -115,7 +115,8 @@ package WsjtRustRanking {
             doc /* Present exactly when rank is. */
         }
         attribute grey : Boolean {
-            doc /* A CQ left to others ('CL-039-03'). */
+            doc /* A CQ that is not for the station, or whose sender the selection leaves out as
+                   worked ('CL-039-03'). */
         }
         attribute why : String[0..1] {
             doc /* The tip explaining the decision, absent when there is no tip. */

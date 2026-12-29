@@ -48,8 +48,8 @@ package WsjtRustRankingRequirements {
              rank unless it calls, even with skipWorked off.
              The strategy can skip candidates worked on this band in this OperatingMode and sets
              the minimum SNR for candidates and wanted messages other than those addressed to the
-             shack. The reason gives the first exclusion or what qualified the message and may be
-             empty for a candidate. */
+             shack. The reason gives the first exclusion, for a grey CQ that of 'CL-039-03', or what
+             qualified the message and may be empty for a candidate. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
@@ -102,13 +102,22 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-042-01'; }
     }
 
-    requirement <'CL-039-03'> 'A CQ that is not for the station greyed' {
+    requirement <'CL-039-03'> 'A CQ that is not for the station or already worked greyed' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* When a CQ directive leaves the station out, ranking MUST mark the CQ grey and
-             give it a reason and no rank, unless the sender is ignored or unknown. A word
-             accepted by the shack or the selection admits the CQ. DX also admits it when
-             both continents are known and different. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* When its CQ directive leaves the station out, or the selection leaves its sender out
+             as worked, ranking MUST mark a CQ grey and give it a reason and no rank, unless the
+             sender is ignored or unknown.
+             A word accepted by the shack or the selection admits the CQ, and so does the station's
+             own continent when that is known. DX also admits it when both continents are known and
+             different.
+             Only with skipWorked on does an operating strategy leave out as worked a sender worked
+             on this band in this OperatingMode or the station logged last. A contest leaves out
+             one with whom a QSO would be a duplicate QSO. Neither leaves out a wanted station that
+             still has its priority ('CL-124-02'). For a sender left out as worked the reason names
+             that it is worked, or the duplicate QSO, even where a RetryPause or the band would
+             exclude it too. */
+        require 'CL-124-02' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-33'> 'The station\'s continent kept' {
@@ -151,11 +160,11 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give each RankedMessage the background of the first enabled
              HighlightClass that applies in the selected contest or operating strategy, or none,
-             even for a grey or unranked message. Callsigns count through decoded fields, with
-             either DXpedition addressee counting for both messages. WorkedBefore flags and a new
-             contest Multiplier can give a highlight only on a CQ with the corresponding flag or
-             contest result. */
-        @BuildStatus { build = BuildProgress::built; }
+             even for a grey or unranked message. The class cq applies to no grey CQ. Callsigns
+             count through decoded fields, with either DXpedition addressee counting for both
+             messages. WorkedBefore flags and a new contest Multiplier can give a highlight only on
+             a CQ with the corresponding flag or contest result. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
@@ -319,6 +328,8 @@ package WsjtRustRankingRequirements {
             verify 'CL-063-04';
             verify 'CL-063-09';
             verify 'CL-124-02';
+            verify 'CL-039-03';
+            verify 'CL-055-07';
         }
     }
 
