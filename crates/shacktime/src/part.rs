@@ -41,6 +41,9 @@ impl ShackTime {
     }
 
     /// A read of ShackTime::shackTimePort.
+    // WSJT-X divides PC time into periods. A PC clock error would move every station
+    // across the same boundary, so use the correction from the band for both receive
+    // and transmit. The slice still dates incoming samples by the unadjusted PC clock.
     pub fn read_shack_time(&self) -> CurrentTimeMs {
         let TimeOfDayMs(time_of_day) = self.seams.pc_time.time_of_day();
         CurrentTimeMs(time_of_day.saturating_add(self.clock_correction.0))

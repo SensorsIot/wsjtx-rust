@@ -62,8 +62,8 @@ pub enum ServerMessage {
         build: String,
     },
     /// `values`: `{"v":1,"type":"values","station":"A","values":{"band":"20m","left":null}}`, the
-    /// values of one UI that changed, gathered within eventDelayMs, and at the opening all that
-    /// are given. Without `station` they are the ShackUI's; a station's values name a setting
+    /// values of one UI gathered within socket_protocol::EVENT_DELAY_MS, or the opening set.
+    /// Without `station` they are the ShackUI's; a station's values name a setting
     /// nowhere.
     Values {
         /// The station; absent for the ShackUI.
@@ -127,8 +127,8 @@ pub enum ServerMessage {
 }
 
 impl ClientMessage {
-    /// The message of a text; else the refusal to answer it with, the first check of 'CL-003-02'
-    /// that fails. A `station` that is no letter from A to F is `notFound` here; a letter of no
+    /// The message of a text; else the refusal to answer it with, the first failed check.
+    /// A `station` that is no letter from A to F is `notFound` here; a letter of no
     /// station of the shack the link refuses so after it (UisSeam::has_station).
     pub fn read(text: &str) -> Result<Self, ServerMessage> {
         let refusal = |id, code| ServerMessage::Refusal {

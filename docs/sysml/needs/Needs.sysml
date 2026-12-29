@@ -1,7 +1,11 @@
 package WsjtRustNeeds {
-    doc /* What the operator and the principal need of the whole shack. Each need stands on the
-           shack, or on the shack's environment where it is about what the shack does with a
-           thing outside, and requires the rules of the parts that keep it. */
+    doc /* The operator's needs for the whole shack. These five rules apply across its parts.
+
+           PTT is on only while a tone is generated.
+           A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
+           We strictly follow the protocol of the selected mode.
+           A completed QSO creates one log entry. A repeated message creates none.
+           Auto calls the top station. In manual, you click a station. Everything else is the same. */
     private import ScalarValues::*;
     private import WstxMarks::*;
 
@@ -15,72 +19,30 @@ package WsjtRustNeeds {
 
     requirement <'FR-022'> 'Stations side by side on one PC' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The shack MUST run a station for each slice its one radio offers, at most six,
-             side by side in one program on one PC, each named by its letter, A to F, and each
-             active while the slice of its letter is live.
-             The stations share one transmitter, one callsign, one set of settings, one shack log
-             and one shack time; each has its own slice, band, OperatingMode, QSO and StationUI.
-             A radio over CAT offers one slice and so has one station, station A; a FLEX-6400 has
-             two, a FLEX-6600 four. The slice count, a shack setting, says how many of them the
-             radio controller opens; the radio gives each slice its letter, and the slice
-             attaches to the station of that letter.
-             No station is started or shut down by a slice that becomes live or is gone. A station
-             without its slice keeps everything for the shack's run but its QSO in progress, which
-             ends ('CL-011-04'), and its transmission and its Tune, which end at once; when
-             the slice of its letter is live again it is active again. A station without its
-             slice changes nothing in another station.
-             The stations start by themselves at the program's start, and the radio is connected,
-             and connected anew after a change of the radio settings, without an act of the
-             operator ('CL-008-04'), but for his answer at a start without settings
-             ('CL-005-24'). The shack ends when the operator confirms its closing in the ShackUI; at
-             a change of its callsign it ends by itself and starts again ('FR-039', 'CL-005-09'). In
-             both every station is shut down. No console window offers another end ('CL-005-23').
-             When the program is started a second time on the same PC, the program started second
-             shows the operator the main window of the first shack, or tells him why not, and ends
-             (otherShack); the first shack goes on. Where the first shack has gone before that,
-             the program started second goes on as an ordinary start ('CL-005-22'). */
+        doc /* On one PC the operator MUST be able to work up to six independent stations, one per
+             offered slice, each with its own band, OperatingMode, QSO and StationUI. They share
+             the transmitter, callsign, settings, shack log and shack time.
+             A second start shows the running shack, reports failure or proceeds once the PC is
+             free. */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-22' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-23' { in :>> shack = shack; }
         require WsjtRustRadioControllerRequirements::'CL-009-17' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        @DiffersFromSource {
-            what = "WSJT-X runs one station per program, each started with its own rig, settings "
-                + "and log (main.cpp, --rig-name), and counts none; the shack is one program "
-                + "with a station for each slice its one radio offers, at most six, named by "
-                + "letter, sharing one set of settings, one shack log and one transmitter "
-                + "('FR-022').";
-        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'FR-029'> 'The stations monitored' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The shack MUST show the operator, in the ShackUI for what the stations share and in
-             the StationUI of each station it concerns, every problem of what its stations need
-             (the radio, the shack time, the decoding) that it cannot repair, as long as the
-             problem lasts, and meanwhile transmit nothing while the radio is not as its twins
-             keep it.
-             What is shown, each by its owner, in the ShackUI: the radio found when it differs
-             from the one the settings name (radioDiffers); why the radio cannot transmit, a
-             missing radio link among it, and the wait to the next attempt (radioNotReady,
-             retryAfterMs, 'CL-009-09'); the shack time's condition ('CL-043-01'); the
-             LevelWarnings and the SWR fault ('CL-044-14'). In the StationUI: a slice that is not
-             live (sliceLive); whether receive is ready and its receive level ('CL-006-02',
-             'CL-006-09'); a period decoded too late ('CL-007-14'); why a transmission or a Tune
-             did not start ('CL-111-01'); the cause of the last emergency halt
-             (emergencyHaltCause, 'CL-008-20').
-             A radio link that goes missing, also one that does not close, halts nothing by
-             itself: the radio controller makes it anew by itself without end ('CL-008-04'), the
-             transmitter twin refuses meanwhile, and the stations carry on by themselves when it
-             is back. A fault at the radio that its twin
-             cannot clear, and an SWR fault, are causes of the emergency halt of every station
-             ('CL-008-20'); after it only a new start or a Tune transmits again. A fault lasts
-             until a Tune check clears it or a change of the settings ends it as 'CL-009-09' says,
-             an SWR fault until a Tune runs clean ('CL-044-21'). Receive goes on through all of
-             it.
-             While the shack time is not synchronized no transmission starts ('CL-009-02'); one
-             under way runs to its end. */
+        doc /* The operator MUST see persistent problems with the radio and shack time in the
+             ShackUI and problems with reception, decoding and transmission in the affected
+             StationUI. This includes a radio mismatch, warnings, retry delays, refusal reasons
+             and the last emergency halt cause.
+             Unsynchronized shack time prevents new messages from starting on the air but lets one
+             in progress finish. Reception continues where possible.
+             A radio fault the twins cannot clear triggers an emergency halt across the shack. An
+             unconfirmed release requires a Tune check and an SWR fault requires a clean Tune
+             before another message can go out. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = shack; }
         require WsjtRustUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
         require WsjtRustReceiveRequirements::'CL-006-02' { in :>> receive = shack.stations.receive; }
@@ -104,30 +66,7 @@ package WsjtRustNeeds {
     'An SWR fault and a PC clock far off shown, and nothing sent meanwhile'
     {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What is wrong at the radio or at the PC clock, and what the page shows and the
-                   station does until it is gone. In FT4. */
-            enum swrFault {
-                doc /* An SWR fault comes while the station transmits with Auto on: the transmitter
-                       and Auto go off, and nothing is sent until a Tune runs clean. */
-            }
-            enum pcClockOff {
-                doc /* The PC clock is so far off that no station is decoded ('CL-043-04'). Once the
-                       page shows that the shack time is not synchronized ('CL-043-01'), the band is
-                       quiet and the operator starts his CQ: an own period passes, and nothing is
-                       transmitted ('CL-009-02'). Then stations are heard again, the shack time is
-                       synchronized, and the CQ goes out. */
-            }
-        }
-        in course : Course default Course::swrFault {
-            ref :> shack.shackUI.transmitterStatusPort.warnings;
-            ref :> shack.stations.emergencyHaltCause; ref :> shack.stations.autoOn;
-            ref :> shack.stations.transmit.tunePort.setTune; ref :> shack.stations.transmit.onAir;
-            ref :> shack.shackTime.pcTimePort;
-            ref :> shack.shackUI.timeConditionPort.timeCondition;
-            ref :> shack.stations.ui.controls.manualCQPort.startCQ; }
         objective {
             verify 'FR-029';
             verify WsjtRustTransmitRequirements::'CL-009-02' {
@@ -156,10 +95,10 @@ package WsjtRustNeeds {
 
     requirement <'FR-030'> 'The radio connected' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST reach its one radio through the radio controller alone. In service
-             it restores the station settings after a recoverable loss, refuses transmission
-             while the radio is unavailable and tells the operator why. CAT carries control for a
-             serial radio, and the FlexRadio connection is planned. */
+        doc /* The shack MUST reach its radio through the radio controller alone, over serial CAT or
+             the planned FlexRadio connection. While the radio is unavailable the shack refuses
+             new transmissions and shows why. It restores station settings automatically after a
+             recoverable loss. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = environment.shack.radioController; }
@@ -216,12 +155,11 @@ package WsjtRustNeeds {
 
     requirement <'FR-019'> 'The shack presented to whoever works it' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST give the operator the ShackUI for shared matters and a StationUI for
-             each active station. An agent works through the same UIs with the same owners,
-             requests and refusals. Either the operator or one agent works the shack at a time, an
-             arrangement the shack does not enforce.
-             The operator link gives each BrowserPage changes as they occur without polling. After
-             reconnection the page receives the current state without starting a transmission. */
+        doc /* The operator MUST have a ShackUI for shared matters and a StationUI for each active
+             station. An agent uses the same UIs with the same requests, owners and refusals. By
+             agreement, either the operator or one agent works the shack at a time.
+             Each BrowserPage receives changes without polling and the current state on
+             reconnection. Reconnecting starts no transmission. */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
@@ -263,36 +201,18 @@ package WsjtRustNeeds {
 
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When a station's QSO takes a QSO start, the shack MUST carry the QSO on message by
-             message, by itself, until it is completed, given up or halted.
-             For every station holds: manual is the standard operation. It is always there, whether
-             Auto is on or off, and it is complete without Auto. Auto is an additional function:
-             while it is on it does by itself what the operator does in manual, and it adds only its
-             own rules ('FR-032'). Auto is based on the standard operation, never the other way
-             round. In manual the operator double-clicks a station, whichever line it stands in,
-             also one without a rank ('CL-010-29'); Auto calls the station in the top line of Band
-             Activity, but first one he double-clicks meanwhile ('CL-039-37'). How a QSO then goes
-             on is the same.
-             Ranking filters and orders the stations by the contest selected, else by the
-             station's operating strategy, and ranks a station that calls the shack at the top
-             ('CL-039-02').
-             The contest or the operating strategy says when the QSO gives up its station and after
-             how many calls a CQ ends ('CL-010-41'). What counts as an unanswered call stands in
-             'CL-010-44'.
-             The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
-             ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
-             'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where
-             'CL-085-02' gives one, and the shack log always takes it ('CL-010-04'). No station is
-             logged twice in a row on a band and in an OperatingMode ('CL-010-51', 'CL-085-02'); a
-             start on a message of the station logged last to the shack is treated as 'CL-010-42'
-             says.
-             When a QSO is logged as a new record, an exact entry of the wanted list with the other
-             station's callsign, added before the second in which the QSO ends, is off the list, and
-             a pattern stays on it: ranking reports the worked exact entry ('CL-124-03'), and the
-             settings take it off the list ('CL-039-01'). A completed QSO for which
-             'CL-085-02' gives no CompletedQSO leaves the entry on the list.
-             At a write error of the shack log the QSO is not logged, an exact entry stays on the
-             list, and the ShackUI shows it ('CL-010-04'). */
+        doc /* Manual operation MUST be complete without Auto. The operator can choose even an
+             unranked station by double-clicking in either list. With Auto on, an accepted choice
+             precedes Auto's own next choice.
+             The contest or, outside a contest, the station's strategy governs ranking and when to
+             give up a call or CQ. Eligible calls to the shack take priority.
+             After an accepted QSO start the station carries on message by message until
+             completion, abandonment or halt. The existing record counts for the station logged
+             last under 'CL-010-51' and 'CL-085-02'. The ShackUI shows a QSO left unlogged by a
+             write failure.
+             A new record in the current log removes a matching exact wantedList entry if the
+             recorded end is at or after the entry's addition, using the start if the end is
+             unavailable. A failed or suppressed record removes nothing. Patterns stay. */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
@@ -343,9 +263,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-032'> 'Auto works the station' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* When the operator switches Auto on at a station, that station MUST work one QSO
-             after another by itself under any operating strategy or contest. Auto stops when the
-             operator switches it off or an emergency halt occurs. */
+        doc /* When enabled, Auto MUST work successive QSOs as the contest or strategy permits.
+             Switching Auto off leaves a QSO in progress. An emergency halt switches Auto off and
+             ends the QSO. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }
@@ -377,20 +297,16 @@ package WsjtRustNeeds {
 
     requirement <'FR-033'> 'A setting or a selection taking effect' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A setting, contest selection or new CountryFile or MostWantedList MUST take effect
-               across the shack, and a station's band, OperatingMode, strategy or special activity
-               at that station, as soon as the owner accepts it. The settings own the shared
-               values, the slice twin owns the band and the station owns its other selections even
-               while its slice is absent. Changes that would interfere with operation are refused
-               ('CL-119-09').
-               A radio settings change reconnects the radio. An edited working frequency moves the
-               dial only on a subsequent band choice, OperatingMode change or radio settings
-               change. A directory choice takes effect at the next start and a callsign change
-               starts the shack again ('FR-039').
-               At restart the shack resumes its saved settings and contest, and each station its
-               recorded selections and offsets with the dial for its band and mode ('CL-045-04').
-               Where settings are missing, the operator may locate them before creating new ones
-               ('CL-005-24'). */
+        doc /* A setting, contest selection, CountryFile or MostWantedList MUST apply across the
+             shack on acceptance, subject to the delays below and 'FR-039'. A band, OperatingMode,
+             strategy or special activity choice applies to one station even without its slice.
+             Owners refuse disruptive changes.
+             Changing radio settings in service reconnects the radio, except when recording a
+             discovery. Edits to working frequencies affect an established dial only on a later
+             band choice, OperatingMode change, radio settings change or restart.
+             Startup restores saved settings, contest, station selections and offsets with a
+             suitable dial frequency where available. If the directory is available but holds no
+             settings, the operator can look elsewhere before creating new ones. */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
@@ -434,27 +350,21 @@ package WsjtRustNeeds {
 
     requirement <'FR-034'> 'The shack log updated from a file' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
-             (logFiles), the shack MUST take every QSO of it into the shack log once, with each
-             field of the file that ShackLogRecord names, checked against the QSOs the shack log
-             holds, so that the ranking of every station counts them as WorkedBefore, and tell him
-             which values it corrected or left out; a file of which it cannot take every QSO it
-             refuses whole, but for the callsign logs written before a write error ('CL-010-18').
-             The shack log merges no other log: a foreign log comes in only by this log import
-             ('CL-010-18'). The file reaches the shack in parts over the operator link or the
-             agent link ('CL-003-13', 'CL-012-02'). Each QSO goes into the log of the callsign it
-             names, so it counts as WorkedBefore while that callsign is the shack's ('FR-039'). */
+        doc /* The shack MUST support ADIF import through the ShackUI as the sole way to merge an
+             outside log. Import adds each new QSO once with its supported fields and adds missing
+             confirmations to matching records. The operator sees corrections and omissions.
+             Each QSO counts toward WorkedBefore under its recorded station callsign or, if
+             unreadable, the current one. Without either the import is refused. Refusal leaves the
+             logs intact except for callsign logs written before a write failure. */
         require WsjtRustShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-035'> 'The shack log given out' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
-             give him the log of the shack's callsign as an ADIF file of every record
-             ('CL-010-23'), or the QSOs of a contest since its latest selection in that log as a
-             CabrilloFile ('CL-010-21'). Either reads only that log's records and kept selections
-             and the settings, and changes nothing. */
+        doc /* The operator MUST be able to export the current callsign's whole log as ADIF or a
+             contest's QSOs since its latest selection as a CabrilloFile, without changing the log
+             or settings. A contest with no selection on record is refused. */
         require WsjtRustShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-39' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
@@ -463,15 +373,10 @@ package WsjtRustNeeds {
 
     requirement <'FR-036'> 'The stations given to the external logs' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST give each external log, for each station as one instance of the
-             WSJT-X UDP protocol, the station's status, its decoded messages and each QSO it
-             logs, as WSJT-X gives them to its UDP server.
-             The externalLogMessages connection keeps a link to every enabled UDPTarget of the
-             settings and sends each the messages it selects ('CL-040-01'): the Status of each
-             station ('CL-040-07'), each decoded message once as Decode ('CL-040-04'), Clear at
-             each change of a station's band ('CL-040-10'), and each QSO the shack log keeps as
-             QSO Logged and Logged ADIF ('CL-112-05'). The shack takes no command from an
-             external log. */
+        doc /* In service the shack MUST present each station as a separate WSJT-X UDP instance to
+             each enabled external log. Each open link carries the selected status, decodes, Clear
+             on band changes and newly logged station QSOs. An external log cannot command the
+             shack. */
         require WsjtRustShackLogRequirements::'CL-040-01' {
             in :>> link = environment.externalLogMessages; }
         require WsjtRustShackLogRequirements::'CL-040-07' {
@@ -504,15 +409,11 @@ package WsjtRustNeeds {
 
     requirement <'FR-037'> 'The logged QSOs uploaded to LoTW' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
-             that LoTW can confirm it.
-             At the shack's end the shack log uploads every record not yet sent, in parts, and
-             marks the records of a part sent only when LoTW took that part; a record left not yet
-             sent goes with the next end of the shack, and the ShackUI shows why an upload failed. A
-             QSO TQSL cannot sign stays not yet sent, holds no other back and is shown to the
-             operator, from the next start of the shack on, until it is sent ('CL-010-33'). The log
-             of each callsign goes by itself, signed for that callsign; while the operator has named
-             no station location for it, its QSOs wait, and the ShackUI shows them. */
+        doc /* At closing the shack MUST use TQSL to upload pending QSOs to LoTW by callsign where a
+             station location is set. Unsigned QSOs wait without blocking signed ones. A
+             successful upload or LoTW confirmation settles a record.
+             The operator sees missing locations, unsigned QSOs and upload failures across starts.
+             Pending records are retried at the next closing where possible. */
         require WsjtRustShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::built; }
@@ -529,9 +430,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* With the operator's permission (receptionReportsSent), each station MUST
-             report the other stations it decodes to PSK Reporter and send nothing beyond
-             a reception report on that connection ('CL-039-28'). */
+        doc /* With the operator's permission each station MUST report eligible decodes to PSK
+             Reporter. Only reception reports go over this link. Switching reporting off can still
+             send queued reports. */
         require WsjtRustBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
         @BuildStatus { build = BuildProgress::built; }
@@ -545,16 +446,10 @@ package WsjtRustNeeds {
 
     requirement <'FR-039'> 'The shack\'s callsign changed' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator changes the shack's callsign, the shack MUST start again and work
-             with the log of that callsign alone, so that a station worked under one callsign only
-             is WorkedBefore under that one alone, and lose no QSO of any callsign.
-             The settings hold the callsign ('CL-005-07'); once they have kept another one the
-             shack ends in its order and starts again ('CL-005-09'). Where the operator has named
-             another settings directory in that run, the new start takes the settings of that
-             directory, its callsign among them ('CL-005-02'). The shack log keeps a log for each
-             callsign and gives that of the one it starts with ('CL-010-37'), and ranking judges by
-             its records ('CL-010-13'). A log file that serves every callsign is taken apart into
-             those logs at the shack's start ('CL-010-38'). */
+        doc /* After a change of callsign the shack MUST start again with the log and
+             WorkedBefore of the callsign it starts with, preserving the QSOs under each
+             callsign. A settings directory named for the next start supplies that run's
+             callsign. */
         require WsjtRustShackRequirements::'CL-005-09' { in :>> shack = shack; }
         require WsjtRustShackLogRequirements::'CL-010-37' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-38' { in :>> shackLog = shack.shackLog; }
@@ -569,24 +464,7 @@ package WsjtRustNeeds {
     'A log of two callsigns imported, and the shack\'s callsign changed'
     {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* Which QSOs the shack log holds, and under which callsign of the shack. In FT4. */
-            enum logOfTwoCallsigns {
-                doc /* A log with QSOs of two callsigns is imported: each QSO is there once, and a
-                       station worked before is shown so. The shack's callsign is changed: the new
-                       one works with its own log, and is the one in the station's messages and in
-                       its reception reports to PSK Reporter. */
-            }
-        }
-        in course : Course default Course::logOfTwoCallsigns {
-            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.callsignLogs;
-            ref :> shack.settings.settingsPort.saveShack; ref :> shack.life;
-            ref :> shack.stations.ranking.workedBeforePort.records;
-            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
-            ref :> shack.stations.qso.messageToSendPort.messageToSend;
-            ref :> shack.stations.bandPicture.receptionReportPort.receptionReport; }
         objective {
             verify 'FR-034';
             verify 'FR-039';
@@ -599,46 +477,15 @@ package WsjtRustNeeds {
 
     requirement <'FR-040'> 'What happened can be read afterwards' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The shack MUST keep on its PC, for the operator to read afterwards, what he or an
-             agent asked for and what its stations did, with the reason of each, and what broke a
-             station's signal. */
+        doc /* The local journal MUST tell the operator what the operator or agent requested, what
+             stations did and why, and what broke a signal. A failed write can lose an event
+             without disrupting a QSO or its logging. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
-        enum def Course {
-            doc /* What happens at a station, and what the journal then holds. In FT4. */
-            enum autoAndDoubleClick {
-                doc /* Auto works the top line, then the station the operator double-clicked
-                       meanwhile; then a double-click is refused, settings are changed, and an
-                       emergency halt comes during a transmission. The journal tells it from the
-                       program's start to its end, in this order and with each reason, and nothing
-                       of the changed settings stands in it. */
-            }
-            enum journalNotWritable {
-                doc /* The journal cannot be written: a QSO runs to its end and is logged. */
-            }
-            enum olderThanSevenDays {
-                doc /* Older lines go, and those of the last seven days stay. */
-            }
-        }
-        in course : Course default Course::autoAndDoubleClick {
-            ref :> shack.journal; ref :> shack.stations.autoOn;
-            ref :> shack.stations.ui.bandActivity.autoChoicePort.stationChosen;
-            ref :> shack.autoJournalPort.autoStart;
-            ref :> shack.autoJournalPort.nextStationWaits;
-            ref :> shack.qsoJournalPort.qsoFinished;
-            ref :> shack.transmitJournalPort.transmitStarted;
-            ref :> shack.transmitJournalPort.sentMessage;
-            ref :> shack.transmitJournalPort.transmitEnded;
-            ref :> shack.stationJournalPort.actDone;
-            ref :> shack.stationJournalPort.stationHalted;
-            ref :> shack.decodedMessagePort.decodedMessage;
-            ref :> shack.haltRequestPort.emergencyHaltRequest;
-            ref :> shack.settings.settingsPort.saveShack; ref :> shack.shackLog.records; }
         objective {
             verify 'FR-040';
             verify WsjtRustShackRequirements::'CL-005-25';

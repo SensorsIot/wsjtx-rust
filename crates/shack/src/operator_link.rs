@@ -10,7 +10,7 @@
 //!   comes in several of them;
 //! - mcp_endpoint::PATH, the agent link's.
 //!
-//! Of the checks of 'CL-003-08' the link makes all but one itself. The letter in a body against the
+//! Both links share the UI's checks. The letter in a body against the
 //! letter of its route and both values of a SetLogFields are wsjt_rust_ui::StationAct::read's
 //! (`invalidRequest`, with the field); the letter of a station that is not there, in a route and in
 //! a ClientMessage of the socket, is UisSeam::has_station's (`notFound`). Whether the
@@ -62,7 +62,7 @@ pub struct OperatorLinkSeams {
     pub log_upload: Arc<LogUpload>,
     /// The shack time of the station.tick.
     pub shack_time: Box<dyn ShackTimeSeam>,
-    /// The passed time of SocketProtocol and of UploadLimits.
+    /// Elapsed time for the sockets and for an idle upload.
     pub passed_time: Arc<dyn PassedTimeSeam>,
     /// OperatorLink::sourceCommit; in the product source_commit of the build's
     /// WSJT_RUST_SOURCE_COMMIT.
@@ -252,8 +252,7 @@ pub struct OperatorLink {
 }
 
 impl OperatorLink {
-    /// How soon, in ms, the link's threads see that the passed time has gone on: what a limit of
-    /// SocketProtocol or of UploadLimits asks for happens at most this long after it is reached.
+    /// How soon the link's threads notice an elapsed deadline, in ms.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
     /// Makes the checks of 'CL-003-07' and listens.
@@ -305,7 +304,7 @@ impl OperatorLink {
     }
 
     /// The shack has ended, and its UIs have given their last change: where they gave that the shack
-    /// closes, tells it on every open socket, for at most outputMs. Then ends every request, socket
+    /// closes, tells it on every open socket, for at most socket_protocol::OUTPUT_MS. Then ends every request, socket
     /// and connection without an answer and without a close message.
     pub fn end(self) {
         self.link.tell_closing();

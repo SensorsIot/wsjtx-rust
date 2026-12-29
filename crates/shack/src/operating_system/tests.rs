@@ -38,9 +38,8 @@ fn let_it_end(folder: &Folder) {
     stand_in::wait("its end", || stand_in::ended(&folder.0) == 1);
 }
 
-/// The text still stands on the PC when the program has ended.
-// Proves: TC-005-004-E
-// Factor: shackStart=dataDirectoryNotReady
+// The operator must still be able to read the startup error after the program exits.
+// Proves: TC-005-004
 #[test]
 fn a_program_that_tells_a_text_ends_without_waiting_for_the_operator() {
     let folder = Folder::new();

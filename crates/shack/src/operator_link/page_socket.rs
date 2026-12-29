@@ -78,7 +78,7 @@ pub(crate) fn run(http: HttpWire, link: &Link, to_tell: ToTell<'_>) {
             };
             slow = !flushed.all;
             if !flushed.all {
-                // A message can be more than a thin link takes in outputMs; it goes on as long as
+                // A message can be more than a thin link takes in socket_protocol::OUTPUT_MS; it goes on as long as
                 // the page takes some of it.
                 if flushed.some {
                     waits_since = now;

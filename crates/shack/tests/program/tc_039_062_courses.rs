@@ -123,6 +123,7 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     course.ends();
 }
 
+// Auto must answer a caller before spending another period on an unanswered call.
 // Proves: TC-039-062
 #[test]
 fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_given_up() {
@@ -263,6 +264,7 @@ fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goe
     course.ends();
 }
 
+// Switching Auto off must leave the current contact and its normal stopping rules intact.
 // Proves: TC-039-062
 #[test]
 fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_he_is_given_up() {

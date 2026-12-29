@@ -24,6 +24,7 @@ fn qso_logged_with_an_entry_added_in_it(folder: &TestFolder, pattern: &str) -> T
     program
 }
 
+// A call just worked must leave the wanted list even if it was added during the QSO.
 // Proves: TC-124-003
 #[test]
 fn an_exact_entry_added_during_the_qso_goes_when_the_qso_is_logged() {
@@ -34,6 +35,7 @@ fn an_exact_entry_added_during_the_qso_goes_when_the_qso_is_logged() {
     });
 }
 
+// Working one matching call must leave the pattern available for the other wanted stations.
 // Proves: TC-124-003
 #[test]
 fn a_pattern_added_during_the_qso_stays_when_the_qso_is_logged() {

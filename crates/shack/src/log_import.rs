@@ -217,7 +217,7 @@ enum Step {
 
 impl LogUpload {
     /// No upload is reserved. The file goes whole to the ShackUI of `uis` as one
-    /// wsjt_rust_ui::ShackAct::LogImport; UploadLimits counts `passed_time`.
+    /// Elapsed time keeps a clock correction from evicting a slow sender.
     pub fn new(uis: Arc<dyn UisSeam>, passed_time: Arc<dyn PassedTimeSeam>) -> Self {
         LogUpload {
             uis,

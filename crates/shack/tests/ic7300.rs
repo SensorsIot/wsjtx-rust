@@ -531,8 +531,8 @@ fn receive_four_periods(
     decodes
 }
 
-// Factor: base; from the requirement: the radio itself
-// Proves: TC-005-008-P
+// A live receive check must leave the transmitter unkeyed throughout the four periods.
+// Proves: TC-005-008
 #[test]
 #[ignore = "needs the real IC-7300; runs in the suite shack-ic7300"]
 fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {

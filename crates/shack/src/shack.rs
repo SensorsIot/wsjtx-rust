@@ -127,8 +127,7 @@ pub trait StartErrorSeam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
 
-/// The passed time of ShackEndLimits, of AppWindowLimits and of SocketProtocol. The SysmlModel has no
-/// port or part for it.
+/// Window, link and shutdown waits must survive a change to the PC clock or shack time.
 pub trait PassedTimeSeam: Send + Sync {
     /// The passed time, read now.
     fn read(&self) -> PassedTimeMs;
@@ -221,6 +220,9 @@ impl Shack {
     /// The first call of the shack ('CL-005-22'): it claims the PC, or shows the main window of the
     /// shack that holds it and ends. True: it can do neither yet, and is to be called again, at most
     /// 100 ms later. Until it gives false nothing else of the program starts.
+    // WSJT-X --rig-name permits separate instances with their own settings and logs.
+    // One claim across Windows users and callsign restarts keeps a second launch from
+    // competing for the same transmitter or writing another copy of the log.
     pub fn waits_for_pc(&mut self) -> bool {
         if self.holds_pc || self.life == ShackLife::Ended {
             return false;
@@ -351,6 +353,8 @@ impl Shack {
     }
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
+    // WSJT-X requestTxStop stops Tune and Auto Tx but keeps the DX call and messages.
+    // All stations share this transmitter, so even a QSO waiting for its turn must end.
     pub fn emergency_halt_request(&mut self) {
         if self.has_stations() {
             self.seams.radio_controller.halt_transmitter();
@@ -358,6 +362,9 @@ impl Shack {
         }
     }
 
+    // WSJT-X reconciles the reported dial in handle_transceiver_update. Our twins try to
+    // restore the requested settings first. A difference they cannot clear must reach every
+    // station so that none sends on a dial or in a mode it did not choose.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
         if self.has_stations() {
             self.seams.stations.emergency_halt(halt_cause);
@@ -365,6 +372,8 @@ impl Shack {
     }
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
+    // WSJT-X closeEvent starts shutdown when the main window closes. A BrowserPage can
+    // disappear during another station's QSO, so only a confirmed UI close comes here.
     pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
         self.confirmed_closing();
     }
@@ -443,6 +452,9 @@ impl Shack {
 
     /// stationsAsSlices, until the end begins: a start ended at once, before the first run,
     /// starts no station ('CL-005-09').
+    // WSJT-X opens one rig for a program instance. Here one controller serves all the
+    // slices. Keep a station by letter while its slice is missing so that an interruption
+    // cannot reset its choices or attach them to another band.
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())
             .unwrap_or(0)
@@ -936,7 +948,7 @@ impl ShackWindows {
 /// The text of a second start that finds neither an origin nor the PC ('CL-005-22').
 const NO_ADDRESS: &str = "Page not opened \u{b7} the shack that runs gives no address";
 
-/// The cause as 'CL-003-07' tells it.
+/// The cause shown on the PC when the listener cannot open.
 fn refusal_cause(code: ListenRefusalCode) -> &'static str {
     match code {
         ListenRefusalCode::EndpointInUse => "another program uses the address",

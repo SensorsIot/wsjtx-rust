@@ -283,7 +283,7 @@ enum Call {
     Act(ActName, Json),
 }
 
-/// Check 3: the form of the arguments, else the one at fault.
+/// Read the arguments or name the first field the caller should correct.
 fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
     let given = |name: &str| arguments.iter().filter(|(n, _)| n == name).count();
     let of = |name: &str| arguments.iter().find(|(n, _)| n == name).map(|(_, v)| v);

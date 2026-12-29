@@ -309,7 +309,7 @@ fn listen(
     .map_err(|refusal| refusal.code)
 }
 
-/// The two lines of 'CL-003-07'.
+/// The bound address and the origin can differ when the operator names a web origin.
 fn announce(link: &OperatorLink, standard_output: &mut dyn Write) {
     // Without a reader they are lost ('CL-005-23').
     let _ = writeln!(standard_output, "wsjt-rust address {}", link.address());
@@ -317,7 +317,7 @@ fn announce(link: &OperatorLink, standard_output: &mut dyn Write) {
     let _ = standard_output.flush();
 }
 
-/// The name of the code in the SysmlModel.
+/// The listener refusal code for callers reading standard error.
 fn code_name(code: ListenRefusalCode) -> &'static str {
     match code {
         ListenRefusalCode::InvalidRuntimeConfiguration => "invalidRuntimeConfiguration",
@@ -587,6 +587,9 @@ impl wsjt_rust_settings::SettingsPortSeam for Ends {
     }
 }
 
+// WSJT-X nominalFrequencyChangeAllowed guards a transmission or Tune, and a rig edit
+// can reopen the rig. Reopening here takes every slice away. Settings needs the activity
+// of every station to refuse an unsafe change, even one requested from an idle station.
 impl wsjt_rust_settings::ShackSeam for Ends {
     fn auto_on_at_stations(&self) -> Vec<bool> {
         self.0.shared.stations.read(|station| station.auto_on)
