@@ -873,8 +873,11 @@ enum Step {
     Runs(usize, bool),
     /// Whether the files can be written.
     Files(bool),
-    /// The program ends and starts again.
-    End(End),
+    /// The program ends and starts again. With `reading` the PC has not yet given its AudioEndpoints
+    /// after that start, and until it does every change waits.
+    End { how: End, reading: bool },
+    /// The PC gives its AudioEndpoints, or says that it cannot.
+    Reading { failed: bool },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1136,18 +1139,49 @@ fn invent(row: u64) -> Row {
                 _ => dice.gives(),
             });
         }
-        steps.push(Step::End(match dice.below(4) {
+        let how = match dice.below(4) {
             _ if on_files => End::InOrder,
             0..=1 => End::InOrder,
             2 => End::Applied,
             _ => End::Dropped,
-        }));
+        };
+        let reading = false;
+        steps.push(Step::End { how, reading });
+    }
+    if !on_files {
+        steps = with_open_readings(steps, row);
     }
     Row {
         on_files,
         nearly_full,
         steps,
     }
+}
+
+/// The steps with some starts whose reading of the AudioEndpoints comes some steps later, or not
+/// before the next end.
+fn with_open_readings(steps: Vec<Step>, row: u64) -> Vec<Step> {
+    let mut dice = Dice {
+        state: (row + 1).wrapping_mul(0xA076_1D64_78BD_642F),
+        wanted: Vec::new(),
+        own: Vec::new(),
+    };
+    let mut all = Vec::new();
+    // The steps left until the reading comes.
+    let mut comes_after = None;
+    for mut step in steps {
+        if comes_after == Some(0) {
+            let failed = dice.percent(30);
+            all.push(Step::Reading { failed });
+        }
+        comes_after = comes_after.and_then(|left: usize| left.checked_sub(1));
+        if let Step::End { reading, .. } = &mut step {
+            *reading = dice.percent(25);
+            comes_after = reading.then(|| 1 + dice.below(12));
+        }
+        all.push(step);
+    }
+    all
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1184,6 +1218,11 @@ mod shown {
     pub const APPLIED: &str = "an abrupt end with the open change in the files";
     pub const DROPPED: &str = "an abrupt end with nothing of the open change in the files";
     pub const MIDDLE: &str = "a change taken after a start in the middle";
+    pub const READING: &str = "a change that waits for the AudioEndpoints alone";
+    pub const READING_GIVEN: &str = "the AudioEndpoints given while changes wait for them";
+    pub const READING_FAILED: &str = "the reading of the AudioEndpoints failed while changes wait";
+    pub const READING_IN_ORDER: &str = "an end in order while changes wait for the AudioEndpoints";
+    pub const READING_ABRUPT: &str = "an abrupt end while changes wait for the AudioEndpoints";
     pub const COMMENT_GONE: &str = "a QSO comment gone at the start";
     pub const COMMENT_KEPT: &str = "a QSO comment kept over the start";
     pub const PLACE_CLEARED: &str = "a catPlace cleared by another radio";
@@ -1211,6 +1250,11 @@ mod shown {
             FULL,
             APPLIED,
             DROPPED,
+            READING,
+            READING_GIVEN,
+            READING_FAILED,
+            READING_IN_ORDER,
+            READING_ABRUPT,
             COMMENT_GONE,
             COMMENT_KEPT,
             PLACE_CLEARED,
@@ -1293,6 +1337,8 @@ struct Play {
     /// The revisions at the start of this run: settings, strategies, wanted list.
     read_at_start: [i64; 3],
     open: VecDeque<Open>,
+    /// The reading of the AudioEndpoints the PC has not yet answered.
+    reading: Option<ReadId>,
     runs: [bool; 4],
     writable: bool,
     /// The settings themselves were saved once: until then each start draws another shackId.
@@ -1389,6 +1435,7 @@ impl Play {
             read_at_start: revisions(&first),
             first,
             open: VecDeque::new(),
+            reading: None,
             runs: [false; 4],
             writable: true,
             settings_saved: false,
@@ -1502,6 +1549,12 @@ impl Play {
                     [] => format!("{reason:?}, though nothing speaks against the change"),
                     _ => format!("{reason:?}, though what applies is {names:?}"),
                 })?;
+                let field = &refused.field;
+                hold(
+                    field.is_none() || reason == SettingsRefusal::InvalidSettings,
+                    NO_REASON,
+                    || format!("{reason:?} names the field {field:?}, though no value is wrong"),
+                )?;
                 self.saw(match reason {
                     SettingsRefusal::InvalidSettings => shown::INVALID,
                     SettingsRefusal::RevisionConflict => shown::CONFLICT,
@@ -1745,13 +1798,60 @@ impl Play {
             Step::Gives { who, what, old } => self.gives(*who, what, *old),
             Step::KeepingEnds => match self.open.is_empty() {
                 true => Ok(()),
+                false if self.waits_for_reading() => Ok(()),
                 false => self.keeping_ends(),
             },
             Step::Runs(which, on) => self.runs(*which, *on),
             Step::Files(writable) => self.files(*writable),
-            Step::End(End::InOrder) => self.ends_in_order(),
-            Step::End(end) => self.ends_abruptly(*end == End::Applied),
+            Step::End { how, reading } => {
+                match how {
+                    End::InOrder => self.ends_in_order()?,
+                    End::Applied => self.ends_abruptly(true)?,
+                    End::Dropped => self.ends_abruptly(false)?,
+                }
+                let rule = match how {
+                    End::InOrder => NEXT_START,
+                    _ => ABRUPT,
+                };
+                self.next_start(rule, *reading)
+            }
+            Step::Reading { failed } => self.reading_comes(*failed),
         }
+    }
+
+    /// Nothing is being written, and the PC has not yet given its AudioEndpoints.
+    fn waits_for_reading(&self) -> bool {
+        self.reading.is_some() && self.b.pending_keepings() == 0
+    }
+
+    /// The reading comes; the keepings it lets begin stay open.
+    fn reading_comes(&mut self, failed: bool) -> Holds {
+        let Some(read) = self.reading.take() else {
+            return Ok(());
+        };
+        self.says(match failed {
+            true => "the PC cannot give its AudioEndpoints",
+            false => "the PC gives its AudioEndpoints",
+        });
+        if !self.open.is_empty() {
+            self.saw(match failed {
+                true => shown::READING_FAILED,
+                false => shown::READING_GIVEN,
+            });
+        }
+        // None of them is one a course names: the settings then have no name of it to save.
+        let endpoints = match failed {
+            true => Vec::new(),
+            false => vec![input("mic", "Microphone"), output("speaker", "Speaker")],
+        };
+        self.b
+            .settings
+            .audio_endpoints_reading(AudioEndpointsReading {
+                read,
+                endpoints,
+                failed,
+            });
+        self.event(Ended::None)
     }
 
     fn gives(&mut self, who: Who, what: &What, old: bool) -> Holds {
@@ -1788,6 +1888,9 @@ impl Play {
             behind_a_level: last.is_some_and(Open::is_uncounted_saving),
         });
         self.b.send(who.connection(), request);
+        if self.waits_for_reading() {
+            self.saw(shown::READING);
+        }
         self.event(Ended::None)
     }
 
@@ -1918,18 +2021,28 @@ impl Play {
         self.says("the program is closed");
         if !self.open.is_empty() {
             self.saw(shown::IN_ORDER_OPEN);
+            if self.waits_for_reading() {
+                self.saw(shown::READING_IN_ORDER);
+            }
         }
-        // As the shack does: it waits while saving() says true, and only then stops.
+        // As the shack does: it waits while saving() says true, and only then stops. The PC gives its
+        // AudioEndpoints in that time.
         while self.b.settings.saving() {
             hold(!self.open.is_empty(), SAVING, || {
                 "it says true for ever, though every change is answered".into()
             })?;
-            self.keeping_ends()?;
+            match self.waits_for_reading() {
+                true => self.reading_comes(false)?,
+                false => self.keeping_ends()?,
+            }
         }
-        self.next_start(NEXT_START)
+        Ok(())
     }
 
     fn ends_abruptly(&mut self, applied: bool) -> Holds {
+        if self.waits_for_reading() && !self.open.is_empty() {
+            self.saw(shown::READING_ABRUPT);
+        }
         let pending = std::mem::take(&mut self.b.storage.borrow_mut().pending);
         let step = pending.into_iter().next();
         let open = self.open.pop_front();
@@ -1957,11 +2070,15 @@ impl Play {
             }
             (None, _) => self.says("the program ends abruptly"),
         }
-        self.next_start(ABRUPT)
+        Ok(())
     }
 
-    fn next_start(&mut self, rule: &str) -> Holds {
-        self.says("the program starts again");
+    /// `reading`: the PC does not yet give its AudioEndpoints.
+    fn next_start(&mut self, rule: &str, reading: bool) -> Holds {
+        self.says(match reading {
+            true => "the program starts again, and the PC has not yet given its AudioEndpoints",
+            false => "the program starts again",
+        });
         // A start takes up neither Auto, a QSO, a Tune nor a transmission.
         self.runs = [false; 4];
         self.b = match &self.directory {
@@ -1971,9 +2088,10 @@ impl Play {
             }
             None => {
                 *self.b.shack.borrow_mut() = setup().shack;
-                self.b.restart()
+                self.b.restart_with((!reading).then(Vec::new))
             }
         };
+        self.reading = reading.then(|| self.b.last_read());
         let should = &mut self.should;
         if should.qso_comment.is_some() {
             if should.retain_qso_comment {
@@ -2077,6 +2195,11 @@ fn with_less(row: &Row, i: usize) -> Vec<Row> {
     for count in [64, 16, 4, 2, 1] {
         without(&|c| drop(c.steps.drain(i..(i + count).min(c.steps.len()))));
     }
+    without(&|c| {
+        if let Step::End { reading, .. } = &mut c.steps[i] {
+            *reading = false;
+        }
+    });
     if let Step::Gives { what, .. } = &row.steps[i] {
         without(&|c| {
             if let Step::Gives { old, .. } = &mut c.steps[i] {
