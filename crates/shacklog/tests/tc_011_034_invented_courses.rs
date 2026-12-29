@@ -1537,9 +1537,9 @@ fn report(rule: &str, number: u64, times: usize) -> String {
     )
 }
 
-// The log is the one thing the operator cannot make again. Whatever he, his stations, another
-// program, TQSL and the end of the program do, and in whatever order, no QSO in his log may be lost
-// or changed or stand in the log of another callsign.
+/// The log is the one thing the operator cannot make again. Whatever he, his stations, another
+/// program, TQSL and the end of the program do, and in whatever order, no QSO in his log may be lost
+/// or changed or stand in the log of another callsign.
 // Proves: TC-011-034
 #[test]
 fn whatever_happens_no_qso_in_the_log_is_lost_or_changed() {
