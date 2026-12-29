@@ -18,6 +18,25 @@ pub struct HaltCauseSeen {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltTransmitter;
 
+/// One break in the sound of a transmission ('CL-009-18').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AudioBreak {
+    pub station_letter: StationLetter,
+    pub kind: AudioBreakKind,
+}
+
+/// Where the break was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AudioBreakKind {
+    InProgram,
+    ReportedByWindows,
+}
+
+/// Windows has reported one break in the sound received from the radio ('CL-009-19'). It goes from
+/// the slice twin to the transmitter twin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct InputBreak;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SliceLostAnswer {
     /// letter, one of RadioController::slicesLost.

@@ -52,8 +52,10 @@ power you set at the radio yourself; otherwise the warning "Output power low" ca
 **If you use an amplifier,** enter the output power of your bands before you transmit: on the page under
 **Levels**, in the field **Power** of each band.
 
-**The audio drive.** If your radio reports its ALC, the program brings the audio drive in order by itself while
-it transmits. If it reports none, you set the audio drive yourself, in the field **Drive** of each band.
+**The audio drive.** If your radio reports its ALC, the program brings the audio drive in order by itself, from
+one message to the next: each message goes out at one level. On a band you use for the first time this can take
+three messages; **Set level** does it at once. If your radio reports no ALC, you set the audio drive yourself, in
+the field **Drive** of each band.
 At 0 dB the sound is played at full scale. Versions that played it at half scale were 6 dB lower at the same
 number: after an update from one of them, set **Drive** 6 dB lower once on such a radio.
 
@@ -79,6 +81,13 @@ and why: double-clicks, CQ, Auto and halts, whom Auto called, each message sent 
 your callsign, how each QSO ended, and why a transmission did not go out. Each line has the time in UTC and the
 letter of the station, or "-" where it is about the whole program. The lines of the last seven days are kept;
 older ones are removed. The journal stays on your PC: the program sends it nowhere.
+
+The journal also has a line for each break in the sound of a message you send:
+
+| Line | Where to look |
+| --- | --- |
+| signal broken: in the program | At your PC: it was too busy to play the sound in time. |
+| signal broken: reported by Windows | Between the PC and the radio: the USB cable, a hub, or radio frequency on the cable. |
 
 You can name another folder for the settings and the logs of the callsigns under **Settings**, **Files**,
 **Settings directory**. It counts from the next start on; the settings and the log of each callsign then stand

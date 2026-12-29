@@ -52,6 +52,9 @@ pub struct NativeBuffer {
     pub silent: bool,
     /// The PC marks a break before it.
     pub discontinuity: bool,
+    /// The program has lately read the AudioEndpoint so late that its buffer ran over: a break the PC
+    /// marks here can be the program's own.
+    pub read_late: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -227,6 +230,10 @@ pub trait AudioOutputStream {
     fn frames_played(&mut self) -> u64;
     /// Drops what is written and not yet played, so that the audio ends now.
     fn drop_unplayed(&mut self);
+    /// The count of the breaks since the opening: the AudioEndpoint had nothing left to play while
+    /// frames written before still waited to reach it. Nothing written, and a start after
+    /// `drop_unplayed`, are none.
+    fn breaks(&mut self) -> u64;
 }
 
 /// The filler of AudioInputSeam and AudioOutputSeam on a Windows PC.

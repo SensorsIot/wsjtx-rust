@@ -20,6 +20,8 @@ wsjt-rust-settings = { path = "../settings" }
 cc = "1"
 
 [dev-dependencies]
+# The tests on the real radio record what is played to it, by loopback of its output AudioEndpoint.
+wasapi = "0.19"
 # The tests with a simulator drive the real RadioController over this crate; its operations, its
 # seams and the real Transmit take the types of these.
 wsjt-rust-qso = { path = "../qso" }

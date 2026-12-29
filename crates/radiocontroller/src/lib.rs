@@ -14,7 +14,7 @@
 //!
 //! The radio thread takes a HaltTransmitter before everything else that waits for it.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::unwrap_used))]
 
 mod audio;
@@ -62,12 +62,12 @@ pub use limits::{
 };
 pub use part::{RadioController, RadioControllerSeams};
 pub use port::{
-    ChooseBand, HaltCause, HaltCauseSeen, HaltTransmitter, SetAudioDrive, SetTxPower,
-    SliceLostAnswer,
+    AudioBreak, AudioBreakKind, ChooseBand, HaltCause, HaltCauseSeen, HaltTransmitter,
+    SetAudioDrive, SetTxPower, SliceLostAnswer,
 };
 pub use seams::{
-    RadioLinkLine, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues,
-    SliceTwinTimeSeam, TransmitSeam,
+    AudioJournalSeam, RadioLinkLine, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam,
+    SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,
 };
 pub use serial_ports::{
     PcSerialPort, SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,

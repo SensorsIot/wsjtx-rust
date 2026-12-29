@@ -1,22 +1,23 @@
 //! The output AudioEndpoint of a radio through CAT and the audio played on it ('CL-009-06',
 //! 'CL-009-08', 'CL-009-14', 'CL-009-15').
 
-use std::f64::consts::TAU;
+use std::f64::consts::{PI, TAU};
 
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_transmit::{AudioEnded, AudioStarted, Tone, TransmitterUse, Waveform};
 
 use crate::audio::{encode, AudioOutputState, AudioOutputStream, NativeFormat};
 use crate::core::{Core, Fault, LinkPart};
-use crate::levels::Levels;
 use crate::limits::{audio_drive, level_finding, level_monitor, output_limits, reopen_wait};
+use crate::port::AudioBreakKind;
 use crate::transmitter::{MeterReading, ReadingOf};
 
-/// How far the frames of the audio are written ahead; a change of its level counts from the next
-/// frame written. It counts from the AudioEndpoint's position, which in shared mode lies some 30 ms
-/// behind what it has taken: the lead leaves it enough beyond that, so that it does not run dry, and
-/// the radio's meters still show a change within level_monitor::SETTLE_MS.
-const AHEAD_MS: i64 = 100;
+/// How far the frames of a tone are written ahead; a change of its level counts from the next frame
+/// written. It counts from the AudioEndpoint's position, which in shared mode lies some 30 ms behind
+/// what it has taken: the lead leaves it enough beyond that, so that it does not run dry, and the
+/// radio's meters still show a change within level_finding::SETTLE_MS. A message, whose level never
+/// changes, is written whole.
+const TONE_AHEAD_MS: i64 = 100;
 
 #[derive(Default)]
 pub(crate) struct Output {
@@ -51,22 +52,102 @@ enum State {
 struct Playing {
     letter: StationLetter,
     audio: Audio,
-    /// Given before the key is confirmed, at this time: nothing of it is written yet.
-    waiting_since_ms: Option<i64>,
+    stage: Stage,
     /// The frames played at the last progress, and when it was.
     progress: (u64, i64),
+    /// AudioOutputStream::breaks, up to the last break told.
+    breaks: u64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Stage {
+    /// Given before the key is confirmed, at this time: nothing of it is written yet.
+    WaitsForKey {
+        since_ms: i64,
+    },
+    Sounds,
+    /// Every frame of a message was played at this time, and the sound is on its way to the radio
+    /// and out of it.
+    LeavesRadio {
+        since_ms: i64,
+    },
 }
 
 enum Audio {
-    Waveform {
-        samples: Vec<f32>,
-        next: usize,
-    },
+    Message(Message),
     Tone {
         step: f64,
         phase: f64,
         of_finding: bool,
     },
+}
+
+/// A waveform with its frames ready for the AudioEndpoint, made before its start: making them takes
+/// time by which its first sample would be late.
+struct Message {
+    samples: Vec<f32>,
+    skip_samples: usize,
+    format: NativeFormat,
+    /// The level of `data`.
+    level_db: i64,
+    /// The frames of all samples.
+    data: Vec<u8>,
+}
+
+impl Message {
+    fn new(waveform: Waveform, level_db: i64, format: NativeFormat) -> Self {
+        let mut message = Message {
+            data: Vec::new(),
+            samples: waveform.samples,
+            skip_samples: waveform.skip_samples,
+            format,
+            level_db,
+        };
+        message.data = message.frames(message.samples.iter().map(|s| f64::from(*s)));
+        message
+    }
+
+    fn goes_to_level(&mut self, level_db: i64) {
+        if self.level_db != level_db {
+            self.level_db = level_db;
+            self.data = self.frames(self.samples.iter().map(|s| f64::from(*s)));
+        }
+    }
+
+    fn frames(&self, samples: impl ExactSizeIterator<Item = f64>) -> Vec<u8> {
+        let scale = scale(self.level_db);
+        // No encoding takes more than 4 bytes for a sample.
+        let mut data = Vec::with_capacity(samples.len() * usize::from(self.format.channels) * 4);
+        for sample in samples {
+            write_frame(self.format, sample * scale, &mut data);
+        }
+        data
+    }
+
+    /// The frames from this sample on, which is one of its samples. A message that begins later than
+    /// its first sample has lost its own rise: it rises from nothing, as those of FT4 do, else the
+    /// start is a click over the whole band.
+    fn starts_at(&mut self, first: usize) -> &[u8] {
+        let begin = first * (self.data.len() / self.samples.len());
+        if first > 0 {
+            let count = frames_of(output_limits::LATE_RISE_MS) as usize;
+            let rising = &self.samples[first..self.samples.len().min(first + count)];
+            let rise = self.frames(rising.iter().enumerate().map(|(at, sample)| {
+                let share = (1.0 - (PI * at as f64 / count as f64).cos()) / 2.0;
+                f64::from(*sample) * share
+            }));
+            self.data[begin..begin + rise.len()].copy_from_slice(&rise);
+        }
+        &self.data[begin..]
+    }
+}
+
+/// Appends a sample on every channel, within full scale.
+fn write_frame(format: NativeFormat, sample: f64, data: &mut Vec<u8>) {
+    let sample = sample.clamp(-1.0, 1.0) as f32;
+    for _ in 0..format.channels {
+        encode(format.encoding, sample, data);
+    }
 }
 
 /// The scale of the audio at a level: 0 dB is full scale.
@@ -86,33 +167,18 @@ impl Output {
     pub(crate) fn is_opening(&self) -> bool {
         matches!(self.state, State::Opening { .. })
     }
-}
 
-impl Playing {
-    /// The scale at which its next samples play.
-    fn scale(&self, levels: &Levels) -> f64 {
-        let level = match self.audio {
-            Audio::Waveform { .. } => levels.transmission_level(),
-            Audio::Tone { .. } => levels.tone_level(),
-        };
-        scale(level.unwrap_or(audio_drive::LEVEL_MIN_DB))
+    /// The station whose audio waits for the key.
+    fn waits_for_key(&self) -> Option<StationLetter> {
+        let playing = self.playing.as_ref()?;
+        matches!(playing.stage, Stage::WaitsForKey { .. }).then_some(playing.letter)
     }
 
-    /// The next sample; none after the last of a waveform.
-    fn sample(&mut self, scale: f64) -> Option<f32> {
-        let sample = match &mut self.audio {
-            Audio::Waveform { samples, next } => {
-                let sample = samples.get(*next)?;
-                *next += 1;
-                f64::from(*sample)
-            }
-            Audio::Tone { step, phase, .. } => {
-                let sample = phase.sin();
-                *phase = (*phase + *step) % TAU;
-                sample
-            }
-        };
-        Some((sample * scale).clamp(-1.0, 1.0) as f32)
+    /// A message of the station sounds: from its first frame until every frame was played.
+    pub(crate) fn message_sounds(&self, letter: StationLetter) -> bool {
+        self.playing.as_ref().is_some_and(|p| {
+            p.letter == letter && p.stage == Stage::Sounds && matches!(p.audio, Audio::Message(_))
+        })
     }
 }
 
@@ -232,7 +298,7 @@ impl Core {
         }
     }
 
-    /// What has played of the audio: its end and its stall.
+    /// What has played of the audio: its breaks, its end and its stall.
     fn follow_audio(&mut self) {
         let now = self.now();
         let output = &mut self.output;
@@ -240,74 +306,91 @@ impl Core {
         else {
             return;
         };
-        if playing.waiting_since_ms.is_some() {
-            return;
-        }
         let letter = playing.letter;
+        match playing.stage {
+            Stage::WaitsForKey { .. } => return,
+            Stage::LeavesRadio { since_ms } => {
+                if now - since_ms >= output_limits::LEAVES_RADIO_MS {
+                    output.playing = None;
+                    self.seams.transmit.audio_ended(letter, AudioEnded);
+                }
+                return;
+            }
+            Stage::Sounds => {}
+        }
+        let is_message = matches!(playing.audio, Audio::Message(_));
         let played = stream.frames_played();
         let (before, at) = playing.progress;
         if played != before {
-            // Where it has played all it was given, it has played nothing since those frames ran
-            // out: the frames come late.
+            // Where it has played all it was given of a tone, it has played nothing since those
+            // frames ran out: the frames come late.
             let frames = i64::try_from(played.saturating_sub(before)).unwrap_or(i64::MAX);
             let ran_out =
                 at + frames.saturating_mul(1000) / i64::from(output_limits::SAMPLE_RATE_HZ);
-            let more = match &playing.audio {
-                Audio::Waveform { samples, next, .. } => *next < samples.len(),
-                Audio::Tone { .. } => true,
-            };
-            if more && played >= output.written && now - ran_out > output_limits::STALL_MS {
+            if !is_message && played >= output.written && now - ran_out > output_limits::STALL_MS {
                 return self.output_missing();
             }
             playing.progress = (played, now);
         } else if now - at > output_limits::STALL_MS {
             return self.output_missing();
         }
-        let ended = match &playing.audio {
-            Audio::Waveform { samples, next, .. } => {
-                *next >= samples.len() && played >= output.written
-            }
-            Audio::Tone { .. } => false,
-        };
-        if ended {
-            self.output.playing = None;
+        if !is_message {
+            return;
+        }
+        let breaks = stream.breaks();
+        let new_breaks = breaks - std::mem::replace(&mut playing.breaks, breaks);
+        let has_ended = played >= output.written;
+        if has_ended {
+            playing.stage = Stage::LeavesRadio { since_ms: now };
+        }
+        for _ in 0..new_breaks {
+            self.audio_breaks(letter, AudioBreakKind::InProgram);
+        }
+        if has_ended {
+            // A reading of the meters in the silence that follows would say nothing of the message.
             self.levels_of_audio_end();
-            self.seams.transmit.audio_ended(letter, AudioEnded);
         }
     }
 
-    /// Writes the frames that follow: the audio, or silence while nothing plays.
+    /// Writes the frames that follow: a tone, or silence while nothing sounds. A message was written
+    /// whole at its start.
     fn write_frames(&mut self) {
         let output = &mut self.output;
         let State::Open { stream, format } = &mut output.state else {
             return;
         };
-        let played = stream.frames_played();
-        // Audio that waits for the key is written as nothing plays: silence.
-        let mut playing = output
+        let sounding = output
             .playing
             .as_mut()
-            .filter(|p| p.waiting_since_ms.is_none());
-        let (ahead, scale) = playing
-            .as_ref()
-            .map_or((output_limits::SILENCE_PREFILL_MS, 0.0), |p| {
-                (AHEAD_MS, p.scale(&self.levels))
-            });
+            .filter(|p| p.stage == Stage::Sounds)
+            .map(|p| &mut p.audio);
+        let mut tone = match sounding {
+            Some(Audio::Message(_)) => return,
+            Some(Audio::Tone { step, phase, .. }) => {
+                let level = self.levels.tone_level();
+                let scale = scale(level.unwrap_or(audio_drive::LEVEL_MIN_DB));
+                Some((*step, phase, scale))
+            }
+            None => None,
+        };
+        let ahead_ms = match tone {
+            Some(_) => TONE_AHEAD_MS,
+            None => output_limits::SILENCE_PREFILL_MS,
+        };
         // After a pause the AudioEndpoint has played more than was written of nothing; what comes
         // follows from where it is.
-        let missing = (played + frames_of(ahead)).saturating_sub(output.written);
+        let played = stream.frames_played();
+        let missing = (played + frames_of(ahead_ms)).saturating_sub(output.written);
         let mut data = Vec::new();
         for _ in 0..missing {
-            let sample = match &mut playing {
-                Some(playing) => playing.sample(scale),
-                None => Some(0.0),
-            };
-            let Some(sample) = sample else { break };
-            for _ in 0..format.channels {
-                encode(format.encoding, sample, &mut data);
-            }
-            output.written += 1;
+            let sample = tone.as_mut().map_or(0.0, |(step, phase, scale)| {
+                let sample = phase.sin() * *scale;
+                **phase = (**phase + *step) % TAU;
+                sample
+            });
+            write_frame(*format, sample, &mut data);
         }
+        output.written += missing;
         if !data.is_empty() {
             stream.write(&data);
         }
@@ -320,66 +403,81 @@ impl Core {
         (approval.letter == letter && self.output.is_open()).then_some(approval.transmitter_use)
     }
 
-    /// The audio given now: it waits until the key of the approval is confirmed ('CL-009-06').
-    fn audio_begins(&mut self, letter: StationLetter, audio: Audio) {
-        let now = self.now();
-        let output = &mut self.output;
-        let State::Open { stream, .. } = &mut output.state else {
-            return;
-        };
-        output.playing = Some(Playing {
+    /// The audio given at this time: it waits until the key of the approval is confirmed
+    /// ('CL-009-06').
+    fn audio_begins(&mut self, letter: StationLetter, audio: Audio, since_ms: i64) {
+        self.output.playing = Some(Playing {
             letter,
             audio,
-            waiting_since_ms: Some(now),
-            progress: (stream.frames_played(), now),
+            stage: Stage::WaitsForKey { since_ms },
+            progress: (0, since_ms),
+            breaks: 0,
         });
         self.audio_keyed();
     }
 
     /// Starts the audio that waits, once the key of its approval is confirmed: a tone from its
-    /// start, a waveform from the sample it would have reached had it played since it was given.
+    /// start, a message from the sample it would have reached had it played since it was given.
     /// One whose samples have all passed ends and plays nothing. The silence written ahead is
     /// dropped, so its first sample is the next one played, and AudioStarted comes now.
     pub(crate) fn audio_keyed(&mut self) {
-        let now = self.now();
-        let keyed = self.transmitter.approval.as_ref().filter(|a| a.keyed);
+        let Some(letter) = self.output.waits_for_key() else {
+            return;
+        };
+        let approval = self.transmitter.approval.as_ref();
+        if !approval.is_some_and(|a| a.keyed && a.letter == letter) {
+            return;
+        }
+        let band = self.slice_of(letter).band().map(str::to_owned);
+        let level_db = self.levels.counting_db(band.as_deref());
         let output = &mut self.output;
         let (State::Open { stream, .. }, Some(playing)) = (&mut output.state, &mut output.playing)
         else {
             return;
         };
-        let Some(since) = playing.waiting_since_ms else {
+        let Stage::WaitsForKey { since_ms } = playing.stage else {
             return;
         };
-        if !keyed.is_some_and(|a| a.letter == playing.letter) {
-            return;
+        if let Audio::Message(message) = &mut playing.audio {
+            message.goes_to_level(level_db);
         }
-        if let Audio::Waveform { samples, next, .. } = &mut playing.audio {
-            // The receiving station's period kept running while CAT confirmed PTT.
-            *next =
-                next.saturating_add(usize::try_from(frames_of(now - since)).unwrap_or(usize::MAX));
-            if *next >= samples.len() {
-                output.playing = None;
-                return;
+        let now = self.seams.passed_time.read().0;
+        let message = match &mut playing.audio {
+            Audio::Message(message) => {
+                // The receiving station's period kept running while CAT confirmed PTT.
+                let waited = usize::try_from(frames_of(now - since_ms)).unwrap_or(usize::MAX);
+                let first = message.skip_samples.saturating_add(waited);
+                let left = message.samples.len().saturating_sub(first);
+                if left == 0 {
+                    output.playing = None;
+                    return;
+                }
+                Some((message.starts_at(first), left))
             }
-        }
+            Audio::Tone { .. } => None,
+        };
         stream.drop_unplayed();
         output.written = stream.frames_played();
-        playing.waiting_since_ms = None;
         playing.progress = (output.written, now);
-        let letter = playing.letter;
-        let of_finding = match &playing.audio {
-            Audio::Waveform { .. } => None,
-            Audio::Tone { of_finding, .. } => Some(*of_finding),
-        };
-        let (of, settles) = match of_finding {
-            None => {
-                let band = self.slice_of(letter).band().map(str::to_owned);
-                let number = self.levels.transmission_begins(band);
+        playing.breaks = stream.breaks();
+        if let Some((data, frames)) = message {
+            stream.write(data);
+            output.written += frames as u64;
+        }
+        playing.stage = Stage::Sounds;
+        let (of, settles) = match &playing.audio {
+            Audio::Message(_) => {
+                let number = self.levels.transmission_begins(band, level_db);
                 (ReadingOf::Transmission(number), level_monitor::SETTLE_MS)
             }
-            Some(true) => (ReadingOf::Tone, level_finding::SETTLE_MS),
-            Some(false) => (ReadingOf::Tone, 0),
+            Audio::Tone { of_finding, .. } => {
+                let settles = if *of_finding {
+                    level_finding::SETTLE_MS
+                } else {
+                    0
+                };
+                (ReadingOf::Tone, settles)
+            }
         };
         self.write_frames();
         self.seams.transmit.audio_started(letter, AudioStarted);
@@ -390,15 +488,17 @@ impl Core {
     }
 
     pub(crate) fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
+        let given_ms = self.now();
         if self.plays(letter).is_none() {
             return;
         }
         self.end_audio();
-        let audio = Audio::Waveform {
-            samples: waveform.samples,
-            next: waveform.skip_samples,
+        let State::Open { format, .. } = &self.output.state else {
+            return;
         };
-        self.audio_begins(letter, audio);
+        let level_db = self.levels.counting_db(self.slice_of(letter).band());
+        let message = Message::new(waveform, level_db, *format);
+        self.audio_begins(letter, Audio::Message(message), given_ms);
     }
 
     pub(crate) fn tone(&mut self, letter: StationLetter, tone: Tone) {
@@ -414,17 +514,12 @@ impl Core {
             phase: 0.0,
             of_finding,
         };
-        self.audio_begins(letter, audio);
+        self.audio_begins(letter, audio, self.now());
     }
 
     /// A key that fails: audio that waits for it plays nothing.
     pub(crate) fn key_failed_for_audio(&mut self) {
-        if self
-            .output
-            .playing
-            .as_ref()
-            .is_some_and(|p| p.waiting_since_ms.is_some())
-        {
+        if self.output.waits_for_key().is_some() {
             self.end_audio();
         }
     }

@@ -1,12 +1,13 @@
 //! The filler of the AudioEndpoints' seams by WASAPI in shared mode, in the AudioEndpoint's own
 //! format. Each stream has a thread of its own, which ends when the stream is dropped; it wakes
 //! with the AudioEndpoint's event, and without one at least every WAIT_MS, an output's thread at
-//! least every period of its AudioEndpoint.
+//! least every period of its AudioEndpoint. An output's thread runs in the scheduling class Windows
+//! has for sound (MMCSS).
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use wasapi::{
     initialize_mta, AudioClient, AudioClock, Device, DeviceCollection, Direction, Handle,
@@ -26,6 +27,10 @@ const WAIT_MS: u32 = 100;
 
 /// WASAPI counts times in units of 100 ns.
 const UNITS_PER_MS: f64 = 10_000.0;
+
+/// How much sound an output AudioEndpoint holds: as long as its thread may come late, on a PC under
+/// load, before the sound breaks. A halt drops it at once, however much it is.
+const OUTPUT_BUFFER_MS: f64 = 1000.0;
 
 fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
     // What a panicked thread left is still whole: each change of it is one assignment or push.
@@ -48,9 +53,13 @@ fn open(audio_endpoint: &str, direction: Direction) -> Result<Opened, Failed> {
     let mut client = device.get_iaudioclient()?;
     let format = client.get_mixformat()?;
     let (default_period, _) = client.get_device_period()?;
+    let buffer_duration_hns = match direction {
+        Direction::Render => (OUTPUT_BUFFER_MS * UNITS_PER_MS) as i64,
+        Direction::Capture => 4 * default_period,
+    };
     let mode = StreamMode::EventsShared {
         autoconvert: false,
-        buffer_duration_hns: 4 * default_period,
+        buffer_duration_hns,
     };
     client.initialize_client(&format, &direction, &mode)?;
     let event = client.set_get_eventhandle()?;
@@ -208,6 +217,39 @@ impl CounterClock {
     }
 }
 
+/// Whether an input's thread has lately come too late.
+struct Lateness {
+    /// How much sound the AudioEndpoint's buffer holds.
+    buffer: Duration,
+    /// When the thread had last taken all there was.
+    last_read: Instant,
+    /// A mark up to this time can be the thread's own loss: what the buffer still held comes first,
+    /// without a mark, and the PC marks what follows it.
+    until: Option<Instant>,
+}
+
+impl Lateness {
+    fn new(buffer: Duration, now: Instant) -> Self {
+        Lateness {
+            buffer,
+            last_read: now,
+            until: None,
+        }
+    }
+
+    /// The thread takes what there is now.
+    fn reads(&mut self, now: Instant) {
+        if now.saturating_duration_since(self.last_read) > self.buffer {
+            self.until = Some(now + self.buffer);
+        }
+        self.last_read = now;
+    }
+
+    fn is_late(&self, now: Instant) -> bool {
+        self.until.is_some_and(|until| now <= until)
+    }
+}
+
 /// Runs until the stream is closed; an error is an AudioEndpoint missing or lost.
 fn capture(audio_endpoint: &str, captured: &Mutex<Captured>) -> Result<(), Failed> {
     let opened = open(audio_endpoint, Direction::Capture)?;
@@ -217,8 +259,11 @@ fn capture(audio_endpoint: &str, captured: &Mutex<Captured>) -> Result<(), Faile
         begun: Instant::now(),
         ahead_ms: None,
     };
+    let buffer_frames = f64::from(opened.client.get_buffer_size()?);
+    let buffer = Duration::from_secs_f64(buffer_frames / f64::from(opened.format.rate_hz));
     opened.client.start_stream()?;
     let now = Instant::now();
+    let mut lateness = Lateness::new(buffer, now);
     lock(captured)
         .events
         .push_back((now, AudioInputEvent::Opened(opened.format)));
@@ -228,6 +273,7 @@ fn capture(audio_endpoint: &str, captured: &Mutex<Captured>) -> Result<(), Faile
             opened.client.get_current_padding()?;
         }
         counter.read(&clock)?;
+        lateness.reads(Instant::now());
         while let Some(frames) = buffers.get_next_packet_size()?.filter(|frames| *frames > 0) {
             let mut data = vec![0; frames as usize * opened.frame_bytes];
             let (frames, info) = buffers.read_from_device(&mut data)?;
@@ -244,6 +290,7 @@ fn capture(audio_endpoint: &str, captured: &Mutex<Captured>) -> Result<(), Faile
                 },
                 silent: info.flags.silent,
                 discontinuity: info.flags.data_discontinuity,
+                read_late: lateness.is_late(now),
             };
             lock(captured).buffer(now, buffer);
         }
@@ -262,6 +309,7 @@ struct Playing {
     played: u64,
     /// What the AudioEndpoint still holds is to be dropped; `played` stands meanwhile.
     drop: bool,
+    breaks: u64,
     closed: bool,
 }
 
@@ -275,6 +323,7 @@ impl AudioOutputSeam for WindowsAudio {
             waits: VecDeque::new(),
             played: 0,
             drop: false,
+            breaks: 0,
             closed: false,
         }));
         let (playing, audio_endpoint) = (Arc::clone(&shared), audio_endpoint.to_owned());
@@ -310,6 +359,10 @@ impl AudioOutputStream for WindowsOutput {
         playing.waits.clear();
         playing.drop = true;
     }
+
+    fn breaks(&mut self) -> u64 {
+        lock(&self.0).breaks
+    }
 }
 
 impl Drop for WindowsOutput {
@@ -328,6 +381,8 @@ trait Render {
     fn position(&mut self) -> Result<u64, Failed>;
     /// The frames it takes now.
     fn space(&mut self) -> Result<usize, Failed>;
+    /// The frames it was given and has not played.
+    fn holds(&mut self) -> Result<usize, Failed>;
     fn write(&mut self, frames: usize, data: &[u8]) -> Result<(), Failed>;
     fn stop(&mut self) -> Result<(), Failed>;
     /// Drops what it holds and sets its position to 0.
@@ -357,6 +412,10 @@ impl Render for WasapiRender<'_> {
 
     fn space(&mut self) -> Result<usize, Failed> {
         Ok(self.opened.client.get_available_space_in_frames()? as usize)
+    }
+
+    fn holds(&mut self) -> Result<usize, Failed> {
+        Ok(self.opened.client.get_current_padding()? as usize)
     }
 
     fn write(&mut self, frames: usize, data: &[u8]) -> Result<(), Failed> {
@@ -391,6 +450,8 @@ struct Pacing {
     played_before: u64,
     /// The next round waits for the event first.
     waits: bool,
+    /// The AudioEndpoint was full at the last round, and frames still waited for it.
+    left_waiting: bool,
 }
 
 impl Pacing {
@@ -400,6 +461,7 @@ impl Pacing {
             wait_ms,
             played_before: 0,
             waits: true,
+            left_waiting: false,
         }
     }
 
@@ -413,6 +475,7 @@ impl Pacing {
             render.wait(self.wait_ms);
         }
         let position = render.position()?;
+        let ran_dry = self.left_waiting && render.holds()? == 0;
         let space = render.space()?;
         let mut shared = lock(playing);
         if shared.closed {
@@ -434,6 +497,7 @@ impl Pacing {
             return Ok(true);
         }
         shared.played = self.played_before + position;
+        shared.breaks += u64::from(ran_dry);
         drop(shared);
         self.give(render, playing, space)?;
         Ok(true)
@@ -441,7 +505,7 @@ impl Pacing {
 
     /// Gives the AudioEndpoint what waits, as far as it takes it.
     fn give(
-        &self,
+        &mut self,
         render: &mut impl Render,
         playing: &Mutex<Playing>,
         space: usize,
@@ -450,10 +514,12 @@ impl Pacing {
         // What was written after a drop was asked waits for the round that drops: given now, the
         // drop's reset would discard it, and the audio would begin later than its first sample.
         if shared.drop {
+            self.left_waiting = false;
             return Ok(());
         }
         let count = space.min(shared.waits.len() / self.frame_bytes);
         let data: Vec<u8> = shared.waits.drain(..count * self.frame_bytes).collect();
+        self.left_waiting = !shared.waits.is_empty();
         drop(shared);
         if count > 0 {
             render.write(count, &data)?;
@@ -462,8 +528,42 @@ impl Pacing {
     }
 }
 
+#[allow(
+    unsafe_code,
+    reason = "only a call of Windows puts a thread into the scheduling class for sound"
+)]
+mod sound_class {
+    use windows_sys::w;
+    use windows_sys::Win32::Foundation::HANDLE;
+    use windows_sys::Win32::System::Threading::{
+        AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW,
+    };
+
+    /// The thread that made it is in the class until it is dropped, on the same thread: a HANDLE is
+    /// not `Send`.
+    pub(super) struct SoundClass(HANDLE);
+
+    impl SoundClass {
+        /// None where Windows refuses it: the thread then goes on as any other.
+        pub(super) fn of_this_thread() -> Option<Self> {
+            let mut task = 0;
+            // SAFETY: the name ends with a zero, and `task` lives through the call.
+            let handle = unsafe { AvSetMmThreadCharacteristicsW(w!("Audio"), &mut task) };
+            (!handle.is_null()).then_some(SoundClass(handle))
+        }
+    }
+
+    impl Drop for SoundClass {
+        fn drop(&mut self) {
+            // SAFETY: the handle is the one Windows gave this thread, given back once.
+            unsafe { AvRevertMmThreadCharacteristics(self.0) };
+        }
+    }
+}
+
 /// Runs until the stream is closed; an error is an AudioEndpoint missing or lost.
 fn play(audio_endpoint: &str, playing: &Mutex<Playing>) -> Result<(), Failed> {
+    let _class = sound_class::SoundClass::of_this_thread();
     let opened = open(audio_endpoint, Direction::Render)?;
     let clock = opened.client.get_audioclock()?;
     let mut render = WasapiRender {

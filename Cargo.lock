@@ -861,6 +861,7 @@ name = "wsjt-rust-hamlib"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "wasapi",
  "wsjt-rust-qso",
  "wsjt-rust-radiocontroller",
  "wsjt-rust-receive",
@@ -895,6 +896,7 @@ name = "wsjt-rust-radiocontroller"
 version = "0.1.0"
 dependencies = [
  "wasapi",
+ "windows-sys 0.61.2",
  "wsjt-rust-qso",
  "wsjt-rust-receive",
  "wsjt-rust-settings",

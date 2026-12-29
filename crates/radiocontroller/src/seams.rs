@@ -12,7 +12,7 @@ use wsjt_rust_shacktime::TimeOfDayMs;
 use wsjt_rust_transmit::{AudioEnded, AudioStarted, TransmitterRefused};
 
 use crate::hamlib::{ExchangeFailure, HamlibExchange, Meter};
-use crate::port::HaltCauseSeen;
+use crate::port::{AudioBreak, HaltCauseSeen};
 use crate::values::{RadioMode, Sideband};
 
 /// The ends of TransmitterTwin::transmitterSlicePort and transmissionAudioPort at the transmit of
@@ -50,6 +50,12 @@ pub trait ReceiveSeam {
 /// RadioController::radioHaltPort (RadioHaltPort), its out item.
 pub trait ShackSeam {
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen);
+}
+
+/// TransmitterTwin::journalPort (AudioJournalPort).
+pub trait AudioJournalSeam {
+    /// Each break comes as soon as the radio controller knows of it.
+    fn audio_break(&mut self, audio_break: AudioBreak);
 }
 
 /// RadioController::settingsPort (~WsjtRustSettings::SettingsPort), its request. The radio

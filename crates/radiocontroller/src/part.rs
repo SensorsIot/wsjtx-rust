@@ -17,7 +17,8 @@ use crate::hamlib::HamlibSeam;
 use crate::link::LinkCourse;
 use crate::port::{ChooseBand, HaltTransmitter, SetAudioDrive, SetTxPower, SliceLostAnswer};
 use crate::seams::{
-    RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam,
+    AudioJournalSeam, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam,
+    TransmitSeam,
 };
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
@@ -33,6 +34,8 @@ pub struct RadioControllerSeams {
     pub receive: Box<dyn ReceiveSeam>,
     /// RadioController::radioHaltPort.
     pub shack: Box<dyn ShackSeam>,
+    /// TransmitterTwin::journalPort.
+    pub audio_journal: Box<dyn AudioJournalSeam>,
     /// RadioController::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
     /// SliceTwin::sliceTwinTimePort.

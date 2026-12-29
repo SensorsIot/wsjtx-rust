@@ -20,17 +20,9 @@ pub mod level_finding {
 }
 
 pub mod level_monitor {
-    /// From the first sample of a transmission to its first reading, and from a change of its audio
-    /// drive to the next one. A change plays after some 0.1 s, and the ALC of an IC-7300 begins to
-    /// fall some 0.1 s after that: read earlier, it could look as if it had stopped falling.
+    /// From the first sample of a transmission to its first reading: the sound reaches the radio
+    /// some 0.1 s after it is written, and the meters follow it.
     pub const SETTLE_MS: i64 = 500;
-    /// From the beginning of a reading in which the ALC still falls to the next one. The ALC of an
-    /// IC-7300 takes up to 2.3 s to follow the audio drive down.
-    pub const ALC_FALLS_READ_MS: i64 = 250;
-    /// The ALC has stopped falling when it is at most this much lower than in the reading before: a
-    /// steady one moves by one step of the IC-7300's meter, 0.8 percent, a falling one loses some 8
-    /// percent in ALC_FALLS_READ_MS.
-    pub const ALC_STEADY_PCT: i64 = 1;
     /// On the IC-7300 at 40 m, 1.7% ALC gave 93% power. Another dB gained only 0.3
     /// percentage points of power at the cost of another 6 to 7 points of ALC.
     pub const ALC_LIMIT_PCT: i64 = 2;
@@ -44,8 +36,9 @@ pub mod level_monitor {
     pub const PO_NOT_JUDGED_PCT: i64 = 5;
     /// The ALC an IC-7300 takes off for each dB less, at the least.
     pub const ALC_PCT_PER_DB: i64 = 6;
-    /// The step up in a running transmission: it doubles the output power, so that less than half of
-    /// the band's does not pass it.
+    /// The most the audio drive goes up from one transmission to the next. The power meter of an
+    /// IC-7300 reads far too low at a small output power: believed, it would drive the radio far
+    /// into the ALC. From the ALC limit, this much more gives some 18 percent ALC.
     pub const UP_STEP_DB: i64 = 3;
     pub const SWR_HIGH_X10: i64 = 20;
     /// Count messages so one long transmission cannot trigger a persistent warning alone.
@@ -116,6 +109,15 @@ pub mod output_limits {
     pub const STALL_MS: i64 = 500;
     /// Keep the device running between messages without queuing a long silent lead-in.
     pub const SILENCE_PREFILL_MS: i64 = 20;
+    /// How long a transmission that starts later than its first sample rises. It is the rise of
+    /// FT4; that of FT8 is 20 ms, so none starts harder than one in time.
+    pub const LATE_RISE_MS: i64 = 48;
+    /// From the last frame played until the sound has left the radio: WSJT-X's own wait, ptt0Timer
+    /// of MainWindow::stopTx (tail_ms in decisionFor of Audio/TxPlaybackDiagnostics.cpp). WSJT-X
+    /// starts it by the clock, some 0.5 s (FT8) or 0.7 s (FT4) after the last sample. Here it starts
+    /// with the last frame played, which the AudioEndpoint tells: the PTT is on no longer than the
+    /// radio needs.
+    pub const LEAVES_RADIO_MS: i64 = 200;
 }
 
 pub mod stream_intake {

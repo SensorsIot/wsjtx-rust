@@ -60,6 +60,7 @@ pub struct HaltAudio;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AudioStarted;
 
+/// The last sample of the waveform was played, and it has left the radio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AudioEnded;
 

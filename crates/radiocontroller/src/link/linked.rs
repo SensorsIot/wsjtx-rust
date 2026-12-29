@@ -434,7 +434,7 @@ impl Link {
             if meters == Err(Stop::Closing) {
                 return;
             }
-            core.meters_read(reading, now, meters.ok());
+            core.meters_read(reading, meters.ok());
             core.settle();
         });
         match meters {

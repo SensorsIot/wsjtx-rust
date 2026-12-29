@@ -6,6 +6,7 @@ use wsjt_rust_settings::StationLetter;
 use crate::audio::{audio_packet, AudioInputEvent, AudioInputStream, AudioPacket, NativeFormat};
 use crate::core::{letter_char, Core, Fault, LinkPart, LETTERS};
 use crate::limits::{reopen_wait, stream_intake};
+use crate::port::InputBreak;
 use crate::seams::SliceAudioValues;
 use crate::slice_audio::SliceAudio;
 use crate::values::AudioCondition;
@@ -25,6 +26,8 @@ pub(crate) struct Input {
     failures: u32,
     /// Its linkError ends once it is open: a change of the settings has named it.
     ends_error: bool,
+    /// It has given a buffer since it was opened.
+    has_begun: bool,
 }
 
 #[derive(Default)]
@@ -145,6 +148,7 @@ impl Core {
             return false;
         };
         self.slice(CAT_SLICE).audio = None;
+        self.input.has_begun = false;
         self.input.state = State::Opening(self.seams.audio_input.open(&audio_endpoint));
         true
     }
@@ -231,6 +235,12 @@ impl Core {
                         continue;
                     };
                     let format = *format;
+                    // The PC marks the first buffer of every opening. A buffer read too late, like
+                    // BuffersLost, is the program's own loss ('CL-009-19').
+                    let is_first = !std::mem::replace(&mut self.input.has_begun, true);
+                    if buffer.discontinuity && !buffer.read_late && !is_first {
+                        self.input_break(CAT_SLICE, InputBreak);
+                    }
                     let now = self.seams.slice_twin_time.time_of_day();
                     if let Some(packet) = audio_packet(format, &buffer, now) {
                         let channels = usize::from(format.channels);

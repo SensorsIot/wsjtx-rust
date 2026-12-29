@@ -29,7 +29,7 @@ pub(crate) struct Levels {
     /// The transmissions in a row with the condition of alcHigh and of swrHigh.
     rows: [i64; 2],
     ceilings: Vec<Ceiling>,
-    /// What the last good reading of a transmission raised, and to which level.
+    /// What the last correction raised, and to which level.
     raised: Option<BandLevel>,
     tone: Option<ToneLevel>,
     transmission: Option<Transmission>,
@@ -60,6 +60,7 @@ struct ToneLevel {
 struct Transmission {
     number: u64,
     band: Option<String>,
+    /// The audio drive it plays at, from its first sample to its last.
     level_db: i64,
     last_good: Option<MeterReadings>,
 }
@@ -77,10 +78,9 @@ struct Ceiling {
 pub(crate) enum AudioGoes {
     /// On; the next reading comes by its pace.
     On,
-    /// On; the next reading comes once the meters show the level as it is after this answer.
+    /// A tone goes on; the next reading comes once the meters show its level as it is after this
+    /// answer.
     OnSettling,
-    /// On; the ALC still follows the audio drive down, and the next reading comes soon.
-    OnAlcFalling,
     /// It ends: the approval is taken back with this reason.
     Ends(TransmitterRefusal),
     /// An SWR fault: the transmitter is halted.
@@ -119,23 +119,30 @@ fn below_alc_limit(reading: MeterReadings) -> bool {
         .is_some_and(|alc| alc < level_monitor::ALC_LIMIT_PCT)
 }
 
-/// The ALC is above its limit and lower than in the reading before it in the same transmission. That
-/// one, above the limit too, has lowered the level or waited for the ALC itself.
-fn alc_falls(reading: MeterReadings, before: Option<MeterReadings>) -> bool {
-    let before = before.and_then(|b| b.alc);
-    matches!((before, reading.alc), (Some(before), Some(alc))
-        if alc > level_monitor::ALC_LIMIT_PCT && before - alc > level_monitor::ALC_STEADY_PCT)
-}
-
-/// How far the level goes down by a reading in a transmission; 0 where nothing is too high. An ALC
-/// that falls does not say yet how far it is too high.
-fn steps_down(reading: MeterReadings, alc_falls: bool, power: Option<i64>) -> i64 {
+/// How far the level goes down by a reading of a transmission; 0 where nothing is too high. `power`
+/// is the output power of the band, none where the power meter is not judged.
+fn down_db(reading: MeterReadings, power: Option<i64>) -> i64 {
     let above = reading.alc.unwrap_or(0) - level_monitor::ALC_LIMIT_PCT;
-    if above > 0 && !alc_falls {
+    if above > 0 {
         return (above + level_monitor::ALC_PCT_PER_DB - 1) / level_monitor::ALC_PCT_PER_DB;
     }
     let is_over = matches!((reading.po_pct, power), (Some(po), Some(power)) if po > power);
     i64::from(is_over)
+}
+
+/// How far the level goes up by a reading of a transmission, before the ALC and the range of the
+/// audio drive limit it; 0 where the power target is reached. `power` as for `down_db`: without it
+/// the ALC alone says when to stop, so the level goes one step at a time.
+fn up_db(reading: MeterReadings, power: Option<i64>) -> i64 {
+    let Some(power) = power else { return STEP_DB };
+    match reading.po_pct {
+        Some(po) if below_target(po, power) => {
+            let target = (level_monitor::TARGET_PCT * power) as f64 / 100.0;
+            let missing_db = 10.0 * (target / po.max(0) as f64).log10();
+            missing_db.clamp(STEP_DB as f64, level_monitor::UP_STEP_DB as f64) as i64
+        }
+        _ => 0,
+    }
 }
 
 impl Levels {
@@ -409,22 +416,17 @@ impl Levels {
         fault
     }
 
-    /// The audio of a transmission of a station on the band starts; gives the number by which its
-    /// readings are known.
-    pub(crate) fn transmission_begins(&mut self, band: Option<String>) -> u64 {
+    /// The audio of a transmission of a station on the band starts at this level; gives the number by
+    /// which its readings are known.
+    pub(crate) fn transmission_begins(&mut self, band: Option<String>, level_db: i64) -> u64 {
         self.transmissions += 1;
         self.transmission = Some(Transmission {
             number: self.transmissions,
-            level_db: self.counting_db(band.as_deref()),
+            level_db,
             band,
             last_good: None,
         });
         self.transmissions
-    }
-
-    /// The level the transmission plays at.
-    pub(crate) fn transmission_level(&self) -> Option<i64> {
-        self.transmission.as_ref().map(|t| t.level_db)
     }
 
     /// The audio of this transmission plays.
@@ -435,7 +437,7 @@ impl Levels {
     }
 
     /// The audio of the transmission has ended. Its last good reading counts for the warnings that
-    /// need several transmissions, and may raise the level for the next one.
+    /// need several transmissions, and corrects the level for the next one.
     pub(crate) fn transmission_ended(&mut self) {
         let Some(transmission) = self.transmission.take() else {
             return;
@@ -454,22 +456,52 @@ impl Levels {
         for (row, applies) in self.rows.iter_mut().zip(conditions) {
             *row = if applies { row.saturating_add(1) } else { 0 };
         }
-        let band = transmission.band.as_deref();
-        let Some((band, power)) = band.zip(self.judged_power(band)) else {
-            return;
-        };
-        // Where that reading has raised the level already, it says nothing of the level it is at now;
-        // and a level set by the operator meanwhile stays.
-        let is_as_read =
-            self.raised.is_none() && transmission.level_db == self.counting_db(Some(band));
-        if !is_as_read || is_swr_fault(reading) {
+        if let Some(band) = &transmission.band {
+            self.correct(band, transmission.level_db, reading);
+        }
+    }
+
+    /// The one correction by a transmission of the band, from its last good reading. While it sounds
+    /// there is none: a jump of the level disturbs others beside the signal.
+    fn correct(&mut self, band: &str, level: i64, reading: MeterReadings) {
+        let raised = self.raised.take_if(|r| r.band == band);
+        // In manual the audio drive is the operator's, and a level set meanwhile stays.
+        let is_as_played = level == self.counting_db(Some(band));
+        if self.level_mode() == LevelMode::Manual || !is_as_played || is_swr_fault(reading) {
             return;
         }
-        let is_low = power <= level_monitor::PO_NOT_JUDGED_PCT
-            || reading.po_pct.is_some_and(|po| below_target(po, power));
-        let room = self.room_up(band, transmission.level_db, reading);
-        if is_low && room > 0 {
-            self.raise(band, transmission.level_db + STEP_DB);
+        let Some(power) = self.judged_power(Some(band)) else {
+            return;
+        };
+        let judged = Some(power).filter(|p| *p > level_monitor::PO_NOT_JUDGED_PCT);
+        let down = down_db(reading, judged);
+        if down > 0 {
+            if raised.is_some_and(|r| r.drive_db == level) {
+                self.ceilings.retain(|c| c.band != band);
+                self.ceilings.push(Ceiling {
+                    band: band.to_owned(),
+                    drive_db: level,
+                    power_pct: power,
+                });
+            }
+            self.set_level(Some(band), (level - down).max(LEVEL_MIN_DB));
+            return;
+        }
+        // Below a level that was too high, single steps: the power meter has misled already.
+        let most = if self.ceilings.iter().any(|c| c.band == band) {
+            STEP_DB
+        } else {
+            level_monitor::UP_STEP_DB
+        };
+        let up = up_db(reading, judged)
+            .min(most)
+            .min(self.room_up(band, level, reading));
+        if up > 0 {
+            self.set_level(Some(band), level + up);
+            self.raised = Some(BandLevel {
+                band: band.to_owned(),
+                drive_db: level + up,
+            });
         }
     }
 
@@ -485,14 +517,6 @@ impl Levels {
         (highest - level).max(0)
     }
 
-    fn raise(&mut self, band: &str, drive_db: i64) {
-        self.set_level(Some(band), drive_db);
-        self.raised = Some(BandLevel {
-            band: band.to_owned(),
-            drive_db,
-        });
-    }
-
     /// A reading of the transmission with this number. It is a good one while the audio of that
     /// transmission plays; after it, only an SWR fault counts.
     pub(crate) fn transmission_read(&mut self, reading: MeterReadings, number: u64) -> AudioGoes {
@@ -504,65 +528,29 @@ impl Levels {
                 AudioGoes::On
             };
         };
-        let falls = alc_falls(reading, transmission.last_good.replace(reading));
+        transmission.last_good = Some(reading);
         let (band, level) = (transmission.band.clone(), transmission.level_db);
-        let raised = self.raised.take();
-        self.po_low = false;
+        self.po_low = band.is_some_and(|band| self.is_po_low(&band, level, reading));
         if fault {
-            return AudioGoes::SwrFault;
+            AudioGoes::SwrFault
+        } else {
+            AudioGoes::On
         }
-        let band = band.as_deref();
-        let Some((band, power)) = band.zip(self.judged_power(band)) else {
-            return AudioGoes::On;
-        };
-        let judged = Some(power).filter(|p| *p > level_monitor::PO_NOT_JUDGED_PCT);
+    }
 
-        let down = steps_down(reading, falls, judged) * STEP_DB;
-        if down > 0 {
-            let lowered = (level - down).max(LEVEL_MIN_DB);
-            // In manual the audio drive is the operator's.
-            if self.level_mode() == LevelMode::Manual || lowered == level {
-                return AudioGoes::On;
-            }
-            if raised.is_some_and(|r| r.band == band && r.drive_db == level) {
-                self.ceilings.retain(|c| c.band != band);
-                self.ceilings.push(Ceiling {
-                    band: band.to_owned(),
-                    drive_db: level,
-                    power_pct: power,
-                });
-            }
-            self.set_level(Some(band), lowered);
-            self.transmission_follows(lowered);
-            return AudioGoes::OnSettling;
-        }
-        if falls {
-            return AudioGoes::OnAlcFalling;
-        }
-
+    /// Much less than the output power of the band goes out, and the audio drive cannot go up.
+    fn is_po_low(&self, band: &str, level: i64, reading: MeterReadings) -> bool {
+        let judged = self
+            .judged_power(Some(band))
+            .filter(|p| *p > level_monitor::PO_NOT_JUDGED_PCT);
         let much_less = matches!(
             (reading.po_pct, judged),
             (Some(po), Some(power)) if po * 100 < level_monitor::PO_LOW_PCT * power
         );
-        if !much_less {
-            return AudioGoes::On;
-        }
-        let up = self
-            .room_up(band, level, reading)
-            .min(level_monitor::UP_STEP_DB);
-        if up == 0 {
-            self.po_low = true;
-            return AudioGoes::On;
-        }
-        self.raise(band, level + up);
-        self.transmission_follows(level + up);
-        AudioGoes::OnSettling
-    }
-
-    fn transmission_follows(&mut self, level_db: i64) {
-        if let Some(transmission) = &mut self.transmission {
-            transmission.level_db = level_db;
-        }
+        much_less
+            && !is_swr_fault(reading)
+            && down_db(reading, judged) == 0
+            && self.room_up(band, level, reading) == 0
     }
 
     /// A reading of the tone that plays, or of one that has just ended.

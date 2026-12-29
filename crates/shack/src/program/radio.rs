@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use wsjt_rust_qso::{Message, TransmissionCompleted, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    AudioCondition, AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HaltCauseSeen,
+    AudioBreak, AudioCondition, AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HaltCauseSeen,
     HaltTransmitter, HamlibSeam, RadioAbility, RadioController, RadioControllerSeams,
     RadioControllerSettings, SerialPortsSeam, SliceAudioValues, SliceTwinValues, StationValues,
 };
@@ -137,6 +137,7 @@ impl RadioThread {
                 transmit: Box::new(given.clone()),
                 receive: Box::new(given.clone()),
                 shack: Box::new(given.clone()),
+                audio_journal: Box::new(AudioJournalEnd(Arc::clone(&shared))),
                 settings: Box::new(given.clone()),
                 slice_twin_time: Box::new(shared.clock.clone()),
                 passed_time: Box::new(shared.clock.clone()),
@@ -516,6 +517,17 @@ impl wsjt_rust_transmit::RxFrequencySeam for TransmitEnds {
     fn sent_message(&mut self, sent_message: Message) {
         self.1
             .to_station(self.0, StationEvent::SentMessage(sent_message));
+    }
+}
+
+/// The end of the transmitter twin's journalPort.
+struct AudioJournalEnd(Arc<Shared>);
+
+impl wsjt_rust_radiocontroller::AudioJournalSeam for AudioJournalEnd {
+    fn audio_break(&mut self, audio_break: AudioBreak) {
+        let station = Some(audio_break.station_letter);
+        self.0
+            .to_journal(station, journal::audio_break(audio_break.kind));
     }
 }
 

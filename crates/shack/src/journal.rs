@@ -1,5 +1,5 @@
-//! The journal: what the operator or an agent asked for, what the stations did, and why, one line
-//! for each event ('CL-005-25').
+//! The journal: what the operator or an agent asked for, what the stations did, and why, and what
+//! broke a station's signal, one line for each event ('CL-005-25').
 //!
 //! Its file is written on a thread of its own, so nobody waits for it. A line that cannot be written
 //! is lost, and the next one is tried anew.
@@ -15,6 +15,7 @@ use wsjt_rust_auto::{
     AutoStart, AutoStartReason, DropReason, NextStationDropped, NextStationWaits, WaitReason,
 };
 use wsjt_rust_qso::{LogHandover, Message, QSOEndCause, QSOFinished};
+use wsjt_rust_radiocontroller::AudioBreakKind;
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{TransmitEndCause, TransmitEnded, TransmitStarted, TransmitterUse};
@@ -391,6 +392,14 @@ pub(crate) fn transmit_started(started: TransmitStarted) -> String {
 
 pub(crate) fn sent_message(message: &Message) -> String {
     format!("sent: \"{}\"", message.content)
+}
+
+pub(crate) fn audio_break(kind: AudioBreakKind) -> String {
+    let found = match kind {
+        AudioBreakKind::InProgram => "in the program",
+        AudioBreakKind::ReportedByWindows => "reported by Windows",
+    };
+    format!("signal broken: {found}")
 }
 
 pub(crate) fn transmit_ended(ended: TransmitEnded) -> String {

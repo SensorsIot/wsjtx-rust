@@ -9,8 +9,8 @@ use wsjt_rust_transmit::{
 
 use crate::core::{index, Core, Fault, Life, LETTERS};
 use crate::levels::AudioGoes;
-use crate::limits::{audio_drive, level_finding, level_monitor, output_limits, split_rule};
-use crate::port::{HaltCause, HaltCauseSeen};
+use crate::limits::{audio_drive, level_finding, output_limits, split_rule};
+use crate::port::{AudioBreak, AudioBreakKind, HaltCause, HaltCauseSeen, InputBreak};
 use crate::values::{
     LevelMode, LevelResult, MeterReadings, RadioAbility, RadioNotReady, TransmitterTwinValues,
 };
@@ -506,13 +506,8 @@ impl Core {
         reading.is_some_and(|r| r.due_ms <= self.now())
     }
 
-    /// The reading that was made, begun at this time, has ended, with its values or failed.
-    pub(crate) fn meters_read(
-        &mut self,
-        reading: MeterReading,
-        began_ms: i64,
-        meters: Option<MeterReadings>,
-    ) {
+    /// The reading that was made has ended, with its values or failed.
+    pub(crate) fn meters_read(&mut self, reading: MeterReading, meters: Option<MeterReadings>) {
         self.levels.meter_read_failed = meters.is_none();
         let goes = match (reading.of, meters) {
             (ReadingOf::Transmission(number), Some(meters)) => {
@@ -522,17 +517,14 @@ impl Core {
             (ReadingOf::Tone, Some(meters)) => self.levels.tone_read(meters),
             (ReadingOf::Tone, None) => self.levels.tone_read_failed(),
         };
-        let (plays, settle_ms) = match reading.of {
-            ReadingOf::Transmission(number) => {
-                (self.levels.transmits(number), level_monitor::SETTLE_MS)
-            }
-            ReadingOf::Tone => (self.levels.tone_level().is_some(), level_finding::SETTLE_MS),
+        let plays = match reading.of {
+            ReadingOf::Transmission(number) => self.levels.transmits(number),
+            ReadingOf::Tone => self.levels.tone_level().is_some(),
         };
         let now = self.now();
         let due_ms = match goes {
             AudioGoes::On => (reading.due_ms + audio_drive::TUNE_READ_MS).max(now),
-            AudioGoes::OnSettling => now + settle_ms,
-            AudioGoes::OnAlcFalling => (began_ms + level_monitor::ALC_FALLS_READ_MS).max(now),
+            AudioGoes::OnSettling => now + level_finding::SETTLE_MS,
             AudioGoes::Ends(reason) => return self.take_approval_back(reason),
             AudioGoes::SwrFault => return self.swr_fault(),
         };
@@ -548,6 +540,21 @@ impl Core {
         self.halt(TransmitterRefusal::SwrFaultLasts);
         self.seams.shack.halt_cause_seen(HaltCauseSeen {
             halt_cause: HaltCause::SwrFault,
+        });
+    }
+
+    /// The slice twin of the station reports it: a break of the transmission that sounds, or of none.
+    pub(crate) fn input_break(&mut self, letter: StationLetter, input_break: InputBreak) {
+        let InputBreak = input_break;
+        if self.output.message_sounds(letter) {
+            self.audio_breaks(letter, AudioBreakKind::ReportedByWindows);
+        }
+    }
+
+    pub(crate) fn audio_breaks(&mut self, letter: StationLetter, kind: AudioBreakKind) {
+        self.seams.audio_journal.audio_break(AudioBreak {
+            station_letter: letter,
+            kind,
         });
     }
 

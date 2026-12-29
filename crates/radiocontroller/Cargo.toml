@@ -10,8 +10,11 @@ workspace = true
 
 [dependencies]
 # Windows' audio (WASAPI) behind a safe interface, with each buffer's position, time and marks: std
-# has no audio, and this crate forbids `unsafe`.
+# has no audio.
 wasapi = "0.19"
+# The scheduling class of Windows for the thread that plays the sound (MMCSS), which neither std nor
+# wasapi has.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }
 # The neighbours whose types cross the radio controller's ports: AudioBlock; the radio, the kept
 # levels and the StationRecords; the time of day; the items of TransmitterSlicePort and
 # TransmissionAudioPort.
