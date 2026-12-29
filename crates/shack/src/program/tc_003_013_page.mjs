@@ -11,6 +11,8 @@
 //   t<section>  a tab of Settings opens, or closes without a name
 //   l<letter><0|1>  whether the operator has the StationUI in view
 //   f<section>  a page is opened now, with that tab
+//                                           +<UI> <name>  before "=": this value was another before the
+//                                                    connection was lost, and nothing gave it since
 //   ?        compare, where neither page has sent anything in this batch
 //   x        the course is over
 
@@ -31,8 +33,13 @@ const courses = new Map();
 let answer = [];
 let hasSent = false;
 
+/** What `give` gives for the ShackUI (null) and for each station. */
+const ofEach = (give) => new Map([null, ...LETTERS].map((station) => [station, give(station)]));
+
 function openPage(mark) {
-  const page = { socket: null, timer: null, tab: null, hidden: new Set(), link: null };
+  // before: the values at the last loss of the connection, by station; turns: those of the opening
+  // after it.
+  const page = { socket: null, timer: null, tab: null, hidden: new Set(), link: null, before: null, turns: null };
   // What page.mjs does at each change of the ShackUI and at the end of a station (placeStations).
   const askRows = () => {
     const values = page.link.shown(null).values;
@@ -68,7 +75,9 @@ function openPage(mark) {
     },
     ended: askRows,
     connected() {},
-    opened() {},
+    opened() {
+      if (page.before) page.turns = ofEach((station) => new Map(page.link.shown(station).turns));
+    },
   });
   return page;
 }
@@ -145,7 +154,28 @@ function compare({ open, now }) {
       answer.push(`!${what}\t${where}\t${textOf(one.get(name))}\t${textOf(other.get(name))}`);
     }
   }
-  if (answer.length === before) answer.push("=");
+  if (answer.length !== before) return;
+  tellJudged(open);
+  answer.push("=");
+}
+
+/** Tells each value that this comparison would have shown wrong, had the page kept it over the loss of
+ * the connection. */
+function tellJudged(page) {
+  if (!page.turns) return;
+  for (const [station, values] of page.before) {
+    const shown = page.link.shown(station);
+    for (const [name, value] of values) {
+      const section = station === null ? sectionOf.get(name) : undefined;
+      // The values of a tab come after the opening, those of another tab are not compared.
+      const isJudged =
+        section === undefined ? shown.turns.get(name) === page.turns.get(station).get(name) : section === page.tab;
+      if (!isJudged || !shown.values.has(name) || same(value, shown.values.get(name))) continue;
+      answer.push(`+${station === null ? "ShackUI" : "StationUI"} ${name}`);
+    }
+  }
+  page.before = null;
+  page.turns = null;
 }
 
 function take(lines) {
@@ -176,6 +206,8 @@ function take(lines) {
         course.now.socket.onmessage({ data: rest });
         break;
       case "o":
+        course.open.before = ofEach((station) => new Map(course.open.link.shown(station).values));
+        course.open.turns = null;
         course.open.socket.onclose();
         break;
       case "b":

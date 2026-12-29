@@ -20,8 +20,11 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
 use wsjt_rust_auto::{NextStation, WaitReason};
-use wsjt_rust_bandpicture::{FeedCondition, SpotReceiver};
-use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving, Message, QSOInLogAlready};
+use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver};
+use wsjt_rust_qso::{
+    FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message,
+    QSOInLogAlready, TxChoice,
+};
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
     MeterReadings, RadioAbility, RadioNotReady,
@@ -30,17 +33,22 @@ use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::HighlightClass;
 use wsjt_rust_ranking::{
-    ContestRankingResult, ContestTally, DXpeditionAddressee, NotWorkedBeforeFlag, RankedList,
-    RankedMessage, RankingResultKind, RetryPause,
+    ContestRankingResult, ContestTally, DXpeditionAddressee, NotWorkedBeforeFlag,
+    OperatorAlertEntry, RankedList, RankedMessage, RankingResultKind, RetryPause,
 };
 use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlot, FreeSlotStatus, LevelMark, SpectrumRow};
 use wsjt_rust_settings::{
-    builtin_operating_strategies, contest_table, Activity, AudioEndpointFailure, BandLevel,
-    BandPower, CabrilloHeader, Continent, CountryFileSource, CountryFileStatus, DecodeDepth,
-    DisplaySettings, OperatingMode, RadioChoice, RadioKind, RunDirectory, SavedPart, SelectionEnd,
-    SettingsQuestion, SplitOperation, StationLetter, StationUIPlace, WantedEntry, WaterfallRows,
+    builtin_operating_strategies, contest_table, Activity, AudioDirection, AudioEndpointEntry,
+    AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader, Continent, CountryFileSource,
+    CountryFileStatus, DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode,
+    RadioChoice, RadioKind, RunDirectory, SavedPart, SelectionEnd, SettingsQuestion,
+    SplitOperation, StationLetter, StationUIPlace, UDPTarget, WantedEntry, WaterfallRows,
+    WorkingFrequency,
 };
-use wsjt_rust_shacklog::{LogFileRead, LogQSO, QSOKept};
+use wsjt_rust_shacklog::{
+    LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogQSO,
+    LogWithoutStationLocation, QSOKept, UDPCondition, UDPTargetCondition,
+};
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
 use wsjt_rust_ui::{
@@ -54,11 +62,13 @@ use super::uis::{Hub, ShackUiEnds, StationUiEnds, UiEnds};
 use crate::convert::Convert;
 use crate::operator_link::page_feed::{Next, PageFeed, Shown};
 use crate::operator_link::UiChange;
-use crate::socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection};
+use crate::socket::{
+    ClientMessage, ClientRequest, ServerMessage, SettingsSection, CONTEST_NAMES, STRATEGY_NAMES,
+};
 use crate::station::letter_name;
 use crate::threads::TransmitValues;
 
-const COURSES: u64 = 2000;
+const COURSES: u64 = 2500;
 
 /// The number of a course to play alone, with everything it does in words; none in every commit.
 const ALONE: Option<u64> = None;
@@ -186,19 +196,133 @@ impl Dice {
     }
 }
 
-fn invent(number: u64) -> Vec<Step> {
-    let mut dice = Dice(number.wrapping_mul(0xD134_2543_DE82_EF95));
-    let mut steps = vec![Step {
-        does: Does::Comes(0, false),
+/// The two names whose values change again and again in a course, one of the ShackUI and one of a
+/// StationUI. Over the courses every name has its turn, so that a fault of a single one is found.
+struct Often {
+    shack: ShackValueName,
+    station: StationValueName,
+    /// The station whose value it is.
+    of: usize,
+    /// The values given last.
+    shack_v: u8,
+    station_v: u8,
+}
+
+impl Often {
+    fn of_course(number: u64, dice: &mut Dice) -> Self {
+        let turn = number as usize;
+        Often {
+            shack: ShackValueName::ALL[turn % ShackValueName::ALL.len()],
+            station: StationValueName::ALL[turn % StationValueName::ALL.len()],
+            of: dice.station(),
+            shack_v: 0,
+            station_v: 0,
+        }
+    }
+
+    /// Another value than `v`: 1 differs from 0 and from 2 in nearly every name, those two only in some.
+    fn another(v: u8, dice: &mut Dice) -> u8 {
+        match v {
+            0 => dice.one_of(&[1, 1, 1, 2]),
+            1 => dice.one_of(&[0, 0, 0, 2]),
+            _ => dice.one_of(&[0, 1]),
+        }
+    }
+
+    fn shack_changes(&mut self, dice: &mut Dice) -> Does {
+        self.shack_v = Self::another(self.shack_v, dice);
+        let at = usize::from(self.shack_v);
+        match self.shack {
+            ShackValueName::AttachedLetters => Does::Attached([0b001, 0b011, 0b101][at]),
+            ShackValueName::DisplaySettings => Does::WaterfallRows(
+                [
+                    WaterfallRows::Detailed,
+                    WaterfallRows::Thin,
+                    WaterfallRows::Off,
+                ][at],
+            ),
+            name => Does::ShackValue(name, self.shack_v),
+        }
+    }
+
+    fn station_changes(&mut self, dice: &mut Dice) -> Does {
+        self.station_v = Self::another(self.station_v, dice);
+        match self.station {
+            StationValueName::Band => Does::Band(self.of, self.station_v),
+            StationValueName::OperatingMode => Does::Mode(self.of, self.station_v == 1),
+            name => Does::StationValue(self.of, name, self.station_v),
+        }
+    }
+}
+
+/// A step that reaches the page whole, or not at all yet.
+fn plain(does: Does, reaches: Reaches) -> Step {
+    Step {
+        does,
         held: false,
         page_waits: false,
-        reaches: Reaches::Nothing,
-    }];
+        reaches,
+    }
+}
+
+/// The page is connected and shows both values, where it was not or did not.
+fn both_are_shown(often: &Often, dice: &mut Dice, steps: &mut Vec<Step>) {
+    steps.push(plain(Does::Comes(often.of, false), Reaches::Nothing));
+    if let Some(tab) = SettingsSection::of(often.shack).filter(|_| dice.percent(80)) {
+        steps.push(plain(Does::Tab(Some(tab)), Reaches::Nothing));
+    }
+    steps.push(plain(Does::ConnectionBack, Reaches::All));
+}
+
+/// Both names change, the connection is lost, and they change again before it is back.
+fn changes_while_lost(often: &mut Often, dice: &mut Dice, steps: &mut Vec<Step>) {
+    both_are_shown(often, dice, steps);
+    steps.extend([
+        plain(often.shack_changes(dice), Reaches::Nothing),
+        plain(often.station_changes(dice), Reaches::All),
+        plain(Does::ConnectionLost, Reaches::Nothing),
+        plain(often.shack_changes(dice), Reaches::Nothing),
+        plain(often.station_changes(dice), Reaches::Nothing),
+    ]);
+    if dice.percent(70) {
+        steps.push(plain(Does::ConnectionBack, Reaches::All));
+    }
+}
+
+/// Both names change twice before anything reaches the page.
+fn changes_that_wait(often: &mut Often, dice: &mut Dice, steps: &mut Vec<Step>) {
+    both_are_shown(often, dice, steps);
+    let all = [
+        often.shack_changes(dice),
+        often.station_changes(dice),
+        often.shack_changes(dice),
+        often.station_changes(dice),
+    ];
+    steps.extend(all.into_iter().map(|does| plain(does, Reaches::Nothing)));
+}
+
+fn invent(number: u64) -> Vec<Step> {
+    let mut dice = Dice(number.wrapping_mul(0xD134_2543_DE82_EF95));
+    let mut often = Often::of_course(number, &mut dice);
+    let mut steps = vec![plain(Does::Comes(0, false), Reaches::Nothing)];
     // Some have more rows than an opening gives, and in some much reaches the page late.
     let many_rows = dice.percent(4);
     let lagging = if dice.percent(50) { 15 } else { 50 };
-    for _ in 0..10 + dice.below(16) {
-        let does = invent_one(&mut dice, many_rows);
+    let count = 8 + dice.below(12);
+    let lost_at = dice.percent(65).then(|| dice.below(count));
+    let waits_at = dice.percent(65).then(|| dice.below(count));
+    for at in 0..count {
+        if lost_at == Some(at) {
+            changes_while_lost(&mut often, &mut dice, &mut steps);
+        }
+        if waits_at == Some(at) {
+            changes_that_wait(&mut often, &mut dice, &mut steps);
+        }
+        let does = match dice.below(100) {
+            0..=4 => often.shack_changes(&mut dice),
+            5..=9 => often.station_changes(&mut dice),
+            _ => invent_one(&mut dice, many_rows),
+        };
         let reaches = match dice.below(100) {
             n if n >= lagging => Reaches::All,
             n if n % 3 == 0 => Reaches::Nothing,
@@ -216,12 +340,7 @@ fn invent(number: u64) -> Vec<Step> {
             reaches,
         });
     }
-    steps.push(Step {
-        does: Does::ConnectionBack,
-        held: false,
-        page_waits: false,
-        reaches: Reaches::All,
-    });
+    steps.push(plain(Does::ConnectionBack, Reaches::All));
     steps
 }
 
@@ -291,6 +410,11 @@ fn text(v: u8, what: &str) -> Option<String> {
 
 fn texts(v: u8, what: &str) -> Vec<String> {
     (0..v).map(|n| format!("{what} {n}")).collect()
+}
+
+/// A list with one entry for each text.
+fn each<T>(v: u8, what: &str, entry: impl FnMut(String) -> T) -> Vec<T> {
+    texts(v, what).into_iter().map(entry).collect()
 }
 
 fn number(v: u8) -> Option<i64> {
@@ -390,10 +514,31 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
         } else {
             ShackTimeCondition::Unsynchronized
         }),
-        N::LotwUploadFailures => V::LotwUploadFailures(Vec::new()),
-        N::LogsWithoutStationLocation => V::LogsWithoutStationLocation(Vec::new()),
-        N::LotwNotSigned => V::LotwNotSigned(Vec::new()),
-        N::LotwNotSignedQsos => V::LotwNotSignedQsos(Vec::new()),
+        N::LotwUploadFailures => {
+            V::LotwUploadFailures(each(v, "HB9BL", |callsign| LoTWUploadFailure {
+                callsign,
+                cause: LoTWUploadCause::TqslNotFound,
+                not_sent: 1,
+            }))
+        }
+        N::LogsWithoutStationLocation => {
+            V::LogsWithoutStationLocation(each(v, "HB9BL", |callsign| LogWithoutStationLocation {
+                callsign,
+                not_sent: 1,
+            }))
+        }
+        N::LotwNotSigned => V::LotwNotSigned(each(v, "HB9BL", |callsign| LoTWNotSigned {
+            callsign,
+            count: 1,
+        })),
+        N::LotwNotSignedQsos => V::LotwNotSignedQsos(each(v, "K1ABC", |call| LoTWNotSignedQSO {
+            callsign: "HB9BLA".into(),
+            call,
+            qso_date: "20261220".into(),
+            time_on: "120000".into(),
+            band: None,
+            mode: "FT8".into(),
+        })),
         N::LogFileRead => V::LogFileRead((v > 0).then_some(LogFileRead::RecordsRead)),
         N::UnreadableCallsignLogs => V::UnreadableCallsignLogs(texts(v, "log")),
         N::NotLoggedQsos => V::NotLoggedQsos((0..v).map(log_qso).collect()),
@@ -413,7 +558,11 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
         )),
         N::ContestSelectedAt => V::ContestSelectedAt(text(v, "time")),
         N::SelectionEnd => V::SelectionEnd((v > 0).then_some(SelectionEnd::ContestLeftOut)),
-        N::WorkingFrequencies => V::WorkingFrequencies(Vec::new()),
+        N::WorkingFrequencies => V::WorkingFrequencies(each(v, "band", |band| WorkingFrequency {
+            operating_mode: OperatingMode::Ft8,
+            band,
+            dial_frequency_hz: 14_074_000,
+        })),
         N::HoldTx => V::HoldTx(on),
         N::FoxVerificationUrl => V::FoxVerificationUrl(format!("url {v}")),
         N::EnableAp => V::EnableAp(on),
@@ -504,16 +653,35 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
         }),
         N::InputAudioEndpoint => V::InputAudioEndpoint(text(v, "input")),
         N::OutputAudioEndpoint => V::OutputAudioEndpoint(text(v, "output")),
-        N::AudioEndpoints => V::AudioEndpoints(Vec::new()),
+        N::AudioEndpoints => V::AudioEndpoints(each(v, "endpoint", |id| AudioEndpointEntry {
+            label: id.clone(),
+            id,
+            name: None,
+            direction: AudioDirection::Input,
+            present: true,
+            radio_model: None,
+        })),
         N::AudioEndpointFailure => {
             V::AudioEndpointFailure((v > 0).then_some(AudioEndpointFailure::AudioUnavailable))
         }
         N::FlexRadioAddress => V::FlexRadioAddress(text(v, "address")),
         N::FlexDiscoveryAddress => V::FlexDiscoveryAddress(text(v, "address")),
         N::FlexRegisterPort => V::FlexRegisterPort(number(v)),
-        N::UdpTargets => V::UdpTargets(Vec::new()),
+        N::UdpTargets => V::UdpTargets(each(v, "address", |address| UDPTarget {
+            address,
+            port: 2237,
+            enabled: true,
+            messages: Vec::new(),
+            multicast_ttl: 1,
+            multicast_interface: None,
+        })),
         N::TqslPath => V::TqslPath(text(v, "path")),
-        N::LotwStationLocations => V::LotwStationLocations(Vec::new()),
+        N::LotwStationLocations => {
+            V::LotwStationLocations(each(v, "location", |name| LoTWStationLocation {
+                callsign: "HB9BLA".into(),
+                name,
+            }))
+        }
         N::WebBind => V::WebBind(format!("bind {v}")),
         N::WebOrigin => V::WebOrigin(text(v, "origin")),
     })
@@ -538,7 +706,14 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         N::SliceLive => V::SliceLive(on),
         N::OnAir => V::OnAir(on),
         N::HoundVerified => V::HoundVerified(on),
-        N::FoxVerificationResult => V::FoxVerificationResult(Vec::new()),
+        N::FoxVerificationResult => {
+            V::FoxVerificationResult(each(v, "call", |fox_callsign| FoxVerificationResult {
+                result: FoxCheckResult::Verified,
+                fox_callsign,
+                period_start_ms: T0,
+                offset_hz: 750,
+            }))
+        }
         N::MessageToSend => V::MessageToSend(text(v, "message")),
         N::OtherCallsign => V::OtherCallsign(text(v, "call")),
         N::BusyWith => V::BusyWith(text(v, "call")),
@@ -552,7 +727,21 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         N::PropagationMode => V::PropagationMode(text(v, "mode")),
         N::IgnoreList => V::IgnoreList(texts(v, "call")),
         N::OwnContinent => V::OwnContinent((v > 0).then_some(Continent::Eu)),
-        N::OperatorAlertHistory => V::OperatorAlertHistory(Vec::new()),
+        N::OperatorAlertHistory => {
+            V::OperatorAlertHistory(each(v, "call", |callsign| OperatorAlertEntry {
+                id: 1,
+                period_start_ms: T0,
+                message_text: format!("CQ {callsign}"),
+                callsign,
+                selection_name: "selection".into(),
+                band: None,
+                operating_mode: wsjt_rust_ranking::settings::OperatingMode::Ft8,
+                calls_own_station: false,
+                snr_db: -7,
+                dxcc_entity_name: None,
+                sound: None,
+            }))
+        }
         N::HeardBy => V::HeardBy(texts(v, "call")),
         N::HeardByCount => V::HeardByCount((v > 0).then_some(usize::from(v))),
         N::HeardByReceivers => V::HeardByReceivers(
@@ -566,7 +755,14 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
                 })
                 .collect(),
         ),
-        N::OtherStationHearing => V::OtherStationHearing(None),
+        N::OtherStationHearing => {
+            V::OtherStationHearing(text(v, "call").map(|callsign| OtherStationHearing {
+                callsign,
+                condition: HearingCondition::Heard,
+                spot_seconds: None,
+                snr_db: None,
+            }))
+        }
         N::FeedCondition => V::FeedCondition(if on {
             FeedCondition::Connected
         } else {
@@ -613,12 +809,19 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
             staying: false,
         })),
         N::CqPauseLeft => V::CqPauseLeft(number(v)),
-        N::TxChoice => V::TxChoice(None),
+        N::TxChoice => V::TxChoice(number(v).map(|tx_offset_hz| TxChoice {
+            tx_offset_hz,
+            level_db: None,
+        })),
         N::NextStation => V::NextStation(text(v, "call").map(|callsign| NextStation {
             callsign,
             start_refusal: None,
         })),
-        N::UdpConditions => V::UdpConditions(Vec::new()),
+        N::UdpConditions => V::UdpConditions(each(v, "address", |address| UDPTargetCondition {
+            address,
+            port: 2237,
+            condition: UDPCondition::SendFailed,
+        })),
         N::ActualDialFrequency => {
             V::ActualDialFrequency((v > 0).then_some(14_074_000.0 + f64::from(v)))
         }
@@ -1031,11 +1234,24 @@ impl Station {
 // ---------------------------------------------------------------------------------------------
 // A course played.
 
+/// A value that waits in a feed, as it was when it began to wait and as it is now.
+struct Waits {
+    station: Option<StationLetter>,
+    name: &'static str,
+    of_tab: bool,
+    first: Json,
+    latest: Json,
+}
+
 /// The socket of a page, as page_socket::run keeps it.
 struct Socket {
     feed: PageFeed,
     changes: Receiver<Arc<UiChange>>,
     now: i64,
+    tab: Option<SettingsSection>,
+    waits: Vec<Waits>,
+    /// The values that went after they had changed while they waited.
+    newer_went: Vec<(Option<StationLetter>, &'static str)>,
 }
 
 impl Socket {
@@ -1047,7 +1263,59 @@ impl Socket {
             feed: PageFeed::new("1", "build", shown),
             changes,
             now: 0,
+            tab: None,
+            waits: Vec::new(),
+            newer_went: Vec::new(),
         }
+    }
+
+    /// Notes a value that begins to wait, or changes while it waits.
+    fn note_waits(&mut self, shown: &Shown) {
+        let (station, name, of_tab, value) = match shown {
+            Shown::Value(station, name, value) => (*station, *name, false, value),
+            Shown::OfTab(section, name, value) if self.tab == Some(*section) => {
+                (None, *name, true, value)
+            }
+            Shown::Station(letter, false) => {
+                self.waits.retain(|one| one.station != Some(*letter));
+                return;
+            }
+            _ => return,
+        };
+        let mut waits = self.waits.iter_mut();
+        match waits.find(|one| (one.station, one.name) == (station, name)) {
+            Some(one) => one.latest = value.clone(),
+            None => self.waits.push(Waits {
+                station,
+                name,
+                of_tab,
+                first: value.clone(),
+                latest: value.clone(),
+            }),
+        }
+    }
+
+    /// Notes the values that go with a message.
+    fn note_goes(&mut self, message: &ServerMessage) {
+        let mut newer_went = Vec::new();
+        self.waits.retain(|one| {
+            let goes = match message {
+                ServerMessage::Values { station, values } => {
+                    *station == one.station && values.iter().any(|(name, _)| *name == one.name)
+                }
+                ServerMessage::StationTick { .. } => [
+                    ShackValueName::CurrentTimeMs.as_str(),
+                    StationValueName::PeriodGonePct.as_str(),
+                ]
+                .contains(&one.name),
+                _ => false,
+            };
+            if goes && one.first != one.latest {
+                newer_went.push((one.station, one.name));
+            }
+            !goes
+        });
+        self.newer_went.extend(newer_went);
     }
 
     /// Takes what the page asks for, as page_socket::run does.
@@ -1061,14 +1329,21 @@ impl Socket {
                     self.feed.subscribe(id, station, spectrum);
                 }
             }
-            ClientRequest::Settings(section) => self.feed.open_tab(id, section),
+            ClientRequest::Settings(section) => {
+                self.tab = section;
+                self.waits.retain(|one| !one.of_tab);
+                self.feed.open_tab(id, section);
+            }
         }
     }
 
     fn take_changes(&mut self) {
-        for change in self.changes.try_iter() {
+        while let Ok(change) = self.changes.try_recv() {
             if !self.feed.passes_over(&change) {
-                Shown::of(&change).for_each(|shown| self.feed.change(shown));
+                for shown in Shown::of(&change) {
+                    self.note_waits(&shown);
+                    self.feed.change(shown);
+                }
             }
         }
     }
@@ -1099,6 +1374,7 @@ impl Socket {
                     continue;
                 }
             }
+            self.note_goes(&message);
             out.push(mark);
             out.push_str(&message.text());
             out.push('\n');
@@ -1126,6 +1402,18 @@ struct Broken {
 /// How often there was something to judge, by its name.
 type Seen = BTreeMap<&'static str, u64>;
 
+const WHILE_LOST: &str = "changed while the connection was lost";
+const WHILE_WAITING: &str = "changed while an older change of it waited to go";
+
+/// How often a comparison could show a fault of one value: how it changed, the UI and its name.
+type Judged = BTreeMap<(&'static str, String), u64>;
+
+/// A value by its UI and its name, as node writes it too.
+fn value_of(is_station: bool, name: &str) -> String {
+    let ui = if is_station { "StationUI" } else { "ShackUI" };
+    format!("{ui} {name}")
+}
+
 struct Play<'a> {
     id: usize,
     steps: &'a [Step],
@@ -1151,6 +1439,7 @@ struct Play<'a> {
     broken: Option<Broken>,
     done: bool,
     seen: Seen,
+    judged: Judged,
     /// The course in plain words, where asked for.
     tells: bool,
     log: Vec<String>,
@@ -1183,6 +1472,7 @@ impl<'a> Play<'a> {
             broken: None,
             done: false,
             seen: Seen::new(),
+            judged: Judged::new(),
             tells,
             log: Vec::new(),
         };
@@ -1293,8 +1583,14 @@ impl<'a> Play<'a> {
         match mark {
             ">" => self.asks.push(rest.to_owned()),
             "<" => self.asks_now.push(rest.to_owned()),
+            "+" => *self.judged.entry((WHILE_LOST, rest.into())).or_default() += 1,
             "=" => {
                 self.saw("comparisons");
+                let newer_went = self.open.as_mut().map(|open| open.newer_went.split_off(0));
+                for (station, name) in newer_went.into_iter().flatten() {
+                    let value = value_of(station.is_some(), name);
+                    *self.judged.entry((WHILE_WAITING, value)).or_default() += 1;
+                }
                 if self.tab.is_some() {
                     self.saw("a tab of Settings open at a comparison");
                 }
@@ -1733,6 +2029,7 @@ impl Drop for Node {
 struct Played {
     broken: Option<Broken>,
     seen: Seen,
+    judged: Judged,
     log: Vec<String>,
 }
 
@@ -1778,6 +2075,7 @@ fn play(node: &Mutex<Node>, courses: &[Vec<Step>], tells: bool) -> Vec<Played> {
     let played = plays.into_iter().map(|play| Played {
         broken: play.broken,
         seen: play.seen,
+        judged: play.judged,
         log: play.log,
     });
     played.collect()
@@ -1938,6 +2236,32 @@ const OCCURS: [&str; 13] = [
     "more rows than an opening gives",
 ];
 
+/// Each value that must have changed in each of the two ways before a comparison: every one that is
+/// compared, but for those in which no page can keep an old value.
+fn to_judge() -> Vec<(&'static str, String)> {
+    let shack = ShackValueName::ALL.iter().map(|name| name.as_str());
+    let shack = shack.chain([STRATEGY_NAMES, CONTEST_NAMES]);
+    // The letter of a station never changes.
+    let station = StationValueName::ALL
+        .iter()
+        .filter(|name| **name != StationValueName::StationLetter)
+        .map(|name| name.as_str());
+    let values: Vec<_> = shack
+        .map(|name| (false, name))
+        .chain(station.map(|name| (true, name)))
+        .collect();
+    // These two come anew with every station.tick, and both pages have had one at a comparison.
+    let of_tick = [
+        ShackValueName::CurrentTimeMs.as_str(),
+        StationValueName::PeriodGonePct.as_str(),
+    ];
+    let lost = values.iter().filter(|(_, name)| !of_tick.contains(name));
+    let lost = lost.map(|(is_station, name)| (WHILE_LOST, value_of(*is_station, name)));
+    let waiting = values.iter();
+    let waiting = waiting.map(|(is_station, name)| (WHILE_WAITING, value_of(*is_station, name)));
+    lost.chain(waiting).collect()
+}
+
 // A page left open all day must not show another shack than one opened now: the operator would call a
 // station that is gone, or miss the one that is there. The faults met so far came from an order of
 // changes nobody had thought of.
@@ -1952,17 +2276,26 @@ fn in_invented_courses_the_open_page_shows_what_a_page_opened_now_shows() {
     let played = play_all(&node, &courses);
 
     let mut seen = Seen::new();
+    let mut judged = Judged::new();
     // For each broken rule the first course that breaks it and how many do.
     let mut broken: BTreeMap<String, (u64, usize)> = BTreeMap::new();
     for (number, played) in (1..).zip(played) {
         for (what, times) in played.seen {
             *seen.entry(what).or_default() += times;
         }
+        for (what, times) in played.judged {
+            *judged.entry(what).or_default() += times;
+        }
         if let Some(Broken { rule, .. }) = played.broken {
             broken.entry(rule).or_insert((number, 0)).1 += 1;
         }
     }
     println!("{seen:#?}");
+    let to_judge = to_judge();
+    let times = |value: &(&'static str, String)| judged.get(value).copied().unwrap_or(0);
+    if let Some(least) = to_judge.iter().min_by_key(|value| times(value)) {
+        println!("the value judged least: {least:?}, {} times", times(least));
+    }
     let reports = broken.iter().map(|(rule, (number, times))| {
         let course = cut_down(&node, invent(*number), rule);
         format!(
@@ -1983,5 +2316,10 @@ fn in_invented_courses_the_open_page_shows_what_a_page_opened_now_shows() {
     assert!(
         lacking.is_empty(),
         "inconclusive: no course has {lacking:?}, so the rules are not judged there"
+    );
+    let unjudged: Vec<_> = to_judge.iter().filter(|value| times(value) == 0).collect();
+    assert!(
+        unjudged.is_empty(),
+        "inconclusive: a fault of one of these values alone would stay unseen: {unjudged:#?}"
     );
 }
