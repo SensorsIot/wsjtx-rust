@@ -247,6 +247,7 @@ package WsjtRustShackRequirements {
         require 'CL-003-16' { in :>> link = link; }
         require 'CL-003-12' { in :>> link = link; }
         require 'CL-003-04' { in :>> link = link; }
+        require 'CL-003-18' { in :>> link = link; }
         require 'CL-051-02' { in :>> link = link; }
         require 'CL-103-01' { in :>> link = link; }
         require 'CL-103-02' { in :>> link = link; }
@@ -347,6 +348,33 @@ package WsjtRustShackRequirements {
              Values specific to that tab remain stale until its reply, and act answers travel
              independently of the socket. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    requirement <'CL-003-18'> 'An open BrowserPage shows what a freshly opened one shows' {
+        subject link : WsjtRustShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/ui/src/part/shown.rs; crates/ui/page/link.mjs; "
+                + "crates/ui/page/lists.mjs";
+        }
+        doc /* Once the operator link has nothing left to send, an open BrowserPage MUST show what
+             a BrowserPage opened at that moment shows, whatever changes came before, whether its
+             connection was lost in between and whichever stations came and went. A station that
+             ends takes with it all that the page showed of it, and one that comes later under
+             the same letter begins empty.
+             What belongs to one page alone is left out: rows of Rx Frequency older than an
+             opening supplies, what Erase took away, waterfall rows, passing notices, the
+             outcomes of the page's own requests, the tab chosen and what is being typed or
+             scrolled. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-003-013'>
+    'An open page shows what a freshly opened one shows, in invented courses'
+    {
+        subject link : WsjtRustShack::OperatorLink;
+        @ForRegressionTests;
+        objective { verify 'CL-003-18'; }
     }
 
     requirement <'CL-051-02'> 'A new build of the BrowserPage taken up' {

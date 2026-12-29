@@ -764,6 +764,7 @@ package WsjtRustShack {
                and values.whole. Settings and spectrum subscriptions carry an id for the reply,
                with spectrum detail per station and one open tab of Settings. A station.tick gives
                currentTimeMs and available periodGonePct values. Missing progress stays unknown.
+               A station.ended names by its letter a station that has ended.
                Heartbeats count towards the page's silence limit. Thin rows follow thinRowMs and
                slow readers can lose older rows. */
         @FollowsSource { reference = "RFC 6455; RFC 4648 section 4"; }

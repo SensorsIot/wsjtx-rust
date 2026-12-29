@@ -158,8 +158,8 @@ package WsjtRustNeeds {
         doc /* The operator MUST have a ShackUI for shared matters and a StationUI for each active
              station. An agent uses the same UIs with the same requests, owners and refusals. By
              agreement, either the operator or one agent works the shack at a time.
-             Each BrowserPage receives changes without polling and the current state on
-             reconnection. Reconnecting starts no transmission. */
+             Each BrowserPage receives changes without polling. Reconnecting starts no
+             transmission. */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
