@@ -115,8 +115,8 @@ pub mod output_limits {
     /// From the last frame played until the sound has left the radio: WSJT-X's own wait, ptt0Timer
     /// of MainWindow::stopTx (tail_ms in decisionFor of Audio/TxPlaybackDiagnostics.cpp). WSJT-X
     /// starts it by the clock, some 0.5 s (FT8) or 0.7 s (FT4) after the last sample. Here it starts
-    /// with the last frame played, which the AudioEndpoint tells: the PTT is on no longer than the
-    /// radio needs.
+    /// with the last frame played, which the AudioEndpoint tells: the PTT is on only as long as
+    /// the radio needs.
     pub const LEAVES_RADIO_MS: i64 = 200;
 }
 

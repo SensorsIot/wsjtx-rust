@@ -506,8 +506,14 @@ impl Core {
         reading.is_some_and(|r| r.due_ms <= self.now())
     }
 
-    /// The reading that was made has ended, with its values or failed.
-    pub(crate) fn meters_read(&mut self, reading: MeterReading, meters: Option<MeterReadings>) {
+    /// The reading that was made, begun at this time, has ended, with its values or failed. When it
+    /// began decides nothing: the next one follows from when this one was due or has ended.
+    pub(crate) fn meters_read(
+        &mut self,
+        reading: MeterReading,
+        _began_ms: i64,
+        meters: Option<MeterReadings>,
+    ) {
         self.levels.meter_read_failed = meters.is_none();
         let goes = match (reading.of, meters) {
             (ReadingOf::Transmission(number), Some(meters)) => {
