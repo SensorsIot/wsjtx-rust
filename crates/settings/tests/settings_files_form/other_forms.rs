@@ -4,9 +4,10 @@
 //! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
 //! station location of the shack, form-3 with the list of station locations and the former names of
 //! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
-//! each StationRecord, form-6 the present form. All hold the values of `json_files(0)`, a value for
-//! each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they
-//! keep. All hold the former members too (`FORMER_MEMBERS`), which every form passes over, but for a
+//! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 the present
+//! form. All hold the values of `json_files(0)`, a value for each a file of its form can hold; forms
+//! 1 and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time
+//! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`), which every form passes over, but for a
 //! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
 use std::collections::BTreeMap;
@@ -52,7 +53,13 @@ const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 5] = [1, 2, 3, 4, 5];
+const EARLIER_FORMS: [i64; 6] = [1, 2, 3, 4, 5, 6];
+
+/// The forms whose StationRecords hold a whole operating strategy.
+const FORMS_WITH_COPIES: [i64; 5] = [1, 2, 3, 4, LAST_FORM_WITH_COPIES];
+
+/// The last form that may give up by time.
+const LAST_FORM_BY_TIME: i64 = 6;
 
 /// The forms that hold one station location, that of the callsign they keep.
 const FORMS_OF_ONE_LOCATION: [i64; 2] = [1, 2];
@@ -243,6 +250,63 @@ fn files_of_each_earlier_form_are_taken_with_each_value_they_hold_and_stay_as_th
     }
 }
 
+/// Keys that gave up by time have a limit of 10 calls, and else what they had.
+fn by_ten_calls(before: &AutoKeys) -> AutoKeys {
+    AutoKeys {
+        leave_mode: LeaveMode::Calls,
+        leave_calls: Some(10),
+        tx_changes: None,
+        ..*before
+    }
+}
+
+// Whoever gave up stations by time must not lose his callsign, radio, strategies or contests with
+// the version that no longer knows it.
+// Proves: TC-022-014
+#[test]
+fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_and_all_else_stays()
+{
+    let set = Set::of_form(LAST_FORM_BY_TIME);
+    let by_time = r#""leave_mode":"until_logged","gone_minutes":11"#;
+    assert!(set.text(OPERATING_STRATEGIES).contains(by_time));
+    // The contest keys kept for one contest, and the first contest alone of the contest file.
+    for file in [SHACK_SETTINGS, CONTEST_FILE] {
+        let text = set.text(file);
+        let by_contest = r#""leave_mode":"contest","tx_changes":3"#;
+        assert!(text.contains(by_contest), "inconclusive: {file}");
+        fs::write(set.path(file), text.replacen(by_contest, by_time, 1)).unwrap();
+    }
+    let files = set.files();
+
+    let mut bench = set.start();
+    let mut v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "every file is used");
+    let saved = strategies().1;
+    let own = v.operating_strategies.iter().find(|s| s.name == "Mine 1");
+    let own = own.expect("the operating strategy that gave up by time");
+    assert_eq!(own.auto_keys, by_ten_calls(&saved[1].auto_keys));
+    // With the former keys put back in the contest, every value is as the files hold it.
+    let former = contests().1.swap_remove(0).auto_keys;
+    let taken = std::mem::replace(&mut v.contests[0].auto_keys, former);
+    assert_eq!(taken, by_ten_calls(&former), "the contest");
+    assert_files_taken(&v, 0, Highlights::Held);
+    assert_eq!(set.files(), files, "reading writes nothing");
+
+    // contestKeys is no value of settingsPort: the next change writes them.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+    let [(_, mut expected), ..] = Highlights::Held.json_files(0);
+    *expected.at(&["hold_tx"]) = Json::Bool(false);
+    *expected.at(&["revision"]) = Json::Number("42".into());
+    let Json::Array(kept) = expected.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let keys = kept[0].at(&["keys", "auto_keys"]).members();
+    keys.remove("tx_changes").expect("a member");
+    keys.insert("leave_mode".into(), Json::text("calls"));
+    keys.insert("leave_calls".into(), Json::Number("10".into()));
+    assert_eq!(read_json(&set.settings, SHACK_SETTINGS), expected);
+}
+
 /// A set of this form whose file of shackSettings has these members too, or in place of its own;
 /// the station locations a start over it gives.
 #[track_caller]
@@ -424,7 +488,7 @@ const NEEDED: [(&str, &str); 7] = [
 #[test]
 fn earlier_file_that_cannot_be_converted_cannot_be_used_and_its_next_change_leaves_no_copy() {
     // Required members are checked after conversion, at both ends of the earlier forms.
-    for form in [1, 5] {
+    for form in [1, 6] {
         for (file, member) in NEEDED {
             let set = Set::of_form(form);
             let mut json = Json::read(&set.text(file));
@@ -988,7 +1052,7 @@ fn assert_taken_with_the_name(set: &Set, name: &str, row: &str) {
 // Proves: TC-022-014
 #[test]
 fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_value_stays() {
-    for form in EARLIER_FORMS {
+    for form in FORMS_WITH_COPIES {
         let set = with_first_record(form, |record| {
             let copy = record.at(&[STRATEGY_COPY]);
             // One beyond its range (1 to 99), one of another kind, and one missing.
@@ -1005,7 +1069,7 @@ fn kept_strategy_outside_its_rules_gives_the_record_its_name_and_every_other_val
 // Proves: TC-022-014
 #[test]
 fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
-    for form in EARLIER_FORMS {
+    for form in FORMS_WITH_COPIES {
         let set = with_first_record(form, |record| {
             let copy = record.at(&[STRATEGY_COPY]).members();
             copy.retain(|member, _| member == "name");
@@ -1020,7 +1084,7 @@ fn kept_strategy_of_its_name_alone_gives_the_record_that_name() {
 #[test]
 fn kept_strategy_without_a_name_gives_the_record_that_of_default() {
     let default = builtin_operating_strategies::DEFAULT_NAME;
-    for form in EARLIER_FORMS {
+    for form in FORMS_WITH_COPIES {
         let set = with_first_record(form, |record| {
             let copy = record.at(&[STRATEGY_COPY]).members();
             copy.remove("name").expect("a member");
@@ -1132,7 +1196,7 @@ fn member_twice_in_or_beside_the_strategy_of_a_record_makes_the_shack_settings_u
         assert_eq!(v.unusable_saved, [SavedPart::ShackSettings], "{row}");
         assert_changed_without_a_copy(&set, &mut bench, SHACK_SETTINGS, &row);
     };
-    for form in EARLIER_FORMS {
+    for form in FORMS_WITH_COPIES {
         for (once, twice) in [
             (
                 r#""selected_strategy":{"#,

@@ -110,60 +110,62 @@ fn sends_the_last_cq(course: &mut Course) {
     course.transmission_ends();
 }
 
-/// Auto is on. OTHER answers our call and then sends the same message in every period: our answer
-/// goes `times` times, he is given up with this LeaveReason, and gets nothing though he goes on.
+/// Auto is on. OTHER answers our call with his report and then sends a report in every period, `his`
+/// by the number of it from 0: our answer goes four times, he is given up with this LeaveReason, and
+/// gets nothing though he goes on.
 #[track_caller]
-fn repeats_without_end(times: usize, reason: LeaveReason, change: impl FnOnce(&mut AutoKeys)) {
+fn repeats_without_end(
+    his: impl Fn(usize) -> String,
+    reason: LeaveReason,
+    change: impl FnOnce(&mut AutoKeys),
+) {
     let folder = TestFolder::new();
     let mut course = started_with(&folder, change);
     course.sets_auto(true);
     course.hears(HIS_CQ);
     course.sends(OUR_CALL);
-    for _ in 0..times {
-        course.hears(HIS_REPORT);
+    for number in 0..4 {
+        course.hears(&his(number));
         let report = our_report(&course, HIS_CQ);
         course.sends(&report);
     }
-    for _ in 0..3 {
-        course.hears(HIS_REPORT);
+    for number in 4..7 {
+        course.hears(&his(number));
         course.sends_nothing(1);
         left_with(&course, reason);
     }
     course.ends();
 }
 
+/// His report changes from period to period, which is no progress. Else a station that never hears
+/// our answer is called without end.
 // Proves: TC-010-031
 #[test]
 fn a_station_that_repeats_without_end_is_left_by_calls() {
-    repeats_without_end(3, LeaveReason::Repetitions, |keys| {
+    let his = |number| format!("K1ABC W9XYZ -{}", 10 + number);
+    repeats_without_end(his, LeaveReason::Repetitions, |keys| {
         assert_eq!(keys.leave_mode, LeaveMode::Calls);
-        keys.leave_calls = Some(3);
+        keys.leave_calls = Some(4);
     });
 }
 
-// Proves: TC-010-031
-#[test]
-fn a_station_that_repeats_without_end_is_left_by_until_logged() {
-    // One minute holds 4 own periods of FT4.
-    repeats_without_end(4, LeaveReason::Gone, |keys| {
-        keys.leave_mode = LeaveMode::UntilLogged;
-        keys.leave_calls = None;
-        keys.gone_minutes = Some(1);
-    });
-}
-
+/// He sends the same message in every period. Else he holds the shack for the whole contest.
 // Proves: TC-010-031
 #[test]
 fn a_station_that_repeats_without_end_is_left_by_contest() {
     // Two transmissions on each of two frequencies.
-    repeats_without_end(4, LeaveReason::TxChangesUsed, |keys| {
-        keys.leave_mode = LeaveMode::Contest;
-        keys.leave_calls = None;
-        keys.tx_changes = Some(1);
-        keys.move_every_heard = 2;
-        keys.move_every_not_heard = 2;
-        keys.move_every_no_reports = 2;
-    });
+    repeats_without_end(
+        |_| HIS_REPORT.into(),
+        LeaveReason::TxChangesUsed,
+        |keys| {
+            keys.leave_mode = LeaveMode::Contest;
+            keys.leave_calls = None;
+            keys.tx_changes = Some(1);
+            keys.move_every_heard = 2;
+            keys.move_every_not_heard = 2;
+            keys.move_every_no_reports = 2;
+        },
+    );
 }
 
 // Proves: TC-010-031

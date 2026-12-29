@@ -586,7 +586,6 @@ pub fn auto_keys() -> AutoKeys {
     AutoKeys {
         leave_mode: LeaveMode::Calls,
         leave_calls: Some(3),
-        gone_minutes: None,
         tx_changes: None,
         move_every_heard: 0,
         move_every_not_heard: 0,

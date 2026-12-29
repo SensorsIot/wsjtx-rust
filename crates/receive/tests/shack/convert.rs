@@ -158,7 +158,7 @@ structs! { s, k;
     USStateFilter { included, excluded }
     CQDirectiveList { included, excluded }
     AutoKeys {
-        leave_mode, leave_calls, gone_minutes, tx_changes, move_every_heard, move_every_not_heard,
+        leave_mode, leave_calls, tx_changes, move_every_heard, move_every_not_heard,
         move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes, cq_quiet_periods,
         cq_calls,
     }
@@ -194,7 +194,7 @@ enums! { s, k;
         NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
         NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
     }
-    LeaveMode { Calls, UntilLogged, Contest }
+    LeaveMode { Calls, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }
     HighlightClass {
         ToOwnCallsign, NamesOwnCallsign, NotWorkedBeforeContinent, NotWorkedBeforeContinentBand,
