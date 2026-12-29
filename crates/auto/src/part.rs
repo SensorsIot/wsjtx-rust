@@ -88,15 +88,15 @@ struct Next {
 type Choice =
     fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
 
-/// The memory of 'CL-039-22'; the count to the next move stands with its QSO.
+/// CQ timing belongs to this run of Auto. The count to the next move stays with QsoWork.
 #[derive(Debug, Default)]
 struct Memory {
     cq_wait: i64,
     /// The CQ pause has taken the place of the CQ wait and is over.
     cq_due: bool,
     cq_pause_left: Option<i64>,
-    /// The lists up to the one of this period count neither for the CQ pause nor for the CQ wait
-    /// ('CL-097-11').
+    /// The QSO reports the end of CQ when the last transmission starts. Neither that
+    /// period nor the chance to reply should consume the operator's quiet time.
     uncounted_to_ms: Option<i64>,
 }
 
@@ -110,8 +110,8 @@ struct QsoWork {
     other: String,
     /// The operator chose him ('CL-039-37').
     is_chosen: bool,
-    /// His signals Auto knows: those of his newest period in the newest list that has any of his,
-    /// first the message he was called on ('CL-039-09').
+    /// Keep clear of the last known signals even if a decode is missed. When Auto joins
+    /// a running QSO it has no starting message and must learn them from the lists.
     signals_hz: Vec<f64>,
     /// The unanswered calls and the change points at the last list.
     unanswered_calls: i64,
@@ -585,7 +585,10 @@ impl Auto {
             return;
         }
         if let Some(first) = to_call(list) {
-            // Where it begins nothing Auto waits for the next list.
+            // WSJT-X can select a reply to a pending CQ when Enable Tx is armed
+            // (widgets/mainwindow_slots.cpp, on_autoButton_clicked). Auto also starts
+            // QSOs while idle. Trying a lower row after refusal would call someone
+            // other than the station the operator sees first in Band Activity.
             let signals = |other: &str| signals_of(list, other);
             let _ = self.call(&first.decoded_message, AutoStartReason::TopLine, signals);
             return;
@@ -652,7 +655,7 @@ impl Auto {
     }
 
     /// Calls as `call` does, during a QSO or a CQ, and so ends it. An answer to a repeat ends it
-    /// without a QSOEnded ('CL-097-08', 'CL-039-36').
+    /// without a QSOEnded ('CL-011-04'), so there is no end event to reset the CQ wait.
     fn call_in_place(
         &mut self,
         message: &DecodedMessage,
@@ -716,6 +719,8 @@ impl Auto {
         if !newest_hz.is_empty() {
             qso.signals_hz = newest_hz;
         }
+        // A new start lets the QSO keep the unfinished QSO for a possible return.
+        // Only a choice made through this Auto carries the operator's priority.
         let leaves = !counts.has_answered && !qso.is_chosen && self.wait_reason.is_none();
         let caller = another_caller(list, &qso.other).filter(|_| leaves);
         let calls = AutoStartReason::CallsStation;
@@ -723,6 +728,8 @@ impl Auto {
             return;
         }
         if qso.is_move_due(counts, &keys, self.psk_case(&qso.other)) {
+            // If the offset stays put, the next unanswered call can try again.
+            // Contest mode still waits for a change point.
             if self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz) {
                 qso.since_move = 0;
             }
@@ -754,7 +761,7 @@ impl Auto {
         )
     }
 
-    /// Whether the other station's last signal report is above clearlyHeardDb ('CL-097-13').
+    /// Only a report tells us how well the other station hears us ('CL-097-13').
     fn hears_clearly(&self) -> bool {
         self.seams.qso.qso_exchange_rcvd().is_some_and(|exchange| {
             exchange.exchange_kind == QSOExchangeKind::Report
@@ -783,7 +790,8 @@ impl Auto {
         }
     }
 
-    /// The Tx offset: transmit's, or the one asked for since while transmit has not published it.
+    /// Transmit publishes asynchronously. A second decision in the same period must
+    /// take account of the move already queued.
     fn tx_offset_hz(&self) -> f64 {
         let published_hz = self.seams.transmit.tx_offset_hz();
         match &self.asked_offset {
@@ -826,8 +834,8 @@ impl Auto {
     }
 }
 
-/// A standard callsign: the standard call of Protocol.md 1.3.1, with or without /R or /P, as the
-/// QSO's messages take it ('CL-039-05').
+/// Use the standard call of Protocol.md 1.3.1 with the portable or rover suffix allowed
+/// in standard messages.
 fn is_standard_callsign(text: &str) -> bool {
     let text = text
         .strip_suffix("/R")

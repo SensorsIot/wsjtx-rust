@@ -11,26 +11,26 @@
 //   data-stale                          on a UI, while the socket is lost; in a tab of Settings on
 //                                       what shows a value that waits for the tab's answer
 //   data-layout="wide | stacked"        on the body: the parts side by side or one below the other
-//                                       (WsjtRustUI::ScreenLayout)
+//                                       (SCREEN_LAYOUT in words.mjs)
 //   data-fitted                         on the root of a document on every device but a touch
 //                                       device: the body is laid out at full size and made
 //                                       smaller as a whole, so that a computed style and an
 //                                       offsetWidth are those at full size
 //   data-theme="dark | day | night"     on the body, also on that of a detached StationUI
-//   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
+//   data-state="green | red | error"    the fixed status colours, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
 //   data-text="<name>"                  a line of text made of several values: strategy, contest,
 //                                       late, and header in Band Activity; heard_reason, why a row has
 //                                       its mark, there after a click or a tap on the mark;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
-//                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
+//                                       data-value receive_ready) in the waterfall; tx_line, auto, message_to_send,
 //                                       busy_with, left, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
 //   data-dxpedition-addressee="first_callsign | second_callsign"   them where the message has two
-//   data-column="utc | db | dt | freq | message | dxcc | distance | heard_mark"   a cell (RowColumn)
+//   data-column="utc | db | dt | freq | message | dxcc | distance | heard_mark"   a cell
 //   data-heard="surroundings | station"   on the cell heard_mark, the mark it has: a receiver near the
 //                                       row's station, or that station itself, heard the own station;
 //                                       its title says why
@@ -45,9 +45,7 @@
 //                                       shack_close, slice_lost with data-station,
 //                                       row_choices (those on a row), factory_reset,
 //                                       settings_question (that for new settings, CL-010-40)
-//   data-section="<name>"               a section of Settings (ShackSettingsSection,
-//                                       StationSettingsSection); of the ShackUI's that of the tab
-//                                       shown alone
+//   data-section="<name>"               a section of Settings, the open tab for the ShackUI
 //   data-unknown                        on what shows a setting that is not known: its control takes
 //                                       no change
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with
@@ -140,7 +138,7 @@ const SECONDS_LOOK_MS = 200;
 /** How near the size of everything comes to the largest one at which all fits. */
 const SIZE_STEP = 1e-4;
 
-/** Keeps the layout of a document of the page ('CL-010-16'). On every device but a touch device the
+/** Keeps the layout of a document of the page. On every device but a touch device the
  * body is laid out at full size, as wide and as high as the window is at that size, and made smaller
  * as a whole: so no text breaks otherwise at another size. The style sheet keeps the room of each
  * line; what the body needs is the height it takes by itself. The height left over goes to the

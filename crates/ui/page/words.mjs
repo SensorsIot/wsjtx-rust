@@ -1,7 +1,7 @@
 // The values of WsjtRustUI that only the page reads, named after their features, and the words of
 // each value. No DOM here, so that node runs it alone.
 
-/** WsjtRustUI::ScreenLayout, in CSS pixels. */
+/** Window boundaries, in CSS pixels. */
 export const SCREEN_LAYOUT = Object.freeze({
   MIN_WIDTH_PX: 1366,
   MIN_HEIGHT_PX: 800,
@@ -10,7 +10,7 @@ export const SCREEN_LAYOUT = Object.freeze({
   FULL_SIZE_HEIGHT_PX: 1372,
 });
 
-/** WsjtRustUI::TxLine. */
+/** Transmit conditions in words. */
 export const TX_LINE = Object.freeze({
   on: "Tx on",
   on_auto: "Tx on · Auto",
@@ -19,30 +19,30 @@ export const TX_LINE = Object.freeze({
   slice_not_live: "Tx off · slice not live",
 });
 
-/** WsjtRustUI::MessageLines. */
+/** How long the operator has to read a log notice. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 
 /** What stands in the place of the message to send once a limit of the Hound has halted the sending
  * ('CL-050-05'). */
 export const HOUND_LIMIT_TEXT = "Hound limit reached · not sending";
 
-/** WsjtRustUI::FreeSlotMarks, in CSS pixels. */
+/** Free slot marks, in CSS pixels. */
 export const FREE_SLOT_MARKS = Object.freeze({ BAR_HEIGHT_PX: 8 });
 
-/** WsjtRustUI::DisplayLevels. */
+/** Level reference and the speed increment shared with settings. */
 export const DISPLAY_LEVELS = Object.freeze({ REFERENCE_DBFS: -85, SPEED_STEP: 0.5 });
 
-/** WsjtRustUI::RxTxStrip, in Hz. */
+/** Offset steps, in Hz. */
 export const RX_TX_STRIP = Object.freeze({ STEP_HZ: 1, SHIFT_STEP_HZ: 10 });
 
-/** The names of the files the exports of Settings give the browser ('CL-227-01'). */
+/** The names of the files the exports of Settings give the browser. */
 export const EXPORT_FILES = Object.freeze({
   ADIF: "wsjt-rust_log.adi",
   CABRILLO: "wsjt-rust_cabrillo.log",
 });
 
-/** WsjtRustUIRequirements::ErrorEntry('CL-037-02'): the entries of the error fields, in the order
- * shown, each with its EntrySeverity and its text; "<…>" stands for what the entry fills in. */
+/** The entries of the error fields, in the order
+ * shown, each with its severity and its text; "<…>" stands for what the entry fills in. */
 export const ERROR_ENTRIES = Object.freeze({
   link_lost: { severity: "error", text: "No link to the server · reconnecting" },
   shack_updated: { severity: "warn", text: "Server updated · reload" },

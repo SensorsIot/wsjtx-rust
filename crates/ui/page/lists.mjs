@@ -9,7 +9,7 @@ import { utc, words } from "./words.mjs";
  * does not count them itself. */
 const DOUBLE_MS = 500;
 
-/** The RowColumn, left to right, with their headers; Rx Frequency has those of `rx`. */
+/** The columns, left to right, with their headers; Rx Frequency has those of `rx`. */
 const COLUMNS = Object.freeze([
   { name: "utc", header: "UTC", rx: true },
   { name: "db", header: "dB", rx: true },
@@ -364,6 +364,8 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let band;
   let mode;
 
+  // WSJT-X selects a call on double-click. A single click here gives the DX call to the log
+  // so the operator can look up a station without interrupting a QSO.
   const giveSender = ({ message }) => {
     const callsign = senderOf(message);
     if (callsign) giveDxCall(callsign);
@@ -575,6 +577,8 @@ export function buildRxFrequency(place, call) {
   hearClicks(list, () => {}, call);
   table.addEventListener("contextmenu", (event) => event.preventDefault());
 
+  // WSJT-X sends spots to PSK Reporter without listing who hears us in Rx Frequency.
+  // Here the band picture supplies those reports so the operator can judge the return path.
   function showHeard(values) {
     const condition = values.get("feed_condition");
     const known = { off: "off", connecting: "connecting", connected: "connected", error: "error" };
@@ -595,6 +599,8 @@ export function buildRxFrequency(place, call) {
     const built = [];
     const lastBefore = last;
     last = -1;
+    // WSJT-X can erase both panes on a band change. Keep the Rx history here so the
+    // operator can still read a reply after changing band or mode.
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
       // A message transmit gave has no RankedMessages.
@@ -648,7 +654,7 @@ export function buildRxFrequency(place, call) {
   };
 }
 
-/** Whether the other station hears this one ('CL-050-09'); empty while no QSO has another station. */
+/** Missing hearing information is unknown, even when no QSO is in progress ('CL-050-09'). */
 export function hearingText(hearing) {
   if (!hearing) return "Hears us: unknown";
   const snr = Number.isFinite(hearing.snr_db) ? ` · ${hearing.snr_db} dB` : "";

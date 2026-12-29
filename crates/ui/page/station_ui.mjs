@@ -35,7 +35,7 @@ import {
   words,
 } from "./words.mjs";
 
-/** The special activities in the order the choice offers them ('CL-111-09'). */
+/** The special activities in the order the choice offers them. */
 const ACTIVITIES = Object.freeze([
   "none",
   "na_vhf",
@@ -56,7 +56,7 @@ const PROPAGATION_MODES = Object.freeze([
   "LOS", "MS", "RPT", "RS", "SAT", "TEP", "TR",
 ]);
 
-/** The refusals of transmit that the error field lists (ErrorEntry::txRefused). */
+/** The refusals of transmit that the error field lists. */
 const LISTED_REFUSALS = Object.freeze([
   "shack_time_not_synchronized",
   "pack_refused",
@@ -780,7 +780,7 @@ export function buildStationUI(place, letter, act, now, page) {
     setMark(tune, "data-state", isSwrFault ? "red" : null);
   }
 
-  /** The text of txLine of the TransmitCondition; null while it is not given. */
+  /** The text for the TransmitCondition; null while it is not given. */
   function txText() {
     const condition = value("transmit_condition");
     if (condition === undefined || !(condition in TX_LINE)) return null;
@@ -861,7 +861,7 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(loggedLine, logged.map((one) => one.text).join(" · "));
   }
 
-  /** Shows what became of a completed QSO for loggedSeconds. */
+  /** Each completed contact keeps its own notice until its timer expires. */
   function showLogged(text) {
     const one = { text };
     logged.push(one);

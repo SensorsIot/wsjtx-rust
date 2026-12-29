@@ -673,6 +673,8 @@ export function buildShackUI(place, act, now, orders) {
     for (const path of value("unreadable_callsign_logs") ?? []) {
       add("callsign_log_unreadable", filled(ERROR_ENTRIES.callsign_log_unreadable.text, path));
     }
+    // WSJT-X warns about a failed log write in a dismissible dialog. Keep each reported loss
+    // visible for the run so the operator can recover the missing contact after the next QSO.
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
     }
@@ -1791,6 +1793,8 @@ export function buildShackUI(place, act, now, orders) {
             })),
           );
         });
+        // WSJT-X has no log record list here. Show the contacts TQSL cannot sign so the operator
+        // can check the certificate, station location, band and mode for the affected contacts.
         const logsNotSigned = el("div", { "data-value": "lotw_not_signed" });
         const notSigned = el(
           "div",

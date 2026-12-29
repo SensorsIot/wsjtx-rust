@@ -9,3 +9,5 @@ mod bench;
 mod of_ranking;
 mod tc_010_043_heard_given_up;
 mod tc_039_004_top_line;
+mod tc_039_069_caller;
+mod tc_039_070_offset;

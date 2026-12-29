@@ -1,11 +1,11 @@
-//! TC-039-004 "Auto calls the station in the top line". Base run: Auto waits without a context
-//! reason, no QSO has ended, and the first RankedMessage of a complete list has a rank.
+//! Auto acts on the first ranked row after the QSO has judged the period.
 
 use wsjt_rust_auto::{SettingsAttribute, WaitReason};
 use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
 
+// Auto must follow the displayed order even when a station further down calls us.
 // Proves: TC-039-004
 #[test]
 fn the_first_station_of_the_list_is_called_once_whatever_its_kind() {
@@ -18,6 +18,7 @@ fn the_first_station_of_the_list_is_called_once_whatever_its_kind() {
     assert_eq!(b.asked(), [], "a QSO is in progress");
 }
 
+// Without a rank Auto must leave the band quiet when idle CQ is off.
 // Proves: TC-039-004
 #[test]
 fn a_list_without_a_rank_calls_nobody() {
@@ -28,7 +29,7 @@ fn a_list_without_a_rank_calls_nobody() {
     assert_eq!(b.auto.wait_reason(), None);
 }
 
-// A call the QSO refuses must not make Auto pick another line, nor stop it at the next list.
+// A refused call must cost only this opportunity and never send a call to the second station.
 // Proves: TC-039-004
 #[test]
 fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_taken() {
@@ -51,8 +52,8 @@ fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_ta
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-// Factor: pickList=incompleteList
-// Proves: TC-039-004-N
+// An incomplete period must neither start a transmission nor cost a station a reply.
+// Proves: TC-039-004
 #[test]
 fn an_incomplete_list_decides_nothing() {
     let incomplete = How {
@@ -77,6 +78,7 @@ fn an_incomplete_list_decides_nothing() {
     assert_eq!(b.remaining(), 3, "no unanswered call");
 }
 
+// Reordering a period already seen must not trigger an extra call.
 // Proves: TC-039-004
 #[test]
 fn a_list_given_again_at_no_end_of_a_qso_starts_nothing() {
@@ -96,8 +98,8 @@ fn near_completion() -> Bench {
     b
 }
 
-// Factor: pickBefore=completionBeforeList
-// Proves: TC-039-004-P
+// Auto must use the completing period so the next station need not call again.
+// Proves: TC-039-004
 #[test]
 fn after_a_completion_before_its_list_that_list_picks_the_next() {
     let mut b = near_completion();
@@ -106,6 +108,7 @@ fn after_a_completion_before_its_list_that_list_picks_the_next() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
+// When a QSO ends after its list, Auto must use the new order to avoid calling the wrong station.
 // Proves: TC-039-004
 #[test]
 fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_called() {
@@ -121,6 +124,7 @@ fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_ca
     assert_eq!(b.asked(), [called(THIRD)]);
 }
 
+// After our signoff Auto must wait for fresh messages before calling again.
 // Proves: TC-039-004
 #[test]
 fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
@@ -135,6 +139,7 @@ fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
     assert_eq!(b.asked(), [called(THIRD)]);
 }
 
+// Halt QSO must leave Auto ready for the next period without restarting from an old row.
 // Proves: TC-039-004
 #[test]
 fn after_an_end_by_the_operator_auto_stays_on_and_takes_the_next_list() {
@@ -173,8 +178,8 @@ fn calls_again(b: &mut Bench) {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
-// Factor: contextReason=noReceive
-// Proves: TC-039-004-N
+// Auto must wait for receive to recover so the station can hear an answer.
+// Proves: TC-039-004
 #[test]
 fn nobody_is_called_while_receive_is_not_ready() {
     let mut b = Bench::with(keys(), |_| {}, |v| v.receive_ready = false, |_| {});
@@ -183,6 +188,7 @@ fn nobody_is_called_while_receive_is_not_ready() {
     calls_again(&mut b);
 }
 
+// Auto must wait for a usable callsign and grid so the station can send its own details.
 // Proves: TC-039-004
 #[test]
 fn nobody_is_called_without_a_standard_callsign_or_without_a_grid_locator() {
@@ -198,8 +204,8 @@ fn nobody_is_called_without_a_standard_callsign_or_without_a_grid_locator() {
     calls_again(&mut b);
 }
 
-// Factor: contextReason=callsignNotStandard
-// Proves: TC-039-004-P
+// Portable and rover operators must still be able to call under their standard callsigns.
+// Proves: TC-039-004
 #[test]
 fn a_standard_callsign_with_p_or_r_is_standard() {
     for callsign in ["HB9BLA/P", "HB9BLA/R"] {
@@ -210,8 +216,8 @@ fn a_standard_callsign_with_p_or_r_is_standard() {
     }
 }
 
-// Factor: contextReason=gridTooShort
-// Proves: TC-039-004-N
+// Auto must wait for the longer EU VHF grid so the station can send its exchange.
+// Proves: TC-039-004
 #[test]
 fn nobody_is_called_under_eu_vhf_with_a_grid_locator_of_four_characters() {
     let mut b = Bench::with(
@@ -230,8 +236,8 @@ fn nobody_is_called_under_eu_vhf_with_a_grid_locator_of_four_characters() {
     calls_again(&mut b);
 }
 
-// Factor: contextReason=activitySet
-// Proves: TC-039-004-N
+// Auto must wait when a special activity has no contest to supply its rules.
+// Proves: TC-039-004
 #[test]
 fn nobody_is_called_under_an_activity_without_a_contest() {
     let mut b = Bench::with(
@@ -245,8 +251,8 @@ fn nobody_is_called_under_an_activity_without_a_contest() {
     calls_again(&mut b);
 }
 
-// Factor: contextReason=offBand
-// Proves: TC-039-004-N
+// Auto must skip an off-band list so the station calls only on an eligible band.
+// Proves: TC-039-004
 #[test]
 fn nobody_is_called_from_a_list_off_the_band_to_one_on_it() {
     let off_band = How {
@@ -263,6 +269,7 @@ fn nobody_is_called_from_a_list_off_the_band_to_one_on_it() {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
+// The operator must see the first reason blocking a call as each obstacle clears.
 // Proves: TC-039-004
 #[test]
 fn of_two_reasons_the_first_is_named() {

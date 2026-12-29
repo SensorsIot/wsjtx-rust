@@ -56,9 +56,8 @@ fn saved(page: &mut Page) -> Vec<SettingChange> {
     }
 }
 
-/// The base run: tab A alone, chosen; the bar in its order, left to right; its Emergency halt
-/// gives the EmergencyHaltRequest at once, asking nothing.
-// Proves: TC-010-021-P
+// With one station the operator needs both its tab and an immediate halt.
+// Proves: TC-010-021
 #[test]
 fn tab_a_alone_and_the_emergency_halt_on_the_bar() {
     let mut page = open_base();
@@ -87,8 +86,8 @@ fn tab_a_alone_and_the_emergency_halt_on_the_bar() {
     assert!(!page.exists("[data-overlay]"), "nothing asks");
 }
 
-// Proves: TC-010-021-P
-// Factor: tabs=aNotActive
+// The operator must still find station A when it is inactive.
+// Proves: TC-010-021
 #[test]
 fn tab_a_stands_while_station_a_is_not_active() {
     let mut page = Page::open(shack_of(&[StationLetter::B], shack_base()));
@@ -99,8 +98,8 @@ fn tab_a_stands_while_station_a_is_not_active() {
     );
 }
 
-// Proves: TC-010-021-P
-// Factor: tabs=several, shownAtStart=keptActive
+// The operator must be able to identify stations by letter and recover the chosen one.
+// Proves: TC-010-021
 #[test]
 fn several_tabs_in_letter_order_the_kept_one_chosen_and_a_choice_saved() {
     let shack = with_shack(shack_base(), ShackValue::StationUIShown(Some("B".into())));
@@ -116,8 +115,8 @@ fn several_tabs_in_letter_order_the_kept_one_chosen_and_a_choice_saved() {
     assert!(page.visible(&station_ui("A")));
 }
 
-// Proves: TC-010-021-P
-// Factor: shownAtStart=keptNotYetActive
+// A slow station startup must not lose the operator's saved choice.
+// Proves: TC-010-021
 #[test]
 fn a_kept_tab_not_yet_active_is_chosen_once_its_station_is() {
     let shack = with_shack(shack_base(), ShackValue::StationUIShown(Some("B".into())));
@@ -164,8 +163,8 @@ pub fn in_window(selector: &str) -> String {
     )
 }
 
-// Proves: TC-010-021-P
-// Factor: place=detached
+// Detaching must keep the intended station and save where the operator put it.
+// Proves: TC-010-021
 #[test]
 fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
     let mut page = detached();
@@ -190,8 +189,8 @@ fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
     assert!(page.exists(&tab("A")), "the tab stays");
 }
 
-// Proves: TC-010-021-N
-// Factor: place=detached; the browser refuses the window, from the requirement
+// When the browser blocks a station window the operator needs to know how to open it.
+// Proves: TC-010-021
 #[test]
 fn a_window_the_browser_refuses_asks_to_allow_the_pop_ups_of_the_server() {
     let mut page = open_base();
@@ -225,10 +224,8 @@ fn lines_about_pop_ups(page: &mut Page) -> usize {
     }
 }
 
-/// The text shows in the line of the StationUI whose window is refused and nowhere else; a request
-/// in the other StationUI leaves it, one in its own ends it.
-// Proves: TC-010-021-N
-// Factor: place=detached; the browser refuses the window, two StationUIs, from the requirement
+// A blocked window must leave its explanation with the affected station until the next request.
+// Proves: TC-010-021
 #[test]
 fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_next_request() {
     const B: StationLetter = StationLetter::B;
@@ -250,10 +247,11 @@ fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_ne
     }
 }
 
-// Proves: TC-010-021-N
-// Factor: place=detached; the browser refuses the window while a bandRefusal shows, from the requirement
+// An older band result must not obscure the reason a station window failed to open.
+// Proves: TC-010-021
 #[test]
-fn the_text_on_refused_pop_ups_replaces_a_band_refusal_and_its_changes_until_the_next_request() {
+fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_changes_until_the_next_request(
+) {
     let mut page = open_base();
     let words = in_words(&mut page, "band_refusal", "qso_active");
     page.choose(&a(&act("choose_band")), "40m");
@@ -277,8 +275,8 @@ fn the_text_on_refused_pop_ups_replaces_a_band_refusal_and_its_changes_until_the
     assert_eq!(result_of(&mut page, A), "", "gone at the next request");
 }
 
-// Proves: TC-010-021-N
-// Factor: place=keptPlace; the browser refuses the window, then opens it, from the requirement
+// Once a station window opens the operator must not see a stale warning about it.
+// Proves: TC-010-021
 #[test]
 fn the_text_on_refused_pop_ups_ends_when_the_window_opens() {
     let mut page = kept_detached();
@@ -327,8 +325,8 @@ fn assert_back_to_tab(changes: Vec<SettingChange>) {
     }
 }
 
-// Proves: TC-010-021-P
-// Factor: place=backToTabs
+// Returning to the tabs must give the operator access to the detached station there.
+// Proves: TC-010-021
 #[test]
 fn back_to_the_tabs_in_the_window_shows_it_as_a_tab_again() {
     let mut page = detached_and_kept();
@@ -349,8 +347,8 @@ fn back_to_the_tabs_in_the_window_shows_it_as_a_tab_again() {
     );
 }
 
-// Proves: TC-010-021-P
-// Factor: place=windowClosed
+// Closing a station window must leave the station accessible in the main page.
+// Proves: TC-010-021
 #[test]
 fn closing_its_window_shows_it_as_a_tab_again() {
     let mut page = detached_and_kept();
@@ -377,8 +375,8 @@ fn page_module_constant(name: &str) -> Option<u64> {
     rest.split(';').next()?.trim().parse().ok()
 }
 
-// Proves: TC-010-021-P
-// Factor: place=moved
+// The final window size must be saved so the operator can resume at that size.
+// Proves: TC-010-021
 #[test]
 fn the_end_of_a_resize_of_the_window_saves_its_place() {
     // A resize in two steps: the page learns of each only when the window's size reaches it (in
@@ -441,10 +439,8 @@ fn assert_window_title(page: &mut Page, label: &str, when: &str) {
     assert_eq!(text_of(page, script), title, "{when}");
 }
 
-/// It follows the station's band and transmitCondition, stands over a loss of the link, which only the
-/// title of the page itself shows, and carries of the transmit line the text of the condition alone.
-// Proves: TC-007-002-P
-// Factor: tabLabel=off; from the requirement: the title of a detached StationUI's window
+// The operator must be able to identify a detached station and its server during link loss.
+// Proves: TC-007-002
 #[test]
 fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_the_link() {
     let mut page = detached_and_kept();
@@ -471,10 +467,8 @@ fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_t
     assert_page_title(&mut page, false, "without the link");
 }
 
-/// The window opens only after the loss, of a station that is halted: its title has the cause in
-/// words, as the tab has it.
-// Proves: TC-007-002-E
-// Factor: tabLabel=halted; from the requirement: a detached StationUI's window opens without the link
+// A window opened offline must still identify the station and its server.
+// Proves: TC-007-002
 #[test]
 fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
     let mut page = kept_detached();
@@ -504,8 +498,8 @@ fn kept_detached() -> Page {
     open_shack(shack)
 }
 
-// Proves: TC-010-021-P, TC-010-021-E
-// Factor: place=windowNotOpen
+// A detached station without a window here must remain usable from this page.
+// Proves: TC-010-021
 #[test]
 fn a_detached_station_ui_without_its_window_here_shows_under_its_tab() {
     let mut page = kept_detached();
@@ -518,8 +512,8 @@ fn a_detached_station_ui_without_its_window_here_shows_under_its_tab() {
     page.assert_no_post();
 }
 
-// Proves: TC-010-021-P
-// Factor: place=keptPlace
+// The operator must be able to reopen a station at its saved place and return it to a tab.
+// Proves: TC-010-021
 #[test]
 fn open_its_window_opens_it_at_the_kept_place_and_a_tab_again_closes_it() {
     let mut page = kept_detached();
@@ -542,8 +536,8 @@ fn open_its_window_opens_it_at_the_kept_place_and_a_tab_again_closes_it() {
     );
 }
 
-// Proves: TC-010-021-N
-// Factor: place=notActive
+// An inactive station must disappear without losing its saved window place.
+// Proves: TC-010-021
 #[test]
 fn the_station_ui_of_a_station_not_active_is_not_shown_and_its_place_stays() {
     let shack = with_shack(
@@ -560,8 +554,8 @@ fn the_station_ui_of_a_station_not_active_is_not_shown_and_its_place_stays() {
     page.assert_no_post();
 }
 
-// Proves: TC-010-021-P
-// Factor: halt=coveredOrScrolled
+// A panel covering the bar must leave Emergency halt within reach.
+// Proves: TC-010-021
 #[test]
 fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
     let mut page = open_base();
@@ -635,19 +629,16 @@ fn assert_second_halt_once_the_bar_is_away(page: &mut Page) {
     assert!(!page.exists("[data-overlay]"), "nothing asks");
 }
 
-/// On a phone, whose page scrolls.
-// Proves: TC-010-021-P
-// Factor: halt=coveredOrScrolled
+// Scrolling the bar away must leave an immediate way to stop the shack.
+// Proves: TC-010-021
 #[test]
 fn while_the_bar_is_scrolled_away_a_second_emergency_halt_stands_at_the_top() {
     let mut page = Window::Phone.open();
     assert_second_halt_once_the_bar_is_away(&mut page);
 }
 
-/// A touch device with its parts side by side, on which the waterfall leaves no room for a row of Band
-/// Activity: its page scrolls too.
-// Proves: TC-010-021-E
-// Factor: halt=coveredOrScrolled; a touch device of 1366x800 with a very high waterfall, from the requirement
+// A tall waterfall must not put Emergency halt beyond a touch user's reach.
+// Proves: TC-010-021
 #[test]
 fn a_very_high_waterfall_on_a_touch_device_brings_the_second_emergency_halt_too() {
     let window = Window::TouchAtMin;
@@ -691,9 +682,7 @@ fn assert_one_at_the_top_gives_the_request(page: &mut Page, when: &str) {
     page.eval("__wsjtRust.records.posts.length = 0");
 }
 
-/// On a phone the page stays where it is as the menu of a row opens, so that the operator keeps the
-/// row he chose in sight with the whole menu; and he can still end the transmission at once, though
-/// the bar is scrolled away and the menu has no Emergency halt of its own.
+// An open row menu must leave a reachable halt when the bar has scrolled away.
 // Proves: TC-010-021
 #[test]
 fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stands_at_the_top() {
@@ -747,9 +736,8 @@ fn halts_of_the_shack(page: &mut Page) -> f64 {
     )))
 }
 
-/// Help carries an Emergency halt in its head, which scrolls away with the page.
-// Proves: TC-010-021-P
-// Factor: halt=coveredOrScrolled; an overlay of the StationUI open, its head scrolled away, from the requirement
+// Scrolling past a panel header must not cost the operator the halt button.
+// Proves: TC-010-021
 #[test]
 fn with_the_page_scrolled_past_the_head_of_an_overlay_an_emergency_halt_stands_at_the_top() {
     let mut page = Window::Phone.open();
@@ -782,9 +770,8 @@ fn with_the_page_scrolled_past_the_head_of_an_overlay_an_emergency_halt_stands_a
     assert_one_at_the_top_gives_the_request(&mut page, "past the head of Help");
 }
 
-/// Cut by half, and by one pixel alone.
-// Proves: TC-010-021-E
-// Factor: halt=coveredOrScrolled; the bar's own cut by the upper edge of the window, from the requirement
+// A partly hidden halt must leave a whole target for an urgent press.
+// Proves: TC-010-021
 #[test]
 fn while_the_upper_edge_of_the_window_cuts_the_bars_emergency_halt_another_stands_whole() {
     let mut page = Window::Phone.open();
@@ -797,8 +784,8 @@ fn while_the_upper_edge_of_the_window_cuts_the_bars_emergency_halt_another_stand
     }
 }
 
-// Proves: TC-010-021-E
-// Factor: halt=coveredOrScrolled; the page scrolled back to its top, from the requirement
+// Returning to the top must leave one unambiguous halt on the bar.
+// Proves: TC-010-021
 #[test]
 fn back_at_the_top_of_the_page_the_bars_emergency_halt_stands_alone() {
     let mut page = Window::Phone.open();
@@ -905,16 +892,14 @@ fn assert_one_halt(page: &mut Page, when: &str) {
     );
 }
 
-/// In a window of its own a StationUI has no other Emergency halt: where the open choices of a row
-/// took the operator's click on it, the transmission would go on although he asked for its end.
+// A menu in a detached window must not absorb the first emergency press.
 // Proves: TC-010-021
 #[test]
 fn in_its_own_window_the_first_click_on_emergency_halt_acts_while_the_choices_of_a_row_are_open() {
     assert_the_halt_acts_beside_the_choices_of_the_lowest_row(Window::Detached);
 }
 
-/// In a tab too, the open choices of a row must not take the operator's click on the Emergency halt
-/// of the controls: the transmission would go on although he asked for its end.
+// A menu in a station tab must not absorb the first emergency press.
 // Proves: TC-010-021
 #[test]
 fn in_a_tab_the_first_click_on_emergency_halt_acts_while_the_choices_of_a_row_are_open() {
@@ -963,9 +948,7 @@ fn with_open(name: &str) -> Page {
     page
 }
 
-/// A drawer and a question let the Emergency halts beside them show through. One that the operator
-/// sees must act at his first click: otherwise the click only closes what is open, or does nothing,
-/// and the transmission goes on.
+// A visible halt beside a panel or question must act on the first press.
 // Proves: TC-010-021
 #[test]
 fn the_first_click_on_an_emergency_halt_seen_beside_a_drawer_or_a_question_acts() {
@@ -990,8 +973,8 @@ fn the_first_click_on_an_emergency_halt_seen_beside_a_drawer_or_a_question_acts(
     }
 }
 
-// Proves: TC-010-021-P
-// Factor: halt=inQuestion
+// The operator must be able to halt immediately without answering an open question.
+// Proves: TC-010-021
 #[test]
 fn an_open_question_carries_an_emergency_halt_of_its_own() {
     let mut page = open_base();

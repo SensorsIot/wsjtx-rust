@@ -1,308 +1,42 @@
 package WsjtRustUIRequirements {
     doc /* The rules of the ShackUI and of the StationUI, and their test cases. */
-    private import ScalarValues::*;
     private import WstxMarks::*;
-    private import WsjtRustSettings::Theme;
 
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST show the values its owners give and turn each act of the operator into
-             one request to the owner of what the act changes, given as CL-073-01 says, but for Halt
-             QSO while Auto is on, which gives two (CL-037-04); a StationUI shows its station on one
-             screen of its four parts, the ShackUI the shack as CL-010-30 says.
-             In a StationUI the waterfall stands across the width at the top; below it Band
-             Activity, and Rx Frequency to its right; the controls below the two lists.
-             Each part shows the latest value each owner gives it. A value not given yet shows as
-             not known, never as a default or a guess. No readiness is shown as following from
-             another. A UI keeps no value of its own and judges nothing: an order, a colour, a
-             mark, a free slot, a warning and a refusal show as their owner gives them; an order is
-             shown as given or, where a rule names it, read from its last entry to its first
-             (CL-042-07). There are four exceptions, the same in every UI. One is this fixed
-             mapping of an owner's state to a colour or a severity: the period bar red while onAir,
-             else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault or
-             tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error colour
-             while the transmitter twin gives swrHigh or
-             swrFault (CL-010-31); the Hound mark green while houndVerified, else red
-             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02); and every
-             text that stands on a highlight, of a row or of a HighlightClass in the editor
-             (CL-097-12), black (0, 0, 0 in sRGB) or white (255, 255, 255) in every theme,
-             whichever has the higher contrast ratio of WCAG 2 to that highlight, black where both
-             are equal.
-             The second is the seconds a UI counts by itself between two values of their owner, by
-             the time passed since the last one came, in two places: the shack time, which runs on
-             (CL-010-31), and the rest of the Tune (CL-037-04). The next value stands in its place
-             at once. A value that is stale ('CL-003-04') or not given does not run, and the
-             period bar stays as given (CL-010-14).
-             The third is the UI's own check whether a typed text or a chosen file has the form its
-             request needs, such as a number (CL-227-01, CL-050-01); where it has not, the UI gives
-             nothing.
-             The fourth is the mark of CL-010-49, in Band Activity alone. Beside these, the
-             strategies' editor of the ShackUI shows a value the operator has changed before the
-             settings give it (CL-097-12).
-             A refusal, by the owner or by the UI's own check, or a failure shows in words at the
-             field or in the list it came from, in a tab of Settings (CL-227-01), the station's
-             Settings (CL-227-02), the strategies' editor (CL-097-12) or the ignore list
-             (CL-039-04), or in the question for new settings (CL-010-40), while that is open and
-             until the next request given in it, but at a value of the strategies' editor as long
-             as CL-097-12 says; one its owner gives as a value shows only where the rule on that
-             value says (CL-050-05, CL-111-04, CL-037-02, CL-039-31, CL-227-02), the band's as said
-             below; every other, and one that comes with the act that closes its place, after that
-             or while another tab is open, shows in the result line until the next request. In each
-             of these places the outcome of a change shows as CL-073-01 says where a change has
-             waited or was changed again. A request taken shows nothing more there. Each UI on a
-             page has its own result line, and only a request given in that UI counts for it.
-             From the answer to a ChooseBand that the operator link takes until the next request of
-             the same StationUI, or until the BrowserPage is connected again ('CL-003-04'), that
-             StationUI's result line shows bandRefusal (bandChoicePort) in words as the slice twin
-             gives it, also when it is the same as before, following its changes, and is empty
-             while it is absent. bandRefusal comes on the socket: until the new value is there the
-             line can still show the one before. Once the BrowserPage is connected again, the line
-             is empty of bandRefusal until the next such answer to a ChooseBand given there, also
-             while bandRefusal still stands.
-             Every text a UI shows, the messages of the operator link's refusals ('CL-003-12')
-             among them, that speaks of the program as what the page is linked to, what answers
-             it, its build or its start calls it the server, as does the text that asks the
-             operator to allow its pop-ups. The shack stays the name of the operator's station,
-             with its log, settings, time and radio, and the software keeps its name in Help and
-             in its licence.
-             A text of the station, a callsign or a message, shows as text. Lists, frequencies and
-             messages stand in a fixed-width font.
-             While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
-             request is refused or held back then ('CL-039-35') is disabled, and its title
-             says that Auto is on and is to be switched off first; the waterfall and the strip give
-             nothing; the rows give what CL-037-05 and CL-050-09 say; Halt QSO, the Cancel of the
-             next station (CL-039-31), Tune off while a Tune is on and Auto off stay.
-             Every control shows a short help on hover and on focus: what it does and when, and
-             while it is disabled, why.
-             How the parts stand depends on whether the page is shown on a touch device.
-             On every other device the four parts stand in the layout this rule gives in every
-             window, that of a detached StationUI too: all at once, every part, every control and
-             every line whole, none covering another, in a window with the ShackUI together with
-             what it shows around them. The page never scrolls, neither down nor sideways; only
-             lists scroll and, each in itself, the blocks of problems (CL-037-02) and an open
-             overlay.
-             What the layout of a window needs at full size is what that window shows. It includes
-             the waterfall at its height (displaySettings.signalHeightPx), the 25 rows of Band
-             Activity, the width at which a row of it holds the longest text of each column in one
-             line (CL-113-01), and room for every line that can stand in the layout itself: the
-             controls' block of problems (CL-037-02) and, but in the window of a detached
-             StationUI, the ShackUI's (CL-010-31), each at its greatest height, the result lines,
-             the line above Band Activity (CL-039-04, CL-057-03), the lines above Rx Frequency
-             (CL-050-09), the transmit line (CL-111-04), Auto's line and that of the next station
-             (CL-039-31) and the lines of CL-050-05. This room is kept whether the line shows or
-             not, so that a line that comes or goes changes the size of nothing. Only while a line
-             shown needs more room than is kept for it, as a long result line or several 'Logged'
-             lines can, the layout needs that room too, and in a window without it everything
-             becomes smaller until that line is whole as well. A question (CL-010-31, CL-010-32,
-             CL-010-40), every other overlay and the second Emergency halt (CL-037-03) lie over the
-             screen, may cover it and change the size of nothing.
-             In a window with room for this everything has its full size, and nothing is ever
-             larger; one of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has
-             this room while the waterfall has its default height and the browser its default text
-             size. In a smaller window everything the page shows becomes smaller in the same
-             measure, text, controls, waterfall and an open overlay too, until all the layout needs
-             fits, and no smaller than that; there is no smallest size of the text. A size in
-             pixels that a rule or a setting names (freeSlotMarks::barHeightPx,
-             displaySettings.signalHeightPx) is the size at full size. At every size an act of the
-             pointer meets what is shown under the pointer.
-             On a device that is no touch device, all at once, whole and none covering another has
-             one exception: while the divider of the waterfall is dragged (CL-006-08), the size of
-             everything stays as it was at the press, until the release. Meanwhile a part may be
-             cut off or covered, and the page still does not scroll. After the release the size
-             follows the height the settings give, as always.
-             On a touch device nothing becomes smaller, and the page scrolls only as said here,
-             also while the divider is dragged. From a window of screenLayout::minWidthPx by
-             screenLayout::minHeightPx on, the four parts stand there in the same layout, all at
-             once, none covering another and without the page scrolling; only lists scroll and, each
-             in itself, the blocks of problems (CL-037-02) and an open overlay. Band Activity shows
-             the rows it has room for, which may be fewer while a line shows, and the others by
-             scrolling. Only where the waterfall's height leaves no room for even one row of Band
-             Activity beside the rest, the page scrolls up and down there, and still no part covers
-             another. On a window narrower than minWidthPx or lower than minHeightPx the parts
-             stack and the page scrolls up and down, never sideways, down to
-             screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
-             minHeightPx has the side-by-side layout.
-             The controls hold the band selector, which offers the working frequencies the slice
-             twin gives (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which
-             asks the station (SetOperatingMode); the dial frequency the slice actually has; the
-             period bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and
-             the buttons (CL-037-04).
-             The band selector shows one entry for each BandOffer, in their order: of a band with
-             one offer the band ('40m'); of a band with several, each as '<band> · <dialFrequency
-             in MHz with six decimals> MHz' ('20m · 14.090000 MHz'), the number in the same form as
-             the dial frequency beside it. The entry chosen gives one ChooseBand: with band and
-             dialFrequency where the band has several offers, with the band alone where it has one.
-             The selector shows as selected the offer that is desired (BandOffer::desired); while
-             none is, the station's band alone, which is then none of the entries, so that every
-             entry can be chosen. Until the slice twin gives the new choice, and after a refusal,
-             it shows the one before.
-             A band or OperatingMode chosen gives its request as CL-073-01 says and asks nothing; a
-             refusal ('CL-119-09') shows in the result line.
-             Erase among the buttons empties Rx Frequency; a double-click on it empties Band
-             Activity too; each in its own BrowserPage alone and until that is connected again
-             ('CL-003-04'). Each list then shows what comes after: Rx Frequency its next rows,
-             Band Activity the next period (CL-057-03).
-             A StationUI's tab label, and the title of its window when it is detached, show the
-             station's letter (stationLetter), its band (bandChoicePort::band) and the text of
-             txLine of its transmitCondition (CL-111-04), as the station gives them:
-             '<letter> · <band> · <text>'.
-             No UI shows the shack log's records, but for the QSOs TQSL cannot sign, which the
-             ShackUI lists in Settings at files ('CL-227-01').
-             The theme is the setting theme (displaySettings), chosen by hand. */
+        doc /* Each UI MUST show the values its owners give, distinguish missing and stale values
+             and send the operator's requests to their owners. The UI must not infer one
+             readiness from another. Between updates only shack time and the remaining Tune
+             time run on, and both stop advancing on loss of the link.
+             The operator must be able to read the station's messages and hit the intended
+             control or row at any supported size. On a touch device text keeps its size
+             and the page scrolls where it must. On any other device the whole station stays in
+             view. The tab and detached window identify the
+             station by letter, band and transmit condition.
+             A refusal or failure must say why, even when repeated. The reason appears at the
+             relevant field, list or question while open, or in that UI's result until its next
+             request, subject to CL-073-01 and the editor's rules. An outcome given as a value
+             appears with that value.
+             The StationUI offers the BandOffers in the order given and sends ChooseBand with
+             the dial frequency only for a band with several offers. It shows the desired offer
+             or, with none desired, the band alone with the offers still available. The
+             StationUI shows the actual dial frequency separately and reports a new band or
+             OperatingMode when its owner gives it.
+             Once the operator link accepts ChooseBand the station's result follows
+             bandRefusal, possibly still the prior value, until its next request or a complete
+             new opening. A link refusal has its own message instead.
+             While Auto is on the page disables manual changes that Auto holds, including CQ
+             and manual offset changes. Row selection, cancelling the next station, halts, Tune
+             off and Auto off remain available.
+             Erase clears Rx Frequency on this page and a double-click clears Band Activity
+             too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: on_EraseButton_clicked "
-                + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
-                + "double-click both; no view of the log's records";
-        }
-        @FollowsSource {
-            reference = "W3C Web Content Accessibility Guidelines (WCAG) 2.2: contrast ratio and "
-                + "relative luminance";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X has no view of its log's records; the ShackUI lists the QSOs TQSL "
-                + "cannot sign, so that the operator can put right what keeps them from LoTW "
-                + "('CL-010-16').";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X takes the background and the text colour of a row each from the first "
-                + "entry that is on, applies and has one (DecodeHighlightingModel.cpp, "
-                + "displaytext.cpp), so that a row can show two of them; here the text follows "
-                + "from the highlight, and a row shows one HighlightClass only ('CL-010-16').";
-        }
-        @CoderChoice {
-            what = "when the browser refuses the window of a detached StationUI ('CL-010-30'), "
-                + "the text that asks the operator to allow the pop-ups shows in the result line "
-                + "of that StationUI, in place of what stood there, until its next request or "
-                + "until its window opens";
-        }
-        @CoderChoice {
-            what = "in the title of a detached StationUI's window ' · wsjt-rust · <origin>' "
-                + "follows the text this rule gives, whether its BrowserPage is connected or not";
-        }
-        @CoderChoice {
-            what = "on a touch device with the parts side by side the room for one row of Band "
-                + "Activity is that of its headers and of a row of three lines of text, 72 CSS "
-                + "pixels in all, whatever rows stand at the moment; so the page already scrolls "
-                + "where a row of one line, 40 CSS pixels high, would still fit below the headers";
-        }
-        @LeftOpen {
-            what = "how much room is kept for each line this rule names on a device that is no "
-                + "touch device, as long as it is at least one line of text for each and a window "
-                + "of screenLayout::fullSizeWidthPx by screenLayout::fullSizeHeightPx has room for "
-                + "all at full size where this rule says so";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
         subject ui : WsjtRustUI::StationUI;
-        @CaseLevel { level = 3; }
-        enum def WindowSize {
-            enum wide {
-                doc /* No touch device, 1366x800: the four parts stand side by side, everything
-                       whole, nothing covers another, and the page does not scroll. */
-            }
-            enum roomy {
-                doc /* No touch device, fullSizeWidthPx by fullSizeHeightPx (2560x1372): as in
-                       wide, at full size. */
-            }
-            enum narrower { doc /* No touch device, 1265x1372: as in wide. */ }
-            enum small {
-                doc /* No touch device, 1000x700: as in wide, everything smaller than at full size.
-                       */
-            }
-            enum smallest {
-                doc /* No touch device, 800x600: as in wide, everything smaller than at full size.
-                       */
-            }
-            enum detached {
-                doc /* The window of a detached StationUI, no touch device, 800x600: as in wide,
-                       everything smaller than at full size. */
-            }
-            enum phone {
-                doc /* A touch device, phoneWidthPx wide: the parts stack, and the page scrolls
-                       down and not sideways. */
-            }
-            enum touchAtMin {
-                doc /* A touch device, exactly minWidthPx by minHeightPx (1366x800): the parts
-                       stand side by side, and no part covers another. */
-            }
-            enum touchLow {
-                doc /* A touch device, minWidthPx by minHeightPx - 1 (1366x799): the parts stack.
-                       */
-            }
-            enum touchNarrow {
-                doc /* A touch device, minWidthPx - 1 by minHeightPx (1365x800): the parts stack.
-                       */
-            }
-        }
-        enum def LinesShown {
-            enum 'none';
-            enum 'all' {
-                doc /* Every line CL-010-16 names is shown at once, each with a text that fits one
-                       line: in the same window everything has the same size as with none, in
-                       touchAtMin text and controls, while Band Activity may show fewer rows there;
-                       its runs: window wide, and window roomy, and window narrower, and window
-                       small, and window smallest, and window detached, and window touchAtMin. */
-            }
-        }
-        enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
-        enum def SelectionChange {
-            enum 'none';
-            enum bandTaken {
-                doc /* The entry of a band with one offer is chosen: one request with the band
-                       alone. */
-            }
-            enum modeTaken; enum bandRefused; enum modeRefused;
-            enum frequencyTaken {
-                doc /* An entry of a band with several offers is chosen: one request with the band
-                       and the frequency, and the entry shows as selected once the slice twin gives
-                       it. */
-            }
-            enum bandRefusedAgain {
-                doc /* The band is refused twice for the same reason: the result line shows it both
-                       times. */
-            }
-            enum bandTakenAfterRefusal {
-                doc /* The band is refused and then taken: the result line is empty. */
-            }
-        }
-        enum def StartShown {
-            doc /* The start asked for, and the result line after its answer. */
-            enum 'none';
-            enum refused { doc /* A StartRefused answers it: its reason shows in words. */ }
-            enum refusedAgain { doc /* Refused twice for the same reason, shown both times. */ }
-        }
-        enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
-        in window : WindowSize default WindowSize::wide {
-            doc /* In each window but those of a touch device a click in the middle of each control
-                   meets that control. */
-            ref :> ui.controls; }
-        in lines : LinesShown default LinesShown::'none' {
-            ref :> ui.controls; ref :> ui.bandActivity;
-            ref :> ui.controls.logAgainPort.qsoKept;
-            ref :> ui.controls.haltQSOPort.qsoInLogAlready; }
-        in readiness : ReadinessShown default ReadinessShown::allReady {
-            ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
-        in selection : SelectionChange default SelectionChange::'none' {
-            ref :> ui.controls.bandChoicePort.chooseBand;
-            ref :> ui.controls.bandChoicePort.bandRefusal;
-            ref :> ui.controls.bandChoicePort.bandOffers;
-            ref :> ui.controls.operatingModePort.setOperatingMode; }
-        in startAsked : StartShown default StartShown::'none' {
-            ref :> ui.controls.manualCQPort.startCQ; ref :> ui.controls.manualCQPort.startRefused;
-            ref :> ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> ui.bandActivity.manualChoicePort.startRefused; }
-        in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
-        in erase : EraseUsed default EraseUsed::'none' {
-            ref :> ui.bandActivity; ref :> ui.rxFrequency; }
-        in tabLabel : WsjtRustUI::TransmitCondition default WsjtRustUI::TransmitCondition::on {
-            ref :> ui.controls.stationLetter; ref :> ui.controls.bandChoicePort.band;
-            ref :> ui.controls.transmitCondition; }
-        in theme : Theme default Theme::dark {
-            ref :> ui.controls.settingsPort.displaySettings; }
         objective {
             verify 'CL-010-16';
             verify 'CL-050-05' { subject :>> controls = ui.controls; }
@@ -311,127 +45,68 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-037-03'> 'One Emergency halt always on screen' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST keep one Emergency halt on screen at all times and give the
-             EmergencyHaltRequest at once from it, whatever the stations do.
-             It stands on the ShackUI's bar (CL-010-30); it asks nothing and waits behind no
-             other request. While an overlay covers the bar, or the page has scrolled it away
-             (CL-010-16), a second Emergency halt stands at the top of the screen; an open question
-             carries one of its own. Each StationUI's controls offer an Emergency halt of their own
-             as well (CL-037-04), so that a detached StationUI has one; both ask for the same one
-             halt of every station. After an emergency halt each station's controls show its cause
-             (CL-037-02). */
+        doc /* The ShackUI MUST keep Emergency halt reachable even while scrolled or covered by a
+             menu, question or settings. The first press there or in a StationUI, including a
+             detached one, sends EmergencyHaltRequest for the whole shack immediately without
+             confirmation or waiting for another request. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-08'> 'The keyboard' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
-             a browser page alone, and offer no shortcut key.
-             Calling a station from a row and ignoring one by the other button are acts of the
-             pointer and of no key, as in WSJT-X; so are 'Wanted' and 'Not wanted' by the other
-             button and, a touch being the pointer here, each of these choices by a long press
-             (CL-037-05);
-             by keyboard Enter on a row of Band Activity gives the DX call (CL-037-05), an entry is
-             put on the ignore list in the opened list (CL-039-04), and the wanted list is changed
-             in the ShackUI's Settings (CL-227-01).
-             Tab moves the focus from control to control, with the focus visible; Enter and Space
-             press the control that has the focus; Enter in the field of a setting gives its text
-             (CL-227-01), but in one of several lines (CL-097-12); the arrow keys step an offset
-             field that has the focus (CL-050-01); Esc closes the open question, else the open
-             overlay, and does nothing else; it closes neither the question for new settings nor
-             anything behind it (CL-010-40). Every other key does what the browser does with it;
-             no key gives a request of its own.
-             Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
-             the acts a rule names beyond that (a double-click, a double tap, the other button, a
-             long press, a Shift-click, a drag of the divider, the wheel) stand with the part
-             that takes them;
-             every other act on a part does nothing. */
-        @DiffersFromSource {
-            what = "WSJT-X's main window gives keyboard shortcuts (F1 to F5, Alt+1 to Alt+6, "
-                + "Alt+H, Alt+Q, Esc to halt the transmission, F11 and F12 with Shift and Ctrl: "
-                + "widgets/mainwindow.ui, MainWindow::keyPressEvent); each UI offers none and is "
-                + "used by keyboard with the keys of a browser page alone, the rule of "
-                + "'CL-010-08'.";
-        }
+        doc /* The UI MUST support browser keyboard operation without station shortcuts. Enter on a
+             focused Band Activity row gives the DX call alone, and a keyboard menu request offers
+             no row action. Esc dismisses the open question or otherwise the overlay, except for
+             the mandatory settings question. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-14'> 'The period on the shack time' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show the progress of the current period on the shack time, never on
-             another clock.
-             Beside the lists a bar shows the part of the current period gone by as transmit gives
-             it (tunePort::periodGonePct), in the colour CL-010-16 maps to onAir. The ShackUI
-             shows the shack time itself (CL-010-31). */
+        doc /* The controls MUST show periodGonePct as transmit reports it on shack time, without
+             advancing it locally. The indication of transmission follows onAir independently of
+             period progress. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-04'> 'The transmit line' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show at all times, at every width, whether the station may transmit
-             and why not, as the station gives it (transmitCondition), and what became of the
-             last transmission or Tune; the line takes no input.
-             Each TransmitCondition shows the text of txLine of its name; halted with the cause
-             in words (emergencyHaltCause).
-             While tunePort::refusal or tunePort::transmitterRefusal is present, ' · not sent: '
-             and the refusal in words follow; while tunePort::tuneOn, ' · Tune'; while onAir,
-             ' · on the air'. */
+        doc /* The controls MUST show at every width whether the station may transmit and whether
+             it is on the air. The period indicator follows onAir even if the transmit line
+             still reports an unknown transmitCondition. Once known, the line gives that
+             condition, any halt cause while halted, refusals from transmit or the transmitter
+             twin, Tune while tuneOn and actual transmission while onAir. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-111-026'> 'Transmission distinct from permission and Tune' {
+        subject controls : WsjtRustUI::Controls;
+        objective {
+            verify 'CL-111-04';
+            verify 'CL-010-14';
+        }
     }
 
     requirement <'CL-017-01'> 'The help' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* The StationUI MUST offer the help: the pointer's acts, the keys, the program's
-             version, the notice, the licence and the sources.
-             Help in the controls opens it over the screen. It shows the keys of CL-010-08 and
-             what the pointer, a touch included, does in the waterfall, in Band Activity and in Rx
-             Frequency; the program's version and build; the notice that this program is an
-             independent port of WSJT-X, not made or endorsed by its authors; its licence,
-             GPL-3.0-only, with its text; the sources it uses: WSJT-X, AD1C's country file, Club
-             Log's most-wanted list and PSK Reporter; links to WSJT-X's online User Guide.
-             For the choices on a row of Band Activity (CL-037-05) it names both ways, the
-             other button and the long press, the long press as one that only some browsers give.
-             A control of a function the radio cannot do over its link (missing from
-             bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
-             each offer is disabled by its own outsideRadio alone, its help 'The radio cannot
-             transmit on <the entry as it shows>' (CL-010-16). Each change of either enables or
-             disables them anew. */
+        doc /* The StationUI MUST explain pointer, touch and keyboard actions and give the build,
+             independent port notice, GPL-3.0-only licence, sources and access to the WSJT-X
+             guide. It explains and disables band offers marked outsideRadio and actions that
+             need an ability the radio lacks. Stopping Tune or switching Auto off remains
+             possible. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show every decoded message of the period it shows, from its
-             RankedList on (CL-055-04), unranked ones too, each as one row of the columns
-             of RowColumn, on its highlight as the row's ground, with the facts and the tip (why)
-             ranking gives it; a message ranking does not rank (rank absent) shows without a rank.
-             A row has its place, its rank, its tip and its grey from the latest RankedList of its
-             period that has a RankedMessage (CL-057-03), and its highlight and the other facts from
-             its RankedMessage given last by itself, not inside a RankedList. A RankedMessage given
-             again by itself changes neither the place, the rank, the tip nor the grey, and gives
-             no other row.
-             The text on a highlight is that of CL-010-16. A row without a highlight has the ground
-             and the text colour of the theme, a grey one among them the grey text.
-             A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
-             the place and with the highlight of the first of them ('CL-039-02').
-             A decoded message that carries a Fox's code ('CL-024-07') shows only while the
-             station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
-             and its code is other than 000000; else it stays hidden.
-             While Band Activity has no period to show (CL-057-03), it shows 'Listening for
-             <OperatingMode>', so also after a change of the band or OperatingMode and when the
-             only RankedList that came is one of a hidden period. For a period whose RankedList
-             held no RankedMessage from the start (CL-057-03) it shows 'No stations decoded'
-             while the RankedList's PeriodDecoded has complete true; 'No stations decoded in
-             partial attempt' for one whose PeriodDecoded has complete false.
-             Rows are as tight as the normal size of text allows; on a touch device a row stays
-             tall enough to tap. Where the parts stack (CL-010-16) a row is a compact row of two
-             lines without headers; on every device but a touch device it has its columns and
-             headers in every window. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: Band Activity's columns, the a-priori "
-                + "marker and the question mark of a decoded message of low confidence; every "
-                + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
-        }
+        doc /* Band Activity MUST show the period's ranked and unranked messages, with the
+             confidence information and the facts and highlight ranking supplies. The last
+             RankedList with messages supplies position, rank, tip and grey status while
+             individual updates change facts in place. A DXpedition message appears once for
+             its first result.
+             A Fox code row requires Hound activity, showFoxCodes and a nonzero
+             code. The operator can distinguish listening from a complete or partial attempt
+             with no decodes. */
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -439,12 +114,10 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-49'>
     'A row marked whose other station, or a receiver near it, heard the own station' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST mark each row where a receiver in the surroundings of the row's
-             other station has heard the own station, the one this StationUI shows, by
-             heardByReceivers as it is at the moment and the row's gridSquare.
-             Where the row's other station has itself heard the own station, a stronger mark stands
-             in its place, with or without a gridSquare.
-             The mark says why. */
+        doc /* Band Activity MUST tell the operator when a station or a receiver in its
+             surroundings heard the own station, with the reason from heardByReceivers. A direct
+             report takes priority even without a grid square. Marks follow the reports as they
+             change or expire. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -453,40 +126,14 @@ package WsjtRustUIRequirements {
         objective { verify 'CL-010-49'; }
     }
 
-    enum def RowColumn {
-        doc /* The columns of a row, left to right, each with its header. */
-        enum utc {
-            doc /* UTC: the start of the message's period, HH:MM:SS in FT8, HH:MM:SS.S in FT4. */
-        }
-        enum db { doc /* dB: the SNR, a plain whole number. */ }
-        enum dt { doc /* DT: signed, one decimal, +0.0 for zero. */ }
-        enum freq { doc /* Freq: the lowest tone in Hz. */ }
-        enum 'message' {
-            doc /* Message: the text of the decoded message, a hashed callsign as <CALLSIGN>;
-                 after it, apart, aN for a message decoded with a-priori help (N up to 8) and
-                 WSJT-X's ? for a message of low confidence. */
-        }
-        enum dxcc {
-            doc /* DXCC: the shown name of the station's DXCC entity as ranking gives it, its
-                 continent and zones on the pointer. */
-        }
-        enum distance {
-            doc /* Dist: gridDistance, the distance and the azimuth to the grid locator in the
-                 message (4523 km 285°); else dxccEntity's km, written ~n km; in miles, written
-                 mi, where ranking gives miles. */
-        }
-        enum heardMark { doc /* Heard: the mark of CL-010-49, in Band Activity alone. */ }
-    }
-
     requirement <'CL-057-03'> 'The period shown' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show one period, the last one received, whole and in ranking's
-             order (CL-055-04), with the results of foxVerificationResult of that period, and show
-             whether the station has transmitted since and whether decoding fell behind. A
-             change of the band or OperatingMode begins it empty, and no period of before comes
-             back, on no BrowserPage. A period is known by its start and its source. A RankedList
-             without a RankedMessage is also one of the period of its start shown before, whose
-             rows stay: ranking gives it again so after a NewSource ('CL-039-02'). */
+        doc /* Band Activity MUST show the last receive period and indicate whether the station
+             transmitted since and whether decoding fell behind. In Hound activity the operator also
+             sees that period's Fox verification results.
+             A period is identified by source and start, with an empty repeat for a known start
+             preserving its rows across a source change. Changing band or OperatingMode clears
+             the period and keeps hidden periods out of later openings. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -502,98 +149,36 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
-             itself.
-             A period shows only from its RankedList on, in that list's order, whole and at once
-             when the list comes: a RankedMessage of a period whose RankedList has not come does
-             not show. Band Activity shows nothing on a timer. A RankedList whose
-             PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
-             period's next RankedList takes its place as CL-057-03 says. It offers no sort by a
-             column, nor by a message's value. */
+        doc /* Band Activity MUST wait for the period's RankedList and follow the order ranking
+             gives, including partial results. A change to an individual RankedMessage cannot
+             reorder the list. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST give a row's callsign as the DX call on a click, have its station
-             called on a double-click and offer on the other button to ignore it, and to put it on
-             the shack's wanted list or, where it is on it, to take it off.
-             A click, a tap, or Enter on a row with the focus gives the callsign that transmitted
-             the row's message to the shack log as the DX call, with the station's letter
-             (dxCallPort), at all times, also while Auto is on; it changes no QSO and no
-             transmission.
-             The first click of a double-click, or tap of a double tap, gives the DX call as every
-             click does; the second gives one StationChosen of the RankedMessage of the row the
-             first met, also when that row has moved between the two, is grey or has no rank: to the
-             manual selector (manualChoicePort), where it counts at once ('CL-111-02'), or, while
-             Auto is on (autoOn), to Auto (autoChoicePort, 'CL-039-37'). Nothing is asked.
-             The other button on a row offers, while Auto is off, two choices, 'Ignore <callsign>',
-             and 'Wanted <callsign>' or 'Not wanted <callsign>', <callsign> the callsign that
-             transmitted the row's message, and while Auto is on (autoOn) 'Wanted' or 'Not wanted'
-             alone; a row offers nothing else.
-             A long press by touch on a row offers the same in every browser that tells the page
-             of it as a request for the row's menu, also where it names no button with it, as in
-             Chromium browsers; where the browser tells the page nothing of it, a touch has no way
-             to a choice. What is said here of the other button holds for the long press too. A
-             key by which a browser asks for that menu offers no choice (CL-010-08).
-             'Ignore' gives ranking an IgnoreCommand with that callsign and ignore true.
-             'Not wanted' is offered when an entry of wantedList has a pattern
-             (WantedEntry::pattern) equal to that callsign, else 'Wanted', also when only a pattern
-             with "*" or "?" matches it. 'Wanted' gives the settings one CreateEntry of wantedList
-             with that callsign as WantedEntry::pattern, 'Not wanted' one DeleteEntry of
-             wantedList with that callsign as its key; each goes over the controls' settingsPort
-             (settingsUI). Neither changes a QSO, a transmission or the ignore list. A refusal or a
-             failure shows in the result line (CL-010-16).
-             What the other button opened stays open while values come, and as it was then: a
-             change of wantedList meanwhile does not turn a choice into its opposite, and the
-             settings refuse a request the list does not fit by then (entryExists, entryUnknown,
-             'CL-039-01'); one opened while Auto is on gains no 'Ignore' when Auto goes off. But
-             choices opened while Auto is off close when Auto goes on, and give nothing.
-             On a row whose message names no callsign that transmitted it, as with a hashed
-             callsign receive has not resolved, a click, a tap or Enter gives no DX call and the
-             other button offers nothing. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
-                + "handleDecodeSelection with quick call";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X's single click gives nothing; here every click gives the DX call, the "
-                + "rule of 'CL-037-05'.";
-        }
+        doc /* On a click, tap or Enter on a row, Band Activity MUST give the shack log the
+             sender's callsign as DX call with the station letter, even under Auto, without
+             changing a QSO or transmission. Without a resolved sender it gives no DX call or menu.
+             A double-click or double tap also sends one StationChosen for the first row hit, even
+             after a redraw or for a grey or unranked row. Its source, message number and
+             applicable DXpedition addressee identify the RankedMessage for the manual selector or,
+             with Auto on, for Auto.
+             The other button, or a long press the browser reports as a menu request, offers to add
+             or remove that exact callsign in the wanted list and, with Auto off, to ignore it. A
+             wildcard match does not count as an exact entry. The offered action stays fixed while
+             open, and switching Auto on closes a menu opened with it off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* The StationUI MUST offer the selection of the station's operating strategy and of the
-             shack's contest in the controls, and above Band Activity the ignore list, the
-             OperatorAlerts and, under a contest, its tally.
-             The selector offers every operating strategy of the settings, Default first, and every
-             contest of the file in use, each by its name, as strategyNames and contestNames give
-             them ('CL-003-08'), whether or not Settings was opened, grouped 'Strategy' and
-             'Contest', and shows the contest selected for the shack
-             (settingsPort::selectedContest), else the station's selectedStrategy. A contest chosen
-             gives the settings a SelectContest with its id. A strategy chosen while a contest is
-             selected gives the settings first a SelectContest without an id and, once that is
-             taken, the station a SetOperatingStrategy; where it is refused or fails, the station
-             gets none. Without a contest a strategy chosen gives the station a
-             SetOperatingStrategy alone. The selector counts as one value (CL-073-01): a choice in
-             it waits for the answer to the earlier choice, to both requests where that gives two,
-             and is then given by what is selected at that time.
-             'Ignored' above Band Activity opens the ignore list over the screen: its entries, a
-             callsign or a pattern each, as ranking gives them, in their order; an entry added
-             gives an IgnoreCommand with ignore true, one removed with ignore false, Clear a
-             ClearIgnoreList; a refusal shows its reason. An entry is also added from a row
-             (CL-037-05).
-             'Alerts' beside it opens the OperatorAlerts (CL-042-07).
-             Under a contest the line shows, at every station, the contest, the moment it was
-             selected (settingsPort::contestSelectedAt) and the tally of the latest RankedList:
-             QSOs, multipliers and score. A BrowserPage opened after a change of the band or
-             OperatingMode shows no tally until a RankedList comes to it, since that of a hidden
-             period is not given at the opening ('CL-003-08'). While the settings give a
-             selectionEnd, the line shows 'Contest ended · not in the contest file' at every
-             station.
-             While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
+        doc /* The StationUI MUST distinguish the station's operating strategy from the shack's
+             selected contest and show the current selection, missing continent, ended contest and
+             available tally. Choosing a strategy during a contest changes the strategy only if
+             clearing the contest succeeds.
+             The operator can inspect alerts and the ignore list, and can edit the list while
+             Auto is off. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
@@ -601,29 +186,9 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
-             are never clipped, on any device.
-             On every device but a touch device a row of a decoded message is always one line. The
-             layout is wide enough for the longest text each column can hold, whatever texts stand
-             at the moment, so that the size of everything (CL-010-16) does not change with the
-             texts of the rows: a message of the greatest length ('CL-007-09') with its a-priori
-             mark and its question mark, a shown name of the greatest length
-             (DXCCEntity::shownName) and the longest distance with its azimuth. On a touch device a
-             row grows with its text.
-             On every device but a touch device in every window, in the size everything has there,
-             and where the parts stack (CL-010-16), it shows at the browser's default text size at
-             least 25 whole rows without scrolling, also while every line CL-010-16 names is shown;
-             the drag of the divider is the exception CL-010-16 states. No control and no line
-             covers any of them but the second Emergency halt, where the page has scrolled the bar
-             away (CL-037-03); a row under it counts. The rows of decoded messages count among the
-             25 and, where they show, those of foxVerificationResult (CL-057-03). The headers and
-             the Tx row (CL-057-03) stand beside the 25 and are not counted: there is room for these
-             too. Where the parts stack the 25 are compact
-             rows of two lines (CL-010-09), Band Activity keeps its height, and the page scrolls; a
-             row whose text needs more lines grows, and then fewer may show. On a touch device with
-             the parts side by side no number of rows is promised; what holds there says CL-010-16.
-             It jumps to the top when a period comes (CL-057-03), wherever the operator had
-             scrolled it; between two periods it stays where he scrolls it. */
+        doc /* Band Activity MUST return to the top for a new period. Updating a row within the
+             period must preserve the operator's scroll position and keyboard focus so the intended
+             station stays under the pointer. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -636,42 +201,23 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
-        doc /* Rx Frequency MUST show, oldest first and newest at the bottom, every decoded message
-             the band picture gives it, which receive marked for it, and each own transmission, from
-             the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
-             show who hears the station.
-             A change of the station's band or OperatingMode leaves its rows.
-             A BrowserPage opened later begins with the latest of these rows, at most
-             rxFrequencyRows::atOpening ('CL-003-08').
-             A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
-             (RowColumn). It takes its highlight and its grey from the message's RankedMessage given
-             last (rankingPort), in its place and without another row, and has neither until the
-             first has come; its ground and its text are as CL-010-09 says of a row of Band
-             Activity. While the setting txMessagesToRxFrequency is on, each message transmit gives
-             as it goes on the air (sentMessagePort) shows as one row at its period: its UTC, 'Tx',
-             its Tx offset and its message, in the colour of own transmissions.
-             A double-click or a double tap on a received row gives a StationChosen of its
-             RankedMessage to the manual selector (manualChoicePort) or, while Auto is on (autoOn),
-             to Auto (autoChoicePort), as in Band Activity (CL-037-05); a row without a
-             RankedMessage, an own transmission and every other act on a row give nothing.
-             Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
-             <n> heardByCount, or 'Heard by —' while it is absent, with the callsigns of heardBy on
-             the pointer; and, while a QSO has an other station, from otherStationHearing: 'Hears
-             us at <HH:MM:SS> · <dB> dB' while heard (' · <dB> dB' only with an SNR); 'Hears us:
-             no' while no; 'Does not report' while notReporting; 'Hears us: unknown' while unknown
-             or absent. While receptionReportLost is true: 'Reception report lost'. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Rx Frequency pane "
-                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO), erased at a "
-                + "change of the band only while the setting to erase the decode windows then is "
-                + "on (erase_BandActivity, off by default; MainWindow::applyBandChange in "
-                + "widgets/mainwindow.cpp, Configuration.cpp)";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
-                + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
-        }
+        doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
+             station's sent messages, oldest first across band and mode changes. An opening
+             supplies up to RxFrequencyRows::atOpening recent rows. A new row brings the newest
+             message into sight, while scrolling back holds until another row arrives.
+             Ranking updates the received row in place. Only a double-click or double tap on a
+             received row with a RankedMessage requests a call, using the identity and
+             destination of CL-037-05. If that message is unavailable the page reports the
+             refusal without selecting a different station.
+             The page shows the PSK Reporter connection, who hears the station and whether the
+             other station in the QSO hears it. It distinguishes a negative report, missing
+             information, a station that does not report and a lost reception report. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-050-011'> 'The selected Rx Frequency message keeps its source' {
+        subject rxFrequency : WsjtRustUI::RxFrequency;
+        objective { verify 'CL-050-09'; }
     }
 
     verification <'TC-010-046'> 'The newest message of Rx Frequency stays in sight' {
@@ -683,777 +229,203 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-037-02'> 'The error field' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST list in a small block below them only the problems of their station
-             that apply now and that the operator must act on, each with its EntrySeverity.
-             Their entries are emergencyHalt, sliceNotLive, txRefused, audioNotReady and
-             externalLogFailed; the ShackUI lists the others (CL-010-31). The operator link's
-             entries linkLost and shackUpdated stand in every UI's list ('CL-003-04',
-             'CL-051-02').
-             Each ErrorEntry that applies shows its text while it applies; an entry goes by itself
-             when its owner stops giving its problem; there is no history and no acknowledgement;
-             with none the block shows 'No problems'. The block scrolls inside and never moves the
-             controls. It shows a scroll bar only while its entries do not fit into it, and never
-             one sideways: a text too long for its width goes on in the next line. An entry takes
-             no input, but a click on shackUpdated loads the BrowserPage again. After an emergency
-             halt, the entry of its cause says what clears it: a Tune tone that runs clean for
-             swrFault; a Tune for radioDiffers and radioError; nothing for operatorAsked.
-             Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
-             */
+        doc /* The controls MUST identify current station problems, including the emergency halt
+             cause, a lost slice, audio trouble, actionable transmit refusals and failed external
+             logs. They explain recovery where Tune can clear a fault. In each UI link loss takes
+             precedence over the problem list and a reported new build offers a reload when
+             connected. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    enum def EntrySeverity {
-        doc /* error: something the station cannot do until the operator acts. warn: it works,
-             worse than it should. */
-        enum error;
-        enum warn;
-    }
-
-    enum def ErrorEntry {
-        doc /* The entries of the error fields, in the order shown; each its source, its severity
-             and its text. */
-        enum linkLost {
-            doc /* The BrowserPage's socket is lost ('CL-003-04'); error; 'No link to the server ·
-                 reconnecting', alone in its list. */
-        }
-        enum shackUpdated {
-            doc /* The program is of another build than the BrowserPage, which waits to load
-                 itself again ('CL-051-02'); warn; 'Server updated · reload'. */
-        }
-        enum emergencyHalt {
-            doc /* emergencyHaltCause present; error; 'Emergency halt · <cause in words> · <what
-                 clears it>'. */
-        }
-        enum sliceNotLive { doc /* sliceLive false; error; 'Slice not live · waiting for the
-            radio'. */ }
-        enum radioNotReady {
-            doc /* transmitterStatusPort::radioNotReady not empty; error; 'Radio not ready ·
-                 <reasons in words>', with the wait to the next attempt while retryAfterMs is
-                 present. */
-        }
-        enum txRefused {
-            doc /* tunePort::refusal shackTimeNotSynchronized, packRefused or frequencyOutOfRange;
-                 error; 'Tx refused · <refusal in words>'. */
-        }
-        enum shackTimeOff {
-            doc /* timeCondition unsynchronized; error; 'Shack time <condition in words>
-                 · Tx blocked'. */
-        }
-        enum otherRadioFound {
-            doc /* radioControllerPort::radioDiffers; warn; 'Radio found: <model of radioFound> ·
-                 the settings name <model of radio>'. */
-        }
-        enum alcHigh { doc /* The transmitter twin's warning; warn; 'ALC too high · audio drive
-            lowered'. */ }
-        enum poLow { doc /* The transmitter twin's warning; warn; 'Output power low'. */ }
-        enum powerNotReached {
-            doc /* The transmitter twin's warning; warn; 'Output power not reached at low ALC ·
-                 audio drive held below the ALC limit'. */
-        }
-        enum swrHigh { doc /* The transmitter twin's warning; warn; 'SWR high'. */ }
-        enum swrFault {
-            doc /* The transmitter twin's warning; error; 'SWR fault · no transmission until a
-                 Tune tone runs clean'. */
-        }
-        enum noLogFile {
-            doc /* logFilePort::logFileRead noLogFile; warn; 'No log file · the shack log started
-                 empty'; it stands for the rest of the run. */
-        }
-        enum callsignLogUnreadable {
-            doc /* logFilePort::unreadableCallsignLogs not empty; error; one entry for each, in
-                 their order: 'Log file read error · <path> · its QSOs are not uploaded'; each
-                 stands for the rest of the run. */
-        }
-        enum logWriteError {
-            doc /* logFilePort::notLoggedQSOs not empty; error; one entry for each, the oldest
-                 first: 'Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>';
-                 each stands for the rest of the run. */
-        }
-        enum audioNotReady {
-            doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
-                 <condition in words>'. */
-        }
-        enum externalLogFailed {
-            doc /* logAgainPort::udpConditions not empty; warn; one entry for each UDPTarget:
-                 'External log not reached · <address> · <condition in words>'. */
-        }
-        enum lotwUploadFailed {
-            doc /* logFilePort::lotwUploadFailures not empty; warn; one entry for each, in their
-                 order. It names the callsign, the number of QSOs not sent and the cause in words,
-                 with the exit code where the failure has one, and says that they go when the server
-                 next stops or, where the callsign is among
-                 logFilePort::logsWithoutStationLocation, that they do not go without a station
-                 location. */
-        }
-        enum lotwQSOsNotSigned {
-            doc /* logFilePort::lotwNotSigned not empty; warn; one entry for each, in their order:
-                 'TQSL cannot sign <count> QSOs of <callsign> for LoTW · they are tried again when
-                 the server next stops'. */
-        }
-        enum lotwStationLocationMissing {
-            doc /* logFilePort::logsWithoutStationLocation not empty while
-                 settingsPort::lotwStationLocations is not empty; warn; one entry for each, in
-                 their order: 'No LoTW station location for <callsign> · <notSent> QSOs not
-                 uploaded'. */
-        }
-        enum settingsDirectoryMissing {
-            doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
-                 · <path> · no change is kept'. */
-        }
-        enum savedNotUsable {
-            doc /* settingsPort::unusableSaved not empty and runDirectory with missing false; warn;
-                 'Saved data not usable · <parts in words> · first values in use'. */
-        }
     }
 
     requirement <'CL-037-04'> 'The buttons of the controls' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST offer in one row CQ, Auto, Tune, Halt QSO, Log again, Erase and
-             Emergency halt, and show the station's special activity as a mark.
-             Emergency halt gives the shack the EmergencyHaltRequest at once (haltRequestPort),
-             asks nothing and halts every station ('CL-037-03'); it stands in the row while the
-             StationUI is a tab and while it is detached.
-             CQ gives the manual selector a StartCQ (manualCQPort), which counts at once, also
-             during a QSO in progress ('CL-111-02'). Auto as CL-039-31 says. Tune gives transmit a
-             SetTune on, and off while tunePort::tuneOn; while on it shows
-             tunePort::tuneRemainingSeconds, which runs down between two values (CL-010-16), not
-             below 0; its colour is the one CL-010-16 maps to an SWR fault. Halt QSO is offered at
-             all times. At one Halt QSO, given on its page or by an agent ('CL-012-02'), the
-             StationUI itself gives the QSO the HaltQSO (haltQSOPort) and, while Auto is on, before
-             it Auto the DropNextStation (autoStatusPort); the page never gives two requests.
-             Log again gives the shack log its request (LogAgain); its answer shows in the result
-             line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
-             kept in this run'; it logs nothing. Erase as CL-010-16 says.
-             While the station's specialActivity is other than none, its name shows as a mark, as
-             WSJT-X labels the special operation, for hound in the colour CL-010-16 maps to
-             houndVerified. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the label of the special operation "
-                + "and its colour (MainWindow::updateHoundVerificationStyle)";
-        }
+        doc /* The controls MUST offer CQ through the manual selector, Tune through transmit,
+             Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
+             fault and the special activity including Hound verification.
+             While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
+             requested through the agent. Halt QSO stays available. With Auto on the StationUI
+             sends DropNextStation before HaltQSO for the single page or agent request and
+             returns the HaltQSO answer.
+             Log again asks the shack log to resend and reports whether a QSO was available
+             without logging another contact. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show in one fixed area the QSO's message to send, or that a
-             Hound's limit has halted the sending, how far the QSO is from giving up its station and
-             whom it gave up last, whom the other station works instead, and each QSO of their
-             station logged, or completed with the station logged last.
-             The message to send (haltQSOPort.messageToSend) shows while it is present. While the
-             QSO gives a leaveCount (haltQSOPort), ' · ' and that count in words follow the
-             message; without it the message stands alone.
-             While the QSO gives left (haltQSOPort), a line of its own reads '<callsign> left ·
-             <reason in words>' ('CL-010-46').
-             While houndLimitReached is true, 'Hound limit reached · not sending' stands in the
-             place of the message to send, for either limit of the Hound ('CL-111-10'). While
-             messageToSend is absent for another reason, its place is empty.
-             While busyWith is present, a line of its own reads '<otherCallsign> works <busyWith>',
-             whatever stands in the message's place; the callsign he works
-             shows as given, also '<...>' ('CL-010-28').
-             For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
-             messageLines::loggedSeconds. For each QSOInLogAlready (haltQSOPort, 'CL-085-02') there
-             stands '<call> is in the log already' instead, for as long.
-             The result line (CL-010-16) stands here. */
+        doc /* The controls MUST show the QSO's next message when present, with a Hound limit
+             taking precedence. They report progress towards leaving a station, whom the station
+             left and why, and whom the other station is working. The operator must be able to tell
+             a newly logged QSO from a QSO already in the log. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST offer Auto as a toggle among the buttons, and show Auto's line.
-             Auto on gives the station SetAuto with on true, off with on false; its title says that
-             Auto off leaves the QSO or the CQ in progress as it is. Nothing asks first.
-             Auto's line shows, from Auto's status: on; waiting with its reason in words
-             (callsignOrGridUnusable: 'callsign or grid locator not usable'); 'off · <offReason
-             in words>' after it was on; the CQ pause with its periods left; its choice of the Tx
-             offset. While Auto is on it shows each retry pause of ranking (retryPauses,
-             'CL-097-15') with its end too, and the QSO's leaveCount and left (haltQSOPort) show in
-             it alone, in the words of CL-050-05 and not in the places CL-050-05 gives them.
-             While Auto gives a nextStation (autoStatusPort), which it does until the call of him
-             begins ('CL-039-37'), a line of its own, apart from the QSO in progress, reads
-             'Next: <callsign>', with its startRefusal in words where it has one, and a Cancel
-             beside it, which gives Auto the DropNextStation. */
+        doc /* The controls MUST let the operator switch Auto on or off, show the reported state
+             and explain waiting, stopping, retry pauses and the progress of a call. Switching Auto
+             off leaves the QSO alone. A waiting NextStation and any refusal are visible and the
+             operator can cancel the choice separately. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST offer the station's special activity with its QSO exchange.
-             The choice offers None, NA VHF, EU VHF, WW Digi, ARRL Digi, Field Day, RTTY Roundup
-             and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
-             gives the station a SetSpecialActivity, which carries both together (CL-073-01). It
-             shows specialActivity and qsoExchange as the station gives them.
-             While a contest is selected (settingsPort::selectedContest) the choice of the activity
-             is disabled, titled 'The contest's activity is in force', and shows activityInForce.
-             Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
-             gives a SetSpecialActivity with specialActivity unchanged. */
+        doc /* The controls MUST send the special activity and exchange together. A selected
+             contest fixes the activity in force but allows the applicable Field Day or RTTY
+             exchange to be edited while Auto is off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-227-01'> 'The shack\'s settings' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST offer every setting of the shack in Settings, a drawer over the
-             screen with one tab for each section of ShackSettingsSection, showing each as the
-             settings give it, and ask the settings for each change.
-             Settings on the bar opens the drawer at the tab shack; the stations keep running and
-             Emergency halt stays on screen; its close control, a click outside or Esc (CL-010-08)
-             closes it. The tabs stand in the order of ShackSettingsSection, and the content of one
-             shows at a time; the page changes from one to another by itself and gives the owners
-             no request for it.
-             The BrowserPage asks for a tab at its socket (SocketProtocol) each time the tab is
-             opened, and again on a new socket for the one open then ('CL-003-04'); when Settings
-             closes, in whichever way, it closes the tab there. But while a change waits in the
-             editor of CL-097-12, the tab strategies stays open there, on a new socket too; the
-             BrowserPage closes it or asks for another tab once none waits. A value that is not
-             known takes no change, and a collection that is not known no new member. Until the
-             answer with the tab's values ('CL-003-08') has come, a value given with the tab
-             (ShackSettingsSection) shows as not known where the BrowserPage has none, and stale
-             where it has one; a value given at the opening shows as everywhere else
-             ('CL-003-04').
-             Until the list of radios ('CL-003-08') has come, the choice of the radio shows the
-             radio named and takes no change; where the list could not be read, the field says so.
-             An open drawer stays open, at the tab shown, while the shack closes
-             (shackLifePort::shackClosing), over a new socket and over a new start of the shack
-             ('CL-003-04', 'CL-005-09'), except where the BrowserPage loads itself again for a new
-             build ('CL-051-02').
-             From shackClosing true until the ShackUI is given it as false, also while the socket
-             is lost in between, every control of the drawer is disabled and gives nothing, and
-             its help says why (CL-010-31), except the Emergency halt, the tabs and the close
-             control, which stay usable; a tab opened meanwhile shows its values as said above.
-             Once shackClosing is given as false, every control can be used again, except one that
-             another rule disables (the audio drive while levelMode is automatic, the import while
-             one runs).
-             Every typed change of the drawer not yet given, in the tab shown or in another one,
-             stays in its field through all of this, whether or not the field has the focus:
-             neither the closing nor a loss of the focus or another tab opened meanwhile nor the
-             new start gives it. After the new start the operator finishes the change, also without
-             typing anything more, and only then is it given. There are three exceptions. The
-             first is a typed audio drive when levelMode comes as automatic after the new start:
-             the field is disabled and shows the one in use, and the typed text goes and does not
-             count as a typed change not given. The second is the question for new settings, which
-             drops every typed change (CL-010-40). The third is a change that waits in the editor
-             of CL-097-12: what becomes of it is said there. A value that this editor keeps after a
-             refusal, a failure or no answer stays over the closing, a new socket and the new start
-             as long as CL-097-12 says.
-             A change of the ShackUI, but one of that editor, that still waits (CL-073-01) when
-             shackClosing turns true is not given, neither during the closing nor by itself after
-             the new start, whatever becomes of the earlier change. A text typed in the field of a
-             setting, but for an audio drive or an output power, goes back into its field as a
-             typed change not yet given. Every other one is dropped and counts as refused, with the
-             reason that the server stops (CL-010-31), which stays as any refusal's does
-             (CL-010-16), also over the new socket and the new start. In both cases a tab asked for
-             before does not open; the next click opens it.
-             A change of a value gives the settings one SaveShack with only that value changed, a
-             display setting named by its path (displaySettings.theme, 'CL-005-02'); a
-             member of a collection (an entry of the wanted list, a working frequency) is created,
-             changed or deleted by its own request; a new one is created with its Add, and leaving
-             the field for it gives nothing.
-             A text changed in the field of a setting is given once: with Enter or, where Enter was
-             not pressed on it, when the operator leaves the field. Another tab asked for, by a
-             click or by the ShackUI itself (CL-010-31, CL-010-40), leaves the field too; the last
-             one asked for opens once every change of a value or a member not answered yet, one that
-             still waits to be given (CL-073-01) too, has been answered without a refusal or a
-             failure, an audio drive or an output power also where the transmitter twin did not
-             take it ('CL-044-12'). A refusal, a failure or a missing answer that does not show, as
-             CL-073-01 says, holds back no tab, nor does an Update, the Reset of the working
-             frequencies, a Refresh, a file chosen or a 'Wanted' or 'Not wanted' on a row
-             (CL-037-05). After every other refusal, the field's own among them, failure or missing
-             answer the tab shown stays, and the next click opens the other tab; a setting's field
-             left shows its owner's value again, but in the editor of CL-097-12 it keeps the text
-             as said there.
-             A refusal or a failure shows (CL-010-16) at the field it names or, where it names none
-             or one the tab does not show (revisionConflict, storageUnavailable), at the field or
-             the list its change was made in; a change refused while something that uses its value
-             runs ('CL-119-09') says what runs. A value shows as changed once the settings give it,
-             in the editor of CL-097-12 at once.
-             A field that takes a number gives nothing for a text that is no number, nor for an
-             empty text where the value cannot be absent, and its refusal says '<label> must be a
-             number', <label> the field's; the fields of a working frequency, an audio drive and an
-             output power refuse as said below. Every other check is its owner's.
-             A working frequency shows its dial frequency in MHz with six decimals, as WSJT-X's
-             Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
-             the typed value in whole Hz, rounded to the nearest Hz; its refusal of a text that is
-             no number, or empty, says 'Frequency must be a number in MHz'.
-             While a typed change has not been given, or a change waits to be given (CL-073-01), a
-             close or a reload of the window brings the browser's own question whether to leave the
-             page, but not from shackClosing true until the ShackUI is given it as false; none
-             comes otherwise.
-             The audio drives, the Tune levels, the output powers and the LevelMode show as the
-             transmitter twin gives them; an audio drive or an output power changed gives it
-             SetAudioDrive or SetTxPower. The field of a band's output power offers 1 to 100. While
-             levelMode is automatic the field of each band's audio drive is disabled and shows the
-             one in use, and its help says that the shack sets the drive itself. Either field
-             emptied, or without a whole number, gives no request, and its refusal says '<label>
-             must be a whole number'. A value out of range is given as typed; the twin does not take
-             it ('CL-044-12'), nor an audio drive once levelMode has become automatic. After Enter
-             or on leaving, whether a request is given or the field itself refuses, both fields show
-             at once the value the transmitter twin gives, never the typed one. A refusal of the
-             request itself shows at the field.
-             The display settings count for every StationUI; the operating strategies and the
-             contests' keys are edited in the editor of CL-097-12. */
+        doc /* The ShackUI MUST let the operator inspect and change shared settings while stations
+             run. The BrowserPage requests the open ShackSettingsSection on its socket and again on
+             reconnection, retaining the strategies subscription while editor changes wait. The
+             radio list is requested on opening its tab and again on reconnection.
+             Unknown values cannot be edited and retained tab values are stale until refreshed.
+             Changes go to the owner, with separate requests for collection members and display
+             settings shared across stations. A requested tab waits for pending edits and stays put
+             on a visible failure until the operator asks again. Refreshes, file actions and
+             changes from Band Activity do not hold the tab.
+             The page checks input form, sends working frequencies in whole Hz and leaves range
+             decisions to the owner. The transmitter twin supplies drive, power and level values,
+             and automatic operation prevents manual drive changes.
+             Closing the shack suspends edits but leaves tabs, dismissal and Emergency halt
+             available. Across a restart or reconnection without a page reload the open tab and
+             unfinished text survive, except for a drive now automatic, the new settings question
+             and the editor's own rules. On closing, queued setting text returns for the operator
+             to finish, except drive and power, and other dropped changes report the stop.
+             Unsent edits and waiting changes hold a build reload. The page requests a warning
+             before leaving with unsent work except during shutdown.
+             An import outcome stays on this page across reconnections and restarts until another
+             import or reload, with corrections, omissions and any callsign logs written before
+             failure. ADIF and contest Cabrillo exports go to the browser.
+             The operator can identify missing LoTW station locations and inspect the QSOs supplied
+             for records TQSL cannot sign, including how many more remain. The page offers no
+             general log record list. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Frequencies tab of Configuration "
-                + "(Frequency (MHz) column)";
-        }
-        @CoderChoice {
-            what = "the name of the file an export gives the browser: wsjt-rust_log.adi for the "
-                + "ADIF file, wsjt-rust_cabrillo.log for the Cabrillo file";
-        }
-        @CoderChoice {
-            what = "a typed change not given is a text typed in the field of a setting, a change "
-                + "of the editor of CL-097-12 that still waits for the one before it, and the "
-                + "path typed in the question of CL-010-40 and not yet given; the text in the box "
-                + "for a new member, which its Add alone gives, is none, and neither is a value "
-                + "refused, failed or left without an answer, nor a text its field has refused "
-                + "once the field is left";
-        }
-        @CoderChoice {
-            what = "while a log import of a BrowserPage runs, that page's control for the import "
-                + "of a log is disabled and says why, so that a second import cannot take the "
-                + "place of the first one's result";
-        }
-        @CoderChoice {
-            what = "the callsign or the name of a station location that is being typed stays in "
-                + "its field when the settings change that row meanwhile, and is given only once "
-                + "the operator has finished it; when that station location is itself deleted "
-                + "meanwhile, its row goes and the typed text with it: nothing is given, and the "
-                + "text brings no question whether to leave the page";
-        }
-        @CoderChoice {
-            what = "the question of Factory reset ('CL-097-12') that is open when shackClosing "
-                + "turns true stays open: its answer Factory reset is disabled and its help says "
-                + "why, as for the drawer's controls, and its Cancel stays usable; once "
-                + "shackClosing is given as false, both can be used again";
-        }
-        @CoderChoice {
-            what = "after the new start the operator finishes a typed change kept over it by Enter "
-                + "in its field, or by leaving the field after he has been in it again, in a field "
-                + "of several lines by leaving it alone; the browser's window losing the focus "
-                + "finishes nothing; a text with a button of its own (Add beside it) is given by "
-                + "that button, as at any other time";
-        }
-        @CoderChoice {
-            what = "a text that waits when shackClosing turns true and whose field went when the "
-                + "operator closed Settings meanwhile is dropped like every other change, and its "
-                + "reason shows in the result line ('CL-010-16'); Settings opened again shows the "
-                + "owner's value";
-        }
-        @LeftOpen {
-            what = "the name of each tab, as long as it says what the tab holds";
-        }
-        @LeftOpen {
-            what = "how the list of the values a log import corrected or left out is laid out, as "
-                + "long as the operator can reach every entry";
-        }
-        @LeftOpen {
-            what = "the wording of what the operator can check for the QSOs TQSL cannot sign, as "
-                + "long as it says that the shack does not know which of them is the reason";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
-        doc /* The sections of the ShackUI's Settings, each one tab, in the order of the tabs
-             (CL-227-01); each what it shows, and the values given with its tab, which no UI
-             shows elsewhere ('CL-003-08'). */
+        doc /* Values supplied on request for each section of Settings ('CL-003-08'). */
         enum shack {
-            doc /* The shack's callsign, with 'A change restarts the server', grid locator,
-                 continent and CQ words; the operator's callsign and the QSO comment each
-                 CompletedQSO takes from the settings, the comment with its Retain, and the Retain
-                 of the Tx power and of the propagation mode, with the labels of WSJT-X's Log QSO
-                 window.
-                 Given with it: callsign, gridLocator, shackContinent, cqWords, operatorCallsign,
+            doc /* Given with it: callsign, gridLocator, shackContinent, cqWords, operatorCallsign,
                  qsoComment, retainQSOComment, retainTxPower, retainPropagationMode. */
         }
         enum radio {
-            doc /* The radio, chosen from the list of radios (CL-010-32); the GUIClient; the
-                 FlexRadio's address, the address of its announcements and its registration port;
-                 the split operation; the output power and the audio drive of each band, the
-                 LevelMode, the meters, the warnings and the result of the last level finding, as
-                 the transmitter twin gives them; the memory of the Tune levels; the working
-                 frequencies; the input and the output AudioEndpoint, chosen from the
-                 AudioEndpoint list with its labels, or why it failed, and Refresh, which gives the
-                 settings ListAudioEndpoints.
-                 Given with it: guiClient, flexRadioAddress, flexDiscoveryAddress,
+            doc /* Given with it: guiClient, flexRadioAddress, flexDiscoveryAddress,
                  flexRegisterPort, split, rememberTuneLevel, workingFrequencies,
                  inputAudioEndpoint, outputAudioEndpoint, audioEndpoints and audioEndpointFailure;
                  of the transmitter twin audioDrives, txPowers, tuneLevels, toneLevel, levelMode,
                  finding and result. */
         }
         enum operating {
-            doc /* Hold Tx Freq; Enable AP and Decode depth, as WSJT-X's Decode menu; F Tol; OTP
-                 URL and Show OTP messages.
-                 Given with it: holdTx, enableAP, decodeDepth, superFoxTolerance,
+            doc /* Given with it: holdTx, enableAP, decodeDepth, superFoxTolerance,
                  foxVerificationURL. */
         }
         enum wantedAndContests {
-            doc /* The wanted list; the most-wanted list with its date and Update; the contest
-                 file, with the name of each of its contests (contestNames, 'CL-003-08').
-                 Given with it: mostWantedListInUse, mostWantedAttribution. */
+            doc /* Given with it: mostWantedListInUse, mostWantedAttribution. */
         }
         enum files {
-            doc /* The import of a log, with its result (ImportResult): the records added, present
-                 and confirmed, for each callsign log a record went to its callsign with the
-                 records added and present (callsignLogCounts), the values corrected and left out,
-                 and for each entry of faults its
-                 record number, callsign, date, field and fault in words, and 'corrected to' with
-                 takenValue, or 'left out' without one; the result, the answer to an act and no
-                 value or event ('CL-003-04'), stands until the next import or until the page is
-                 loaded anew, also over a new socket and a new start of the program. An import
-                 refused shows, as CL-010-16 says of a refusal, its message alone (ImportRefused),
-                 for qsoUnreadable with the record number, the callsign and the date where given,
-                 the field and the fault in words; but one refused with writeError also shows each
-                 callsign log written before the error, with the same counts as in a result
-                 (callsignLogCounts).
-                 Export ADIF, of every record (ExportLog); Export Cabrillo, of the contest the
-                 operator chooses among those of the file in use (contestNames, 'CL-003-08'), with
-                 its header, or why it was refused (CabrilloRefused); either export gives the file
-                 to the browser as a download; the country file with Update; the UDPTargets of the
-                 external logs, each with its address, enabled, its UDPMessages, its multicastTtl
-                 and its multicastInterface; the operator link's webBind and webOrigin, shown and
-                 not changed, since no SaveShack changes them;
-                 the settings directory, with 'Takes effect at the next start of the server';
-                 the upload to LoTW: the TQSL path; the LoTWStationLocations, each with its callsign
-                 and its name, to add, change and delete; for each callsign log without one that has
-                 records not yet sent, its callsign and their number (logsWithoutStationLocation);
-                 and for each entry of lotwNotSigned its callsign and its QSOs TQSL cannot sign
-                 (lotwNotSignedQSOs), one line each with call, date, time, band, or 'no band' where
-                 it is absent, and mode, then 'and <n> more' when the count is higher by n than the
-                 QSOs given; below them, while there is an entry, what the operator can check: that
-                 the callsign certificate is there, and its dates, the band and the mode in TQSL,
-                 and the callsign and the locator of the station location.
-                 Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
+            doc /* Given with it: cabrilloHeader, countryFileStatus, udpTargets, webBind, webOrigin,
                  settingsDirectory, tqslPath; of the shack log lotwNotSignedQSOs. */
         }
         enum pskReporter {
-            doc /* 'Use PSK Reporter spots', the one switch for the spots; 'Enable PSK Reporter
-                 Spotting', as WSJT-X's; the broker of the spots.
-                 Given with it: pskSpotsRead, pskSpotsBroker, receptionReportsSent. */
+            doc /* Given with it: pskSpotsRead, pskSpotsBroker, receptionReportsSent. */
         }
         enum strategies {
-            doc /* The editor of the operating strategies and of the contests' keys (CL-097-12).
-                 Given with it: operatingStrategies, contests, strategiesRevision. */
+            doc /* Given with it: operatingStrategies, contests, strategiesRevision. */
         }
         enum display {
-            doc /* The theme; the waterfall's rows, Detailed, Thin or Off; Flatten and the
-                 spectrum line; distances in km or miles; Tx messages to Rx Frequency; the
-                 OperatorAlerts' Sound and Browser notification, which apply to the ring too.
-                 Given with it: none, since displaySettings operates the page. */
+            doc /* Given with it: none, since displaySettings operates the page. */
         }
     }
 
     requirement <'CL-227-02'> 'The station\'s settings' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST offer the station's own values, its Tx power and its propagation
-             mode, in a Settings drawer of the sections of StationSettingsSection, showing each as
-             the station gives it, and ask the station for each change, as CL-227-01 says of the
-             ShackUI's drawer. Its sections show all at once, and what CL-227-01 says of tabs does
-             not hold here.
-             Settings in the controls opens the drawer over the StationUI; the waterfall keeps
-             running; its close control or a click outside closes it.
-             A change of the Tx power or the propagation mode gives the station a SetLogFields
-             (strategySelectionPort), which carries both together (CL-073-01). Set level gives
-             transmit a FindLevel (tunePort), whose refusal shows as transmit gives it. The Retain
-             switches, the display settings and the operating strategies are the shack's settings
-             (CL-227-01). */
+        doc /* Station settings MUST send Tx power and propagation mode together to the station in
+             SetLogFields. Set level asks transmit for FindLevel and shows its refusal. Retain
+             choices, display settings and operating strategies belong to the shack. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    enum def StationSettingsSection {
-        doc /* The sections of a station's drawer, in the order shown; each what it shows. */
-        enum logFields {
-            doc /* The station's Tx power and propagation mode, with the labels of WSJT-X's Log
-                 QSO window. */
-        }
-        enum level {
-            doc /* Set level, for the station's band. */
-        }
     }
 
     requirement <'CL-010-30'> 'The shack\'s frame' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST frame the shack: its bar of the shack's own controls on top, its
-             problems below the bar (CL-010-31), the result line (CL-010-16) to their right, and
-             below them a tab for each active station, tab A always, and place each station's
-             StationUI as a tab or, detached, as its own window, where the settings keep it.
-             A station is active while its letter stands in radioControllerPort::attachedLetters
-             ('CL-005-09'). The tabs stand in the order of the letters, A
-             first; tab A stands also while station A is not active. A tab chosen shows its
-             StationUI below the bar, with the label of CL-010-16, and gives the settings a
-             SaveShack of stationUIShown with its letter, a view change without a revision
-             (CL-005-07). At the ShackUI's start the tab stationUIShown names is chosen as soon as
-             its station is active, tab A until then and while it names none ('CL-045-04').
-             'Detach' on a tab shows its StationUI as its own window, and the tab stays, a press
-             on it bringing the window to the front; 'Back to the tabs' in that window, or its
-             closing, shows it as a tab again. stationUIPlaces is one for the shack and says of each
-             StationUI whether it is detached, a tab where it names none; a window belongs to the
-             BrowserPage that opened it. A BrowserPage that does not have the window of a detached
-             StationUI open, also at its own start, shows the StationUI under its tab, with 'Open
-             its window', whose press opens the window at the kept place; no window opens without a
-             press. When stationUIPlaces names the StationUI a tab again, every BrowserPage closes
-             its window of it. Each detach, each return to the tabs and the end of each move or
-             resize of a detached window gives the settings a SaveShack of stationUIPlaces, a view
-             change without a revision (CL-005-07). The StationUI of a station that is not active
-             is not shown, and its place stays kept.
-             The ShackUI places the StationUIs and gives them nothing; each StationUI speaks to its
-             owners itself.
-             The bar holds, left to right: the slice count, the shack time, the transmitter's
-             meters (CL-010-31), Settings (CL-227-01), Emergency
-             halt (CL-037-03) and the closing (CL-010-31). */
+        doc /* The ShackUI MUST provide tab A even when inactive and access to each active
+             StationUI in a tab or its own window. The settings keep the selected station and
+             window places across starts, including places of inactive stations. A kept selection
+             takes effect when the station becomes active unless another choice has intervened.
+             Opening a detached window requires the operator's action. If the browser refuses, the
+             station explains how to allow it and remains accessible in its tab. Returning or
+             closing that window restores tab operation. */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the positions of its windows kept "
-                + "with its settings";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
         subject shackUI : WsjtRustUI::ShackUI;
-        @CaseLevel { level = 3; }
-        enum def TabsShown { enum onlyA; enum aNotActive; enum several; }
-        enum def PlaceChange {
-            enum 'none'; enum detached; enum backToTabs; enum windowClosed; enum moved;
-            enum keptPlace; enum notActive;
-            enum windowNotOpen { doc /* Detached, its window not open on this page. */ }
-        }
-        enum def HaltPlace { enum onBar; enum coveredOrScrolled; enum inQuestion; }
-        enum def ShownAtStart {
-            enum noneKept;
-            enum keptActive { doc /* its run: tabs several */ }
-            enum keptNotYetActive;
-        }
-        in tabs : TabsShown default TabsShown::onlyA {
-            ref :> shackUI.radioControllerPort.attachedLetters; }
-        in shownAtStart : ShownAtStart default ShownAtStart::noneKept {
-            ref :> shackUI.settingsPort.stationUIShown; ref :> shackUI.settingsPort.saveShack; }
-        in place : PlaceChange default PlaceChange::'none' {
-            ref :> shackUI.settingsPort.stationUIPlaces; ref :> shackUI.settingsPort.saveShack; }
-        in halt : HaltPlace default HaltPlace::onBar {
-            ref :> shackUI.haltRequestPort.emergencyHaltRequest; }
         objective { verify 'CL-010-30'; verify 'CL-037-03'; }
     }
 
     requirement <'CL-010-31'> 'The shack\'s own controls' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST offer on its bar the slice count and the closing, show there the
-             shack time and the transmitter's meters, and list the shack's problems below it.
-             The closing's button reads 'Stop server'. It asks on that page alone, in one line:
-             'Stop the server? Every station shuts down.', with Yes and No; Yes gives the shack the
-             ShackCloseAnswer, No closes the question and gives nothing.
-             While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
-             shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Stopping',
-             and in both not the closing; while the shack closes no page shows the closing's
-             question. The question for new settings (CL-010-40) offers the closing too, with the
-             same button and question.
-             Every text the ShackUI shows about the end of the shack says that the server stops,
-             never that a program or the shack closes: also the help of the button and of Yes, why
-             a control is disabled meanwhile, and the message of the refusal shackClosing of a log
-             import (ImportRefused). Only the help of No says that the server goes on.
-             The slice count, shown only while the radio offers more than one slice
-             (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
-             sliceCount; a choice gives the settings a SaveShack of sliceCount.
-             The shack time shows as UTC, HH:MM:SS (timeConditionPort::currentTimeMs).
-             The meters show as the transmitter twin gives them (transmitterStatusPort::meters):
-             the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
-             and the output power.
-             Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
-             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh, swrFault, noLogFile, callsignLogUnreadable, logWriteError, lotwUploadFailed,
-             lotwQSOsNotSigned, lotwStationLocationMissing, settingsDirectoryMissing,
-             savedNotUsable and the operator link's entries, whether or not a station is active.
-             A click on lotwUploadFailed, lotwQSOsNotSigned, lotwStationLocationMissing or
-             settingsDirectoryMissing opens Settings at files, one on radioNotReady,
-             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
-             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
-             callsignLogUnreadable, logWriteError or savedNotUsable does nothing. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
-                + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
-                + "write";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X shows its warning until the operator closes it; the ShackUI's entry "
-                + "stands for the rest of the run and has no close ('CL-010-31').";
-        }
-        @LeftOpen {
-            what = "the wording of the texts about the end of the shack that are not quoted, as "
-                + "long as each says that the server stops, and the help of No that it goes on";
-        }
+        doc /* The ShackUI MUST show shack time and synchronization, transmitter readings and
+             warnings, startup and shutdown state and current shared problems with their
+             owners' reasons. It offers the slice count only when the radio offers several
+             slices and lets the operator reach the settings concerned. QSOs reported unwritten
+             stay identifiable for the run while the shack supplies them.
+             Stopping is unavailable during startup and shutdown. Only an explicit confirmation
+             to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-32'> 'The radio chosen and a slice lost' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
-             found, warn while the radio found is another than the one named, and ask him whether
-             to open a new slice for each slice of the shack lost from outside it.
-             When radioControllerPort::noRadio comes as true, and so not before the first search for
-             the radio has ended, and the last value the page had was false or it had none, the
-             ShackUI opens Settings at the tab radio, also when it comes with a new socket's
-             opening ('CL-003-04'); where Settings is open already, neither the tab nor the focus
-             moves, since the operator may be typing. At no other moment does noRadio open it: once
-             the operator has closed Settings, it stays closed while noRadio is still true.
-             While Settings is open and noRadio is true, Settings shows 'Choose the radio' above
-             the content of whichever tab is shown; the line goes when noRadio turns false.
-             The radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models,
-             each with the slices it offers; a choice gives the settings a SaveShack of radio, and
-             the radio controller connects to it by itself ('CL-008-04').
-             While the radio found differs from the one named (radioDiffers), otherRadioFound
-             stands below the bar (CL-010-31); the setting stays as it is.
-             For each letter of a slice lost and not answered, as the radio controller gives them
-             (radioControllerPort::slicesLost), the ShackUI asks in one line: 'Slice <letter> was
-             closed outside the shack, perhaps by SmartSDR. Open a new slice?', with Yes and No;
-             Yes gives the SliceLostAnswer of its letter with openNew true, No with openNew false.
-             The questions stand one below the other, and each goes on every page when its letter
-             goes, whoever answered it. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
-                + "Hamlib's rigs";
-        }
+        doc /* When noRadio becomes true, including on first report, the ShackUI MUST ask for a
+             radio without disturbing open settings. It requires a radio list for the choice,
+             reports a failed lookup and leaves the configured radio unchanged on a mismatch.
+             Each outstanding lost slice needs its own answer by letter on whether to open
+             another, and its question goes when the controller removes the letter. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-40'> 'The question for new settings' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* While settingsPort::settingsQuestion is not none ('CL-005-24'), the ShackUI MUST show
-             the question for new settings over the screen on every open page.
-             While it is open the question reads 'No settings found in <directory>. Create new
-             settings?', with two answers, 'Create new settings' and 'Use another directory'.
-             'Create new settings' gives the settings one CreateSettings. Once its answer says that
-             it is taken and settingsQuestion is none, Settings opens at the tab shack on the page
-             that gave it, so that the operator enters his callsign, his grid locator, his radio
-             and the output power of his bands.
-             'Use another directory' shows a field for the path and its confirmation, which gives
-             one SaveShack of settingsDirectory with the revision; unlike in the field of a setting
-             in Settings (CL-227-01), neither Enter in this field nor leaving it gives anything. An
-             empty path is not given. A path not given, an empty one or one of blanks only, brings
-             no refusal (CL-010-16). A path typed and not confirmed is dropped when the question
-             closes or has no answer to give any more.
-             A refusal, a failure or no answer (CL-073-01) shows in words in the question, which
-             stays, and not in the result line (CL-010-16); one that comes when the question is
-             gone already, answered on another page, shows in the result line.
-             While it is otherDirectoryNamed the question reads 'Settings directory <directory> is
-             used from the next start. Stop the server and start it again.' and has no answer to
-             give.
-             In both texts <directory> is settingsPort::questionDirectory.
-             In both the question offers the closing, 'Stop server' with its own question, where
-             the bar offers it (CL-010-31), and an Emergency halt (CL-037-03).
-             Only the value closes the question, on every page at once: not Esc (CL-010-08), a
-             click outside, a reload or a new socket. By itself it does not hold the load of a new
-             build ('CL-051-02'), but a path typed in it and not yet given does, as a typed change
-             of the settings, and the closing's question over it does, as a confirmation.
-             Nothing else of the page takes an act meanwhile. What was typed or edited in Settings
-             (CL-227-01) or in a station's Settings (CL-227-02) and not given is dropped when the
-             question shows, and is given neither then nor after the answer, since it belonged to
-             settings that are gone; either stays open behind the question. While the shack closes
-             (shackLifePort::shackClosing) the question does not show. */
-        @CoderChoice { what = "the confirmation of the path reads 'Use this directory'"; }
-        @CoderChoice {
-            what = "a path given and not taken, or left without an answer, stays in the field and "
-                + "counts as given, so the load of a new build does not wait for it";
-        }
-        @CoderChoice {
-            what = "the path is given without the blanks at its ends, and one of blanks only, like "
-                + "an empty one, is not given";
-        }
-        @CoderChoice {
-            what = "while the answer to 'Create new settings' or to the confirmation of the path "
-                + "is awaited, pressing either gives nothing; the closing and the Emergency halt "
-                + "act as ever";
-        }
+        doc /* While settingsQuestion is pending the ShackUI MUST block ordinary operation on
+             each page except during shutdown. Emergency halt and confirmed stop remain
+             available. Unsent settings edits are discarded and the question follows the
+             settings across reconnection.
+             The operator can create settings or explicitly confirm a nonblank directory with
+             its revision, with one answer pending at a time. Creation opens settings on the
+             answering page once the question clears, while a different directory requires a
+             restart. A failure is explained in the question or in the result if the question
+             has gone. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-073-01'> 'A request given once' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST give each request of the operator once, the changes of one value that
-             wait together as one (but in the editor of CL-097-12), take its owner's answer as its
-             outcome, and never give a request again by itself, but for the upload of a log file.
-             A value the request changes shows as changed only once its owner gives it, but in the
-             editor of CL-097-12; a refusal shows as CL-010-16 says. A request whose link fails
-             before its answer comes shows 'No answer from the server' where a refusal in its
-             answer would show; whether it was taken shows in the values its owner gives.
-             When the operator types a value in a field, an offset too (CL-050-01), or chooses one,
-             the switch of a setting such as Hold Tx Freq or a Retain included, while an earlier
-             change of the same value from that UI waits for its answer, the UI gives the later one
-             once the earlier has been answered or its link has failed, so that the later one
-             holds.
-             A change of the ShackUI that waits when the shack closes is not given (CL-227-01). Of
-             several changes of one field that come while the earlier waits, the UI gives only the
-             last. After one left without an answer the later one goes with the values the owner
-             has given by then, and can be refused with revisionConflict where the owner has taken
-             the earlier one unseen. When the later one is refused its reason shows, and the value
-             stays as its owner gives it.
-             The requests to the settings of one BrowserPage, from the ShackUI and from every
-             StationUI it shows, a detached one too, that carry an expectedRevision stand in one
-             order for each revision that counts them ('CL-005-07'), the order in which the
-             operator made them, whatever value each is of: each is given once the one before it in
-             the order of its revision has been answered, taken or not, or its link has failed.
-             A request for one value or one member carries the newest revision the page knows when
-             it is given, the one the settings gave last or the higher one the page's own changes
-             led to. One that gives cabrilloHeader, udpTargets or lotwStationLocations whole
-             carries the revision of the values it was made from, raised by the page's own changes
-             of the same order taken since. So no request that was answered makes the settings
-             refuse a later one of its order with revisionConflict. A change made elsewhere
-             meanwhile, or a part's own that raises the revision, still can; and such a list or
-             header changed elsewhere after the page last had it is not overwritten: the request
-             is refused.
-             Each member of a collection ('CL-039-01') created, changed by a button or deleted is a
-             request of its own: two that wait, as two 'Wanted', are never put together as one, and
-             neither takes the place of the other.
-             A request that waits for this, a StationUI's too, brings the browser's question before
-             the page is left (CL-227-01). A StationUI's that waits when shackClosing turns true is
-             not given either and counts as refused, with the reason that the server stops, in its
-             result line. A request without expectedRevision waits for none of these.
-             Neither the answer to the earlier change nor a value given meanwhile takes away a
-             text typed since.
-             Where one request carries several fields together, as a SetLogFields, a
-             SetSpecialActivity and a SaveShack of cabrilloHeader, udpTargets,
-             lotwStationLocations or stationUIPlaces do, they wait as one value, and each act that
-             changes one of them waits like a typed change, also a button's, as an external log
-             added or deleted, or a LoTWStationLocation added, changed or deleted. The request
-             carries every act that waits: for each field the operator's last change where that
-             change waits, or is taken and not given back by the owner yet, else the value as the
-             owner gives it, and of a list each entry so added and none so deleted. A change
-             refused, failed or left without an answer is not carried on.
-             No other press of a button, no step by a button, the wheel or a key and no click in
-             the waterfall or on the bar of a free slot waits for an earlier change, a halt least
-             of all, but for a button whose request carries an expectedRevision: it waits as said
-             above. When an act that does not wait sets the same value, as a step, Free, Tx=Rx,
-             Rx=Tx or such a click sets an offset, the change of that value that still waits is
-             dropped, so that the last act holds.
-             The editor of CL-097-12 differs: it gives every change made in it, not only the last
-             of a field, in the order and at the time CL-097-12 says. A request of it takes its
-             place in the order of its revision only once the editor can give it. The page's other
-             requests wait for those before them in that order, but not for the settings' values.
-             Which values each of the editor's carries, what stays at its control after a refusal,
-             and what becomes of one that still waits when the shack closes, is as CL-097-12 says.
-             A change or a request that waits is not given yet: it holds the load of a new build
-             ('CL-051-02'), and one made in Settings or in a station's Settings is dropped with
-             what was typed there when the question for new settings shows (CL-010-40). The path
-             given in that question stands in the order of its revision, behind an earlier request;
-             but from the press for one of the question's two requests until its outcome, a second
-             press there gives nothing, as CL-010-40 says, and does not wait.
-             A change given after it has waited is no next request for any place that shows a
-             refusal (CL-010-16), a field, a list or the result line: the reason of a refused
-             change of another field stays. Where a further change of the field has been given
-             since, waits or was dropped at the closing (CL-227-01), neither a refusal nor a
-             failure nor a missing answer of the earlier one shows, but the outcome of the further
-             one. A text typed and not finished, also one gone back into its field at the closing,
-             is no such change and hides nothing.
-             When the answer to a reservation or a part of an upload ('CL-003-13') is lost, the
-             BrowserPage reserves the upload again by itself, with the same id and size, and goes
-             on at the bytes taken, so that a single lost answer shows nothing and the import has
-             its result as if none had been lost. When answers stay lost in a row it gives up, and
-             the upload shows 'No answer from the server'. */
-        @LeftOpen {
-            what = "how many answers lost in a row end an upload; the limits: one lost answer does "
-                + "not end it, and it ends while the link stays down, so that the operator sees "
-                + "'No answer from the server'";
-        }
+        doc /* Each UI MUST send a request once and show changes as their owner reports them,
+             except for drafts in the strategy editor. A missing answer is reported like a
+             refusal. Only a log upload resumes after a lost answer, using the original id and
+             size and the accepted byte count, and persistent loss ends the attempt.
+             Successive edits of a value wait for the preceding outcome and only the latest
+             waiting change of each field goes forward. Combined values include pending edits
+             and accepted changes still awaiting their values. A later submitted or queued edit
+             supersedes an older outcome for that field. Sending a queued edit leaves another
+             field's refusal in place.
+             Each BrowserPage orders settings requests sharing a revision across its UIs,
+             including detached stations, using the latest known revision and counting accepted
+             changes. Whole Cabrillo headers, external log lists and LoTW station locations
+             retain their base revision adjusted for the page's own changes so outside changes
+             can cause refusal. Separate collection actions stay distinct.
+             Halts and immediate offset actions bypass waiting edits, with a later offset
+             action displacing a waiting edit of that offset. Shutdown prevents queued settings
+             requests from being sent on restart and reports dropped station requests. The
+             strategy editor keeps its own order under CL-097-12. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1466,338 +438,78 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WsjtRustUI::ShackUI;
-        doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
-             the contests' keys, whose changes select nothing.
-             It is the content of its section of the shack's Settings (CL-227-01,
-             ShackSettingsSection::strategies); the stations keep running. It lists
-             the operating strategies, Default first, the built-ins and then the operator's own,
-             and after them the contests of the file in use (settingsPort::contests).
-             A new operating strategy is made only by Copy, which gives one CreateEntry at once: of
-             the strategy as the settings hold it, its highlights among it, under the name '<name>
-             copy'. Once it is taken, the copy stands in the list and is the entry the editor
-             shows, its name a field like the others. A refused copy shows its reason at the list
-             and leaves the entry shown as it was.
-             A built-in is changed in place: its name is not edited, and it has no Delete;
-             'Factory reset' asks first, in one line: 'Set <name> back to the values it ships
-             with? Your changes to it are lost.', with Factory reset and Cancel; Factory reset
-             gives the settings its request, which they take without effect for an unchanged
-             built-in ('CL-216-01').
-             A contest's keys are edited in place and set back by Factory reset as a built-in's,
-             with the same question, by an UpdateEntry and a DeleteEntry of contestKeys
-             ('CL-216-01'). Of its ranking keys only those that count for a contest show
-             (Contest::rankingKeys); its name is not edited, it has no Delete and is not copied.
-             An operating strategy shows its decisions in their order, the OperatorAlert among
-             them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
-             answer'.
-             Beside the other keys an operating strategy and a contest show their highlights, one
-             line for each entry in the order of the list, a contest's with newMultiplier. Each line
-             shows its HighlightClass by its name as its row will look, on its background with the
-             text of CL-010-16, also while it is off, and lets the operator set it on or off, choose
-             its background and move it one place up or down; the first line cannot go up and the
-             last cannot go down. No text colour is offered. Factory reset sets the highlights back
-             with the other keys.
-             Each changed value gives the settings one UpdateEntry; there is no Save. A typed one, a
-             date among them, is given as CL-227-01 says of the field of a setting; but in a field
-             of several lines Enter begins a new line, and only leaving it gives the text. A choice,
-             a switch, a highlight set on or off and one moved are given at once, a highlight's
-             background once the choice of the colour is finished, not at the colours passed over
-             on the way. The change shows at once at its control or in the highlight's line.
-             The request carries the whole strategy or all of the contest's keys: the values the
-             settings give, with the value changed now and, of the values that stand refused,
-             failed or without an answer, only those of its group. The groups are region with
-             regionContinents; leaveMode with leaveCalls, goneMinutes and
-             txChanges; and workedSince with its kind and dates. Every other value, the name and
-             the whole list of the highlights among them, is a group of its own. So values that are
-             valid only together are refused until the last of them is there and are then taken
-             together, and a refused value holds back no change of another group.
-             Another leaveMode, region or kind of workedSince chosen takes away the values of its
-             group that it does not have (AutoKeys, RankingKeys::regionContinents, WorkedSince),
-             with every reason at their fields: these are empty, and a request that carries the
-             choice leaves them out. A value it has is carried as it stands; one taken away before
-             shows again, and is carried, as the settings give it. A value typed afterwards that
-             the choice does not have is given and refused as any other.
-             A value refused, failed or left without an answer stays at its control until it is
-             changed or taken, or until the operator chooses another entry of the list, opens
-             another tab or closes Settings, a confirmed Factory reset is given, or the question
-             for new settings shows (CL-010-40): then the settings' value shows again.
-             Its reason shows where CL-227-01 says: for region selected without a continent at the
-             continents, for leaveMode untilLogged without its number at goneMinutes, for
-             workedSince fromTo without dates at firstDate. A group shows one such reason, as long
-             as the values it is of stay and until the next request of the group has its outcome:
-             taken, it clears the reason; else its own reason shows instead.
-             A text the field itself refuses, as no number where one is needed or no list in the
-             form of the DXCC entities, gives nothing and stays as long as a refused value, its
-             reason at that field, whatever is answered for the rest of its group; a request for
-             another change carries the settings' value of that key.
-             The editor gives one request at a time, in order, each only once its own one before
-             has been answered or its link has failed and, where that one was taken, the settings'
-             values after its answer have come too, also when Settings has been closed meanwhile.
-             While the socket alone is lost, its changes wait until the values come again.
-             What still waits when shackClosing turns true is given neither then nor after the new
-             start: a change counts as one without an answer and stays at its control with that
-             reason (CL-073-01); where Settings is closed, the reason shows in the result line.
-             Another entry chosen in the list leaves the field, and opens once every change of the
-             editor still waiting has been answered without a refusal or a failure. After one, the
-             field's own among them, or without an answer, the entry shown stays with the reason,
-             and the next choice opens the other. The same holds for Copy. After a rename is taken
-             the editor goes on with the strategy under its new name.
-             Delete, of the operator's own only, and a confirmed Factory reset give their request
-             after the changes still waiting, whatever became of these, Delete under the name the
-             settings then have. The settings refuse to delete or rename a strategy a station has
-             selected ('CL-119-09'), and the editor shows the refusal. */
-        @CoderChoice {
-            what = "each opening of Settings begins the editor at Default; but while a request of "
-                + "the editor still waits for its answer or to be given, at the entry that request "
-                + "belongs to";
-        }
-        @CoderChoice {
-            what = "a value refused, failed or left without an answer after Settings has been "
-                + "closed is kept while a request of the editor still waits, and a waiting change "
-                + "of its group carries it; once none waits and Settings is still closed, it is "
-                + "dropped. Its reason stands in the result line: a change that waited already "
-                + "when the reason came is no next request there (CL-010-16), but the reason goes "
-                + "once the next request of its group is taken";
-        }
-        @CoderChoice {
-            what = "a Copy, a Delete or a confirmed Factory reset that still waits when "
-                + "shackClosing turns true, and so is not given, shows 'No answer from the "
-                + "server' at the list, with Settings closed in the result line";
-        }
-        @CoderChoice {
-            what = "a rename left without an answer and taken all the same: once the settings "
-                + "give a strategy under the new name and none under the old one, the editor goes "
-                + "on with it under the new name, and the reason goes";
-        }
-        @CoderChoice {
-            what = "a value refused, failed or left without an answer that the operator has "
-                + "meanwhile changed again, or taken away by a choice, shows no reason, neither "
-                + "in the editor nor in the result line; what comes of the later change shows. "
-                + "Another entry chosen, or Copy, is held back by it as by any other refusal; "
-                + "another tab asked for is not (CL-227-01)";
-        }
-        @CoderChoice {
-            what = "a change made of a strategy while its Delete waits is not given once the "
-                + "Delete is taken; where the Delete is not taken, it is given after it";
-        }
-        @CoderChoice {
-            what = "once a Delete is taken the editor shows Default, or the entry the operator has "
-                + "chosen meanwhile";
-        }
-        @CoderChoice {
-            what = "a value given before the question for new settings shows ('CL-010-40'), and "
-                + "refused, failed or left without an answer after it, shows its reason in the "
-                + "result line, since its control shows the settings' value again";
-        }
-        @CoderChoice {
-            what = "a text typed in a field of the editor, kept over a new start (CL-227-01) and "
-                + "not yet finished, goes when another entry opens or Settings is closed, and "
-                + "nothing is given of it";
-        }
-        @CoderChoice {
-            what = "while the background of a highlight is being chosen, the name in its line "
-                + "shows on each colour passed over; where the choice is left without one, the "
-                + "line shows the background as before";
-        }
+        doc /* The ShackUI MUST let the operator edit operating strategies and contest keys
+             without selecting them. New strategies come from copying and only the operator's
+             own strategies allow renaming or deletion. Resetting a built-in strategy or
+             contest keys requires confirmation.
+             The editor shows drafts and sends complete entries in edit order, waiting for
+             fresh settings after acceptance. Related changes travel together so an invalid
+             group need not block a different group. Rejected or unanswered edits keep their
+             reasons until superseded or discarded, with failures outside the editor reported
+             in the result.
+             A pending edit can hold a switch or copy, and an unsuccessful edit leaves the
+             entry available for correction. Queued edits wait through link loss but do not go
+             through on shutdown. The editor follows an accepted rename, including one
+             confirmed by fresh settings after a lost answer. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-07'> 'The OperatorAlerts announced and listed' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST list the station's OperatorAlerts and announce each new one by
-             sound and by the browser's notification, as the settings say.
-             'Alerts' (CL-039-04) opens the history as ranking gives it (operatorAlertHistory,
-             oldest first), listed from its last entry to its first, so newest first, each
-             '<HH:MM:SS> <callsign> <message> · <selection> · <band> <OperatingMode> · <snr> dB',
-             with Clear, which gives ranking a ClearOperatorAlerts.
-             Each BrowserPage announces for itself; what it is given at the opening of its socket
-             ('CL-003-08') is listed and not announced, a ring (CL-042-08) among it.
-             An OperatorAlert is new when it is an entry of operatorAlertHistory whose id is above
-             the highest the BrowserPage has been given on this socket. Each new one is
-             announced: it plays its sound while
-             the setting alertSound is on and the page is shown, and gives the notification 'Alert
-             <callsign>' with '<message> · <selection>' while alertNotification is on, also while
-             the page is hidden. One of a station that calls the shack is announced as CL-042-08
-             says, and in no other way. */
+        doc /* Band Activity MUST show ranking's OperatorAlert history and let the operator clear
+             it. The first history received on a connection is silent. For later ids above the
+             highest seen on that socket each BrowserPage requests the selected sound when
+             visible and notifications even when hidden, as enabled. */
         require 'CL-042-08' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-08'> 'A station that calls the shack rings' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST ring with the old phone ring for each new OperatorAlert of a
-             station that calls the shack, and tell it by the browser's notification, as the
-             settings say.
-             Such an OperatorAlert is one ranking gives with callsOwnStation. It plays its sound,
-             the old phone ring, and no other sound, while alertSound is on and the page is shown;
-             alertSound off mutes it. It gives the notification '<callsign> calls you' with its
-             message while alertNotification is on, also while the page is hidden. */
+        doc /* For a new OperatorAlert marked callsOwnStation, Band Activity MUST identify the
+             station calling the shack in the notification and use the distinctive phone ring
+             alone under the alert settings. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-006-08'> 'The waterfall' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST show receive's spectrum rows over 0 to 3000 Hz, newest on top,
-             with the frequency ruler, the strip, the free slots, the receive level and whether
-             receive is ready.
-             Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
-             with a ruler of seconds at its side, the spectrum line above it while the setting
-             spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
-             every width. The divider below sets the waterfall's height by pointer: it stays under
-             the pointer while it is dragged, in the size everything keeps during the drag
-             (CL-010-16), and at the end of the drag it gives the settings one SaveShack of
-             displaySettings.signalHeightPx, a view change without a revision (CL-005-07), one
-             value for every StationUI. The height given is the one at full size: the height shown
-             at the release divided by the size everything has then, taken as a fraction of its
-             full size, rounded to the nearest whole pixel and at least 1. So also in a smaller
-             window it shows the divider where the pointer let it go, but for a change of the size
-             of everything that the new height itself brings. At the default height and speed it
-             shows about two FT8 periods. The waterfall gives this SaveShack and those of CL-054-02
-             over the controls' settingsPort (settingsUI); their refusal shows in the result line
-             (CL-010-16).
-             It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
-             spectrum rows, off none. The BrowserPage asks the shack for the rows of each
-             StationUI it shows by spectrum.detail while the setting is detailed, by spectrum.thin
-             while it is thin and by spectrum.off while it is off (SocketProtocol), at each change
-             of the setting or of the StationUIs it shows, and by spectrum.off for one it shows no
-             longer.
-             A row is drawn as receive gives it, each level in its own cell, without smoothing,
-             older rows moving down at the time scale of CL-054-02. A row receive did not give in
-             its time is a grey gap, and only such a row. A thin line without text crosses the
-             waterfall at the start of each period. Rows are drawn in the order of their samples.
-             Each run of rows with transmitPeriod true is one thin dark red band in the place of
-             its time; the ruler of seconds stays true beyond the band; in every theme the
-             waterfall keeps its dark ground and the band its dark red.
-             A change of the station's band or OperatingMode begins an empty waterfall; a change of
-             the dial frequency alone, the band staying, leaves its rows; after a loss of the slice
-             audio the rows stay, with one grey gap row for the loss.
-             The pointer over the waterfall reads the frequency and the level under it.
-             Each free slot of receive's freeSlotStatus is a green bar,
-             freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
-             range, always; two touching slots show a gap between their bars; the bars carry no
-             text; their green stands apart from the Rx and Tx lines and the ruler in every theme;
-             what a click on a bar gives, 'CL-050-01' says. Each status redraws them; none, a
-             status without slots and the rows off remove them.
-             Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
-             overdriven' while receive gives its levelMark low or high. */
+        doc /* The waterfall MUST use receive's spectrum, readiness, level and free slot status.
+             The BrowserPage requests detailed or thin rows for the stations it shows according
+             to display settings and stops requests for hidden stations or when rows are off.
+             Changing band, OperatingMode or row detail clears history, while a dial change
+             alone preserves it.
+             The operator can distinguish missing audio and transmit periods from received
+             signals and see level warnings. The page shows current free slots only while rows
+             are enabled. */
         require 'CL-054-02' { in :>> waterfall = waterfall; }
         require 'CL-050-01' { in :>> waterfall = waterfall; }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the waterfall kept at another dial "
-                + "frequency on the band";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X keeps its waterfall at a change of the band (CPlotter::setRxBand, "
-                + "widgets/plotter.cpp, only stores the band's name); the waterfall begins empty "
-                + "at a change of the band or OperatingMode, the rule of 'CL-006-08'.";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X suspends its audio input while it transmits "
-                + "(suspendAudioInputStream of widgets/mainwindow.cpp) and draws nothing in its "
-                + "waterfall for that time; the waterfall shows each run of rows of a transmit "
-                + "period as one thin dark red band in the place of its time, the rule of "
-                + "'CL-006-08'.";
-        }
-        @CoderChoice {
-            what = "where a row is lower than a pixel of the screen, as a detailed row can be at "
-                + "full size too, a pixel shows one row alone, and a row that falls between two "
-                + "pixels is not seen; a grey gap row and the thin line at the start of a period "
-                + "always keep a pixel";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-054-02'> 'The waterfall\'s colours' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST colour each level by one fixed mapping of level to colour, as
-             WSJT-X's Wide Graph.
-             For a row that came while the setting flatten is on, whose noise lies near the level 0
-             ('CL-006-03'), the black of the scale is the level 0 minus the setting zeroDb
-             (WSJT-X's Zero). For one that came while it is off, black lies at
-             displayLevels::referenceDbfs minus zeroDb, in dBFS; a level L is L - 120 dBFS, so
-             that black is the level 35 at Zero 0 and 30 at Zero 5. A higher Zero brightens, and a
-             row keeps its kind when flatten is switched. The scale spans the setting gainDb
-             (WSJT-X's Gain), in dB. No level follows the signal over time, and a new source
-             changes none. Below the scale is dark, above it the strongest colour, a gap grey. The
-             spectrum line's scale runs from the same black to the level 120. The setting speed,
-             in steps of displayLevels::speedStep, sets the time scale.
-             Zero, Gain and Speed sit in a corner of the waterfall with their values, as in
-             WSJT-X, Flatten and the spectrum line in the ShackUI's settings; each choice at the
-             waterfall gives the settings a SaveShack of that one value (displaySettings.zeroDb,
-             gainDb or speed), a view change without a revision (CL-005-07), one value for every
-             StationUI, and applies once they give it; every row is coloured again at a change of
-             Zero or Gain. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain; "
-                + "CPlotter::draw of widgets/plotter.cpp)";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X's Gain multiplies the levels (gain = fac*pow(10.0, "
-                + "0.015*m_plotGain)), so a higher Gain brightens; the waterfall's Gain is the "
-                + "span of the scale in dB, so a higher Gain gives weaker colours ('CL-054-02').";
-        }
+        doc /* The waterfall MUST use a stable level scale with each row retaining its flatten
+             state. Zero and Gain apply across retained rows and Speed controls the time scale.
+             These changes and the waterfall height go through shared display settings. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset,
-             from the waterfall and from the strip, transmit also for the low end of a free slot,
-             from the slot's bar, and give the QSO Free, from the strip alone, by one request each,
-             on one frequency scale.
-             In the waterfall a click gives receive a SetRxOffset of the frequency under the
-             pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
-             click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
-             run over the waterfall's height without text, each at its offset as its owner gives
-             it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
-             the OperatingMode. No act of the pointer starts a transmission.
-             A click on the bar of a free slot ('CL-006-08'), wherever on the bar, gives transmit
-             one SetTxOffset of that slot's loHz (FreeSlot) and nothing else: no SetRxOffset, no
-             MoveToFreeSlot. The slot is the one whose bar is under the pointer at the release,
-             also when a new freeSlotStatus has redrawn the bars since the press. A click on a bar
-             with any key held, Shift too, and the other button give nothing; so does a click in
-             the ruler beside the bars, the gap between two touching bars included.
-             The click on a bar, a tap too, is an act of the pointer, like the click in the
-             waterfall. A bar is no control in the sense of 'CL-010-08' and 'CL-010-16': it has no
-             Tab stop and no help; by keyboard the Tx offset is typed in the strip. While Auto is
-             off the pointer over a bar has the browser's shape for something that can be clicked
-             (the hand); while Auto is on it has not.
-             The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
-             +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
-             Tx offset).
-             Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and transmit
-             nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx stays. Press
-             Free again later or set Tx by hand.'; a move taken shows only in the Tx offset as
-             transmit gives it ('CL-073-01').
-             An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
-             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each step gives one
-             request, and a typed offset is given, or dropped at a later act, as CL-073-01 says;
-             the fields show the offsets only as their owners give them. A typed offset that is
-             not a whole number of Hz is not given; the result line says 'Frequency must be a
-             whole number of Hz'.
-             While Auto is on (autoOn) the waterfall, the bars of the free slots and the strip give
-             nothing ('CL-010-16').
-             The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
-             pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
-             scale shows in the strip only, and its line is not drawn; a decoded message beyond
-             it shows in the lists alone. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Wide Graph's click and "
-                + "Shift-click and its Rx and Tx markers (widgets/plotter.cpp)";
-        }
-        @DiffersFromSource {
-            what = "WSJT-X's Wide Graph also sets the Tx offset by a click of the other button "
-                + "and both offsets by a Ctrl-click or a double-click of the other button "
-                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes "
-                + "only the click, the Shift-click and the click on the bar of a free slot, "
-                + "which WSJT-X does not have, the rule of 'CL-050-01'.";
-        }
-        @CoderChoice {
-            what = "a click on the bar of a free slot begins with a press on a bar: a press that "
-                + "begins anywhere else (in the ruler beside the bars, in the gap between two "
-                + "bars, in the waterfall) and is released on a bar gives nothing, and so does a "
-                + "press on a bar released where no bar is, in the waterfall too; a press on one "
-                + "bar released on another is a click on the bar of the release";
-        }
+        doc /* With Auto off, a plain waterfall click MUST request the Rx offset and Shift-click
+             the Tx offset at the indicated frequency. A plain press on a free slot released on a
+             slot requests only the Tx offset at the low end of the slot under the release, even
+             after a redraw. Other buttons or combinations request neither offset.
+             The operator can enter whole Hz, step offsets or copy one to the other using the
+             owners' reported values. Free alone asks the QSO for MoveToFreeSlot and a refusal
+             explains why no move was made. These actions start no transmission and are blocked
+             under Auto. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-050-012'> 'The slot at release and a refused move' {
+        subject waterfall : WsjtRustUI::Waterfall;
+        objective { verify 'CL-050-01'; }
     }
 }

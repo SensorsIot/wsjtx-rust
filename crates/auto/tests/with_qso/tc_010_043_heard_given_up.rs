@@ -5,6 +5,7 @@ use wsjt_rust_qso::{LeaveReason, Leaving};
 
 use crate::bench::*;
 
+// Even a station that hears us must not tie up the transmitter by failing to answer.
 // Proves: TC-010-043
 #[test]
 fn a_silent_station_that_hears_the_shack_is_given_up_at_the_call_that_reaches_leave_calls() {

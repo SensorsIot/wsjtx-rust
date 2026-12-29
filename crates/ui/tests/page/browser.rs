@@ -709,6 +709,15 @@ impl Edge {
             .args([
                 "--headless=new",
                 "--disable-gpu",
+                // The test server and DevTools use loopback. The page fakes sound and the operator link.
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--disable-sync",
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
+                "--proxy-server=http://127.0.0.1:0",
+                "--proxy-bypass-list=127.0.0.1;localhost",
+                "--disable-audio-output",
+                "--mute-audio",
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--disable-extensions",

@@ -139,9 +139,7 @@ fn wanted(expected_revision: i64, callsign: &str) -> Box<CreateEntry> {
     })
 }
 
-/// Why: the operator goes through Settings faster than a slow link answers. Every change he enters is
-/// saved, whatever it is a change of. The settings' new values never come here: the answers alone
-/// lead the revision on.
+// Quick changes must reach settings in order so an earlier save cannot invalidate the next one.
 // Proves: TC-073-004
 #[test]
 fn settings_changed_quickly_go_out_one_by_one_each_with_the_revision_the_one_before_led_to() {
@@ -177,8 +175,7 @@ fn settings_changed_quickly_go_out_one_by_one_each_with_the_revision_the_one_bef
     last_of(&mut page, 3, "each change is given once");
 }
 
-/// Why: else one refused change, or one lost answer, would hold back every later change of the page.
-/// Neither raised the revision, so the next one carries the same.
+// A refusal or lost answer must not strand a later edit.
 // Proves: TC-073-004
 #[test]
 fn a_change_goes_out_after_an_earlier_one_was_refused_or_got_no_answer() {
@@ -214,8 +211,7 @@ fn a_change_goes_out_after_an_earlier_one_was_refused_or_got_no_answer() {
     );
 }
 
-/// Why: the stations are on the band now. The operator marks several quickly, in Settings and on the
-/// rows, and none of them may be missing from the list.
+// Rapid wanted choices from settings and station rows must each reach the shared list.
 // Proves: TC-073-004
 #[test]
 fn callsigns_wanted_quickly_in_settings_and_on_rows_all_go_out_in_order() {
@@ -254,8 +250,7 @@ fn callsigns_wanted_quickly_in_settings_and_on_rows_all_go_out_in_order() {
     );
 }
 
-/// Why: a halt stops a transmitter. It never stands behind the settings of a slow link, nor does what
-/// the operator turns while he watches the waterfall.
+// A slow settings request must not delay Emergency halt or an independent gain change.
 // Proves: TC-073-004
 #[test]
 fn an_emergency_halt_and_the_gain_go_out_at_once_while_a_change_of_a_setting_waits() {
@@ -285,9 +280,7 @@ fn an_emergency_halt_and_the_gain_go_out_at_once_while_a_change_of_a_setting_wai
     );
 }
 
-/// Why: the external logs are given as a whole list. Made of the list the page had, but with the
-/// revision of a list changed elsewhere since, the request would be taken and that change be gone
-/// without a word. With its own revision the settings refuse it.
+// A waiting edit must not overwrite an external log list changed elsewhere.
 // Proves: TC-073-004
 #[test]
 fn a_waiting_list_of_external_logs_keeps_its_revision_when_it_was_changed_elsewhere() {

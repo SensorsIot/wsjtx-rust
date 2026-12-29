@@ -212,21 +212,12 @@ package WsjtRustNeeds {
 
     requirement <'FR-019'> 'The shack presented to whoever works it' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* The shack MUST give the operator the ShackUI and a StationUI for each active
-             station, in which he sees what each owner gives and from which each of his actions
-             reaches its owner as a request ('CL-010-16'); and MUST let an agent work the shack
-             and every station through the same UIs as the operator does, with the same requests
-             to the same owners and the same refusals (operatorShack, operatorStations,
-             agentShack, agentStations). Either the operator or one agent works the shack at a
-             time (operatorOrAgent), which the shack does not check ('CL-012-02').
-             The shack's own acts, the slice count, the shack's settings, the transmitter's
-             values, the radio found and the slices, the emergency halt and the closing, are
-             reached in the ShackUI (shackSettingsUI, transmitterStatus, radioControllerUI,
-             haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI
-             places as a tab or as its own window, and from which the emergency halt is reached
-             too (stationHaltRequest). The UIs reach the operator over the operator link, carried
-             by HTTP to each BrowserPage, which is given every change of what it shows at once and
-             polls nothing ('CL-003-08'), and the agent over the agent link ('CL-012-01'). */
+        doc /* The shack MUST give the operator the ShackUI for shared matters and a StationUI for
+             each active station. An agent works through the same UIs with the same owners,
+             requests and refusals. Either the operator or one agent works the shack at a time, an
+             arrangement the shack does not enforce.
+             The operator link gives each BrowserPage changes as they occur without polling. After
+             reconnection the page receives the current state without starting a transmission. */
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
@@ -262,19 +253,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-016'> 'The page\'s connection lost and back' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What happens to the page, and what it shows then. In FT4. */
-            enum connectionLost {
-                doc /* The page loses its connection and comes back: it shows the present state, and
-                       nothing is transmitted because of it. */
-            }
-        }
-        in course : Course default Course::connectionLost {
-            ref :> environment.operatorShack; ref :> environment.operatorStations;
-            ref :> environment.shack.shackUI; ref :> environment.shack.stations.ui;
-            ref :> environment.shack.stations.transmit.onAir; }
         objective { verify 'FR-019'; }
     }
 
@@ -358,20 +337,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-032'> 'Auto works the station' {
         subject environment : WsjtRustShack::ShackEnvironment;
-        doc /* When the operator switches Auto on at a station, under any operating strategy or
-             contest, the shack MUST have that station work one QSO after another by itself,
-             calling or calling CQ, until the operator switches Auto off or an emergency halt does.
-             What Auto adds to the standard operation of 'FR-028': once a QSO has ended it calls the
-             next station by itself, and CQ when idle ('CL-039-05', 'CL-097-08', 'CL-097-11'); a
-             station the operator double-clicks it calls before its own choice ('CL-039-37'); it
-             leaves a station that has not answered for one that calls the station ('CL-039-36'); it
-             chooses the Tx offset of its CQ among the free slots and moves it between the calls
-             ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
-             ('CL-098-08'). What the operator cannot do meanwhile, 'CL-039-35' says. What it does
-             when switched on and what switches it off are 'CL-039-22' and 'CL-081-01'; whom to
-             call is ranking's ('CL-039-02'), with who hears the station from the spots the band
-             picture takes from PSK Reporter ('CL-039-20') over the pskSpots connection
-             ('CL-039-27'). */
+        doc /* When the operator switches Auto on at a station, that station MUST work one QSO
+             after another by itself under any operating strategy or contest. Auto stops when the
+             operator switches it off or an emergency halt occurs. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WsjtRustStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }

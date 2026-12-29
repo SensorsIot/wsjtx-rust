@@ -7,7 +7,7 @@ use crate::prelude::*;
 const TAPPED: u32 = 5;
 
 /// A highlight other than the one the fixtures give.
-const OTHER_HIGHLIGHT: &str = "#66ccff";
+const OTHER_HIGHLIGHT: &str = "#AACCFF";
 
 /// How far down the page is scrolled, in CSS pixels.
 fn scrolled(page: &mut Page) -> f64 {
@@ -20,10 +20,7 @@ fn has_focus(page: &mut Page, row: &str) -> bool {
     page.eval(&script) == Json::Bool(true)
 }
 
-/// On a phone the operator taps a row of Band Activity and scrolls on to another one. When the
-/// tapped row, now out of sight, gets another highlight, the page stays under his finger; else he
-/// would tap, and call, a station he did not choose. The row keeps the focus, so that he does not lose
-/// his place at a keyboard.
+// A changed highlight must preserve focus and scroll so the next tap reaches the intended station.
 // Proves: TC-010-047
 #[test]
 fn on_a_phone_the_page_stays_when_the_tapped_row_scrolled_out_of_sight_changes() {

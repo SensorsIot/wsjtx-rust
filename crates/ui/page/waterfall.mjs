@@ -11,7 +11,7 @@
 import { ask, button, isStepOf, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText, sizeOf } from "./dom.mjs";
 import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
 
-/** The end of the frequency scale ('CL-006-08'), in Hz. */
+/** The end of the frequency scale, in Hz. */
 const SCALE_HZ = 3000;
 /** The distance of the ruler's ticks with a number, in Hz. */
 const TICK_HZ = 200;
@@ -163,6 +163,8 @@ export function buildWaterfall(place, change) {
 
   /** The segments from the top down: rows, gaps and whole runs of transmit rows, each with its
    * height, until the canvas is full. */
+  // WSJT-X suspends audio input while transmitting. Mark each transmit run here so its
+  // absence of receive data cannot be mistaken for lost audio or a quiet band.
   function segments(full) {
     const found = [];
     let used = 0;
@@ -415,6 +417,9 @@ export function buildWaterfall(place, change) {
     const bar = barAt(at);
     if (bar && !auto && isPlainPress(event)) setOffset("tx", true, bar.wsjtRustLoHz);
   };
+  // WSJT-X also uses right-click for Tx and Ctrl-click or a right double-click for both.
+  // Keep Rx and Tx gestures separate so moving one cannot retune the other. A free slot
+  // offers its low edge directly, without asking the QSO to pick a different slot.
   const clickStage = (event, clientX) => {
     if (auto || event.target.closest(".corner")) return;
     if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -531,7 +536,7 @@ export function buildWaterfall(place, change) {
     divider.addEventListener("pointercancel", end);
   });
 
-  /** The strip, in one line ('CL-050-01'). */
+  /** The offset controls. */
   function buildStrip() {
     const element = el("div", { class: "strip" });
     const controls = [];
@@ -644,6 +649,8 @@ export function buildWaterfall(place, change) {
       const nextBand = values.get("band");
       const nextMode = values.get("operating_mode");
       const isOther = (last, next) => last !== undefined && next !== undefined && last !== next;
+      // WSJT-X keeps the plot when setRxBand changes its label. Clear rows on a band or mode
+      // change so old signals cannot be mistaken for activity on the new band or mode.
       const isEmptied = isOther(band, nextBand) || isOther(mode, nextMode);
       const otherRows = before && settings && before.waterfall_rows !== settings.waterfall_rows;
       if (isEmptied || otherRows) {
@@ -697,12 +704,14 @@ export const TRANSMIT_COLOUR = Object.freeze([96, 0, 0]);
  * @property {number} gain_db
  * @property {boolean} flattened whether the setting flatten was on when the row came; a row keeps it */
 
-/** The level that is black ('CL-054-02'): the reference of a row that is not flattened stands in dB
+/** The level that is black: the reference of a row that is not flattened stands in dB
  * above -120 dBFS, as every level does. */
 const blackOf = (display) =>
   (display.flattened ? 0 : LEVEL_MAX + DISPLAY_LEVELS.REFERENCE_DBFS) - display.zero_db;
 
-/** The colour index of each level of a row, 0 to 255 ('CL-054-02'): 0 at black and below it, 255 at
+// WSJT-X multiplies levels by Gain to brighten the plot. Here Gain is a span in dB,
+// so increasing it weakens colours and lets the operator compare a wider range of levels.
+/** The colour index of each level of a row, 0 to 255: 0 at black and below it, 255 at
  * gain_db above black and higher, and between them the share of gain_db in 255ths, rounded to the
  * nearest whole number. Black is the level -zero_db for a flattened row, else 35 - zero_db.
  * @param {Uint8Array} levels

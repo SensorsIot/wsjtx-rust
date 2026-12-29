@@ -500,7 +500,7 @@ fn receive_four_periods(
                 m.frequency_hz.round() as i64,
                 m.content,
             );
-            // The row's columns: UTC, dB, DT, Freq and Message ('CL-010-09', RowColumn).
+            // The received row in crates/ui/page/lists.mjs needs UTC, dB, DT, frequency and message.
             assert_eq!(m.period_start_ms, start, "the UTC of {m:?}");
             assert!(m.dt_s.is_finite(), "the DT of {m:?}");
             assert!(

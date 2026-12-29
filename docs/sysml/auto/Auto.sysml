@@ -7,7 +7,6 @@ package WsjtRustAuto {
     private import WsjtRustManualSelector::ManualChoicePort;
     private import WsjtRustQSO::PeriodParity;
     private import WsjtRustQSO::TxChoice;
-    private import WsjtRustQSO::FreeSlotChoiceLimits;
     private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustSettings::SettingsPort;
     private import WsjtRustSettings::OperatingStrategy;
@@ -17,6 +16,7 @@ package WsjtRustAuto {
     private import WsjtRustRanking::RankedListPort;
 
     part def Auto {
+        doc /* The station's optional source of QSO starts ('FR-032'). */
         @ImplementedIn {
             module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
                 + "crates/auto/src/part.rs; crates/auto/src/periods.rs; "
@@ -44,21 +44,18 @@ package WsjtRustAuto {
         attribute heardBy : String[0..*];
         attribute sendingPSKSpots : String[0..*];
 
-        attribute freeSlotChoiceLimits : FreeSlotChoiceLimits;
-        attribute moveOffLimits : MoveOffLimits;
         attribute waitReason : WaitReason[0..1] {
-            doc /* Why Auto starts nothing; absent with no context reason. Auto owns it. */
+            doc /* The first applicable reason for waiting, absent when free to start. */
         }
         attribute cqPauseLeft : Integer[0..1] {
-            doc /* The lists left of the CQ pause; absent without one. Auto owns it. */
+            doc /* Lists left in the CQ pause, absent outside it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The Tx offset Auto chose last ('CL-039-09'); absent before the first and in a QSO
-                   with a station until Auto moves it there. Auto owns it. */
+            doc /* The last choice, including an unchanged offset. Absent at switch-on and
+                   from the start of a QSO with a station until Auto makes another choice. */
         }
         attribute nextStation : NextStation[0..1] {
-            doc /* The station the operator chose, while he waits for his call and after one that
-                   began nothing ('CL-039-37'); absent from the call that begins. Auto owns it. */
+            doc /* The waiting choice or its refusal, absent once the call begins. */
         }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
@@ -68,9 +65,7 @@ package WsjtRustAuto {
     }
 
     port def AutoStatusPort {
-        doc /* Written from Auto's side: why it waits, the CQ pause, the Tx offset it chose and the
-               next station go out; the drop of the next station comes in. The controls use the
-               conjugate. */
+        doc /* The controls show Auto's status and can cancel the next station. */
         out attribute waitReason : WaitReason[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
@@ -82,18 +77,17 @@ package WsjtRustAuto {
         @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute startRefusal : StartRefusal[0..1] {
-            doc /* Why the call of him began nothing: he waits no more. Absent while he waits. */
+            doc /* Absent while waiting. A refusal ends the wait. */
         }
     }
 
     item def DropNextStation {
-        doc /* The operator drops the next station; without one it changes nothing. */
+        doc /* Cancel the displayed choice, if any. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     port def AutoJournalPort {
-        doc /* Written from Auto's side: what Auto does and why goes out, for the journal
-               ('CL-039-38'). The shack uses the conjugate. */
+        doc /* The shack records Auto's decisions and their outcomes ('CL-039-38'). */
         @BuildStatus { build = BuildProgress::built; }
         out attribute waitReason : WaitReason[0..1];
         out item autoStart : AutoStart;
@@ -105,15 +99,14 @@ package WsjtRustAuto {
         doc /* A call or a CQ Auto has asked the QSO for, and why. */
         @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String[0..1] {
-            doc /* The station called; absent for a CQ. */
+            doc /* The station called, absent for a CQ. */
         }
         attribute startReason : AutoStartReason;
         attribute startRefusal : StartRefusal[0..1] {
-            doc /* Why it began nothing; absent where it began. */
+            doc /* Absent for an accepted start. */
         }
         attribute answersRepeat : Boolean {
-            doc /* It began the answer to a repeat of the station logged last, which is no QSO
-                   ('CL-010-42'). */
+            doc /* The start answered a repeat without opening a QSO ('CL-010-42'). */
         }
     }
 
@@ -121,65 +114,65 @@ package WsjtRustAuto {
         doc /* Why Auto calls a station or CQ. */
         @BuildStatus { build = BuildProgress::built; }
         enum chosenByOperator {
-            doc /* The next station, or one called at the double-click ('CL-039-37'). */
+            doc /* An immediate or deferred double-click. */
         }
         enum callsStation {
-            doc /* He calls the station, and Auto leaves for him one that has not answered
-                   ('CL-039-36'). */
+            doc /* Another station calls the shack before the first answers ('CL-039-36'). */
         }
         enum answersCQ {
-            doc /* He calls the station during Auto's CQ ('CL-097-08'). */
+            doc /* A station calls the shack during CQ. */
         }
         enum topLine {
-            doc /* He stands in the top line, and none of the others applies ('CL-039-05'). */
+            doc /* The first row when no other reason applies. */
         }
         enum nothingToCall {
-            doc /* Of a CQ alone ('CL-097-08', 'CL-097-11'). */
+            doc /* An idle CQ. */
         }
     }
 
     item def NextStationWaits {
-        doc /* The next station waits for his call, and for what: the QSO in progress, else the
-               context reason, else the next list ('CL-039-37'). */
+        doc /* The choice awaits the QSO named by qsoWith, the waitReason clearing, or the next
+               list if both are absent. */
         @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
-        attribute qsoWith : String[0..1] {
-            doc /* The other station of the QSO in progress he waits for. */
-        }
+        attribute qsoWith : String[0..1];
         attribute waitReason : WaitReason[0..1];
     }
 
     item def NextStationDropped {
-        doc /* A station the operator chose is not called, and why. */
+        doc /* A choice dismissed without a start request. */
         @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         attribute dropReason : DropReason;
     }
 
     enum def DropReason {
-        doc /* Why a station the operator chose is not called ('CL-039-37'). */
+        doc /* Why Auto dismissed the choice ('CL-039-37'). */
         @BuildStatus { build = BuildProgress::built; }
         enum droppedByOperator {
-            doc /* His cancel or his Halt QSO. */
+            doc /* Cancel or Halt QSO. */
         }
         enum otherChosen;
         enum autoOff;
         enum workedAlready {
-            doc /* He is the other station of the answered QSO in progress: nothing changes. */
+            doc /* The operator chose the station that has already answered in this QSO. */
         }
     }
 
     enum def WaitReason {
-        doc /* The context reasons, in their order. */
-        enum noReceive;
-        enum callsignOrGridUnusable;
-        enum activitySet;
-        enum offBand;
+        doc /* Reasons in order of precedence. */
+        enum noReceive {
+            doc /* Receive is not ready. */
+        }
+        enum callsignOrGridUnusable {
+            doc /* A nonstandard callsign or a grid locator too short for the activity. */
+        }
+        enum activitySet {
+            doc /* A special activity without a selected contest. */
+        }
+        enum offBand {
+            doc /* Ranking marked the last new complete list off band. */
+        }
         enum noQSOExchange;
-    }
-
-    attribute def MoveOffLimits {
-        doc /* A signal report above clearlyHeardDb is heard clearly. */
-        attribute clearlyHeardDb : Integer = -5;
     }
 }

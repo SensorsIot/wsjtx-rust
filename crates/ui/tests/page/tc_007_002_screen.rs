@@ -22,7 +22,7 @@ fn place_in(page: &mut Page, window: Window, inside: &str) -> [f64; 4] {
     [0, 1, 2, 3].map(|at| number(&numbers[at]))
 }
 
-/// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
+/// The wide layout has the waterfall across the top, Band Activity
 /// below it with Rx Frequency to its right, the controls below the two lists.
 #[track_caller]
 fn assert_wide_places(page: &mut Page, window: Window) {
@@ -65,10 +65,8 @@ fn shown_whole(window: Window) -> Page {
     page
 }
 
-/// The base run, in a window of 1366x800: the four parts in their places without scrolling, the tab
-/// label of Tx on, the theme dark.
-// Proves: TC-007-002-P, TC-007-002-E
-// Factor: base
+// The operator must be able to reach the intended control in the whole operating window.
+// Proves: TC-007-002
 #[test]
 fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
     let mut page = shown_whole(Window::Wide);
@@ -81,9 +79,8 @@ fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
     assert!(!page.visible(&a(&line("not_ready"))), "receive is ready");
 }
 
-/// The window has room for all the layout needs, so nothing is smaller than it is laid out.
-// Proves: TC-007-002-E
-// Factor: window=roomy
+// At full size every control must remain visible and respond where it is drawn.
+// Proves: TC-007-002
 #[test]
 fn a_window_of_the_full_size_shows_everything_whole_at_full_size() {
     let mut page = shown_whole(Window::Roomy);
@@ -91,8 +88,8 @@ fn a_window_of_the_full_size_shows_everything_whole_at_full_size() {
     assert!((fraction - 1.0).abs() < 1e-6, "{fraction} of full size");
 }
 
-// Proves: TC-007-002-P
-// Factor: window=narrower
+// Narrowing the window must leave each control under its own click target.
+// Proves: TC-007-002
 #[test]
 fn a_window_narrower_than_the_least_wide_shows_everything_side_by_side() {
     shown_whole(Window::Narrower);
@@ -108,28 +105,28 @@ fn assert_whole_and_smaller(window: Window) {
     assert!(share < 0.99, "{window:?}: {share} of full size");
 }
 
-// Proves: TC-007-002-P
-// Factor: window=small
+// In a small window the operator must still be able to hit the intended control.
+// Proves: TC-007-002
 #[test]
 fn a_small_window_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Small);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=smallest
+// At the smallest size a click must still reach the control the operator sees.
+// Proves: TC-007-002
 #[test]
 fn the_smallest_window_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Smallest);
 }
 
-// Proves: TC-007-002-P
-// Factor: window=detached
+// A detached station must remain operable when its window shrinks.
+// Proves: TC-007-002
 #[test]
 fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Detached);
 }
 
-/// Every line CL-010-16 names comes, the next station with the reason of its refused call among
+/// Every status line appears, the next station with the reason of its refused call among
 /// them: everything still stands whole and keeps its size, also once a line has gone again. Else the
 /// rows move under the pointer, and the operator clicks another station than the one he sees.
 #[track_caller]
@@ -152,57 +149,56 @@ fn assert_all_lines_change_no_size(window: Window) {
     );
 }
 
-/// The rows stay under the pointer in a wide window.
+// Showing all status lines must leave the controls under the pointer in a wide window.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_wide_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Wide);
 }
 
-/// The rows stay under the pointer where everything has its full size.
+// At full size new status lines must leave room for the operator to read the rows.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_window_of_the_full_size_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Roomy);
 }
 
-/// The rows stay under the pointer in a narrower window.
+// In a narrow window a new status must not shift a control during a click.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_narrower_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Narrower);
 }
 
-/// The rows stay under the pointer in a small window.
+// The operator needs the same targets when more status lines appear in a small window.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_small_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Small);
 }
 
-/// The rows stay under the pointer in the smallest window, where room is least.
+// At the smallest size the operator must still see each status without losing a control.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_the_smallest_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Smallest);
 }
 
-/// The rows stay under the pointer in the window of a detached station.
+// A detached station needs steady controls while its status changes.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Detached);
 }
 
-/// Band Activity may show fewer rows; the rest keeps its size and stands whole.
+// On a touch device status updates must leave the intended target under the finger.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::TouchAtMin);
 }
 
-/// A second QSO in a row with a station gives no entry. The operator is told so for as long as a
-/// logged QSO is shown, and never that it was logged; else he looks for an entry that is not there.
+// The operator must be able to distinguish a repeated contact from a new log entry.
 // Proves: TC-007-002
 #[test]
 fn a_qso_in_a_row_shows_that_the_station_is_in_the_log_already_and_not_that_it_was_logged() {
@@ -244,8 +240,7 @@ fn cell_places(page: &mut Page, window: Window) -> Vec<String> {
     places
 }
 
-/// The mark is a column of its own in every window. Else a mark that comes with a spot covers the message
-/// or pushes it aside, and the operator misreads the callsign or taps another row.
+// A hearing report must not hide a callsign or move a row under the pointer.
 // Proves: TC-007-002
 #[test]
 fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
@@ -271,9 +266,7 @@ fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
         let entity = longest.dxcc_entity.as_mut().expect("a DXCC entity");
         entity.shown_name = "Saint Peter and Saint Paul Rocks Islands".into();
         longest.grid_distance.as_mut().expect("a distance").km = 19_999;
-        for item in period(T0, messages) {
-            page.item(A, item);
-        }
+        page.items(A, period(T0, messages));
         let before = cell_places(&mut page, window);
 
         // All rows are in FN42: one receiver marks each, and the station of row 2 is a receiver itself.
@@ -320,10 +313,8 @@ fn a_mark_that_comes_or_goes_moves_and_cuts_no_field_of_a_row_in_any_window() {
     }
 }
 
-/// Settings is open over the screen: it is as much smaller as everything else, lies in the window and
-/// changes the size of nothing.
-// Proves: TC-007-002-E
-// Factor: window=smallest; an open overlay, from the requirement
+// Opening a panel must leave its controls aligned with the rest of the scaled page.
+// Proves: TC-007-002
 #[test]
 fn an_open_overlay_is_smaller_in_the_same_measure_and_changes_the_size_of_nothing() {
     let window = Window::Smallest;
@@ -350,10 +341,8 @@ fn an_open_overlay_is_smaller_in_the_same_measure_and_changes_the_size_of_nothin
     assert_eq!(fraction(&mut page), before, "the size of the rest");
 }
 
-/// Where a window shows everything at a fraction of its full size, one larger by that fraction in
-/// both directions has room for all at full size, and one 5 % smaller than that has not.
-// Proves: TC-007-002-E
-// Factor: window=small; as large as everything needs and 5 % smaller, from the requirement
+// The page must use the available room so the operator can read the controls.
+// Proves: TC-007-002
 #[test]
 fn everything_becomes_no_smaller_than_it_must_to_fit() {
     let full = full_size();
@@ -373,8 +362,8 @@ fn everything_becomes_no_smaller_than_it_must_to_fit() {
     assert!(without < 0.99, "{without} in a window 5 % smaller");
 }
 
-// Proves: TC-007-002-E
-// Factor: window=roomy; larger than that in both directions, from the requirement
+// Extra window space must preserve the working scale of the controls.
+// Proves: TC-007-002
 #[test]
 fn a_window_larger_than_the_full_size_shows_nothing_larger() {
     let full = full_size();
@@ -387,11 +376,8 @@ fn a_window_larger_than_the_full_size_shows_nothing_larger() {
     assert_same_size(&larger, &full, "in a larger window");
 }
 
-/// A long refusal, and several QSOs logged at once: each needs more lines than its room. The line
-/// stands whole all the same, everything is smaller while it does, and has its size again after.
-// Proves: TC-007-002-E
-// Factor: window=wide; a line that needs more room than is kept for it, from the requirement
-// Factor: window=smallest; a line that needs more room than is kept for it, from the requirement
+// Long refusals and a burst of logged contacts must remain readable in full.
+// Proves: TC-007-002
 #[test]
 fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
     let long = "The station keeps its mode while its QSO runs. ".repeat(24);
@@ -411,27 +397,23 @@ fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
         let after = heights(&mut page, window);
         assert_same_size(&after, &before, "with the line gone");
 
-        for n in 0..120 {
-            give_logged(&mut page, &format!("K{n}LOGGED"));
-        }
+        page.items(A, (0..120).map(|n| logged_item(&format!("K{n}LOGGED"))));
         let logged = page.shown_text(&a(&line("logged")));
         assert!(logged.contains("K0LOGGED") && logged.contains("K119LOGGED"));
         assert_all_whole(&mut page, window, "many QSOs logged");
     }
 }
 
-// Proves: TC-007-002-P
-// Factor: window=phone
+// A phone user must be able to reach every part without searching sideways.
+// Proves: TC-007-002
 #[test]
 fn a_window_of_a_phone_stacks_the_parts_and_never_scrolls_sideways() {
     let mut page = Window::Phone.open();
     assert_stacked(&mut page);
 }
 
-/// On a touch device exactly minWidthPx by minHeightPx is the edge: the parts stand side by side, all
-/// at once, and nothing is smaller than at full size.
-// Proves: TC-007-002-E
-// Factor: window=touchAtMin
+// At the touch boundary all parts must fit so the operator can still see the rows.
+// Proves: TC-007-002
 #[test]
 fn a_touch_device_of_the_least_size_shows_the_parts_side_by_side() {
     let window = Window::TouchAtMin;
@@ -448,11 +430,8 @@ fn high_waterfall(px: i64) -> ShackValue {
     display_with(|d| d.signal_height_px = Some(px))
 }
 
-/// On a touch device the waterfall takes more and more of the window. As long as there is room for a
-/// row of Band Activity the page does not scroll; then it does, up and down alone. No part covers
-/// another before or after.
-// Proves: TC-007-002-E
-// Factor: window=touchAtMin; the highest waterfall that leaves a row and one higher, from the requirement
+// With a tall waterfall the operator must still be able to scroll to a station.
+// Proves: TC-007-002
 #[test]
 fn a_waterfall_that_leaves_no_row_makes_the_page_of_a_touch_device_scroll() {
     let window = Window::TouchAtMin;
@@ -504,23 +483,23 @@ fn assert_stacked(page: &mut Page) {
     assert_eq!(page.eval("__wsjtRust.scrollsSideways()"), Json::Bool(false));
 }
 
-// Proves: TC-007-002-E
-// Factor: window=touchNarrow
+// Just below the touch width limit the operator must retain access to each part.
+// Proves: TC-007-002
 #[test]
 fn a_touch_device_one_pixel_narrower_than_the_least_wide_stacks_the_parts() {
     let mut page = Window::TouchNarrow.open();
     assert_stacked(&mut page);
 }
 
-// Proves: TC-007-002-E
-// Factor: window=touchLow
+// Just below the touch height limit the operator must retain access to each part.
+// Proves: TC-007-002
 #[test]
 fn a_touch_device_one_pixel_lower_than_the_least_high_stacks_the_parts() {
     let mut page = Window::TouchLow.open();
     assert_stacked(&mut page);
 }
 
-/// The operator sees that his station hears nothing and why; else he takes it for a quiet band.
+// A receive fault must explain itself without suggesting other station failures.
 // Proves: TC-007-002
 #[test]
 fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
@@ -538,7 +517,7 @@ fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
     }
 }
 
-/// Until receive has told whether it is ready, the operator is not told that his station hears.
+// Missing readiness must not lead the operator to believe receive is ready.
 // Proves: TC-007-002
 #[test]
 fn a_readiness_not_given_yet_shows_as_not_known_and_never_as_ready() {
@@ -571,8 +550,8 @@ fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: Option
     assert_eq!(post.station_act(), StationAct::ChooseBand(expected));
 }
 
-// Proves: TC-007-002-P
-// Factor: selection=bandTaken
+// A band request must leave the confirmed band visible until the slice responds.
+// Proves: TC-007-002
 #[test]
 fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
     let mut page = open_base();
@@ -628,10 +607,8 @@ const SEVERAL_ENTRIES: [&str; 5] = [
     "20m · 14.090000 MHz",
 ];
 
-/// The entries stand in the order of the offers, each of a band with several with its frequency in
-/// the form of the dial frequency beside the selector.
-// Proves: TC-007-002-P
-// Factor: selection=frequencyTaken
+// Choosing among frequencies on one band must request the exact dial the operator selected.
+// Proves: TC-007-002
 #[test]
 fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given() {
     let mut page = open(base_with(several_offers(14_074_000)));
@@ -657,10 +634,8 @@ fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given(
     );
 }
 
-/// The band shows alone and is none of the entries, each of which can be chosen: with several
-/// offers of the band, and with one, whose entry reads as the band alone does.
-// Proves: TC-007-002-E
-// Factor: selection=frequencyTaken
+// Without a desired offer the operator must still be able to choose any offered frequency.
+// Proves: TC-007-002
 #[test]
 fn with_no_offer_desired_the_band_shows_alone_and_every_entry_can_be_chosen() {
     let one = StationValue::BandOffers(vec![offer("40m", 7_074_000), offer("20m", 14_074_000)]);
@@ -695,8 +670,8 @@ fn with_no_offer_desired_the_band_shows_alone_and_every_entry_can_be_chosen() {
     }
 }
 
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused
+// A refused frequency must leave the known choice in place and explain the refusal.
+// Proves: TC-007-002
 #[test]
 fn a_frequency_refused_leaves_the_entry_before_and_shows_why_in_words() {
     for (refusal, literal) in [
@@ -718,8 +693,8 @@ fn a_frequency_refused_leaves_the_entry_before_and_shows_why_in_words() {
     }
 }
 
-// Proves: TC-007-002-P
-// Factor: selection=modeTaken
+// The operator must see the confirmed mode while a mode request is pending.
+// Proves: TC-007-002
 #[test]
 fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
     let mut page = open_base();
@@ -739,8 +714,8 @@ fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
     );
 }
 
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused
+// A band refusal must remain readable until the operator makes another request.
+// Proves: TC-007-002
 #[test]
 fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     let mut page = open_base();
@@ -787,9 +762,8 @@ fn refusal_words(page: &mut Page, literal: &str) -> String {
     in_words(page, "band_refusal", literal)
 }
 
-/// The slice twin gives nothing at the second refusal, since its value has not changed.
-// Proves: TC-007-002-N
-// Factor: selection=bandRefusedAgain
+// Repeating a refused band choice must still tell the operator why it failed.
+// Proves: TC-007-002
 #[test]
 fn a_band_refused_again_for_the_same_reason_shows_it_again() {
     let mut page = open_base();
@@ -805,8 +779,8 @@ fn a_band_refused_again_for_the_same_reason_shows_it_again() {
     assert_eq!(page.posts().len(), 2);
 }
 
-// Proves: TC-007-002-P
-// Factor: selection=bandTakenAfterRefusal
+// An accepted band change must clear the old reason so it cannot be mistaken for a failure.
+// Proves: TC-007-002
 #[test]
 fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
     let mut page = open_base();
@@ -823,10 +797,8 @@ fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
     assert_eq!(result_of(&mut page, A), "");
 }
 
-/// Also a refusal that follows an absent one, until the next request; a change after that request
-/// shows nothing.
-// Proves: TC-007-002-P
-// Factor: selection=bandRefused; the changes of the refusal, from the requirement
+// A delayed band outcome must reach the operator while it still concerns the last request.
+// Proves: TC-007-002
 #[test]
 fn the_result_line_follows_the_band_refusal_until_the_next_request() {
     let mut page = open_base();
@@ -854,9 +826,8 @@ fn the_result_line_follows_the_band_refusal_until_the_next_request() {
     assert_eq!(result_of(&mut page, A), "", "no answer to a ChooseBand");
 }
 
-/// Another page chose the band.
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused; no request in this StationUI, from the requirement
+// A choice made elsewhere must not look like a refusal of this operator's last action.
+// Proves: TC-007-002
 #[test]
 fn a_band_refusal_without_a_band_chosen_here_shows_nothing() {
     let mut page = open_base();
@@ -864,8 +835,8 @@ fn a_band_refusal_without_a_band_chosen_here_shows_nothing() {
     assert_eq!(result_of(&mut page, A), "");
 }
 
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused; the link does not take the request, from the requirement
+// If the link refuses a band request its explanation must take precedence over an old radio refusal.
+// Proves: TC-007-002
 #[test]
 fn a_choose_band_the_link_refuses_shows_the_links_message_and_no_band_refusal() {
     let refusal = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
@@ -887,8 +858,8 @@ fn on_a_new_socket(page: &mut Page, opening: &Opening) {
     page.give_opening(opening);
 }
 
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused; the page's new socket, from the requirement
+// Reconnecting must not present a stale band refusal as an answer to a fresh action.
+// Proves: TC-007-002
 #[test]
 fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     let mut page = open_base();
@@ -908,10 +879,8 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     assert_eq!(result_of(&mut page, A), words);
 }
 
-/// The opening of the new socket comes slowly. Until it is whole nothing of it shows, neither that
-/// the page is connected nor the refusal it brings, which is another one.
-// Proves: TC-007-002-N
-// Factor: selection=bandRefused; the slow opening of the page's new socket, from the requirement
+// The operator must keep the last refusal until the incoming state is complete.
+// Proves: TC-007-002
 #[test]
 fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
     let mut page = open_base();
@@ -940,9 +909,8 @@ fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
     assert_eq!(result_of(&mut page, A), "", "the whole opening has come");
 }
 
-/// Each line is of its own StationUI alone: its refusal, and the request that empties it.
-// Proves: TC-007-002-P
-// Factor: selection=bandRefused; two StationUIs on the page, from the requirement
+// A request at one station must not erase the reason another station refused a call.
+// Proves: TC-007-002
 #[test]
 fn two_station_uis_on_a_page_have_each_its_own_result_line() {
     const B: StationLetter = StationLetter::B;
@@ -998,8 +966,8 @@ type Start = (&'static str, fn(&mut Page));
 
 const STARTS: [Start; 2] = [("start_cq", press_cq), ("station_chosen", double_click_row)];
 
-// Proves: TC-007-002-N
-// Factor: startAsked=refused
+// A refused CQ or row selection must tell the operator why the call did not start.
+// Proves: TC-007-002
 #[test]
 fn a_start_refused_shows_its_reason_in_words_in_the_result_line() {
     for (name, start) in STARTS {
@@ -1015,8 +983,8 @@ fn a_start_refused_shows_its_reason_in_words_in_the_result_line() {
     }
 }
 
-// Proves: TC-007-002-N
-// Factor: startAsked=refusedAgain
+// The operator needs the reason again if another attempt to start a call fails.
+// Proves: TC-007-002
 #[test]
 fn a_start_refused_again_for_the_same_reason_shows_it_again() {
     for (name, start) in STARTS {
@@ -1034,8 +1002,8 @@ fn a_start_refused_again_for_the_same_reason_shows_it_again() {
     }
 }
 
-// Proves: TC-007-002-N
-// Factor: selection=modeRefused
+// A mode refusal must explain why the station kept its operating mode.
+// Proves: TC-007-002
 #[test]
 fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
     let mut page = open_base();
@@ -1057,11 +1025,10 @@ fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
     );
 }
 
-/// The text a control disabled by Auto carries ('CL-010-16').
+/// The reason shown when Auto disables a control.
 const AUTO_TITLE: &str = "Auto is on: switch Auto off first";
 
-/// The operator sees what he cannot do while Auto is on and how he gets it back, and he can always
-/// stop.
+// Auto must prevent conflicting manual actions while leaving the operator able to stop it.
 // Proves: TC-007-002
 #[test]
 fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_stay() {
@@ -1114,8 +1081,8 @@ fn with_rows() -> Page {
     page
 }
 
-// Proves: TC-007-002-P
-// Factor: erase=click
+// A single Erase must leave the stations available for selection in Band Activity.
+// Proves: TC-007-002
 #[test]
 fn erase_empties_rx_frequency_alone() {
     let mut page = with_rows();
@@ -1140,8 +1107,8 @@ fn erase_empties_rx_frequency_alone() {
     page.assert_no_post();
 }
 
-// Proves: TC-007-002-P
-// Factor: erase=doubleClick
+// A double Erase must clear both local lists without sending a station command.
+// Proves: TC-007-002
 #[test]
 fn a_double_click_on_erase_empties_band_activity_too() {
     let mut page = with_rows();
@@ -1170,24 +1137,24 @@ fn tab_label(
     (shown, format!("A · 20m · {}", page.word("TX_LINE", name)))
 }
 
-// Proves: TC-007-002-P
-// Factor: tabLabel=onAuto
+// The operator needs to see which station has Auto and transmit permission.
+// Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_on_auto() {
     let (shown, expected) = tab_label(TransmitCondition::OnAuto, None, "on_auto");
     assert_eq!(shown, expected);
 }
 
-// Proves: TC-007-002-P
-// Factor: tabLabel=off
+// The tab must warn the operator when a station cannot transmit.
+// Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_off() {
     let (shown, expected) = tab_label(TransmitCondition::Off, None, "off");
     assert_eq!(shown, expected);
 }
 
-// Proves: TC-007-002-P
-// Factor: tabLabel=halted
+// A halted station must tell the operator the cause even from another tab.
+// Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_halted_with_its_cause_in_words() {
     let (shown, template) = tab_label(
@@ -1202,8 +1169,8 @@ fn the_tab_label_shows_halted_with_its_cause_in_words() {
     assert!(!cause.is_empty() && !cause.contains('<') && !cause.contains("operatorAsked"));
 }
 
-// Proves: TC-007-002-P
-// Factor: tabLabel=sliceNotLive
+// The tab must distinguish an unavailable slice from a station ready to transmit.
+// Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_slice_not_live() {
     let (shown, expected) = tab_label(TransmitCondition::SliceNotLive, None, "slice_not_live");
@@ -1215,15 +1182,15 @@ fn theme_shown(theme: Theme) -> Option<String> {
     page.attr("body", "data-theme")
 }
 
-// Proves: TC-007-002-P
-// Factor: theme=day
+// The operator's daylight choice must apply to the page for use in bright light.
+// Proves: TC-007-002
 #[test]
 fn the_theme_day_is_the_setting_day() {
     assert_eq!(theme_shown(Theme::Day).as_deref(), Some("day"));
 }
 
-// Proves: TC-007-002-P
-// Factor: theme=night
+// The operator's night choice must apply to the page for use in low light.
+// Proves: TC-007-002
 #[test]
 fn the_theme_night_is_the_setting_night() {
     assert_eq!(theme_shown(Theme::Night).as_deref(), Some("night"));
