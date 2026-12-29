@@ -1,12 +1,4 @@
 //! TC-042-001 'Each key WorkedBefore or not, by scope and basis', verifying CL-042-01.
-//!
-//! What ranking judges is seen in the filter line notNew of CL-097-02: a CQ whose WorkedBefore
-//! thing is not WorkedBefore passes as a candidate; one that is WorkedBefore is notNew.
-//!
-//! Base run: the strategy asks for the DXCCEntity not WorkedBefore on this band by the basis
-//! notConfirmed. The shack log holds a confirmed QSO with another Japanese station on 40m
-//! (JA2ABC, PM95) and a QSO not confirmed with a third on 20m in FT8 (JA4GHI, PM97); the CQ is
-//! of JA3DEF from PM96 on 20m.
 
 mod common;
 
@@ -51,14 +43,17 @@ fn with_thing(thing: WorkedBeforeThing) -> Setup {
     setup
 }
 
-// Proves: TC-042-001-P
+// A country still awaiting confirmation must remain a choice for an operator seeking
+// confirmation.
+// Proves: TC-042-001
 #[test]
 fn dxcc_entity_worked_on_the_band_but_not_confirmed_is_not_worked_before() {
     assert_not_worked_before(&rank(base(), cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: means=notWorked
-// Proves: TC-042-001-P
+// An operator seeking an unworked country must not be offered one already worked without
+// confirmation.
+// Proves: TC-042-001
 #[test]
 fn by_the_basis_not_worked_a_worked_dxcc_entity_is_worked_before() {
     let mut setup = base();
@@ -66,8 +61,8 @@ fn by_the_basis_not_worked_a_worked_dxcc_entity_is_worked_before() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: per=ever
-// Proves: TC-042-001-P
+// A confirmation on another band must count toward an award that accepts any band.
+// Proves: TC-042-001
 #[test]
 fn in_scope_ever_a_confirmed_qso_on_another_band_counts() {
     let mut setup = base();
@@ -75,8 +70,8 @@ fn in_scope_ever_a_confirmed_qso_on_another_band_counts() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: per=bandOperatingMode
-// Proves: TC-042-001-P
+// An FT4 confirmation must leave a country available to an operator seeking it in FT8.
+// Proves: TC-042-001
 #[test]
 fn in_scope_band_operating_mode_only_that_band_in_that_mode_counts() {
     let mut setup = base();
@@ -94,8 +89,9 @@ fn in_scope_band_operating_mode_only_that_band_in_that_mode_counts() {
     assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: thingChecked=callsignChecked
-// Proves: TC-042-001-P
+// A confirmation for another station in the same country must leave the requested callsign
+// available.
+// Proves: TC-042-001
 #[test]
 fn callsign_key_is_the_stations_own_callsign() {
     let setup = with_thing(WorkedBeforeThing::CallsignKey);
@@ -110,8 +106,8 @@ fn callsign_key_is_the_stations_own_callsign() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: thingChecked=gridChecked
-// Proves: TC-042-001-P
+// A confirmed subsquare must prevent the operator from chasing its four-character square again.
+// Proves: TC-042-001
 #[test]
 fn grid_key_is_the_first_four_characters_of_the_messages_grid_locator() {
     let setup = with_thing(WorkedBeforeThing::GridKey);
@@ -126,8 +122,8 @@ fn grid_key_is_the_first_four_characters_of_the_messages_grid_locator() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: thingChecked=prefixChecked
-// Proves: TC-042-001-P
+// A different callsign with the same confirmed prefix brings no new prefix to the operator.
+// Proves: TC-042-001
 #[test]
 fn prefix_key_is_the_prefix_of_the_stations_callsign() {
     let setup = with_thing(WorkedBeforeThing::Prefix);
@@ -140,8 +136,8 @@ fn prefix_key_is_the_prefix_of_the_stations_callsign() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: missing=noDXCCEntity
-// Proves: TC-042-001-N
+// An unknown country must not be offered as a new country.
+// Proves: TC-042-001
 #[test]
 fn no_dxcc_entity_claims_not_worked_before_of_no_dxcc_key() {
     let mut setup = base();
@@ -149,8 +145,8 @@ fn no_dxcc_entity_claims_not_worked_before_of_no_dxcc_key() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: missing=noBand
-// Proves: TC-042-001-N
+// An unknown band gives the operator no evidence that a country is new on this band.
+// Proves: TC-042-001
 #[test]
 fn unknown_band_claims_nothing_in_scope_this_band() {
     let mut setup = base();
@@ -158,16 +154,16 @@ fn unknown_band_claims_nothing_in_scope_this_band() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: thingChecked=gridChecked, missing=noGrid
-// Proves: TC-042-001-N
+// A station sending no grid locator must not be offered as a new square.
+// Proves: TC-042-001
 #[test]
 fn message_without_grid_claims_no_grid_key() {
     let setup = with_thing(WorkedBeforeThing::GridKey);
     assert_worked_before(&rank(setup, cq("JA3DEF", None)));
 }
 
-// Factor: thingChecked=gridChecked, missing=gridlessOtherStation
-// Proves: TC-042-001-N
+// A missing locator in the log makes a claim of a new square for that callsign unsafe.
+// Proves: TC-042-001
 #[test]
 fn record_with_the_station_without_grid_claims_no_grid_key() {
     let mut setup = with_thing(WorkedBeforeThing::GridKey);
@@ -177,8 +173,9 @@ fn record_with_the_station_without_grid_claims_no_grid_key() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: thingChecked=cqZone, ituZone, continent
-// Proves: TC-042-001-P
+// The operator must still be offered a new ITU zone when the continent and CQ zone are already
+// confirmed.
+// Proves: TC-042-001
 #[test]
 fn zone_and_continent_keys_come_from_the_dxcc_entity() {
     // Korea: continent AS and CQ zone 25 as Japan, ITU zone 44 where Japan has 45.

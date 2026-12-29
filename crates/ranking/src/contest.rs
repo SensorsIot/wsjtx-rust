@@ -46,6 +46,9 @@ pub(crate) struct Count {
     pub tally: ContestTally,
 }
 
+// The WSJT-X Cabrillo log shows a QSO count until reset and checks duplicates by call
+// and band. Our stations need a common score. Apply the selected contest's scoring
+// and duplicate rules to the shared log from selection time so earlier events do not count.
 impl Count {
     /// The count of the records under the contest selected at `selected_at`.
     pub(crate) fn new(

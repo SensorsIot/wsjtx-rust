@@ -135,8 +135,7 @@ impl WhyText {
     pub const ON_TEXT: &str = " on ";
 }
 
-/// WsjtRustRanking::WorkedBeforeThingNames; the order of the constants is the order of the
-/// names in a candidate's why.
+/// The names in a candidate's tip, in the order set by thing_order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorkedBeforeThingNames;
 
@@ -177,8 +176,10 @@ pub struct OperatorAlertEntry {
 pub struct RankingLimits;
 
 impl RankingLimits {
+    // Dropping an old entry to make room would let Auto call a station the operator excluded.
     pub const IGNORE_LIST_MAX: usize = 20;
     pub const OPERATOR_ALERT_HISTORY_MAX: usize = 100;
+    // A shorter interval repeats alerts for a continuing CQ. A longer one can hide a return.
     pub const OPERATOR_ALERT_DEDUPE_MINUTES: i64 = 10;
 }
 
