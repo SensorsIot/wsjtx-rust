@@ -178,6 +178,9 @@ impl QsoSeam for Around {
     fn qso_active(&self) -> bool {
         self.of_qso(|q| q.qso_in_progress())
     }
+    fn answer_waiting(&self) -> bool {
+        self.of_qso(|q| q.answer_waiting())
+    }
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
     }
