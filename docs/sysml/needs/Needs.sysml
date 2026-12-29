@@ -225,6 +225,7 @@ package WsjtRustNeeds {
         require WsjtRustQSORequirements::'CL-010-41' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
         require WsjtRustStationRequirements::'CL-010-48' { in :>> station = shack.stations; }
+        require WsjtRustStationRequirements::'CL-010-52' { in :>> station = shack.stations; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
