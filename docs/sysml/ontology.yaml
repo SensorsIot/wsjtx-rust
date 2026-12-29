@@ -1604,15 +1604,16 @@ busyWith:
   is: "The callsign the other station of a QSO works while he is in another QSO."
   for: "The operator sees that he does not answer because he works someone else."
   limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
-    no other QSO, and always under the Hound. The station by which the QSO counts unanswered calls
-    is the one he was last heard sending to, which stays when busyWith is cleared."
+    no other QSO, and always under the Hound. It does not decide what
+    counts as an unanswered call; the entry unanswered call says where that stands."
   not: [OtherStation]
   source: "ours"
 
 unanswered call:
   group: value
-  is: "A call of the shack in a QSO that the other station could have answered and did not."
-  for: "The QSO gives up its station, and Auto moves its Tx offset, by one count."
+  is: "A transmission of the shack to the other station of a QSO, before or after he has answered,
+    that he could have answered and did not."
+  for: "The QSO gives up its station and Auto moves its Tx offset by the same count."
   limits: "The QSO alone counts them, by its rule 'The unanswered calls of a QSO counted'. The
     contest or the strategy holds the limits."
   source: "ours"
