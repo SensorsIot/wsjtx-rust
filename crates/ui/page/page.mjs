@@ -459,7 +459,7 @@ export function start(document, window, browser) {
     changed,
     ended(letter) {
       takeStationAway(letter);
-      // Until the shack no longer names the letter, a page opened now shows an empty StationUI there.
+      // As long as the shack names the letter, a page opened now shows an empty StationUI there.
       placeStations();
     },
     connected(isOpen) {

@@ -83,7 +83,7 @@ export function messageKey(source, number) {
  * @param {() => number} with_.now the time that passes, in ms
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
  * @param {(station: string) => void} with_.ended the station of that letter has ended, and nothing of
- *   it is shown any more; one that comes later under the letter begins empty
+ *   it is kept; one that comes later under the letter begins empty
  * @param {(connected: boolean) => void} with_.connected true once the whole opening has come, before
  *   its values are given to `changed`; false when the socket is lost
  * @param {(status: {version: string, build: string}) => void} with_.opened the whole opening has
@@ -419,7 +419,7 @@ function takeRankedList(ui, list) {
   const isEmpty = list.ranked_messages.length === 0;
   const again = listedPeriod(ui, start, list.source, isEmpty);
   if (again) {
-    // In place of the one before, so that nothing stays that it no longer has, such as a tally.
+    // Whole in place of the one before: what it lacks, such as a tally, is gone.
     const { ranked_messages, source } = again;
     const isKept = isEmpty && ranked_messages.length > 0;
     ui.ranked_lists[ui.ranked_lists.indexOf(again)] = isKept ? { ...list, ranked_messages, source } : list;

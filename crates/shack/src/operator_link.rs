@@ -42,7 +42,7 @@ pub(crate) mod http;
 mod listener;
 pub(crate) mod page_feed;
 mod page_files;
-pub(crate) mod page_socket;
+mod page_socket;
 pub(crate) mod requests;
 mod websocket;
 mod wire;
