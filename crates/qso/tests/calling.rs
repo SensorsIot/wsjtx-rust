@@ -105,6 +105,7 @@ fn list_of(b: &mut Bench, period: i64, complete: bool, cqs: Vec<(&str, &str)>) {
         flags: Vec::new(),
         callsign_standing: None,
         highlight: None,
+        highlight_class: None,
     };
     let ranked_messages = (1..).zip(cqs).map(ranked).collect();
     b.to(period + b.period_ms());

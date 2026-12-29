@@ -184,7 +184,7 @@ export function periodsOf(shown, hidden) {
       // A DXpedition message has one row, in the place of the first of its two.
       if (!message || messages.has(message)) continue;
       const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-      // The tip is the RankedList's, also where that has none ('CL-010-09').
+      // The reason is the RankedList's, also where that has none ('CL-010-09').
       const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
       messages.set(message, { message, ranked: { ...facts, ...own } });
     }
