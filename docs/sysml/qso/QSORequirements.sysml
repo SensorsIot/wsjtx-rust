@@ -179,12 +179,13 @@ package WsjtRustQSORequirements {
              manual, in Auto, under every operating strategy and in a contest, which say only what
              follows from the count.
              After each transmission of the shack to him his next period decides, before and after
-             he has answered, with at most one count a period. It counts one when he begins with a
-             station he was not working before, calls CQ, sends anything else that does not answer
-             the shack, repeats his last message to it or is not heard. It counts nothing when he
-             goes on with the same station other than the shack: the one he was last heard sending
-             to, also in the message he was called on and in periods without a call of the shack.
-             Silence does not alter that station, and after a CQ he works nobody.
+             he has answered, with at most one count a period. It counts nothing when he brings
+             progress or goes on with the same station other than the shack: the one he was last
+             heard sending to, also in the message he was called on and in periods without a call
+             of the shack. Silence does not alter that station, and after a CQ he works nobody.
+             It counts one in every other case: he begins with a station he was not working
+             before, calls CQ, sends the shack a message that brings no progress, a repeat of his
+             last one among them, sends anything else or is not heard.
              Progress is a change of messageToSend text since the start or last list. Progress or
              a fresh call resets unanswered calls and change points. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
@@ -202,28 +203,34 @@ package WsjtRustQSORequirements {
              other station's period. With calls it leaves at leaveCalls unanswered calls even if
              he hears the shack.
              With contest each moveEvery interval of unanswered calls gives a change point, with
-             zero counting every call. The next point after txChanges ends calling even if the Tx
-             offset did not move. Only the giving up waits while he stays: he is decoded in the
-             period judged, hears the shack, has yet to answer, and no other ranked station
-             precedes him. When the stay ends with the limit reached, he is given up at that list,
-             even if its period counts nothing. Under a selected contest an unranked message uses
-             the original ranked message for this comparison where available.
+             zero counting every call. The limit is reached at the first change point after
+             txChanges, even if the Tx offset did not move, also when it falls into the stay.
+             Only the giving up waits while he stays: he is decoded in the period judged, hears
+             the shack, has yet to answer, and no other ranked station precedes him. When the
+             limit was reached during the stay, he is given up at the first list at which he no
+             longer stays and which follows a transmission of the shack in the preceding period,
+             even if that period counts nothing, unless the counts have begun anew ('CL-010-44').
+             A list without such a transmission gives nobody up. Under a selected contest an
+             unranked message uses the original ranked message for this comparison where
+             available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-010-043'> 'A station that hears the shack given up after leaveCalls calls' {
+    verification <'TC-010-043'>
+    'A station that hears the shack given up after leaveCalls unanswered calls'
+    {
         subject qso : WsjtRustQSO::QSO;
         objective { verify 'CL-010-45'; }
     }
 
     requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound,
-             in calls or change points remaining, with staying for the contest exception. It goes
-             down only when an unanswered call counts ('CL-010-44'), during the stay too.
+        doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
+             what remains by the count of 'CL-010-44', in calls or change points, with staying for
+             the contest exception ('CL-010-45').
              When giving up leaves the QSO uncompleted, left names the station and the reason
              until the next accepted start. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }

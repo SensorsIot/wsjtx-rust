@@ -272,9 +272,9 @@ package WsjtRustNeeds {
              Ranking filters and orders the stations by the contest selected, else by the
              station's operating strategy, and ranks a station that calls the shack at the top
              ('CL-039-02').
-             What counts as an unanswered call is one rule for every station and every QSO
-             ('CL-010-44'). The contest or the operating strategy says only what follows from the
-             count, and after how many calls a CQ ends ('CL-010-41').
+             The contest or the operating strategy says when the QSO gives up its station and after
+             how many calls a CQ ends ('CL-010-41'). What counts as an unanswered call stands in
+             'CL-010-44'.
              The QSO begins by a start alone ('CL-111-02'), goes on by its reply rule
              ('CL-010-02'), follows the protocol of the OperatingMode ('CL-010-48') and ends only as
              'CL-011-04' says; at its completion it hands the shack log its CompletedQSO, where

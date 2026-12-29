@@ -337,13 +337,13 @@ package WsjtRustQSO {
             doc /* His unanswered calls. */
         }
         enum txChangesUsed {
-            doc /* The Tx offset changes used up. */
+            doc /* The change points used up ('CL-010-45'). */
         }
     }
 
     attribute def LeaveCount {
         doc /* What is left before the giving up, by the LeaveMode: the unanswered calls or
-               the Tx offset changes; and whether the station stays. */
+               the change points ('CL-010-45'); and whether the station stays. */
         attribute remaining : Integer;
         attribute staying : Boolean;
     }

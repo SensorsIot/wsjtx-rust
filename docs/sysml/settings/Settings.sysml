@@ -1347,7 +1347,7 @@ package WsjtRustSettings {
 
     enum def LeaveMode {
         doc /* How the QSO gives up a station with whom it makes no progress ('CL-010-45'): after a
-               number of unanswered calls or after a number of Tx offset changes. */
+               number of unanswered calls or after a number of change points. */
         enum calls;
         enum contest;
     }
