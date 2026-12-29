@@ -366,7 +366,7 @@ package WsjtRustShackRequirements {
              opening supplies, what Erase took away, waterfall rows, passing notices, the
              outcomes of the page's own requests, the tab chosen and what is being typed or
              scrolled. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-013'>
