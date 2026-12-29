@@ -234,8 +234,8 @@ impl Judge {
             /// Another exchange begun.
             Other,
             ReleaseFailed,
-            /// The radio reports that it receives, or does not say whether it transmits: a release
-            /// is confirmed no longer.
+            /// The radio reports that it receives, or does not say whether it transmits: the
+            /// confirming of a release ends.
             ConfirmingEnds,
             SwrFault,
             PortFailed,
