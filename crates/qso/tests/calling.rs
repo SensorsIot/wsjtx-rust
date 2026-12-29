@@ -1,15 +1,14 @@
 //! Calls and replies from the operator's choice through the final transmission.
 
 mod common;
-#[path = "../../auto/tests/with_qso/of_ranking.rs"]
-mod of_ranking;
 
 use common::*;
-use wsjt_rust_bandpicture::DecodedMessage;
 use wsjt_rust_qso::{
     CallStation, LeaveReason, Message, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEnded, StartRefusal,
     StartRefused, TransmissionCompleted,
 };
+use wsjt_rust_ranking::band_picture as rp;
+use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::{receive::PeriodDecoded, RankedList, RankedMessage, RankingResultKind};
 use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::LeaveMode;
@@ -57,27 +56,57 @@ fn list(b: &mut Bench, period: i64, complete: bool) {
     list_of(b, period, complete, vec![]);
 }
 
-/// The list of a period with these messages, each with a rank, the first the best.
-fn list_of(b: &mut Bench, period: i64, complete: bool, messages: Vec<DecodedMessage>) {
-    let ranked = |(rank, mut message): (u32, DecodedMessage)| {
-        message.period_start_ms = T0 + period;
-        RankedMessage {
-            decoded_message: of_ranking::of_ranking(&message),
-            dxpedition_addressee: None,
-            rank: Some(rank),
-            result_kind: Some(RankingResultKind::Candidate),
-            grey: false,
-            why: None,
-            contest_result: None,
-            dxcc_entity: None,
-            grid_distance: None,
-            grid_square: None,
-            flags: Vec::new(),
-            callsign_standing: None,
-            highlight: None,
-        }
+/// The CQ of a station as ranking gives it.
+fn cq_of_ranking(callsign: &str, grid: &str, period: i64) -> rp::DecodedMessage {
+    let field = |callsign_kind, text: &str| rp::CallsignField {
+        callsign_kind,
+        text: Some(text.into()),
+        hash_bits: None,
+        hash_value: None,
     };
-    let ranked_messages = (1..).zip(messages).map(ranked).collect();
+    rp::DecodedMessage {
+        content: format!("CQ {callsign} {grid}"),
+        frequency_hz: HZ,
+        period_start_ms: T0 + period,
+        snr_db: SNR,
+        dt_s: 0.1,
+        a_priori: None,
+        low_confidence: false,
+        family: Some(rp::MessageFamily::Standard),
+        fields: Some(rp::PayloadFields::Standard(rp::StandardFields {
+            to_callsign: field(rp::CallsignFieldKind::IsToken, "CQ"),
+            from_callsign: field(rp::CallsignFieldKind::IsCallsign, callsign),
+            ack: false,
+            exchange: QSOExchange {
+                exchange_kind: QSOExchangeKind::Grid,
+                text_value: Some(grid.into()),
+                numeric_value: None,
+            },
+        })),
+        message_number: 0,
+        for_rx_frequency: false,
+    }
+}
+
+/// The list of a period with the CQs of these stations (callsign, grid locator), each with a rank,
+/// the first the best.
+fn list_of(b: &mut Bench, period: i64, complete: bool, cqs: Vec<(&str, &str)>) {
+    let ranked = |(rank, (callsign, grid)): (u32, (&str, &str))| RankedMessage {
+        decoded_message: cq_of_ranking(callsign, grid, period),
+        dxpedition_addressee: None,
+        rank: Some(rank),
+        result_kind: Some(RankingResultKind::Candidate),
+        grey: false,
+        why: None,
+        contest_result: None,
+        dxcc_entity: None,
+        grid_distance: None,
+        grid_square: None,
+        flags: Vec::new(),
+        callsign_standing: None,
+        highlight: None,
+    };
+    let ranked_messages = (1..).zip(cqs).map(ranked).collect();
     b.to(period + b.period_ms());
     b.end_period(period);
     let ranked = RankedList {
@@ -145,12 +174,12 @@ fn a_station_that_hears_us_is_called_beyond_the_contest_limit_until_a_better_one
         keys.move_every_heard = 1;
         keys.tx_changes = Some(1);
     });
-    let another = || standard("CQ", OTHER, "EN37");
+    let (he, another) = ((HIS, "FN42"), (OTHER, "EN37"));
     b.call(his_cq());
     // The second unanswered call is the first change point after the one allowed.
     for call in 1..=4 {
         let his_period = b.transmit() + b.period_ms();
-        list_of(&mut b, his_period, true, vec![his_cq(), another()]);
+        list_of(&mut b, his_period, true, vec![he, another]);
         assert!(b.active(), "he stands first and hears us: call {call}");
         assert!(b.qso.leave_count().unwrap().staying, "call {call}");
     }
@@ -158,7 +187,7 @@ fn a_station_that_hears_us_is_called_beyond_the_contest_limit_until_a_better_one
     assert!(b.qso.left().is_none());
 
     let his_period = b.transmit() + b.period_ms();
-    list_of(&mut b, his_period, true, vec![another(), his_cq()]);
+    list_of(&mut b, his_period, true, vec![another, he]);
     b.assert_not_started();
     assert_eq!(
         b.qso.left().unwrap().leave_reason,
