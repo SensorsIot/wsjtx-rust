@@ -203,7 +203,7 @@ StationUI:
 BandActivity:
   group: thing
   is: "The list of the messages a station received on its band in the last period, as ranking
-    treats them: ranked, with their tip, highlight and alerts."
+    treats them: ranked, with their reason, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. It marks each row whose other station, or a receiver in the
@@ -1255,8 +1255,8 @@ logged last:
 
 RankedMessage:
   group: value
-  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight and what
-    of its station is not WorkedBefore."
+  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight with the
+    HighlightClass that gave it and what of its station is not WorkedBefore."
   for: "Band Activity, Rx Frequency, the QSO and Auto see each message by one judgement."
   limits: "Ranking makes it and refers to the decoded message, which it does not change. It is
     given when the message comes, again in the period's order, and again when what it is judged

@@ -154,13 +154,13 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST give each RankedMessage the background of the first enabled
-             HighlightClass that applies in the selected contest or operating strategy, or none,
-             even for a grey or unranked message. Callsigns count through decoded fields, with
-             either DXpedition addressee counting for both messages. WorkedBefore flags and a new
-             contest Multiplier can give a highlight only on a CQ with the corresponding flag or
-             contest result. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* Ranking MUST give each RankedMessage the first enabled HighlightClass that applies in
+             the selected contest or operating strategy together with the background of the same
+             entry, or neither, even for a grey or unranked message. Callsigns count through
+             decoded fields, with either DXpedition addressee counting for both messages.
+             WorkedBefore flags and a new contest Multiplier can give a highlight only on a CQ with
+             the corresponding flag or contest result. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
