@@ -1,5 +1,4 @@
-//! WsjtRustQSO::TxOffsetChoice ('CL-010-47'), which Auto, the QSO's start with a station and the
-//! operator's request for a free slot ('CL-010-35') take.
+//! WsjtRustQSO::TxOffsetChoice ('CL-010-47'), shared by calls and moves including Free.
 
 use wsjt_rust_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::OperatingMode;

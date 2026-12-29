@@ -28,8 +28,7 @@ use crate::types::{
 };
 use crate::worked::{Key, WorkedSet};
 
-/// The DXCCEntities whose stations have a US state ('CL-097-02'), as the CountryFile names
-/// them.
+/// The DXCCEntities whose stations have a US state, as the CountryFile names them.
 const US_STATE_ENTITIES: [&str; 3] = ["United States", "Alaska", "Hawaii"];
 
 /// The selection ranking evaluates by, with the keys as the settings hold them.
@@ -57,6 +56,8 @@ impl Selection {
         }
     }
 
+    // WSJT-X uses one decode highlighting list. Keeping the colours with the selection
+    // lets the operator change contest priorities without disturbing ordinary operation.
     pub(crate) fn highlights(&self) -> &[HighlightEntry] {
         match self {
             Selection::Strategy(s) => &s.highlights,
@@ -220,6 +221,9 @@ impl<'a> Evaluation<'a> {
                 items.push(self.item(message, view, messages, first, calls_shack));
             }
         }
+        // WSJT-X can answer the first eligible reply in "CQ: First". Sort the whole
+        // period once so Auto and the operator use the same strategy even when the
+        // station the operator prefers is decoded late.
         items.sort_by(compare);
         let under_strategy_with_most_wanted = match &self.inputs.selection {
             Selection::Strategy(s) => s
@@ -332,6 +336,9 @@ impl<'a> Evaluation<'a> {
                 self.criteria(&s.ranking_keys, message, view, st, distance)
             }
             (Selection::Contest { .. }, Some(_)) => {
+                // WSJT-X's "CQ: First" gives the first reply priority. A later reply
+                // can increase the score more, so compare new multipliers and points
+                // within each group before signal strength and decoding order.
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
@@ -474,7 +481,7 @@ impl<'a> Evaluation<'a> {
             && (view.addressee.is_some() || !self.station.callsign_callable(call))
     }
 
-    /// The tests of 'CL-097-02', in their order.
+    /// The first applicable decision supplies the strategy's tip.
     fn strategy(
         &self,
         keys: &RankingKeys,
@@ -585,8 +592,7 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// The tests of 'CL-063-04', in their order; `result` is what a QSO with the station would
-    /// bring.
+    /// The first applicable decision supplies the contest tip and determines which facts survive.
     fn contest(
         &self,
         contest: &Contest,
@@ -713,9 +719,8 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The why of a wanted station whose decoded message can be called ('CL-124-02').
-    /// The tests before the wanted line, the bands among them, are the caller's.
-    /// The wanted line of 'CL-124-02'; `snr_ok` is false under an operating strategy for an SNR
-    /// below its minimumSnrDb, which a message to the shack's callsign does not ask.
+    /// The strategy and contest check the band first. A message addressed to the shack
+    /// can qualify even below the strategy's minimum SNR.
     fn wanted_why(&self, view: &View, call: &str, snr_ok: bool) -> Option<String> {
         let my_call = self.inputs.my_call.as_str();
         let callable = passes_guard(call)
@@ -817,7 +822,7 @@ impl<'a> Evaluation<'a> {
                     .is_none_or(|s| !listed(&filter.included, s)))
     }
 
-    /// The US state of a station ('CL-097-02').
+    /// The latest state sent in this evaluation takes precedence over the log.
     fn us_state(&self, st: &Station<'_>, messages: &[DecodedMessage]) -> Option<String> {
         let entity = st.entity.as_ref()?;
         if !US_STATE_ENTITIES.contains(&entity.name.as_str()) {
@@ -849,7 +854,7 @@ impl<'a> Evaluation<'a> {
             .map(|row| row.most_wanted_rank)
     }
 
-    /// The distance of 'CL-097-03' before it is rounded: to the square of the grid locator
+    /// The distance before rounding to the square of the grid locator
     /// in the message, else to the station's DXCCEntity.
     fn distance_km(&self, view: &View, entity: Option<&DXCCEntity>) -> Option<f64> {
         let shack = self.shack_centre?;
@@ -1016,6 +1021,8 @@ impl<'a> Evaluation<'a> {
                 !to_shack && view.named.iter().any(|c| c == my_call)
             }
             HighlightClass::Cq => view.cq,
+            // WSJT-X has no new multiplier colour. A contest CQ can add a multiplier
+            // even in a country already worked, which the usual colours cannot show.
             HighlightClass::NewMultiplier => {
                 view.cq && rm.contest_result.is_some_and(|r| r.new_multiplier)
             }
@@ -1093,12 +1100,12 @@ fn compare(a: &Item, b: &Item) -> Ordering {
         .then_with(|| a.second_of_two.cmp(&b.second_of_two))
 }
 
-/// The SNR is below the strategy's minimumSnrDb ('CL-097-02', 'CL-124-02').
+/// The SNR is below the strategy's minimumSnrDb.
 fn below_minimum(keys: &RankingKeys, message: &DecodedMessage) -> bool {
     keys.minimum_snr_db.is_some_and(|min| message.snr_db < min)
 }
 
-/// The CQ directive list fails ('CL-097-02').
+/// The CQ directive list fails.
 fn cq_directive_fails(keys: &RankingKeys, view: &View) -> bool {
     let list = &keys.cq_directives;
     let directive = view.cq_directive.as_deref().filter(|_| view.cq);
@@ -1108,9 +1115,7 @@ fn cq_directive_fails(keys: &RankingKeys, view: &View) -> bool {
     listed(&list.excluded) || (!list.included.is_empty() && !listed(&list.included))
 }
 
-/// A candidate's why ('CL-097-02'): WhyText::newText, the names of the WorkedBeforeThings
-/// not WorkedBefore in the order of WorkedBeforeThingNames, and the band, or the band and
-/// the OperatingMode, of the scope; empty when it names none.
+/// A candidate's tip names each new thing once, in a stable order across strategies.
 fn candidate_why(
     things: &[WorkedBeforeThing],
     scope: WorkedBeforeScope,
@@ -1141,7 +1146,7 @@ fn candidate_why(
     why
 }
 
-/// The place of a WorkedBeforeThing in WorkedBeforeThingNames.
+/// The place of a WorkedBeforeThing in a candidate's tip.
 fn thing_order(thing: WorkedBeforeThing) -> u8 {
     match thing {
         WorkedBeforeThing::Dxcc => 0,
@@ -1166,7 +1171,7 @@ fn thing_name(thing: WorkedBeforeThing) -> &'static str {
     }
 }
 
-/// The name of an OperatingMode in a candidate's why ('CL-097-02').
+/// The name of an OperatingMode in a candidate's tip.
 fn mode_name(mode: OperatingMode) -> &'static str {
     match mode {
         OperatingMode::Ft8 => OperatingModeNames::FT8,

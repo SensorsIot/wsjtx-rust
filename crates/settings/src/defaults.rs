@@ -121,6 +121,9 @@ pub(crate) fn radio_list(rigs: &[HamlibRig]) -> Vec<RadioChoice> {
             slices_offered: slices,
         })
         .collect();
+    // WSJT-X registers network and USB rigs and a dummy entry as well as serial rigs
+    // (HamlibTransceiver.cpp, register_callback). The shack can reach a CAT rig only on
+    // a serial port, so offering the other entries would let the operator save an unusable rig.
     for rig in rigs.iter().filter(|r| r.on_serial_port) {
         let model = format!("{} {}", rig.manufacturer.trim(), rig.model_name.trim());
         if list.iter().all(|r| r.model != model) {

@@ -230,8 +230,8 @@ package WsjtRustRadioController {
         attribute retryAfterMs : Integer[0..1];
         attribute outputAudioEndpoint : String[0..1];
         attribute audioTailMs : Integer = 200 {
-            doc /* From the last frame of a waveform played to its AudioEnded ('CL-009-15'). It lies
-                 inside transmit's releaseLimits::releaseMarginMs ('CL-009-03'). */
+            doc /* From the last frame of a waveform played to its AudioEnded ('CL-009-15'). It
+                 ends before transmit's release deadline ('CL-009-03'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
         bind transmitterStatusPort.audioDrives = audioDrives;

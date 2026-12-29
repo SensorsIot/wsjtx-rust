@@ -32,7 +32,10 @@ struct Unlogged {
     ended_ms: i64,
 }
 
-/// The QSOs kept, at most one of each `Alike`.
+/// WSJT-X keeps reports for one DX call and resets the start on Tx1. Keep several
+/// full callsigns briefly so going back to one station cannot borrow another's reports.
+/// His CQ alone may be a fresh exchange. Resume on a message to us or, after we call
+/// his CQ, on a first reply acknowledging a report or signing off.
 #[derive(Debug, Clone, Default)]
 pub struct UnloggedQSOs(Vec<Unlogged>);
 
@@ -42,6 +45,7 @@ impl UnloggedQSOs {
     pub fn keep(&mut self, alike: Alike, qso: Active, now_ms: i64) {
         self.0.retain(|kept| is_kept_at(kept.ended_ms, now_ms));
         if let Some(place) = self.place_of(&alike) {
+            // An unanswered retry must not displace his report or extend its lifetime.
             if self.0[place].qso.dialogue.has_received() && !qso.dialogue.has_received() {
                 return;
             }

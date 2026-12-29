@@ -148,117 +148,64 @@ pub enum SettingChange {
     /// mostWantedAttribution, a path of displaySettings no DisplaySettingChange carries, or an
     /// unknown name, as the request writes it; its value is not read ('CL-005-02').
     OtherName(String),
-    /// CallsignChange.
     Callsign(String),
-    /// GridLocatorChange.
     GridLocator(String),
-    /// OperatorCallsignChange.
     OperatorCallsign(Option<String>),
-    /// QSOCommentChange.
     QsoComment(Option<String>),
-    /// RetainQSOCommentChange.
     RetainQsoComment(bool),
-    /// RetainTxPowerChange.
     RetainTxPower(bool),
-    /// RetainPropagationModeChange.
     RetainPropagationMode(bool),
-    /// DisplaySettingChange.
     DisplaySetting(DisplaySettingChange),
-    /// RadioChange.
     Radio(Option<RadioChoice>),
-    /// SliceCountChange.
     SliceCount(i64),
-    /// GUIClientChange.
     GuiClient(Option<String>),
-    /// StationUIPlacesChange.
     StationUIPlaces(Vec<StationUIPlace>),
-    /// StationUIShownChange.
     StationUIShown(Option<String>),
-    /// SettingsDirectoryChange.
     SettingsDirectory(Option<String>),
-    /// PSKSpotsReadChange.
     PskSpotsRead(bool),
-    /// PSKSpotsBrokerChange.
     PskSpotsBroker(Option<String>),
-    /// ReceptionReportsSentChange.
     ReceptionReportsSent(bool),
-    /// ShackContinentChange.
     ShackContinent(Option<Continent>),
-    /// CQWordsChange.
     CqWords(Vec<String>),
-    /// CabrilloHeaderChange.
     CabrilloHeader(Box<CabrilloHeader>),
-    /// HoldTxChange.
     HoldTx(bool),
-    /// FoxVerificationURLChange.
     FoxVerificationUrl(String),
-    /// EnableAPChange.
     EnableAp(bool),
-    /// DecodeDepthChange.
     DecodeDepth(DecodeDepth),
-    /// SuperFoxToleranceChange.
     SuperFoxTolerance(i64),
-    /// SplitChange.
     Split(SplitOperation),
-    /// RememberTuneLevelChange.
     RememberTuneLevel(bool),
-    /// KeptAudioDrivesChange.
     KeptAudioDrives(Vec<BandLevel>),
-    /// KeptTuneLevelsChange.
     KeptTuneLevels(Vec<BandLevel>),
-    /// KeptTxPowersChange.
     KeptTxPowers(Vec<BandPower>),
-    /// KeptCommonAudioDriveChange.
     KeptCommonAudioDrive(i64),
-    /// InputAudioEndpointChange.
     InputAudioEndpoint(Option<String>),
-    /// OutputAudioEndpointChange.
     OutputAudioEndpoint(Option<String>),
-    /// CatPlaceChange; only the radio controller's ('CL-005-07').
+    /// Only the radio controller may save the CAT location ('CL-005-07').
     CatPlace(Option<CatPlace>),
-    /// FlexRadioAddressChange.
     FlexRadioAddress(Option<String>),
-    /// FlexDiscoveryAddressChange.
     FlexDiscoveryAddress(Option<String>),
-    /// FlexRegisterPortChange.
     FlexRegisterPort(Option<i64>),
-    /// UDPTargetsChange.
     UdpTargets(Vec<UDPTarget>),
-    /// TQSLPathChange.
     TqslPath(Option<String>),
-    /// LoTWStationLocationsChange.
     LotwStationLocations(Vec<LoTWStationLocation>),
 }
 
-/// WsjtRustSettings::DisplaySettingChange: one value of displaySettings, by its kind with its new
-/// value.
+/// One displaySettings path in a SettingChange.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DisplaySettingChange {
-    /// ThemeChange.
     Theme(Theme),
-    /// WaterfallRowsChange.
     WaterfallRows(WaterfallRows),
-    /// ZeroDbChange.
     ZeroDb(i64),
-    /// GainDbChange.
     GainDb(i64),
-    /// SpeedChange.
     Speed(f64),
-    /// FlattenChange.
     Flatten(bool),
-    /// SpectrumLineChange.
     SpectrumLine(bool),
-    /// SignalHeightPxChange.
     SignalHeightPx(Option<i64>),
-    /// DistanceInMilesChange.
     DistanceInMiles(bool),
-    /// AlertSoundChange.
     AlertSound(bool),
-    /// AlertNotificationChange.
     AlertNotification(bool),
-    /// TxMessagesToRxFrequencyChange.
     TxMessagesToRxFrequency(bool),
-    /// ShowFoxCodesChange.
     ShowFoxCodes(bool),
 }
 

@@ -50,7 +50,7 @@ struct Kept {
 }
 
 /// What a worked set depends on of the selection: the window of the strategy, or the contest
-/// and the moment of its selection ('CL-010-13').
+/// and the moment of its selection.
 #[derive(Debug, Clone, PartialEq)]
 struct SetsBasis {
     window: Option<WorkedSince>,
@@ -509,8 +509,9 @@ impl Ranking {
         }
     }
 
-    /// A worked set changed: the latest period evaluated again, and the facts of the kept messages
-    /// given again.
+    // WSJT-X DisplayText looks up the log and colours the line when it prints it.
+    // Another station can log a QSO in our shared log during this period. Refresh the
+    // rows as well as the order so a worked station does not still look new.
     fn sets_changed(&mut self) {
         self.sets_basis = self.current_sets_basis();
         self.highlights = self.selection().highlights().to_vec();

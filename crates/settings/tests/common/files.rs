@@ -21,7 +21,7 @@ pub const SMALL_FILE: &str = "settings_directory.json";
 
 /// The member of every JSON file of the settings that holds its form number (SettingsFiles).
 pub const FORM_NUMBER_MEMBER: &str = "form_number";
-/// The present form number (SettingsFiles).
+/// The form written by this version, pinned by the form-6 files.
 pub const FORM_NUMBER: i64 = 6;
 
 /// The members of a file, written without a form number, as a file of the present form.
@@ -116,7 +116,7 @@ pub fn hold_against_renaming(path: &Path) -> File {
         .unwrap()
 }
 
-/// Another program holds the file: until it is dropped nobody reads, replaces or removes it.
+/// Another program holds the file: until it is dropped nobody can read, replace or remove it.
 pub fn hold(path: &Path) -> File {
     OpenOptions::new()
         .read(true)

@@ -51,7 +51,7 @@ pub trait BandPictureSeam {
     fn sending_psk_spots(&self) -> Vec<String>;
 }
 
-/// The attributes of Ranking::bandPicturePort that BandPictureSeam reads.
+/// Changes reported through Ranking::bandPicturePort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BandPictureAttribute {
     ReceiveReady,
@@ -95,7 +95,7 @@ pub enum StationAttribute {
     OtherCallsign,
 }
 
-/// Ranking::rankedListPort (RankedListPort), to Auto or the manual selector.
+/// Ranking::rankedListPort (RankedListPort), to the QSO and to Auto.
 pub trait AutoSeam {
     fn ranked_list(&mut self, ranked_list: RankedList);
 }

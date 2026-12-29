@@ -180,6 +180,9 @@ impl ShackSettings {
             let unusable = &mut store.values.unusable_saved;
             unusable.push(SavedPart::SettingsDirectory);
         }
+        // WSJT-X starts with Default when MultiSettings.cpp finds no configuration.
+        // Ask first so a missing set of files is visible before the operator transmits
+        // with initial values or saves them over the settings being sought.
         if !missing && !seams.storage.holds_settings(directory.as_deref()) {
             let path = seams.storage.absolute_path(directory.as_deref());
             store.values.settings_question = SettingsQuestion::Open;
@@ -622,6 +625,9 @@ impl ShackSettings {
         after: Store,
         set_aside: Vec<KeptPartKind>,
     ) {
+        // WSJT-X saves dialog edits on acceptance (Configuration.cpp) and main window
+        // settings on close (MainWindow::closeEvent). Keep each change before answering
+        // so an abrupt exit cannot lose a change the operator saw succeed.
         let keeping = self.keep(step);
         self.busy = Some(Busy::Keeping {
             origin,

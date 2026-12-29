@@ -4,8 +4,9 @@
 //!
 //! TestFakes stand at the PC clock, the PC's random source, the Fox verifier, and at the parts
 //! that stand above the QSO: the station and its selector. Transmit is a recorder too: this crate
-//! does not depend on it. There are no free slots, since no audio makes the real Receive give the
-//! values of a run. All write to one record, so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
+//! does not depend on it. The tests can supply a free slot status without
+//! audio. All write to one record, so the order of all calls is visible.
+//! As the band picture does, the Bench gives the QSO each
 //! period's PeriodDecoded after that period's decoded messages, also of a period without one.
 
 #![allow(
@@ -89,6 +90,7 @@ pub struct Values {
     pub previous_rr73_ms: Option<i64>,
     pub fox_verified_minute_ms: Option<i64>,
     pub tx_offset_hz: f64,
+    pub free_slots: Option<rx::FreeSlotStatus>,
     /// heardBy, the stations that hear the shack; none while no PSK spots are in use.
     pub heard_by: Option<Vec<String>>,
 }
@@ -235,7 +237,7 @@ impl ReceiveSeam for Around {
         self.receive.borrow().rx_offset_hz()
     }
     fn free_slot_status(&self) -> Option<rx::FreeSlotStatus> {
-        None
+        self.values.borrow().free_slots.clone()
     }
     fn set_rx_offset(&mut self, set_rx_offset: rx::SetRxOffset) {
         self.push(Call::SetRxOffset(set_rx_offset.frequency_hz));
@@ -396,6 +398,7 @@ impl Bench {
                 previous_rr73_ms: None,
                 fox_verified_minute_ms: None,
                 tx_offset_hz: TX_HZ,
+                free_slots: None,
                 heard_by: None,
             },
             settings: vec![

@@ -16,7 +16,7 @@ pub struct StartRefused {
     pub reason: StartRefusal,
 }
 
-/// WsjtRustQSO::StartRefusal, in the order in which they are judged ('CL-111-02').
+/// WsjtRustQSO::StartRefusal in order of precedence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StartRefusal {
     ReceiveNotReady,

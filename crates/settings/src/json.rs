@@ -1,4 +1,4 @@
-//! JSON text read and written: the body of Club Log's answer, the table DXCCEntityNumbers, the
+//! JSON text read and written: the body of Club Log's answer, the ADIF number table, the
 //! settings' files, and the values of the settings wherever they are given in the form of these
 //! files.
 

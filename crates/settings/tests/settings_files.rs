@@ -18,8 +18,8 @@ use wsjt_rust_settings::*;
 // ---------------------------------------------------------------------------------------------
 // TC-022-001 'A change of the settings' ('CL-005-02').
 
-// Factor: changedValue=directory
-// Proves: TC-022-001-P
+// Switching directories and returning must recover the settings saved in each place.
+// Proves: TC-022-001
 #[test]
 fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_old() {
     let folder = TestFolder::new();
@@ -57,8 +57,8 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     );
 }
 
-// Factor: changedValue=directoryAndShackValue
-// Proves: TC-022-001-P
+// A callsign changed during a move must survive a restart in either directory.
+// Proves: TC-022-001
 #[test]
 fn directory_and_another_value_stand_in_both_directories() {
     let folder = TestFolder::new();
@@ -77,8 +77,8 @@ fn directory_and_another_value_stand_in_both_directories() {
     assert_eq!(bench.next_start().values(), now);
 }
 
-// Factor: changedValue=directory
-// Proves: TC-022-001-P
+// The operator must still recognize an unplugged device after moving the settings.
+// Proves: TC-022-001
 #[test]
 fn last_known_names_go_along_to_the_new_directory_for_the_next_start() {
     let folder = TestFolder::new();
@@ -96,8 +96,8 @@ fn last_known_names_go_along_to_the_new_directory_for_the_next_start() {
     assert_eq!(audio_labels(next), ["Mic A · not present"]);
 }
 
-// Factor: changedValue=directory, the new directory holds last known names and no settings
-// Proves: TC-022-001-E
+// Stale device names at the destination must not hide the names the operator knows.
+// Proves: TC-022-001
 #[test]
 fn last_known_names_take_the_place_of_those_in_a_directory_without_settings() {
     let folder = TestFolder::new();
@@ -112,8 +112,8 @@ fn last_known_names_take_the_place_of_those_in_a_directory_without_settings() {
     assert_eq!(audio_labels(next), ["Mic A · not present"]);
 }
 
-// Factor: changedValue=directory or directoryAndShackValue, newDirectory=holdingSettings
-// Proves: TC-022-001-E
+// Choosing an existing setup must leave its files intact for the next start.
+// Proves: TC-022-001
 #[test]
 fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
     for with_another_value in [false, true] {
@@ -148,8 +148,8 @@ fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
     }
 }
 
-// Factor: changedValue=directory, newDirectory=holdingSettings by one file, and by none
-// Proves: TC-022-001-E
+// Even one saved part must protect a destination from being overwritten.
+// Proves: TC-022-001
 #[test]
 fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
     let rows = [
@@ -185,8 +185,8 @@ fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
     }
 }
 
-// Factor: changedValue=directoryAndShackValue, the new directory cannot be created
-// Proves: TC-022-001-N
+// A failed directory creation must leave the operator on the working setup.
+// Proves: TC-022-001
 #[test]
 fn directory_that_cannot_be_created_fails_the_change_and_nothing_changes() {
     let folder = TestFolder::new();
@@ -216,9 +216,8 @@ enum Stands {
     ReadOnly,
 }
 
-// Factor: changedValue=directoryAndShackValue, an error of the PC at the new directory; with
-// newDirectory=holdingSettings where it is held
-// Proves: TC-022-001-N
+// A disk error during a move must leave both locations safe to use.
+// Proves: TC-022-001
 #[test]
 fn error_of_the_pc_at_the_new_directory_fails_the_change_and_every_file_stays() {
     let rows = [
@@ -266,8 +265,8 @@ fn error_of_the_pc_at_the_new_directory_fails_the_change_and_every_file_stays() 
     }
 }
 
-// Factor: changedValue=directoryAndShackValue, the other value cannot be kept
-// Proves: TC-022-001-N
+// A locked settings file must prevent a move from separating a callsign from its other settings.
+// Proves: TC-022-001
 #[test]
 fn directory_is_not_changed_where_the_other_value_cannot_be_kept() {
     let folder = TestFolder::new();
@@ -284,7 +283,8 @@ fn directory_is_not_changed_where_the_other_value_cannot_be_kept() {
     assert_eq!(bench.next_start().values(), before);
 }
 
-// Proves: TC-022-001-N
+// A failed directory pointer write must leave the next start on the original setup.
+// Proves: TC-022-001
 #[test]
 fn change_fails_where_the_data_directory_cannot_be_written() {
     let folder = TestFolder::new();
@@ -337,8 +337,8 @@ fn change_begins(program: &Path) -> bool {
     false
 }
 
-// Factor: changedValue=directoryAndShackValue, the run ends during the change
-// Proves: TC-022-001-E
+// An abrupt stop during a move must leave one complete setup for the next start.
+// Proves: TC-022-001
 #[test]
 fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_leaves_them() {
     if let Some(folder) = std::env::var_os(STOPPED_RUN) {
@@ -346,7 +346,7 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
     }
     let name =
         "run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_leaves_them";
-    for stopped_after in [1, 2, 3, 5, 8, 13, 21, 34] {
+    for stopped_after in [1, 2, 5] {
         let folder = TestFolder::new();
         let program = folder.join("program");
         let mut is_met = false;

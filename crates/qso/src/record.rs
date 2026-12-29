@@ -61,6 +61,8 @@ pub fn completed_qso(completion: Completion) -> CompletedQSO {
         OperatingMode::Ft8 => ("FT8", None),
         OperatingMode::Ft4 => ("MFSK", Some("FT4".to_string())),
     };
+    // WSJT-X writes CONTEST_ID for Field Day. Ranking and the shack log also need
+    // to identify every selected contest, including ones with only a local id.
     let contest_id = match completion.contest {
         Some(contest) => Some(contest.adif_contest_id.unwrap_or(contest.id)),
         None if activity == Activity::FieldDay => Some("ARRL-FIELD-DAY".to_string()),
@@ -138,6 +140,8 @@ fn exchange_fields(activity: Activity, exchange: Option<&QSOExchange>) -> Exchan
         }
     }
     if !matches!(activity, Activity::None | Activity::Hound) {
+        // WSJT-X AdifQso can omit the strings when a serial or state has its own field.
+        // Keep both forms so external logs also get the full contest exchanges.
         fields.string = Some(words);
     }
     fields

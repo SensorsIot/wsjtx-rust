@@ -54,23 +54,24 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
     b.assert_course(split, shift_hz as f64);
 }
 
-// Proves: TC-006-006-P
+// Without split the message must reach the listener at the selected offset above the dial.
+// Proves: TC-006-006
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn a_message_goes_out_at_the_dial_and_its_tx_offset() {
     on_the_band(SplitOperation::NoSplit, 0);
 }
 
-// Factor: splitChosen=rig
-// Proves: TC-006-006-P
+// Rig split must put the message at the chosen frequency without moving the receive dial.
+// Proves: TC-006-006
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_rig_it_goes_out_at_the_same_place_from_the_second_vfo() {
     on_the_band(SplitOperation::Rig, split_rule::SHIFT_STEP_HZ);
 }
 
-// Factor: splitChosen=fakeIt
-// Proves: TC-006-006-P
+// Fake It must restore the receive dial after sending so the operator can hear the reply.
+// Proves: TC-006-006
 #[test]
 #[ignore = "needs the IC-7300 simulator; see bench"]
 fn with_fake_it_it_goes_out_at_the_same_place_from_the_moved_dial() {

@@ -331,45 +331,7 @@ package WsjtRustNeeds {
 
     verification <'TC-000-001'> 'A QSO carried on and logged' {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the operator starts or asks for, and what is sent and logged. In FT4 where
-                   nothing else is said. */
-            enum stationCalled {
-                doc /* The operator double-clicks a station that calls CQ. The QSO runs to its end,
-                       the page shows each step, and the shack log and the external log each get it
-                       once. */
-            }
-            enum cqWithSplit {
-                doc /* The operator calls CQ with the split fakeIt and a Tx offset outside the range
-                       in which the audio is played. A station answers in more than one period: the
-                       CQ goes on, and nothing is sent to it until he double-clicks it. The QSO is
-                       logged once. The dial moves for each transmission and is set back after it.
-                       */
-            }
-            enum emergencyHalt {
-                doc /* The operator asks for an emergency halt in the middle of a transmission,
-                       before the last message of the QSO: the transmitter is off at once, nothing
-                       more is sent, and nothing is logged. */
-            }
-            enum dxpedition {
-                doc /* In FT8 the operator selects the special activity hound and double-clicks the
-                       DXpedition: the QSO runs by the Hound's rules to its end and is logged once.
-                       */
-            }
-        }
-        in course : Course default Course::stationCalled {
-            ref :> shack.stations.ui.bandActivity.manualChoicePort.stationChosen;
-            ref :> shack.stations.ui.controls.manualCQPort.startCQ;
-            ref :> shack.haltRequestPort.emergencyHaltRequest;
-            ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.stations.strategySelectionPort.setSpecialActivity;
-            ref :> shack.settings.split; ref :> shack.stations.transmit.txOffset;
-            ref :> shack.stations.ui.controls.bandChoicePort.actualDialFrequency;
-            ref :> shack.stations.qso.dialogue; ref :> shack.stations.transmit.onAir;
-            ref :> shack.shackLog.records;
-            ref :> shack.shackLog.externalLogPort.completedQSO; }
         objective {
             verify 'FR-028';
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
@@ -425,38 +387,20 @@ package WsjtRustNeeds {
 
     requirement <'FR-033'> 'A setting or a selection taking effect' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When the operator changes a setting or selects a contest, or selects for a station a
-             band, an OperatingMode, an operating strategy or a special activity, or the settings
-             take a newer CountryFile or MostWantedList ('CL-055-06', 'CL-039-30'), every part
-             MUST work with the change from then on: at every station for a setting or a contest,
-             at that station for a station's selection.
-             It holds because each value has one owner, which every reader reads and of which no
-             reader keeps a copy: the settings own every setting and the contest selected for the
-             shack and keep them from one run to the next ('CL-005-07', 'CL-063-10'); the station
-             owns its OperatingMode, its operating strategy and its special activity
-             ('CL-008-07', 'CL-063-03', 'CL-024-06'); the slice twin owns the station's band
-             ('CL-008-11'). The operator asks each owner, for the shack in the ShackUI
-             (shackSettingsUI) and for a station in its StationUI (modeChoice, bandChoice,
-             strategySelection, the station's own Tx power and propagation mode among them); a
-             StationUI changes nothing of the shack but the contest, an entry of the wanted list
-             ('CL-005-07') and the waterfall's adjustments, Zero, Gain, Speed and its height,
-             which change the shack's display settings for every StationUI (settingsUI).
-             A change that would hurt what runs is refused and takes no effect ('CL-119-09'). At
-             a change of the radio settings ('CL-005-02') the radio controller connects anew by
-             itself ('CL-008-04'). An edited working frequency moves no dial until the next
-             choice of a band, change of the OperatingMode or change of the radio settings
-             ('CL-008-11', 'CL-005-15'). A change of the settings directory takes effect at the
-             next start of the program. A change of the shack's callsign starts the shack again, and
-             it works from the new start on with the callsign the settings then hold ('FR-039'). At
-             a start without settings the operator says first whether new ones are written or which
-             directory holds his, and until then no setting is kept, the settingsDirectory excepted
-             ('CL-005-24', 'CL-010-40').
-             The shack and each station keep their state at every change and take it up at the
-             next start of the program ('CL-045-04'): the settings with the contest selected, and
-             a station with the band, OperatingMode, special activity and offsets its StationRecord
-             keeps and the operating strategy it names ('CL-045-01'), and its slice twin gives the
-             radio the dial of that band and OperatingMode ('CL-005-15'). A station's selections
-             hold also while its slice is gone. */
+        doc /* A setting, contest selection or new CountryFile or MostWantedList MUST take effect
+               across the shack, and a station's band, OperatingMode, strategy or special activity
+               at that station, as soon as the owner accepts it. The settings own the shared
+               values, the slice twin owns the band and the station owns its other selections even
+               while its slice is absent. Changes that would interfere with operation are refused
+               ('CL-119-09').
+               A radio settings change reconnects the radio. An edited working frequency moves the
+               dial only on a subsequent band choice, OperatingMode change or radio settings
+               change. A directory choice takes effect at the next start and a callsign change
+               starts the shack again ('FR-039').
+               At restart the shack resumes its saved settings and contest, and each station its
+               recorded selections and offsets with the dial for its band and mode ('CL-045-04').
+               Where settings are missing, the operator may locate them before creating new ones
+               ('CL-005-24'). */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
@@ -488,36 +432,7 @@ package WsjtRustNeeds {
     'A selection taking effect, and a setting kept over the next start'
     {
         subject shack : WsjtRustShack::Shack;
-        @CaseLevel { level = 3; }
         @ForRegressionTests;
-        enum def Course {
-            doc /* What the operator changes, and what holds then. In FT4 until he selects another
-                   OperatingMode. */
-            enum bandAndOperatingMode {
-                doc /* Another band and OperatingMode are selected: the radio follows, the decoded
-                       messages of before are gone from Band Activity, and the output power of that
-                       band is set. A band for which nothing was entered shows 100 percent and is
-                       set so at the radio, and an output power changed by hand at the radio is set
-                       back. */
-            }
-            enum settingThenNextStart {
-                doc /* The output power of a band is set and kept; then a change of a setting, made
-                       from the revision before the output power was set, is taken. The closing is
-                       confirmed during a transmission with Auto on: the transmitter goes off, and
-                       the upload to LoTW fails. After the next start the output power, the
-                       setting, the band, the OperatingMode and the shack log are as before, and
-                       Auto is off. */
-            }
-        }
-        in course : Course default Course::bandAndOperatingMode {
-            ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
-            ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.stations.ui.bandActivity.rankingPort.rankedList;
-            ref :> shack.shackUI.transmitterStatusPort.txPowers;
-            ref :> shack.settings.keptTxPowers; ref :> shack.settings.settingsPort.saveShack;
-            ref :> shack.settings.stationRecords; ref :> shack.shackLifePort.shackCloseAnswer;
-            ref :> shack.stations.transmit.onAir; ref :> shack.stations.autoOn;
-            ref :> shack.shackLog.lotwUploadFailures; ref :> shack.shackLog.records; }
         objective {
             verify 'FR-033';
             verify WsjtRustRadioControllerRequirements::'CL-044-10' {

@@ -71,12 +71,8 @@ const FREE_TEXT_73_TOLERANCE_HZ: i64 = 25;
 
 /// WsjtRustQSO::QSO of one station.
 ///
-/// One object serves the station for its whole run, also while no QSO is active: from logged and
-/// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
-/// but `left` and `fox_verification_result` ('CL-011-04'). It keeps a QSO with a station that ended unlogged:
-/// a start on his next message to the shack's callsign lets that QSO go on, and so does his
-/// continuing it in a new QSO ('CL-010-34'). A repeat of the station logged last, whom the shack log
-/// names, a start answers once ('CL-010-42').
+/// The station keeps this object between starts so a late reply can resume an unlogged
+/// exchange or get a single answer for the station logged last.
 pub struct QSO {
     seams: QSOSeams,
     /// activityInForce as the QSO has last taken it.
@@ -215,7 +211,7 @@ impl QSO {
         self.start_in_place(Self::begin_cq)
     }
 
-    /// StartPort::haltQSO, HaltQSOPort::haltQSO and the station's own HaltQSO.
+    /// HaltQSOPort::haltQSO and the station's own HaltQSO.
     pub fn halt_qso(&mut self, _halt_qso: HaltQSO) {
         if self.active.is_some() {
             self.end(QSOEndCause::HaltQsoGiven, None, None);
@@ -247,7 +243,7 @@ impl QSO {
         .ok_or(NoFreeSlot { move_to_free_slot })?;
         let offset_hz = choice.tx_offset_hz as f64;
         if let Some(active) = &mut self.active {
-            // It replaces an offset the Hound has asked for and transmit has not shown yet.
+            // Free takes precedence over a pending Hound offset until transmit reports it.
             active.hound_offset_asked = offset_hz >= HOUND_LOWEST_HZ;
         }
         self.ask_tx_offset(offset_hz);
@@ -262,7 +258,8 @@ impl QSO {
         if self.activity == Activity::Hound {
             self.check_fox_code(message);
         }
-        // During a CQ no message changes anything ('CL-010-01').
+        // WSJT-X's Call 1st can pick an answer to CQ. Here the operator's choice must
+        // survive other answers in the same period. Only CallStation selects a station.
         let is_with_station = self
             .active
             .as_ref()
@@ -276,6 +273,9 @@ impl QSO {
         let reading = Reading::of(message);
         if let Some(reading) = reading.filter(|reading| self.is_of_other(reading)) {
             if let Some(active) = &mut self.active {
+                // WSJT-X can stop a call when he answers someone else within 50 Hz of Tx
+                // (planAutoSequence). Show whom he is working and leave the offset alone.
+                // He may still answer us before the operator's calling limit.
                 active.follow_busy(message, &reading);
             }
             if from_other_parity {
@@ -323,8 +323,7 @@ impl QSO {
         self.publish();
     }
 
-    /// RankedListPort::rankedList: the QSO counts and judges by it, before Auto takes it
-    /// ('CL-010-41').
+    /// RankedListPort::rankedList. Update the counts and decide whether to end calling.
     pub fn ranked_list(&mut self, ranked_list: &RankedList) {
         self.follow_station();
         self.remember_ranked(ranked_list);
@@ -448,9 +447,7 @@ impl QSO {
     }
 
     /// QSO::aPrioriContext; its otherCallsign is that of StartPort too. Its qsoActive is true also
-    /// while an answer waits, by which the station may transmit ('CL-010-42'). Its step is 0 in
-    /// calling, 1 in replying, 2 in signalReport, 3 in rogerSignalReport, 4 in rogers, 5 in signoff
-    /// and in logged, else 0 ('CL-010-02').
+    /// while an answer waits, by which the station may transmit ('CL-010-42').
     pub fn a_priori_context(&self) -> APrioriContext {
         context_of(self.active.as_ref(), self.answer.is_some())
     }
@@ -528,7 +525,7 @@ impl QSO {
         self.active.as_ref()?.exchange_rcvd.as_ref()
     }
 
-    /// QSO::dialogue, the oldest entry first.
+    /// Messages of the active exchange, oldest first.
     pub fn dialogue(&self) -> &[DialogueEntry] {
         self.active
             .as_ref()
@@ -577,8 +574,8 @@ impl QSO {
 // The starts.
 impl QSO {
     /// Gives a start in place of what is active, as from starting. One that begins nothing leaves
-    /// everything as it was ('CL-111-02'). The start is given the QSO it replaces, which is among
-    /// the kept ones by then, and gives it to `end_replaced` once nothing can refuse it.
+    /// everything as it was ('CL-111-02'). Keep the running QSO available for continuation
+    /// until the start has passed the last check.
     fn start_in_place(
         &mut self,
         start: impl FnOnce(&mut Self, Option<Active>) -> Result<(), StartRefusal>,
@@ -608,8 +605,8 @@ impl QSO {
             .ok_or(StartRefusal::CallsignOrGridUnusable)
     }
 
-    /// The QSO a start replaces, and that does not go on at it, ends: one its RRR has completed is
-    /// logged before anything of the new one is given ('CL-011-04').
+    /// An accepted start ends a different QSO without a QSOEnded. Hand over any record
+    /// earned by a complete RRR before publishing the next message ('CL-011-04').
     fn end_replaced(&mut self, replaced: Option<Active>) {
         if let Some(ended) = replaced {
             let log_handover = match ended.completes_at_end() {
@@ -717,8 +714,7 @@ impl QSO {
             if let Some(said) = said {
                 active.started_by(message.period_start_ms);
                 active.take(message, said, self.activity, now_ms);
-                // The received message counts as one of his messages for the TU window
-                // ('CL-010-12').
+                // A selected RR73 can open the same window for thanks as a later decode.
                 if *said == (Said::Rogers { rr73: true }) {
                     self.seams.station.set_previous_rr73_ms(now_ms);
                 }
@@ -825,6 +821,9 @@ impl QSO {
     /// The Tx offset of a start with a station, clear of his signals ('CL-010-11'); `to_shack`:
     /// the received message is to the shack's callsign.
     fn take_tx_offset_clear_of(&mut self, his_signals_hz: &[i64], to_shack: bool) {
+        // WSJT-X normally moves Tx onto a selected CQ and can hold it on his signal.
+        // Seek a clear offset so our reply does not cover him. Even with Hold Tx we
+        // ask for the nearest suitable offset when our signal is too close.
         let purpose = if to_shack || self.seams.settings.hold_tx() {
             ChoicePurpose::ForCallFromCq
         } else {
@@ -915,6 +914,9 @@ impl QSO {
         let station = &self.seams.station;
         let is_ft4 = station.operating_mode() == OperatingMode::Ft4;
         let now_ms = self.now_ms();
+        // WSJT-X genStdMsgs checks elapsed whole seconds with strict bounds on a double
+        // click. Our FT4 Roundup start includes both exact deadlines. Tightening either
+        // would drop the thanks from a reply exactly at that boundary.
         let within = |time_ms: Option<i64>, longest_s: i64| {
             time_ms.is_some_and(|time_ms| (0..=longest_s * 1000).contains(&(now_ms - time_ms)))
         };
@@ -1192,6 +1194,9 @@ impl QSO {
                 return LogHandover::LoggedAlready;
             }
         }
+        // WSJT-X's Log QSO dialog lets the operator edit each record. Without that
+        // prompt take operator and comment from settings, power and propagation from
+        // this station and omit the name, for which we have no source.
         let written = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (settings, station) = (&self.seams.settings, &self.seams.station);
         let completion = Completion {
@@ -1217,6 +1222,9 @@ impl QSO {
             tx_power: written(station.tx_power()),
             propagation_mode: written(station.propagation_mode()),
         };
+        // WSJT-X normally asks for confirmation unless automatic logging applies.
+        // Hand the record over at completion so another start cannot lose it while
+        // waiting for an operator who has no Log QSO dialog here.
         self.seams
             .shack_log
             .completed_qso(completed_qso(completion));
@@ -1295,6 +1303,7 @@ impl QSO {
 
     /// Keeps a QSO with a station that ends unlogged ('CL-010-34').
     fn keep(&mut self, mut ended: Active) {
+        // Without a known band a later reply could join two QSOs on different bands.
         let Some(alike) = self.alike_of(&ended) else {
             return;
         };

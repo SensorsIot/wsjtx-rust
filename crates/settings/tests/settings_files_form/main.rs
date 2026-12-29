@@ -1,7 +1,7 @@
 //! TC-022-014 over files of the form WsjtRustSettings::SettingsFiles gives, and of an earlier and of a
 //! newer form (`other_forms`).
 //!
-//! The files are written here from the SysmlModel: each member and each literal by the rule of
+//! The tests spell out the file members and literals independently, following
 //! SettingsFiles for names. The product's own FileStorage reads and keeps them, in a folder of
 //! the test's own.
 
@@ -234,7 +234,7 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 }
 
 /// Whose highlights the settings have after reading the files: those the files hold, or, of files
-/// without any, the shipped ones of each object's kind (SettingsFiles).
+/// without any, the shipped ones of each object's kind.
 #[derive(Clone, Copy, PartialEq)]
 enum Highlights {
     Held,
@@ -622,7 +622,7 @@ const CABRILLO: [&str; 14] = [
 
 /// The strategy name of each StationRecord of the files; the settings hold no strategy of it.
 const SELECTED: &str = "Selected";
-/// The member of a StationRecord that holds it (SettingsFiles).
+/// The station record member in the current fixtures.
 const STRATEGY_NAME: &str = "selected_strategy_name";
 
 /// The part shackSettings with every value present and its i-th literals; none is the value of

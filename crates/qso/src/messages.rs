@@ -97,6 +97,8 @@ fn without_brackets(text: &str) -> String {
 
 /// Whether the first message of a start that would be Tx1 is Tx2.
 pub fn skips_tx1(activity: Activity) -> bool {
+    // WSJT-X also offers Fox and Q65 pileup. This station works the Hound side only
+    // and its operating modes are FT8 and FT4, so neither has a message sequence here.
     match activity {
         Activity::NaVhf
         | Activity::WwDigi

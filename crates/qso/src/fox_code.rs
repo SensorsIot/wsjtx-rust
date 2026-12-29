@@ -104,6 +104,9 @@ impl FoxChecks {
             period_start_ms: open.period_start_ms,
             offset_hz: open.offset_hz,
         };
+        // WSJT-X writes a verification line to decoded text and ALL.TXT. Keep the result
+        // separately so the page can associate it with the right decode without turning
+        // a service response into a message heard on the band.
         self.keep(kept);
         result == FoxCheckResult::Verified
     }

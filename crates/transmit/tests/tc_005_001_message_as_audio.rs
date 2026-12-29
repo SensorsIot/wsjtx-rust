@@ -36,7 +36,7 @@ impl Outcome {
     }
 }
 
-/// Transmit at toneZeroHz takes this text through one own period.
+/// Transmit at the reference frequency takes this text through one own period.
 fn transmitted_by(mut b: Bench, text: &str) -> Outcome {
     b.message(text);
     b.to(0);
@@ -111,25 +111,23 @@ fn is_the_simulator_s_signal(mode: OperatingMode) {
     assert!(most <= waveform_match::MAX_DIFFERENCE, "{most}");
 }
 
-// Proves: TC-005-001-P
+// An FT8 contact depends on the receiving station hearing the same signal as WSJT-X sends.
+// Proves: TC-005-001
 #[test]
 fn an_ft8_message_sounds_as_ft8sim_makes_it() {
     is_the_simulator_s_signal(Ft8);
 }
 
-// Factor: stationOperatingMode=ft4
-// Proves: TC-005-001-P
+// An FT4 contact depends on the correct frame length, ramps and tones reaching the other station.
+// Proves: TC-005-001
 #[test]
 fn an_ft4_message_sounds_as_ft4sim_makes_it() {
     is_the_simulator_s_signal(Ft4);
 }
 
-// Factor: transmittedFamily=portableText
-// Factor: transmittedFamily=nonstandardText
-// Factor: transmittedFamily=fieldDayText
-// Factor: transmittedFamily=rttyRoundupText
-// Factor: transmittedFamily=euVHFText
-// Proves: TC-005-001-P
+// Portable calls and contest exchanges must keep their own tones so the other station decodes the
+// right text.
+// Proves: TC-005-001
 #[test]
 fn a_text_of_each_family_goes_out_with_the_tones_of_wsjtx() {
     for (family, text) in [
@@ -144,8 +142,9 @@ fn a_text_of_each_family_goes_out_with_the_tones_of_wsjtx() {
     }
 }
 
-// Factor: transmittedFamily=contestNonstandard
-// Proves: TC-005-001-P
+// A contest exchange must preserve a nonstandard callsign so the contact goes to the right
+// station.
+// Proves: TC-005-001
 #[test]
 fn a_contest_message_of_a_nonstandard_callsign_goes_out_hashed() {
     goes_out_as_its_vector("PJ4/K1ABC W9XYZ 6A WI");
@@ -183,8 +182,8 @@ fn with_the_hash_taken() -> Bench {
     b
 }
 
-// Factor: tableBefore=otherCallsignSameHash; from the requirement
-// Proves: TC-005-001-P
+// A collision in the callsign table must leave an unambiguous standard message intact.
+// Proves: TC-005-001
 #[test]
 fn another_callsign_with_the_same_hash_leaves_a_standard_text_as_it_is() {
     let outcome = transmitted_by(with_the_hash_taken(), "K1ABC W9XYZ EN37");
@@ -193,8 +192,8 @@ fn another_callsign_with_the_same_hash_leaves_a_standard_text_as_it_is() {
     assert_same_audio(&samples, &samples_of(Ft8, &tones, TONE_ZERO), "standard");
 }
 
-// Factor: transmittedFamily=nonstandardText, tableBefore=otherCallsignSameHash
-// Proves: TC-005-001-N
+// A hash that names another station must not put the wrong callsign on the air.
+// Proves: TC-005-001
 #[test]
 fn a_hashed_callsign_whose_hash_another_one_holds_does_not_go_out_in_that_form() {
     // No other family takes the text. That it goes out without the other callsign, hash_12 shows.
@@ -208,8 +207,9 @@ fn a_hashed_callsign_whose_hash_another_one_holds_does_not_go_out_in_that_form()
     assert_eq!(forbidden, None, "nothing to receive, nothing transmitted");
 }
 
-// Factor: transmittedFamily=nonstandardText; from the requirement
-// Proves: TC-005-001-N
+// An invalid offset must keep the radio silent without losing the callsign receive needs to
+// recognise.
+// Proves: TC-005-001
 #[test]
 fn an_offset_outside_the_range_is_refused_after_receive_has_learned_the_text() {
     let below = tx_offset_range::MINIMUM_HZ - 1;

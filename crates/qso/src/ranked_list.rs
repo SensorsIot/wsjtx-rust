@@ -1,4 +1,4 @@
-//! What the QSO and Auto read of a RankedList.
+//! Shared sender and contest order for a RankedList.
 
 use std::cmp::{Ordering, Reverse};
 

@@ -86,8 +86,7 @@ pub(crate) fn contest_highlights() -> Vec<HighlightEntry> {
     highlights
 }
 
-/// WsjtRustSettings::ContestTable: the contests of the ContestFile the shack ships, in their
-/// order, with their shipped keys.
+/// The shipped contests in offer order, before the operator's saved keys are applied.
 pub fn contest_table() -> Vec<Contest> {
     use crate::strategy::{CQDirectiveList, DXCCEntityList, LeaveMode, USStateFilter};
     let ranking_keys = RankingKeys {

@@ -187,6 +187,7 @@ pub fn given_up(course: &Course, other: &Other) {
     );
 }
 
+// A contest log with a serial used twice or left out costs the operator points.
 // Proves: TC-039-062
 #[test]
 fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goes_up() {
@@ -222,7 +223,7 @@ fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goe
     ] {
         let call = other.callsign;
         course.hears_all(&with(other.cq("RU "), also));
-        // Under rtty a call begins with Tx2 ('CL-010-12').
+        // Under rtty a call begins with Tx2 (crates/qso/src/messages.rs, skips_tx1).
         let rst = rst_for(&course, &other.cq("RU ").text);
         course.sends(&format!("{call} K1ABC {rst} {ours}"));
         rsts.push(rst);

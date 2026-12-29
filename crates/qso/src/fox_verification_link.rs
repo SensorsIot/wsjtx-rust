@@ -1,4 +1,4 @@
-//! WsjtRustQSO::FoxVerificationLink: the foxVerification connection, HTTP over TLS ('CL-024-07').
+//! WsjtRustQSO::FoxVerificationLink: the foxVerification connection over HTTP or HTTPS ('CL-024-07').
 
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -41,6 +41,8 @@ impl FoxVerificationLink {
             // A root that is no certificate accepts no chain, as if it were not there.
             let _ = roots.add(CertificateDer::from(root.0));
         }
+        // WSJT-X FoxVerifier.cpp ignores TLS errors. Require a trusted HTTPS peer so
+        // a failed certificate check cannot vouch for a Fox.
         let tls = ClientConfig::builder_with_provider(Arc::new(default_provider()))
             .with_safe_default_protocol_versions()
             .expect("the provider has the cipher suites of the default versions")
@@ -48,6 +50,8 @@ impl FoxVerificationLink {
             .with_no_client_auth();
         let (answered, answers) = channel();
         Self {
+            // WSJT-X sends its version and platform. Identify wsjt-rust as our other
+            // requests do so the verifier can tell which client sent this query.
             user_agent: format!(
                 "wsjt-rust/{program_version} (+https://github.com/SensorsIot/wsjtx-rust)"
             ),

@@ -54,16 +54,16 @@ fn assert_rover_ranked_like_plain(setup: Setup) -> RankedMessage {
     plain
 }
 
-/// A station whose callsign ends in /R (a rover) that is wrongly held is never called, and the
-/// operator does not notice.
+// A station whose callsign ends in /R (a rover) that is wrongly held is never called, and the
+// operator does not notice.
 // Proves: TC-097-030
 #[test]
 fn under_a_strategy_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without() {
     assert_rover_ranked_like_plain(Setup::default());
 }
 
-/// A station whose callsign ends in /R (a rover) that is wrongly held is never called in a
-/// contest, and the operator does not notice.
+// A station whose callsign ends in /R (a rover) that is wrongly held is never called in a
+// contest, and the operator does not notice.
 // Proves: TC-097-030
 #[test]
 fn under_a_contest_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without() {
@@ -83,8 +83,8 @@ fn under_a_contest_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without
     );
 }
 
-/// Without the callsign guard Auto can call a decoded text without a digit as if it were a
-/// station's callsign.
+// Without the callsign guard Auto can call a decoded text without a digit as if it were a
+// station's callsign.
 // Proves: TC-097-030
 #[test]
 fn under_a_strategy_a_cq_of_a_callsign_without_a_digit_is_held_by_the_callsign_guard() {

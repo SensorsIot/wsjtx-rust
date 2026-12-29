@@ -4205,7 +4205,7 @@ pub fn revision_conflict(answer: &ActAnswer) -> bool {
 }
 
 /// Whether these changes are a view change: one view value at least and no other
-/// ('CL-005-02': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
+/// ('CL-005-07': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
 pub fn is_view_change(changes: &[SettingChange]) -> bool {
     use wsjt_rust_settings::DisplaySettingChange as D;
     !changes.is_empty()

@@ -24,21 +24,22 @@ fn starts_on_time(mode: OperatingMode) {
     assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
 }
 
-// Proves: TC-006-001-P
+// An early FT8 request must wait for our turn so the listener hears the first sample on time.
+// Proves: TC-006-001
 #[test]
 fn a_message_before_its_period_starts_at_the_period_start_and_sounds_at_the_audio_delay() {
     starts_on_time(Ft8);
 }
 
-// Factor: stationOperatingMode=ft4
-// Proves: TC-006-001-P
+// FT4 must use its own delay so the listener hears the start of the frame.
+// Proves: TC-006-001
 #[test]
 fn an_ft4_message_before_its_period_starts_by_the_figures_of_ft4() {
     starts_on_time(Ft4);
 }
 
-// Factor: dueAt=afterAudioDelay
-// Proves: TC-006-001-P
+// A late reply must skip missed samples so it ends before the other station answers.
+// Proves: TC-006-001
 #[test]
 fn a_message_due_inside_the_window_is_asked_for_at_once_and_leaves_out_what_has_passed() {
     let mut b = Bench::new(Ft8);
@@ -66,8 +67,8 @@ fn waits_for_the_next_own_period(mode: OperatingMode, at: i64) {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Factor: stationOperatingMode=ft4, dueAt=afterAudioEnd
-// Proves: TC-006-001-N
+// Even with the window open an empty FT4 frame must wait to avoid keying into silence.
+// Proves: TC-006-001
 #[test]
 fn an_ft4_message_due_from_the_waveform_s_end_waits_though_the_window_is_open() {
     let end = audio_delay_ms(Ft4) + waveform_ms(Ft4);
@@ -75,8 +76,8 @@ fn an_ft4_message_due_from_the_waveform_s_end_waits_though_the_window_is_open() 
     waits_for_the_next_own_period(Ft4, end);
 }
 
-// Factor: stationOperatingMode=ft4, dueAt=afterAudioDelay; from the requirement
-// Proves: TC-006-001-E
+// The final millisecond of FT4 must still go out while there are samples left to send.
+// Proves: TC-006-001
 #[test]
 fn an_ft4_message_due_1_ms_before_the_waveform_s_end_starts_with_what_is_left() {
     let mut b = Bench::new(Ft4);
@@ -88,22 +89,22 @@ fn an_ft4_message_due_1_ms_before_the_waveform_s_end_starts_with_what_is_left() 
     assert_eq!(last, Some(Call::Waveform { skip_samples }));
 }
 
-// Factor: dueAt=otherParityPeriod
-// Proves: TC-006-001-N
+// The station must listen through the other station's turn so their signals do not overlap.
+// Proves: TC-006-001
 #[test]
 fn a_message_due_in_a_period_of_the_other_parity_waits_for_the_own_one() {
     waits_for_the_next_own_period(Ft8, period_ms(Ft8) + 100);
 }
 
-// Factor: dueAt=windowClosed
-// Proves: TC-006-001-E
+// A message at the cutoff must wait for our next turn to avoid an excessively late start.
+// Proves: TC-006-001
 #[test]
 fn a_message_due_when_the_window_closes_waits_for_the_next_own_period() {
     waits_for_the_next_own_period(Ft8, window_end_ms(Ft8));
 }
 
-// Factor: dueAt=afterAudioDelay; from the requirement
-// Proves: TC-006-001-E
+// A reply just inside the cutoff must still get this turn so the other station need not wait.
+// Proves: TC-006-001
 #[test]
 fn a_message_due_1_ms_before_the_window_closes_is_asked_for_at_once() {
     let mut b = Bench::new(Ft8);
@@ -112,8 +113,8 @@ fn a_message_due_1_ms_before_the_window_closes_is_asked_for_at_once() {
     assert_eq!(b.take_course().last(), Some(&request(OFFSET)));
 }
 
-// Factor: dueAt=afterTransmissionThisPeriod
-// Proves: TC-006-001-N
+// Permission restored after a halt must not send a second message in a period already used.
+// Proves: TC-006-001
 #[test]
 fn a_period_in_which_a_transmission_started_takes_no_second_one() {
     let mut b = Bench::on_the_air(Ft8);
@@ -127,8 +128,8 @@ fn a_period_in_which_a_transmission_started_takes_no_second_one() {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Factor: approvedAt=afterTheDelay
-// Proves: TC-006-001-P
+// A slow approval must skip exactly the elapsed audio to keep the frame in its period.
+// Proves: TC-006-001
 #[test]
 fn an_approval_after_the_audio_delay_starts_the_audio_at_the_sample_of_that_moment() {
     let mut b = Bench::sending(Ft8);
@@ -152,22 +153,22 @@ fn approved_too_late(mode: OperatingMode, at: i64) {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Factor: stationOperatingMode=ft4, approvedAt=afterWaveformEnd
-// Proves: TC-006-001-N
+// Approval after the final FT4 sample must free the transmitter for another station.
+// Proves: TC-006-001
 #[test]
 fn an_ft4_approval_at_the_waveform_s_end_gives_the_transmitter_back() {
     approved_too_late(Ft4, audio_delay_ms(Ft4) + waveform_ms(Ft4));
 }
 
-// Factor: approvedAt=afterWindowClosed
-// Proves: TC-006-001-E
+// Approval at the cutoff must release the transmitter without sending a late fragment.
+// Proves: TC-006-001
 #[test]
 fn an_approval_when_the_window_closes_gives_the_transmitter_back() {
     approved_too_late(Ft8, window_end_ms(Ft8));
 }
 
-// Factor: approvedAt=afterTheDelay; from the requirement
-// Proves: TC-006-001-E
+// Approval just before the cutoff must preserve the remaining audio for this turn.
+// Proves: TC-006-001
 #[test]
 fn an_approval_1_ms_before_the_window_closes_gives_the_audio() {
     let mut b = Bench::sending(Ft8);
@@ -179,8 +180,8 @@ fn an_approval_1_ms_before_the_window_closes_gives_the_audio() {
     assert_eq!(last, Some(Call::Waveform { skip_samples }));
 }
 
-// Factor: dueAt=otherParityPeriod; from the requirement
-// Proves: TC-006-001-P
+// Changing sides of the exchange must move the next request to the new turn to avoid a collision.
+// Proves: TC-006-001
 #[test]
 fn a_changed_own_parity_moves_the_start_to_the_periods_of_that_parity() {
     let mut b = Bench::sending(Ft8);
@@ -191,8 +192,8 @@ fn a_changed_own_parity_moves_the_start_to_the_periods_of_that_parity() {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Factor: stationOperatingMode=ft4; from the requirement
-// Proves: TC-006-001-P
+// Switching to FT4 must follow its shorter periods so the first call goes out on our turn.
+// Proves: TC-006-001
 #[test]
 fn a_changed_operating_mode_moves_the_start_to_the_periods_of_that_mode() {
     let mut b = Bench::new(Ft8);
@@ -209,8 +210,8 @@ fn a_changed_operating_mode_moves_the_start_to_the_periods_of_that_mode() {
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// Factor: dueAt=beforeAudioDelay; from the requirement
-// Proves: TC-006-001-E
+// Rounding down keeps the display from telling the operator the cutoff came early.
+// Proves: TC-006-001
 #[test]
 fn the_part_of_the_period_gone_by_is_in_whole_percent_rounded_down() {
     for mode in [Ft8, Ft4] {
@@ -231,8 +232,8 @@ fn the_part_of_the_period_gone_by_is_in_whole_percent_rounded_down() {
     }
 }
 
-// Factor: dueAt=beforeAudioDelay; from the requirement
-// Proves: TC-006-001-N
+// An unsynchronized station must stay silent to avoid calling across another station's turn.
+// Proves: TC-006-001
 #[test]
 fn nothing_starts_while_the_shack_time_is_unsynchronized() {
     let mut b = Bench::sending(Ft8);

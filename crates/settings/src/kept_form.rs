@@ -548,7 +548,7 @@ macro_rules! record {
 }
 pub(crate) use {member_name, record};
 
-/// A row's numbers are kept as text ('CL-039-30').
+/// A row's numbers are kept as text (SettingsFiles).
 impl ToJson for MostWantedRow {
     fn to_json(&self) -> Json {
         let member = |name: &str, number: i64| (name.to_owned(), Json::String(number.to_string()));

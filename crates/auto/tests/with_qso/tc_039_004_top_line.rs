@@ -28,10 +28,11 @@ fn a_list_without_a_rank_calls_nobody() {
     assert_eq!(b.auto.wait_reason(), None);
 }
 
+// A call the QSO refuses must not make Auto pick another line, nor stop it at the next list.
 // Proves: TC-039-004
 #[test]
 fn a_call_that_begins_nothing_leaves_the_second_uncalled_and_the_next_list_is_taken() {
-    // The highest contest serial an RTTY Roundup message carries ('CL-010-12').
+    // The RTTY Roundup serial limit (crates/qso/src/messages.rs, RTTY_HIGHEST_SERIAL).
     const HIGHEST_SERIAL: i64 = 7999;
     let mut b = Bench::with(
         keys(),

@@ -63,11 +63,10 @@ pub struct Transmit {
     spent: Option<Period>,
 }
 
-/// What transmit has under way. Without any its life is idle or awaitingPeriod, as messageToSend
-/// and transmitAllowed say.
+/// A pending message needs no course until its period and permission coincide.
 enum Course {
     Nothing,
-    /// asking, until the AudioStarted of the transmission.
+    /// Waiting for approval or for the approved waveform to start.
     Asking(Asked),
     Sending {
         sent_message: Message,
@@ -180,7 +179,7 @@ impl Transmit {
         operating_mode: OperatingMode,
         tx_offset_hz: Option<i64>,
     ) -> Self {
-        /// WSJT-X's Tx frequency at its first start.
+        /// WSJT-X widgets/mainwindow_settings.cpp defaults TxFreq to 1500 Hz.
         const FIRST_TX_OFFSET_HZ: i64 = 1500;
         Self {
             seams,
@@ -228,6 +227,7 @@ impl Transmit {
         if transmit_allowed {
             self.ask_for_tune();
         } else {
+            // Even an idle station may still be waiting for the radio to confirm release.
             let halted = self.transmitter_use();
             self.course = Course::Nothing;
             self.seams.transmitter_twin.halt_audio(HaltAudio);
@@ -554,6 +554,7 @@ impl Transmit {
         let Some(text) = self.pack(message_to_send) else {
             return self.refuse(period, TransmissionRefusal::PackRefused);
         };
+        // Receive learns even a message we cannot send at this offset.
         if !within_tx_offset_range(self.tx_offset_hz) {
             return self.refuse(period, TransmissionRefusal::FrequencyOutOfRange);
         }
@@ -650,6 +651,8 @@ impl Transmit {
         if self.seams.shack_time.read().time_condition == ShackTimeCondition::Unsynchronized {
             return self.refuse(period, TransmissionRefusal::ShackTimeNotSynchronized);
         }
+        // A nonzero shift was chosen for the requested offset. A later move could
+        // put that shifted signal outside the radio's passband.
         let tx_offset_hz = if self.shift_hz == 0 {
             self.tx_offset_hz
         } else {
@@ -695,6 +698,9 @@ impl Transmit {
             },
             deadline_ms: now_ms + audio_ms + release_limits::RELEASE_MARGIN_MS,
         });
+        // WSJT-X startTxAudioAfterPttDelay waits TxDelay after confirmed PTT (20 ms
+        // in FT4). Here the twin plays from key confirmation without an extra delay,
+        // skipping samples lost to that wait so the frame stays in its period.
         self.seams.transmitter_twin.waveform(Waveform {
             samples,
             skip_samples: (late_ms * SAMPLES_PER_MS) as usize,
