@@ -623,16 +623,17 @@ impl<'a> Evaluation<'a> {
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
         }
+        // A contest has no minimum SNR.
+        let wanted_why = self.wanted_why(view, st, true);
+        // Before the bands: a contest can count each callsign once on all of them.
+        if view.cq && result.duplicate_qso && wanted_why.is_none() {
+            return Outcome::grey(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
+        }
         let Some(band) = self.band.as_deref() else {
             return Outcome::unranked(WhyText::UNKNOWN_BAND);
         };
         if !has_band(&contest.bands, band) {
             return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
-        }
-        // A contest has no minimum SNR.
-        let wanted_why = self.wanted_why(view, st, true);
-        if view.cq && result.duplicate_qso && wanted_why.is_none() {
-            return Outcome::grey(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
         if self.off_bands(keys) {
             return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
