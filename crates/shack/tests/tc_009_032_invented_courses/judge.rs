@@ -85,6 +85,9 @@ pub struct Judge {
     free_ms: i64,
     may_be_free_ms: i64,
     release_sent_ms: Option<i64>,
+    /// When the release was sent that is still being confirmed. The next one waits for that
+    /// ('CL-008-09'), also where the radio comes on the air only meanwhile.
+    confirming_since_ms: Option<i64>,
     link_there: bool,
     link_gone_ms: i64,
     pub judged: Judged,
@@ -110,6 +113,7 @@ impl Judge {
             free_ms: 0,
             may_be_free_ms: 0,
             release_sent_ms: None,
+            confirming_since_ms: None,
             link_there: true,
             link_gone_ms: 0,
             judged: Judged::default(),
@@ -226,15 +230,20 @@ impl Judge {
         enum Seen {
             Key(i64),
             Release(i64),
+            Close,
             /// Another exchange begun.
             Other,
             ReleaseFailed,
+            /// The radio reports that it receives, or does not say whether it transmits: a release
+            /// is confirmed no longer.
+            ConfirmingEnds,
             SwrFault,
             PortFailed,
         }
         let seen = w.since(self.mark, |at, event| match event {
             Event::Exchange(HamlibExchange::Key { .. }, _) => Some(Seen::Key(at)),
             Event::Exchange(HamlibExchange::Release, _) => Some(Seen::Release(at)),
+            Event::Exchange(HamlibExchange::Close, _) => Some(Seen::Close),
             Event::Exchange(..) => Some(Seen::Other),
             Event::ExchangeEnd(HamlibExchange::Release, Err(_)) => Some(Seen::ReleaseFailed),
             Event::ExchangeEnd(
@@ -242,6 +251,10 @@ impl Judge {
                 Ok(HamlibAnswer::Level(swr)),
             ) => (swr * 10.0 >= level_finding::SWR_FAULT_X10 as f64).then_some(Seen::SwrFault),
             Event::ExchangeEnd(_, Err(ExchangeFailure::PortFailed)) => Some(Seen::PortFailed),
+            Event::ExchangeEnd(
+                HamlibExchange::ReadTransmitting,
+                Ok(HamlibAnswer::Switch(false)) | Err(_),
+            ) => Some(Seen::ConfirmingEnds),
             _ => None,
         });
         self.mark = w.mark();
@@ -259,16 +272,24 @@ impl Judge {
                     let is_asked = self.ended != Some(Ended::ByOperator) || is_of_before;
                     self.hold(is_asked, AFTER_END, what);
                     self.key_sent_ms = Some(at);
+                    self.confirming_since_ms = None;
                     self.cut = None;
                 }
                 Seen::Release(at) => {
                     self.seen.push("  -> the radio gets a release".into());
                     self.release_sent_ms = Some(at);
+                    self.confirming_since_ms = Some(at);
                     self.waits_anew(AFTER_RELEASE_MS);
                     self.key_on_its_way = false;
                 }
+                Seen::Close => {
+                    self.confirming_since_ms = None;
+                    self.key_on_its_way = false;
+                }
                 Seen::Other => self.key_on_its_way = false,
+                Seen::ConfirmingEnds => self.confirming_since_ms = None,
                 Seen::ReleaseFailed => {
+                    self.confirming_since_ms = None;
                     if w.radio.transmitting() {
                         self.seen.push("  -> it did not take it".into());
                         self.judged.releases_not_taken += 1;
@@ -283,7 +304,10 @@ impl Judge {
                     // level finding alike, whether or not the program says so.
                     self.halts_all("a bad SWR");
                 }
-                Seen::PortFailed => self.cuts("a failed serial port"),
+                Seen::PortFailed => {
+                    self.confirming_since_ms = None;
+                    self.cuts("a failed serial port");
+                }
             }
         }
     }
@@ -323,8 +347,11 @@ impl Judge {
         if w.radio.ready() {
             self.free_ms += STEP_MS;
         }
+        let is_confirming = self
+            .confirming_since_ms
+            .is_some_and(|sent| now - sent <= AFTER_RELEASE_MS);
         let is_in_time = if link_there {
-            self.free_ms <= self.may_be_free_ms
+            self.free_ms <= self.may_be_free_ms || is_confirming
         } else {
             now - since.max(self.link_gone_ms) <= TO_LINK_MS
         };
