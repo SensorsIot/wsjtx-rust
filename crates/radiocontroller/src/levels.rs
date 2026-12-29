@@ -465,7 +465,8 @@ impl Levels {
     /// there is none: a jump of the level disturbs others beside the signal.
     fn correct(&mut self, band: &str, level: i64, reading: MeterReadings) {
         let raised = self.raised.take_if(|r| r.band == band);
-        // In manual the audio drive is the operator's, and a level set meanwhile stays.
+        // In manual the audio drive is the operator's, and a level set meanwhile stays. An SWR
+        // fault is one of the antenna: what the meters show in it is no measure of the drive.
         let is_as_played = level == self.counting_db(Some(band));
         if self.level_mode() == LevelMode::Manual || !is_as_played || is_swr_fault(reading) {
             return;
