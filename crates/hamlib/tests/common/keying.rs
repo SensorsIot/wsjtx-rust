@@ -15,7 +15,7 @@ use wsjt_rust_transmit::TransmitterUse::ForMessage;
 use wsjt_rust_transmit::Waveform;
 
 use super::heard::{heard_at, samples_of, LISTEN_MS};
-use super::recorded::{Recorder, Recording};
+use super::recorded::Recorder;
 use super::shack::radio::X;
 use super::shack::{working_frequency, Event, Setup, World, A};
 use super::{civ, ends, on_the_radio, until_linked, Exchanged, Log};
@@ -23,8 +23,8 @@ use super::{civ, ends, on_the_radio, until_linked, Exchanged, Log};
 pub const TONE_HZ: f64 = 1561.8;
 /// How long the silence lasts.
 pub const SILENCE_MS: usize = 5000;
-/// How long each message sounds: at least 5 s, in which the ALC settles, and past that by the second
-/// over which it has to have settled.
+/// How long each message sounds: the last ALC is read after 5 s at the earliest, and the product reads
+/// it about once a second.
 pub const MESSAGE_MS: usize = 6000;
 /// The end of the sound is told once it has left the radio, so long after the last sample.
 const LEAVES_RADIO_MS: i64 = 200;
@@ -34,8 +34,10 @@ const LATER_MS: i64 = 1000;
 
 /// As Hamlib's level: 5 % of the full output power, raw 21 of the radio's meter.
 pub const PO_LIMIT: f64 = 0.05;
-/// How much more a tone reads than silence, at least.
-pub const PO_OF_A_TONE: f64 = 0.012;
+/// A tone that reaches the radio reads more than this above silence in the output power or in the ALC:
+/// two steps of the radio's meter, of 0.05/21 and of 1/120, the ALC in whole percent.
+pub const PO_OF_A_TONE: f64 = 0.005;
+pub const ALC_OF_A_TONE: f64 = 0.02;
 
 /// The dials in Hz the test keys at, each with its band, in the order it tries them: where a test
 /// may key, away from the working frequencies of FT8 and FT4, WSPR and the beacons.
@@ -193,7 +195,9 @@ pub struct Played {
     pub alc: Vec<(u128, f64)>,
     /// The audio drive in dB for the next message.
     pub next_drive_db: i64,
-    pub recording: Recording,
+    /// The recording judged as one tone of TONE_HZ as long as the sound: its level in dB, or what is
+    /// wrong.
+    pub tone: Result<f64, String>,
 }
 
 /// One keying with this sound at 48 kHz, from its request to its confirmed release. At an output
@@ -240,6 +244,7 @@ fn keying(w: &mut World, log: &Log, output: &str, sound: &[f32]) -> Result<Playe
         w.run_ms(1000);
     }
     let recording = recorder.ends();
+    let tone = recording.one_tone(TONE_HZ, length as usize);
     let power = power();
     let next_drive_db = w.twin().common_audio_drive;
     let breaks = w.since(mark, |at, e| match e {
@@ -261,7 +266,8 @@ fn keying(w: &mut World, log: &Log, output: &str, sound: &[f32]) -> Result<Playe
     let dial = w.slice(A).actual_dial_frequency_hz;
     let seen = format!(
         "{dial:?} Hz, output power {power:?}, ALC {alc:?}, audio {started:?} to {told:?} ms, breaks \
-         {breaks:?}, recorded in {} pieces, audio drive for the next message {next_drive_db} dB",
+         {breaks:?}, recorded in {} pieces, as one tone in dB {tone:?}, \
+         audio drive for the next message {next_drive_db} dB",
         recording.0.len()
     );
     let _ = writeln!(stderr(), "{seen}");
@@ -284,7 +290,7 @@ fn keying(w: &mut World, log: &Log, output: &str, sound: &[f32]) -> Result<Playe
             first_po: *first_po,
             alc,
             next_drive_db,
-            recording,
+            tone,
         }),
         _ => Err(format!(
             "not started and ended once each, not on time, or no output power read: {seen}"

@@ -1,9 +1,9 @@
 //! The product's Windows sound at a real output AudioEndpoint, the USB Audio CODEC of the real
-//! IC-7300: it opens by its id, also after a close, the radio gives output power while a message
-//! plays and none in silence, the end of the sound is told on time, and what goes to the radio is each
-//! message unbroken and at one level (the promises of 'CL-009-06', 'CL-009-08' and 'CL-009-15'). From
-//! an audio drive of 0 dB the ALC is within its limit in the third message, and the audio drive is not
-//! far too low then ('CL-044-12').
+//! IC-7300: it opens by its id, also after a close, the radio shows a message in its output power or
+//! its ALC, the end of the sound is told on time, and what goes to the radio is each message unbroken
+//! and at one level (the promises of 'CL-009-06', 'CL-009-08' and 'CL-009-15'). From an audio drive of
+//! 0 dB the ALC is within its limit in the third message at the latest, and the audio drive goes no
+//! farther down than the ALC asks for ('CL-044-12').
 //!
 //! The test runs in the suite hamlib-ic7300 alone. TC-008-006 and TC-008-008 are also proven at
 //! AudioOutputSeam, which says nothing about WindowsAudio. How it keys stands in common::keying, how
@@ -20,19 +20,19 @@
 
 mod common;
 
-use std::io::{stderr, Write};
-
 use common::civ;
 use common::heard::{codec, tone_of};
 use common::keying::{
-    keyed_with, Codec, Course, FIRST_DIAL_HZ, MESSAGE_MS, PO_OF_A_TONE, SILENCE_MS, TONE_HZ,
+    keyed_with, Codec, Course, ALC_OF_A_TONE, FIRST_DIAL_HZ, MESSAGE_MS, PO_OF_A_TONE, SILENCE_MS,
+    TONE_HZ,
 };
 use wsjt_rust_settings::AudioDirection::{Input, Output};
 
 /// The ALC limit on Hamlib's scale.
 const ALC_LIMIT: f64 = 0.02;
-/// The lowest audio drive in dB the shack may find from 0 dB at the real IC-7300.
-const LOWEST_FOUND_DB: i64 = -25;
+/// The ALC of the real IC-7300 falls by 6 to 7 percent per dB of audio drive. A drive lowered by more
+/// than 1 dB for each 4 percent, and the 1 dB of rounding, is far too low, on whatever band.
+const LEAST_ALC_PER_DB: f64 = 4.0;
 /// How far the last ALC may lie from each of the two before it: two steps of the radio's meter, each
 /// 1/120. Farther off the meter still moves, and its reading judges nothing.
 const SETTLED: f64 = 0.017;
@@ -69,45 +69,47 @@ fn messages_reach_the_radio_whole_end_on_time_and_have_the_alc_within_its_limit_
     assert_eq!(civ::dial_hz(), FIRST_DIAL_HZ);
 
     let nothing = vec![0.0; SILENCE_MS * 48];
-    let silence = keyed_with(&codec, Course::Opened, 0, &nothing).first_po;
+    let silence = keyed_with(&codec, Course::Opened, 0, &nothing);
+    let silent_po = silence.first_po;
+    let silent_alc = silence.alc.iter().map(|(_, alc)| *alc).fold(0.0, f64::max);
 
     let message = tone_of(TONE_HZ, MESSAGE_MS);
     let mut drive_db = 0;
-    // The third plays so low that the radio's meter may not tell its output power from none.
-    for (number, output, po_is_judged) in [
-        (1, Course::Opened, true),
-        (2, Course::ClosedWhileOpening, true),
-        (3, Course::ClosedWhileOpen, false),
+    let mut was_within_limit = false;
+    // The outputs that were closed play first, while the drive is high enough for the meters to show
+    // the tone. In the third both meters may read as in silence: its recording is judged, and its ALC.
+    for (number, output) in [
+        (1, Course::ClosedWhileOpening),
+        (2, Course::ClosedWhileOpen),
+        (3, Course::Opened),
     ] {
         let played = keyed_with(&codec, output, drive_db, &message);
-        let po = played.first_po;
-        assert!(
-            !po_is_judged || po - silence >= PO_OF_A_TONE,
-            "message {number}, {output:?}: output power {po} with the tone, {silence} in silence"
-        );
-        match played.recording.one_tone(TONE_HZ, MESSAGE_MS) {
-            Ok(level_db) => {
-                let _ = writeln!(
-                    stderr(),
-                    "message {number} at {drive_db} dB: recorded whole at {level_db:.2} dB"
-                );
-            }
-            Err(why) => panic!("{why}; message {number} at {drive_db} dB on its way to the radio"),
+        if let Err(why) = &played.tone {
+            panic!("{why}; message {number}, {output:?}, at {drive_db} dB on its way to the radio");
         }
+        let po = played.first_po;
         let alc = settled(&played.alc);
+        assert!(
+            number == 3 || po - silent_po > PO_OF_A_TONE || alc - silent_alc > ALC_OF_A_TONE,
+            "message {number}, {output:?}, at {drive_db} dB does not reach the radio: output power \
+             {po} and ALC {alc}, in silence {silent_po} and {silent_alc}"
+        );
         assert!(
             number != 1 || alc > ALC_LIMIT,
             "inconclusive: the radio is not overdriven at 0 dB: ALC {alc}"
         );
+        // Once within the limit, the product tries 1 dB more.
+        was_within_limit |= alc <= ALC_LIMIT;
         assert!(
-            number != 3 || alc <= ALC_LIMIT,
-            "the ALC is within its limit in the third message, else the signal is broad: ALC {alc} \
-             at {drive_db} dB"
+            number != 3 || was_within_limit,
+            "the ALC is within its limit in the third message at the latest, else the signal is \
+             broad: ALC {alc} at {drive_db} dB"
         );
+        let lower_by = drive_db - played.next_drive_db;
         assert!(
-            drive_db >= LOWEST_FOUND_DB,
-            "the drive found is not below {LOWEST_FOUND_DB} dB, else the signal is far too weak: \
-             {drive_db} dB"
+            lower_by as f64 <= alc * 100.0 / LEAST_ALC_PER_DB + 1.0,
+            "the drive goes down no farther than the ALC asks for, else the signal is far too weak: \
+             by {lower_by} dB from {drive_db} dB at ALC {alc}"
         );
         drive_db = played.next_drive_db;
     }
