@@ -98,7 +98,7 @@ package WsjtRustStationRequirements {
         }
     }
 
-    verification <'TC-010-042'>'A repeat long after the QSO was logged' {
+    verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
         subject station : WsjtRustShack::OwnStation;
         objective {
             verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
