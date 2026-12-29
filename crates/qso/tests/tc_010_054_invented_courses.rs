@@ -881,7 +881,7 @@ fn with_less(course: &Course, i: usize) -> Vec<Course> {
     all
 }
 
-/// The course cut down until it no longer breaks this rule without any one thing of it.
+/// The course cut down until leaving out any one more thing would keep this rule.
 fn cut_down(mut course: Course, rule: &str) -> Course {
     let still_breaks = |less: &Course| played(less).broken.is_some_and(|b| b.rule == rule);
     loop {
