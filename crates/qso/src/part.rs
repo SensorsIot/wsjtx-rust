@@ -9,7 +9,7 @@ use wsjt_rust_settings::{Activity, AutoKeys, OperatingMode, ShackSettings};
 use wsjt_rust_shacklog::{ContestSerialSent, StationLoggedLast};
 
 use crate::active::{Active, Next, OtherStation, Step};
-use crate::counts::{AtList, Counts, PskCase};
+use crate::counts::{AtList, Counts, PskCase, StationsWorked};
 use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
 use crate::messages::{self, Basis, Number, Own, Text, Tx4Form};
@@ -90,9 +90,9 @@ pub struct QSO {
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
     /// changes.
     last_list_ms: Option<i64>,
-    /// The RankedMessages of the newest lists given, the newest last, among which a CallStation
-    /// finds the one it was given for.
-    ranked: VecDeque<(i64, Vec<RankedMessage>)>,
+    /// The newest lists given, the newest last: a CallStation finds in them the RankedMessage it was
+    /// given for, and whom its station works.
+    ranked: VecDeque<RankedList>,
     fox: FoxChecks,
     /// messageToSend and otherCallsign as transmit has them.
     given_to_transmit: (Option<String>, Option<String>),
@@ -192,7 +192,7 @@ impl QSO {
         let message = &call_station.received_message;
         let refused = self.start_in_place(|qso, replaced| qso.start_with(message, replaced));
         if refused.is_none() {
-            self.renew_leave_count(message.period_start_ms);
+            self.renew_leave_count();
         }
         refused
     }
@@ -352,6 +352,7 @@ impl QSO {
         };
         let now = AtList {
             other_callsign: &other_callsign,
+            own_callsign: &active.own.callsign,
             keys: &keys,
             period_ms,
             of_his_parity,
@@ -362,13 +363,13 @@ impl QSO {
         let Some(counts) = &mut active.counts else {
             return;
         };
-        let progress = counts.follow(ranked_list, &now);
+        let unanswered = counts.follow(ranked_list, &now);
         if is_hound {
             return;
         }
-        match counts.count(ranked_list, &now, progress) {
+        match counts.count(ranked_list, &now, unanswered) {
             Some(leave_reason) => self.give_up(leave_reason, start_ms),
-            None => self.leave_count = Some(counts.leave_count(&keys, start_ms)),
+            None => self.leave_count = Some(counts.leave_count(&keys)),
         }
     }
 
@@ -657,6 +658,12 @@ impl QSO {
         let step = Step::of_start(self.activity, said);
         let now_ms = self.now_ms();
         let class = said.and_then(|said| said.class(self.activity));
+        let stations_worked = StationsWorked::at_call(
+            callsign,
+            &own.callsign,
+            (message.period_start_ms, &reading),
+            self.ranked.iter(),
+        );
         let alike = said.and_then(|_| self.alike_now(callsign));
         let repeating = said
             .and_then(|said| self.logged_last_now(callsign, said.grid()))
@@ -723,7 +730,7 @@ impl QSO {
                 active.take_fox_report(message);
             }
             active.counts = Some(Counts::at_call(
-                message.period_start_ms,
+                stations_worked,
                 said.is_some(),
                 self.ranked_message(message),
                 active.message_to_send().map(str::to_string),
@@ -744,28 +751,28 @@ impl QSO {
         Ok(())
     }
 
-    /// Keeps the RankedMessages of a list, in place of those of the same period given before.
+    /// Keeps a list, in place of the one of the same period given before.
     fn remember_ranked(&mut self, list: &RankedList) {
         let start_ms = list.period_decoded.period_start_ms;
-        self.ranked.retain(|(period, _)| *period != start_ms);
+        self.ranked
+            .retain(|kept| kept.period_decoded.period_start_ms != start_ms);
         if self.ranked.len() == RANKED_LISTS {
             self.ranked.pop_front();
         }
-        self.ranked
-            .push_back((start_ms, list.ranked_messages.clone()));
+        self.ranked.push_back(list.clone());
     }
 
     /// The RankedMessage of a decoded message in the lists kept.
     fn ranked_message(&self, message: &DecodedMessage) -> Option<RankedMessage> {
-        let (_, ranked) = self
+        let list = self
             .ranked
             .iter()
-            .find(|(period, _)| *period == message.period_start_ms)?;
+            .find(|list| list.period_decoded.period_start_ms == message.period_start_ms)?;
         let is_same = |ranked: &&RankedMessage| {
             ranked.decoded_message.message_number == message.message_number
                 && ranked.decoded_message.content == message.content
         };
-        ranked.iter().find(is_same).cloned()
+        list.ranked_messages.iter().find(is_same).cloned()
     }
 
     /// The signals of a station in the period of a message of his: the frequencies of his messages
@@ -1087,17 +1094,15 @@ impl QSO {
         let counts = self.active.as_mut().and_then(|a| a.counts.as_mut());
         if let Some(counts) = counts {
             counts.begin_anew();
-            // Until the next list no time of the QSO is known, so the period plays no part.
-            self.renew_leave_count(0);
+            self.renew_leave_count();
         }
     }
 
-    /// Makes leaveCount as it stands at the list or the message of a period ('CL-010-46').
-    fn renew_leave_count(&mut self, period_start_ms: i64) {
+    /// Makes leaveCount as the counts stand ('CL-010-46').
+    fn renew_leave_count(&mut self) {
         self.leave_count = self.active.as_ref().and_then(|active| {
             let counts = active.counts.as_ref()?;
-            (self.activity != Activity::Hound)
-                .then(|| counts.leave_count(&self.keys(), period_start_ms))
+            (self.activity != Activity::Hound).then(|| counts.leave_count(&self.keys()))
         });
     }
 

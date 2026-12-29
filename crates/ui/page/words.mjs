@@ -200,7 +200,6 @@ const WORDS = {
   },
   left: {
     repetitions: "no answer to its calls",
-    gone: "not decoded any more, or no progress",
     tx_changes_used: "no answer after the Tx offset changes",
   },
   udp_conditions: {

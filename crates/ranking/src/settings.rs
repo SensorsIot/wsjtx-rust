@@ -155,7 +155,6 @@ pub enum QSOValueCriterion {
 pub struct AutoKeys {
     pub leave_mode: LeaveMode,
     pub leave_calls: Option<u32>,
-    pub gone_minutes: Option<u32>,
     pub tx_changes: Option<u32>,
     pub move_every_heard: u32,
     pub move_every_not_heard: u32,
@@ -170,7 +169,6 @@ pub struct AutoKeys {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveMode {
     Calls,
-    UntilLogged,
     Contest,
 }
 

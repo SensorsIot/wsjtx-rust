@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 6;
+const FORM_NUMBER: i64 = 7;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -38,6 +38,10 @@ const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
 /// The last form whose StationRecords hold a whole operating strategy.
 const LAST_FORM_OF_WHOLE_STRATEGIES: i64 = 5;
+/// The last form whose AutoKeys may give up a station by time.
+const LAST_FORM_OF_GIVING_UP_BY_TIME: i64 = 6;
+/// leaveCalls of AutoKeys that gave up by time.
+const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
 /// The member that holds the form number.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
@@ -77,6 +81,11 @@ fn converted(
             drop_highlights(value);
         }
     }
+    if form <= LAST_FORM_OF_GIVING_UP_BY_TIME {
+        for (_, value) in &mut members {
+            calls_in_place_of_time(value);
+        }
+    }
     Some(members)
 }
 
@@ -91,6 +100,34 @@ fn drop_highlights(value: &mut Json) {
             }
         }
         Json::Array(values) => values.iter_mut().for_each(drop_highlights),
+        _ => {}
+    }
+}
+
+/// Lets every AutoKeys in the value that gives up by time give up by the count of calls, whether
+/// they are of an operating strategy, a contest or the keys kept for one.
+fn calls_in_place_of_time(value: &mut Json) {
+    const MODE: &str = "leave_mode";
+    match value {
+        Json::Object(members) => {
+            let by_time = |(name, value): &(String, Json)| {
+                name == MODE && *value == Json::String("until_logged".to_owned())
+            };
+            if members.iter().any(by_time) {
+                members.retain(|(name, _)| {
+                    !matches!(name.as_str(), MODE | "gone_minutes" | "leave_calls")
+                });
+                members.push((MODE.to_owned(), LeaveMode::Calls.to_json()));
+                members.push((
+                    "leave_calls".to_owned(),
+                    LEAVE_CALLS_IN_PLACE_OF_TIME.to_json(),
+                ));
+            }
+            for (_, value) in members {
+                calls_in_place_of_time(value);
+            }
+        }
+        Json::Array(values) => values.iter_mut().for_each(calls_in_place_of_time),
         _ => {}
     }
 }
@@ -827,7 +864,6 @@ record!(RankingKeys {
 record!(AutoKeys {
     leave_mode,
     leave_calls,
-    gone_minutes,
     tx_changes,
     move_every_heard,
     move_every_not_heard,
@@ -958,11 +994,7 @@ choice!(QSOValueCriterion {
     HearsUs,
     Cq,
 });
-choice!(LeaveMode {
-    Calls,
-    UntilLogged,
-    Contest
-});
+choice!(LeaveMode { Calls, Contest });
 choice!(HighlightClass {
     ToOwnCallsign,
     NamesOwnCallsign,

@@ -468,7 +468,6 @@ item!(Leaving {
 });
 choice!(LeaveReason {
     Repetitions,
-    Gone,
     TxChangesUsed
 });
 item!(RetryPause {

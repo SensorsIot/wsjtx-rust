@@ -97,7 +97,6 @@ pub struct Leaving {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LeaveReason {
     Repetitions,
-    Gone,
     TxChangesUsed,
 }
 
