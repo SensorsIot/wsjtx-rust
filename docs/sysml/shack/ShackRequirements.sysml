@@ -354,15 +354,15 @@ package WsjtRustShackRequirements {
     requirement <'CL-003-18'> 'An open BrowserPage shows what a freshly opened one shows' {
         subject link : WsjtRustShack::OperatorLink;
         @ImplementedIn {
-            module = "crates/shack/src/operator_link/page_feed.rs; "
+            module = "crates/shack/src/operator_link/page_feed.rs; crates/shack/src/socket.rs; "
                 + "crates/ui/src/part/shown.rs; crates/ui/page/link.mjs; "
                 + "crates/ui/page/lists.mjs; crates/ui/page/station_ui.mjs";
         }
-        doc /* Once the operator link has nothing left to send, an open BrowserPage MUST show what
-             a BrowserPage opened at that moment shows, whatever changes came before, whether its
-             connection was lost in between and whichever stations came and went. A station that
-             ends takes with it all that the page showed of it, and one that comes later under
-             the same letter begins empty.
+        doc /* Once the operator link has nothing left to send, an open, connected BrowserPage MUST
+             show what a BrowserPage opened at that moment shows, whatever changes came before,
+             whether its connection was lost in between and whichever stations came and went. A
+             station that ends takes with it all that the page showed of it, and one that comes
+             later under the same letter begins empty.
              What belongs to one page alone is left out: rows of Rx Frequency older than an
              opening supplies, what Erase took away, waterfall rows, passing notices, the
              outcomes of the page's own requests, the tab chosen and what is being typed or

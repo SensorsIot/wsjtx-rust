@@ -196,7 +196,11 @@ package WsjtRustNeeds {
     verification <'TC-000-016'> 'The page\'s connection lost and back' {
         subject environment : WsjtRustShack::ShackEnvironment;
         @ForRegressionTests;
-        objective { verify 'FR-019'; }
+        objective {
+            verify 'FR-019';
+            verify WsjtRustShackRequirements::'CL-003-18' {
+                subject :>> link = environment.operatorStations; }
+        }
     }
 
     requirement <'FR-028'> 'QSOs worked' {
