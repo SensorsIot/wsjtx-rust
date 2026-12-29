@@ -353,7 +353,7 @@ struct Play<'a> {
     /// The stations logged.
     logged: BTreeSet<usize>,
     off_band: bool,
-    /// The band was changed in this period: nothing of it is decoded.
+    /// A change of band falls in this period: nothing of it is decoded.
     band_changed: bool,
     on_air: bool,
     /// The messages of the last list, in its order.
@@ -552,7 +552,7 @@ impl<'a> Play<'a> {
                 self.chosen = None;
                 self.saw("the next station is shown with a refusal");
             } else if is_completed && waiting != Some(s) {
-                // What was to be sent to him is not needed any more: the QSO is in the log.
+                // Nothing is left to send to him: the QSO is in the log.
                 self.chosen = None;
             } else {
                 let begins_answer = answer.filter(|_| answer != answer_before);
