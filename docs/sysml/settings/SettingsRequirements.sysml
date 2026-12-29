@@ -345,4 +345,14 @@ package WsjtRustSettingsRequirements {
             verify 'CL-005-18';
         }
     }
+
+    verification <'TC-022-025'> 'Invented courses of the settings keep what was entered last' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-005-02';
+            verify 'CL-005-07';
+            verify 'CL-005-01';
+        }
+    }
 }
