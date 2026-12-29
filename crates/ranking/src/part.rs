@@ -11,8 +11,7 @@ use crate::seams::{
 };
 use crate::sets::Sets;
 use crate::settings::{
-    Continent, HighlightClass, HighlightEntry, OperatingMode, OperatorAlertSound, WantedWorked,
-    WorkedSince,
+    Continent, HighlightEntry, OperatingMode, OperatorAlertSound, WantedWorked, WorkedSince,
 };
 use crate::types::{
     ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry,
@@ -636,7 +635,9 @@ impl Ranking {
                 let is_as_before = |ranked: &&RankedMessage| {
                     before.iter().any(|b| {
                         b.dxpedition_addressee == ranked.dxpedition_addressee
-                            && shown_by_itself(b) == shown_by_itself(ranked)
+                            && (b.grey, why_given(b)) == (ranked.grey, why_given(ranked))
+                            && b.highlight == ranked.highlight
+                            && b.highlight_class == ranked.highlight_class
                     })
                 };
                 shown_otherwise.extend(kept.latest.iter().filter(|r| !is_as_before(r)).cloned());
@@ -802,30 +803,12 @@ impl Ranking {
     }
 }
 
-/// Each highlight and its class anew by the selection's highlights now, the rest as last evaluated, so that the
-/// colour and the grey of a row agree.
+/// Each highlight and its class anew by the selection's highlights now, the rest as last evaluated,
+/// so that the colour and the grey of a row agree.
 fn renew_highlights(inputs: &Inputs, ranked_messages: &mut [RankedMessage]) {
     for ranked in ranked_messages {
         ranked.set_highlight(highlight(inputs, ranked));
     }
-}
-
-/// What a change of the worked set or the period can alter of a RankedMessage given by itself.
-fn shown_by_itself(
-    ranked: &RankedMessage,
-) -> (
-    bool,
-    Option<&String>,
-    Option<&String>,
-    Option<HighlightClass>,
-) {
-    let highlight = ranked.highlight.as_ref();
-    (
-        ranked.grey,
-        why_given(ranked),
-        highlight,
-        ranked.highlight_class,
-    )
 }
 
 /// The why of a RankedMessage given by itself: that of its grey.
