@@ -9,7 +9,7 @@ mod station;
 mod uis;
 
 #[cfg(test)]
-mod tc_003_013_invented_courses_test;
+mod tests;
 
 use std::ffi::OsString;
 use std::io::Write;
