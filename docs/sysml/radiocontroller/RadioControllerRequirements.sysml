@@ -224,7 +224,7 @@ package WsjtRustRadioControllerRequirements {
              they sound. HaltAudio, withdrawn approval or loss or change of output discards at once
              all audio that has not sounded. */
         require 'CL-009-15' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-028'>
@@ -247,12 +247,12 @@ package WsjtRustRadioControllerRequirements {
              twin MUST give the shack (journalPort) one AudioBreak for each break, as soon as it
              knows of it, with the station whose transmission it was and the AudioBreakKind, so
              that the operator sees what disturbs his signal: with inProgram his PC or the program,
-             with reportedByWindows the way between Windows and his radio. The transmitter twin
-             learns of the latter from the currentSlice ('CL-009-19').
-             An intended end, by a halt, a withdrawn approval or a changed output, is no break, and
-             a tone gives none. */
+             with reportedByWindows the way between Windows and his radio. An InputBreak of the
+             currentSlice ('CL-009-19') while a transmission sounds counts as such a break of it.
+             An end by a halt, a withdrawn approval, or a lost or changed output is no break, and a
+             tone gives none. */
         require 'CL-009-19' { in :>> sliceTwin = transmitterTwin.currentSlice; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-19'> 'Each break Windows reports in the radio\'s sound passed on' {
@@ -260,7 +260,7 @@ package WsjtRustRadioControllerRequirements {
         doc /* The slice twin MUST give the transmitter twin (inputBreakPort) one InputBreak for
              each break Windows reports in the sound its slice receives, as soon as it knows of it,
              and none for a break the program itself caused. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
@@ -310,10 +310,9 @@ package WsjtRustRadioControllerRequirements {
              audio of each transmission, by what the meters showed in it, down or up, towards the
              power target within the drive range. The ALC limit has priority over more power, and a
              raise is limited so that a power meter that reads too low cannot drive the radio far
-             beyond the ALC limit. The power meter is ignored at very low requested power, and a
-             fault-level SWR reading makes no correction. */
+             beyond the ALC limit. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-038'>
@@ -663,10 +662,12 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST give AudioEnded once the sound of the last frame of a
-             waveform has left the radio, so that the PTT is not released before, and before
-             transmit's release deadline ('CL-009-03'). The approval and the key stay meanwhile.
-             Audio discarded by 'CL-009-06' gives no AudioEnded. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+             waveform has left the radio, and in time for transmit's release deadline
+             ('CL-009-03'). Until then the approval and the key stay, so that the end of the
+             signal is not cut off.
+             If a halt, a withdrawn approval, or a lost or changed output comes before AudioEnded,
+             also after the last frame was played, there is no AudioEnded. */
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-031'>

@@ -458,7 +458,8 @@ package WsjtRustShackRequirements {
     requirement <'CL-005-25'> 'The journal' {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST write in its journal, in the order in which they happen, what the
-             operator or an agent asked for, what came of it, what the stations did, and why.
+             operator or an agent asked for, what came of it, what the stations did, and why, and
+             what broke a station's signal.
              What is asked: each act that starts, ends or changes what is sent: a double-click with
              the message it was on, the cancel of the next station, CQ, Halt QSO, the emergency
              halt, Auto on and off, Tune, and a change of band, OperatingMode, operating strategy or
@@ -503,7 +504,7 @@ package WsjtRustShackRequirements {
                 + "holds one event with its UTC time and, where it is of one, its station, and a "
                 + "person can read it";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-029'> 'Each break in the sound of a transmission stands in the journal' {

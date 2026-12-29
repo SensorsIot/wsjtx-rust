@@ -80,7 +80,7 @@ package WsjtRustRadioController {
             to [1] transmitterTwin.inputBreakPort {
             doc /* Each slice twin tells the transmitter twin each break Windows reports in the
                    sound its slice receives. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute retryAfterMs : Integer[0..1] {
             doc /* The length of the current retry wait in milliseconds, absent outside a wait.
@@ -122,7 +122,7 @@ package WsjtRustRadioController {
         port bandChoicePort : BandChoicePort;
         port sliceTwinTimePort : ~SliceTwinTimePort;
         port inputBreakPort : InputBreakPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute letter : String;
         bind letter = stationPort.letter;
@@ -193,10 +193,10 @@ package WsjtRustRadioController {
         port transmitterStatusPort : TransmitterStatusPort;
         port audioFramePort : AudioFramePort;
         port inputBreakPort : ~InputBreakPort[1..6] {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         port journalPort : AudioJournalPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute audioDrives : BandLevel[0..*] {
@@ -702,25 +702,25 @@ package WsjtRustRadioController {
         doc /* Written from the slice twin's side: each break Windows reports in the sound its slice
                receives goes out ('CL-009-19'). The transmitter twin uses the conjugate, one port
                for each slice twin. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out item inputBreak : InputBreak;
     }
 
     item def InputBreak {
         doc /* Windows has reported one break in the sound received from the radio. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def AudioJournalPort {
         doc /* Written from the transmitter twin's side: each break in the sound of a transmission
                goes out, for the journal ('CL-009-18'). The shack uses the conjugate. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         out item audioBreak : AudioBreak;
     }
 
     item def AudioBreak {
         doc /* One break in the sound of a transmission. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute stationLetter : String {
             doc /* The station whose transmission it was. */
         }
@@ -729,7 +729,7 @@ package WsjtRustRadioController {
 
     enum def AudioBreakKind {
         doc /* Where a break in the sound of a transmission was found ('CL-009-18'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum inProgram;
         enum reportedByWindows;
     }

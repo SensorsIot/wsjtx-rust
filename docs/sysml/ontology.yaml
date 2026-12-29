@@ -1627,9 +1627,8 @@ audio drive:
   limits: "The transmitter twin owns it, one level for each band; the settings keep it from one
     run to the next. In manual LevelMode only the operator sets it; in automatic a level finding
     finds it and the meters correct it from one transmission to the next, towards the power
-    target. It is fixed for a transmission when its audio starts: what the meters show in a
-    transmission and a change by the operator count from the next one; a Tune tone follows every
-    change at once. 0 dB is full scale. No station has a level of its own."
+    target. It is fixed for a transmission when its audio starts; a Tune tone follows every change
+    at once. 0 dB is full scale. No station has a level of its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"

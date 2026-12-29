@@ -631,7 +631,7 @@ package WsjtRustNeeds {
              agent asked for and what its stations did, with the reason of each, and what broke a
              station's signal. */
         require WsjtRustShackRequirements::'CL-005-25' { in :>> shack = shack; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-022'> 'What was asked, what was done and why, read in the journal' {

@@ -122,7 +122,7 @@ package WsjtRustShack {
             @BuildStatus { build = BuildProgress::built; }
         }
         port audioJournalPort : ~AudioJournalPort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         port decodedMessagePort : ~DecodedMessagePort {
             @BuildStatus { build = BuildProgress::built; }
@@ -366,7 +366,7 @@ package WsjtRustShack {
             to [1] audioJournalPort {
             doc /* The transmitter twin tells the shack each break in the sound of a transmission,
                    for the journal. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         connection messagesHeard connect [1..6] stations.bandPicture.decodedMessagePort
             to [1] decodedMessagePort {
