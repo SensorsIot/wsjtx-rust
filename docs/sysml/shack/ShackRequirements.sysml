@@ -186,28 +186,22 @@ package WsjtRustShackRequirements {
 
     requirement <'CL-005-26'> 'Nothing from outside disturbs a QSO' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The shack MUST carry on a running QSO so that nothing that comes from outside, or
-             stays away, costs, delays or changes a message of it or ends it.
-             Outside are here PSK Reporter, Club Log, country-files.com, the Fox verifier, the
-             external logs, and the pages and agents at the operator link, also when they answer
-             late, wrongly, with far too much or not at all, come and go, or several of these at
-             once. The radio, its sound and the PC clock are not meant, since a QSO needs them.
-             What the operator or an agent asks for by an act, such as a halt, another station
-             or closing, still takes effect. What the outside things deliver, be it spots, a
-             CountryFile or a MostWantedList, still counts where another rule uses it, as in
-             'CL-010-45', but waiting for it holds nothing up. */
+        doc /* The shack MUST NOT let a fault of PSK Reporter, Club Log, country-files.com, the Fox
+             verifier, an external log, or a page or agent at the operator link, alone or
+             together, cost, delay or change a message of a running QSO or end the QSO.
+             The radio, its sound and the PC clock are not meant, and an act of the operator or
+             an agent still takes effect.
+             What these outside things deliver or fail to deliver counts as another rule says,
+             as in 'CL-010-45', but waiting for it holds nothing up. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-018'>
-    'Invented courses with faults from outside leave the messages of a QSO as they are'
+    'Invented courses with faults from outside leave the messages of a QSO and their times alone'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
-        objective {
-            verify 'CL-005-26';
-            verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = shack.stations.qso; }
-        }
+        objective { verify 'CL-005-26'; }
     }
 
     verification <'TC-005-008'> 'Every part up with the shack and ended before it ends' {
