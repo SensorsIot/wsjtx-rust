@@ -353,6 +353,7 @@ package WsjtRustSettingsRequirements {
             verify 'CL-005-02';
             verify 'CL-005-07';
             verify 'CL-005-01';
+            verify 'CL-039-01';
         }
     }
 }
