@@ -58,18 +58,16 @@ package WsjtRustStationRequirements {
 
     requirement <'CL-081-04'> 'The station double-clicked last is the next one called' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* With Auto off and on alike, the station the operator double-clicked last in either
-             list MUST be the next one the station transmits to, or the operator is given the
-             reason why not: a StartRefused, or nextStation with its startRefusal or the
-             waitReason.
-             With Auto on, a QSO whose other station has answered is finished first. A
-             double-click on that station itself is fulfilled by that QSO and leaves a waiting
-             choice in place.
-             Another accepted double-click, CQ, Halt QSO, the emergency halt, Cancel, or Auto off
-             while the station waits ends the promise. */
+        doc /* Each double-click on a station in either list, with Auto off or on, MUST make the
+             next transmission go to that station, or the operator is given the reason why not.
+             With Auto on, a QSO whose other station has answered is finished first. A later act
+             of the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = station.manualSelector; }
+        require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
+        require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = station.auto; }
         require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = station.auto; }
+        require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = station.qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -82,6 +80,7 @@ package WsjtRustStationRequirements {
             verify 'CL-081-04';
             verify WsjtRustManualSelectorRequirements::'CL-010-29' {
                 subject :>> manualSelector = station.manualSelector; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-039-36' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = station.auto; }
             verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }

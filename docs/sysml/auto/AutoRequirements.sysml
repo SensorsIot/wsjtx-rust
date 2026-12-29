@@ -4,10 +4,10 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* When switched on, Auto MUST start with no waiting choice or counts and leave any QSO
-             or CQ in progress alone. It gives only CallStation and StartCQ over startPort, never
-             HaltQSO. The QSO judges each RankedList before Auto acts on the QSO's state and
-             counts. */
+        doc /* When switched on, Auto MUST start with no counts and no waiting choice and leave any
+             QSO or CQ in progress alone. It gives only CallStation and StartCQ over startPort,
+             never HaltQSO. The QSO judges each RankedList before Auto acts on the QSO's state
+             and counts. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::built; }
@@ -44,8 +44,6 @@ package WsjtRustAutoRequirements {
              CQ, an unanswered QSO or a waiting answer to a repeat, unless a wait reason applies,
              the other station has answered or Auto awaits QSOEnded. A choice held through a
              halted end waits for a new complete list.
-             While startPort.answerWaiting is true Auto makes no choice of its own, neither a call
-             nor a CQ.
              Auto keeps at most one waiting choice and calls it as soon as conditions allow.
              Choosing the station that has already answered or a message with no callable station
              leaves the choice intact. Another accepted choice takes its place, and Cancel,
@@ -53,7 +51,7 @@ package WsjtRustAutoRequirements {
              A message with no callable station gets stationNotCallable. An immediate refusal
              goes back to the sender as StartRefused. A refusal after waiting stays in nextStation
              until cleared or superseded, with no automatic retry of the choice. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-38'> 'What Auto did, and why, given for the journal' {
@@ -93,9 +91,10 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-05'> 'Auto calls the station in the top line of the list' {
         subject auto : WsjtRustAuto::Auto;
         doc /* For its own choice while idle, Auto MUST use the decoded message of the first
-             RankedMessage if that row has a rank. A refusal or an answer to a repeat gives no
-             second choice from that list. While a WaitReason applies, Auto starts nothing and
-             suspends the CQ wait and pause.
+             RankedMessage if that row has a rank. A refusal gives no second choice from that
+             list. While a WaitReason applies, Auto starts nothing and suspends the CQ wait and
+             pause. While startPort.answerWaiting is true Auto is not idle: it makes no choice of
+             its own, neither a call nor a CQ, and suspends the CQ wait and pause as well.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period
@@ -103,7 +102,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {

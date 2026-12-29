@@ -157,6 +157,10 @@ package WsjtRustQSORequirements {
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-05' {
+                subject :>> auto = shack.stations.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-37' {
+                subject :>> auto = shack.stations.auto; }
         }
     }
 

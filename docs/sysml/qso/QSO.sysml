@@ -189,6 +189,8 @@ package WsjtRustQSO {
         out item startCQ : StartCQ;
         in attribute qsoActive : Boolean;
         in attribute answerWaiting : Boolean {
+            doc /* The shack's own one answer to a repeat of the station logged last waits for its
+                   transmission ('CL-010-42'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
         in attribute otherCallsign : String[0..1];
