@@ -221,9 +221,9 @@ RxFrequency:
   for: "The operator follows his QSO as it happens, as in WSJT-X, without the rest of the band."
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
     with the highlight and the reason ranking gives them, and the station's own messages as
-    transmit sends them, and selects none itself; with them, as the band picture gives it, who hears the station and
-    whether the QSO's other station does. A double-click has the message's station called, as in
-    Band Activity. It stands to the right of Band Activity."
+    transmit sends them, and selects none itself; with them, as the band picture gives it, who
+    hears the station and whether the QSO's other station does. A double-click has the message's
+    station called, as in Band Activity. It stands to the right of Band Activity."
   not: [BandActivity, rxOffset]
   source: "WSJT-X (Rx Frequency)"
 
