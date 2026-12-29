@@ -136,14 +136,14 @@ package WsjtRustRankingRequirements {
              at the end of a QSO with another station, changes to grey or its reason reach both
              displays before the list. On a change of highlights alone both displays get the
              kept messages again, and Band Activity alone gets the latest list if still held,
-             with order and other facts unchanged.
+             with order and all facts but the highlight and its HighlightClass unchanged.
              For Band Activity's mark alone, a missing grid square can come from the last locator
              this station received from that callsign during this run, across changes of band,
              OperatingMode and source. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-012'>
@@ -155,11 +155,11 @@ package WsjtRustRankingRequirements {
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give each RankedMessage the first enabled HighlightClass that applies in
-             the selected contest or operating strategy together with the background of the same
-             entry, or neither, even for a grey or unranked message. Callsigns count through
-             decoded fields, with either DXpedition addressee counting for both messages.
-             WorkedBefore flags and a new contest Multiplier can give a highlight only on a CQ with
-             the corresponding flag or contest result. */
+             the selected contest or operating strategy, with its background, or neither, even for
+             a grey or unranked message. Callsigns count through decoded fields, with either
+             DXpedition addressee counting for both messages. WorkedBefore flags and a new contest
+             Multiplier can give a highlight only on a CQ with the corresponding flag or contest
+             result. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

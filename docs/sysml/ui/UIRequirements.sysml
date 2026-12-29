@@ -17,6 +17,9 @@ package WsjtRustUIRequirements {
              relevant field, list or question while open, or in that UI's result until its next
              request, subject to CL-073-01 and the editor's rules. An outcome given as a value
              appears with that value.
+             For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
+             operator why it has its highlight, what of its station is not WorkedBefore and the
+             reason ranking gives.
              The StationUI offers the BandOffers in the order given and sends ChooseBand with
              the dial frequency only for a band with several offers. It shows the desired offer
              or, with none desired, the band alone with the offers still available. The
@@ -32,7 +35,7 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -104,13 +107,11 @@ package WsjtRustUIRequirements {
              RankedList with messages supplies position, rank, reason and grey status while
              individual updates change facts in place. A DXpedition message appears once for
              its first result.
-             The tip of a received row MUST tell the operator why the row has its highlight, then
-             what else of the station is not WorkedBefore, then the reason ranking gives.
              A Fox code row requires Hound activity, showFoxCodes and a nonzero
              code. The operator can distinguish listening from a complete or partial attempt
              with no decodes. */
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-49'>
@@ -207,16 +208,14 @@ package WsjtRustUIRequirements {
              station's sent messages, oldest first across band and mode changes. An opening
              supplies up to RxFrequencyRows::atOpening recent rows. A new row brings the newest
              message into sight, while scrolling back holds until another row arrives.
-             Ranking updates the received row in place. The tip of a received row MUST tell the
-             operator why the row has its highlight, then what else of the station is not
-             WorkedBefore, then the reason ranking gives.
-             Only a double-click or double tap on a received row with a RankedMessage requests a
-             call, using the identity and destination of CL-037-05. If that message is unavailable
-             the page reports the refusal without selecting a different station.
+             Ranking updates the received row in place. Only a double-click or double tap on a
+             received row with a RankedMessage requests a call, using the identity and
+             destination of CL-037-05. If that message is unavailable the page reports the
+             refusal without selecting a different station.
              The page shows the PSK Reporter connection, who hears the station and whether the
              other station in the QSO hears it. It distinguishes a negative report, missing
              information, a station that does not report and a lost reception report. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-011'> 'The selected Rx Frequency message keeps its source' {

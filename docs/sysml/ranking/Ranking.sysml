@@ -119,8 +119,7 @@ package WsjtRustRanking {
             doc /* Whether it is a CQ that 'CL-039-03' greys. */
         }
         attribute why : String[0..1] {
-            doc /* The reason of the rank, or why there is none; absent when ranking gives no
-                   reason. */
+            doc /* The reason of the rank, or why there is none. */
         }
         attribute contestResult : ContestRankingResult[0..1] {
             doc /* A contest list can carry these facts even for an unranked message.
@@ -132,9 +131,8 @@ package WsjtRustRanking {
                    without one and while the shack has no grid locator. */
         }
         attribute gridSquare : String[0..1] {
-            doc /* The square of the message's own grid locator, for the tip and Band Activity's
-                   mark; without one, that of an earlier message, for the mark alone
-                   ('CL-055-02'). Absent while unknown. */
+            doc /* The square of the message's grid locator, else of an earlier message
+                   ('CL-055-02'); absent while unknown. */
         }
         attribute flags : NotWorkedBeforeFlag[0..12] {
             doc /* No flags without a sender and no band flags without a band. */
@@ -147,8 +145,7 @@ package WsjtRustRanking {
                    WsjtRustSettings::HighlightEntry::background. */
         }
         attribute highlightClass : HighlightClass[0..1] {
-            doc /* The class whose background the highlight is; present exactly when highlight
-                   is. */
+            doc /* The class whose background the highlight is. */
         }
     }
 
