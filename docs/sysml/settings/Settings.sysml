@@ -233,7 +233,8 @@ package WsjtRustSettings {
             doc /* The continent the operator sets for the shack; absent until he sets one. */
         }
         attribute cqWords : String[0..*] {
-            doc /* The CQ words the shack accepts ('CL-039-39'), each once as in CQDirectiveList. */
+            doc /* The CQ words the shack accepts although they name somebody else ('CL-039-39'),
+                   each once as in CQDirectiveList. */
         }
         attribute cabrilloHeader : CabrilloHeader;
         attribute workingFrequencies : WorkingFrequency[*] ordered {
@@ -1365,8 +1366,8 @@ package WsjtRustSettings {
     }
 
     enum def HighlightClass {
-        doc /* Ranking selects the highlight by these classes ('CL-055-07'); 'CL-081-03' says to
-               which messages they apply.
+        doc /* Ranking selects the highlight by these classes, each for the messages to which
+               'CL-055-07' lets it apply.
                Names beginning with notWorkedBefore match the corresponding NotWorkedBeforeFlag. */
         enum toOwnCallsign {
             doc /* A message to the shack's callsign. */
@@ -1387,7 +1388,7 @@ package WsjtRustSettings {
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum cq {
-            doc /* Every message worth a call ('CL-081-03'), whatever its station brings. */
+            doc /* Every message worth a call ('CL-055-07'), whatever its station brings. */
         }
         enum newMultiplier {
             doc /* A message whose station brings a new Multiplier; a contest's class alone. */

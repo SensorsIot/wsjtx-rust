@@ -60,23 +60,17 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-081-03'> 'What the station shows as worth a call is what Auto may call' {
+    requirement <'CL-081-03'> 'Only what Auto may call shown as worth a call' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* Of the messages that do not go to the shack, the station MUST show as worth a call
-             exactly those Auto may call by its own choice: those that have a rank.
-             Every HighlightClass but toOwnCallsign and namesOwnCallsign applies to these messages
-             alone, whether a CQ or an RRR, RR73 or 73 to another station. A CQ without a rank is
-             grey with its reason, whatever the reason, and no other message is grey. */
+        doc /* Of the messages that neither go to the shack nor name it, the station MUST show as
+             worth a call only those Auto may call by its own choice: those that ranking gives a
+             rank. */
         require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = station.ranking; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
         require WsjtRustUIRequirements::'CL-010-09' {
             in :>> bandActivity = station.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = station.ui.rxFrequency; }
-        @DiffersFromSource {
-            what = "WSJT-X colours every CQ; the station colours only one worth a call, so that "
-                + "the operator sees whom he can still work ('CL-081-03').";
-        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -85,6 +79,8 @@ package WsjtRustStationRequirements {
         @ForRegressionTests;
         objective {
             verify 'CL-081-03';
+            verify WsjtRustRankingRequirements::'CL-055-07' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-039-39' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }

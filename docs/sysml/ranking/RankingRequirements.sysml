@@ -106,11 +106,13 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST take a CQ as for the station unless its CQ directive names somebody
              else, and give a CQ that is not for the station no rank.
-             Somebody else is another continent; another country than the shack's own, a US state
-             standing for its country; DX, unless both continents are known and differ; the
-             participants of a contest that is not selected; and whoever answers on another
-             frequency, named by three digits. Every other word leaves nobody out, also an unknown
-             one. A word accepted by the shack or the selection is for the station all the same. */
+             Somebody else is another continent or country than the shack's own; DX, unless both
+             continents are known and differ; the participants of a contest that is not selected;
+             and whoever answers on another frequency, named by three digits. USA names the United
+             States as K does, a US state its country, and ASIA the continent as AS does. While the
+             shack's own continent or country is unknown, a CQ that names one is for somebody else.
+             Every other word leaves nobody out, also an unknown one. A word accepted by the shack
+             or the selection is for the station all the same. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -154,8 +156,17 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give each RankedMessage the background of the first enabled
              HighlightClass that applies in the selected contest or operating strategy, or none.
+             A message is worth a call when it does not go to the shack and has, or in a list would
+             have, a rank. Every HighlightClass but toOwnCallsign and namesOwnCallsign applies only
+             to such a message, be it a CQ or an RRR, RR73 or 73 to another station. A CQ that is
+             not worth a call is grey with its reason, whatever the reason, and no other message is
+             grey.
              Callsigns count through decoded fields, with either DXpedition addressee counting for
              both messages. */
+        @DiffersFromSource {
+            what = "WSJT-X colours every CQ; ranking colours only one worth a call, so that the "
+                + "operator sees whom he can still work ('CL-081-03').";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -261,7 +272,7 @@ package WsjtRustRankingRequirements {
              bands allowed by both the contest and its ranking keys. Calls and eligible wanted
              messages can rank even for a duplicate QSO, while other candidates must pass the
              contest's filters and be no duplicate. The reason gives the exclusion or the grounds
-             for the rank and can be empty.
+             for the rank, and only the grounds can be empty.
              Within each group a new Multiplier comes first, then more points, stronger SNR and
              lower messageNumber, as the QSO also compares them. Missing contest facts count as no
              new Multiplier and missing points as zero. Unranked messages follow in that order
@@ -300,16 +311,13 @@ package WsjtRustRankingRequirements {
             verify 'CL-042-02';
             verify 'CL-042-09';
             verify 'CL-042-04';
-            verify WsjtRustStationRequirements::'CL-081-03' {
-                subject :>> station = ranking.that as WsjtRustShack::OwnStation; }
+            verify 'CL-055-07';
         }
     }
 
     verification <'TC-055-013'> 'The same facts and colours on both displays' {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
-            verify WsjtRustStationRequirements::'CL-081-03' {
-                subject :>> station = ranking.that as WsjtRustShack::OwnStation; }
             verify 'CL-039-39';
             verify 'CL-039-33';
             verify 'CL-055-02';
@@ -326,8 +334,6 @@ package WsjtRustRankingRequirements {
             verify 'CL-063-04';
             verify 'CL-063-09';
             verify 'CL-124-02';
-            verify WsjtRustStationRequirements::'CL-081-03' {
-                subject :>> station = ranking.that as WsjtRustShack::OwnStation; }
             verify 'CL-055-07';
         }
     }
