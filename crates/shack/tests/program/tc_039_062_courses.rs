@@ -309,59 +309,74 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
 /// The station called works W6ABC instead of answering.
 const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
 
-/// Auto calls a station on his CQ, and he is heard working a third one: after our first call, and
-/// after our further calls too where `in_every_period`. He gets the four calls of the limit, the page
-/// tells whom he works and how many calls are left, and Auto goes on to the next station. His new CQ
-/// within the retry pause is not answered.
-#[track_caller]
-fn works_another_and_is_given_up(in_every_period: bool) {
-    const LIMIT: i64 = 4;
-    const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
-    let to_another = WORKS_ANOTHER.sends("W6ABC JA1ABC -10");
+/// The next station of the list.
+const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
-    let folder = TestFolder::new();
-    let mut course = started(&folder);
+/// The operating strategy selected gives a station up after four unanswered calls.
+#[track_caller]
+pub fn leaves_after_four_calls(course: &Course) {
     course.program.strategy_changed(A, |strategy| {
         assert_eq!(strategy.auto_keys.leave_mode, LeaveMode::Calls);
-        strategy.auto_keys.leave_calls = Some(LIMIT);
+        strategy.auto_keys.leave_calls = Some(4);
     });
-    course.sets_auto(true);
+}
 
-    course.hears_all(&[WORKS_ANOTHER.cq(""), NEXT.cq("")]);
-    for call in 1..=LIMIT {
-        course.begins("JA1ABC K1ABC FN42");
-        let works = (call > 1).then(|| "W6ABC".to_owned());
-        assert_eq!(
-            course.program.station_value(A, StationValueName::BusyWith),
-            Some(StationValue::BusyWith(works)),
-            "whom he works, on the page at call {call}"
-        );
-        let left = LeaveCount {
-            remaining: LIMIT + 1 - call,
-            staying: false,
-        };
-        assert_eq!(
-            course
-                .program
-                .station_value(A, StationValueName::LeaveCount),
-            Some(StationValue::LeaveCount(Some(left))),
-            "the calls left, on the page at call {call}: each unanswered call counts, also to a \
-             station that works another"
-        );
-        course.transmission_ends();
-        let mut heard = vec![NEXT.cq("")];
-        if call == 1 || in_every_period {
-            heard.push(to_another.clone());
-        }
-        course.hears_all(&heard);
-    }
-
-    let also = if in_every_period {
-        vec![to_another]
-    } else {
-        Vec::new()
+/// The page shows this many calls left before the station called is given up.
+#[track_caller]
+fn calls_left(course: &Course, remaining: i64) {
+    let left = LeaveCount {
+        remaining,
+        staying: false,
     };
-    works(&mut course, &NEXT, &also);
+    assert_eq!(
+        course
+            .program
+            .station_value(A, StationValueName::LeaveCount),
+        Some(StationValue::LeaveCount(Some(left))),
+        "the calls left, on the page: one goes for each period in which he could have answered"
+    );
+}
+
+/// The page shows whom the station called works.
+#[track_caller]
+fn busy_with(course: &Course, other: Option<&str>) {
+    assert_eq!(
+        course.program.station_value(A, StationValueName::BusyWith),
+        Some(StationValue::BusyWith(other.map(str::to_owned))),
+        "whom he works, on the page"
+    );
+}
+
+/// The shack, whose limit is four calls, is about to call this station on his CQ. He works three
+/// others one after the other instead, each over three periods: every call goes out, and the calls
+/// left go down only when he begins with a new one. Then he is heard beginning with the fourth.
+/// `also` is on the band in each of his periods.
+#[track_caller]
+pub fn works_four_others(course: &mut Course, him: &Other, also: &[Signal]) {
+    let call = format!("{} K1ABC FN42", him.callsign);
+    let to = |other: &str, end: &str| him.sends(&format!("{other} {} {end}", him.callsign));
+    course.begins(&call);
+    calls_left(course, 4);
+    busy_with(course, None);
+    course.transmission_ends();
+    for (other, left) in [("W6ABC", 3), ("K7XYZ", 2), ("N5KO", 1)] {
+        for end in ["-10", "-10", "RR73"] {
+            course.hears_all(&with(to(other, end), also));
+            course.begins(&call);
+            calls_left(course, left);
+            // His RR73 ends his QSO with that station.
+            busy_with(course, (end != "RR73").then_some(other));
+            course.transmission_ends();
+        }
+    }
+    course.hears_all(&with(to("VE3ABC", "-10"), also));
+}
+
+/// WORKS_ANOTHER is given up: Auto works the next station, with `also` on the band, and does not
+/// answer his new CQ, which comes within his retry pause.
+#[track_caller]
+fn the_next_one_is_worked(mut course: Course, also: &[Signal]) {
+    works(&mut course, &NEXT, also);
     for _ in 0..2 {
         course.hears_all(&[WORKS_ANOTHER.cq("")]);
         course.sends_nothing(1);
@@ -370,16 +385,91 @@ fn works_another_and_is_given_up(in_every_period: bool) {
     course.ends();
 }
 
+/// Else the shack leaves a station that it could have worked between two of his QSOs, or calls
+/// without end one that never answers.
+// Proves: TC-039-062
+#[test]
+fn a_station_that_works_others_is_called_until_he_begins_with_the_fourth_and_then_the_next_one() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    course.sets_auto(true);
+    course.hears_all(&[WORKS_ANOTHER.cq(""), NEXT.cq("")]);
+    works_four_others(&mut course, &WORKS_ANOTHER, &[NEXT.cq("")]);
+    the_next_one_is_worked(course, &[WORKS_ANOTHER.sends("VE3ABC JA1ABC RR73")]);
+}
+
 /// Else the transmitter calls without end a station that went to another one and is gone.
 // Proves: TC-039-062
 #[test]
 fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_next_one_called() {
-    works_another_and_is_given_up(false);
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    course.sets_auto(true);
+    let next = [NEXT.cq("")];
+    course.hears_all(&with(WORKS_ANOTHER.cq(""), &next));
+    course.begins("JA1ABC K1ABC FN42");
+    calls_left(&course, 4);
+    course.transmission_ends();
+    course.hears_all(&with(WORKS_ANOTHER.sends("W6ABC JA1ABC -10"), &next));
+    for left in [3, 2, 1] {
+        course.begins("JA1ABC K1ABC FN42");
+        calls_left(&course, left);
+        busy_with(&course, Some("W6ABC"));
+        course.transmission_ends();
+        course.hears_all(&next);
+    }
+    the_next_one_is_worked(course, &[]);
 }
 
-/// Else the transmitter calls without end a station that goes on working another one.
+/// Else a rare station, which works many callers and often two at a time, is left before our turn
+/// comes, or called without end.
 // Proves: TC-039-062
 #[test]
-fn a_station_heard_working_another_in_every_period_is_given_up_and_the_next_one_called() {
-    works_another_and_is_given_up(true);
+fn under_a_dxcc_strategy_a_station_that_works_callers_in_parallel_is_left_when_he_begins_the_tenth()
+{
+    const CALLERS: [&str; 10] = [
+        "W1XYZ", "W2XYZ", "W3XYZ", "W4XYZ", "W5XYZ", "W6XYZ", "W7XYZ", "W8XYZ", "W9XYZ", "W0XYZ",
+    ];
+    const CALL: &str = "JA1ABC K1ABC FN42";
+    let to = |caller: &str, end: &str| WORKS_ANOTHER.sends(&format!("{caller} JA1ABC {end}"));
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_selected(A, "DXCC all");
+    course.sets_auto(true);
+    course.hears_all(&[WORKS_ANOTHER.cq("")]);
+    course.sends(CALL);
+
+    // One after the other: three of them.
+    for (caller, left) in CALLERS.iter().zip([9, 8, 7]) {
+        for end in ["-10", "RR73"] {
+            course.hears_all(&[to(caller, end)]);
+            course.begins(CALL);
+            calls_left(&course, left);
+            course.transmission_ends();
+        }
+    }
+    // In parallel: in each period the caller of the period before and a new one, up to the tenth.
+    let in_parallel = |before: &str, new: &str| {
+        let beside = Other {
+            hz: WORKS_ANOTHER.hz + 200.0,
+            ..WORKS_ANOTHER
+        };
+        [
+            to(before, "RR73"),
+            beside.sends(&format!("{new} JA1ABC -10")),
+        ]
+    };
+    for (pair, left) in CALLERS[2..9].windows(2).zip((1..=6).rev()) {
+        course.hears_all(&in_parallel(pair[0], pair[1]));
+        course.begins(CALL);
+        calls_left(&course, left);
+        course.transmission_ends();
+    }
+    course.hears_all(&in_parallel(CALLERS[8], CALLERS[9]));
+    course.sends_nothing(1);
+    given_up(&course, &WORKS_ANOTHER);
+    course.ends();
 }

@@ -1,15 +1,20 @@
 //! What is counted for a QSO with a station ('CL-010-44'), and when he is given up by it
 //! ('CL-010-45').
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
+use wsjt_rust_ranking::band_picture::{
+    CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
+};
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
 use crate::port::{LeaveCount, LeaveReason, QSOCounts};
 use crate::ranked_list::{contest_order, messages_of, plain, sender};
+use crate::reading::{Party, Reading};
 
-const MS_PER_MINUTE: i64 = 60_000;
+/// What stands for every unresolved callsign, which is one station of its own ('CL-010-44').
+const UNRESOLVED: &str = "...";
 
 /// The transmissions of the QSO remembered. The list of a period can come after the next
 /// transmission has started.
@@ -51,10 +56,113 @@ impl PskCase {
     }
 }
 
+/// To whom a message of the other station goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Addressee {
+    Everybody,
+    /// The shack's callsign or another station's, without the angle brackets of a hashed one.
+    Station(String),
+}
+
+impl Addressee {
+    fn of_party(party: &Party) -> Self {
+        match party {
+            Party::Everybody => Self::Everybody,
+            Party::Unresolved => Self::Station(UNRESOLVED.to_string()),
+            Party::Station { callsign, .. } => Self::Station(callsign.clone()),
+        }
+    }
+
+    fn of_field(field: &CallsignField) -> Self {
+        match field.callsign_kind {
+            CallsignFieldKind::IsToken => Self::Everybody,
+            _ => Self::Station(plain(field.text.as_deref().unwrap_or(UNRESOLVED))),
+        }
+    }
+
+    /// Those of a message in a list; a DXpedition message goes to two stations, a free text names
+    /// none.
+    fn of_message(message: &DecodedMessage) -> Vec<Self> {
+        let fields = match &message.fields {
+            None | Some(PayloadFields::FreeText(_) | PayloadFields::Telemetry(_)) => vec![],
+            Some(PayloadFields::Standard(f)) => vec![&f.to_callsign],
+            Some(PayloadFields::RttyRoundup(f)) => vec![&f.to_callsign],
+            Some(PayloadFields::FieldDay(f)) => vec![&f.to_callsign],
+            Some(PayloadFields::EuVhf(f)) => vec![&f.to_callsign],
+            Some(PayloadFields::Dxpedition(f)) => vec![&f.first_callsign, &f.second_callsign],
+            Some(PayloadFields::Nonstandard(f)) if f.cq => return vec![Self::Everybody],
+            Some(PayloadFields::Nonstandard(f)) if f.hash_second => vec![&f.full_callsign],
+            Some(PayloadFields::Nonstandard(f)) => vec![&f.hashed_callsign],
+        };
+        fields.into_iter().map(Self::of_field).collect()
+    }
+
+    /// Those of the messages of a station in a list.
+    fn of_list(list: &RankedList, callsign: &str) -> Vec<Self> {
+        messages_of(list, callsign)
+            .flat_map(Self::of_message)
+            .collect()
+    }
+}
+
+/// The stations the other station works ('CL-010-44').
+#[derive(Debug, Clone, Default)]
+pub struct StationsWorked(BTreeSet<String>);
+
+impl StationsWorked {
+    /// Those he works when he is called on a message: by the newest period that says it, among
+    /// the lists given and the message itself, which may be older than these.
+    pub fn at_call<'a>(
+        other_callsign: &str,
+        own_callsign: &str,
+        called_on: (i64, &Reading),
+        lists: impl Iterator<Item = &'a RankedList>,
+    ) -> Self {
+        let (period_start_ms, reading) = called_on;
+        let to = reading.to.iter();
+        let message: Vec<_> = to.map(|(to, _)| Addressee::of_party(to)).collect();
+        let lists = lists.map(|list| {
+            let start_ms = list.period_decoded.period_start_ms;
+            (start_ms, Addressee::of_list(list, other_callsign))
+        });
+        // Of one period the list is taken, which comes last: it has his other messages too.
+        std::iter::once((period_start_ms, message))
+            .chain(lists)
+            .filter_map(|(start_ms, to)| Some((start_ms, Self::said_by(&to, own_callsign)?)))
+            .max_by_key(|(start_ms, _)| *start_ms)
+            .map(|(_, stations)| stations)
+            .unwrap_or_default()
+    }
+
+    /// Those the messages of one period say; None where they do not alter which he works: he sent
+    /// to no station but the shack and called no CQ.
+    fn said_by(to: &[Addressee], own_callsign: &str) -> Option<Self> {
+        let mut to = to
+            .iter()
+            .filter(|to| !matches!(to, Addressee::Station(callsign) if callsign == own_callsign))
+            .peekable();
+        to.peek()?;
+        let stations = to.filter_map(|to| match to {
+            Addressee::Everybody => None,
+            Addressee::Station(callsign) => Some(callsign.clone()),
+        });
+        Some(Self(stations.collect()))
+    }
+
+    /// Whether he is heard and sends to these stations alone.
+    fn are_all_of(&self, to: &[Addressee]) -> bool {
+        !to.is_empty()
+            && to
+                .iter()
+                .all(|to| matches!(to, Addressee::Station(callsign) if self.0.contains(callsign)))
+    }
+}
+
 /// What the counts read beside the list, when it is taken.
 #[derive(Debug, Clone, Copy)]
 pub struct AtList<'a> {
     pub other_callsign: &'a str,
+    pub own_callsign: &'a str,
     pub keys: &'a AutoKeys,
     pub period_ms: i64,
     /// The list is of the other station's parity.
@@ -72,11 +180,7 @@ pub struct Counts {
     called_on: Option<Box<RankedMessage>>,
     /// messageToSend at the last list, first at the CallStation.
     message_to_send: Option<String>,
-    /// The period of his newest decoded message; none until the first list where it is not known.
-    newest_ms: Option<i64>,
-    /// The period of the last progress, without one that of the message he was called on; none until
-    /// the first list where neither is known.
-    progress_ms: Option<i64>,
+    stations_worked: StationsWorked,
     has_answered: bool,
     has_progressed: bool,
     last_list_progressed: bool,
@@ -93,7 +197,7 @@ impl Counts {
     /// Those of a CallStation that begins. `has_answered`: the message he was called on is to the
     /// shack's callsign.
     pub fn at_call(
-        period_start_ms: i64,
+        stations_worked: StationsWorked,
         has_answered: bool,
         called_on: Option<RankedMessage>,
         message_to_send: Option<String>,
@@ -101,8 +205,7 @@ impl Counts {
         Self {
             called_on: called_on.map(Box::new),
             message_to_send,
-            newest_ms: Some(period_start_ms),
-            progress_ms: Some(period_start_ms),
+            stations_worked,
             has_answered,
             has_progressed: false,
             last_list_progressed: false,
@@ -116,12 +219,10 @@ impl Counts {
         }
     }
 
-    /// Begins the counts and the two times of untilLogged anew; whether he has answered stays, and
-    /// so does the message of the last list.
+    /// Begins the counts anew; whether he has answered stays, and so do the message of the last list
+    /// and the stations he works.
     pub fn begin_anew(&mut self) {
         self.zero();
-        self.newest_ms = None;
-        self.progress_ms = None;
         self.has_progressed = false;
         self.last_list_progressed = false;
     }
@@ -147,13 +248,13 @@ impl Counts {
         self.has_answered = true;
     }
 
-    /// Takes what a list says of him; gives whether it brought progress. `count` follows at the
-    /// same list, unless the Hound runs.
+    /// Takes what a list says of him; gives whether he could have answered in its period and did
+    /// not ('CL-010-44'). `count` follows at the same list, unless the Hound runs.
     pub fn follow(&mut self, list: &RankedList, now: &AtList<'_>) -> bool {
-        let start_ms = list.period_decoded.period_start_ms;
-        let is_decoded = messages_of(list, now.other_callsign).next().is_some();
-        if is_decoded || self.newest_ms.is_none() {
-            self.newest_ms = Some(start_ms);
+        let to = Addressee::of_list(list, now.other_callsign);
+        let goes_on_with_others = self.stations_worked.are_all_of(&to);
+        if let Some(stations) = StationsWorked::said_by(&to, now.own_callsign) {
+            self.stations_worked = stations;
         }
         let before = self
             .message_to_send
@@ -164,21 +265,18 @@ impl Counts {
             self.has_progressed = true;
             self.has_answered = true;
         }
-        if progress || self.progress_ms.is_none() {
-            self.progress_ms = Some(start_ms);
-        }
         if now.of_his_parity {
             self.last_list_progressed = progress;
         }
-        progress
+        !progress && !goes_on_with_others
     }
 
-    /// Counts at a list `follow` has taken, which gave `progress`; gives why he is given up at it.
+    /// Counts at a list `follow` has taken, which gave `unanswered`; gives why he is given up at it.
     pub fn count(
         &mut self,
         list: &RankedList,
         now: &AtList<'_>,
-        progress: bool,
+        unanswered: bool,
     ) -> Option<LeaveReason> {
         if !now.of_his_parity {
             return None;
@@ -189,32 +287,28 @@ impl Counts {
             && !self.has_answered
             && now.psk_case == PskCase::Heard
             && self.stands_first(list, now);
-        if keys.leave_mode == LeaveMode::UntilLogged && self.minutes_left(start_ms, keys) == 0 {
-            return Some(LeaveReason::Gone);
-        }
         let transmitted_before = self.transmitted_ms.contains(&(start_ms - now.period_ms));
-        if !transmitted_before || progress || self.staying {
+        if !transmitted_before {
             return None;
         }
-        self.unanswered_calls += 1;
+        if unanswered {
+            self.unanswered_calls += 1;
+            if keys.leave_mode == LeaveMode::Contest {
+                self.since_change_point += 1;
+                // A value of 0 makes every unanswered call a change point.
+                if self.since_change_point >= now.psk_case.move_every(keys) {
+                    self.change_points += 1;
+                    self.since_change_point = 0;
+                }
+            }
+        }
+        // Also where this period counts nothing: the limit may have been reached during the stay.
         match keys.leave_mode {
             LeaveMode::Calls => {
                 (self.unanswered_calls >= leave_calls(keys)).then_some(LeaveReason::Repetitions)
             }
-            LeaveMode::UntilLogged => None,
-            LeaveMode::Contest => {
-                self.since_change_point += 1;
-                // A value of 0 makes every unanswered call a change point.
-                if self.since_change_point < now.psk_case.move_every(keys) {
-                    return None;
-                }
-                if self.change_points >= tx_changes(keys) {
-                    return Some(LeaveReason::TxChangesUsed);
-                }
-                self.change_points += 1;
-                self.since_change_point = 0;
-                None
-            }
+            LeaveMode::Contest => (!self.staying && self.change_points > tx_changes(keys))
+                .then_some(LeaveReason::TxChangesUsed),
         }
     }
 
@@ -253,30 +347,16 @@ impl Counts {
         }
     }
 
-    /// QSO::leaveCount as it stands at the list of a period.
-    pub fn leave_count(&self, keys: &AutoKeys, period_start_ms: i64) -> LeaveCount {
+    /// QSO::leaveCount.
+    pub fn leave_count(&self, keys: &AutoKeys) -> LeaveCount {
         let remaining = match keys.leave_mode {
             LeaveMode::Calls => (leave_calls(keys) - self.unanswered_calls).max(1),
-            LeaveMode::UntilLogged => self.minutes_left(period_start_ms, keys),
             LeaveMode::Contest => (tx_changes(keys) - self.change_points).max(0),
         };
         LeaveCount {
             remaining,
             staying: self.staying,
         }
-    }
-
-    /// The whole minutes left until he has not been decoded, or once he has answered has brought no
-    /// progress, for goneMinutes, a begun one counted.
-    fn minutes_left(&self, period_start_ms: i64, keys: &AutoKeys) -> i64 {
-        let newest_ms = self.newest_ms.unwrap_or(period_start_ms);
-        let from_ms = match self.progress_ms {
-            Some(progress_ms) if self.has_answered => newest_ms.min(progress_ms),
-            _ => newest_ms,
-        };
-        let end_ms = from_ms + keys.gone_minutes.unwrap_or(1) * MS_PER_MINUTE;
-        let left_ms = (end_ms - period_start_ms).max(0);
-        (left_ms + MS_PER_MINUTE - 1) / MS_PER_MINUTE
     }
 }
 

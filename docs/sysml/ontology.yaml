@@ -203,7 +203,7 @@ StationUI:
 BandActivity:
   group: thing
   is: "The list of the messages a station received on its band in the last period, as ranking
-    treats them: ranked, with their tip, highlight and alerts."
+    treats them: ranked, with the reason of their rank, highlight and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
     order, highlight or alert itself. It marks each row whose other station, or a receiver in the
@@ -220,10 +220,10 @@ RxFrequency:
     the shack's callsign, and those with the shack's callsign and its other station's."
   for: "The operator follows his QSO as it happens, as in WSJT-X, without the rest of the band."
   limits: "It shows the messages of the station's own band picture that receive has marked for it,
-    with the highlight ranking gives them, and the station's own messages as transmit sends them,
-    and selects none itself; with them, as the band picture gives it, who hears the station and
-    whether the QSO's other station does. A double-click has the message's station called, as in
-    Band Activity. It stands to the right of Band Activity."
+    with the highlight and the reason ranking gives them, and the station's own messages as
+    transmit sends them, and selects none itself; with them, as the band picture gives it, who
+    hears the station and whether the QSO's other station does. A double-click has the message's
+    station called, as in Band Activity. It stands to the right of Band Activity."
   not: [BandActivity, rxOffset]
   source: "WSJT-X (Rx Frequency)"
 
@@ -1255,8 +1255,8 @@ logged last:
 
 RankedMessage:
   group: value
-  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight and what
-    of its station is not WorkedBefore."
+  is: "One decoded message as ranking treats it: its rank, why it has it, its highlight with the
+    HighlightClass that gave it and what of its station is not WorkedBefore."
   for: "Band Activity, Rx Frequency, the QSO and Auto see each message by one judgement."
   limits: "Ranking makes it and refers to the decoded message, which it does not change. It is
     given when the message comes, again in the period's order, and again when what it is judged
@@ -1604,8 +1604,18 @@ busyWith:
   is: "The callsign the other station of a QSO works while he is in another QSO."
   for: "The operator sees that he does not answer because he works someone else."
   limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
-    no other QSO, and always under the Hound."
+    no other QSO, and always under the Hound. It does not decide what
+    counts as an unanswered call; the entry unanswered call says where that stands."
   not: [OtherStation]
+  source: "ours"
+
+unanswered call:
+  group: value
+  is: "A transmission of the shack to the other station of a QSO, before or after he has answered,
+    that he could have answered and did not."
+  for: "The QSO gives up its station and Auto moves its Tx offset by the same count."
+  limits: "The QSO alone counts them, by its rule 'The unanswered calls of a QSO counted'. The
+    contest or the strategy holds the limits."
   source: "ours"
 
 SplitOperation:

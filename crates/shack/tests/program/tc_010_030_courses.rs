@@ -3,17 +3,18 @@
 //! TestFakes at the OutsideThings and the test's clock. What holds in every course,
 //! `common::course` checks at each step.
 
-use wsjt_rust_qso::{LeaveReason, Leaving, StartRefusal};
+use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_ranking::band_picture::MessageFamily;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
 
 use crate::common::adif::field;
-use crate::common::course::{Course, OTHER_HZ, OTHER_SNR_DB};
+use crate::common::course::{Course, Other, OTHER_HZ, OTHER_SNR_DB};
 use crate::common::program::{period_ms, RadioSetup, Start, OTHER};
 use crate::common::signal::signal;
 use crate::common::TestFolder;
+use crate::tc_039_062_courses::{given_up, leaves_after_four_calls, works_four_others};
 
 fn started(folder: &TestFolder) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
@@ -28,25 +29,21 @@ fn leave_calls(course: &Course) -> usize {
     keys.leave_calls.expect("leaveCalls") as usize
 }
 
+/// The calls end in manual as in Auto, when he begins with the fourth other station. Else the
+/// operator loses a station he could have worked, or his transmitter calls without end.
 // Proves: TC-010-030
 #[test]
 fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_click() {
+    const HIM: Other = Other::new(OTHER, "EN37", OTHER_HZ);
+
     let folder = TestFolder::new();
     let mut course = started(&folder);
+    leaves_after_four_calls(&course);
     course.hears("CQ W9XYZ EN37");
     course.double_clicks("CQ W9XYZ EN37");
-    for _ in 0..leave_calls(&course) {
-        course.sends("W9XYZ K1ABC FN42");
-    }
+    works_four_others(&mut course, &HIM, &[]);
     course.sends_nothing(1);
-    let given_up = Leaving {
-        other_callsign: OTHER.into(),
-        leave_reason: LeaveReason::Repetitions,
-    };
-    assert_eq!(
-        course.program.station_value(A, StationValueName::Left),
-        Some(StationValue::Left(Some(given_up)))
-    );
+    given_up(&course, &HIM);
     for _ in 0..3 {
         course.hears("K1ABC W9XYZ -10");
         course.sends_nothing(1);

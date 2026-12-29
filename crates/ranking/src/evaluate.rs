@@ -258,7 +258,8 @@ impl<'a> Evaluation<'a> {
                         why.push_str(&format!("{}{mw}", WhyText::MOST_WANTED_MARK));
                     }
                 }
-                item.entry.message.highlight = highlight(self.inputs, &item.entry.message);
+                let entry = highlight(self.inputs, &item.entry.message);
+                item.entry.message.set_highlight(entry);
                 item.entry
             })
             .collect();
@@ -337,6 +338,7 @@ impl<'a> Evaluation<'a> {
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,
+            highlight_class: None,
         };
         self.add_facts(&mut rm, view, station.as_ref());
         // A message that names no other station is ordered by its own key, not by criteria.
@@ -457,13 +459,6 @@ impl<'a> Evaluation<'a> {
         let keys = self.inputs.selection.auto_keys();
         match keys.leave_mode {
             LeaveMode::Calls => keys.leave_calls.unwrap_or(1),
-            LeaveMode::UntilLogged => {
-                let own_periods_a_minute = match self.inputs.mode {
-                    OperatingMode::Ft8 => 2,
-                    OperatingMode::Ft4 => 4,
-                };
-                keys.gone_minutes.unwrap_or(1) * own_periods_a_minute
-            }
             LeaveMode::Contest => {
                 let holds = |callsigns: &[String]| {
                     self.inputs.psk_spots_in_use
@@ -1048,9 +1043,9 @@ impl<'a> Evaluation<'a> {
     }
 }
 
-/// The highlight of a RankedMessage as it stands in a list, with its rank, its facts and its contest
-/// result ('CL-055-07'): the background of the selection's first entry that is on and applies.
-pub(crate) fn highlight(inputs: &Inputs, rm: &RankedMessage) -> Option<String> {
+/// The entry that highlights a RankedMessage as it stands in a list, with its rank, its facts and
+/// its contest result ('CL-055-07'): the selection's first that is on and applies.
+pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'a HighlightEntry> {
     let my_call = inputs.my_call.as_str();
     let message_views = views(&rm.decoded_message);
     // Both RankedMessages of a DXpedition message go to the shack when either does.
@@ -1077,7 +1072,6 @@ pub(crate) fn highlight(inputs: &Inputs, rm: &RankedMessage) -> Option<String> {
         .highlights()
         .iter()
         .find(|entry| entry.on && applies(entry.highlight_class))
-        .map(|entry| entry.background.clone())
 }
 
 /// The why of a station that calls the station and of a candidate under a contest ('CL-063-04').

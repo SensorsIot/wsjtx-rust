@@ -236,11 +236,11 @@ convert_enum!(settings::QSOValueCriterion => ranking {
     NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
 });
 convert_struct!(settings::AutoKeys => ranking {
-    leave_mode, leave_calls, gone_minutes, tx_changes, move_every_heard, move_every_not_heard,
+    leave_mode, leave_calls, tx_changes, move_every_heard, move_every_not_heard,
     move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes, cq_quiet_periods,
     cq_calls,
 });
-convert_enum!(settings::LeaveMode => ranking { Calls, UntilLogged, Contest });
+convert_enum!(settings::LeaveMode => ranking { Calls, Contest });
 convert_enum!(settings::OperatorAlertSound => ranking { OldPhone, Bell, Chime, Beep });
 convert_enum!(settings::DuplicateQSORule => ranking {
     PerBand, PerBandClassMode, PerCallsign, PerBandGrid,

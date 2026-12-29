@@ -200,7 +200,6 @@ const WORDS = {
   },
   left: {
     repetitions: "no answer to its calls",
-    gone: "not decoded any more, or no progress",
     tx_changes_used: "no answer after the Tx offset changes",
   },
   udp_conditions: {
@@ -263,22 +262,23 @@ const WORDS = {
     audio_endpoint_limit: "an entry has no usable name; unplug it and press Refresh",
     audio_unavailable: "the audio of the PC could not be read; press Refresh",
   },
-  /** The HighlightClasses, by WSJT-X's own names where it has the class. */
+  /** The HighlightClasses, in the list of Settings and in the tip of a row. WSJT-X says "New DXCC" and
+   * "on Band"; here the words also stand before a value: "New country on this band: Angola". */
   highlight_class: {
     to_own_callsign: "My call in message",
     names_own_callsign: "My call elsewhere in message",
     not_worked_before_continent: "New continent",
-    not_worked_before_continent_band: "New continent on band",
+    not_worked_before_continent_band: "New continent on this band",
     not_worked_before_cq_zone: "New CQ zone",
-    not_worked_before_cq_zone_band: "New CQ zone on band",
+    not_worked_before_cq_zone_band: "New CQ zone on this band",
     not_worked_before_itu_zone: "New ITU zone",
-    not_worked_before_itu_zone_band: "New ITU zone on band",
-    not_worked_before_dxcc_entity: "New DXCC",
-    not_worked_before_dxcc_entity_band: "New DXCC on band",
+    not_worked_before_itu_zone_band: "New ITU zone on this band",
+    not_worked_before_dxcc_entity: "New country",
+    not_worked_before_dxcc_entity_band: "New country on this band",
     not_worked_before_grid: "New grid",
-    not_worked_before_grid_band: "New grid on band",
+    not_worked_before_grid_band: "New grid on this band",
     not_worked_before_callsign: "New call",
-    not_worked_before_callsign_band: "New call on band",
+    not_worked_before_callsign_band: "New call on this band",
     cq: "Worth a call",
     new_multiplier: "New multiplier",
   },

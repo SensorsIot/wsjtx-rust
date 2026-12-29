@@ -134,10 +134,11 @@ package WsjtRustRankingRequirements {
              regardless of the strategy's window.
              After a worked set or band change, ranking refreshes the messages it still holds
              from the latest period and those received since. On receipt of a PeriodDecoded or
-             at the end of a QSO with another station, changes to grey, its reason or the highlight
-             reach both displays before the list. On a change of the selection's highlights alone
-             both displays get the kept messages again, and Band Activity alone gets the latest
-             list if still held, with order and other facts unchanged.
+             at the end of a QSO with another station, changes to grey, its reason, the highlight
+             or its HighlightClass reach both displays before the list. On a change of the
+             selection's highlights alone both displays get the kept messages again, and Band
+             Activity alone gets the latest list if still held, with order and all facts but the
+             highlight and its HighlightClass unchanged.
              For Band Activity's mark alone, a missing grid square can come from the last locator
              this station received from that callsign during this run, across changes of band,
              OperatingMode and source. */
@@ -155,8 +156,8 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-07'> 'The highlight of a decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST give each RankedMessage the background of the first enabled
-             HighlightClass that applies in the selected contest or operating strategy, or none.
+        doc /* Ranking MUST give each RankedMessage the first enabled HighlightClass that applies in
+             the selected contest or operating strategy, with its background, or neither.
              A message is worth a call when it does not go to the shack and has, or in a list would
              have, a rank. Every HighlightClass but toOwnCallsign and namesOwnCallsign applies only
              to such a message, be it a CQ or an RRR, RR73 or 73 to another station. A CQ that is

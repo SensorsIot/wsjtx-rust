@@ -1,5 +1,5 @@
-//! TC-010-043 'A station that hears the shack given up after leaveCalls calls', verifying
-//! CL-010-45 of the QSO.
+//! TC-010-043 'A station that hears the shack given up after leaveCalls unanswered calls',
+//! verifying CL-010-45 of the QSO.
 
 use wsjt_rust_qso::{LeaveReason, Leaving};
 

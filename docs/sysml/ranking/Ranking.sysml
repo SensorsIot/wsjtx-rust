@@ -6,6 +6,7 @@ package WsjtRustRanking {
     private import WsjtRustSettings::OperatingStrategy;
     private import WsjtRustSettings::OperatingMode;
     private import WsjtRustSettings::Continent;
+    private import WsjtRustSettings::HighlightClass;
     private import WsjtRustSettings::OperatorAlertSound;
     private import WsjtRustBandPicture::BandPicturePort;
     private import WsjtRustBandPicture::DecodedMessage;
@@ -118,7 +119,7 @@ package WsjtRustRanking {
             doc /* Whether it is a CQ that 'CL-055-07' greys. */
         }
         attribute why : String[0..1] {
-            doc /* The tip explaining the decision, absent when there is no tip. */
+            doc /* The reason of the rank, or why there is none. */
         }
         attribute contestResult : ContestRankingResult[0..1] {
             doc /* A contest list can carry these facts even for an unranked message.
@@ -130,7 +131,8 @@ package WsjtRustRanking {
                    without one and while the shack has no grid locator. */
         }
         attribute gridSquare : String[0..1] {
-            doc /* The square for Band Activity's mark ('CL-055-02'), absent while unknown. */
+            doc /* The square of the message's grid locator, else of an earlier message
+                   ('CL-055-02'); absent while unknown. */
         }
         attribute flags : NotWorkedBeforeFlag[0..12] {
             doc /* No flags without a sender and no band flags without a band. */
@@ -141,6 +143,9 @@ package WsjtRustRanking {
         attribute highlight : String[0..1] {
             doc /* The optional row colour in the form of
                    WsjtRustSettings::HighlightEntry::background. */
+        }
+        attribute highlightClass : HighlightClass[0..1] {
+            doc /* The class whose background the highlight is. */
         }
     }
 

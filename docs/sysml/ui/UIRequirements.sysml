@@ -17,6 +17,9 @@ package WsjtRustUIRequirements {
              relevant field, list or question while open, or in that UI's result until its next
              request, subject to CL-073-01 and the editor's rules. An outcome given as a value
              appears with that value.
+             For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
+             operator why it has its highlight, what of its station is not WorkedBefore and the
+             reason ranking gives.
              The StationUI offers the BandOffers in the order given and sends ChooseBand with
              the dial frequency only for a band with several offers. It shows the desired offer
              or, with none desired, the band alone with the offers still available. The
@@ -101,7 +104,7 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST show the period's ranked and unranked messages, with the
              confidence information and the facts and highlight ranking supplies. The last
-             RankedList with messages supplies position, rank, tip and grey status while
+             RankedList with messages supplies position, rank, reason and grey status while
              individual updates change facts in place. A DXpedition message appears once for
              its first result.
              A Fox code row requires Hound activity, showFoxCodes and a nonzero

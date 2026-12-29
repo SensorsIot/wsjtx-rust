@@ -414,7 +414,20 @@ fn last_logged_and_unfinished_calls_have_different_endings() {
     assert_eq!(hound.ranked_messages[2].rank, None);
 }
 
-// A colour edit must reach both displays without giving Auto another opportunity to call.
+/// The colour of a row and the class it stands for, which belong together: both or neither.
+#[track_caller]
+fn colour(r: &RankedMessage) -> Option<(&str, HighlightClass)> {
+    assert_eq!(
+        r.highlight.is_some(),
+        r.highlight_class.is_some(),
+        "{}: a colour has its class, and no colour has none",
+        r.decoded_message.content
+    );
+    r.highlight.as_deref().zip(r.highlight_class)
+}
+
+// A colour edit must reach both displays without giving Auto another opportunity to call, and bring
+// the class of the new colour, or the tip gives the operator the reason of the former one.
 // Proves: TC-055-013
 #[test]
 fn colour_edits_refresh_the_displays_alone() {
@@ -427,25 +440,26 @@ fn colour_edits_refresh_the_displays_alone() {
         dxpedition("W1AW", SHACK_CALL, "KH1/KH7Z", -10),
     ]);
     let alerts = b.ranking.operator_alert_history().to_vec();
+    let to_own = Some(("#ff6666", HighlightClass::ToOwnCallsign));
     assert_eq!(
-        ranked(&first, "CQ K1ABC FN42").highlight.as_deref(),
-        Some("#ff9900")
+        colour(ranked(&first, "CQ K1ABC FN42")),
+        Some(("#ff9900", HighlightClass::NotWorkedBeforeContinent))
     );
+    assert_eq!(colour(ranked(&first, "HB9BLA DL1ABC -10")), to_own);
     assert_eq!(
-        ranked(&first, "HB9BLA DL1ABC -10").highlight.as_deref(),
-        Some("#ff6666")
+        colour(ranked(&first, "CQ HB9BLA")),
+        Some(("#ffff00", HighlightClass::NamesOwnCallsign))
     );
     // Nobody answers his own CQ: only the class of its callsign colours it.
     let own = ranked(&first, "CQ HB9BLA");
     assert_eq!((own.rank, own.grey), (None, true));
-    assert_eq!(own.highlight.as_deref(), Some("#ffff00"));
-    assert_eq!(ranked(&first, "HB9BLA 73").highlight, None);
+    assert_eq!(colour(ranked(&first, "HB9BLA 73")), None);
     for r in first
         .ranked_messages
         .iter()
         .filter(|r| r.dxpedition_addressee.is_some())
     {
-        assert_eq!(r.highlight.as_deref(), Some("#ff6666"));
+        assert_eq!(colour(r), to_own);
     }
     b.settings(SettingsAttribute::OperatingStrategies, |s| {
         let entries = &mut s.operating_strategies[0].highlights;
@@ -463,13 +477,14 @@ fn colour_edits_refresh_the_displays_alone() {
     for row in &mut expected.ranked_messages {
         if row.decoded_message.content == "CQ K1ABC FN42" {
             row.highlight = Some("#AABBCC".into());
+            row.highlight_class = Some(HighlightClass::Cq);
         }
     }
     assert_eq!(out.band_activity_lists[1], expected);
     assert_eq!(out.rx_messages, out.band_activity_messages);
     assert_eq!(out.rx_messages.len(), 12);
     let row = &out.rx_messages[6];
-    assert_eq!(row.highlight.as_deref(), Some("#AABBCC"));
+    assert_eq!(colour(row), Some(("#AABBCC", HighlightClass::Cq)));
     assert_eq!(
         (row.rank, row.result_kind, &row.why, &row.contest_result),
         (None, None, &None, &None)
@@ -488,7 +503,7 @@ fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
     let grey = b.out.borrow().rx_messages[0].clone();
     assert!(grey.grey);
     assert_eq!(grey.why.as_deref(), Some("CQ DX — not for EU"));
-    assert_eq!(grey.highlight, None);
+    assert_eq!(colour(&grey), None);
     assert!(b.ranking.operator_alert_history().is_empty());
     b.settings(SettingsAttribute::ShackContinent, |s| {
         s.continent = Some(Continent::Na)
@@ -517,20 +532,20 @@ fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
     assert_eq!(b.period(vec![dx()]).ranked_messages[0].rank, Some(0));
 }
 
-/// The background the shipped highlights give a CQ of which nothing is new.
-fn cq_green(highlights: &[HighlightEntry]) -> String {
+/// The background the shipped highlights give a CQ of which nothing is new, with its class.
+fn cq_green(highlights: &[HighlightEntry]) -> (String, HighlightClass) {
     let entry = highlights
         .iter()
         .find(|e| e.highlight_class == HighlightClass::Cq)
         .expect("the class cq");
     assert!(entry.on, "the class cq is on as shipped");
-    entry.background.clone()
+    (entry.background.clone(), HighlightClass::Cq)
 }
 
-/// The highlight of the message and, when it is grey, the reason, as the operator sees them last:
-/// alike in Rx Frequency, in Band Activity and in its list.
+/// The colour of the message with its class and, when it is grey, the reason, as the operator sees
+/// them last: alike in Rx Frequency, in Band Activity and in its list.
 #[track_caller]
-fn shown(b: &Bench, content: &str) -> (Option<String>, Option<String>) {
+fn shown(b: &Bench, content: &str) -> (Option<(String, HighlightClass)>, Option<String>) {
     let out = b.out.borrow();
     assert_eq!(
         out.rx_messages, out.band_activity_messages,
@@ -538,7 +553,8 @@ fn shown(b: &Bench, content: &str) -> (Option<String>, Option<String>) {
     );
     let seen = |r: &RankedMessage| {
         let grey = r.grey.then(|| r.why.clone().unwrap_or_default());
-        (r.highlight.clone(), grey)
+        let colour = colour(r).map(|(background, class)| (background.to_string(), class));
+        (colour, grey)
     };
     let message = out
         .rx_messages
@@ -659,19 +675,20 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
 
     // Changed together with the colours, which reach Band Activity alone and not Auto: before and
     // after the next period no CQ is grey and green, or neither.
-    for (skip_worked, colour) in [(true, "#AABBCC"), (false, "#BBCCDD")] {
+    for (skip_worked, background) in [(true, "#AABBCC"), (false, "#BBCCDD")] {
+        let edited = (background.to_string(), HighlightClass::Cq);
         b.settings(SettingsAttribute::OperatingStrategies, |s| {
             let strategy = &mut s.operating_strategies[0];
             strategy.ranking_keys.skip_worked = Some(skip_worked);
             for entry in &mut strategy.highlights {
                 if entry.highlight_class == HighlightClass::Cq {
-                    entry.background = colour.into();
+                    entry.background = background.into();
                 }
             }
         });
         for content in [K1ABC, W1AW] {
             let (highlight, reason) = shown(&b, content);
-            let expected = reason.is_none().then(|| colour.to_string());
+            let expected = reason.is_none().then(|| edited.clone());
             assert_eq!(highlight, expected, "{content}, grey for {reason:?}");
         }
         for message in both() {
@@ -684,7 +701,7 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
         let expected = if skip_worked {
             worked.clone()
         } else {
-            (Some(colour.to_string()), None)
+            (Some(edited), None)
         };
         assert_eq!(shown(&b, W1AW), expected, "skip worked: {skip_worked}");
         assert_eq!(shown(&b, K1ABC), worked, "skip worked: {skip_worked}");
@@ -789,8 +806,8 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
     assert_eq!(out.rx_messages, out.band_activity_messages);
     let last = out.rx_messages.last().unwrap();
     assert!(last.flags.is_empty());
-    assert_eq!(last.highlight, updated.ranked_messages[0].highlight);
-    assert_ne!(last.highlight, next.ranked_messages[0].highlight);
+    assert_eq!(colour(last), colour(&updated.ranked_messages[0]));
+    assert_ne!(colour(last), colour(&next.ranked_messages[0]));
 }
 
 // A new multiplier can be worth more than a louder distant station and must stand out on the page,
@@ -846,7 +863,8 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     let rows = &list.ranked_messages;
     assert_eq!(rows[0].why.as_deref(), Some("calls my call · dupe"));
     assert_eq!(rows[1].why.as_deref(), Some("new multiplier · 3 points"));
-    assert_eq!(rows[1].highlight.as_deref(), Some("#0066ff"));
+    let new_multiplier = Some(("#0066ff", HighlightClass::NewMultiplier));
+    assert_eq!(colour(&rows[1]), new_multiplier);
     assert_eq!(rows[5].why.as_deref(), Some("4 points"));
     assert_eq!(rows[6].why.as_deref(), Some(""));
     assert_eq!(rows[6].contest_result.unwrap().points, None);
@@ -858,7 +876,7 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!(shown(&b, counts), (Some(green.clone()), None));
     assert_eq!(shown(&b, duplicate), (None, Some("dupe".into())));
     let out = b.out.borrow();
-    assert_eq!(out.rx_messages[4].highlight, rows[1].highlight);
+    assert_eq!(colour(&out.rx_messages[4]), new_multiplier);
     assert_eq!(out.rx_messages[4].contest_result, None);
     drop(out);
     assert!(!b
