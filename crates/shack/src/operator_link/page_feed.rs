@@ -300,7 +300,7 @@ impl PageFeed {
         }
     }
 
-    /// Whether a station at detail holds detailRecentRows rows: one more would drop the oldest.
+    /// At DETAIL_RECENT_ROWS, one more detailed row would drop the oldest.
     pub(crate) fn detail_rows_full(&self) -> bool {
         self.stations.iter().any(|feed| {
             feed.detail == SpectrumDetail::Detail && feed.rows.len() >= DETAIL_RECENT_ROWS

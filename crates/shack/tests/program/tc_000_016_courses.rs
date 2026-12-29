@@ -20,6 +20,7 @@ fn shows(opening: &[Json], name: &str, value: &str) -> bool {
         .any(|message| message.write().contains(&member))
 }
 
+// Reopening the page must restore the current display without starting a transmission.
 // Proves: TC-000-016
 #[test]
 fn a_page_that_comes_back_shows_the_present_state_and_nothing_is_sent_because_of_it() {

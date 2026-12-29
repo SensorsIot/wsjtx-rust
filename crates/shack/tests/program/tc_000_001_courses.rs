@@ -18,6 +18,7 @@ use crate::common::TestFolder;
 /// The port of the external log.
 const EXTERNAL_LOG: u16 = 2237;
 
+// The operator's double-click must put one contact in each log without a duplicate.
 // Proves: TC-000-001
 #[test]
 fn a_station_calling_cq_is_worked_by_a_double_click_and_each_log_gets_the_qso_once() {
@@ -98,6 +99,7 @@ fn dial_moved_and_set_back(course: &Course) {
     assert_eq!(program.dial_shown(A), Some(DIAL_20M_FT4));
 }
 
+// A split CQ must reach the answering station and return the dial to the listening frequency.
 // Proves: TC-000-001
 #[test]
 fn a_cq_with_split_goes_on_until_the_answer_is_double_clicked_and_the_dial_is_set_back() {
@@ -130,6 +132,7 @@ fn a_cq_with_split_goes_on_until_the_answer_is_double_clicked_and_the_dial_is_se
     course.ends();
 }
 
+// A halt on the air must stop the signal and prevent the interrupted QSO from resuming.
 // Proves: TC-000-001
 #[test]
 fn an_emergency_halt_in_a_transmission_ends_it_at_once_and_the_qso_for_good() {

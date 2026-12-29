@@ -68,7 +68,7 @@ impl Link {
     }
 
     /// The shack has ended: waits until each open socket has told its page that the shack closes,
-    /// where it does, for at most outputMs.
+    /// where it does, for at most socket_protocol::OUTPUT_MS.
     pub(crate) fn tell_closing(&self) {
         let since = self.now();
         self.shack_ended.store(true, Ordering::SeqCst);
@@ -90,7 +90,7 @@ impl Link {
     }
 }
 
-/// The place of an open socket among socketsMax.
+/// The place of an open socket among socket_protocol::SOCKETS_MAX.
 struct SocketPlace<'a>(&'a AtomicUsize);
 
 impl<'a> SocketPlace<'a> {
@@ -302,7 +302,7 @@ fn outcome(head: &Head, http: &mut HttpWire, link: &Link) -> Outcome {
     unread(response)
 }
 
-/// Step 3 on of an act.
+/// Read an act after checking its route, method and origin.
 fn act(head: &Head, http: &mut HttpWire, name: ActName, link: &Link) -> Outcome {
     let unread = |code| Outcome::Answer(refused(code), head.body == BodyLength::None);
     if !is_json(head.values("content-type")) || head.values("content-encoding").next().is_some() {

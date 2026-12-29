@@ -1,4 +1,4 @@
-//! An act as both links take it: its body read ('CL-003-08', step 5 on) and given to its owner.
+//! An act as both links take it: its body read ('CL-003-08') and given to its owner.
 
 use std::sync::Arc;
 

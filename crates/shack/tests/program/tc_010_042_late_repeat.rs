@@ -10,6 +10,7 @@ use crate::common::TestFolder;
 
 const MORE_THAN_30_MINUTES_MS: i64 = 31 * 60 * 1000;
 
+// A very late repeat may need another answer but must never add a second QSO to the log.
 // Proves: TC-010-042
 #[test]
 fn a_repeat_more_than_30_minutes_after_the_logged_qso_is_answered_at_the_double_click_and_not_logged_again(

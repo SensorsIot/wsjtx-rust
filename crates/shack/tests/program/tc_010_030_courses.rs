@@ -58,6 +58,7 @@ fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_clic
     course.ends();
 }
 
+// A repeated message after logging needs a bounded reply so it cannot tie up the transmitter.
 // Proves: TC-010-030
 #[test]
 fn repeats_after_the_logged_qso_are_answered_at_the_double_click_or_by_auto_and_only_so_often() {
@@ -180,6 +181,7 @@ fn time_of_day(ms: i64) -> String {
     format!("{:02}{:02}{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
+// A double-click must let the operator change stations and return to the first contact.
 // Proves: TC-010-030
 #[test]
 fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_with_the_first() {

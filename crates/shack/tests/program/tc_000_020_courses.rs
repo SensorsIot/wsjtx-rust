@@ -76,6 +76,7 @@ fn heard_as(course: &Course, one: WorkedBeforeResult, two: WorkedBeforeResult) {
     }
 }
 
+// The operator must see only the new callsign's contacts after importing a mixed log and switching callsigns.
 // Proves: TC-000-020
 #[test]
 fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_of_its_own() {

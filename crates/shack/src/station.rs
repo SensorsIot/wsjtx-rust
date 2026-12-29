@@ -319,6 +319,9 @@ impl OwnStation {
         self.tell();
     }
 
+    // WSJT-X applyBandChange disarms a repeated response without a general QSO lock
+    // on band or mode changes. Both choices here must leave a live QSO on the band
+    // and protocol its other station expects. The slice twin checks the band.
     pub fn set_operating_mode(
         &mut self,
         set_operating_mode: SetOperatingMode,
@@ -652,6 +655,9 @@ impl OwnStation {
             }
         }
         let record = self.record();
+        // WSJT-X writes mode and offsets at close and reconciles the rig dial on connection.
+        // Save changes by letter as they happen so a lost session costs less work and the
+        // slice twin can restore the saved band when the radio returns.
         if record != self.sent {
             self.sent = record.clone();
             self.seams.settings.update_station_record(record);
@@ -716,6 +722,9 @@ fn contest_activity(seams: &StationSeams) -> Option<Activity> {
 }
 
 /// activityGiven.
+// WSJT-X offers Fox and Q65 pileup as special activities. The station can answer a Fox
+// as a Hound in FT8, but has no Fox transmitter or Q65 mode. Its readers must agree on
+// one activity they can actually decode and send.
 fn activity_in_force(own: &Own, contest_activity: Option<Activity>) -> Activity {
     match contest_activity.unwrap_or(own.special_activity) {
         Activity::Hound if own.operating_mode == OperatingMode::Ft4 => Activity::None,

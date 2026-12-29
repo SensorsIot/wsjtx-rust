@@ -45,6 +45,7 @@ fn left_with(course: &Course, leave_reason: LeaveReason) {
     );
 }
 
+// A CQ without an answer must stop at the chosen limit until the operator starts another.
 // Proves: TC-010-031
 #[test]
 fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next() {
@@ -60,6 +61,7 @@ fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next
     course.ends();
 }
 
+// An answer to the last CQ must count even during Auto's pause.
 // Proves: TC-010-031
 #[test]
 fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_last_call_is_called() {
@@ -168,6 +170,7 @@ fn a_station_that_repeats_without_end_is_left_by_contest() {
     );
 }
 
+// Loss of receive must end the QSO so it cannot resume unanswered when the sound returns.
 // Proves: TC-010-031
 #[test]
 fn receive_that_turns_not_ready_ends_the_qso_and_nothing_is_sent_when_it_is_back() {
@@ -191,6 +194,7 @@ fn receive_that_turns_not_ready_ends_the_qso_and_nothing_is_sent_when_it_is_back
     course.ends();
 }
 
+// Auto must stay silent while the station cannot hear an answer.
 // Proves: TC-010-031
 #[test]
 fn with_auto_on_nothing_is_sent_while_receive_is_not_ready() {
@@ -220,6 +224,7 @@ fn with_auto_on_nothing_is_sent_while_receive_is_not_ready() {
     course.ends();
 }
 
+// Halt QSO must cancel the operator's pending call as well as the contact in progress.
 // Proves: TC-010-031
 #[test]
 fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_double_click() {
@@ -252,6 +257,7 @@ fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_dou
     course.ends();
 }
 
+// Switching Auto off must not give an unanswered station a fresh allowance of calls.
 // Proves: TC-010-031
 #[test]
 fn a_station_not_heard_again_after_auto_went_off_is_given_up_the_call_before_the_switch_counted() {

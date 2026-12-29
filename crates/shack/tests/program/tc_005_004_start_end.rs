@@ -85,18 +85,21 @@ fn starts_with_slices(slices: i64, letters: &[StationLetter]) {
     closed_without_a_release(&program, from);
 }
 
+// Two slices must give the operator both stations and release their shared link at closing.
 // Proves: TC-005-004
 #[test]
 fn two_slices_give_two_stations_and_the_end_closes_the_link() {
     starts_with_slices(2, &[A, B]);
 }
 
+// All four slices must be available so the operator can work all four bands.
 // Proves: TC-005-004
 #[test]
 fn four_slices_give_four_stations() {
     starts_with_slices(4, &[A, B, C, D]);
 }
 
+// The sixth station must be usable without creating a station beyond F.
 // Proves: TC-005-004
 #[test]
 fn six_slices_give_six_stations_at_most() {
@@ -111,8 +114,8 @@ const CLAIM_FILE: &str = "WSJT_RUST_TEST_CLAIM_FILE";
 /// The origin the other process gives. Nothing listens there: no page is opened by a test.
 pub(super) const OTHER_ORIGIN: &str = "http://127.0.0.1:1";
 
-/// Not a test of its own: the process of `OtherProcess`. It claims the PC by the file the variable
-/// names, gives OTHER_ORIGIN, says so, and holds both until told.
+// A competing process holds the claim so a second start cannot take the radio from the first.
+// Proves: TC-005-004
 #[test]
 fn another_process_holds_the_claim() {
     let Some(file) = std::env::var_os(CLAIM_FILE).map(PathBuf::from) else {
@@ -160,8 +163,8 @@ impl Drop for OtherProcess {
     }
 }
 
-// Proves: TC-005-004-N
-// Factor: shackStart=otherShack
+// A second start must show the running shack without loading another log or keying the radio.
+// Proves: TC-005-004
 #[test]
 fn another_shack_on_the_pc_ends_the_start_at_once() {
     let folder = TestFolder::new();
@@ -175,9 +178,8 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     );
 }
 
-/// A dataDirectory that cannot be created: a file stands in its place. The text names the folder.
-// Proves: TC-005-004-N
-// Factor: shackStart=dataDirectoryNotReady
+// The operator needs the failed folder's path to repair it before any station starts.
+// Proves: TC-005-004
 #[test]
 fn a_data_directory_that_cannot_be_created_ends_the_start_and_names_its_path() {
     let folder = TestFolder::new();
@@ -274,8 +276,8 @@ fn unreadable_log_ends_the_start(held: ShackThread, before_the_end: impl FnOnce(
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
 }
 
-// Proves: TC-005-004-N
-// Factor: shackStart=shackLogUnusable
+// A failed log read must stop startup and identify the file so an empty log cannot take its place.
+// Proves: TC-005-004
 #[test]
 fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
     unreadable_log_ends_the_start(ShackThread::Shack, |program| {
@@ -288,8 +290,8 @@ fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
     });
 }
 
-// Proves: TC-005-004-N
-// Factor: shackStart=shackLogUnusable
+// A station created during the log read must never key the radio if that read fails.
+// Proves: TC-005-004
 #[test]
 fn a_log_read_that_fails_after_a_station_started_ends_the_start_and_names_its_path() {
     unreadable_log_ends_the_start(ShackThread::Log, |program| {
@@ -299,8 +301,8 @@ fn a_log_read_that_fails_after_a_station_started_ends_the_start_and_names_its_pa
     });
 }
 
-// Proves: TC-005-004-N
-// Factor: shackStart=listenerRefused
+// A busy listener must stop startup so the operator cannot be left with an unreachable station.
+// Proves: TC-005-004
 #[test]
 fn a_listener_that_cannot_listen_ends_the_start_at_once() {
     let folder = TestFolder::new();
@@ -322,8 +324,8 @@ fn a_listener_that_cannot_listen_ends_the_start_at_once() {
 
 // --- The radio.
 
-// Proves: TC-005-004-P
-// Factor: radioAt=noRadio
+// Without a radio the operator needs to choose one before any station can transmit.
+// Proves: TC-005-004
 #[test]
 fn without_a_radio_the_stations_stay_in_startup() {
     let folder = TestFolder::new();
@@ -342,8 +344,8 @@ fn without_a_radio_the_stations_stay_in_startup() {
     assert_eq!(program.record.first(is_key), None);
 }
 
-// Proves: TC-005-004-P
-// Factor: radioAt=otherAddress
+// Changing the radio address must leave every station quiet until its slice returns.
+// Proves: TC-005-004
 #[test]
 fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
     let folder = TestFolder::new();
@@ -364,8 +366,8 @@ fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
     assert_eq!(program.record.first(is_key), None);
 }
 
-// Proves: TC-005-004-P
-// Factor: radioAt=otherRadio
+// A radio with fewer slices must not erase the records of the missing stations.
+// Proves: TC-005-004
 #[test]
 fn another_radio_starts_and_ends_stations_and_their_records_stay() {
     let folder = TestFolder::new();
@@ -398,8 +400,8 @@ fn another_radio_starts_and_ends_stations_and_their_records_stay() {
 
 // --- The slices.
 
-// Proves: TC-005-004-P
-// Factor: sliceEvent=sliceGone
+// Losing a slice must stop its QSO while preserving the operator's choices.
+// Proves: TC-005-004
 #[test]
 fn a_slice_gone_takes_its_station_to_startup_with_its_values() {
     let folder = TestFolder::new();
@@ -412,8 +414,8 @@ fn a_slice_gone_takes_its_station_to_startup_with_its_values() {
     assert!(program.slice_live(A), "A goes on");
 }
 
-// Proves: TC-005-004-P
-// Factor: sliceEvent=attachedAgain
+// Reattaching a slice must restore the station without resetting its controls.
+// Proves: TC-005-004
 #[test]
 fn a_slice_attached_again_makes_its_station_active_with_its_values() {
     let folder = TestFolder::new();
@@ -431,8 +433,8 @@ fn a_slice_attached_again_makes_its_station_active_with_its_values() {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
 }
 
-// Proves: TC-005-004-N
-// Factor: sliceEvent=sliceGoneAtStart
+// A call interrupted by slice loss must not go on air when the slice returns.
+// Proves: TC-005-004
 #[test]
 fn a_slice_gone_as_a_qso_starts_halts_it_and_nothing_transmits_later() {
     let folder = TestFolder::new();
@@ -461,8 +463,8 @@ fn a_slice_gone_as_a_qso_starts_halts_it_and_nothing_transmits_later() {
 
 // --- The end.
 
-// Proves: TC-005-004-P
-// Factor: closeAnswer=pcEnds
+// Signing out must release the radio and the PC without waiting for a confirmation nobody can give.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_closes_without_a_question_and_releases_the_pc() {
     let folder = TestFolder::new();
@@ -477,9 +479,8 @@ fn the_pcs_end_closes_without_a_question_and_releases_the_pc() {
     assert!(released > closed, "released once the shack has ended");
 }
 
-/// The program and the PC's session wait for the window alone: they go on as soon as it is closed.
-// Proves: TC-005-004-E
-// Factor: closeAnswer=pcEnds; from the requirement: an app window is not closed yet
+// Windows must wait for the shack's windows to close so they cannot outlive the session.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_session_goes_on_with_its_end_only_once_the_app_windows_are_closed() {
     let folder = TestFolder::new();
@@ -499,8 +500,8 @@ fn the_pcs_session_goes_on_with_its_end_only_once_the_app_windows_are_closed() {
     assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
 }
 
-// Proves: TC-005-004-E
-// Factor: base; from the requirement: an app window is not closed yet
+// A confirmed close must give the app windows time to exit with the program.
+// Proves: TC-005-004
 #[test]
 fn the_program_ends_after_a_confirmed_closing_only_once_the_app_windows_are_closed() {
     let folder = TestFolder::new();
@@ -521,8 +522,8 @@ fn the_program_ends_after_a_confirmed_closing_only_once_the_app_windows_are_clos
     assert!(looks.claim(), "the PC is free");
 }
 
-// Proves: TC-005-004-P
-// Factor: closeAnswer=pcEndsInStartup
+// A sign-out during startup must still close the shack and release the PC.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_in_startup_closes_and_releases_the_pc() {
     let folder = TestFolder::new();
@@ -551,8 +552,8 @@ fn ended_by(program: &TestProgram, latest: i64, promise: &str) {
     }
 }
 
-// Proves: TC-005-004-P
-// Factor: linkAtEnd=notClosed
+// A stuck radio link must get its full closing interval without trapping the operator indefinitely.
+// Proves: TC-005-004
 #[test]
 fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
     let folder = TestFolder::new();
@@ -581,8 +582,8 @@ fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
     program.run_to_end();
 }
 
-// Proves: TC-005-004-P
-// Factor: linkAtEnd=missing
+// A disconnected radio must not delay the end of the operator's session.
+// Proves: TC-005-004
 #[test]
 fn a_missing_link_is_not_waited_for() {
     let folder = TestFolder::new();
@@ -607,8 +608,8 @@ fn a_missing_link_is_not_waited_for() {
     program.run_to_end();
 }
 
-// Proves: TC-005-004-P
-// Factor: lotwUploading=true
+// The last upload must finish before exit so the operator knows which QSOs reached LoTW.
+// Proves: TC-005-004
 #[test]
 fn the_end_waits_for_the_upload_to_lotw() {
     let folder = TestFolder::new();
@@ -626,6 +627,7 @@ fn the_end_waits_for_the_upload_to_lotw() {
     program.run_to_end();
 }
 
+// Closing must wait for a pending save so the next start sees the operator's last settings.
 // Proves: TC-005-004
 #[test]
 fn the_end_waits_until_the_settings_have_kept() {
@@ -661,8 +663,8 @@ fn the_end_waits_until_the_settings_have_kept() {
     assert!(kept.hold_tx, "the change kept before the end");
 }
 
-// Proves: TC-005-004-P
-// Factor: handedOverLast=true
+// The last QSO and station record must reach their owners before upload and exit.
+// Proves: TC-005-004
 #[test]
 fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     let folder = TestFolder::new();
@@ -760,8 +762,8 @@ fn ends_without_service(program: &mut TestProgram) {
     assert!(released.is_some(), "{:?}", program.record.all());
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsAsked=created
+// The radio must stay untouched until the operator has accepted the new settings.
+// Proves: TC-005-004
 #[test]
 fn no_radio_is_searched_before_the_settings_are_created_and_then_the_shack_is_in_service() {
     let folder = TestFolder::new();
@@ -794,8 +796,8 @@ fn no_radio_is_searched_before_the_settings_are_created_and_then_the_shack_is_in
     released_before_closed(&program, from);
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsAsked=closedWhileAsked, linkAtEnd=missing
+// The operator can close at the settings question without connecting the radio.
+// Proves: TC-005-004
 #[test]
 fn a_confirmed_closing_while_the_settings_ask_ends_the_shack_without_service() {
     let folder = TestFolder::new();
@@ -808,8 +810,8 @@ fn a_confirmed_closing_while_the_settings_ask_ends_the_shack_without_service() {
     );
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsAsked=pcEndsWhileAsked, closeAnswer=pcEnds, linkAtEnd=missing
+// Signing out at the settings question must leave the radio alone.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_while_the_settings_ask_ends_the_shack_without_service() {
     let folder = TestFolder::new();
@@ -822,10 +824,8 @@ fn the_pcs_end_while_the_settings_ask_ends_the_shack_without_service() {
     );
 }
 
-/// The end comes while the shack log still reads its file: it is taken once startup is left, and the
-/// question stays without an answer.
-// Proves: TC-005-004-E
-// Factor: settingsAsked=pcEndsWhileAsked, closeAnswer=pcEndsInStartup, linkAtEnd=missing; from the requirement
+// Signing out during the log read must not bring a shack without settings into service.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_in_startup_without_settings_ends_the_shack_without_service() {
     let folder = TestFolder::new();
@@ -844,8 +844,8 @@ fn the_pcs_end_in_startup_without_settings_ends_the_shack_without_service() {
     assert!(kept_settings(&start.data_directory).is_none(), "no answer");
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsAsked=haltWhileAsked
+// The operator must be able to halt every station without answering the settings question.
+// Proves: TC-005-004
 #[test]
 fn an_emergency_halt_while_the_settings_ask_reaches_every_station_and_the_question_stays() {
     let folder = TestFolder::new();
@@ -865,8 +865,8 @@ fn an_emergency_halt_while_the_settings_ask_reaches_every_station_and_the_questi
     program.wait_in_service();
 }
 
-// Proves: TC-005-004-P
-// Factor: settingsAsked=otherDirectoryNamed, linkAtEnd=missing
+// A newly named directory belongs to the next run so the wrong settings cannot reach the radio.
+// Proves: TC-005-004
 #[test]
 fn after_another_directory_is_named_the_shack_waits_until_it_is_closed() {
     let folder = TestFolder::new();
@@ -895,8 +895,8 @@ fn after_another_directory_is_named_the_shack_waits_until_it_is_closed() {
     );
 }
 
-// Proves: TC-005-004-E
-// Factor: settingsAsked=created, closedUnconfirmed=everyBrowserPage
+// Closing the last page must leave the settings question available to the next page.
+// Proves: TC-005-004
 #[test]
 fn every_page_closed_while_the_settings_ask_ends_nothing() {
     let folder = TestFolder::new();
@@ -926,8 +926,8 @@ fn created_while_the_log_is_read(start: &mut Start) -> TestProgram {
     program
 }
 
-// Proves: TC-005-004-E
-// Factor: settingsAsked=created, while the shack log reads its file
+// Accepting settings early must not let the radio start before the log is ready.
+// Proves: TC-005-004
 #[test]
 fn settings_created_while_the_log_is_read_bring_the_shack_into_service_after_the_read() {
     let folder = TestFolder::new();
@@ -937,8 +937,8 @@ fn settings_created_while_the_log_is_read_bring_the_shack_into_service_after_the
     program.wait_in_service();
 }
 
-// Proves: TC-005-004-E
-// Factor: settingsAsked=created, while the shack log reads a file it cannot read
+// Accepting settings while a log read fails must never turn a damaged log into a fresh start.
+// Proves: TC-005-004
 #[test]
 fn settings_created_while_the_log_is_read_do_not_save_a_start_whose_log_cannot_be() {
     let folder = TestFolder::new();
@@ -960,8 +960,8 @@ fn settings_created_while_the_log_is_read_do_not_save_a_start_whose_log_cannot_b
     assert!(kept.is_some(), "the settings created stay");
 }
 
-// Proves: TC-005-004-E
-// Factor: settingsAsked=created, while the shack log reads its file, closeAnswer=pcEndsInStartup
+// Windows must still be able to close the shack after settings are created during the log read.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_after_settings_created_while_the_log_is_read_closes_the_shack() {
     let folder = TestFolder::new();
@@ -988,8 +988,8 @@ pub(super) fn in_service(program: &TestProgram) {
     );
 }
 
-// Proves: TC-005-004-P
-// Factor: closedUnconfirmed=everyBrowserPage
+// A lost page must leave the station available until the operator confirms closing.
+// Proves: TC-005-004
 #[test]
 fn every_page_closed_leaves_the_shack_in_service_until_the_confirmed_closing() {
     let folder = TestFolder::new();
@@ -1020,8 +1020,8 @@ fn transmission_ends_after(program: &TestProgram) -> i64 {
     program.clock.now() - start
 }
 
-// Proves: TC-005-004-P
-// Factor: closedUnconfirmed=everyBrowserPage
+// Closing the last page must not cut a message short on the air.
+// Proves: TC-005-004
 #[test]
 fn a_transmission_goes_on_to_its_end_when_the_last_page_closes() {
     let folder = TestFolder::new();
@@ -1040,8 +1040,8 @@ fn a_transmission_goes_on_to_its_end_when_the_last_page_closes() {
     in_service(&program);
 }
 
-// Proves: TC-005-004-P
-// Factor: closedUnconfirmed=everyBrowserPage
+// A contact must finish and reach the log even if the last page goes away.
+// Proves: TC-005-004
 #[test]
 fn a_qso_goes_on_to_its_end_and_is_logged_when_the_last_page_closes() {
     let folder = TestFolder::new();
@@ -1054,8 +1054,8 @@ fn a_qso_goes_on_to_its_end_and_is_logged_when_the_last_page_closes() {
     in_service(&program);
 }
 
-// Proves: TC-005-004-P
-// Factor: closedUnconfirmed=everyBrowserPage
+// Closing the last page must not stop Auto from answering a caller.
+// Proves: TC-005-004
 #[test]
 fn auto_stays_on_and_answers_a_cq_after_the_last_page_closes() {
     let folder = TestFolder::new();
@@ -1098,8 +1098,8 @@ fn closes_at_the_pcs_end(program: &mut TestProgram) {
     );
 }
 
-// Proves: TC-005-004-P
-// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
+// A stray window close must neither end operation nor prevent a later Windows shutdown.
+// Proves: TC-005-004
 #[test]
 fn a_close_request_to_the_session_window_changes_nothing_and_the_pcs_end_still_closes() {
     let folder = TestFolder::new();

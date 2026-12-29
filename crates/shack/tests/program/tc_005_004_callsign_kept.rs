@@ -1,4 +1,4 @@
-//! TC-005-004 'The start and the end of the shack' ('CL-005-09'), its runs of callsignKept, on the
+//! TC-005-004 'The start and the end of the shack' ('CL-005-09'), the callsign changes, on the
 //! assembled program: another callsign kept ends the shack as at a confirmed closing and starts it
 //! again.
 //!
@@ -132,9 +132,8 @@ fn started_again_as(program: &TestProgram, callsign: &str, from: usize) {
     );
 }
 
-/// The callsign is changed while a Tune runs, so that the end has a transmission to end.
-// Proves: TC-005-004-P
-// Factor: callsignKept=changed
+// Changing callsign must stop Tune and release the radio before the new identity takes over.
+// Proves: TC-005-004
 #[test]
 fn a_changed_callsign_ends_the_shack_as_a_confirmed_closing_does_and_starts_it_again() {
     let folder = TestFolder::new();
@@ -166,9 +165,8 @@ fn a_changed_callsign_ends_the_shack_as_a_confirmed_closing_does_and_starts_it_a
     assert_eq!(released(&program), 1);
 }
 
-/// Every station is shut down and started again, with what its StationRecord keeps.
-// Proves: TC-005-004-P
-// Factor: callsignKept=changed
+// The operator must find each station's own choices after the callsign changes.
+// Proves: TC-005-004
 #[test]
 fn every_station_starts_again_with_its_record() {
     let folder = TestFolder::new();
@@ -188,9 +186,8 @@ fn every_station_starts_again_with_its_record() {
     assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4));
 }
 
-/// The callsign has changed only once the settings have kept it, and Auto is switched on before.
-// Proves: TC-005-004-E
-// Factor: callsignKept=changed, settingsSaving=true
+// Switching on Auto during a save must not start a transmission under the new callsign.
+// Proves: TC-005-004
 #[test]
 fn auto_switched_on_while_the_callsign_is_being_kept_is_off_after_the_new_start() {
     let folder = TestFolder::new();
@@ -224,8 +221,8 @@ fn auto_switched_on_while_the_callsign_is_being_kept_is_off_after_the_new_start(
     started_again_as(&program, NEW_CALLSIGN, from);
 }
 
-// Proves: TC-005-004-P
-// Factor: callsignKept=changed
+// Entering the first callsign must start the run that uses its own log.
+// Proves: TC-005-004
 #[test]
 fn a_callsign_entered_for_the_first_time_starts_the_shack_again() {
     let folder = TestFolder::new();
@@ -243,9 +240,8 @@ fn a_callsign_entered_for_the_first_time_starts_the_shack_again() {
     assert!(log_file(&start.data_directory).is_file(), "its log file");
 }
 
-/// The operator's first start of all: no settings and no callsign.
-// Proves: TC-005-004-P
-// Factor: callsignKept=enteredAfterCreated, settingsAsked=created
+// The first callsign must survive a restart without asking to create settings twice.
+// Proves: TC-005-004
 #[test]
 fn a_callsign_entered_after_new_settings_starts_the_shack_again_and_nothing_is_asked() {
     let folder = TestFolder::new();
@@ -278,10 +274,8 @@ fn a_callsign_entered_after_new_settings_starts_the_shack_again_and_nothing_is_a
     assert_eq!(kept.expect("the settings").callsign, NEW_CALLSIGN);
 }
 
-/// The new start takes the settings of the directory named in the run before, their callsign and its
-/// log; that this callsign is not the one just entered starts nothing again.
-// Proves: TC-005-004-E
-// Factor: callsignKept=changed; another settings directory named in the same run, from the requirement
+// A restart must use the newly chosen directory so the operator works under its callsign.
+// Proves: TC-005-004
 #[test]
 fn a_callsign_changed_after_another_directory_is_named_starts_once_with_that_directory() {
     const THERE: &str = "Q0SHK";
@@ -317,8 +311,8 @@ fn a_callsign_changed_after_another_directory_is_named_starts_once_with_that_dir
     assert_eq!(kept(&other), THERE);
 }
 
-// Proves: TC-005-004-P
-// Factor: callsignKept=changed
+// Clearing the callsign must leave the old callsign's log behind.
+// Proves: TC-005-004
 #[test]
 fn an_emptied_callsign_starts_the_shack_again_without_one() {
     let folder = TestFolder::new();
@@ -332,8 +326,8 @@ fn an_emptied_callsign_starts_the_shack_again_without_one() {
     assert_eq!(fs::read(&log).expect("the log stays"), before);
 }
 
-// Proves: TC-005-004-E
-// Factor: callsignKept=changed
+// A callsign saved during startup must take effect as soon as the shack enters service.
+// Proves: TC-005-004
 #[test]
 fn a_callsign_changed_before_the_shack_is_in_service_starts_it_again_as_soon_as_it_is() {
     let folder = TestFolder::new();
@@ -384,8 +378,8 @@ fn ended_for_good(program: &TestProgram, from: usize) {
     assert!(released > program.record.first_from(from, is_link_close));
 }
 
-// Proves: TC-005-004-P
-// Factor: callsignKept=changedThenClosed
+// A confirmed close must cancel a pending restart so the operator can leave the PC.
+// Proves: TC-005-004
 #[test]
 fn a_closing_confirmed_while_the_shack_closes_for_its_callsign_takes_the_new_start_away() {
     let folder = TestFolder::new();
@@ -402,9 +396,8 @@ fn a_closing_confirmed_while_the_shack_closes_for_its_callsign_takes_the_new_sta
     assert_eq!(kept.expect("the settings").callsign, NEW_CALLSIGN);
 }
 
-/// By the product's own session window: the PC's call returns once the program has ended.
-// Proves: TC-005-004-P
-// Factor: callsignKept=changedThenClosed, closeAnswer=pcEnds
+// Signing out during a callsign change must not reopen the shack.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_while_the_shack_closes_for_its_callsign_takes_the_new_start_away() {
     let folder = TestFolder::new();
@@ -421,10 +414,8 @@ fn the_pcs_end_while_the_shack_closes_for_its_callsign_takes_the_new_start_away(
     ended_for_good(&program, from);
 }
 
-/// The PC's session follows the shack over its restart: its end meets the new run before that run's
-/// first round, by the window the first start made.
-// Proves: TC-005-004-E
-// Factor: callsignKept=changed, closeAnswer=pcEndsInStartup
+// Windows must be able to end the new run even as the callsign changes.
+// Proves: TC-005-004
 #[test]
 fn the_pcs_end_as_the_shack_starts_again_closes_the_new_run() {
     let folder = TestFolder::new();
@@ -454,9 +445,8 @@ fn the_pcs_end_as_the_shack_starts_again_closes_the_new_run() {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
 }
 
-/// The run before leaves a connection of its own on webBind.
-// Proves: TC-005-004-E
-// Factor: callsignKept=changed
+// An open page must not keep the new run from taking the listener back.
+// Proves: TC-005-004
 #[test]
 fn a_page_open_at_the_restart_keeps_the_new_start_from_nothing() {
     let folder = TestFolder::new();
@@ -473,10 +463,8 @@ fn a_page_open_at_the_restart_keeps_the_new_start_from_nothing() {
     in_service(&program);
 }
 
-/// The new start is refused like any other: here for the log file of the new callsign, whose path
-/// is told.
-// Proves: TC-005-004-N
-// Factor: callsignKept=changed, shackStart=shackLogUnusable
+// A restart must name an unreadable log and stop before operating under the new callsign.
+// Proves: TC-005-004
 #[test]
 fn a_new_start_that_cannot_read_the_log_of_the_new_callsign_ends_and_names_its_path() {
     let folder = TestFolder::new();
@@ -504,9 +492,8 @@ fn a_new_start_that_cannot_read_the_log_of_the_new_callsign_ends_and_names_its_p
     assert_eq!(program.record.first_from(from, is_key), None);
 }
 
-/// Only the log file of the shack's callsign ends a start.
-// Proves: TC-005-004-P
-// Factor: shackStart=alone
+// An unreadable log for another callsign must be reported without blocking this one.
+// Proves: TC-005-004
 #[test]
 fn an_unreadable_log_of_another_callsign_ends_no_start_and_is_shown() {
     let folder = TestFolder::new();

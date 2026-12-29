@@ -82,7 +82,7 @@ impl AgentAnswer {
         }
     }
 
-    /// A refusal of checks 2 to 5, which are none of JSON-RPC: in the form of the operator link's.
+    /// A refusal at the HTTP boundary has the operator link's form.
     fn refusal(code: &'static str) -> Self {
         let refusal = LinkAnswer::refusal(code, None);
         Self::json(refusal.status, refusal.body())
@@ -322,7 +322,7 @@ fn server_info() -> Json {
     ])
 }
 
-/// Checks 1 to 5 of 'CL-012-01'.
+/// Check the HTTP request before interpreting its JSON-RPC body.
 fn refused(request: &AgentRequest) -> Option<AgentAnswer> {
     if request.method != "POST" {
         return Some(AgentAnswer {
@@ -349,7 +349,7 @@ fn refused(request: &AgentRequest) -> Option<AgentAnswer> {
     Some(AgentAnswer::refusal(code))
 }
 
-/// Check 6; an error with the id it is answered with.
+/// Keep the request id with a JSON-RPC error so the caller can match the reply.
 fn read_body(body: &[u8]) -> Result<Body, (Json, RpcError)> {
     let Some(json) = std::str::from_utf8(body).ok().and_then(Json::parse) else {
         let error = RpcError::new(PARSE_ERROR, "The body is not JSON.");
@@ -401,7 +401,7 @@ fn read_body(body: &[u8]) -> Result<Body, (Json, RpcError)> {
     }
 }
 
-/// Check 7: the version the request is of.
+/// The client and the endpoint must agree on how the request is framed.
 fn version(rpc: &RpcRequest, headers: &[(String, Vec<u8>)]) -> Result<Era, RpcError> {
     let header = |name: &str| {
         let given: Vec<_> = values(headers, name)

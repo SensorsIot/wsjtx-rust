@@ -94,8 +94,8 @@ fn auto_off_by_halt(program: &TestProgram, letter: StationLetter) {
 
 // --- occasion operatorAsked, by the station's state at the halt.
 
-// Proves: TC-009-015-P
-// Factor: stationAtHalt=inStartup
+// A station waiting for a slice must take the halt before it can start to transmit.
+// Proves: TC-009-015
 #[test]
 fn a_station_in_startup_takes_the_halt_at_once() {
     let folder = TestFolder::new();
@@ -110,8 +110,8 @@ fn a_station_in_startup_takes_the_halt_at_once() {
     assert!(!program.slice_live(A), "it stays in startup");
 }
 
-// Proves: TC-009-015-P
-// Factor: stationAtHalt=inReceive
+// The operator must see the cause even at a station that was only listening.
+// Proves: TC-009-015
 #[test]
 fn a_station_in_receive_stays_there_with_the_cause() {
     let folder = TestFolder::new();
@@ -122,8 +122,8 @@ fn a_station_in_receive_stays_there_with_the_cause() {
     assert!(program.slice_live(A), "still in receive");
 }
 
-// Proves: TC-009-015-P
-// Factor: stationAtHalt=inTune
+// An emergency halt must release the transmitter immediately even during Tune.
+// Proves: TC-009-015
 #[test]
 fn a_tune_ends_at_once() {
     let folder = TestFolder::new();
@@ -161,8 +161,8 @@ pub fn difference_kept(program: &TestProgram, at: &str) {
     });
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=radioDiffers
+// A mode the radio will not restore must halt every station before it sends the wrong signal.
+// Proves: TC-009-015
 #[test]
 fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
     let folder = TestFolder::new();
@@ -175,8 +175,8 @@ fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=radioDiffers, differenceAt=dialFrequency, stationAtHalt=inReceive
+// A dial the radio refuses must halt the shack before a station transmits on the wrong band.
+// Proves: TC-009-015
 #[test]
 fn a_new_dial_the_radio_does_not_take_halts_every_station() {
     // A ChooseBand is refused while the QSO is active ('CL-008-11'): the station is in receive.
@@ -198,9 +198,8 @@ fn a_new_dial_the_radio_does_not_take_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=radioDiffers
-// Factor: differenceAt=otherValue
+// A radio setting that cannot be restored must stop operation even when the dial and mode agree.
+// Proves: TC-009-015
 #[test]
 fn another_value_the_twin_cannot_set_back_halts_every_station() {
     let folder = TestFolder::new();
@@ -211,9 +210,8 @@ fn another_value_the_twin_cannot_set_back_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=radioDiffers
-// Factor: changedBy=otherProgram
+// Another program holding the wrong mode must not leave this shack free to transmit.
+// Proves: TC-009-015
 #[test]
 fn a_radio_mode_another_program_holds_halts_every_station() {
     let folder = TestFolder::new();
@@ -235,8 +233,8 @@ fn a_radio_mode_another_program_holds_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=radioError
+// An unconfirmed key must halt all stations because they share the transmitter.
+// Proves: TC-009-015
 #[test]
 fn a_key_the_radio_refuses_halts_every_station() {
     let folder = TestFolder::new();
@@ -253,8 +251,8 @@ fn a_key_the_radio_refuses_halts_every_station() {
 
 // --- What is no cause.
 
-// Proves: TC-009-015-N
-// Factor: occasion=differenceSetBack
+// A setting the radio restores must not interrupt the operator's QSO.
+// Proves: TC-009-015
 #[test]
 fn a_difference_the_twin_sets_back_is_no_cause() {
     let folder = TestFolder::new();
@@ -266,8 +264,8 @@ fn a_difference_the_twin_sets_back_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
-// Proves: TC-009-015-N
-// Factor: occasion=sliceGone
+// A missing slice alone must not halt the other stations.
+// Proves: TC-009-015
 #[test]
 fn a_slice_gone_is_no_cause() {
     let folder = TestFolder::new();
@@ -277,6 +275,7 @@ fn a_slice_gone_is_no_cause() {
     no_cause_anywhere(&program);
 }
 
+// Failure to close a missing link alone must not force the operator to restart Auto.
 // Proves: TC-009-015
 #[test]
 fn a_missing_link_that_does_not_close_is_no_cause() {
@@ -293,9 +292,8 @@ fn a_missing_link_that_does_not_close_is_no_cause() {
 
 // --- A station in startup while the shack is in service: its slice was closed outside.
 
-// Proves: TC-009-015-P
-// Factor: occasion=causeWithStationInStartup
-// Factor: stationAtHalt=inStartup
+// A fault on another slice must reach a waiting station while allowing a fresh manual Tune.
+// Proves: TC-009-015
 #[test]
 fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_its_tune_is_taken() {
     let (_folder, program) = halted_in_startup_then_attached();
@@ -341,9 +339,8 @@ fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
 
 // --- In the shack's startup: the shack log is held at its read, so the shack stays in startup.
 
-// Proves: TC-009-015-P
-// Factor: occasion=operatorInShackStartup
-// Factor: stationAtHalt=withAutoOn
+// An emergency halt must switch Auto off before startup can put a signal on air.
+// Proves: TC-009-015
 #[test]
 fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     let folder = TestFolder::new();
@@ -392,9 +389,8 @@ fn dropped_as_taken(program: &TestProgram, act: StationAct) {
     assert_eq!(program.message_to_send(A), None);
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=tuneOn
-// Factor: stationAtHalt=inReceive
+// A Tune queued before the halt must be acknowledged without keying the radio.
+// Proves: TC-009-015
 #[test]
 fn a_tune_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     let folder = TestFolder::new();
@@ -406,9 +402,8 @@ fn a_tune_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::SetTune(set_tune));
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=findLevel
-// Factor: stationAtHalt=inReceive
+// A pending level measurement must not send a test tone after the halt.
+// Proves: TC-009-015
 #[test]
 fn a_level_finding_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     let folder = TestFolder::new();
@@ -416,9 +411,8 @@ fn a_level_finding_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::FindLevel(FindLevel));
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=startCQ
-// Factor: stationAtHalt=inReceive
+// A queued CQ must not go on air after the operator halts the shack.
+// Proves: TC-009-015
 #[test]
 fn a_cq_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     let folder = TestFolder::new();
@@ -426,6 +420,7 @@ fn a_cq_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::StartCq(StartCQ));
 }
 
+// An earlier double-click must not start a call after the emergency halt.
 // Proves: TC-009-015
 #[test]
 fn a_station_chosen_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
@@ -436,9 +431,8 @@ fn a_station_chosen_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::StationChosen(chosen));
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=autoOn
-// Factor: stationAtHalt=inReceive
+// A pending Auto switch must not restart operation behind the operator's back.
+// Proves: TC-009-015
 #[test]
 fn auto_switched_on_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     let folder = TestFolder::new();
@@ -446,8 +440,8 @@ fn auto_switched_on_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::SetAuto(SetAuto { on: true }));
 }
 
-// Proves: TC-009-015-P
-// Factor: waitingAct=noAct
+// The operator must be able to start again with a fresh request after the halt.
+// Proves: TC-009-015
 #[test]
 fn an_act_given_after_the_halt_stands_and_is_carried_out() {
     let folder = TestFolder::new();
@@ -462,8 +456,8 @@ fn an_act_given_after_the_halt_stands_and_is_carried_out() {
 
 // --- More than one station: the stand-in FlexRadio.
 
-// Proves: TC-009-015-P
-// Factor: askedInOtherStation=true
+// The operator must be able to stop the shared transmitter from any station.
+// Proves: TC-009-015
 #[test]
 fn a_halt_asked_in_one_stations_ui_halts_every_station() {
     let folder = TestFolder::new();
@@ -477,8 +471,8 @@ fn a_halt_asked_in_one_stations_ui_halts_every_station() {
     nothing_keyed_from(&program, from);
 }
 
-// Proves: TC-009-015-P
-// Factor: stationAdded=true
+// A newly added station must accept a fresh Tune without inheriting an earlier halt.
+// Proves: TC-009-015
 #[test]
 fn a_station_added_after_the_halt_shows_no_cause_and_its_tune_reaches_the_transmitter() {
     let folder = TestFolder::new();
@@ -501,8 +495,8 @@ fn a_station_added_after_the_halt_shows_no_cause_and_its_tune_reaches_the_transm
     });
 }
 
-// Proves: TC-009-015-N
-// Factor: occasion=operatorAsked
+// A further halt during shutdown must not disturb the release already in progress.
+// Proves: TC-009-015
 #[test]
 fn a_halt_while_the_shack_closes_halts_nothing_more() {
     let folder = TestFolder::new();
