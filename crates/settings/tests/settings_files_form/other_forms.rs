@@ -260,8 +260,8 @@ fn by_ten_calls(before: &AutoKeys) -> AutoKeys {
     }
 }
 
-// Whoever gave up stations by time must not lose his callsign, radio, strategies or contests with
-// the version that no longer knows it.
+// A strategy, contest keys or a contest kept with giving up by time must be read as ten calls, else
+// the operator loses his callsign, his radio, his strategies or his contests.
 // Proves: TC-022-014
 #[test]
 fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_and_all_else_stays()
