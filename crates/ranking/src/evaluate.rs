@@ -11,7 +11,7 @@ use crate::callsign::{
     Signoff, View,
 };
 use crate::contest::{Count, ModeClass};
-use crate::country::position;
+use crate::country::{position, US_STATE_ENTITIES};
 use crate::geo::{azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles};
 use crate::qso::{Activity, KeptCallsign};
 use crate::seams::StationSeam;
@@ -28,8 +28,8 @@ use crate::types::{
 };
 use crate::worked::{Key, WorkedSet};
 
-/// The DXCCEntities whose stations have a US state, as the CountryFile names them.
-const US_STATE_ENTITIES: [&str; 3] = ["United States", "Alaska", "Hawaii"];
+/// The CQ word of the ARRL RTTY Roundup, which stands at no contest of the settings.
+const RTTY_ROUNDUP_WORD: &str = "RU";
 
 /// The selection ranking evaluates by, with the keys as the settings hold them.
 #[derive(Debug, Clone)]
@@ -83,6 +83,8 @@ pub(crate) struct Inputs {
     pub sending_psk_spots: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
+    /// The CQ words of every contest of the settings.
+    pub contest_words: Vec<String>,
     pub own_continent: Option<Continent>,
     pub most_wanted: Option<MostWantedList>,
     pub miles: bool,
@@ -117,7 +119,6 @@ enum Group {
 #[derive(Debug, Clone, Default)]
 struct Outcome {
     group: Option<Group>,
-    grey: bool,
     why: Option<String>,
     contest: Option<ContestRankingResult>,
 }
@@ -127,13 +128,6 @@ impl Outcome {
         Self {
             why: Some(why.into()),
             ..Self::default()
-        }
-    }
-
-    fn grey(why: impl Into<String>) -> Self {
-        Self {
-            grey: true,
-            ..Self::unranked(why)
         }
     }
 
@@ -179,6 +173,9 @@ pub(crate) struct Evaluation<'a> {
     sets: &'a Sets,
     band: Option<String>,
     shack_centre: Option<crate::geo::Point>,
+    /// The shack's own country, by its callsign alone: the DXCCEntity nearest to its grid locator can
+    /// be a neighbour's.
+    own_entity: Option<DXCCEntity>,
     /// The worked set of the window of the selected strategy.
     window_set: &'a WorkedSet,
     /// The worked set of every record of the shack log.
@@ -208,6 +205,7 @@ impl<'a> Evaluation<'a> {
             inputs,
             band,
             shack_centre: locator_centre(&inputs.my_grid),
+            own_entity: sets.country().entity_of(&inputs.my_call),
             sets,
             window_set: sets.window(),
             all_set: sets.all(),
@@ -217,15 +215,19 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// Ranks the decoded messages and orders their RankedMessages.
-    pub(crate) fn evaluate(&self, messages: &[DecodedMessage]) -> Evaluated {
+    /// Ranks the decoded messages and orders their RankedMessages. `period` are the messages of
+    /// their period, of which one can tell the US state of another's sender.
+    pub(crate) fn evaluate(
+        &self,
+        messages: &[&DecodedMessage],
+        period: &[&DecodedMessage],
+    ) -> Evaluated {
         let mut items = Vec::new();
         for message in messages {
             let message_views = views(message);
             let first = first_of_two(&message_views, &self.inputs.my_call);
-            let calls_shack = message_views.iter().any(|v| v.to(&self.inputs.my_call));
             for view in &message_views {
-                items.push(self.item(message, view, messages, first, calls_shack));
+                items.push(self.item(message, view, period, first));
             }
         }
         // WSJT-X can answer the first eligible reply in "CQ: First". Sort the whole
@@ -256,6 +258,7 @@ impl<'a> Evaluation<'a> {
                         why.push_str(&format!("{}{mw}", WhyText::MOST_WANTED_MARK));
                     }
                 }
+                item.entry.message.highlight = highlight(self.inputs, &item.entry.message);
                 item.entry
             })
             .collect();
@@ -294,9 +297,8 @@ impl<'a> Evaluation<'a> {
         &self,
         message: &DecodedMessage,
         view: &View,
-        messages: &[DecodedMessage],
+        period: &[&DecodedMessage],
         first: Option<DXpeditionAddressee>,
-        calls_shack: bool,
     ) -> Item {
         let calls_station = self.calls(view, message.period_start_ms);
         let station = view.other.as_deref().map(|call| Station {
@@ -309,11 +311,11 @@ impl<'a> Evaluation<'a> {
         let outcome = match (&station, &self.inputs.selection, self.count) {
             (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
             (Some(st), Selection::Strategy(s), _) => {
-                self.strategy(&s.ranking_keys, view, st, message, messages)
+                self.strategy(&s.ranking_keys, view, st, message, period)
             }
             (Some(st), Selection::Contest { contest, .. }, Some(count)) => {
                 let result = self.contest_result(count, view, st.call);
-                self.contest(contest, result, view, st, messages)
+                self.contest(contest, result, view, st, period)
             }
             // The sets renewed for these inputs hold the count of their contest.
             (Some(_), Selection::Contest { .. }, None) => Outcome::default(),
@@ -325,7 +327,8 @@ impl<'a> Evaluation<'a> {
             dxpedition_addressee: view.addressee,
             rank: None,
             result_kind: None,
-            grey: outcome.grey,
+            // WSJT-X shows every CQ alike. Here one that Auto passes over is grey, whatever the reason.
+            grey: view.cq && outcome.group.is_none(),
             why: outcome.why,
             contest_result: outcome.contest,
             dxcc_entity: None,
@@ -336,7 +339,6 @@ impl<'a> Evaluation<'a> {
             highlight: None,
         };
         self.add_facts(&mut rm, view, station.as_ref());
-        rm.highlight = self.highlight(&rm, view, calls_shack);
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
             (Selection::Strategy(s), Some(st)) => {
@@ -495,7 +497,7 @@ impl<'a> Evaluation<'a> {
         view: &View,
         st: &Station<'_>,
         message: &DecodedMessage,
-        messages: &[DecodedMessage],
+        period: &[&DecodedMessage],
     ) -> Outcome {
         let my_call = self.inputs.my_call.as_str();
         let call = st.call;
@@ -503,7 +505,7 @@ impl<'a> Evaluation<'a> {
             return Outcome::unranked(why);
         }
         if let Some(why) = self.not_for_us_why(view, st, keys, None) {
-            return Outcome::grey(why);
+            return Outcome::unranked(why);
         }
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
@@ -515,10 +517,6 @@ impl<'a> Evaluation<'a> {
                 || (self.band.is_some()
                     && set.result(call, self.band.as_deref(), self.inputs.mode)
                         == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
-        // Before the band and the retry pause: right after the QSO his CQ would else stay green.
-        if view.cq && skipped && wanted_why.is_none() {
-            return Outcome::grey(WhyText::WORKED);
-        }
         if let Some(bands) = &keys.bands {
             match &self.band {
                 None => return Outcome::unranked(WhyText::UNKNOWN_BAND),
@@ -574,7 +572,7 @@ impl<'a> Evaluation<'a> {
         if !keys.worked_before_thing.is_empty() && new_things.is_empty() {
             return Outcome::unranked(WhyText::NOT_NEW);
         }
-        if let Some(why) = self.lists_why(keys, view, st, messages) {
+        if let Some(why) = self.lists_why(keys, view, st, period) {
             return Outcome::unranked(why);
         }
         Outcome::ranked(
@@ -589,11 +587,11 @@ impl<'a> Evaluation<'a> {
         keys: &RankingKeys,
         view: &View,
         st: &Station<'_>,
-        messages: &[DecodedMessage],
+        period: &[&DecodedMessage],
     ) -> Option<&'static str> {
         if self.dxcc_list_fails(keys, st) {
             Some(WhyText::DXCC_ENTITY_LIST)
-        } else if self.state_list_fails(keys, st, messages) {
+        } else if self.state_list_fails(keys, st, period) {
             Some(WhyText::STATE_LIST)
         } else if cq_directive_fails(keys, view) {
             Some(WhyText::CQ_DIRECTIVE)
@@ -609,7 +607,7 @@ impl<'a> Evaluation<'a> {
         result: ContestRankingResult,
         view: &View,
         st: &Station<'_>,
-        messages: &[DecodedMessage],
+        period: &[&DecodedMessage],
     ) -> Outcome {
         let keys = &contest.ranking_keys;
         let my_call = self.inputs.my_call.as_str();
@@ -618,17 +616,13 @@ impl<'a> Evaluation<'a> {
             return Outcome::unranked(why);
         }
         if let Some(why) = self.not_for_us_why(view, st, keys, Some(contest)) {
-            return Outcome::grey(why);
+            return Outcome::unranked(why);
         }
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
         }
         // A contest has no minimum SNR.
         let wanted_why = self.wanted_why(view, st, true);
-        // Before the bands: a contest can count each callsign once on all of them.
-        if view.cq && result.duplicate_qso && wanted_why.is_none() {
-            return Outcome::grey(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
-        }
         let Some(band) = self.band.as_deref() else {
             return Outcome::unranked(WhyText::UNKNOWN_BAND);
         };
@@ -661,7 +655,7 @@ impl<'a> Evaluation<'a> {
         if !view.cq && !view.signoff_to_other(my_call, false) {
             return Outcome::unranked(WhyText::NOT_CQ);
         }
-        if let Some(why) = self.lists_why(keys, view, st, messages) {
+        if let Some(why) = self.lists_why(keys, view, st, period) {
             return Outcome::unranked(why).with_contest(Some(result));
         }
         Outcome::ranked(Group::Candidate, worth_why(result, false)).with_contest(Some(result))
@@ -696,7 +690,8 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The why of a CQ whose directive leaves the station out ('CL-039-03'); none for one for it.
+    /// The why of a CQ whose directive names somebody else ('CL-039-39'); none for one for the
+    /// station. WSJT-X judges DX and the continents alone.
     fn not_for_us_why(
         &self,
         view: &View,
@@ -708,24 +703,52 @@ impl<'a> Evaluation<'a> {
             return None;
         }
         let directive = view.cq_directive.as_deref()?;
-        let own = self.inputs.own_continent;
-        let other = st.entity.as_ref().map(|e| e.continent);
-        let differ = own.is_some() && other.is_some() && own != other;
         let listed = |words: &[String]| words.iter().any(|w| w.eq_ignore_ascii_case(directive));
-        if (directive == "DX" && differ)
-            || own.is_some_and(|own| continent_code(own) == directive)
-            || listed(&self.inputs.cq_words)
+        if listed(&self.inputs.cq_words)
             || listed(&keys.cq_directives.included)
             || contest.is_some_and(|c| listed(&c.cq_words))
         {
             return None;
         }
-        Some(format!(
-            "{}{directive}{}{}",
-            WhyText::CQ_PREFIX,
-            WhyText::NOT_FOR,
-            own.map_or(WhyText::THIS_STATION, continent_code)
-        ))
+        let own = self.inputs.own_continent;
+        let not_for = |us: Option<&str>| {
+            let us = us.unwrap_or(WhyText::THIS_STATION);
+            Some(format!(
+                "{}{directive}{}{us}",
+                WhyText::CQ_PREFIX,
+                WhyText::NOT_FOR
+            ))
+        };
+        let because = |why: &str| Some(format!("{}{directive}{why}", WhyText::CQ_PREFIX));
+        // Before the countries: the CountryFile has DX, some continents and contest words as prefixes.
+        if directive == "DX" {
+            let other = st.entity.as_ref().map(|e| e.continent);
+            let differ = own.is_some() && other.is_some() && own != other;
+            return if differ {
+                None
+            } else {
+                not_for(own.map(continent_code))
+            };
+        }
+        if let Some(named) = continent_named(directive) {
+            let is_own = own == Some(named);
+            return if is_own {
+                None
+            } else {
+                not_for(own.map(continent_code))
+            };
+        }
+        if directive.len() == 3 && directive.bytes().all(|b| b.is_ascii_digit()) {
+            return because(WhyText::LISTENS_ELSEWHERE);
+        }
+        if directive == RTTY_ROUNDUP_WORD || listed(&self.inputs.contest_words) {
+            return because(WhyText::CONTEST_NOT_SELECTED);
+        }
+        let own = self.own_entity.as_ref();
+        match self.sets.country().names_own_country(directive, own) {
+            Some(false) => not_for(own.map(|e| e.shown_name.as_str())),
+            Some(true) | None => None,
+        }
     }
 
     /// The why of a wanted station that has its priority and whose decoded message can be called
@@ -820,13 +843,13 @@ impl<'a> Evaluation<'a> {
         &self,
         keys: &RankingKeys,
         st: &Station<'_>,
-        messages: &[DecodedMessage],
+        period: &[&DecodedMessage],
     ) -> bool {
         let filter = &keys.states;
         if filter.included.is_empty() && filter.excluded.is_empty() {
             return false;
         }
-        let state = self.us_state(st, messages);
+        let state = self.us_state(st, period);
         let listed = |list: &[String], s: &str| list.iter().any(|x| x.eq_ignore_ascii_case(s));
         state
             .as_deref()
@@ -837,13 +860,13 @@ impl<'a> Evaluation<'a> {
                     .is_none_or(|s| !listed(&filter.included, s)))
     }
 
-    /// The latest state sent in this evaluation takes precedence over the log.
-    fn us_state(&self, st: &Station<'_>, messages: &[DecodedMessage]) -> Option<String> {
+    /// The latest state sent in the period takes precedence over the log.
+    fn us_state(&self, st: &Station<'_>, period: &[&DecodedMessage]) -> Option<String> {
         let entity = st.entity.as_ref()?;
         if !US_STATE_ENTITIES.contains(&entity.name.as_str()) {
             return None;
         }
-        let sent = messages
+        let sent = period
             .iter()
             .filter(|m| matches!(m.fields, Some(PayloadFields::RttyRoundup(_))))
             .filter_map(|m| {
@@ -1023,54 +1046,38 @@ impl<'a> Evaluation<'a> {
             }
         }
     }
+}
 
-    /// The highlight now of a RankedMessage given before that keeps its grey: the colour and the
-    /// grey of a row must agree, also where an evaluation now would grey it otherwise.
-    pub(crate) fn highlight_anew(&self, given: &RankedMessage) -> Option<String> {
-        let message = &given.decoded_message;
-        let message_views = views(message);
-        let view = message_views
-            .iter()
-            .find(|v| v.addressee == given.dxpedition_addressee)?;
-        let calls_shack = message_views.iter().any(|v| v.to(&self.inputs.my_call));
-        let mut anew = self
-            .evaluate(std::slice::from_ref(message))
-            .entries
-            .into_iter()
-            .map(|e| e.message)
-            .find(|m| m.dxpedition_addressee == given.dxpedition_addressee)?;
-        anew.grey = given.grey;
-        self.highlight(&anew, view, calls_shack)
-    }
-
-    /// The highlight of a RankedMessage that has its grey, its facts and its contest facts
-    /// ('CL-055-07'): the background of the selection's first entry that is on and applies.
-    fn highlight(&self, rm: &RankedMessage, view: &View, calls_shack: bool) -> Option<String> {
-        let my_call = self.inputs.my_call.as_str();
-        // Both RankedMessages of a DXpedition message go to the shack when either does.
-        let to_shack = view.to(my_call) || (view.addressee.is_some() && calls_shack);
-        let applies = |class: HighlightClass| match class {
-            HighlightClass::ToOwnCallsign => to_shack,
-            HighlightClass::NamesOwnCallsign => {
-                !to_shack && view.named.iter().any(|c| c == my_call)
-            }
-            // WSJT-X colours every CQ. Here green means a CQ worth a call, so that the operator
-            // sees whom he can still work.
-            HighlightClass::Cq => view.cq && !rm.grey,
-            // WSJT-X has no new multiplier colour. A contest CQ can add a multiplier
-            // even in a country already worked, which the usual colours cannot show.
-            HighlightClass::NewMultiplier => {
-                view.cq && rm.contest_result.is_some_and(|r| r.new_multiplier)
-            }
-            _ => view.cq && flag_of(class).is_some_and(|flag| rm.flags.contains(&flag)),
-        };
-        self.inputs
-            .selection
-            .highlights()
-            .iter()
-            .find(|entry| entry.on && applies(entry.highlight_class))
-            .map(|entry| entry.background.clone())
-    }
+/// The highlight of a RankedMessage as it stands in a list, with its rank, its facts and its contest
+/// result ('CL-055-07'): the background of the selection's first entry that is on and applies.
+pub(crate) fn highlight(inputs: &Inputs, rm: &RankedMessage) -> Option<String> {
+    let my_call = inputs.my_call.as_str();
+    let message_views = views(&rm.decoded_message);
+    // Both RankedMessages of a DXpedition message go to the shack when either does.
+    let to_shack = message_views.iter().any(|v| v.to(my_call));
+    let names_shack = message_views
+        .iter()
+        .any(|v| v.named.iter().any(|c| c == my_call));
+    // WSJT-X colours every CQ. Here a colour means a station Auto may call, so that the operator sees
+    // whom he can still work.
+    let is_worth_a_call = !to_shack && rm.rank.is_some();
+    let applies = |class: HighlightClass| match class {
+        HighlightClass::ToOwnCallsign => to_shack,
+        HighlightClass::NamesOwnCallsign => !to_shack && names_shack,
+        HighlightClass::Cq => is_worth_a_call,
+        // WSJT-X has no new multiplier colour. A contest station can add a multiplier
+        // even in a country already worked, which the usual colours cannot show.
+        HighlightClass::NewMultiplier => {
+            is_worth_a_call && rm.contest_result.is_some_and(|r| r.new_multiplier)
+        }
+        _ => is_worth_a_call && flag_of(class).is_some_and(|flag| rm.flags.contains(&flag)),
+    };
+    inputs
+        .selection
+        .highlights()
+        .iter()
+        .find(|entry| entry.on && applies(entry.highlight_class))
+        .map(|entry| entry.background.clone())
 }
 
 /// The why of a station that calls the station and of a candidate under a contest ('CL-063-04').
@@ -1226,6 +1233,17 @@ pub(crate) fn continent_code(continent: Continent) -> &'static str {
         Continent::Oc => "OC",
         Continent::Sa => "SA",
     }
+}
+
+/// The continent the word of a CQ names: by its code, and Asia also by its name.
+fn continent_named(word: &str) -> Option<Continent> {
+    use Continent::{Af, An, As, Eu, Na, Oc, Sa};
+    if word == "ASIA" {
+        return Some(As);
+    }
+    [Af, An, As, Eu, Na, Oc, Sa]
+        .into_iter()
+        .find(|continent| continent_code(*continent) == word)
 }
 
 fn has_band(bands: &[String], band: &str) -> bool {

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
 use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, MessageKind};
-use crate::evaluate::{first_of_two, Entry, Evaluation, Inputs, Selection};
+use crate::evaluate::{first_of_two, highlight, Entry, Evaluation, Inputs, Selection};
 use crate::geo::locator_centre;
 use crate::receive::{NewSource, PeriodDecoded};
 use crate::seams::{
@@ -44,8 +44,8 @@ struct Kept {
     message: DecodedMessage,
     /// The drops before the message was kept.
     drops: u64,
-    /// Its RankedMessages by its latest evaluation, alone or in a RankedList, in the form given by
-    /// themselves.
+    /// Its RankedMessages by its latest evaluation, alone or in a RankedList, in the order given by
+    /// themselves and with the rank, which says what is worth a call.
     latest: Vec<RankedMessage>,
 }
 
@@ -149,7 +149,7 @@ impl Ranking {
         if let Some(alert) = alert {
             self.record(alert);
         }
-        let latest = by_themselves(entries, first);
+        let latest = first_before_second(entries, first);
         self.give_by_themselves(&latest);
         if self.seams.band_picture.receive_ready() {
             self.kept.push(Kept {
@@ -442,6 +442,11 @@ impl Ranking {
             sending_psk_spots: band_picture.sending_psk_spots(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
+            contest_words: settings
+                .contests()
+                .into_iter()
+                .flat_map(|contest| contest.cq_words)
+                .collect(),
             own_continent: self.own_continent,
             most_wanted: settings.most_wanted_list_in_use(),
             miles: settings.display_settings().distance_in_miles,
@@ -518,7 +523,7 @@ impl Ranking {
         if let Some((list, _)) = self.rank_latest_period() {
             self.give_ranked_list(list);
         }
-        // Every kept message is given again here, so none for its grey alone.
+        // Every kept message is given again here, so none for its grey or its highlight alone.
         self.give_facts_again();
     }
 
@@ -534,7 +539,7 @@ impl Ranking {
         self.give_list_with_highlights_anew(&inputs);
         for at in 0..self.kept.len() {
             let mut latest = std::mem::take(&mut self.kept[at].latest);
-            self.renew_highlights(&inputs, &mut latest);
+            renew_highlights(&inputs, &mut latest);
             self.give_by_themselves(&latest);
             self.kept[at].latest = latest;
         }
@@ -549,18 +554,9 @@ impl Ranking {
         let Some(mut list) = self.latest_list.take() else {
             return;
         };
-        self.renew_highlights(inputs, &mut list.ranked_messages);
+        renew_highlights(inputs, &mut list.ranked_messages);
         self.latest_list = Some(list.clone());
         self.seams.band_activity.ranked_list(list);
-    }
-
-    /// Each highlight as the evaluation of its message alone gives it now, with the grey last given
-    /// ('CL-055-07').
-    fn renew_highlights(&mut self, inputs: &Inputs, ranked_messages: &mut [RankedMessage]) {
-        for ranked in ranked_messages {
-            self.renew_sets(inputs, ranked.decoded_message.period_start_ms);
-            ranked.highlight = self.evaluation(inputs).highlight_anew(ranked);
-        }
     }
 
     /// The kept decoded messages of the latest PeriodDecoded's span, of its source and
@@ -572,29 +568,30 @@ impl Ranking {
             .filter(move |k| in_span(period, k.drops, k.message.message_number))
     }
 
-    /// The latest PeriodDecoded evaluated: its RankedList, and the RankedMessages whose grey, or the
-    /// why of it, is another than given last by themselves. None before the first PeriodDecoded.
+    /// The latest PeriodDecoded evaluated: its RankedList, and the RankedMessages whose grey, the
+    /// why of it or the highlight is another than given last by themselves. None before the first
+    /// PeriodDecoded.
     fn rank_latest_period(&mut self) -> Option<(RankedList, Vec<RankedMessage>)> {
         let (period, _) = self.latest_period?;
-        let messages: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
-        let evaluated = self.evaluation(&inputs).evaluate(&messages);
-        let greyed_otherwise = self.keep_latest(&evaluated.entries, &inputs.my_call);
+        let messages: Vec<&DecodedMessage> = self.span().map(|k| &k.message).collect();
+        let evaluated = self.evaluation(&inputs).evaluate(&messages, &messages);
+        let shown_otherwise = self.keep_latest(&evaluated.entries, &inputs.my_call);
         let list = RankedList {
             period_decoded: period,
             ranked_messages: evaluated.entries.into_iter().map(|e| e.message).collect(),
             off_band: evaluated.off_band,
             tally: evaluated.tally,
         };
-        Some((list, greyed_otherwise))
+        Some((list, shown_otherwise))
     }
 
-    /// The latest PeriodDecoded evaluated and given: the RankedMessages it greys otherwise by
+    /// The latest PeriodDecoded evaluated and given: the RankedMessages it shows otherwise by
     /// themselves, then its RankedList.
     fn give_latest_period(&mut self) {
-        if let Some((list, greyed_otherwise)) = self.rank_latest_period() {
-            self.give_by_themselves(&greyed_otherwise);
+        if let Some((list, shown_otherwise)) = self.rank_latest_period() {
+            self.give_by_themselves(&shown_otherwise);
             self.give_ranked_list(list);
         }
     }
@@ -616,7 +613,7 @@ impl Ranking {
     }
 
     /// The kept messages of an evaluation have it as their latest. Gives those of their
-    /// RankedMessages that it greys otherwise than the evaluation before.
+    /// RankedMessages whose grey, its why or the highlight is another than by the evaluation before.
     fn keep_latest(&mut self, entries: &[Entry], my_call: &str) -> Vec<RankedMessage> {
         let mut of_message: HashMap<u32, Vec<Entry>> = HashMap::new();
         for entry in entries {
@@ -624,26 +621,27 @@ impl Ranking {
             of_message.entry(number).or_default().push(entry.clone());
         }
         let period = self.latest_period;
-        let mut greyed_otherwise = Vec::new();
+        let mut shown_otherwise = Vec::new();
         for kept in &mut self.kept {
             let number = kept.message.message_number;
             if !in_span(period, kept.drops, number) {
                 continue;
             }
             if let Some(entries) = of_message.remove(&number) {
-                let latest = by_themselves(entries, first_of_two(&views(&kept.message), my_call));
+                let first = first_of_two(&views(&kept.message), my_call);
+                let latest = first_before_second(entries, first);
                 let before = std::mem::replace(&mut kept.latest, latest);
-                // One that is not grey has no why here, so the why tells two grey ones apart.
                 let is_as_before = |ranked: &&RankedMessage| {
                     before.iter().any(|b| {
                         b.dxpedition_addressee == ranked.dxpedition_addressee
-                            && (b.grey, &b.why) == (ranked.grey, &ranked.why)
+                            && (b.grey, why_given(b), &b.highlight)
+                                == (ranked.grey, why_given(ranked), &ranked.highlight)
                     })
                 };
-                greyed_otherwise.extend(kept.latest.iter().filter(|r| !is_as_before(r)).cloned());
+                shown_otherwise.extend(kept.latest.iter().filter(|r| !is_as_before(r)).cloned());
             }
         }
-        greyed_otherwise
+        shown_otherwise
     }
 
     /// The RankedMessages of every kept message, those of the latest PeriodDecoded and those given
@@ -654,24 +652,41 @@ impl Ranking {
         for at in 0..self.kept.len() {
             let message = self.kept[at].message.clone();
             let entries = self.evaluate_alone(&inputs, &message);
-            let latest = by_themselves(entries, first_of_two(&views(&message), &inputs.my_call));
+            let first = first_of_two(&views(&message), &inputs.my_call);
+            let latest = first_before_second(entries, first);
             self.give_by_themselves(&latest);
             self.kept[at].latest = latest;
         }
     }
 
+    /// One message judged as in a list of its period, as far as ranking has the period.
     fn evaluate_alone(&mut self, inputs: &Inputs, message: &DecodedMessage) -> Vec<Entry> {
         self.renew_sets(inputs, message.period_start_ms);
+        let period: Vec<&DecodedMessage> = self
+            .kept
+            .iter()
+            .map(|k| &k.message)
+            .filter(|kept| kept.period_start_ms == message.period_start_ms)
+            .chain([message])
+            .collect();
         self.evaluation(inputs)
-            .evaluate(std::slice::from_ref(message))
+            .evaluate(&[message], &period)
             .entries
     }
 
-    /// RankedMessages on rankingPort and rxFrequencyRankingPort.
+    /// RankedMessages on rankingPort and rxFrequencyRankingPort, without what only a RankedList says
+    /// ('CL-055-02').
     fn give_by_themselves(&mut self, ranked_messages: &[RankedMessage]) {
         for ranked in ranked_messages {
-            self.seams.band_activity.ranked_message(ranked.clone());
-            self.seams.rx_frequency.ranked_message(ranked.clone());
+            let given = RankedMessage {
+                rank: None,
+                result_kind: None,
+                contest_result: None,
+                why: why_given(ranked).cloned(),
+                ..ranked.clone()
+            };
+            self.seams.band_activity.ranked_message(given.clone());
+            self.seams.rx_frequency.ranked_message(given);
         }
     }
 
@@ -786,22 +801,25 @@ impl Ranking {
     }
 }
 
-/// The RankedMessages of one decoded message as they are given by themselves, outside a RankedList
-/// ('CL-055-02').
-fn by_themselves(entries: Vec<Entry>, first: Option<DXpeditionAddressee>) -> Vec<RankedMessage> {
-    let mut ranked_messages: Vec<RankedMessage> = entries
-        .into_iter()
-        .map(|e| {
-            let mut rm = e.message;
-            rm.rank = None;
-            rm.result_kind = None;
-            rm.contest_result = None;
-            if !rm.grey {
-                rm.why = None;
-            }
-            rm
-        })
-        .collect();
+/// Each highlight anew by the selection's highlights now, the rest as last evaluated, so that the
+/// colour and the grey of a row agree.
+fn renew_highlights(inputs: &Inputs, ranked_messages: &mut [RankedMessage]) {
+    for ranked in ranked_messages {
+        ranked.highlight = highlight(inputs, ranked);
+    }
+}
+
+/// The why of a RankedMessage given by itself: that of its grey.
+fn why_given(ranked: &RankedMessage) -> Option<&String> {
+    ranked.why.as_ref().filter(|_| ranked.grey)
+}
+
+/// The RankedMessages of one decoded message in the order in which they are given by themselves.
+fn first_before_second(
+    entries: Vec<Entry>,
+    first: Option<DXpeditionAddressee>,
+) -> Vec<RankedMessage> {
+    let mut ranked_messages: Vec<RankedMessage> = entries.into_iter().map(|e| e.message).collect();
     ranked_messages.sort_by_key(|rm| rm.dxpedition_addressee != first);
     ranked_messages
 }

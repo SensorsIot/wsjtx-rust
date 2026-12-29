@@ -1282,7 +1282,7 @@ export function buildShackUI(place, act, now, orders) {
           el("p", { class: "note", text: "A change restarts the server" }),
           setting("grid_locator", "Grid locator", "text", { size: "8" }),
           setting("shack_continent", "Continent", "select", { choices: () => CONTINENTS.map((one) => ({ value: one, text: one.toUpperCase() })) }),
-          setting("cq_words", "CQ words", "list", { help: "The shack's own CQ words, separated by spaces: a CQ with one of them is for the station." }),
+          setting("cq_words", "CQ words", "list", { help: "CQ words this station accepts although they name somebody else, such as TEST or NA, separated by spaces. A word that names nobody, such as POTA, needs no entry." }),
           setting("operator_callsign", "Operator", "text", { nullable: true, size: "12" }),
           setting("qso_comment", "Comments", "text", { nullable: true, size: "40" }),
           setting("retain_qso_comment", "Retain the comments", "check"),

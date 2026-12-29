@@ -279,7 +279,7 @@ const WORDS = {
     not_worked_before_grid_band: "New grid on band",
     not_worked_before_callsign: "New call",
     not_worked_before_callsign_band: "New call on band",
-    cq: "CQ in message",
+    cq: "Worth a call",
     new_multiplier: "New multiplier",
   },
   operating_mode: OPERATING_MODES,
