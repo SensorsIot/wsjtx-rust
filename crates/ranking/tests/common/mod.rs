@@ -65,6 +65,10 @@ pub const NO_OTHER_STATION: &str = "names no other station";
 pub struct Shared<T>(Arc<T>);
 
 impl<T> Shared<T> {
+    /// A value that others share too.
+    pub fn of(arc: Arc<T>) -> Self {
+        Shared(arc)
+    }
     pub fn arc(&self) -> Arc<T> {
         self.0.clone()
     }
@@ -92,10 +96,16 @@ impl<T: Clone> DerefMut for Shared<T> {
 /// The values of SettingsPort a test sets or changes.
 #[derive(Debug, Clone)]
 pub struct SettingsState {
+    pub callsign: String,
+    pub grid_locator: String,
+    /// The CQ words the shack accepts.
+    pub cq_words: Vec<String>,
     pub operating_strategies: Vec<OperatingStrategy>,
     pub contests: Vec<Contest>,
     /// The id of the contest selected for the shack.
     pub selected_contest: Option<String>,
+    /// The moment it was selected.
+    pub contest_selected_at: String,
     pub country_file_in_use: Shared<CountryFile>,
     pub wanted: Vec<WantedEntry>,
     pub worked: Vec<WantedWorked>,
@@ -108,10 +118,10 @@ pub struct FakeSettings(pub Rc<RefCell<SettingsState>>);
 
 impl SettingsSeam for FakeSettings {
     fn callsign(&self) -> String {
-        SHACK_CALL.into()
+        self.0.borrow().callsign.clone()
     }
     fn grid_locator(&self) -> String {
-        SHACK_GRID.into()
+        self.0.borrow().grid_locator.clone()
     }
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         self.0.borrow().operating_strategies.clone()
@@ -130,7 +140,7 @@ impl SettingsSeam for FakeSettings {
         state
             .selected_contest
             .as_ref()
-            .map(|_| CONTEST_SELECTED_AT.into())
+            .map(|_| state.contest_selected_at.clone())
     }
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList> {
         self.0.borrow().most_wanted.clone()
@@ -145,7 +155,7 @@ impl SettingsSeam for FakeSettings {
         self.0.borrow().continent
     }
     fn cq_words(&self) -> Vec<String> {
-        Vec::new()
+        self.0.borrow().cq_words.clone()
     }
     fn display_settings(&self) -> DisplaySettings {
         DisplaySettings {
@@ -344,26 +354,22 @@ impl Bench {
     }
 
     pub fn start(setup: Setup) -> Self {
-        let settings = Rc::new(RefCell::new(SettingsState {
+        let settings = SettingsState {
+            callsign: SHACK_CALL.into(),
+            grid_locator: SHACK_GRID.into(),
+            cq_words: Vec::new(),
             operating_strategies: vec![setup.strategy()],
             contests: setup.contest.iter().cloned().collect(),
             selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
+            contest_selected_at: CONTEST_SELECTED_AT.into(),
             country_file_in_use: setup.country_file.clone().into(),
             wanted: Vec::new(),
             worked: Vec::new(),
             most_wanted: None,
             continent: None,
             miles: false,
-        }));
-        let band_picture = Rc::new(RefCell::new(BandPictureState {
-            receive_ready: setup.receive_ready,
-            spots: false,
-            heard: Vec::new(),
-        }));
-        let log = Rc::new(RefCell::new(LogState {
-            records: setup.records.clone().into(),
-        }));
-        let station = Rc::new(RefCell::new(StationState {
+        };
+        let station = StationState {
             selected_strategy: setup.strategy(),
             auto: false,
             other: None,
@@ -372,7 +378,27 @@ impl Bench {
             uncallable: None,
             mode: OperatingMode::Ft8,
             band: setup.band.clone(),
+        };
+        Self::of(settings, station, setup.records, setup.receive_ready)
+    }
+
+    /// Ranking started with these values of its neighbours.
+    pub fn of(
+        settings: SettingsState,
+        station: StationState,
+        records: Vec<ShackLogRecord>,
+        receive_ready: bool,
+    ) -> Self {
+        let settings = Rc::new(RefCell::new(settings));
+        let band_picture = Rc::new(RefCell::new(BandPictureState {
+            receive_ready,
+            spots: false,
+            heard: Vec::new(),
         }));
+        let log = Rc::new(RefCell::new(LogState {
+            records: records.into(),
+        }));
+        let station = Rc::new(RefCell::new(station));
         let out = Rc::new(RefCell::new(Outputs::default()));
         let ranking = Ranking::new(RankingSeams {
             settings: Box::new(FakeSettings(settings.clone())),

@@ -325,6 +325,17 @@ impl Bench {
         values: impl FnOnce(&mut Values),
         before: impl FnOnce(&mut shack::Bench),
     ) -> Bench {
+        Bench::on(None, auto_keys, shack, values, before)
+    }
+
+    /// The same. `running`: the settings of an earlier Bench, as the QSO's Bench takes them.
+    pub fn on(
+        running: Option<Rc<shack::real::RealSettings>>,
+        auto_keys: AutoKeys,
+        shack: impl FnOnce(&mut shack::Start),
+        values: impl FnOnce(&mut Values),
+        before: impl FnOnce(&mut shack::Bench),
+    ) -> Bench {
         let mut station = Values {
             strategy: strategy(auto_keys),
             contest: None,
@@ -333,7 +344,7 @@ impl Bench {
             receive_ready: true,
         };
         values(&mut station);
-        let mut bench = shack::Bench::with(|s| {
+        let mut bench = shack::Bench::on(running, |s| {
             s.values.tx_offset_hz = TX as f64;
             s.values.strategy = station.strategy.clone();
             s.values.contest = station.contest.clone();
@@ -419,9 +430,9 @@ impl Bench {
             each.message.period_start_ms = T0 + start;
             each.message.message_number = self.numbers;
             self.numbers += 1;
-            self.around.heard.borrow_mut().push(each.message.clone());
             messages.push(each);
         }
+        let decoded = messages.iter().map(|each| each.message.clone()).collect();
         let list = rk::RankedList {
             period_decoded: rk::receive::PeriodDecoded {
                 period_start_ms: T0 + start,
@@ -436,19 +447,37 @@ impl Bench {
             tally: None,
         };
         if how.before_the_qso {
+            self.around.heard.borrow_mut().extend(decoded);
             self.give(list.clone());
+            self.qso_hears(start, messages.into_iter().map(|each| each.message));
+        } else {
+            self.list_of_ranking(start, decoded, list);
         }
-        for each in messages {
-            let mut shack = self.shack.borrow_mut();
-            shack.hear_now(each.message, start);
-            drop(shack);
+    }
+
+    /// The period that starts at `start` ends with these messages, and with this list ranking has
+    /// made of them.
+    pub fn list_of_ranking(
+        &mut self,
+        start: i64,
+        messages: Vec<bp::DecodedMessage>,
+        list: rk::RankedList,
+    ) {
+        let end = start + self.period_ms();
+        self.shack.borrow_mut().to(end);
+        self.hand_on();
+        self.around.heard.borrow_mut().extend(messages.clone());
+        self.qso_hears(start, messages);
+        self.give(list);
+    }
+
+    fn qso_hears(&mut self, start: i64, messages: impl IntoIterator<Item = bp::DecodedMessage>) {
+        for message in messages {
+            self.shack.borrow_mut().hear_now(message, start);
             self.hand_on();
         }
         self.shack.borrow_mut().end_period(start);
         self.hand_on();
-        if !how.before_the_qso {
-            self.give(list);
-        }
     }
 
     /// Ranking gives the list of the last period again ('CL-039-02'): the same messages, in this
