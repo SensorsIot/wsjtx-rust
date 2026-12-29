@@ -1283,7 +1283,7 @@ package WsjtRustSettings {
     }
 
     enum def QSOValueCriterion {
-        doc /* The criteria of an order; what each puts first is ranking's 'CL-097-03'. */
+        doc /* Ranking applies these criteria in the selected order ('CL-097-03'). */
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;
         enum notWorkedBeforeDXCCEntityBand;
@@ -1364,9 +1364,8 @@ package WsjtRustSettings {
     }
 
     enum def HighlightClass {
-        doc /* The kinds of decoded message that have a highlight of their own; to which messages
-               each applies is ranking's 'CL-055-07'. The names that begin with notWorkedBefore are
-               those of the NotWorkedBeforeFlags they stand for. */
+        doc /* Ranking selects the highlight by these classes ('CL-055-07').
+               Names beginning with notWorkedBefore match the corresponding NotWorkedBeforeFlag. */
         enum toOwnCallsign {
             doc /* A message to the shack's callsign. */
         }
@@ -1458,7 +1457,7 @@ package WsjtRustSettings {
     }
 
     enum def PointsRule {
-        doc /* The points of one QSO; ranking's 'CL-063-09' gives each. */
+        doc /* Ranking uses this rule for each counted QSO ('CL-063-09'). */
         enum onePlusPer3000Km;
         enum onePlusPer500KmUp;
         enum fieldDayPoints;

@@ -53,10 +53,7 @@ pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 
 // ---------------------------------------------------------------------------------------------
-// The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
-// WorkedBeforeThingNames and of OperatingModeNames, as the SysmlModel states them
-// (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
-
+// The tip expected when no sender can be identified.
 pub const NO_OTHER_STATION: &str = "names no other station";
 
 // ---------------------------------------------------------------------------------------------
@@ -100,6 +97,11 @@ pub struct SettingsState {
     /// The id of the contest selected for the shack.
     pub selected_contest: Option<String>,
     pub country_file_in_use: Shared<CountryFile>,
+    pub wanted: Vec<WantedEntry>,
+    pub worked: Vec<WantedWorked>,
+    pub most_wanted: Option<MostWantedList>,
+    pub continent: Option<Continent>,
+    pub miles: bool,
 }
 
 pub struct FakeSettings(pub Rc<RefCell<SettingsState>>);
@@ -131,29 +133,36 @@ impl SettingsSeam for FakeSettings {
             .map(|_| CONTEST_SELECTED_AT.into())
     }
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList> {
-        None
+        self.0.borrow().most_wanted.clone()
     }
     fn country_file_in_use(&self) -> Arc<CountryFile> {
         self.0.borrow().country_file_in_use.arc()
     }
     fn wanted_list(&self) -> Vec<WantedEntry> {
-        Vec::new()
+        self.0.borrow().wanted.clone()
     }
     fn shack_continent(&self) -> Option<Continent> {
-        None
+        self.0.borrow().continent
     }
     fn cq_words(&self) -> Vec<String> {
         Vec::new()
     }
     fn display_settings(&self) -> DisplaySettings {
-        display_settings()
+        DisplaySettings {
+            distance_in_miles: self.0.borrow().miles,
+            ..display_settings()
+        }
     }
-    fn wanted_worked(&mut self, _: WantedWorked) {}
+    fn wanted_worked(&mut self, entry: WantedWorked) {
+        self.0.borrow_mut().worked.push(entry);
+    }
 }
 
 /// The attribute of BandPicturePort a test sets or changes.
 #[derive(Debug, Clone)]
 pub struct BandPictureState {
+    pub spots: bool,
+    pub heard: Vec<String>,
     pub receive_ready: bool,
 }
 
@@ -164,10 +173,10 @@ impl BandPictureSeam for FakeBandPicture {
         self.0.borrow().receive_ready
     }
     fn psk_spots_in_use(&self) -> bool {
-        false
+        self.0.borrow().spots
     }
     fn heard_by(&self) -> Vec<String> {
-        Vec::new()
+        self.0.borrow().heard.clone()
     }
     fn sending_psk_spots(&self) -> Vec<String> {
         Vec::new()
@@ -191,6 +200,12 @@ impl WorkedBeforeSeam for FakeWorkedBefore {
 /// The attributes of Ranking the station binds, as far as a test sets or changes them.
 #[derive(Debug, Clone)]
 pub struct StationState {
+    pub auto: bool,
+    pub other: Option<String>,
+    pub kept: Vec<KeptCallsign>,
+    pub activity: Activity,
+    pub uncallable: Option<String>,
+    pub mode: OperatingMode,
     pub selected_strategy: OperatingStrategy,
     pub band: Option<String>,
 }
@@ -205,24 +220,22 @@ impl StationSeam for FakeStation {
         self.0.borrow().band.clone()
     }
     fn operating_mode(&self) -> OperatingMode {
-        OperatingMode::Ft8
+        self.0.borrow().mode
     }
     fn auto_on(&self) -> bool {
-        false
+        self.0.borrow().auto
     }
     fn other_callsign(&self) -> Option<String> {
-        None
+        self.0.borrow().other.clone()
     }
-    /// The operator has set no special activity.
     fn activity_in_force(&self) -> Activity {
-        Activity::None
+        self.0.borrow().activity
     }
     fn kept_callsigns(&self) -> Vec<KeptCallsign> {
-        Vec::new()
+        self.0.borrow().kept.clone()
     }
-    /// The QSO can make its messages for every callsign the tests name.
-    fn callsign_callable(&self, _: &str) -> bool {
-        true
+    fn callsign_callable(&self, call: &str) -> bool {
+        self.0.borrow().uncallable.as_deref() != Some(call)
     }
 }
 
@@ -233,6 +246,7 @@ pub struct Outputs {
     pub auto_lists: Vec<RankedList>,
     pub band_activity_lists: Vec<RankedList>,
     pub band_activity_messages: Vec<RankedMessage>,
+    pub rx_messages: Vec<RankedMessage>,
 }
 
 pub struct RecordingAuto(pub Rc<RefCell<Outputs>>);
@@ -258,10 +272,12 @@ impl BandActivitySeam for RecordingBandActivity {
 }
 
 /// Rx Frequency (RankedMessagePort).
-pub struct FakeRxFrequency;
+pub struct FakeRxFrequency(pub Rc<RefCell<Outputs>>);
 
 impl RxFrequencySeam for FakeRxFrequency {
-    fn ranked_message(&mut self, _: RankedMessage) {}
+    fn ranked_message(&mut self, message: RankedMessage) {
+        self.0.borrow_mut().rx_messages.push(message);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -333,15 +349,28 @@ impl Bench {
             contests: setup.contest.iter().cloned().collect(),
             selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
             country_file_in_use: setup.country_file.clone().into(),
+            wanted: Vec::new(),
+            worked: Vec::new(),
+            most_wanted: None,
+            continent: None,
+            miles: false,
         }));
         let band_picture = Rc::new(RefCell::new(BandPictureState {
             receive_ready: setup.receive_ready,
+            spots: false,
+            heard: Vec::new(),
         }));
         let log = Rc::new(RefCell::new(LogState {
             records: setup.records.clone().into(),
         }));
         let station = Rc::new(RefCell::new(StationState {
             selected_strategy: setup.strategy(),
+            auto: false,
+            other: None,
+            kept: Vec::new(),
+            activity: Activity::None,
+            uncallable: None,
+            mode: OperatingMode::Ft8,
             band: setup.band.clone(),
         }));
         let out = Rc::new(RefCell::new(Outputs::default()));
@@ -352,7 +381,7 @@ impl Bench {
             station: Box::new(FakeStation(station.clone())),
             auto: Box::new(RecordingAuto(out.clone())),
             band_activity: Box::new(RecordingBandActivity(out.clone())),
-            rx_frequency: Box::new(FakeRxFrequency),
+            rx_frequency: Box::new(FakeRxFrequency(out.clone())),
         });
         Bench {
             ranking,

@@ -5,7 +5,7 @@ use crate::geo::grid4;
 use crate::qso::{Activity, QSOExchangeKind};
 use crate::types::{DXpeditionAddressee, RetryPause};
 
-/// The parts of a callsign the prefix key drops ('CL-010-13').
+/// Dropping these callsign parts keeps portable operation from creating a new WPX prefix.
 const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "QRP", "B", "R"];
 
 /// The longest entry of the ignore list and the wanted list (WantedEntry::pattern).
@@ -40,7 +40,7 @@ pub(crate) enum Exchanged {
 /// The kinds of a message to the shack's callsign, by the classing of 'CL-010-02'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MessageKind {
-    /// Also a message of no other kind ('CL-097-02').
+    /// Also a message of no other kind.
     Grid,
     Report,
     RogerReport,
@@ -142,6 +142,9 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
     };
     let content_signoff = signoff_word(message.content.split_whitespace().last());
     match fields {
+        // WSJT-X DisplayText searches the line for our callsign, even in free text.
+        // Only callsign fields identify a station here, so a mention in a note cannot
+        // light up the row as a call to us.
         PayloadFields::FreeText(_) | PayloadFields::Telemetry(_) => vec![View::default()],
         PayloadFields::Standard(f) => {
             let other = field_call(&f.from_callsign);
@@ -346,7 +349,7 @@ fn signoff_word(word: Option<&str>) -> Option<Signoff> {
     }
 }
 
-/// An entry matches the whole callsign: "*" any run, "?" one character ('CL-042-09').
+/// A WantedEntry pattern matches the whole callsign, with '*' for any run and '?' for one.
 pub(crate) fn entry_matches(entry: &str, callsign: &str) -> bool {
     let p: Vec<char> = entry.to_ascii_uppercase().chars().collect();
     let s: Vec<char> = callsign.to_ascii_uppercase().chars().collect();
@@ -370,7 +373,7 @@ pub(crate) fn entry_matches(entry: &str, callsign: &str) -> bool {
     p[pi..].iter().all(|&c| c == '*')
 }
 
-/// An entry with neither "*" nor "?" ('CL-124-03').
+/// An exact entry has neither '*' nor '?'.
 pub(crate) fn is_exact(entry: &str) -> bool {
     !entry.contains(['*', '?'])
 }
@@ -409,14 +412,14 @@ pub(crate) fn named_entry<'a>(
     best
 }
 
-/// The callsign guard of 'CL-097-02'.
+/// Keep fragments of decoded text out of the candidates without excluding rovers.
 pub(crate) fn passes_guard(callsign: &str) -> bool {
     callsign.chars().count() >= 3
         && callsign.chars().any(|c| c.is_ascii_digit())
         && callsign.chars().any(|c| c.is_ascii_alphabetic())
 }
 
-/// The prefix key of a callsign ('CL-010-13'); none when no part is left.
+/// The prefix key of a callsign, absent when no part is left.
 pub(crate) fn prefix_key(callsign: &str) -> Option<String> {
     let upper = callsign.trim().to_ascii_uppercase();
     let parts: Vec<&str> = upper
