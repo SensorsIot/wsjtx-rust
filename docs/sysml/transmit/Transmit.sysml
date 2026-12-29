@@ -275,8 +275,7 @@ package WsjtRustTransmit {
     }
 
     attribute def TxOffsetRange {
-        doc /* A request outside this inclusive range leaves the Tx offset unchanged. Above it
-               receive does not find an FT4 signal. */
+        doc /* A request outside this inclusive range leaves the Tx offset unchanged. */
         @DiffersFromSource {
             what = "WSJT-X's Tx frequency field (TxFreqSpinBox of widgets/mainwindow.ui) takes "
                 + "200 to 5000 Hz; the Tx offset ends at maximumHz, so that another station "

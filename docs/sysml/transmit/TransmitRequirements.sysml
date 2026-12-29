@@ -25,7 +25,7 @@ package WsjtRustTransmitRequirements {
     requirement <'CL-111-01'> 'The life of transmit' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST start idle with neither refusal and carry over only the Tx
-             offset from the StationRecord, in whole Hz and brought into txOffsetRange. The
+             offset from the StationRecord, in whole Hz and clamped to txOffsetRange. The
              station gives permission (transmitAllowed) and reads onAir to keep that permission
              while the transmitter twin's approval holds. Receive also reads onAir.
              After a refusal the QSO's message waits for the next own period if still

@@ -102,11 +102,11 @@ package WsjtRustStationRequirements {
     requirement <'CL-010-52'> 'What a station sends another can receive' {
         subject station : WsjtRustShack::OwnStation;
         doc /* Every message a station can send, the receive of another station with this program
-             MUST give with the same text, in FT8 and FT4 and at every Tx offset of txOffsetRange.
-             This holds for a clear signal in a whole period. The receiver knows a hashed callsign,
-             and the angle brackets around it are no difference. It has the same activity in force,
-             except that a station that is no Hound receives a Hound's message. In FT8 a message
-             with /R is given only under a contest activity. */
+             MUST give with the text the sender's QSO asked to send, in FT8 and FT4 and at every Tx
+             offset of txOffsetRange. This holds for a clear signal in a whole period. The receiver
+             knows a hashed callsign, and the angle brackets around it are no difference. It has the
+             same activity in force, except that a station that is no Hound receives a Hound's
+             message. In FT8 a message with /R is not given without an activity. */
         require WsjtRustTransmitRequirements::'CL-009-10' { in :>> transmit = station.transmit; }
         require WsjtRustTransmitRequirements::'CL-009-01' { in :>> transmit = station.transmit; }
         require WsjtRustReceiveRequirements::'CL-007-09' { in :>> receive = station.receive; }
