@@ -11,6 +11,7 @@ use crate::common::adif::field;
 use crate::common::course::{contest_with_serial, rst_for, Course, Other};
 use crate::common::external_log;
 use crate::common::program::{put_settings, taken, RadioSetup, Start, PERIOD_MS, STEP_MS};
+use crate::common::signal::Signal;
 use crate::common::TestFolder;
 
 const HE: Other = Other::new("W9XYZ", "EN37", 1200.0);
@@ -221,8 +222,32 @@ fn his_late_r_and_signal_report_after_his_cq_gets_its_rrr_and_is_not_logged_at_h
     course.ends();
 }
 
+/// The other station's repeat and the CQ of ANOTHER are heard in one period, and the operator
+/// double-clicks the repeat before the list of the period lets Auto call ANOTHER: he gets his 73
+/// first, and ANOTHER is called when he is heard again.
+#[track_caller]
+fn the_73_goes_out_before_auto_calls_another(course: &mut Course, repeat: &Signal) {
+    let cq = ANOTHER.cq("");
+    let sent_before = course.program.sent(A).len();
+    course.hears_all_and_before_the_list(&[repeat.clone(), cq.clone()], |course| {
+        course.double_clicks(&repeat.text);
+    });
+    course.run_until("the list of the period", PERIOD_MS, |p| {
+        p.is_ranked(A, &cq.text)
+    });
+    assert_eq!(
+        course.program.sent(A).len(),
+        sent_before,
+        "inconclusive: the 73 began before the list"
+    );
+    course.sends(TX5);
+    course.hears_all(std::slice::from_ref(&cq));
+    course.sends(&to(&ANOTHER, "FN42"));
+}
+
 /// A station that did not copy the shack's 73 goes back to its signal report. Auto must not go
-/// through the whole exchange once more and log him twice, nor answer him without end.
+/// through the whole exchange once more and log him twice, nor answer him without end. The operator
+/// can still give him the 73, and Auto must not call somebody else in its place.
 // Proves: TC-010-049
 #[test]
 fn with_auto_on_his_repeated_signal_report_gets_the_73_up_to_the_limit_and_begins_no_second_qso() {
@@ -249,6 +274,9 @@ fn with_auto_on_his_repeated_signal_report_gets_the_73_up_to_the_limit_and_begin
     records_are(&course, 1, "his repeated signal report is no further QSO");
     external_log::has_once(&course.program, HE.callsign);
     never_in_the_log_already(&course, "no second QSO was made");
+
+    the_73_goes_out_before_auto_calls_another(&mut course, &HE.says("-10"));
+    completed_and_logged(&mut course, &ANOTHER);
     course.ends();
 }
 

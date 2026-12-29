@@ -7,15 +7,19 @@
 //! keys of the test; and what the station binds. TestFakes stand at the station,
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
+//!
+//! The real manual selector stands beside Auto. As the station does, the Bench gives a double-click
+//! to Auto while it is on and else to the manual selector.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use wsjt_rust_auto::*;
 use wsjt_rust_bandpicture as bp;
+use wsjt_rust_manualselector as ms;
 use wsjt_rust_qso::{
-    CallStation, Leaving, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
-    StartRefused,
+    CallStation, Leaving, Message, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
+    StartRefused, TransmissionCompleted,
 };
 use wsjt_rust_ranking as rk;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -145,11 +149,30 @@ struct Around {
     asked: Rc<RefCell<Vec<Asked>>>,
     /// Every decoded message given.
     heard: Rc<RefCell<Vec<bp::DecodedMessage>>>,
+    /// The StartRefused the manual selector gave, each with the list it went back to.
+    refused: Rc<RefCell<Vec<(List, StartRefused)>>>,
+}
+
+/// The two lists the operator double-clicks in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum List {
+    BandActivity,
+    RxFrequency,
 }
 
 impl Around {
     fn ask(&self, asked: Asked) {
         self.asked.borrow_mut().push(asked);
+    }
+    fn start_with(&self, received: &rk::band_picture::DecodedMessage) -> Option<StartRefused> {
+        let heard = self.heard.borrow();
+        let same = |m: &&bp::DecodedMessage| {
+            m.content == received.content && m.period_start_ms == received.period_start_ms
+        };
+        let found = heard.iter().find(same);
+        let received_message = found.expect("a message of a list Auto was given").clone();
+        let call = CallStation { received_message };
+        self.shack.borrow_mut().start(|q| q.call_station(call))
     }
     fn of_qso<T>(&self, of: impl FnOnce(&wsjt_rust_qso::QSO) -> T) -> T {
         of(&self.shack.borrow().qso)
@@ -162,14 +185,7 @@ impl Around {
 impl QsoSeam for Around {
     fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
         self.ask(Asked::Call(received.content.clone()));
-        let heard = self.heard.borrow();
-        let same = |m: &&bp::DecodedMessage| {
-            m.content == received.content && m.period_start_ms == received.period_start_ms
-        };
-        let found = heard.iter().find(same);
-        let received_message = found.expect("a message of a list Auto was given").clone();
-        let call = CallStation { received_message };
-        self.shack.borrow_mut().start(|q| q.call_station(call))
+        self.start_with(&received)
     }
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.ask(Asked::StartCq);
@@ -266,6 +282,31 @@ impl StationSeam for Around {
     }
 }
 
+impl ms::QsoSeam for Around {
+    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
+        self.start_with(&received)
+    }
+    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
+        self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
+    }
+}
+
+/// The end of the manual selector's port at one of the two lists.
+struct AtList(List, Around);
+
+impl ms::ManualChoiceSeam for AtList {
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        let AtList(list, around) = self;
+        around.refused.borrow_mut().push((*list, start_refused));
+    }
+}
+
+impl ms::ManualCQSeam for Around {
+    fn start_refused(&mut self, start_refused: StartRefused) {
+        panic!("inconclusive: the operator's CQ is refused: {start_refused:?}");
+    }
+}
+
 /// The journal, which no test of this bench reads.
 impl JournalSeam for Around {
     fn wait_reason_changed(&mut self, _: Option<WaitReason>) {}
@@ -291,7 +332,10 @@ pub const AS_EVER: How = How {
 
 /// Auto with the shack around it; its times are ms after T0, as in the QSO's Bench.
 pub struct Bench {
+    /// While Auto is off the last one, which is told nothing more.
     pub auto: Auto,
+    auto_on: bool,
+    manual_selector: ms::ManualSelector,
     pub shack: Rc<RefCell<shack::Bench>>,
     pub values: Rc<RefCell<Values>>,
     around: Around,
@@ -361,9 +405,12 @@ impl Bench {
             values: Rc::new(RefCell::new(station)),
             asked: Rc::default(),
             heard: Rc::default(),
+            refused: Rc::default(),
         };
         let mut b = Bench {
             auto: switched_on(&around),
+            auto_on: true,
+            manual_selector: manual_selector(&around),
             shack: around.shack.clone(),
             values: around.values.clone(),
             around,
@@ -423,31 +470,10 @@ impl Bench {
 
     /// The period that starts at `start` ends with this list, in this order.
     pub fn list_of(&mut self, start: i64, heard: Vec<Heard>, how: How) {
-        let end = start + self.period_ms();
-        self.shack.borrow_mut().to(end);
-        self.hand_on();
-        let first_number = self.numbers;
-        let mut messages = Vec::new();
-        for mut each in heard {
-            each.message.period_start_ms = T0 + start;
-            each.message.message_number = self.numbers;
-            self.numbers += 1;
-            messages.push(each);
-        }
+        self.to(start + self.period_ms());
+        let messages = self.numbered(start, heard);
         let decoded = messages.iter().map(|each| each.message.clone()).collect();
-        let list = rk::RankedList {
-            period_decoded: rk::receive::PeriodDecoded {
-                period_start_ms: T0 + start,
-                first_number,
-                next_number: self.numbers,
-                complete: how.complete,
-                transmit_period: false,
-                decoded_late: false,
-            },
-            ranked_messages: ranked(&messages),
-            off_band: how.off_band,
-            tally: None,
-        };
+        let list = self.list_made(start, &messages, how);
         if how.before_the_qso {
             self.around.heard.borrow_mut().extend(decoded);
             self.give(list.clone());
@@ -455,6 +481,85 @@ impl Bench {
         } else {
             self.list_of_ranking(start, decoded, list);
         }
+    }
+
+    /// The messages as those of the period that starts at `start`, with their numbers.
+    fn numbered(&mut self, start: i64, heard: Vec<Heard>) -> Vec<Heard> {
+        let mut messages = heard;
+        for each in &mut messages {
+            each.message.period_start_ms = T0 + start;
+            each.message.message_number = self.numbers;
+            self.numbers += 1;
+        }
+        messages
+    }
+
+    /// The list of these messages, the last ones numbered.
+    fn list_made(&self, start: i64, messages: &[Heard], how: How) -> rk::RankedList {
+        let first = messages.iter().map(|each| each.message.message_number);
+        rk::RankedList {
+            period_decoded: rk::receive::PeriodDecoded {
+                period_start_ms: T0 + start,
+                first_number: first.min().unwrap_or(self.numbers),
+                next_number: self.numbers,
+                complete: how.complete,
+                transmit_period: false,
+                decoded_late: false,
+            },
+            ranked_messages: ranked(messages),
+            off_band: how.off_band,
+            tally: None,
+        }
+    }
+
+    // The end of a period step by step, for a test that has something happen in between.
+
+    /// Time passes until `ms`.
+    pub fn to(&mut self, ms: i64) {
+        self.shack.borrow_mut().to(ms);
+        self.hand_on();
+    }
+
+    /// This message of the period that starts at `start` is decoded; the message as given.
+    pub fn hears(&mut self, start: i64, message: bp::DecodedMessage) -> bp::DecodedMessage {
+        let message = self.numbered(start, vec![heard(message)]).remove(0).message;
+        self.around.heard.borrow_mut().push(message.clone());
+        self.shack.borrow_mut().hear_now(message.clone(), start);
+        self.hand_on();
+        message
+    }
+
+    /// The PeriodDecoded of the period that starts at `start`.
+    pub fn end_period(&mut self, start: i64) {
+        self.shack.borrow_mut().end_period(start);
+        self.hand_on();
+    }
+
+    /// The list of the period that starts at `start` comes, of messages `hears` gave, in this order.
+    pub fn ranks(&mut self, start: i64, messages: &[Heard], how: How) {
+        let list = self.list_made(start, messages, how);
+        self.give(list);
+    }
+
+    /// The transmission of this text starts in the period that starts at `start`.
+    pub fn transmission_starts(&mut self, text: &str, start: i64) {
+        self.shack.borrow_mut().transmit_of(text, start);
+        self.hand_on();
+    }
+
+    /// The transmission of this text has gone out to its end.
+    pub fn transmission_ends(&mut self, text: &str, start: i64) {
+        let sent_message = Message {
+            content: text.into(),
+            frequency_hz: self.around.of_shack(|v| v.tx_offset_hz),
+            period_start_ms: T0 + start,
+            snr_db: None,
+        };
+        let completed = TransmissionCompleted { sent_message };
+        let mut shack = self.shack.borrow_mut();
+        shack.tell(|q| q.transmission_completed(completed));
+        drop(shack);
+        self.hand_on();
     }
 
     /// The period that starts at `start` ends with these messages, and with this list ranking has
@@ -501,7 +606,9 @@ impl Bench {
     fn give(&mut self, list: rk::RankedList) {
         self.last = Some(list.clone());
         self.shack.borrow_mut().tell(|q| q.ranked_list(&list));
-        self.auto.ranked_list(list);
+        if self.auto_on {
+            self.auto.ranked_list(list);
+        }
         self.hand_on();
     }
 
@@ -514,13 +621,81 @@ impl Bench {
             }
             for qso_ended in ends {
                 self.ended.push(qso_ended.how_ended == QSOEnd::Logged);
-                self.auto.qso_ended(qso_ended);
+                if self.auto_on {
+                    self.auto.qso_ended(qso_ended);
+                }
             }
         }
     }
 
     // -----------------------------------------------------------------------------------------
     // Changes.
+
+    /// The operator switches Auto on: the station makes a new one.
+    pub fn switch_auto_on(&mut self) {
+        self.set_auto_on(true);
+        self.auto = switched_on(&self.around);
+        self.hand_on();
+    }
+
+    /// The operator switches Auto off: the station lets it go.
+    pub fn switch_auto_off(&mut self) {
+        self.set_auto_on(false);
+        self.auto.switched_off();
+        self.hand_on();
+    }
+
+    fn set_auto_on(&mut self, on: bool) {
+        self.auto_on = on;
+        self.shack.borrow().values.borrow_mut().auto_on = on;
+    }
+
+    /// The operator double-clicks this message, one given before; the StartRefused that goes back
+    /// to that list.
+    pub fn double_click(
+        &mut self,
+        list: List,
+        message: &bp::DecodedMessage,
+    ) -> Option<StartRefused> {
+        let ranked_message = ranked(&[heard(message.clone())]).remove(0);
+        let station_chosen = ms::StationChosen { ranked_message };
+        let refused = if self.auto_on {
+            self.auto.station_chosen(station_chosen)
+        } else {
+            match list {
+                List::BandActivity => self.manual_selector.station_chosen(station_chosen),
+                List::RxFrequency => self
+                    .manual_selector
+                    .station_chosen_in_rx_frequency(station_chosen),
+            }
+            let given = std::mem::take(&mut *self.around.refused.borrow_mut());
+            let mut to_this_list = given.into_iter().filter(|(to, _)| *to == list);
+            to_this_list.next().map(|(_, refused)| refused)
+        };
+        self.hand_on();
+        refused
+    }
+
+    /// The operator calls CQ, which he can while Auto is off.
+    pub fn operator_calls_cq(&mut self) {
+        assert!(!self.auto_on, "inconclusive: the page holds the CQ back");
+        self.manual_selector.start_cq(StartCQ);
+        self.hand_on();
+    }
+
+    /// The operator cancels the next station.
+    pub fn operator_cancels(&mut self) {
+        if self.auto_on {
+            self.auto.drop_next_station(DropNextStation);
+        }
+        self.hand_on();
+    }
+
+    /// The operator's Halt QSO as the page gives it: while Auto is on the DropNextStation first.
+    pub fn halt_qso(&mut self) {
+        self.operator_cancels();
+        self.operator_halts();
+    }
 
     /// The operator halts the QSO.
     pub fn operator_halts(&mut self) {
@@ -570,6 +745,32 @@ impl Bench {
         self.shack.borrow().active()
     }
 
+    pub fn is_auto_on(&self) -> bool {
+        self.auto_on
+    }
+
+    /// nextStation, as the page has it from Auto; none while Auto is off.
+    pub fn next_station(&self) -> Option<NextStation> {
+        self.auto.next_station().filter(|_| self.auto_on)
+    }
+
+    /// waitReason, as the page has it from Auto; none while Auto is off.
+    pub fn wait_reason(&self) -> Option<WaitReason> {
+        self.auto.wait_reason().filter(|_| self.auto_on)
+    }
+
+    /// The message transmit has to send.
+    pub fn to_send(&self) -> Option<String> {
+        self.shack.borrow().text()
+    }
+
+    /// The callsign of the last record in the shack log.
+    pub fn logged_last(&self) -> Option<String> {
+        let shack = self.shack.borrow();
+        let log = shack.log.borrow();
+        log.station_logged_last().map(|last| last.callsign.clone())
+    }
+
     /// Whom the QSO gave up last, and why.
     pub fn left(&self) -> Option<Leaving> {
         self.around.of_qso(|q| q.left().cloned())
@@ -581,6 +782,15 @@ impl Bench {
         let leave_count = self.around.of_qso(|q| q.leave_count());
         leave_count.expect("a leave count").remaining
     }
+}
+
+fn manual_selector(around: &Around) -> ms::ManualSelector {
+    ms::ManualSelector::new(ms::ManualSelectorSeams {
+        qso: Box::new(around.clone()),
+        manual_choice: Box::new(AtList(List::BandActivity, around.clone())),
+        rx_frequency_choice: Box::new(AtList(List::RxFrequency, around.clone())),
+        manual_cq: Box::new(around.clone()),
+    })
 }
 
 fn switched_on(around: &Around) -> Auto {
