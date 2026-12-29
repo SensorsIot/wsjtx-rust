@@ -1,7 +1,7 @@
 //! The PC's AudioEndpoints at AudioInputSeam and AudioOutputSeam, which open in Float32 with two
 //! channels, and its serial ports at SerialPortsSeam.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::mem;
 use std::rc::Rc;
 
@@ -25,21 +25,68 @@ const FRAME_BYTES: usize = 8;
 // ---------------------------------------------------------------------------------------------
 // Input.
 
-pub struct FakeInput(pub Events);
+/// A clone is the same AudioEndpoint.
+#[derive(Clone)]
+pub struct FakeInput {
+    /// It is not there, by `goes`.
+    missing: Rc<Cell<bool>>,
+    /// How often it went away. A stream opened before that has ended.
+    losses: Rc<Cell<u64>>,
+    events: Events,
+}
 
-impl AudioInputSeam for FakeInput {
-    fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream> {
-        self.0.push(Event::InputOpens(audio_endpoint.into()));
-        Box::new(InputHandle(vec![AudioInputEvent::Opened(FLOAT_STEREO)]))
+impl FakeInput {
+    pub fn new(events: Events) -> FakeInput {
+        FakeInput {
+            missing: Rc::default(),
+            losses: Rc::default(),
+            events,
+        }
+    }
+
+    /// The SoundDevice leaves the PC: its open stream ends, and none can be opened.
+    pub fn goes(&self) {
+        self.losses.set(self.losses.get() + 1);
+        self.missing.set(true);
+    }
+
+    /// The SoundDevice is there again, for the next opening.
+    pub fn comes(&self) {
+        self.missing.set(false);
     }
 }
 
-/// The events it has not given yet.
-struct InputHandle(Vec<AudioInputEvent>);
+impl AudioInputSeam for FakeInput {
+    fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream> {
+        self.events.push(Event::InputOpens(audio_endpoint.into()));
+        let first = if self.missing.get() {
+            AudioInputEvent::Missing
+        } else {
+            AudioInputEvent::Opened(FLOAT_STEREO)
+        };
+        Box::new(InputHandle {
+            to_give: vec![first],
+            opened_after: self.losses.get(),
+            input: self.clone(),
+        })
+    }
+}
+
+struct InputHandle {
+    /// The events it has not given yet.
+    to_give: Vec<AudioInputEvent>,
+    /// `losses` at its last look.
+    opened_after: u64,
+    input: FakeInput,
+}
 
 impl AudioInputStream for InputHandle {
     fn events(&mut self) -> Vec<AudioInputEvent> {
-        mem::take(&mut self.0)
+        let losses = self.input.losses.get();
+        if mem::replace(&mut self.opened_after, losses) != losses {
+            self.to_give.push(AudioInputEvent::Missing);
+        }
+        mem::take(&mut self.to_give)
     }
 }
 
@@ -52,6 +99,10 @@ pub struct OutputStream {
     /// The bytes written and not dropped before they played.
     data: Vec<u8>,
     played: u64,
+    /// The frames of them that the last `plays` played.
+    last_played: u64,
+    /// Its SoundDevice went away: it plays nothing more.
+    gone: bool,
     /// The frames of silence the AudioEndpoint itself played because none was there.
     pub starved: u64,
     /// The breaks it has told ('AudioOutputStream::breaks'), which the test counts up.
@@ -62,6 +113,15 @@ impl OutputStream {
     /// The frames it has been given and not dropped.
     fn frames(&self) -> u64 {
         (self.data.len() / FRAME_BYTES) as u64
+    }
+
+    /// Whether the last `plays` played anything but silence.
+    fn sounded(&self) -> bool {
+        // Compared as a whole, since the tests are not optimized.
+        const SILENCE: &[u8] = &[0; 4096];
+        let last = (self.played - self.last_played) as usize..self.played as usize;
+        let mut last = self.data[last.start * FRAME_BYTES..last.end * FRAME_BYTES].chunks(4096);
+        !self.dropped && last.any(|part| *part != SILENCE[..part.len()])
     }
 
     /// The Float32 samples of one channel of the frames it has played.
@@ -84,6 +144,8 @@ impl OutputStream {
 #[derive(Clone)]
 pub struct FakeOutput {
     streams: Rc<RefCell<Vec<OutputStream>>>,
+    /// The SoundDevice is not there, by `goes`.
+    missing: Rc<Cell<bool>>,
     events: Events,
 }
 
@@ -91,8 +153,28 @@ impl FakeOutput {
     pub fn new(events: Events) -> FakeOutput {
         FakeOutput {
             streams: Rc::default(),
+            missing: Rc::default(),
             events,
         }
+    }
+
+    /// The SoundDevice leaves the PC: its open streams play nothing more, and none can be opened.
+    pub fn goes(&self) {
+        self.missing.set(true);
+        for stream in self.streams.borrow_mut().iter_mut() {
+            stream.gone = true;
+            stream.last_played = 0;
+        }
+    }
+
+    /// The SoundDevice is there again, for the next opening.
+    pub fn comes(&self) {
+        self.missing.set(false);
+    }
+
+    /// Whether anything but silence sounded in the last `plays`, without a copy of what did.
+    pub fn sounded(&self) -> bool {
+        self.streams.borrow().iter().any(OutputStream::sounded)
     }
 
     /// The last opening, also when it was dropped since.
@@ -108,11 +190,12 @@ impl FakeOutput {
     /// The time goes on: every open AudioEndpoint plays what it has.
     pub fn plays(&self, ms: i64) {
         for stream in self.streams.borrow_mut().iter_mut() {
-            if stream.dropped {
+            if stream.dropped || stream.gone {
                 continue;
             }
             let due = u64::from(FLOAT_STEREO.rate_hz) * ms as u64 / 1000;
             let left = stream.frames() - stream.played;
+            stream.last_played = due.min(left);
             stream.played += due.min(left);
             stream.starved += due - due.min(left);
         }
@@ -129,6 +212,8 @@ impl AudioOutputSeam for FakeOutput {
             dropped: false,
             data: Vec::new(),
             played: 0,
+            last_played: 0,
+            gone: self.missing.get(),
             starved: 0,
             breaks: 0,
         });
@@ -146,7 +231,11 @@ struct OutputHandle {
 
 impl AudioOutputStream for OutputHandle {
     fn state(&mut self) -> AudioOutputState {
-        AudioOutputState::Open(FLOAT_STEREO)
+        if self.output.at(self.at, |s| s.gone) {
+            AudioOutputState::Missing
+        } else {
+            AudioOutputState::Open(FLOAT_STEREO)
+        }
     }
 
     fn write(&mut self, data: &[u8]) {

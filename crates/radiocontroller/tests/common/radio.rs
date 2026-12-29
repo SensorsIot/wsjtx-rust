@@ -104,6 +104,8 @@ struct InWork {
     /// When its end is given, and whether it is the end of a bound.
     ends_at: i64,
     timeout: bool,
+    /// When the bound of one answer ends it.
+    bound_at: i64,
     given: bool,
     /// Hamlib's call runs on.
     hangs: bool,
@@ -124,6 +126,8 @@ pub struct Radio {
     pub swr: Option<f64>,
     /// The serial ports that cannot be opened, though the PC may list them.
     pub fails_to_open: Vec<String>,
+    /// It is switched off, by `switch`.
+    off: bool,
     open: Option<(String, i64)>,
     scripts: Vec<Script>,
     in_work: Option<InWork>,
@@ -199,6 +203,7 @@ impl FakeRadio {
             alc: Some(0.01),
             swr: Some(1.1),
             fails_to_open: Vec::new(),
+            off: false,
             open: None,
             scripts: Vec::new(),
             in_work: None,
@@ -252,9 +257,46 @@ impl FakeRadio {
         radio.in_work.as_ref().is_some_and(is)
     }
 
+    /// Whether it transmits now, also by a command whose change shows late.
     pub fn transmitting(&self) -> bool {
-        self.state.borrow().transmitting
+        let mut radio = self.state.borrow_mut();
+        radio.settle(self.clock.passed_ms());
+        radio.transmitting
     }
+
+    /// The operator switches the radio on or off. While it is off its serial port stays with the PC
+    /// and can be opened, but the radio answers nothing, takes no command and does not transmit. It
+    /// comes on receiving, with its other values as they were.
+    pub fn switch(&self, on: bool) {
+        self.set(|r| {
+            r.off = !on;
+            if on {
+                return;
+            }
+            r.transmitting = false;
+            r.later.clear();
+            if let Some(in_work) = r.in_work.as_mut().filter(|w| !w.given) {
+                if needs_the_radio(&in_work.exchange) && !in_work.timeout {
+                    in_work.does = Does::NoAnswer;
+                    in_work.timeout = true;
+                    in_work.ends_at = in_work.bound_at;
+                }
+            }
+        });
+    }
+
+    /// Its serial port is open.
+    pub fn port_open(&self) -> bool {
+        self.state.borrow().open.is_some()
+    }
+}
+
+/// Open and Close are the PC's own; every other exchange is with the radio.
+fn needs_the_radio(exchange: &HamlibExchange) -> bool {
+    !matches!(
+        exchange,
+        HamlibExchange::Open { .. } | HamlibExchange::Close
+    )
 }
 
 impl Radio {
@@ -360,9 +402,13 @@ impl HamlibSeam for FakeRadio {
             "{exchange:?} with the port {:?}",
             radio.open
         );
-        let does = match radio.script_of(&exchange) {
-            Some(does) => does,
-            None => radio.by_itself(&exchange),
+        let does = if radio.off && needs_the_radio(&exchange) {
+            Does::NoAnswer
+        } else {
+            match radio.script_of(&exchange) {
+                Some(does) => does,
+                None => radio.by_itself(&exchange),
+            }
         };
         let by_bound = times.answer_max_ms.min(times.exchange_max_ms);
         let (after, timeout) = match &does {
@@ -387,6 +433,7 @@ impl HamlibSeam for FakeRadio {
             does,
             ends_at: now + after,
             timeout,
+            bound_at: now + by_bound,
             given: false,
             hangs,
         });

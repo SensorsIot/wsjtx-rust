@@ -512,6 +512,7 @@ pub struct World {
     pub events: Events,
     pub radio: FakeRadio,
     pub flex: FakeFlex,
+    pub input: FakeInput,
     pub output: FakeOutput,
     pub ports: FakePorts,
     pub settings: RadioControllerSettings,
@@ -544,6 +545,7 @@ impl World {
         };
         let radio = FakeRadio::new(clock.clone(), events.clone());
         let flex = FakeFlex::new(clock.clone(), events.clone());
+        let input = FakeInput::new(events.clone());
         let output = FakeOutput::new(events.clone());
         let ports = FakePorts::new(events.clone(), &setup.serial_ports);
         let mut seams = RadioControllerSeams {
@@ -556,7 +558,7 @@ impl World {
             passed_time: Box::new(clock.clone()),
             hamlib: Box::new(radio.clone()),
             serial_ports: Box::new(ports.clone()),
-            audio_input: Box::new(FakeInput(events.clone())),
+            audio_input: Box::new(input.clone()),
             audio_output: Box::new(output.clone()),
             flex_session: Box::new(flex.clone()),
             radio_link_log: Box::new(end.clone()),
@@ -598,6 +600,7 @@ impl World {
             events,
             radio,
             flex,
+            input,
             output,
             ports,
             settings: setup.settings,
