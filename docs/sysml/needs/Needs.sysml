@@ -179,7 +179,23 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
         require WsjtRustSettingsRequirements::'CL-044-07' {
             in :>> settings = environment.shack.settings; }
+        require WsjtRustSettingsRequirements::'CL-044-25' {
+            in :>> settings = environment.shack.settings; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-000-024'> 'The radio moved to another USB socket' {
+        subject environment : WsjtRustShack::ShackEnvironment;
+        @ForRegressionTests;
+        objective {
+            verify 'FR-030';
+            verify WsjtRustSettingsRequirements::'CL-044-25' {
+                subject :>> settings = environment.shack.settings; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-15' {
+                subject :>> radioController = environment.shack.radioController; }
+            verify WsjtRustRadioControllerRequirements::'CL-044-24' {
+                subject :>> link = environment.cat; }
+        }
     }
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {

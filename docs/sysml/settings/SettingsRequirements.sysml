@@ -139,14 +139,15 @@ package WsjtRustSettingsRequirements {
                require expectedRevision, with revisionConflict for a stale value. As an exception,
                a change solely to station window positions, the visible station tab or those
                waterfall adjustments carries and advances no revision. Parts send no revision, and
-               station records and controller saves confined to catPlace or transmitter levels and
-               powers leave revision unchanged.
+               station records, controller saves confined to catPlace or transmitter levels and
+               powers, and the settings' own naming of an AudioEndpoint ('CL-044-25') leave
+               revision unchanged.
                Count each accepted edit requiring a revision once, using strategiesRevision for
                strategies, wantedListRevision for wanted entries and revision for the rest. A
                controller save of radio or sliceCount advances revision and WantedWorked advances
                wantedListRevision. A directory change that writes no shackSettings advances
                revision for this run only. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {
@@ -240,18 +241,40 @@ package WsjtRustSettingsRequirements {
 
     requirement <'CL-044-07'> 'The AudioEndpoint list' {
         subject settings : WsjtRustSettings::ShackSettings;
-        doc /* At startup and on ListAudioEndpoints, settings MUST give the UI numbered labels for
-               duplicate names in each direction and identify a missing selection by its id and
-               last known name if available. Mark the radio model only for a unique match in that
-               direction by container or by USB parent ignoring case and excluding root hubs. A
-               radioPlace change updates the marks on the current list without a new read.
+        doc /* At startup, on ListAudioEndpoints and at each reading for 'CL-044-25', settings
+               MUST give the UI numbered labels for duplicate names in each direction and identify
+               a missing selection by its id and last known name if available. Mark the radio model
+               only for a unique match in that direction by container or by USB parent ignoring
+               case and excluding root hubs.
                A failed list clears the entries and reports audioUnavailable or audioEndpointLimit
                without renewing names. Settings keep renewed names separately without advancing
                revision, retry after write failure on another renewal and disregard unusable names
                without warning or backup. Automatic name writes stop while the directory is
                missing or settingsQuestion is pending. */
         require 'CL-044-20' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-044-25'> 'The radio\'s own AudioEndpoints chosen' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        doc /* For each direction alone, settings MUST name the radio's own AudioEndpoint and keep
+               it as the setting where none is named, or the named one is not present in a new
+               reading, and exactly one present AudioEndpoint of that direction is the radio's by
+               the comparison of 'CL-044-07'. With none or several the setting stays as it is. A
+               named one that is present stays, also where it is not the radio's.
+               Settings read the AudioEndpoints anew when radioPlace becomes present or changes,
+               and again from time to time while radioPlace is present and a direction has no
+               present AudioEndpoint named.
+               They name none while a station is on the air or tunes, and do it afterwards. They
+               name none while the directory is missing or settingsQuestion is pending. A failed
+               write leaves the setting as it was and is tried again. */
+        require 'CL-044-07' { in :>> settings = settings; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-022-024'> 'The radio\'s own sound device chosen or left to the operator' {
+        subject settings : WsjtRustSettings::ShackSettings;
+        objective { verify 'CL-044-25'; }
     }
 
     verification <'TC-022-023'> 'New settings and the recovery of a damaged file' {
