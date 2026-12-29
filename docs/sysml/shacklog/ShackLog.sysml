@@ -442,8 +442,8 @@ package WsjtRustShackLog {
     }
 
     item def LogAgainAnswer {
-        doc /* The answer to a Log again: given true when the station's last QSO went to the
-               external log again, false while that station has none kept in this run. */
+        doc /* The answer to a Log again: given is true when the station has a record kept in this
+               run, else false ('CL-112-05'). */
         ref item logAgain : LogAgain;
         attribute given : Boolean;
     }
