@@ -193,8 +193,9 @@ package WsjtRustShackRequirements {
              late, wrongly, with far too much or not at all, come and go, or several of these at
              once. The radio, its sound and the PC clock are not meant, since a QSO needs them.
              What the operator or an agent asks for by an act, such as a halt, another station
-             or closing, still takes effect. The spots of PSK Reporter still count where another
-             rule uses them, as in 'CL-010-45', but the state of their feed holds nothing up. */
+             or closing, still takes effect. What the outside things deliver, be it spots, a
+             CountryFile or a MostWantedList, still counts where another rule uses it, as in
+             'CL-010-45', but waiting for it holds nothing up. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
