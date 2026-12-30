@@ -276,11 +276,13 @@ package WsjtRustTransmit {
 
     attribute def TxOffsetRange {
         doc /* A request outside this inclusive range leaves the Tx offset unchanged. */
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Tx frequency field "
-                + "(TxFreqSpinBox of widgets/mainwindow.ui)";
+        @DiffersFromSource {
+            what = "WSJT-X's Tx frequency field (TxFreqSpinBox of widgets/mainwindow.ui) takes "
+                + "200 to 5000 Hz; the Tx offset takes only minimumHz to maximumHz, so that "
+                + "another station receives what is sent ('CL-010-52').";
         }
-        attribute minimumHz : Integer = 200;
-        attribute maximumHz : Integer = 5000;
+        @BuildStatus { build = BuildProgress::built; }
+        attribute minimumHz : Integer = 210;
+        attribute maximumHz : Integer = 3450;
     }
 }

@@ -19,4 +19,4 @@ wsjt-rust-shacktime = { path = "../shacktime" }
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
-test_inputs = ["fixtures/transmit/"]
+test_inputs = ["fixtures/decoder/", "fixtures/transmit/"]

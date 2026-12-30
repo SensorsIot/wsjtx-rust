@@ -11,9 +11,13 @@ pub mod start_window {
     pub const FT4_AUDIO_DELAY_MS: i64 = 300;
 }
 
+// WSJT-X's Tx frequency field takes 200 to 5000 Hz. This range is narrower, so that another station
+// with this program reads what is sent ('CL-010-52'). Receive finds no signal near 5000 Hz. At
+// 200 Hz it loses many of FT4: as in WSJT-X, its search drops a signal it estimates below 200 Hz,
+// and the estimate is off by about 1 Hz.
 pub mod tx_offset_range {
-    pub const MINIMUM_HZ: i64 = 200;
-    pub const MAXIMUM_HZ: i64 = 5000;
+    pub const MINIMUM_HZ: i64 = 210;
+    pub const MAXIMUM_HZ: i64 = 3450;
 }
 
 pub mod release_limits {

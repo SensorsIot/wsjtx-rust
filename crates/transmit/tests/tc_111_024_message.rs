@@ -11,6 +11,8 @@ use wsjt_rust_transmit::TransmitterUse::ForMessage;
 use wsjt_rust_transmit::*;
 
 const OFFSET: f64 = STORED_HZ as f64;
+const LOWEST_HZ: i64 = tx_offset_range::MINIMUM_HZ;
+const HIGHEST_HZ: i64 = tx_offset_range::MAXIMUM_HZ;
 const CQ: &str = "CQ K1ABC FN42";
 const HALT: Call = Call::Release { at_halt: true };
 
@@ -86,7 +88,7 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     assert_eq!(b.take_course(), [request(OFFSET)]);
     assert_eq!(b.journal(), [Entry::Approved(ForMessage)]);
     b.message(CQ);
-    b.tell(|t| t.set_tx_offset_by_qso(offset(200.0)));
+    b.tell(|t| t.set_tx_offset_by_qso(offset(LOWEST_HZ as f64)));
     b.to(499);
     assert!(b.take().is_empty());
     b.to(500);
@@ -97,7 +99,7 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     let waveform = b.waveforms().pop().unwrap();
     assert_same_audio(
         &waveform.samples,
-        &samples_of(Ft8, &vector(Ft8, CQ).tones, 200.0),
+        &samples_of(Ft8, &vector(Ft8, CQ).tones, LOWEST_HZ as f64),
         CQ,
     );
 
@@ -108,7 +110,7 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     assert_eq!(b.take(), [Call::Need(None)]);
     let sent = Message {
         content: CQ.into(),
-        frequency_hz: 200.0,
+        frequency_hz: LOWEST_HZ as f64,
         period_start_ms: T0,
         snr_db: None,
     };
@@ -137,10 +139,10 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
     b.tell(|t| t.set_tx_offset_by_waterfall(offset(1200.0)));
     b.to(0);
     assert_eq!(b.take_course(), [request(2400.0)]);
-    b.tell(|t| t.set_tx_offset_by_auto(offset(5000.0)));
-    b.tell(|t| t.set_tx_offset_by_qso(offset(5001.0)));
-    b.tell(|t| t.set_tx_offset_by_auto(offset(199.0)));
-    assert_eq!(b.transmit.tx_offset_hz(), 5000.0);
+    b.tell(|t| t.set_tx_offset_by_auto(offset(HIGHEST_HZ as f64)));
+    b.tell(|t| t.set_tx_offset_by_qso(offset(HIGHEST_HZ as f64 + 1.0)));
+    b.tell(|t| t.set_tx_offset_by_auto(offset(LOWEST_HZ as f64 - 1.0)));
+    assert_eq!(b.transmit.tx_offset_hz(), HIGHEST_HZ as f64);
     b.approve(500);
     b.to(500);
     assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
@@ -166,7 +168,35 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
     b.tell(|t| t.audio_ended(AudioEnded));
     assert_eq!(b.take(), [RELEASE, Call::Completed(sent)]);
     b.to(30_000);
-    assert_eq!(b.take_course(), [request(5000.0)]);
+    assert_eq!(b.take_course(), [request(HIGHEST_HZ as f64)]);
+}
+
+// A saved offset above the range must still get the station on the air, where others hear it.
+// Proves: TC-111-024
+#[test]
+fn a_saved_offset_above_the_range_starts_and_transmits_at_its_upper_end() {
+    let mut b = Bench::at_start(Ft8, Some(5000));
+    assert_eq!(b.transmit.tx_offset_hz(), HIGHEST_HZ as f64);
+    b.tell(|t| t.slice_live_changed(true));
+    b.tell(|t| t.own_parity_changed(PeriodParity::Even));
+    b.tell(|t| t.transmit_allowed_changed(true));
+    b.message(CQ);
+    b.take();
+    b.to(0);
+    b.approve(0);
+    b.to(500);
+    assert_eq!(
+        b.take_course(),
+        [
+            request(HIGHEST_HZ as f64),
+            Call::Waveform { skip_samples: 0 }
+        ]
+    );
+    assert_same_audio(
+        &b.waveforms()[0].samples,
+        &samples_of(Ft8, &vector(Ft8, CQ).tones, HIGHEST_HZ as f64),
+        CQ,
+    );
 }
 
 // A shift outside the passband must release the transmitter without sending even one sample.
@@ -175,7 +205,7 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
 fn a_bad_shift_is_refused_and_the_next_own_period_can_recover() {
     let mut b = Bench::sending(Ft4);
     b.to(0);
-    b.approve(STORED_HZ - 199);
+    b.approve(STORED_HZ - (LOWEST_HZ - 1));
     b.to(300);
     assert_eq!(b.take_course(), [request(OFFSET), RELEASE]);
     assert_eq!(b.transmit.refusal(), Some(FrequencyOutOfRange));
@@ -189,12 +219,12 @@ fn a_bad_shift_is_refused_and_the_next_own_period_can_recover() {
     );
     b.to(15_000);
     assert_eq!(b.take_course(), [request(OFFSET)]);
-    b.approve(STORED_HZ - 5001);
+    b.approve(STORED_HZ - (HIGHEST_HZ + 1));
     b.to(15_300);
     assert_eq!(b.take(), [RELEASE]);
     assert_eq!(b.transmit.refusal(), Some(FrequencyOutOfRange));
     b.to(30_000);
-    b.approve(STORED_HZ - 200);
+    b.approve(STORED_HZ - LOWEST_HZ);
     b.to(30_300);
     assert_eq!(
         b.take_course(),

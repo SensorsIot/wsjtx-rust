@@ -99,6 +99,38 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-010-52'> 'What a station sends another can receive' {
+        subject station : WsjtRustShack::OwnStation;
+        doc /* Every message a station can send, the receive of another station with this program
+             MUST give with the text the sender's QSO asked to send, in FT8 and FT4 and at every Tx
+             offset of txOffsetRange. This holds for a clear signal in a whole period. The receiver
+             knows a hashed callsign, and the angle brackets around it are no difference. It has the
+             same activity in force, except that a station that is no Hound receives a Hound's
+             message. In FT8 without an activity, a message of types 1 to 3 with /R anywhere in its
+             text is not given. */
+        require WsjtRustTransmitRequirements::'CL-009-10' { in :>> transmit = station.transmit; }
+        require WsjtRustTransmitRequirements::'CL-009-01' { in :>> transmit = station.transmit; }
+        require WsjtRustReceiveRequirements::'CL-007-09' { in :>> receive = station.receive; }
+        require WsjtRustReceiveRequirements::'CL-007-03' { in :>> receive = station.receive; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8b.f90 (a message of "
+                + "types 1 to 3 with /R rejected while ncontest is 0)";
+        }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-055'> 'Invented messages sent and received' {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-010-52';
+            verify WsjtRustTransmitRequirements::'CL-009-10' {
+                subject :>> transmit = station.transmit; }
+            verify WsjtRustReceiveRequirements::'CL-007-09' {
+                subject :>> receive = station.receive; }
+        }
+    }
+
     verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
         subject station : WsjtRustShack::OwnStation;
         objective {

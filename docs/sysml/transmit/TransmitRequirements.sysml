@@ -25,9 +25,9 @@ package WsjtRustTransmitRequirements {
     requirement <'CL-111-01'> 'The life of transmit' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST start idle with neither refusal and carry over only the Tx
-             offset from the StationRecord, in whole Hz. The station gives permission
-             (transmitAllowed) and reads onAir to keep that permission while the transmitter
-             twin's approval holds. Receive also reads onAir.
+             offset from the StationRecord, in whole Hz and clamped to txOffsetRange. The
+             station gives permission (transmitAllowed) and reads onAir to keep that permission
+             while the transmitter twin's approval holds. Receive also reads onAir.
              After a refusal the QSO's message waits for the next own period if still
              present. The controls see why a transmission or Tune was refused. */
         require 'CL-009-03' { in :>> transmit = transmit; }
@@ -141,9 +141,8 @@ package WsjtRustTransmitRequirements {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* For an approved transmission, transmit MUST give the transmitter twin the
              FT8 or FT4 Waveform as WSJT-X generates it, with tone zero at the Tx offset
-             less the approved shift. After successful packing, an initial offset or a
-             lowest played tone outside txOffsetRange gives frequencyOutOfRange and no
-             waveform. */
+             less the approved shift. After successful packing, a lowest played tone outside
+             txOffsetRange gives frequencyOutOfRange and no waveform. */
         require 'CL-009-10' { in :>> transmit = transmit; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md part 2"; }
         @BuildStatus { build = BuildProgress::built; }
