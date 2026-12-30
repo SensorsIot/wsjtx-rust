@@ -862,6 +862,26 @@ impl Page {
         self.settle();
     }
 
+    /// A key that writes nothing goes down and up: its `key`, its `code` and its number in Windows,
+    /// such as "Tab", "Tab", 9.
+    pub fn press_key(&mut self, key: &str, code: &str, windows_code: u32) {
+        for kind in ["rawKeyDown", "keyUp"] {
+            self.browser.page(
+                "Input.dispatchKeyEvent",
+                object(vec![
+                    ("type", string(kind)),
+                    ("key", string(key)),
+                    ("code", string(code)),
+                    (
+                        "windowsVirtualKeyCode",
+                        Json::Number(windows_code.to_string()),
+                    ),
+                ]),
+            );
+        }
+        self.settle();
+    }
+
     fn touch(&mut self, kind: &str, x: f64, y: f64) {
         let number = |n: f64| Json::Number(format!("{n}"));
         let points = if kind == "touchEnd" {
