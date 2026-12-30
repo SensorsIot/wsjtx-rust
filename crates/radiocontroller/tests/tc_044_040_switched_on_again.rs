@@ -108,6 +108,27 @@ fn others_asked(w: &mut World, mark: usize, count: usize) {
     });
 }
 
+/// Another place was just asked: until the question after it has gone out, which must go to the kept
+/// place in the same search. A later one, after another place or in a retry, is another moment.
+#[track_caller]
+fn kept_place_asked_next(w: &mut World, moment: &str) {
+    let mark = w.mark();
+    let search_ended = |w: &World| w.rc.retry_after_ms().is_some();
+    w.until("the next question", HANG_MS, |w| {
+        !asked(w, mark).is_empty() || search_ended(w)
+    });
+    assert!(
+        !search_ended(w),
+        "{moment}: the kept place is asked right after another place, but the search ended \
+         without that question"
+    );
+    assert_eq!(
+        asked(w, mark),
+        [kept(w)],
+        "{moment}: the kept place is asked right after another place, with no other place between"
+    );
+}
+
 /// The radio answers from now on; a question that went out before stays in vain. Gives the time
 /// until its link is there.
 #[track_caller]
@@ -150,7 +171,7 @@ fn a_radio_switched_on_again_is_found_within_20_seconds_at_any_moment_of_the_sea
     let (mut w, mark) = link_lost();
     let round = other_places(&kept(&w));
     others_asked(&mut w, mark, round.len() / 2);
-    kept_place_asked(&mut w);
+    kept_place_asked_next(&mut w, "in the middle of a search");
     found.push(("a question in the middle", found_after(&mut w)));
 
     // The wait before a retry has grown to its longest after the second search.
@@ -159,13 +180,21 @@ fn a_radio_switched_on_again_is_found_within_20_seconds_at_any_moment_of_the_sea
         others_asked(&mut w, mark, 2 * round.len());
         let reached: HashSet<Place> = others(&w, mark).into_iter().collect();
         assert_eq!(reached, round, "the searches reach every other place");
-        kept_place_asked(&mut w);
-        w
+        kept_place_asked_next(&mut w, "at the last question of a search");
+        (w, mark)
     };
-    let mut w = after_two_searches();
+    let (mut w, _) = after_two_searches();
     found.push(("the last question of a search", found_after(&mut w)));
 
-    let mut w = after_two_searches();
+    let (mut w, mark) = after_two_searches();
+    w.until("the wait before the retry", HANG_MS, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(
+        others(&w, mark).len(),
+        2 * round.len(),
+        "the question before was the last of its search: no other place is asked after it"
+    );
     kept_place_asked(&mut w);
     found.push(("the question of the retry after it", found_after(&mut w)));
 
@@ -235,7 +264,7 @@ fn another_port_that_comes_does_not_delay_the_radio_at_its_kept_place() {
     let in_the_round = || {
         let (mut w, mark) = link_lost();
         others_asked(&mut w, mark, 10);
-        kept_place_asked(&mut w);
+        kept_place_asked_next(&mut w, "in the round, before the new port comes");
         w.ports.comes(NEW);
         w
     };
@@ -266,7 +295,7 @@ fn another_port_that_comes_does_not_delay_the_radio_at_its_kept_place() {
 fn the_link_of_a_radio_found_in_the_search_gives_each_answer_the_models_own_time() {
     let (mut w, mark) = link_lost();
     others_asked(&mut w, mark, 3);
-    kept_place_asked(&mut w);
+    kept_place_asked_next(&mut w, "in the search before the link");
     found_after(&mut w);
 
     let mark = w.mark();
