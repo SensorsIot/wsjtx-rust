@@ -526,6 +526,27 @@ export function closeByEscape(document) {
   return () => document.removeEventListener("keydown", listener);
 }
 
+// The browser marks a clicked control too, once a further key is pressed or an overlay closed with Esc
+// gives the focus back to it. There the mark reads as a sign that the control is on.
+/** Keeps the mark of the focus to a control reached with the keyboard: from a press of the pointer to
+ * the next Tab the root has data-pointer-last, by which the style sheet draws no mark.
+ * @param {Document} document
+ * @returns {() => void} takes the listeners away */
+export function markKeyboardFocus(document) {
+  const root = document.documentElement;
+  const pointed = () => setMark(root, "data-pointer-last", true);
+  const keyed = (event) => {
+    // With these keys Tab changes the window or the browser's tab and reaches no control.
+    if (event.key === "Tab" && !event.altKey && !event.ctrlKey && !event.metaKey) setMark(root, "data-pointer-last", false);
+  };
+  document.addEventListener("pointerdown", pointed, true);
+  document.addEventListener("keydown", keyed, true);
+  return () => {
+    document.removeEventListener("pointerdown", pointed, true);
+    document.removeEventListener("keydown", keyed, true);
+  };
+}
+
 /** Shows the help of the control that has the keyboard's focus beside it, as hovering shows its
  * title.
  * @param {Document} document
