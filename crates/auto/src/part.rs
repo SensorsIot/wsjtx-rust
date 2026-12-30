@@ -363,8 +363,8 @@ impl Auto {
         self.context_changed();
     }
 
-    /// StartPort::txOffsetKept has become true: the last choice no longer says where the station
-    /// transmits.
+    /// StartPort::txOffsetKept has become true: the station transmits where the operator put the Tx
+    /// offset, and the last choice goes.
     pub fn tx_offset_kept(&mut self) {
         self.tx_choice = None;
     }
