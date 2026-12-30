@@ -126,6 +126,8 @@ package WsjtRustAutoRequirements {
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-39' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-039-40' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-063-04' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
