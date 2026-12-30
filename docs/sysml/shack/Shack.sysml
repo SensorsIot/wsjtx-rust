@@ -1044,7 +1044,7 @@ package WsjtRustShack {
             doc /* The controls read and request the station's mode. */
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
-            doc /* Controls can halt the QSO and read its progress and outcome. */
+            doc /* Controls can halt the QSO, give it Tx=Rx and read its progress and outcome. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {
@@ -1057,7 +1057,7 @@ package WsjtRustShack {
         }
         connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
             to [1] qso.freeSlotMovePort {
-            doc /* The QSO receives Free and Tx=Rx and can report that no slot is free. */
+            doc /* The QSO receives Free and can report that no slot is free. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
