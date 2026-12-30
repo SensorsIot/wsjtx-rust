@@ -41,12 +41,12 @@ package WsjtRustRadioControllerRequirements {
              kept port is present, a radio that answers at its kept port and rate (catPlace) is
              found within about 20 seconds from when it answers CAT, or from the start of the
              search if it answered before, at whatever point that happens and however many serial
-             ports the PC has. This holds for a radio that gives each answer within half the time
-             Hamlib gives its model for one, where that time is at most 1 second. Any other radio
+             ports the PC has. This holds where Hamlib gives the radio's model at most 1 second
+             for an answer and the radio gives each answer within half of that. Any other radio
              at its kept port and rate is found at the latest by the first retry after the search
              ('CL-008-04').
              A radio at another port, or at another rate of its model, is found by the search
-             too. A radio whose serial port was not there when the last search began, or comes
+             too. A radio whose serial port was not there when the search before began, or comes
              during a search, is found without waiting for the rest of the search, also where
              that port failed before it went. The promise for the kept port and rate holds
              meanwhile. A failed search during a retry leaves the earlier result in place.
