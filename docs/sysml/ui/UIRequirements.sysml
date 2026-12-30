@@ -21,11 +21,10 @@ package WsjtRustUIRequirements {
              operator why it has its highlight, what of its station is not WorkedBefore and the
              reason ranking gives.
              The StationUI offers the BandOffers in the order given, each with its band and dial
-             frequency, and sends ChooseBand with the dial frequency of the offer chosen. The
-             operator gets the frequency he read or a refusal, even when the settings have just
-             changed. The StationUI shows the desired offer or, with none desired, the band
-             alone with the offers still available. It shows the actual dial frequency
-             separately and reports a new band or OperatingMode when its owner gives it.
+             frequency, and sends ChooseBand with the dial frequency of the offer chosen. It
+             shows the desired offer or, with none desired, the band alone with the offers still
+             available. The StationUI shows the actual dial frequency separately and reports a
+             new band or OperatingMode when its owner gives it.
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.

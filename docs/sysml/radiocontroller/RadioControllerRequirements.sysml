@@ -412,21 +412,24 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-008-11'> 'The station\'s band chosen and held' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* The slice twin MUST give the station its band and offer the controls each band of
-             its mode once, at the band's own dial frequency, marking the desired offer. Beside
-             these it offers the frequencies the operator added or altered and, only while the
-             station's activityInForce is hound, the DXpedition frequencies. It offers nothing
-             outside the known radio ranges, and every band while none are known. The offers
-             alone change neither the station's band nor its desired dial.
-             At startup it takes the recorded band or 20m, falling back to the first available
-             band for the mode or none. Only the band persists across starts.
-             ChooseBand selects a band default or an explicit working frequency, also while
-             disconnected. Refusals in priority order are autoOn, qsoActive, onAir,
-             noWorkingFrequency and outsideRadio. The onAir guard includes pending checks,
-             approvals and a possible key for this station.
-             A mode change uses the band's new default if available, else keeps the desired dial.
-             Editing frequencies alone leaves an established dial in place. Turning the radio
-             dial changes neither band nor target. */
+        doc /* The slice twin MUST give the station its band and offer the controls its
+             frequencies, marking the desired offer.
+             The usual frequency of a band for the station's OperatingMode is the working
+             frequency WSJT-X's default list marks preferred, without it the first one the
+             operator added or altered, otherwise none. It is never a DXpedition frequency, one
+             that list names so.
+             Each band with a usual frequency is offered once at it. Beside these stand the
+             operator's other added or altered frequencies and, only while the station's
+             activityInForce is hound, the DXpedition frequencies. Nothing outside the known
+             radio ranges is offered, and all of these while no ranges are known.
+             At startup it takes the recorded band or 20m, falling back to the first band with a
+             usual frequency or none. Only the band persists across starts.
+             ChooseBand selects the band's usual frequency or an explicit working frequency, also
+             while disconnected, or is refused with a BandRefusal.
+             A mode change uses the band's usual frequency if it has one, else keeps the desired
+             dial. Neither an edit of the working frequencies nor a change of the offers, as on
+             leaving the Hound, changes by itself the station's band or its desired dial. Turning
+             the radio dial changes neither band nor target. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -434,9 +437,10 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* At startup and after a radio settings change the slice twin MUST apply the
              station's desired dial before a newly attached slice becomes live, without keying. A
-             valid selection survives a radio change, otherwise the band default applies if
-             available and a missing target leaves the radio dial alone. A CAT correction fault
-             can leave the slice live but unable to transmit, and a slice that stayed live
+             desired dial that is still a working frequency of the station's band and
+             OperatingMode survives a radio change, otherwise the band's usual frequency applies
+             if it has one, and a missing target leaves the radio dial alone. A CAT correction
+             fault can leave the slice live but unable to transmit, and a slice that stayed live
              through link loss need not become live again. */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }

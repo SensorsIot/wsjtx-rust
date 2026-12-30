@@ -218,8 +218,8 @@ package WsjtRustShack {
         }
         connection stationMode connect [1] stations.slicePort
             to [1] radioController.sliceTwins.stationPort {
-            doc /* Each slice twin reads the matching station's mode, activity, Auto and QSO state
-                   and supplies its band. */
+            doc /* Each slice twin reads the matching station's mode, activityInForce, Auto and QSO
+                   state and supplies its band. */
         }
         connection stationSettings connect [1] settings.settingsPort
             to [1..6] stations.settingsPort {

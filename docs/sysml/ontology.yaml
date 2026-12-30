@@ -1024,7 +1024,7 @@ specialActivity:
 activityInForce:
   group: value
   is: "The activity of the selected contest or, outside a contest, the station's specialActivity."
-  for: "The decoder and the QSO have one interpretation of the exchange."
+  for: "The decoder and the QSO have one interpretation of the exchange, and the band offers fit it."
   source: "ours"
 
 holdTx:

@@ -470,7 +470,7 @@ package WsjtRustRadioController {
         }
         attribute dialFrequency : FrequencyValue[0..1] {
             doc /* The working frequency chosen on the band, in whole Hz; absent, the choice is of
-                   the band's own dial frequency ('CL-008-11'). */
+                   the band's usual frequency ('CL-008-11'). */
         }
     }
 
@@ -497,8 +497,8 @@ package WsjtRustRadioController {
             doc /* The transmitter is requested or may be keyed for this station. */
         }
         enum noWorkingFrequency {
-            doc /* The band has no working frequency for the station's OperatingMode, or the
-                   dialFrequency named is none of that OperatingMode on that band. */
+            doc /* No dialFrequency is named and the band has no usual frequency, or the one named
+                   is no working frequency of the station's OperatingMode on that band. */
         }
         enum outsideRadio {
             doc /* The frequency chosen lies outside what the radio can be set to or transmit on.

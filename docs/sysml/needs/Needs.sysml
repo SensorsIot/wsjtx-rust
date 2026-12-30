@@ -344,7 +344,7 @@ package WsjtRustNeeds {
     }
 
     verification <'TC-000-018'>
-    'A selection taking effect, and a setting kept over the next start'
+    'The bands offered, a selection taking effect, and a setting kept over the next start'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
