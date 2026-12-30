@@ -130,26 +130,86 @@ fn rr73_in_the_grid_field_is_a_signoff() {
     assert_eq!(fields.exchange.text_value.as_deref(), Some("RR73"));
 }
 
-// Auto must not transmit over a decoded station or rely on a vacant frequency from the old dial.
+/// The stations of a busy band on 40 m, each with a CQ of its own at its lowest tone in Hz.
+fn busy_band(stations_hz: &[f64]) -> Vec<signal::Signal> {
+    let letters = ('A'..='Z').flat_map(|a| ('A'..='Z').map(move |b| (a, b)));
+    let calls = letters.map(|(a, b)| format!("CQ K1{a}{b} FN42"));
+    let stations = calls.zip(stations_hz);
+    stations.map(|(call, &hz)| signal(&call, hz)).collect()
+}
+
+// The operator must see all the room on a busy band, but no place on a station that is there, also
+// when one of its periods was missed, and none from the old dial. A strong signal nobody can decode
+// closes nothing, so its level must show it.
 // Proves: TC-065-005
 #[test]
 fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
+    // `before` and `latest` come from a busy band recorded on 40 m.
+    let before = [
+        229.0, 310.0, 352.0, 488.0, 709.0, 796.0, 875.0, 891.0, 951.0, 1129.0, 1154.0, 1299.0,
+        1321.0, 1410.0, 1500.0, 1544.0, 1625.0, 1710.0, 1717.0, 1790.0, 1802.0, 1912.0, 2002.0,
+        2032.0, 2355.0, 2456.0, 2587.0, 2624.0, 2665.0, 2747.0, 2860.0, 2868.0, 2913.0, 2934.0,
+        3021.0,
+    ];
+    // The station at 550 Hz stands on the limit of the slot from 600 Hz: a decode a fraction of a
+    // Hz too high would close 600 Hz.
+    let latest = [
+        229.0, 412.0, 488.0, 549.5, 709.0, 875.0, 891.0, 951.0, 1129.0, 1155.0, 1299.0, 1321.0,
+        1333.0, 1369.0, 1454.0, 1500.0, 1514.0, 1545.0, 1710.0, 1716.0, 1790.0, 1802.0, 1956.0,
+        2002.0, 2031.0, 2082.0, 2556.0, 2587.0, 2664.0, 2857.0, 2913.0, 3023.0,
+    ];
+    let undecodable_hz = 2230;
+    let gone = signal("CQ DL1ABC JO62", 650.0);
+    let nobody = |seed| period(Ft8, &[], seed);
+
     let mut b = Bench::at_t0(|_| ());
-    b.feed(&period(Ft8, &[cq(0)], 80));
-    assert_eq!(b.texts(), [cq(0).text]);
+    b.feed(&period(Ft8, std::slice::from_ref(&gone), 80));
+    assert_eq!(b.texts(), [gone.text]);
+    b.feed(&nobody(81));
+    b.feed(&period(Ft8, &busy_band(&before), 82));
+    b.feed(&nobody(83));
+    let mut mix = Mix::noise(period_samples(Ft8), NOISE, 84);
+    for station in busy_band(&latest) {
+        mix.add(Ft8, 0, &station);
+    }
+    let undecodable = bad_crc(Ft8, &signal("CQ F5XYZ JN18", undecodable_hz as f64));
+    for (sample, x) in mix.0.iter_mut().zip(undecodable) {
+        *sample += f64::from(x);
+    }
+    b.feed(&mix.audio());
+    // The busy periods are judged in the next period of their parity.
+    b.feed(&nobody(85));
+
     let status = b.receive.free_slot_status().unwrap();
-    let occupied = status
-        .grid_offsets
-        .iter()
-        .find(|o| o.tx_offset_hz == 500)
-        .unwrap();
-    assert!(occupied.decoded);
-    assert!(occupied.level_db.is_some());
-    assert!(!status.slots.is_empty());
-    assert!(status
-        .slots
-        .iter()
-        .all(|s| s.hi_hz <= 500 || s.lo_hz >= 550));
+    let slots: Vec<_> = status.slots.iter().map(|s| (s.lo_hz, s.hi_hz)).collect();
+    let heard: Vec<_> = b.messages().iter().map(|m| m.frequency_hz).collect();
+    assert_eq!(
+        slots,
+        [
+            (600, 700),
+            (1010, 1120),
+            (1210, 1290),
+            (1860, 1910),
+            (2140, 2350)
+        ],
+        "every place between the stations of the last two periods is free, and no other; decoded \
+         at {heard:?} Hz"
+    );
+    let levels = |offsets_hz: std::ops::RangeInclusive<i64>| -> Vec<i32> {
+        let offsets = status.grid_offsets.iter();
+        offsets
+            .filter(|o| offsets_hz.contains(&o.tx_offset_hz))
+            .map(|o| o.level_db.expect("a level measured"))
+            .collect()
+    };
+    let covered = levels(undecodable_hz - 20..=undecodable_hz + 20);
+    let quiet = [levels(600..=650), levels(1010..=1070), levels(1210..=1240)].concat();
+    assert!(
+        *covered.iter().min().unwrap() >= quiet.iter().max().unwrap() + 10,
+        "the strong signal nobody can decode is far louder than the quiet places, or Free goes \
+         onto it: {covered:?} dB against {quiet:?} dB"
+    );
+
     b.dial(Some(DIAL + 1_000_000.0));
     let empty = b.receive.free_slot_status().unwrap();
     assert!(empty.slots.is_empty());

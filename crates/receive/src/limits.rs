@@ -6,11 +6,9 @@ pub mod rx_offset_range {
 }
 
 pub mod free_slot_limits {
-    /// Rounding admits less than 1.5 dB above the floor. Raising this would offer
-    /// Auto noisier slots even where a signal is too weak to decode.
-    pub const HIGHEST_FREE_LEVEL_DB: i32 = 1;
-    /// More history would keep old signals occupied longer after a station leaves.
-    pub const PERIODS_PER_PARITY: usize = 4;
+    /// With one period a single missed decode would open the place of a station that is still
+    /// there. More would keep a place closed longer after its station has left.
+    pub const PERIODS_PER_PARITY: usize = 2;
     pub const STEP_HZ: i64 = 10;
     pub const FT8_SIGNAL_HZ: i64 = 50;
     pub const FT4_SIGNAL_HZ: i64 = 90;

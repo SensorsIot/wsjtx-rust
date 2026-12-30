@@ -397,7 +397,8 @@ fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
     assert!(b.log.borrow().records().is_empty());
 }
 
-// A busy station must not move our signal, and Free must keep clear of his newest frequency.
+// A busy station must not move our signal, and Free must keep clear of his newest frequency and of a
+// strong signal that nobody can decode, whose place counts as free.
 // Proves: TC-010-053
 #[test]
 fn free_respects_the_latest_signal_or_refuses_without_a_move() {
@@ -417,20 +418,31 @@ fn free_respects_the_latest_signal_or_refuses_without_a_move() {
         )
     });
     assert_eq!(b.values.borrow().tx_offset_hz, TX_HZ);
-    let slot = |tx_offset_hz, db| FreeSlotGridOffset {
+    let offset = |tx_offset_hz, db, decoded| FreeSlotGridOffset {
         tx_offset_hz,
         level_db: Some(db),
-        decoded: false,
+        decoded,
     };
+    let slot = |lo_hz| FreeSlot {
+        lo_hz,
+        hi_hz: lo_hz + 50,
+    };
+    let (beside_him, loud, on_a_station, quiet) = (1450, 1800, 2000, 2200);
     b.values.borrow_mut().free_slots = Some(FreeSlotStatus {
-        slots: vec![FreeSlot {
-            lo_hz: 1200,
-            hi_hz: 1600,
-        }],
-        grid_offsets: vec![slot(1200, -15), slot(1450, -30), slot(1800, -40)],
+        slots: vec![slot(beside_him), slot(loud), slot(quiet)],
+        grid_offsets: vec![
+            offset(beside_him, 1, false),
+            offset(loud, 25, false),
+            offset(on_a_station, 0, true),
+            offset(quiet, 3, false),
+        ],
     });
     b.tell(|q| assert_eq!(q.move_to_free_slot(MoveToFreeSlot), Ok(())));
-    assert_eq!(b.values.borrow().tx_offset_hz, 1200.0);
+    assert_eq!(
+        b.values.borrow().tx_offset_hz,
+        quiet as f64,
+        "Free goes to the quietest free place clear of him, not onto the strong signal nearer by"
+    );
     assert_eq!(b.text(), text);
     assert_eq!(b.rx_offset_hz() as f64, HZ);
     b.hear(to_me("-12"));
