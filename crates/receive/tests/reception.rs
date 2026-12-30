@@ -144,7 +144,7 @@ fn busy_band(stations_hz: &[f64]) -> Vec<signal::Signal> {
 // Proves: TC-065-005
 #[test]
 fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
-    // The recorded band of issue #1385: 40 m on 2026-12-30 at 23:03.
+    // `before` and `latest` come from a busy band recorded on 40 m.
     let before = [
         229.0, 310.0, 352.0, 488.0, 709.0, 796.0, 875.0, 891.0, 951.0, 1129.0, 1154.0, 1299.0,
         1321.0, 1410.0, 1500.0, 1544.0, 1625.0, 1710.0, 1717.0, 1790.0, 1802.0, 1912.0, 2002.0,
