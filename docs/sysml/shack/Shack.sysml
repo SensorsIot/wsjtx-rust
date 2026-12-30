@@ -1057,7 +1057,7 @@ package WsjtRustShack {
         connection freeSlotMove connect [1] ui.waterfall.freeSlotMovePort
             to [1] qso.freeSlotMovePort {
             doc /* The QSO receives Free and Tx=Rx and can report that no slot is free. */
-            @BuildStatus { build = BuildProgress::built; }
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
             doc /* Controls request Tune or level finding and receive progress and refusals. */

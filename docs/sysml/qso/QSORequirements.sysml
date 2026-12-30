@@ -337,14 +337,13 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* At MoveToRxOffset the QSO MUST ask transmit to put the Tx offset on the Rx offset,
              in every activity and with Auto on or off, and keep it there (txOffsetKept) until
-             the next accepted CallStation, including one that gives only an answer to a repeat.
-             That start chooses the Tx offset by 'CL-010-11'. StartCQ, the end of a QSO or CQ and
-             switching Auto on or off leave the keeping in place. Another Tx offset chosen by the
-             operator or set by the Fox's report ('CL-024-04') ends it.
-             While it lasts, this goes before Auto's choices ('CL-039-09', 'CL-097-05',
-             'CL-097-13') and the Hound's higher offset for Tx1. The request leaves the Rx
-             offset, parity, QSO and Auto unchanged. With the Rx offset outside TxOffsetRange it
-             changes nothing. */
+             the next accepted CallStation, which chooses the Tx offset by 'CL-010-11'. The
+             keeping ends earlier when the operator chooses another Tx offset, Free included, or
+             the Fox's report sets it ('CL-024-04'). A Free refused with NoFreeSlot does not end
+             it.
+             A request that transmit does not take ('CL-009-03') starts no keeping and leaves one
+             that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
+             unchanged. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 

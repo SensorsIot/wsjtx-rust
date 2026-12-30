@@ -21,9 +21,9 @@ package WsjtRustAutoRequirements {
              at any station blocks contest selection or end, radio settings changes and callsign
              changes across the shack.
              Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
-             ignore waterfall offset requests without a refusal item. Tx=Rx, Halt QSO, emergency
-             halt, Tune off, Auto off and the other permitted acts of 'CL-119-09' remain
-             available. */
+             ignore waterfall offset requests without a refusal item. Tx=Rx, row selection,
+             cancelling the next station, Halt QSO, emergency halt, Tune off, Auto off and the
+             other permitted acts of 'CL-119-09' remain available. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

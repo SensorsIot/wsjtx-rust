@@ -563,7 +563,7 @@ package WsjtRustQSO {
         doc /* Written from the waterfall's side: Free and Tx=Rx go out, and NoFreeSlot comes back
                for Free alone. The QSO uses the conjugate and takes each request to its end before
                the next; without a NoFreeSlot it has asked transmit at Free ('CL-010-35'). */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
         out item moveToFreeSlot : MoveToFreeSlot;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::planned; }

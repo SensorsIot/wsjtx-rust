@@ -28,14 +28,13 @@ package WsjtRustUIRequirements {
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
-             While Auto is on the page disables manual changes that Auto holds, including CQ
-             and manual offset changes. Row selection, cancelling the next station, halts, Tune
-             off and Auto off remain available.
+             While Auto is on the page disables only what the operator cannot do then
+             ('CL-039-35').
              Erase clears Rx Frequency on this page and a double-click clears Band Activity
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -509,11 +508,10 @@ package WsjtRustUIRequirements {
              the Tx offset at the indicated frequency. A plain press on a free slot released on a
              slot requests only the Tx offset at the low end of the slot under the release, even
              after a redraw. Other buttons or combinations request neither offset.
-             The operator can enter whole Hz, step offsets or copy the Tx offset to the Rx offset
+             The operator can enter whole Hz, step offsets or set the Rx offset to the Tx offset
              using the owners' reported values. Free asks the QSO for MoveToFreeSlot and a
-             refusal explains why no move was made. Tx=Rx asks the QSO for MoveToRxOffset, with
-             Auto on or off. These actions start no transmission and all but Tx=Rx are blocked
-             under Auto. */
+             refusal explains why no move was made. Tx=Rx asks the QSO for MoveToRxOffset. These
+             actions start no transmission. Which of them Auto bars stands in 'CL-039-35'. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
