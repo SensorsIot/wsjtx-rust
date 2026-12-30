@@ -60,9 +60,9 @@ package WsjtRustRadioControllerRequirements {
         subject radioController : WsjtRustRadioController::RadioController;
         doc /* The twins MUST distinguish desired values from radio reports. A lost link can
              leave old readings visible until the next link clears the reports of dial, mode,
-             split, VOX, power and PTT. The temporary dial of a split operation is excluded as
-             described in 'CL-008-13'. */
-        @BuildStatus { build = BuildProgress::built; }
+             split, VOX, power, PTT, attenuator and preamp. The temporary dial of a split
+             operation is excluded as described in 'CL-008-13'. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-044-09'> 'A value changed only where it differs, confirmed by its readback' {
@@ -444,6 +444,25 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-005-15'; }
     }
 
+    requirement <'CL-008-22'> 'The attenuator and the preamp as switched at the radio' {
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
+        doc /* The slice twin MUST report the attenuator and the preamp as they are switched at the
+             radio, within about five seconds while the radio receives. It only reads them: it
+             never switches or remembers them, also not at a change of band. It does not ask for
+             them while the radio may be keyed.
+             A value the radio does not tell is absent. A missing or refused answer to this
+             question is no fault and, unlike that to other readings ('CL-008-06'), does not count
+             towards the loss of the link; only a failed port does. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-008-012'>
+    'The attenuator and the preamp follow the radio and never cost the link'
+    {
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
+        objective { verify 'CL-008-22'; }
+    }
+
     requirement <'CL-008-14'> 'The input AudioEndpoint opened' {
         subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* For CAT, receiveAudio MUST use the named input AudioEndpoint by id and deliver its
@@ -569,9 +588,10 @@ package WsjtRustRadioControllerRequirements {
              value absent, and confirming an unreadable setting relies on the radio accepting it.
              An isolated failed poll or unanswered correction read can leave the link and last
              report intact, but repeated failures can end it. An unanswered set command, a failed
-             port or a call that remains stuck can lose the link. The first poll must finish
-             before a new CAT slice becomes live or a key goes out. */
-        @BuildStatus { build = BuildProgress::built; }
+             port or a call that remains stuck can lose the link. When the attenuator or the
+             preamp is read, only a failed port counts towards that loss ('CL-008-22'). The first
+             poll must finish before a new CAT slice becomes live or a key goes out. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-021'> 'Failed exchanges and the radio link' {

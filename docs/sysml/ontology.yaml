@@ -1082,6 +1082,21 @@ output power:
   not: [audio drive]
   source: "ours: WSJT-X has only its audio attenuation"
 
+attenuator:
+  group: value
+  is: "The switch of the radio that weakens all received signals before its receiver, in dB."
+  for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
+  not: [output power, audio drive]
+  source: "amateur radio usage"
+
+preamp:
+  group: value
+  is: "The switch of the radio that strengthens all received signals before its receiver, by its
+    number at the radio."
+  for: "The operator uses it where signals are too weak."
+  not: [audio drive]
+  source: "amateur radio usage"
+
 LevelMode:
   group: value
   is: "Whether audio drive is under manual or automatic control."

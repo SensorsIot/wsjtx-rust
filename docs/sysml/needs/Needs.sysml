@@ -53,6 +53,8 @@ package WsjtRustNeeds {
         require WsjtRustTransmitRequirements::'CL-009-02' { in :>> transmit = shack.stations.transmit; }
         require WsjtRustRadioControllerRequirements::'CL-008-04' {
             in :>> radioController = shack.radioController; }
+        require WsjtRustRadioControllerRequirements::'CL-008-22' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRadioControllerRequirements::'CL-009-09' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         require WsjtRustRadioControllerRequirements::'CL-044-14' {

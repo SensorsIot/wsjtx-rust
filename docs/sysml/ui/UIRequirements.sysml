@@ -25,6 +25,9 @@ package WsjtRustUIRequirements {
              or, with none desired, the band alone with the offers still available. The
              StationUI shows the actual dial frequency separately and reports a new band or
              OperatingMode when its owner gives it.
+             The StationUI shows the attenuator with its dB and the preamp with its number while
+             it is on, and nothing, also no mark of a missing value, while it is off or the radio
+             does not tell it.
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
@@ -34,7 +37,12 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-010-057'> 'The attenuator and the preamp shown while they are on' {
+        subject ui : WsjtRustUI::StationUI;
+        objective { verify 'CL-010-16'; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
