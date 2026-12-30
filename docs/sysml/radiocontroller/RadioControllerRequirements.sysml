@@ -619,10 +619,11 @@ package WsjtRustRadioControllerRequirements {
         }
         doc /* The cat connection MUST give the radio link log in the local Logs folder the time,
              request and failure of a rejected, timed out or unintelligible exchange or a port
-             failure. Unavailable operations and exchanges cancelled by closing are omitted
-             except for port failures. A line that cannot be written is lost without holding up
-             the radio. */
-        @BuildStatus { build = BuildProgress::built; }
+             failure. Unavailable operations, exchanges cancelled by closing and missing or
+             refused answers about the attenuator or the preamp ('CL-008-22') are omitted except
+             for port failures. A line that cannot be written is lost without holding up the
+             radio. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {
