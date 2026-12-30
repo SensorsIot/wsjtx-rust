@@ -56,7 +56,7 @@ body[data-theme="night"] {
   --text: #d68a7a;
   --dim: #8a5a50;
   --accent: #b5543f;
-  /* The accent of this look is too near to --red, and blue is hard on eyes used to the dark. */
+  /* The accent of this look is too near to --red, and blue spoils the eyes' sight in the dark. */
   --on: #c08a2e;
   --on-text: #000000;
   --sent: #3a1a2a;
