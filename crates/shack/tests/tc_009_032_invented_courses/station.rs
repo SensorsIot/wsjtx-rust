@@ -29,7 +29,7 @@ use wsjt_rust_shack::{
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{
-    AudioEnded, AudioStarted, FindLevel, SetTune, Transmit, TransmitterRefused,
+    tx_offset_range, AudioEnded, AudioStarted, FindLevel, SetTune, Transmit, TransmitterRefused,
 };
 use wsjt_rust_ui::{SetAuto, SetOperatingMode};
 
@@ -308,6 +308,9 @@ impl qso::TransmitSeam for Ends {
     fn tx_offset_hz(&self) -> f64 {
         self.read(|v| v.tx_offset_hz)
     }
+    fn tx_offset_range_hz(&self) -> std::ops::RangeInclusive<f64> {
+        tx_offset_range::MINIMUM_HZ as f64..=tx_offset_range::MAXIMUM_HZ as f64
+    }
 }
 
 impl qso::ReceiveSeam for Ends {
@@ -383,6 +386,9 @@ impl auto::QsoSeam for Ends {
     }
     fn answer_waiting(&self) -> bool {
         self.at_qso(|q| q.answer_waiting())
+    }
+    fn tx_offset_kept(&self) -> bool {
+        self.at_qso(|q| q.tx_offset_kept())
     }
     fn other_callsign(&self) -> Option<String> {
         self.at_qso(|q| q.a_priori_context().other_callsign)

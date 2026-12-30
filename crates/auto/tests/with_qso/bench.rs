@@ -190,6 +190,9 @@ impl QsoSeam for Around {
     fn answer_waiting(&self) -> bool {
         self.of_qso(|q| q.answer_waiting())
     }
+    fn tx_offset_kept(&self) -> bool {
+        self.of_qso(|q| q.tx_offset_kept())
+    }
     fn other_callsign(&self) -> Option<String> {
         self.of_qso(|q| q.a_priori_context().other_callsign)
     }
