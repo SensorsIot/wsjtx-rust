@@ -13,6 +13,7 @@ package WsjtRustRanking {
     private import WsjtRustReceive::PeriodDecoded;
     private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustQSO::KeptCallsign;
+    private import WsjtRustQSO::Leaving;
     private import WsjtRustShackLog::WorkedBeforePort;
 
     part def Ranking {
@@ -41,6 +42,11 @@ package WsjtRustRanking {
         attribute otherCallsign : String[0..1] {
             doc /* The QSO gives the current station so ranking can recognise the end of a QSO
                    ('CL-097-15'). */
+        }
+        attribute left : Leaving[0..1] {
+            doc /* The QSO gives the station it gave up last and the reason, which decides how long
+                   ranking withholds his rank ('CL-097-15'). */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptCallsigns : KeptCallsign[0..*] {
             doc /* The QSO supplies resumable stations and the station logged last ('CL-010-34',

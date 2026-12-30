@@ -217,17 +217,24 @@ package WsjtRustQSORequirements {
              with zero every unanswered call gives one. The limit is reached at the first change
              point after txChanges, even if the Tx offset did not move, also when it falls into
              the stay.
-             Only the giving up waits while he stays: he is decoded in the period judged, hears
-             the shack, has yet to answer, and no other ranked station precedes him. When the
-             limit was reached during the stay, he is given up at the first list at which he no
-             longer stays and which follows a transmission of the shack in the preceding period,
-             even if that period counts nothing, unless the counts have begun anew ('CL-010-44').
+             Only the giving up at the limit waits while he stays: he is decoded in the period
+             judged, hears the shack, has yet to answer, and no other ranked station precedes him.
+             When the limit was reached during the stay, he is given up at the first list at which
+             his stay is over and which follows a transmission of the shack in the preceding
+             period, even if that period counts nothing, unless the counts have begun anew
+             ('CL-010-44').
+             With leaveWhenWorkingAnother the QSO also gives him up, with the reason worksAnother,
+             at the list of the first period of his, after that of the message he was called on,
+             in which he begins with a station he was not working before ('CL-010-44'), unless he
+             has answered by then. This needs no transmission of the shack before it, and neither
+             the stay nor the limits delay it. Where a limit is reached at the same list, the
+             reason is worksAnother. The limits hold beside it unchanged.
              Under a selected contest an unranked message uses the original ranked message for the
              comparison with other stations where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-043'>
@@ -253,8 +260,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give the controls the other callsign and, outside the Hound, busyWith
              when his messages show whom he is working, with <...> for an unresolved hash. At
              PeriodDecoded a message of his to the shack takes precedence, and silence leaves the
-             indication unchanged. Being busy alone neither ends the QSO nor moves the Tx offset;
-             what his messages count stands in 'CL-010-44'. */
+             indication unchanged. Being busy moves no Tx offset; when it ends the QSO stands in
+             'CL-010-45', and what his messages count in 'CL-010-44'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -279,15 +286,17 @@ package WsjtRustQSORequirements {
              Outside the Hound the QSO also withdraws messageToSend once the judgement of the
              period after its newest transmission to its station can give him up ('CL-010-45'), by
              the counts and the PSK case as they stand. It decides this at the start of that
-             transmission and again at each list of an earlier period taken after it. The message
-             comes back at once when he brings progress, otherwise when the QSO has taken the list
-             of a later period than that transmission, complete or not, without giving him up. In
-             between giveUpPending is true. Every earlier unanswered call leaves messageToSend in
-             place. */
+             transmission and again at each list of an earlier period taken after it. With
+             leaveWhenWorkingAnother every such judgement can give him up until he has answered, so
+             messageToSend is withdrawn after every transmission until then. The message comes back
+             at once when he brings progress, otherwise when the QSO has taken the list of a later
+             period than that transmission, complete or not, without giving him up. In between
+             giveUpPending is true. Without leaveWhenWorkingAnother, or once he has answered, every
+             earlier unanswered call leaves messageToSend in place. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {

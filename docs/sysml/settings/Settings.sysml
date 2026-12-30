@@ -1307,8 +1307,9 @@ package WsjtRustSettings {
 
     attribute def AutoKeys {
         doc /* When a station is given up, when a CQ ends and what Auto does under an operating
-               strategy or a contest. leaveMode with its values, the moveEvery values for the change
-               points and cqCalls are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
+               strategy or a contest. leaveMode with its values, leaveWhenWorkingAnother, the
+               moveEvery values for the change points and cqCalls are the QSO's ('CL-010-41',
+               'CL-010-45'); retryMinutes is
                ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
                moveEvery values ('CL-097-05'). By leaveMode, its values and the moveEvery values
                ranking also limits the answers to the station logged last ('CL-097-02').
@@ -1319,6 +1320,12 @@ package WsjtRustSettings {
         }
         attribute txChanges : Integer[0..1] {
             doc /* With contest: 1 to 20. */
+        }
+        attribute leaveWhenWorkingAnother : Boolean {
+            doc /* true: with either LeaveMode the QSO also gives up a station that has yet to
+                   answer as soon as he begins with a station he was not working before
+                   ('CL-010-45'). */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute moveEveryHeard : Integer {
             doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset, 0 for no move, and
@@ -1404,8 +1411,9 @@ package WsjtRustSettings {
 
     attribute def BuiltinOperatingStrategies {
         doc /* The built-ins in order are Default, DXCC all, New DXCC on band, New DXCC, Casual
-               and POTA/SOTA. The shared highlight defaults also apply to a strategy read without
-               highlights. */
+               and POTA/SOTA. AutoKeys::leaveWhenWorkingAnother ships true in Default and false in
+               every other built-in and every contest. The shared highlight defaults also apply to a
+               strategy read without highlights. */
         attribute defaultName : String = "Default";
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();
