@@ -119,6 +119,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const value = (name) => shown?.values.get(name);
   const shackValue = (name) => shack?.values.get(name);
   const isAuto = () => value("auto_on") === true;
+  const callsCq = () => value("calls_cq") === true;
   const presses = countPresses(document);
   ui.wsjtRustIsWaiting = asking.isWaiting;
   ui.wsjtRustDrop = asking.drop;
@@ -272,8 +273,11 @@ export function buildStationUI(place, letter, act, now, page) {
   const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
 
   const press = (label, help, attributes, pressed) => button(document, label, help, attributes, pressed);
-  const cq = press("CQ", "Calls CQ at once; a QSO in progress ends.", { "data-act": "start_cq" }, () =>
-    give("start_cq", {}),
+  const cq = press(
+    "CQ",
+    "Calls CQ at once; a QSO in progress ends. While the button is filled, a press ends the CQ: a transmission on the air runs to its end.",
+    { "data-act": "start_cq", "aria-pressed": "false" },
+    () => give(callsCq() ? "halt_qso" : "start_cq", {}),
   );
   const auto = press(
     "Auto",
@@ -778,7 +782,9 @@ export function buildStationUI(place, letter, act, now, page) {
     setMark(auto, "aria-pressed", isOn ? "true" : "false");
     setText(auto, isOn ? "Auto on" : "Auto");
     setDisabled(auto, isOn ? null : disabledReason("auto", false));
-    setDisabled(cq, disabledReason("cq", true));
+    setMark(cq, "aria-pressed", callsCq() ? "true" : "false");
+    // A CQ can be ended whatever the radio lacks; only Auto holds the button then.
+    setDisabled(cq, callsCq() ? (isAuto() ? AUTO_HOLDS : null) : disabledReason("cq", true));
     const tuneOn = value("tune_on") === true;
     showTune();
     setMark(tune, "aria-pressed", tuneOn ? "true" : "false");
