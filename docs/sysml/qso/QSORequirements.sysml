@@ -196,10 +196,11 @@ package WsjtRustQSORequirements {
              the message he was called on and in periods without a call of the shack. An unresolved
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
-             Progress is a change of messageToSend text since the start or last list. Progress or
-             a fresh call resets unanswered calls and change points. A change of selection or
-             leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress; its own limits stand in 'CL-111-10'.
+             Progress is a change of messageToSend text since the start or last list; its
+             withdrawal and return by 'CL-010-03' are none. Progress or a fresh call resets
+             unanswered calls and change points. A change of selection or leaving the Hound resets
+             them too and retains whether he answered. The Hound can show progress; its own limits
+             stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
