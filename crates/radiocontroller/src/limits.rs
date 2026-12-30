@@ -74,6 +74,9 @@ pub mod port_search {
     /// Windows can list a port that has just come before it lets a program open it.
     pub const OPENINGS_MAX: usize = 3;
     pub const REOPEN_MS: i64 = 1000;
+    /// A search asks the kept place again with the model's time for an answer divided by this. With
+    /// the whole time, a radio switched on again would be found after some 25 s in place of 20.
+    pub const KEPT_AGAIN_DIVISOR: i64 = 2;
 }
 
 pub mod radio_link_log {
