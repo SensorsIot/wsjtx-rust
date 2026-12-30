@@ -47,9 +47,9 @@ pub use part::{speaks_to, QSOSeams, QSO};
 pub use port::{
     CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
     FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, LogHandover,
-    Message, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause, QSOEnded, QSOFinished,
-    QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused, TransmissionCompleted,
-    TransmissionStarted,
+    Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause, QSOEnded,
+    QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused,
+    TransmissionCompleted, TransmissionStarted,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,

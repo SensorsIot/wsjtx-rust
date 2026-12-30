@@ -23,6 +23,11 @@ the log already".
 A single click transmits nothing: it only takes the callsign as the DX call. If the station does not answer, the
 program calls it several times and then gives up. You can double-click another one at any time.
 
+The button **Tx=Rx** beside the waterfall puts your transmit frequency where you listen (the Rx offset). A
+transmission on the air stays where it is; the next one goes out at the new place. Your transmit frequency stays
+there until the next station is called or you choose another place. As a Hound, you still answer where the Fox
+tells you to. The button works at every time, also while Auto is on.
+
 ## Call CQ
 
 Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, double-click its
@@ -35,7 +40,7 @@ In **Strategy**, choose how the program selects stations. Then press **Auto**; t
 program chooses stations and works one after the other, without you.
 
 While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode and strategy are switched off. Switch Auto
-off to use them.
+off to use them. Auto also chooses where to transmit, and only **Tx=Rx** lets you put it elsewhere.
 
 If you double-click a station while Auto is on, that station comes next; a QSO in which the other station has
 answered is finished first. The page shows it as **Next**, and **Cancel** drops it.
