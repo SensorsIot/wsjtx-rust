@@ -25,8 +25,8 @@ program calls it several times and then gives up. You can double-click another o
 
 The button **Tx=Rx**, between **Auto** and **Tune**, puts your transmit frequency where you listen (the Rx
 offset). A transmission on the air stays where it is; the next one goes out at the new place. Your transmit
-frequency stays there until the next station is called or you choose another place. As a Hound, you still answer where the Fox
-tells you to. The button works at every time, also while Auto is on.
+frequency stays there until the next station is called or you choose another place. As a Hound, you still answer
+where the Fox tells you to. The button works at every time, also while Auto is on.
 
 ## Call CQ
 
