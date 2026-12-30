@@ -24,7 +24,7 @@ package WsjtRustAutoRequirements {
              ignore waterfall offset requests without a refusal item. Tx=Rx, row selection,
              cancelling the next station, Halt QSO, emergency halt, Tune off, Auto off and the
              other permitted acts of 'CL-119-09' remain available. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
@@ -187,7 +187,7 @@ package WsjtRustAutoRequirements {
              While startPort.txOffsetKept is true Auto makes no Tx offset choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-05'>

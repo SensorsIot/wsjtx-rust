@@ -76,7 +76,7 @@ package WsjtRustQSO {
         }
         attribute txOffsetKept : Boolean {
             doc /* The QSO keeps the Tx offset where Tx=Rx put it ('CL-010-53'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute qsoCounts : QSOCounts[0..1] {
             doc /* What is counted for the QSO with a station ('CL-010-44'); absent without one. The
@@ -200,7 +200,7 @@ package WsjtRustQSO {
             @BuildStatus { build = BuildProgress::built; }
         }
         in attribute txOffsetKept : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         in attribute otherCallsign : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
@@ -563,10 +563,10 @@ package WsjtRustQSO {
         doc /* Written from the waterfall's side: Free and Tx=Rx go out, and NoFreeSlot comes back
                for Free alone. The QSO uses the conjugate and takes each request to its end before
                the next; without a NoFreeSlot it has asked transmit at Free ('CL-010-35'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
         out item moveToFreeSlot : MoveToFreeSlot;
         out item moveToRxOffset : MoveToRxOffset {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         in item noFreeSlot : NoFreeSlot;
     }
@@ -578,7 +578,7 @@ package WsjtRustQSO {
 
     item def MoveToRxOffset {
         doc /* Tx=Rx: the QSO is to put the Tx offset on the Rx offset ('CL-010-53'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     item def NoFreeSlot {

@@ -34,7 +34,7 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -512,7 +512,7 @@ package WsjtRustUIRequirements {
              using the owners' reported values. Free asks the QSO for MoveToFreeSlot and a
              refusal explains why no move was made. Tx=Rx asks the QSO for MoveToRxOffset. These
              actions start no transmission. Which of them Auto bars stands in 'CL-039-35'. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-012'> 'The slot at release, a refused move and Tx=Rx under Auto' {

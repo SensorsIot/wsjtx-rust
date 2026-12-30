@@ -344,7 +344,7 @@ package WsjtRustQSORequirements {
              A request that transmit does not take ('CL-009-03') starts no keeping and leaves one
              that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
              unchanged. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-056'> 'Tx=Rx does the same by hand and with Auto' {
@@ -370,7 +370,7 @@ package WsjtRustQSORequirements {
              does not. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-024-07' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-10'> 'The Hound\'s limits' {
