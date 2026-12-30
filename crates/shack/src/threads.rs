@@ -303,9 +303,10 @@ pub enum TransmitEvent {
     },
     AutoOn(bool),
     QsoActive(bool),
-    /// MessageToSendPort::messageToSend and otherCallsign.
+    /// MessageToSendPort::messageToSend, giveUpPending and otherCallsign.
     MessageToSend {
         message_to_send: Option<String>,
+        give_up_pending: bool,
         other_callsign: Option<String>,
     },
     OwnParity(PeriodParity),
