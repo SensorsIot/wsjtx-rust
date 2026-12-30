@@ -256,7 +256,7 @@ package WsjtRustUIRequirements {
              returns the HaltQSO answer.
              Log again asks the shack log to resend and reports whether a QSO was available
              without logging another contact. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {

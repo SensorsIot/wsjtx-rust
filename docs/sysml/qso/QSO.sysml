@@ -549,7 +549,7 @@ package WsjtRustQSO {
                completed with the station logged last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         in attribute messageToSend : String[0..1];
         in attribute otherCallsign : String[0..1];
