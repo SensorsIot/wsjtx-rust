@@ -606,10 +606,15 @@ export function buildWaterfall(place, change) {
         () => change("tx_offset", true, "move_to_free_slot", {}),
       ),
     );
-    add(
-      button(document, "Tx=Rx", "Sets the Tx offset to the Rx offset.", { "data-control": "tx_equals_rx" }, () => {
-        if (Number.isFinite(offsets.rx) && !auto) setOffset("tx", true, Math.round(offsets.rx));
-      }),
+    // Not among `controls`: it works while Auto is on too ('CL-039-35').
+    element.append(
+      button(
+        document,
+        "Tx=Rx",
+        "Sets the Tx offset to the Rx offset and keeps it there until the next station is called, also while Auto is on. A transmission on the air stays where it is.",
+        { "data-act": "move_to_rx_offset" },
+        () => change("tx_offset", true, "move_to_rx_offset", {}),
+      ),
     );
     add(
       button(document, "Rx=Tx", "Sets the Rx offset to the Tx offset.", { "data-control": "rx_equals_tx" }, () => {

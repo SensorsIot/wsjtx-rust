@@ -21,6 +21,8 @@ pub trait QsoSeam {
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
     fn qso_active(&self) -> bool;
     fn answer_waiting(&self) -> bool;
+    /// StartPort::txOffsetKept: the operator's Tx=Rx holds the Tx offset ('CL-010-53').
+    fn tx_offset_kept(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
     /// The QSO judges the list first so an answer on this list protects the QSO ('CL-039-22').

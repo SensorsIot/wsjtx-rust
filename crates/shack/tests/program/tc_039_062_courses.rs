@@ -57,6 +57,19 @@ pub fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
     course.sends(&format!("{call} K1ABC RR73"));
 }
 
+/// Both have called the shack, and the first is decoded with the lower SNR.
+#[track_caller]
+fn is_heard_weaker(course: &Course, weak: &Other, strong: &Other) {
+    let snr_db = |other: &Other| {
+        let heard = course.program.heard(A, &other.calls().text);
+        heard.expect("heard before").snr_db
+    };
+    assert!(
+        snr_db(weak) < snr_db(strong),
+        "inconclusive: {weak:?} is not decoded weaker than {strong:?}"
+    );
+}
+
 pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
     let mut signals = vec![first];
     signals.extend_from_slice(also);
@@ -64,7 +77,8 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
 }
 
 // Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
-// a CQ meant for another continent.
+// a CQ meant for another continent. Of two that answer its own CQ it must take the stronger one, who
+// else goes away.
 // Proves: TC-039-062
 #[test]
 fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
@@ -78,6 +92,11 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     /// The farthest of all, whose CQ is for Europe.
     const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
+    /// Answers the same CQ, farther, so that the strategy prefers him, and weaker.
+    const ANSWERS_WEAKLY: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("VK3ABC", "QF22", 700.0)
+    };
     /// The operator's Tx offset, clear of every station heard.
     const OPERATORS_HZ: f64 = 2000.0;
 
@@ -123,18 +142,25 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
         p.message_to_send(A).as_deref() == Some(cq)
     });
     course.sends(cq);
-    course.hears_all(&[ANSWERS.calls()]);
+    course.hears_all(&[ANSWERS_WEAKLY.calls(), ANSWERS.calls()]);
+    is_heard_weaker(&course, &ANSWERS_WEAKLY, &ANSWERS);
     works_caller(&mut course, &ANSWERS, &[]);
     course.sets_auto(false);
     course.ends();
 }
 
-// Auto must answer a caller before spending another period on an unanswered call.
+// Auto must answer a caller before spending another period on an unanswered call, and of two callers
+// the stronger one first, who else goes away.
 // Proves: TC-039-062
 #[test]
 fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_given_up() {
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CALLER: Other = Other::new("DL1XYZ", "JN58", 700.0);
+    /// Calls with the caller, farther, so that the strategy prefers him, and weaker.
+    const WEAK_CALLER: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("ZL1ABC", "RF73", 2000.0)
+    };
     /// Farther than the caller, and does not answer.
     const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
     /// Of the excluded DXCCEntity as the caller is, and calls CQ.
@@ -160,11 +186,15 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
 
     let excluded = EXCLUDED.cq("");
     course.hears_all(&[ANSWERS.cq(""), excluded.clone()]);
-    let on_the_band = [CALLER.calls(), SILENT.cq(""), excluded.clone()];
+    let silent = [SILENT.cq(""), excluded.clone()];
+    let still_calls = with(WEAK_CALLER.calls(), &silent);
+    let on_the_band = with(CALLER.calls(), &still_calls);
     works(&mut course, &ANSWERS, &on_the_band);
     course.hears_all(&on_the_band);
-    let silent = [SILENT.cq(""), excluded.clone()];
-    works_caller(&mut course, &CALLER, &silent);
+    is_heard_weaker(&course, &WEAK_CALLER, &CALLER);
+    works_caller(&mut course, &CALLER, &still_calls);
+    course.hears_all(&still_calls);
+    works_caller(&mut course, &WEAK_CALLER, &silent);
 
     for _ in 0..keys.leave_calls.expect("leaveCalls") {
         course.hears_all(&silent);

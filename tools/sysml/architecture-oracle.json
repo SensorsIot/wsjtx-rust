@@ -299,7 +299,8 @@
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "qsoInProgress"],
       ["startPort.qsoCounts", "qsoCounts"],
-      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"]
+      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"],
+      ["startPort.txOffsetKept", "txOffsetKept"]
     ],
     "ShackEnvironment.shack.stations.ranking": [
       ["rankingPort.ignoreList", "ignoreList"],
@@ -454,7 +455,7 @@
     "WsjtRustPCClock::PCTimePort": {"items": {}},
     "WsjtRustQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WsjtRustQSO::CompletedQSO"], "contestSerialSent": ["out", "WsjtRustQSO::ContestSerialSent"]}},
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
-    "WsjtRustQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WsjtRustQSO::MoveToFreeSlot"], "noFreeSlot": ["in", "WsjtRustQSO::NoFreeSlot"]}},
+    "WsjtRustQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WsjtRustQSO::MoveToFreeSlot"], "moveToRxOffset": ["out", "WsjtRustQSO::MoveToRxOffset"], "noFreeSlot": ["in", "WsjtRustQSO::NoFreeSlot"]}},
     "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "qsoInLogAlready": ["in", "WsjtRustQSO::QSOInLogAlready"]}},
     "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionCompleted": ["in", "WsjtRustQSO::TransmissionCompleted"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
     "WsjtRustQSO::QSOJournalPort": {"items": {"qsoFinished": ["out", "WsjtRustQSO::QSOFinished"]}},

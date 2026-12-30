@@ -168,9 +168,10 @@ pub enum ExchangeFailure {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExchangeTimes {
     /// The longest wait for each single answer of the radio, given to Hamlib as its `timeout`: the
-    /// model's own time (`RegisteredRig::timeout_ms`), at most `exchange_max_ms`. For a Close, and
-    /// for the release and the setting back of the dial before the close of a link, it is also at
-    /// most keying_limits::CLOSING_RELEASE_MAX_MS.
+    /// model's own time (`RegisteredRig::timeout_ms`), at most `exchange_max_ms`. Where a search
+    /// asks the kept place again, it is that time divided by port_search::KEPT_AGAIN_DIVISOR. For a
+    /// Close, and for the release and the setting back of the dial before the close of a link, it is
+    /// also at most keying_limits::CLOSING_RELEASE_MAX_MS.
     pub answer_max_ms: i64,
     /// The latest end of the whole exchange, counted from `begin`.
     pub exchange_max_ms: i64,

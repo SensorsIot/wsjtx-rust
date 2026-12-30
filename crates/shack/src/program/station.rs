@@ -1092,6 +1092,16 @@ impl StationThread {
                 .at_qso(|qso| qso.move_to_free_slot(move_to_free_slot))
                 .err()
                 .map(AnswerItem::NoFreeSlot),
+            StationAct::MoveToRxOffset(move_to_rx_offset) => {
+                let is_kept = self.at_qso(|qso| {
+                    qso.move_to_rx_offset(move_to_rx_offset);
+                    qso.tx_offset_kept()
+                });
+                if is_kept {
+                    self.at_auto(Auto::tx_offset_kept);
+                }
+                None
+            }
             StationAct::HaltQso(halt_qso) => {
                 self.at_qso(|qso| qso.halt_qso(halt_qso));
                 None

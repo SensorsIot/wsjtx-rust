@@ -1239,8 +1239,16 @@ Free:
   group: act
   is: "The operator's request for a quieter Tx offset."
   for: "The operator can leave a busy frequency without searching the waterfall by hand."
-  not: [FreeSlot]
+  not: [FreeSlot, Tx=Rx]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
+
+Tx=Rx:
+  group: act
+  is: "The operator's request to put the Tx offset on the Rx offset."
+  for: "The operator can transmit where he listens, whatever is switched on."
+  not: [Free]
+  source: "WSJT-X (the button that sets the Tx frequency to the Rx frequency); ours keeps the offset
+    and works under Auto"
 
 reply rule:
   group: act

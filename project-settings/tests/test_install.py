@@ -162,7 +162,7 @@ class NextVersion(Case):
     def setUp(self):
         self.pc = PC(self)
 
-    def assert_waits(self, builds=1):
+    def assert_waits(self, builds=0):
         before, output = self.pc.files(own=True), len(self.pc.output)
         self.assertEqual(self.pc.install(), 3)
         after = {path: data for path, data in self.pc.files(own=True).items() if not path.endswith("report.txt")}
@@ -215,10 +215,13 @@ class NextVersion(Case):
                 happens(self.pc)
                 self.assert_waits()
 
-    def test_a_station_that_gets_busy_after_the_first_question_is_not_closed(self):
-        self.pc.install_version()
-        self.pc.at_question["other_callsign"] = [lambda: self.pc.stations["A"].update(on_air=True)]
-        self.assert_waits()
+    def test_a_station_that_gets_busy_after_a_question_is_not_closed(self):
+        for asked_before in (0, 1):   # it gets busy during the build, and directly before the closing
+            with self.subTest(asked_before=asked_before):
+                self.pc = PC(self)
+                self.pc.install_version()
+                self.pc.at_question["other_callsign"] = [lambda: None] * asked_before + [lambda: self.pc.stations["A"].update(on_air=True)]
+                self.assert_waits(builds=1)
 
     def test_auto_goes_on_again_where_it_was_on(self):
         self.pc.install_version()
@@ -322,7 +325,7 @@ class NextVersion(Case):
     def test_a_build_past_its_limit_waits_for_the_next_attempt(self):
         self.pc.install_version()
         self.pc.builder.late = True
-        self.assert_waits()
+        self.assert_waits(builds=1)
         self.assertLess(self.pc.clock.now() - 1000, limits.TOTAL - limits.AFTER_CLOSING)
         self.pc.builder.late = False
         self.assertEqual(self.pc.install(), 0, self.pc.said)
@@ -330,7 +333,7 @@ class NextVersion(Case):
     def test_no_program_is_closed_with_too_little_time_left(self):
         self.pc.install_version()
         self.pc.build_seconds = limits.TOTAL - limits.AFTER_CLOSING + 1
-        self.assert_waits()
+        self.assert_waits(builds=1)
 
     def test_a_program_that_finds_a_file_unusable_as_before_passes(self):
         self.pc.install_version()
