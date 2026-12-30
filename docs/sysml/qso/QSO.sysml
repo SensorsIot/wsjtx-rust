@@ -374,8 +374,8 @@ package WsjtRustQSO {
     port def MessageToSendPort {
         doc /* Written from the QSO's side: the message to send, whether giving up the other station
                is pending, the other station, the own parity the message goes in and requests for a
-               new Tx offset go out; the Tx offset, the start of each transmission and the end of
-               each that has gone out to its end come back. Transmit uses the conjugate. */
+               new Tx offset go out; the Tx offset and the start of each transmission come back.
+               Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute giveUpPending : Boolean {
             doc /* The last call the limit allows has gone out and the QSO still waits for its
@@ -391,19 +391,10 @@ package WsjtRustQSO {
         in item transmissionStarted : TransmissionStarted {
             doc /* A transmission of the message to send started. */
         }
-        in item transmissionCompleted : TransmissionCompleted {
-            doc /* A transmission of the message to send has gone out to its end. */
-        }
     }
 
     item def TransmissionStarted {
         doc /* The start of a transmission, with the message as it goes on the air. */
-        item sentMessage : Message;
-    }
-
-    item def TransmissionCompleted {
-        doc /* A transmission has gone out to its end ('CL-009-03'), with the message of its
-               TransmissionStarted. */
         item sentMessage : Message;
     }
 
@@ -494,8 +485,7 @@ package WsjtRustQSO {
         attribute band : String[0..1];
         attribute freq : String[0..1] {
             doc /* Dial frequency plus Tx offset in MHz. The band is that of the dial frequency
-                   where known. Both values are absent without a dial frequency, with the last
-                   known dial frequency used for completion at the end after RRR. */
+                   where known. Both values are absent without a dial frequency. */
         }
         attribute 'station_callsign' : String;
         attribute 'my_gridsquare' : String[0..1];

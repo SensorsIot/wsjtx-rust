@@ -457,7 +457,7 @@
     "WsjtRustQSO::FoxVerificationPort": {"items": {"answer": ["in", "WsjtRustQSO::FoxVerificationAnswer"], "query": ["out", "WsjtRustQSO::FoxVerificationQuery"]}},
     "WsjtRustQSO::FreeSlotMovePort": {"items": {"moveToFreeSlot": ["out", "WsjtRustQSO::MoveToFreeSlot"], "noFreeSlot": ["in", "WsjtRustQSO::NoFreeSlot"]}},
     "WsjtRustQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WsjtRustQSO::HaltQSO"], "moveToRxOffset": ["out", "WsjtRustQSO::MoveToRxOffset"], "qsoInLogAlready": ["in", "WsjtRustQSO::QSOInLogAlready"]}},
-    "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionCompleted": ["in", "WsjtRustQSO::TransmissionCompleted"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
+    "WsjtRustQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WsjtRustTransmit::SetTxOffset"], "transmissionStarted": ["in", "WsjtRustQSO::TransmissionStarted"]}},
     "WsjtRustQSO::QSOJournalPort": {"items": {"qsoFinished": ["out", "WsjtRustQSO::QSOFinished"]}},
     "WsjtRustQSO::StartPort": {"items": {"callStation": ["out", "WsjtRustQSO::CallStation"],"qsoEnded": ["in", "WsjtRustQSO::QSOEnded"], "startCQ": ["out", "WsjtRustQSO::StartCQ"], "startRefused": ["in", "WsjtRustQSO::StartRefused"]}},
     "WsjtRustRadioController::AudioFramePort": {"items": {"audioFrames": ["out", "WsjtRustRadioController::AudioFrames"]}},

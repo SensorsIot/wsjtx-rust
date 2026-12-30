@@ -6,8 +6,7 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST prepare messages that transmit can pack for the callsigns and activity
              in force. With no special activity, the report is the selected message's SNR within
-             the report range, with a sign and two digits. A new QSO uses RRR for Tx4 in FT8 and
-             RR73 in FT4.
+             the report range, with a sign and two digits. Tx4 says RR73 in FT8 and FT4 alike.
              Field Day and RTTY Roundup need a sendable QSO exchange and EU VHF needs a
              six-character grid locator. A change of activity or QSO exchange updates the active
              messages where they can be made and leaves the prepared texts otherwise. A new grid
@@ -17,7 +16,7 @@ package WsjtRustQSORequirements {
              keeps that serial for the QSO, even across a continuation.
              The station keeps the times of the last transmission start and the last RR73 counted
              or addressed to the shack in a message that started a QSO. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-016'> 'The six messages' {
@@ -68,10 +67,8 @@ package WsjtRustQSORequirements {
              otherCallsign and gives no QSOEnded.
              For the current band and OperatingMode the entry for the station logged last gives
              ranking his grid locator where available and the number of answers even under the
-             Hound. Each transmitted answer adds one. Completion resets the count to zero except
-             for completion at the end after RRR, when the first Tx4 and those repeated directly
-             after his R and report count. */
-        @BuildStatus { build = BuildProgress::built; }
+             Hound. Each transmitted answer adds one. Completion resets the count to zero. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -88,16 +85,14 @@ package WsjtRustQSORequirements {
              For receive, aPrioriContext.step runs from 1 for Tx1 through 5 for Tx5 and is 0 for
              CQ and outside a QSO. The QSO gives startPort the latest received signal report or
              QSO exchange and the band picture the last one sent.
-             The QSO completes when its Tx5 or Tx4 RR73 starts at the corresponding step, or on
-             his 73 at Tx4 once a Tx4 has started. At the Tx4 step a fully transmitted RRR also
-             completes the QSO when it ends, even without his 73. The Hound follows its own
-             completion rule ('CL-024-04'). */
+             The QSO completes when its Tx5 or its Tx4 starts at the corresponding step. The Hound
+             follows its own completion rule ('CL-024-04'). */
         require 'CL-085-02' { in :>> qso = qso; }
         require 'CL-010-28' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
@@ -112,11 +107,11 @@ package WsjtRustQSORequirements {
              Hound ends a CQ. HaltQSO also clears a waiting answer. Ending a QSO alone leaves a
              transmission on the air to finish.
              Except at a start in its place the QSO gives QSOEnded on startPort when ready for a
-             new start, after any log handover. Completion gives logged whatever ended it. Other
-             ends give givenUp, cqCallsMade or halted. */
+             new start, after any log handover. Completion gives logged. Other ends give givenUp,
+             cqCallsMade or halted. */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-50'> 'How a QSO ended given for the journal' {
@@ -124,23 +119,6 @@ package WsjtRustQSORequirements {
         doc /* At each end of a QSO or CQ, including a start in its place, the QSO MUST give the
              shack one QSOFinished with the cause and, for a QSO with a station, the log outcome. */
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-010-045'> 'A QSO whose RRR went out is logged at its end without a 73' {
-        subject shack : WsjtRustShack::Shack;
-        @ForRegressionTests;
-        objective {
-            verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-010-34' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-010-41' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-010-46' { subject :>> qso = shack.stations.qso; }
-            verify 'CL-111-02' { subject :>> qso = shack.stations.qso; }
-            verify WsjtRustTransmitRequirements::'CL-009-03' {
-                subject :>> transmit = shack.stations.transmit; }
-        }
     }
 
     verification <'TC-010-049'>
@@ -243,9 +221,9 @@ package WsjtRustQSORequirements {
              what remains by the count of 'CL-010-44', in calls or, with contest, in the change
              points left up to txChanges, with staying for the contest exception. There 0 can
              still leave one change point to come ('CL-010-45').
-             When giving up leaves the QSO uncompleted, left names the station and the reason
-             until the next accepted start. */
-        @BuildStatus { build = BuildProgress::built; }
+             After giving up, left names the station and the reason until the next accepted
+             start. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
