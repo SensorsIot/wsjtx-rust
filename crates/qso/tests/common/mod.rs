@@ -224,6 +224,10 @@ impl TransmitSeam for Around {
     fn tx_offset_hz(&self) -> f64 {
         self.values.borrow().tx_offset_hz
     }
+    /// The recorder takes every Tx offset.
+    fn tx_offset_range_hz(&self) -> std::ops::RangeInclusive<f64> {
+        0.0..=f64::MAX
+    }
 }
 
 impl ReceiveSeam for Around {

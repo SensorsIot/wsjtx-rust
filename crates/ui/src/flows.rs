@@ -22,8 +22,8 @@ use crate::port::{
 use wsjt_rust_auto::{DropNextStation, NextStation, WaitReason};
 use wsjt_rust_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
-    FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, NoFreeSlot,
-    QSOInLogAlready, SetTxOffset, StartCQ, StartRefused, TxChoice,
+    FoxVerificationResult, HaltQSO, LeaveCount, Leaving, Message, MoveToFreeSlot, MoveToRxOffset,
+    NoFreeSlot, QSOInLogAlready, SetTxOffset, StartCQ, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
@@ -151,6 +151,7 @@ flows! {
         set_rx_offset => SetRxOffset(SetRxOffset),
         set_tx_offset => SetTxOffset(SetTxOffset),
         move_to_free_slot => MoveToFreeSlot(MoveToFreeSlot),
+        move_to_rx_offset => MoveToRxOffset(MoveToRxOffset),
         halt_qso => HaltQso(HaltQSO),
         set_operating_mode => SetOperatingMode(SetOperatingMode),
         set_operating_strategy => SetOperatingStrategy(SetOperatingStrategy),

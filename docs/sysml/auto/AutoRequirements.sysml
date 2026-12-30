@@ -21,8 +21,9 @@ package WsjtRustAutoRequirements {
              at any station blocks contest selection or end, radio settings changes and callsign
              changes across the shack.
              Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
-             ignore waterfall offset requests without a refusal item. Halt QSO, emergency halt,
-             Tune off, Auto off and the other permitted acts of 'CL-119-09' remain available. */
+             ignore waterfall offset requests without a refusal item. Tx=Rx, row selection,
+             cancelling the next station, Halt QSO, emergency halt, Tune off, Auto off and the
+             other permitted acts of 'CL-119-09' remain available. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -184,7 +185,8 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* Except in the Hound, Auto MUST use TxOffsetChoice ('CL-010-47') for its CQ and moves
              even with Hold Tx on. It requests a change from transmit only if the chosen Tx offset
-             differs, leaving the Rx offset alone. With no candidate it retains the last choice. */
+             differs, leaving the Rx offset alone. With no candidate it retains the last choice.
+             While startPort.txOffsetKept is true Auto makes no Tx offset choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::built; }
