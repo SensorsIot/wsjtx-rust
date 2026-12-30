@@ -416,8 +416,8 @@ package WsjtRustRadioControllerRequirements {
              frequencies, marking the desired offer.
              The usual frequency of a band for the station's OperatingMode is the working
              frequency WSJT-X's default list marks preferred, without it the first one the
-             operator added or altered, otherwise none. It is never a DXpedition frequency, one
-             that list names so.
+             operator added or altered, which is one not in that list, otherwise none. It is never
+             a DXpedition frequency, one that list names so.
              Each band with a usual frequency is offered once at it. Beside these stand the
              operator's other added or altered frequencies and, only while the station's
              activityInForce is hound, the DXpedition frequencies. Nothing outside the known
@@ -427,9 +427,9 @@ package WsjtRustRadioControllerRequirements {
              ChooseBand selects the band's usual frequency or an explicit working frequency, also
              while disconnected, or is refused with a BandRefusal.
              A mode change uses the band's usual frequency if it has one, else keeps the desired
-             dial. Neither an edit of the working frequencies nor a change of the offers, as on
-             leaving the Hound, changes by itself the station's band or its desired dial. Turning
-             the radio dial changes neither band nor target. */
+             dial. A change of the offers, as on leaving the Hound, changes by itself neither the
+             station's band nor its desired dial. Turning the radio dial changes neither band nor
+             target. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -439,9 +439,9 @@ package WsjtRustRadioControllerRequirements {
              station's desired dial before a newly attached slice becomes live, without keying. A
              desired dial that is still a working frequency of the station's band and
              OperatingMode survives a radio change, otherwise the band's usual frequency applies
-             if it has one, and a missing target leaves the radio dial alone. A CAT correction
-             fault can leave the slice live but unable to transmit, and a slice that stayed live
-             through link loss need not become live again. */
+             or, if it has none, the desired dial stays. A missing target leaves the radio dial
+             alone. A CAT correction fault can leave the slice live but unable to transmit, and a
+             slice that stayed live through link loss need not become live again. */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
         @BuildStatus { build = BuildProgress::built; }
