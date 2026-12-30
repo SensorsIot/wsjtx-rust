@@ -276,12 +276,14 @@ package WsjtRustQSORequirements {
              limit or an end without a new start. Outside an active QSO or CQ it is absent except
              for a waiting answer ('CL-010-42'). A change of activity alone cannot restart halted
              sending.
-             Outside the Hound the QSO also withdraws messageToSend at the start of a transmission
-             to its station after which, by the counts as they stand, the next judgement can give
-             him up ('CL-010-45'). It comes back at once when he brings progress, otherwise when
-             the QSO has taken the list of a later period than that transmission, complete or not,
-             without giving him up. In between giveUpPending is true. Every earlier unanswered call
-             leaves messageToSend in place. */
+             Outside the Hound the QSO also withdraws messageToSend once the judgement of the
+             period after its newest transmission to its station can give him up ('CL-010-45'), by
+             the counts and the PSK case as they stand. It decides this at the start of that
+             transmission and again at each list of an earlier period taken after it. The message
+             comes back at once when he brings progress, otherwise when the QSO has taken the list
+             of a later period than that transmission, complete or not, without giving him up. In
+             between giveUpPending is true. Every earlier unanswered call leaves messageToSend in
+             place. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
