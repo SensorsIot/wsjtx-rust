@@ -5,7 +5,10 @@ use crate::prelude::*;
 use wsjt_rust_qso::{QSOInLogAlready, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_settings::{OperatingMode, Theme};
-use wsjt_rust_ui::{AnswerItem, StationAct, StationItem, StationValueName, TransmitCondition};
+use wsjt_rust_transmit::TransmitterRefusal;
+use wsjt_rust_ui::{
+    AnswerItem, SetAuto, StationAct, StationItem, StationValueName, TransmitCondition,
+};
 
 /// The box of an element of station A's StationUI in the window it stands in.
 fn place_in(page: &mut Page, window: Window, inside: &str) -> [f64; 4] {
@@ -1053,6 +1056,174 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
     }
     page.click(&a(&act("start_cq")));
     page.assert_no_post();
+}
+
+/// How a button is drawn.
+#[derive(Debug, Clone, PartialEq)]
+struct Look {
+    background: String,
+    text_color: String,
+    border: String,
+    /// A line drawn inside or outside the border.
+    second_line: String,
+    opacity: String,
+    /// The mark around the control the keyboard has reached.
+    has_mark: bool,
+}
+
+/// The look of the button of station A that gives this act.
+#[track_caller]
+fn look_of(page: &mut Page, name: &str) -> Look {
+    let shown = page.eval(&format!(
+        "(() => {{ const s = getComputedStyle(__wsjtRust.one({})); \
+         return [s.backgroundColor, s.color, s.border, s.boxShadow, s.opacity, \
+           String(s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0)]; }})()",
+        quoted(&a(&act(name)))
+    ));
+    let [background, text_color, border, second_line, opacity, has_mark] =
+        <[String; 6]>::try_from(texts_of(shown)).expect("the six texts of a look");
+    Look {
+        background,
+        text_color,
+        border,
+        second_line,
+        opacity,
+        has_mark: has_mark == "true",
+    }
+}
+
+/// The station reports these values, and the page has shown them.
+fn report(page: &mut Page, values: Vec<StationValue>) {
+    page.station(A, values);
+    page.settle();
+}
+
+// The operator must see at a glance whether Auto or a Tune tone is on and whether the SWR fault
+// lasts, or a transmitter runs that he does not expect; a mark left by a click must not pass for on.
+// Proves: TC-007-002
+#[test]
+fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
+    const MOST_TABS: usize = 200;
+    let set_auto = |on| StationAct::SetAuto(SetAuto { on });
+    let auto = a(&act("set_auto"));
+    let mut page = open_base();
+    let off = look_of(&mut page, "halt_qso");
+    let red = look_of(&mut page, "emergency_halt_request").background;
+    assert_ne!(off.background, red, "a button that is off is not red");
+    assert_eq!(
+        off.second_line, "none",
+        "a button that is off has one border"
+    );
+    assert!(!off.has_mark, "a button nobody reached has no mark");
+    assert_eq!(look_of(&mut page, "set_auto"), off, "Auto off at first");
+
+    page.click(&auto);
+    assert_eq!(page.one_post().station_act(), set_auto(true));
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        off,
+        "Auto clicked looks off until the station reports it on"
+    );
+    report(&mut page, vec![StationValue::AutoOn(true)]);
+    let on = look_of(&mut page, "set_auto");
+    assert_ne!(on.background, off.background, "Auto on is filled");
+    assert_ne!(on.background, red, "Auto on does not look like a halt");
+    assert_eq!(on.second_line, "none", "Auto on has no second border");
+    assert!(!on.has_mark, "Auto switched on by a click has no mark");
+    page.press_key("Shift", "ShiftLeft", 16);
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        on,
+        "a further key after the click brings no mark"
+    );
+
+    page.click(&auto);
+    let posts = page.posts();
+    assert_eq!(posts.len(), 2, "one act for each click: {posts:?}");
+    assert_eq!(posts[1].station_act(), set_auto(false));
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        on,
+        "Auto stays filled until the station reports it off"
+    );
+    report(&mut page, vec![StationValue::AutoOn(false)]);
+    assert_eq!(look_of(&mut page, "set_auto"), off, "Auto off again");
+    page.press_key("Shift", "ShiftLeft", 16);
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        off,
+        "a further key makes Auto off look no different"
+    );
+
+    // The click left the focus on Auto: Tab leaves it and comes round to it.
+    let has_focus = format!(
+        "document.activeElement === __wsjtRust.one({})",
+        quoted(&auto)
+    );
+    let mut tabs = 0;
+    loop {
+        page.press_key("Tab", "Tab", 9);
+        tabs += 1;
+        if page.eval(&has_focus) == Json::Bool(true) {
+            break;
+        }
+        assert!(tabs < MOST_TABS, "Tab reaches Auto");
+    }
+    assert!(tabs > 1, "Tab left Auto before it came back");
+    let marked = |look: &Look| Look {
+        has_mark: true,
+        ..look.clone()
+    };
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        marked(&off),
+        "Auto off, reached with Tab, has the mark and no filling"
+    );
+    report(&mut page, vec![StationValue::AutoOn(true)]);
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        marked(&on),
+        "Auto on, reached with Tab, has the mark and its filling"
+    );
+    report(&mut page, vec![StationValue::AutoOn(false)]);
+
+    page.click(&a(&act("set_tune")));
+    page.press_key("Shift", "ShiftLeft", 16);
+    assert_eq!(
+        look_of(&mut page, "set_auto"),
+        off,
+        "a click on Tune takes the mark from Auto"
+    );
+    assert_eq!(
+        look_of(&mut page, "set_tune"),
+        off,
+        "Tune clicked, still off"
+    );
+    report(&mut page, vec![StationValue::TuneOn(true)]);
+    assert_eq!(
+        look_of(&mut page, "set_tune"),
+        on,
+        "Tune on is filled as Auto on"
+    );
+    report(&mut page, vec![StationValue::TuneOn(false)]);
+    assert_eq!(look_of(&mut page, "set_tune"), off, "Tune off again");
+
+    report(
+        &mut page,
+        vec![
+            StationValue::TransmitCondition(TransmitCondition::Halted),
+            StationValue::EmergencyHaltCause(Some(HaltCause::SwrFault)),
+            StationValue::TransmitterRefusal(Some(TransmitterRefusal::SwrFaultLasts)),
+        ],
+    );
+    for tune_on in [false, true, false] {
+        report(&mut page, vec![StationValue::TuneOn(tune_on)]);
+        assert_eq!(
+            look_of(&mut page, "set_tune").background,
+            red,
+            "Tune is red while the SWR fault lasts, Tune on: {tune_on}"
+        );
+    }
 }
 
 /// Station A with one row in Rx Frequency and one period in Band Activity.
