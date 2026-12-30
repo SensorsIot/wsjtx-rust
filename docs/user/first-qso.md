@@ -29,6 +29,9 @@ Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a st
 line,** which shows your callsign first. The program does not answer by itself: until you double-click, it goes
 on calling CQ, and it stops after a number of calls without your answer. Then press **CQ** again.
 
+If several stations call you, the strongest stands on top in **Band Activity**, whatever the strategy or contest.
+[Auto](#let-auto-work) answers it first.
+
 ## Let Auto work
 
 In **Strategy**, choose how the program selects stations. Then press **Auto**; the button now says **Auto on**. The
