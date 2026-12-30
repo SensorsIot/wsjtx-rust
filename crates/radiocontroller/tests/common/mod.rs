@@ -637,6 +637,13 @@ impl World {
         self.run_ms(600);
     }
 
+    /// From now on opening a serial port and reading the PC's serial ports take the times measured
+    /// on issue #1382.
+    pub fn as_measured(&self) {
+        self.radio.set(|r| r.opens_as_measured = true);
+        self.ports.takes(2100);
+    }
+
     pub fn in_service(&mut self) {
         self.rc.shack_in_service_changed(true);
         self.pump();
