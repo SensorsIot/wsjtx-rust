@@ -1,7 +1,8 @@
 //! TC-044-040 'A radio switched on again is found within seconds' ('CL-044-15').
 //!
-//! An Open and a reading of the PC's serial ports take the times measured on issue #1382 here:
-//! without them every search would be quick.
+//! An Open and a reading of the PC's serial ports take the times measured with the product's own
+//! Hamlib, the IC-7300 model and a pair of virtual serial ports (com0com): without them every
+//! search would be quick.
 
 mod common;
 
@@ -206,8 +207,8 @@ fn a_radio_switched_on_again_is_found_within_20_seconds_at_any_moment_of_the_sea
     );
 }
 
-// The radio is in another USB socket, or its rate was changed at the radio: the repeated questions
-// to the kept place must not keep the search from getting there, else it is never found.
+// The radio is in another USB socket, or it is set to another rate: the repeated questions to the
+// kept place must not keep the search from getting there, else it is never found.
 // Proves: TC-044-040
 #[test]
 fn a_radio_at_another_port_or_another_rate_is_found_by_the_first_search() {

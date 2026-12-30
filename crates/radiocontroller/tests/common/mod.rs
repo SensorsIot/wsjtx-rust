@@ -637,8 +637,9 @@ impl World {
         self.run_ms(600);
     }
 
-    /// From now on opening a serial port and reading the PC's serial ports take the times measured
-    /// on issue #1382.
+    /// After this call opening a serial port and reading the PC's serial ports take the times
+    /// measured with the product's own Hamlib, the IC-7300 model and a pair of virtual serial ports
+    /// (com0com).
     pub fn as_measured(&self) {
         self.radio.set(|r| r.opens_as_measured = true);
         self.ports.takes(2100);

@@ -23,11 +23,12 @@ pub const LSB: RadioMode = RadioMode {
 /// The time of an exchange.
 const EXCHANGE_MS: i64 = 5;
 /// With `opens_as_measured`: the time of an Open where the radio answers. With the dial answer after
-/// it, that is the 0.9 s measured on issue #1382.
+/// it, that is 0.9 s, as measured with the product's own Hamlib, the IC-7300 model and a pair of
+/// virtual serial ports (com0com).
 const MEASURED_OPEN_MS: i64 = 890;
 
-/// With `opens_as_measured`: how long Hamlib's call of an Open runs where no radio answers. On issue
-/// #1382 it was measured as 9.6 s with 1000 ms for an answer and as 5.6 s with 500 ms.
+/// With `opens_as_measured`: how long Hamlib's call of an Open runs where no radio answers.
+/// Measured in the same way, it is 9.6 s with 1000 ms for an answer and 5.6 s with 500 ms.
 fn measured_silent_open_ms(answer_max_ms: i64) -> i64 {
     8 * answer_max_ms + 1600
 }
