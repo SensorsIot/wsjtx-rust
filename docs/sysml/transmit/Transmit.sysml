@@ -60,7 +60,8 @@ package WsjtRustTransmit {
                    between transmissions ('CL-009-17'). */
         }
         assert constraint transmitterNeedGiven {
-            transmitterNeed == (if isEmpty(messageToSendPort.messageToSend) ? null
+            transmitterNeed == (if messageToSendPort.giveUpPending ? TransmitterNeed::forQSO
+                else if isEmpty(messageToSendPort.messageToSend) ? null
                 else if isEmpty(messageToSendPort.otherCallsign) ? TransmitterNeed::forCQ
                 else TransmitterNeed::forQSO)
         }
@@ -163,7 +164,8 @@ package WsjtRustTransmit {
     }
 
     enum def TransmitterNeed {
-        doc /* What a station with a message to send needs the transmitter for ('CL-009-17'). */
+        doc /* What a station with a message to send, or with giveUpPending true, needs the
+               transmitter for ('CL-009-17'). */
         enum forCQ;
         enum forQSO;
     }

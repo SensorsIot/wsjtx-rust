@@ -274,10 +274,17 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give transmit messageToSend while sending and withdraw it on a Hound
              limit or an end without a new start. Outside an active QSO or CQ it is absent except
              for a waiting answer ('CL-010-42'). A change of activity alone cannot restart halted
-             sending. */
+             sending.
+             Outside the Hound the QSO also withdraws messageToSend at the start of a transmission
+             to its station after which, by the counts as they stand, the next judgement can give
+             him up ('CL-010-45'). It comes back at once when he brings progress, otherwise when
+             the QSO has taken the list of a later period than that transmission, complete or not,
+             without giving him up. In between giveUpPending is true. Every earlier unanswered call
+             leaves messageToSend in place. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        require 'CL-010-45' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
@@ -378,6 +385,7 @@ package WsjtRustQSORequirements {
             verify 'CL-010-44';
             verify 'CL-010-45';
             verify 'CL-010-46';
+            verify 'CL-010-03';
             verify 'CL-011-04';
         }
     }
