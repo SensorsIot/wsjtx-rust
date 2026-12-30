@@ -285,6 +285,7 @@
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
       ["haltQSOPort.busyWith", "busyWith"],
+      ["haltQSOPort.callsCQ", "callsCQ"],
       ["haltQSOPort.houndLimitReached", "houndLimitReached"],
       ["haltQSOPort.leaveCount", "leaveCount"],
       ["haltQSOPort.left", "left"],

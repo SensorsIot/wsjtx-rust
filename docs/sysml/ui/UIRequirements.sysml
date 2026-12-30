@@ -41,6 +41,7 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-010-16';
+            verify 'CL-037-04' { subject :>> controls = ui.controls; }
             verify 'CL-050-05' { subject :>> controls = ui.controls; }
         }
     }
@@ -249,13 +250,15 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer CQ through the manual selector, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
              fault and the special activity including Hound verification.
+             By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
+             Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
              requested through the agent. Halt QSO stays available. With Auto on the StationUI
              sends DropNextStation before HaltQSO for the single page or agent request and
              returns the HaltQSO answer.
              Log again asks the shack log to resend and reports whether a QSO was available
              without logging another contact. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-050-05'> 'What the station transmits next' {
