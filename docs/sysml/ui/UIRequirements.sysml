@@ -512,11 +512,12 @@ package WsjtRustUIRequirements {
              The operator can enter whole Hz, step offsets or copy one to the other using the
              owners' reported values. Free alone asks the QSO for MoveToFreeSlot and a refusal
              explains why no move was made. These actions start no transmission and are blocked
-             under Auto. */
-        @BuildStatus { build = BuildProgress::built; }
+             under Auto, except that Tx=Rx then goes to Auto ('CL-097-16') and is blocked only
+             in the Hound. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-050-012'> 'The slot at release and a refused move' {
+    verification <'TC-050-012'> 'The slot at release, a refused move and Tx=Rx under Auto' {
         subject waterfall : WsjtRustUI::Waterfall;
         objective { verify 'CL-050-01'; }
     }

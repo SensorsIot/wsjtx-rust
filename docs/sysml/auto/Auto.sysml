@@ -1,6 +1,7 @@
 package WsjtRustAuto {
     doc /* Auto. */
     private import ScalarValues::*;
+    private import ISQ::FrequencyValue;
     private import WstxMarks::*;
     private import WsjtRustQSO::StartPort;
     private import WsjtRustQSO::StartRefusal;
@@ -31,6 +32,9 @@ package WsjtRustAuto {
         port autoStatusPort : AutoStatusPort;
         port bandActivityChoicePort : ~ManualChoicePort;
         port rxFrequencyChoicePort : ~ManualChoicePort;
+        port keepTxOffsetPort : KeepTxOffsetPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         port journalPort : AutoJournalPort {
             @BuildStatus { build = BuildProgress::built; }
         }
@@ -51,8 +55,9 @@ package WsjtRustAuto {
             doc /* Lists left in the CQ pause, absent outside it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The last choice, including an unchanged offset. Absent at switch-on and
-                   from the start of a QSO with a station until Auto makes another choice. */
+            doc /* The last choice, including an unchanged offset. Absent at switch-on,
+                   from the start of a QSO with a station and from an accepted KeepTxOffset
+                   ('CL-097-16') until Auto makes another choice. */
         }
         attribute nextStation : NextStation[0..1] {
             doc /* The waiting choice or its refusal, absent once the call begins. */
@@ -84,6 +89,20 @@ package WsjtRustAuto {
     item def DropNextStation {
         doc /* Cancel the displayed choice, if any. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    port def KeepTxOffsetPort {
+        doc /* Written from Auto's side: the operator's Tx=Rx comes in, and no answer goes back.
+               The waterfall uses the conjugate. */
+        @BuildStatus { build = BuildProgress::planned; }
+        in item keepTxOffset : KeepTxOffset;
+    }
+
+    item def KeepTxOffset {
+        doc /* The operator's request to put the Tx offset on this frequency, the Rx offset he
+               sees, and to leave it there ('CL-097-16'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute frequency : FrequencyValue;
     }
 
     port def AutoJournalPort {

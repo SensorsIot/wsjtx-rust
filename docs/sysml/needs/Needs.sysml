@@ -290,6 +290,7 @@ package WsjtRustNeeds {
         require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
+        require WsjtRustAutoRequirements::'CL-097-16' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustReceiveRequirements::'CL-065-01' {

@@ -953,6 +953,7 @@ package WsjtRustShack {
         bind ui.rxFrequency.autoOn = autoOn;
         bind ui.waterfall.operatingMode = operatingMode;
         bind ui.waterfall.band = band;
+        bind ui.waterfall.activityInForce = activityInForce;
         bind ui.waterfall.autoOn = autoOn;
         bind receive.txOffset = transmit.txOffset;
         bind receive.onAir = transmit.onAir;
@@ -1058,6 +1059,11 @@ package WsjtRustShack {
             to [1] qso.freeSlotMovePort {
             doc /* The QSO receives the move request and can report that no slot is free. */
             @BuildStatus { build = BuildProgress::built; }
+        }
+        connection keepTxOffset connect [1] ui.waterfall.keepTxOffsetPort
+            to [0..1] auto.keepTxOffsetPort {
+            doc /* Auto takes the operator's Tx=Rx. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
             doc /* Controls request Tune or level finding and receive progress and refusals. */
