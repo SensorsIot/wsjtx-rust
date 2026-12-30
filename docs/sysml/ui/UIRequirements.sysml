@@ -246,9 +246,10 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-037-04'> 'The buttons of the controls' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST offer CQ through the manual selector, Tune through transmit,
+        doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
              fault and the special activity including Hound verification.
+             Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
              While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
              requested through the agent. Halt QSO stays available. With Auto on the StationUI
              sends DropNextStation before HaltQSO for the single page or agent request and
@@ -508,15 +509,19 @@ package WsjtRustUIRequirements {
              the Tx offset at the indicated frequency. A plain press on a free slot released on a
              slot requests only the Tx offset at the low end of the slot under the release, even
              after a redraw. Other buttons or combinations request neither offset.
-             The operator can enter whole Hz, step offsets or set the Rx offset to the Tx offset
-             using the owners' reported values. Free asks the QSO for MoveToFreeSlot and a
-             refusal explains why no move was made. Tx=Rx asks the QSO for MoveToRxOffset. These
-             actions start no transmission. Which of them Auto bars stands in 'CL-039-35'. */
+             The operator can enter whole Hz or step offsets using the owners' reported values.
+             Free asks the QSO for MoveToFreeSlot and a refusal explains why no move was made.
+             These actions start no transmission. What Auto bars stands in 'CL-039-35'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-050-012'> 'The slot at release, a refused move and Tx=Rx under Auto' {
-        subject waterfall : WsjtRustUI::Waterfall;
-        objective { verify 'CL-050-01'; }
+    verification <'TC-050-012'>
+    'The slot at release, a refused move, and Tx=Rx by hand and with Auto'
+    {
+        subject ui : WsjtRustUI::StationUI;
+        objective {
+            verify 'CL-050-01' { subject :>> waterfall = ui.waterfall; }
+            verify 'CL-037-04' { subject :>> controls = ui.controls; }
+        }
     }
 }

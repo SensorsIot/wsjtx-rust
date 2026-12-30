@@ -281,6 +281,14 @@ export function buildStationUI(place, letter, act, now, page) {
     { "data-act": "set_auto", "aria-pressed": "false" },
     () => give("set_auto", { on: !isAuto() }),
   );
+  // Never disabled by Auto, unlike its neighbours ('CL-039-35'). It shares the key of the waterfall's
+  // Tx controls, so that all changes of the Tx offset go out in the order they were pressed.
+  const txToRx = press(
+    "Tx=Rx",
+    "Sets the Tx offset to the Rx offset and keeps it there until the next station is called, also while Auto is on. A transmission on the air stays where it is.",
+    { "data-act": "move_to_rx_offset" },
+    () => changeValue("tx_offset", "move_to_rx_offset", {}, true),
+  );
   const tune = press(
     "Tune",
     "Sends a Tune tone, or ends the one that runs.",
@@ -356,7 +364,7 @@ export function buildStationUI(place, letter, act, now, page) {
       activityMark,
       sliceReady,
     ),
-    el("div", { class: "row buttons" }, cq, auto, tune, haltQso, logAgain, erase, halt, settings, help),
+    el("div", { class: "row buttons" }, cq, auto, txToRx, tune, haltQso, logAgain, erase, halt, settings, help),
     txLine,
     autoLine,
     nextLine,
