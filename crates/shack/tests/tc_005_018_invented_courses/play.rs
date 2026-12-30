@@ -753,7 +753,8 @@ impl Player {
         reads.join().unwrap_or(0)
     }
 
-    /// Everything is as before the course, and nobody has anything to do.
+    /// Leaves the program ready for the next course: no page is open, no answer is awaited and no QSO
+    /// runs.
     fn cleans_up(&mut self) {
         self.outside.let_go();
         self.pages.clear();

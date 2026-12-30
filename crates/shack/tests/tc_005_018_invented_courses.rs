@@ -1,5 +1,6 @@
-//! TC-005-018 "Invented courses with faults outside the QSO leave the QSO as it is": the courses. The
-//! Hound's course with a Fox verifier that never answers is in `tc_005_018_fox_verifier`.
+//! TC-005-018 "Invented courses with faults from outside leave the messages of a QSO and their times
+//! alone": the courses. The Hound's course with a Fox verifier that never answers is in
+//! `tc_005_018_fox_verifier`.
 //!
 //! A QSO in FT4 runs on the assembled program while names, spots, reports, downloads, ExternalLogs
 //! and pages do anything at any moment (`invented`), and every message of ours is compared with the
@@ -83,31 +84,35 @@ fn printed(number: u64, course: &Course, how: &str, played: &Played) -> String {
     )
 }
 
-/// The course of this number: played alone, cut down where it breaks a rule so; else after the
-/// courses before it in its program.
-fn played_again(number: u64, references: &References) -> (Option<&'static str>, String) {
+/// The rule the course of this number breaks alone, and the course cut down.
+fn broken_alone(number: u64, references: &References) -> Option<(&'static str, String)> {
     let course = invent(number);
     let alone = played_alone(&course, references);
-    if let Some(broken) = &alone.broken {
-        let short = cut_down(course.clone(), broken.rule, references);
-        let how = if short == course {
-            "as it is"
-        } else {
-            "cut down"
-        };
-        let again = played_alone(&short, references);
-        // A course that breaks the rule only at times is given as it was seen.
-        let text = match again.broken {
-            Some(_) => printed(number, &short, how, &again),
-            None => printed(
-                number,
-                &course,
-                "which breaks the rule only at times",
-                &alone,
-            ),
-        };
-        return (Some(broken.rule), text);
-    }
+    let rule = alone.broken.as_ref()?.rule;
+    let short = cut_down(course.clone(), rule, references);
+    let how = if short == course {
+        "as it is"
+    } else {
+        "cut down"
+    };
+    let again = played_alone(&short, references);
+    // A course that breaks the rule only at times is given as it was seen.
+    let text = match again.broken {
+        Some(_) => printed(number, &short, how, &again),
+        None => printed(
+            number,
+            &course,
+            "which breaks the rule only at times",
+            &alone,
+        ),
+    };
+    Some((rule, text))
+}
+
+/// The course of this number, which breaks nothing alone, after the courses before it in its
+/// program.
+fn after_others(number: u64, references: &References) -> (Option<&'static str>, String) {
+    let course = invent(number);
     let mut player = Player::new();
     let first = (number - 1) / IN_ONE_PROGRAM * IN_ONE_PROGRAM + 1;
     for before in first..number {
@@ -122,9 +127,25 @@ fn played_again(number: u64, references: &References) -> (Option<&'static str>, 
         Some(broken) => (Some(broken.rule), printed(number, &course, how, &after)),
         None => (
             None,
-            printed(number, &course, "which breaks nothing", &alone),
+            printed(number, &course, "which breaks nothing", &after),
         ),
     }
+}
+
+/// The course for the report of a broken rule, of the courses `seen` to break it: the first that
+/// breaks it alone; where none does, the first of all.
+fn reported(rule: &str, seen: &BTreeMap<u64, String>, references: &References) -> String {
+    let alone = |number: &u64| {
+        let (broken, text) = broken_alone(*number, references)?;
+        (broken == rule).then_some(text)
+    };
+    if let Some(text) = seen.keys().find_map(alone) {
+        return format!("the first that breaks it alone, {text}");
+    }
+    let (first, text) = seen.first_key_value().expect("a course broke the rule");
+    let (broken, again) = after_others(*first, references);
+    let text = if broken == Some(rule) { &again } else { text };
+    format!("none breaks it alone; the first, {text}")
 }
 
 /// The number of `course_17` in the arguments of the test.
@@ -154,8 +175,8 @@ struct All {
     /// By the place in KINDS.
     times: BTreeMap<usize, Times>,
     at_the_same_moment: usize,
-    /// For each broken rule the first course that broke it, as it was seen, and how many did.
-    broken: BTreeMap<&'static str, (u64, String, usize)>,
+    /// For each broken rule the courses that broke it by their numbers, as they were seen.
+    broken: BTreeMap<&'static str, BTreeMap<u64, String>>,
 }
 
 impl All {
@@ -178,12 +199,8 @@ impl All {
         self.at_the_same_moment += usize::from(pairs.any(|p| p[0].from_ms == p[1].from_ms));
         if let Some(broken) = &played.broken {
             let text = printed(number, course, "as it was seen", played);
-            let entry = self.broken.entry(broken.rule);
-            let (first, seen, times) = entry.or_insert((number, text.clone(), 0));
-            if number < *first {
-                (*first, *seen) = (number, text);
-            }
-            *times += 1;
+            let seen = self.broken.entry(broken.rule).or_default();
+            seen.insert(number, text);
         }
     }
 
@@ -255,7 +272,10 @@ fn whatever_goes_wrong_beside_it_the_qso_runs_as_undisturbed_and_is_logged_once(
     let begun = Instant::now();
     let references = references();
     if let Some(number) = number_given() {
-        let (broken, text) = played_again(number, &references);
+        let (broken, text) = match broken_alone(number, &references) {
+            Some((rule, text)) => (Some(rule), text),
+            None => after_others(number, &references),
+        };
         println!("{text}");
         assert!(
             broken.is_none(),
@@ -300,10 +320,9 @@ fn whatever_goes_wrong_beside_it_the_qso_runs_as_undisturbed_and_is_logged_once(
     let played: usize = all.stretches.values().sum();
     println!("{played} courses in {} ms", begun.elapsed().as_millis());
     all.print();
-    let reports = all.broken.iter().map(|(rule, (number, seen, times))| {
-        let (again, text) = played_again(*number, &references);
-        let text = if again.is_some() { &text } else { seen };
-        format!("BROKEN RULE: {rule}\nby {times} of {played} courses; the first, {text}")
+    let reports = all.broken.iter().map(|(rule, seen)| {
+        let (times, text) = (seen.len(), reported(rule, seen, &references));
+        format!("BROKEN RULE: {rule}\nby {times} of {played} courses; {text}")
     });
     let reports: Vec<String> = reports.collect();
     assert!(

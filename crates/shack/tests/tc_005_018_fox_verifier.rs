@@ -1,5 +1,5 @@
-//! TC-005-018 "Invented courses with faults outside the QSO leave the QSO as it is": the Hound's
-//! course with a Fox verifier that never answers. The other courses are in
+//! TC-005-018 "Invented courses with faults from outside leave the messages of a QSO and their times
+//! alone": the Hound's course with a Fox verifier that never answers. The other courses are in
 //! `tc_005_018_invented_courses`.
 //!
 //! The product's own FoxVerificationLink asks an address of the test. It gives up after five
