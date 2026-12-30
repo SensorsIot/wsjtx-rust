@@ -326,9 +326,9 @@ package WsjtRustSettings {
         }
         attribute catPlace : CatPlace[0..1] {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
-                   port and serial rate, which the next search asks first ('CL-044-15'); absent at
-                   first. Only the radio controller names it, and a change that gives radio another
-                   value makes it absent ('CL-005-02'). It is no radio setting. */
+                   port and serial rate; 'CL-044-15' says how a search uses it. Absent at first.
+                   Only the radio controller names it, and a change that gives radio another value
+                   makes it absent ('CL-005-02'). It is no radio setting. */
         }
         attribute flexRadioAddress : String[0..1] {
             doc /* The address of the shack's FlexRadio; absent at first, and then the radio is
