@@ -5,6 +5,7 @@
 
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, LeaveMode, OperatingMode};
+use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::adif::field;
@@ -127,7 +128,7 @@ fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
 fn after_the_rrr_a_late_empty_period_brings_it_again_at_once_and_a_late_73_does_not_key_the_radio()
 {
     /// After the start of the own period and before its audio delay.
-    const LATE_MS: i64 = 300;
+    const LATE_MS: i64 = 100;
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
@@ -140,8 +141,13 @@ fn after_the_rrr_a_late_empty_period_brings_it_again_at_once_and_a_late_73_does_
     course.keyed_for_the_messages_only();
 
     course.logs(FIRST.callsign);
-    course.decoded_late(&[FIRST.says("73")], LATE_MS);
+    let own_period = course.decoded_late(&[FIRST.says("73")], LATE_MS);
     logged_at_once(&course, 1);
+    let since_ms = course.program.clock.now() - own_period;
+    assert!(
+        since_ms < start_window::FT8_AUDIO_DELAY_MS,
+        "inconclusive: his 73 counted only {since_ms} ms after the start of the own period"
+    );
     course.sends_nothing(1);
     course.keyed_for_the_messages_only();
     course.ends();
