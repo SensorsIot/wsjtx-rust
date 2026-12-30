@@ -5,7 +5,7 @@
 //! breaks a rule is cut down until nothing more can be left out.
 //!
 //! What the rules expect comes from the messages on the air, the operator's acts and what the QSO
-//! gives its neighbours (the message to send, giveUpPending, the own parity, log entries,
+//! gives its neighbours (the message to send, endPending, the own parity, log entries,
 //! QSOInLogAlready, QSOEnded), never from its state.
 
 mod common;
@@ -36,8 +36,10 @@ const PERIODS: &str = "the shack never sends in the periods of the other station
 const ADDRESSEE: &str =
     "what is sent goes to the station that was clicked, or is the CQ that was asked for";
 const WAIT: &str =
-    "a QSO is without a message only from a call that can be the last one until the \
-                    list of a later period";
+    "a QSO is without a message only from an RRR or a call that can be the last one \
+                    until the list of a later period";
+const RRR_WAITS: &str = "an RRR that has gone out is not ready again before the list of a later \
+                         period, a click on him or another step of the QSO";
 const CLICK: &str = "each click is taken, but for one on the 73 of the station logged last";
 const ONE_ENTRY: &str = "a completed QSO gives one log entry, and nothing else gives one";
 const ENTRY: &str = "a log entry has the right callsign, band, mode and reports";
@@ -94,6 +96,16 @@ enum Does {
     ReceiverGone,
 }
 
+/// The RankedList of a period, as it reaches the QSO.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+enum List {
+    #[default]
+    Missing,
+    /// It counts no unanswered call.
+    Incomplete,
+    Complete,
+}
+
 /// One period.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Period {
@@ -107,8 +119,7 @@ struct Period {
     /// The shack does not transmit in it, or not to the end.
     no_start: bool,
     cut_off: bool,
-    /// Its RankedList reaches the QSO.
-    list: bool,
+    list: List,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -160,16 +171,20 @@ fn invent(number: u64) -> Course {
     ];
     let mut dice = Dice(number.wrapping_mul(0xD134_2543_DE82_EF95));
     let ft4 = dice.percent(30);
-    let list = dice.percent(50);
+    // Where every list is incomplete, no station is given up, and the course goes on longer.
+    let list = match dice.percent(50) {
+        true => List::Complete,
+        false => List::Incomplete,
+    };
     // How much of what is said fits nothing, and how often the operator acts.
     let wild = 10 + dice.below(40);
     let busy = 10 + dice.below(25);
     let length = 12 + dice.below(20);
     let periods = (0..length).map(|_| {
-        let mut period = Period {
-            list,
-            ..Period::default()
-        };
+        let mut period = Period::default();
+        if !dice.percent(12) {
+            period.list = list;
+        }
         for station in 0..CALLS.len() {
             // The operator works mostly the first.
             if !dice.percent(if station == 0 { 75 } else { 35 }) {
@@ -303,8 +318,11 @@ struct Seen {
     in_log_already: usize,
     /// Halts while the answer to a repeat waited for its period.
     halted_answers: usize,
-    /// Calls after which the QSO waited without a message.
+    /// Transmissions after which the QSO waited without a message.
     waits: usize,
+    /// RRRs given back by an incomplete list, and by a list after that of his period was missing.
+    rrr_after_incomplete: usize,
+    rrr_after_missing: usize,
 }
 
 struct Play {
@@ -317,8 +335,10 @@ struct Play {
     ours: [Option<String>; 3],
     asked: For,
     /// The period of the shack's last message to the station of the running QSO, until the list of a
-    /// later period has come.
+    /// later period has come or the operator has clicked him again.
     unjudged: Option<i64>,
+    /// That message is an RRR, and no message of his has changed the step since.
+    rrr_unjudged: bool,
     /// An RRR on the air of a QSO that has not ended, with its period.
     rrr_on_air: Option<(usize, String, i64)>,
     /// The station of the last log entry.
@@ -353,6 +373,7 @@ impl Play {
             ours: Default::default(),
             asked: For::Nobody,
             unjudged: None,
+            rrr_unjudged: false,
             rrr_on_air: None,
             logged_last: None,
             seen: Seen {
@@ -375,11 +396,10 @@ impl Play {
         }
     }
 
-    /// The message the running QSO is at: the one to send, or while it waits for the judgement of its
-    /// last call, that call.
+    /// The message the running QSO is at: the one to send, or while it waits, the one it sent last.
     fn current_text(&self) -> Option<String> {
         self.b.text().or_else(|| match self.asked {
-            For::Station(s) if self.b.qso.give_up_pending() => self.ours[s].clone(),
+            For::Station(s) if self.b.qso.end_pending() => self.ours[s].clone(),
             _ => None,
         })
     }
@@ -500,14 +520,14 @@ impl Play {
         is("report received", received, told.his_report.as_deref())
     }
 
-    fn judge_sending(&self) -> Holds {
-        let pending = self.b.qso.give_up_pending();
+    fn judge_sending(&mut self) -> Holds {
+        let pending = self.b.qso.end_pending();
         let Some(text) = self.b.text() else {
             if pending {
                 let is_with_station = matches!(self.asked, For::Station(_));
                 return hold(is_with_station && self.unjudged.is_some(), WAIT, || {
                     format!(
-                        "it waits, though no call to {:?} is to be judged",
+                        "it waits, though no message to {:?} is to be judged",
                         self.asked
                     )
                 });
@@ -518,6 +538,12 @@ impl Play {
         hold(!pending, WAIT, || format!("it waits with \"{text}\" ready"))?;
         let to_send = |why: &str| format!("\"{text}\" is to be sent{why}");
         let (to, said) = parts(&text);
+        if matches!(self.asked, For::Station(_)) && self.unjudged.is_some() {
+            hold(!self.rrr_unjudged || said != "RRR", RRR_WAITS, || {
+                to_send(" again at once")
+            })?;
+            self.rrr_unjudged = false;
+        }
         let own_grid = &OWN_GRID[..4];
         let (s, follows) = match self.asked {
             For::Nobody => return hold(false, ASKED_FOR, || to_send("")),
@@ -629,6 +655,9 @@ impl Play {
             self.says("  -> refused: he is in the log already");
             return self.judge(Completes::No, Completes::No);
         }
+        // Every start gives the message at once.
+        self.unjudged = None;
+        self.rrr_unjudged = false;
         if goes_on {
             self.judge_log(Completes::No, Completes::No)?;
         } else {
@@ -682,6 +711,7 @@ impl Play {
             For::Station(s) => {
                 self.ours[s] = Some(text.into());
                 self.unjudged = Some(period);
+                self.rrr_unjudged = said == "RRR";
                 let told = &mut self.told[s];
                 if let Some(report) = report_in(said) {
                     told.our_report = Some(report.into());
@@ -697,7 +727,7 @@ impl Play {
             }
         }
         self.b.transmit_of(text, period);
-        self.seen.waits += usize::from(self.b.qso.give_up_pending());
+        self.seen.waits += usize::from(self.b.qso.end_pending());
         self.judge(completes, at_end)
     }
 
@@ -823,21 +853,26 @@ impl Play {
         let at_end = self.at_end();
         self.b.end_period(start);
         self.judge(Completes::No, at_end)?;
-        if period.list {
-            self.ranked_list(start, sends)?;
+        match period.list {
+            List::Missing => {}
+            List::Incomplete => self.ranked_list(start, sends, false)?,
+            List::Complete => self.ranked_list(start, sends, true)?,
         }
         period.end.map_or(Ok(()), |does| self.act(does))
     }
 
     /// The RankedList of a period comes, by which the QSO counts its unanswered calls.
-    fn ranked_list(&mut self, start: i64, transmit_period: bool) -> Holds {
-        self.says("the RankedList of the period comes");
+    fn ranked_list(&mut self, start: i64, transmit_period: bool, complete: bool) -> Holds {
+        self.says(match complete {
+            true => "the RankedList of the period comes",
+            false => "the RankedList of the period comes, incomplete",
+        });
         let list = RankedList {
             period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
                 period_start_ms: T0 + start,
                 first_number: 0,
                 next_number: 0,
-                complete: true,
+                complete,
                 transmit_period,
                 decoded_late: false,
             },
@@ -847,7 +882,16 @@ impl Play {
         };
         let at_end = self.at_end();
         self.b.tell(|q| q.ranked_list(&list));
-        self.unjudged = self.unjudged.filter(|sent| start <= *sent);
+        let judged = self.unjudged.take_if(|sent| start > *sent);
+        // `judge` finds an RRR that does not come back: its QSO is then without a message.
+        if let Some(sent) = judged.filter(|_| self.rrr_unjudged) {
+            self.rrr_unjudged = false;
+            if self.b.text().is_some_and(|text| text.ends_with(" RRR")) {
+                let is_his_period = start == sent + self.b.period_ms();
+                self.seen.rrr_after_incomplete += usize::from(!complete);
+                self.seen.rrr_after_missing += usize::from(!is_his_period);
+            }
+        }
         self.judge(Completes::No, at_end)
     }
 }
@@ -904,7 +948,7 @@ fn with_less(course: &Course, i: usize) -> Vec<Course> {
     without(&|p| p[i].end = None);
     without(&|p| p[i].no_start = false);
     without(&|p| p[i].cut_off = false);
-    without(&|p| p[i].list = false);
+    without(&|p| p[i].list = List::Missing);
     for k in 0..course.periods[i].says.len() {
         without(&|p| {
             p[i].says.remove(k);
@@ -977,6 +1021,8 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
                 sum.in_log_already += seen.in_log_already;
                 sum.halted_answers += seen.halted_answers;
                 sum.waits += seen.waits;
+                sum.rrr_after_incomplete += seen.rrr_after_incomplete;
+                sum.rrr_after_missing += seen.rrr_after_missing;
                 if let Some(broken) = broken {
                     let (first, times) = all.broken.entry(broken.rule).or_insert((number, 0));
                     *first = number.min(*first);
@@ -994,6 +1040,12 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
         reports.is_empty(),
         "whatever happens, the general rules of a QSO must hold\n\n{}",
         reports.join("\n")
+    );
+    // FT4 has no RRR.
+    let in_ft8 = &seen[0];
+    assert!(
+        in_ft8.rrr_after_incomplete > 0 && in_ft8.rrr_after_missing > 0,
+        "inconclusive: no course shows the RRR given back by such lists: {in_ft8:?}"
     );
     for (mode, seen) in ["FT8", "FT4"].into_iter().zip(seen) {
         let occurred = [

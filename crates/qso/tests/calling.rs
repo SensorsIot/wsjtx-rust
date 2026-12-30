@@ -228,7 +228,7 @@ fn the_point_after_the_last_change_ends_the_call() {
 fn waits(b: &Bench, why: &str) {
     assert!(b.active(), "the QSO goes on: {why}");
     assert_eq!(b.text(), None, "{why}");
-    assert!(b.qso.give_up_pending(), "{why}");
+    assert!(b.qso.end_pending(), "{why}");
     let left = b.qso.leave_count();
     assert!(left.is_some(), "the calls left stay shown: {why}");
 }
@@ -237,7 +237,7 @@ fn waits(b: &Bench, why: &str) {
 #[track_caller]
 fn next_call_is_ready(b: &Bench, why: &str) {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA JN47"), "{why}");
-    assert!(!b.qso.give_up_pending(), "{why}");
+    assert!(!b.qso.end_pending(), "{why}");
 }
 
 /// The shack calls HIS, whom it leaves after this many unanswered calls.
@@ -480,7 +480,10 @@ fn the_hound_can_resume_after_both_limits() {
     assert_eq!(b.values.borrow().tx_offset_hz, HZ - 300.0);
     b.transmit();
     b.hear(to_me("RRR"));
-    assert!(b.active());
+    hound_waits(
+        &b,
+        "the Fox's RRR neither completes the QSO nor changes the reply",
+    );
     assert!(b.log.borrow().records().is_empty());
     b.hear(to_me("RR73"));
     b.assert_not_started();
@@ -488,15 +491,76 @@ fn the_hound_can_resume_after_both_limits() {
     assert_eq!(completed(&b.take()).len(), 1);
 }
 
-// Leaving the Hound after a timeout must not put the same reply back on the air.
+/// The Hound has sent its R and report and has no message ready.
+#[track_caller]
+fn hound_waits(b: &Bench, why: &str) {
+    assert!(b.active(), "the QSO goes on: {why}");
+    assert_eq!(b.text(), None, "{why}");
+    assert!(b.qso.end_pending(), "{why}");
+    assert!(!b.hound_limit_reached(), "no limit is reached: {why}");
+}
+
+// A Hound whose reply stays ready keys its transmitter although the Fox's late RR73 has completed the
+// QSO; one whose reply does not come back stays silent, and the QSO with the DXpedition is lost.
+// Proves: TC-010-052
+#[test]
+fn the_hounds_reply_comes_back_only_with_the_list_of_the_foxs_period_and_not_before_a_late_rr73() {
+    let mut b = Bench::under(Activity::Hound);
+    b.call(to_me("-12"));
+    let reply = Some("K1ABC HB9BLA R-07");
+    for complete in [false, true] {
+        assert_eq!(b.text().as_deref(), reply);
+        let sent = b.transmit();
+        hound_waits(&b, "the reply has started");
+        list(&mut b, sent, true);
+        hound_waits(&b, "the list of its own period says nothing of the Fox");
+        let his_period = sent + b.period_ms();
+        b.to(his_period + b.period_ms());
+        hound_waits(
+            &b,
+            "the next own period begins before the Fox's list is there",
+        );
+        list(&mut b, his_period, complete);
+        assert_eq!(
+            b.text().as_deref(),
+            reply,
+            "the Fox's list is there, complete: {complete}"
+        );
+        assert!(!b.qso.end_pending());
+    }
+
+    let his_period = b.transmit() + b.period_ms();
+    b.to(his_period + b.period_ms() + 300);
+    hound_waits(&b, "the Fox's period is not decoded yet");
+    b.take();
+    b.hear_of(to_me("RR73"), his_period);
+    b.assert_not_started();
+    assert!(!b.qso.end_pending());
+    let calls = b.take();
+    let is_ready = |call: &Call| matches!(call, Call::Message(Some(_), ..));
+    assert!(
+        !calls.iter().any(is_ready),
+        "no message is given after the Fox's RR73: {calls:?}"
+    );
+    assert_eq!(completed(&calls).len(), 1);
+    assert_eq!(b.log.borrow().records().len(), 1);
+}
+
+// Leaving the Hound after a timeout must not put the same reply back on the air, and a Hound at its
+// limit no longer waits: it would hold the transmitter against the other stations without end.
 // Proves: TC-010-052
 #[test]
 fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
     let mut b = Bench::under(Activity::Hound);
     b.call(to_me("-12"));
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
-    b.to(b.now() + 11 * b.period_ms());
+    let limit = b.now() + 11 * b.period_ms();
+    b.transmit();
+    b.to(limit - 1);
+    hound_waits(&b, "no list has come since the reply");
+    b.to(limit);
     assert!(b.hound_limit_reached());
+    assert!(!b.qso.end_pending(), "the limit ends the wait");
     b.set_activity(Activity::None);
     assert_eq!(b.text(), None);
     let period = b.next_period(Even);

@@ -4084,8 +4084,10 @@ impl TestProgram {
         self.on_air_with(letter, "our Tx4 on the air", is_tx4);
         let end = format!("{own} {OTHER} 73");
         let end = [signal::signal(&end, 1200.0).snr(-5.0)];
+        // After an RRR nothing is to send while the QSO waits for his 73: only without him it ended.
         self.called_until("the QSO ended", mode, &end, |p, _| {
-            p.message_to_send(letter).is_none() && !p.on_air(letter)
+            let is_over = p.message_to_send(letter).is_none() && p.other_callsign(letter).is_none();
+            is_over && !p.on_air(letter)
         });
     }
 
