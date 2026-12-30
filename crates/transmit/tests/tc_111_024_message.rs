@@ -32,7 +32,7 @@ fn a_message_needs_permission_and_approval() {
     b.tell(|t| t.own_parity_changed(PeriodParity::Even));
     b.tell(|t| t.slice_live_changed(true));
     b.to(0);
-    b.tell(|t| t.message_to_send_changed(Some(CQ.into()), None));
+    b.tell(|t| t.message_to_send_changed(Some(CQ.into()), false, None));
     b.to(500);
     assert_eq!(b.take(), [Call::Need(Some(TransmitterNeed::ForCq))]);
     b.message(TEXT);
@@ -40,7 +40,7 @@ fn a_message_needs_permission_and_approval() {
     b.tell(|t| t.transmit_allowed_changed(true));
     b.to(1000);
     assert_eq!(b.take_course(), [request(1500.0)]);
-    b.tell(|t| t.message_to_send_changed(None, None));
+    b.tell(|t| t.message_to_send_changed(None, false, None));
     assert_eq!(b.take(), [Call::Need(None), RELEASE]);
     b.approve(0);
     assert_eq!(b.take(), [RELEASE]);
@@ -104,7 +104,7 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     );
 
     b.message(TEXT);
-    b.tell(|t| t.message_to_send_changed(None, None));
+    b.tell(|t| t.message_to_send_changed(None, false, None));
     b.tell(|t| t.own_parity_changed(PeriodParity::Odd));
     b.tell(|t| t.operating_mode_changed(Ft4));
     assert_eq!(b.take(), [Call::Need(None)]);
@@ -127,6 +127,39 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     assert_eq!(b.take(), [RELEASE, Call::Completed(sent)]);
     assert_eq!(b.journal(), [ended(ForMessage, RanToEnd)]);
     assert!(!b.transmit.on_air());
+}
+
+// While the station listens for the answer to its last call, no other station of the shack may
+// transmit over that answer, and its own transmitter must stay off until it is known what to send.
+// Proves: TC-111-024
+#[test]
+fn a_message_withdrawn_during_the_last_call_keeps_the_need_and_asks_for_nothing_while_it_listens() {
+    let mut b = Bench::on_the_air(Ft8);
+    b.take();
+    b.journal();
+    b.tell(|t| t.message_to_send_changed(None, true, Some(HIS.into())));
+    b.to(13_140);
+    assert!(b.transmit.on_air(), "the last call goes out to its end");
+    b.tell(|t| t.audio_ended(AudioEnded));
+    assert!(
+        matches!(b.take().as_slice(), [RELEASE, Call::Completed(_)]),
+        "the call on the air ends as every other, and the need stays"
+    );
+    assert_eq!(b.journal(), [ended(ForMessage, RanToEnd)]);
+
+    // His whole period and the start of the next own one.
+    b.to(31_000);
+    assert_eq!(
+        b.take(),
+        [],
+        "it still needs the transmitter for the QSO and does not ask for it"
+    );
+    b.tell(|t| t.message_to_send_changed(None, false, None));
+    assert_eq!(
+        b.take(),
+        [Call::Need(None)],
+        "given up, it leaves the transmitter to the others"
+    );
 }
 
 // A split already set at the radio must keep the message on frequency through an offset change.

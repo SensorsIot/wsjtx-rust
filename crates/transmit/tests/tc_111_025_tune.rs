@@ -46,7 +46,7 @@ fn only_a_live_free_station_can_start_a_tone_in_range() {
     b.tell(|t| t.set_tune(outside));
     assert_eq!(b.transmit.refusal(), Some(Busy));
     assert_eq!(b.journal(), [refused(ForTune, Busy)]);
-    b.tell(|t| t.message_to_send_changed(None, None));
+    b.tell(|t| t.message_to_send_changed(None, false, None));
     assert_eq!(b.take(), [Call::Need(None)]);
     b.tell(|t| t.set_tune(outside));
     assert_eq!(b.transmit.refusal(), Some(FrequencyOutOfRange));

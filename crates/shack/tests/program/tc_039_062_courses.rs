@@ -30,9 +30,15 @@ pub fn works(course: &mut Course, other: &Other, also: &[Signal]) {
 /// The same on this CQ of his.
 #[track_caller]
 fn works_on(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
+    course.sends(&format!("{} K1ABC FN42", other.callsign));
+    works_called(course, other, cq, also);
+}
+
+/// The rest of a QSO whose other station has been called on this CQ, from his answer on.
+#[track_caller]
+fn works_called(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
     let call = other.callsign;
     let report = course.report_for(&cq.text);
-    course.sends(&format!("{call} K1ABC FN42"));
     course.hears_all(&with(other.says("-10"), also));
     course.sends(&format!("{call} K1ABC R{report}"));
     course.hears_all(&with(other.says("RR73"), also));
@@ -423,6 +429,35 @@ fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_nex
         course.hears_all(&next);
     }
     the_next_one_is_worked(course, &[]);
+}
+
+/// On a slow PC the last list comes after the next own period has begun. Else the radio is keyed
+/// there twice, first for the station given up, or the next one is called a period later.
+// Proves: TC-039-062
+#[test]
+fn a_late_list_that_gives_a_station_up_keys_the_radio_once_for_the_next_one_in_that_period() {
+    /// The farther of the two, so called first; he is heard no more.
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    course.sets_auto(true);
+    let next = [NEXT.cq("")];
+    course.hears_all(&with(SILENT.cq(""), &next));
+    for _ in 1..4 {
+        course.sends("JA1ABC K1ABC FN42");
+        course.hears_all(&next);
+    }
+    course.sends("JA1ABC K1ABC FN42");
+    // Let go as the own period begins: a call that is ready is keyed now, and has no tone yet.
+    let own_period = course.decoded_late(&next, 0);
+    course.sends("W9XYZ K1ABC FN42");
+    course.sent_in(own_period);
+    course.keyed_for_the_messages_only();
+    works_called(&mut course, &NEXT, &next[0], &[]);
+    course.sets_auto(false);
+    course.ends();
 }
 
 /// Else a rare station, which works many callers and often two at a time, is left before our turn

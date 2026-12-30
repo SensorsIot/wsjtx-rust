@@ -886,7 +886,7 @@ impl World {
         self.transmit(letter, |t| {
             t.own_parity_changed(parity);
             t.transmit_allowed_changed(true);
-            t.message_to_send_changed(Some(text), other);
+            t.message_to_send_changed(Some(text), false, other);
         });
     }
 

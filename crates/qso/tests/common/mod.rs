@@ -58,8 +58,8 @@ pub const DIAL_HZ: f64 = 14_074_000.0;
 /// One call the QSO made, in the order of all of them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Call {
-    /// messageToSend with otherCallsign.
-    Message(Option<String>, Option<String>),
+    /// messageToSend with giveUpPending and otherCallsign.
+    Message(Option<String>, bool, Option<String>),
     OwnParity(PeriodParity),
     SetTxOffset(f64),
     SetRxOffset(f64),
@@ -71,7 +71,7 @@ pub enum Call {
 }
 
 pub fn message_call(text: &str, to: Option<&str>) -> Call {
-    Call::Message(Some(text.into()), to.map(String::from))
+    Call::Message(Some(text.into()), false, to.map(String::from))
 }
 
 /// What the station, the radio and transmit give the QSO.
@@ -212,8 +212,13 @@ impl SelectorSeam for Around {
 }
 
 impl TransmitSeam for Around {
-    fn message_to_send_changed(&mut self, message: Option<String>, other: Option<String>) {
-        self.push(Call::Message(message, other));
+    fn message_to_send_changed(
+        &mut self,
+        message: Option<String>,
+        give_up_pending: bool,
+        other: Option<String>,
+    ) {
+        self.push(Call::Message(message, give_up_pending, other));
     }
     fn own_parity_changed(&mut self, own_parity: PeriodParity) {
         self.push(Call::OwnParity(own_parity));
@@ -347,8 +352,8 @@ pub struct Bench {
     context: Rc<RefCell<rx::APrioriContext>>,
     context_told: Rc<Cell<bool>>,
     pub log: Rc<RefCell<ShackLog>>,
-    /// The latest messageToSend and otherCallsign transmit was given.
-    given: (Option<String>, Option<String>),
+    /// The latest messageToSend, giveUpPending and otherCallsign transmit was given.
+    given: (Option<String>, bool, Option<String>),
     clock: SharedMs,
     passed: SharedMs,
     messages: u32,
@@ -466,7 +471,7 @@ impl Bench {
             context,
             context_told: around.context_told,
             log: around.log,
-            given: (None, None),
+            given: (None, false, None),
             clock,
             passed,
             messages: 0,
@@ -515,7 +520,9 @@ impl Bench {
         self.handed_on += new.len();
         for call in new {
             match call {
-                Call::Message(message, other) => self.given = (message, other),
+                Call::Message(message, give_up_pending, other) => {
+                    self.given = (message, give_up_pending, other);
+                }
                 Call::SetTxOffset(hz) => self.values.borrow_mut().tx_offset_hz = hz.round(),
                 Call::SetRxOffset(frequency_hz) => {
                     let item = rx::SetRxOffset { frequency_hz };
@@ -534,7 +541,8 @@ impl Bench {
         if self.context_told.replace(false) {
             self.receive.borrow_mut().a_priori_context_changed();
         }
-        let now = (self.text(), self.qso.a_priori_context().other_callsign);
+        let pending = self.qso.give_up_pending();
+        let now = (self.text(), pending, self.other());
         assert_eq!(self.given, now, "transmit has the QSO's message to send");
         // 'CL-111-10': a limit is reached only in an active QSO whose sending it has halted.
         if self.hound_limit_reached() {
