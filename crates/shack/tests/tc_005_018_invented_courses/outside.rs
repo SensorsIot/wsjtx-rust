@@ -26,12 +26,6 @@ use wsjt_rust_shacklog::{LinkOpening, UdpLink, UdpOpening, UdpSeam};
 use crate::common::program::{free_port, TestPace};
 use crate::common::TestClock;
 
-/// A name that nobody has. The thread that resolves it waits on the test clock, for as many ms as the
-/// port says: so product code that holds a NameResolutionSeam can be made slow, on any thread.
-pub const WAITS: &str = "waits-on-the-test-clock";
-/// The same for product code that holds an UdpLink: a datagram of this text, a space and the ms.
-const WAITS_AT_SEND: &str = WAITS;
-
 /// The ports of the ExternalLogs. The first is there in every course.
 pub const LOG: u16 = 2237;
 pub const SECOND_LOG: u16 = 2238;
@@ -358,12 +352,8 @@ impl Outside {
 }
 
 impl NameResolutionSeam for Outside {
-    fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
+    fn resolve(&self, host: &str, _: u16) -> io::Result<Vec<SocketAddr>> {
         let no_answer = || io::Error::new(io::ErrorKind::NotFound, host.to_owned());
-        if host == WAITS {
-            self.waits(port.into());
-            return Err(no_answer());
-        }
         let course = self.0.let_go.load(Ordering::SeqCst);
         let is_collector = host == COLLECTOR_HOST;
         let (answer, address) = {
@@ -544,13 +534,7 @@ impl UdpOpening for Log {
 }
 
 impl UdpLink for Log {
-    fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
-        let text = std::str::from_utf8(datagram).ok();
-        let ms = text.and_then(|text| text.strip_prefix(WAITS_AT_SEND)?.trim().parse().ok());
-        if let Some(ms) = ms {
-            self.outside.waits(ms);
-            return Ok(());
-        }
+    fn send(&mut self, _: &[u8]) -> io::Result<()> {
         let mut state = self.outside.state();
         if state.log_refuses {
             state.refused_datagrams += 1;

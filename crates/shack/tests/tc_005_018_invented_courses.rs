@@ -192,7 +192,7 @@ impl All {
             times.all += 1;
             times.in_transmission += usize::from(effect.in_transmission);
             times.between_messages += usize::from(effect.between_messages);
-            times.alone += usize::from(effects.len() == 1);
+            times.alone += usize::from(course.things.len() == 1);
             times.with_others += usize::from(with_others);
         }
         let mut pairs = effects.windows(2);
