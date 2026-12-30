@@ -68,7 +68,7 @@
 //                                       ignored, alerts, close; yes, no and cancel in a question;
 //                                       rx_offset and tx_offset (the fields, which carry
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
-//                                       tx_minus, tx_plus, rx_equals_tx; zero, gain, speed,
+//                                       tx_minus, tx_plus; zero, gain, speed,
 //                                       divider; import_log, export_adif, export_cabrillo,
 //                                       refresh_audio, copy, delete, save, factory_reset;
 //                                       highlight_on, highlight_background, highlight_up,

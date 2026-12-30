@@ -355,7 +355,8 @@ package WsjtRustQSORequirements {
              it.
              A request that transmit does not take ('CL-009-03') starts no keeping and leaves one
              that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
-             unchanged. */
+             unchanged. The QSO takes each MoveToRxOffset and MoveToFreeSlot to its end before
+             the next of either. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
