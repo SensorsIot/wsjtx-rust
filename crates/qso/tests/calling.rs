@@ -9,7 +9,7 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_ranking::band_picture as rp;
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
-use wsjt_rust_ranking::{receive::PeriodDecoded, RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{RankedMessage, RankingResultKind};
 use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::LeaveMode;
 
@@ -53,7 +53,7 @@ fn cq_stops_at_the_last_start_without_waiting_for_a_list() {
 }
 
 fn list(b: &mut Bench, period: i64, complete: bool) {
-    list_of(b, period, complete, vec![]);
+    b.list(period, complete, Vec::new());
 }
 
 /// The CQ of a station as ranking gives it.
@@ -108,23 +108,7 @@ fn list_of(b: &mut Bench, period: i64, complete: bool, cqs: Vec<(&str, &str)>) {
         highlight_class: None,
     };
     let ranked_messages = (1..).zip(cqs).map(ranked).collect();
-    // A late list comes now.
-    b.to((period + b.period_ms()).max(b.now()));
-    b.end_period(period);
-    let ranked = RankedList {
-        period_decoded: PeriodDecoded {
-            period_start_ms: T0 + period,
-            first_number: 0,
-            next_number: 0,
-            complete,
-            transmit_period: false,
-            decoded_late: false,
-        },
-        ranked_messages,
-        off_band: false,
-        tally: None,
-    };
-    b.tell(|q| q.ranked_list(&ranked));
+    b.list(period, complete, ranked_messages);
 }
 
 fn unanswered(b: &mut Bench) {

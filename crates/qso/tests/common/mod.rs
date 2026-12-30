@@ -30,6 +30,7 @@ use std::rc::Rc;
 
 use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
 use wsjt_rust_qso::*;
+use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::{builtin_operating_strategies, Contest, OperatingStrategy, SettingChange};
 use wsjt_rust_shacklog::ShackLog;
@@ -655,6 +656,26 @@ impl Bench {
             self.give_period_decoded(start);
             self.decoded_to = start + length;
         }
+    }
+
+    /// The RankedList of the period that starts at `period`, at its end; a late one comes now.
+    pub fn list(&mut self, period: i64, complete: bool, ranked_messages: Vec<RankedMessage>) {
+        self.to((period + self.period_ms()).max(self.now()));
+        self.end_period(period);
+        let list = RankedList {
+            period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
+                period_start_ms: T0 + period,
+                first_number: 0,
+                next_number: 0,
+                complete,
+                transmit_period: false,
+                decoded_late: false,
+            },
+            ranked_messages,
+            off_band: false,
+            tally: None,
+        };
+        self.tell(|q| q.ranked_list(&list));
     }
 
     /// The PeriodDecoded of every period that ended before now.
