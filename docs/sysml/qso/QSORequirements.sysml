@@ -131,6 +131,7 @@ package WsjtRustQSORequirements {
         @ForRegressionTests;
         objective {
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-03' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-34' { subject :>> qso = shack.stations.qso; }
@@ -196,10 +197,11 @@ package WsjtRustQSORequirements {
              the message he was called on and in periods without a call of the shack. An unresolved
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
-             Progress is a change of messageToSend text since the start or last list. Progress or
-             a fresh call resets unanswered calls and change points. A change of selection or
-             leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress; its own limits stand in 'CL-111-10'.
+             Progress is a change of messageToSend text since the start or last list; its
+             withdrawal and return by 'CL-010-03' are none. Progress or a fresh call resets
+             unanswered calls and change points. A change of selection or leaving the Hound resets
+             them too and retains whether he answered. The Hound can show progress; its own limits
+             stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
@@ -274,10 +276,17 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give transmit messageToSend while sending and withdraw it on a Hound
              limit or an end without a new start. Outside an active QSO or CQ it is absent except
              for a waiting answer ('CL-010-42'). A change of activity alone cannot restart halted
-             sending. */
+             sending.
+             The QSO also withdraws messageToSend at the start of a transmission after which the
+             other station's next message can complete the QSO without another transmission of the
+             shack: a Tx4 RRR at the Tx4 step outside the Hound ('CL-010-02') and the Hound's Tx3
+             ('CL-024-04'). It gives a message again at once when a message of his changes the
+             step, otherwise when it has taken the list of a period later than that of the
+             transmission, complete or not, and the QSO goes on. In between endPending is true; a
+             Hound limit and the end of the QSO also make it false. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
