@@ -333,18 +333,45 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-010-53'> 'The Tx offset stays where Tx=Rx put it until the next station' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* At MoveToRxOffset the QSO MUST ask transmit to put the Tx offset on the Rx offset,
+             in every activity and with Auto on or off, and keep it there (txOffsetKept) until
+             the next accepted CallStation, including one that gives only an answer to a repeat.
+             That start chooses the Tx offset by 'CL-010-11'. StartCQ, the end of a QSO or CQ and
+             switching Auto on or off leave the keeping in place. Another Tx offset chosen by the
+             operator or set by the Fox's report ('CL-024-04') ends it.
+             While it lasts, this goes before Auto's choices ('CL-039-09', 'CL-097-05',
+             'CL-097-13') and the Hound's higher offset for Tx1. The request leaves the Rx
+             offset, parity, QSO and Auto unchanged. With the Rx offset outside TxOffsetRange it
+             changes nothing. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-010-056'> 'Tx=Rx does the same by hand and with Auto' {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-010-53' { subject :>> qso = station.qso; }
+            verify 'CL-024-04' { subject :>> qso = station.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-09' { subject :>> auto = station.auto; }
+            verify WsjtRustTransmitRequirements::'CL-009-03' {
+                subject :>> transmit = station.transmit; }
+        }
+    }
+
     requirement <'CL-024-04'> 'The Hound' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The FT8 Hound MUST send only Tx1 or Tx3 in odd periods and end a running CQ on entry.
              It refuses a start on an odd period or another Hound's R and signal report.
-             For Tx1 below the calling range the QSO asks transmit for a higher offset. His report
-             to the shack calls for Tx3 from its SNR and a Tx offset at his frequency or displaced
-             on a repeat.
+             For Tx1 below the calling range the QSO asks transmit for a higher offset unless
+             txOffsetKept is true. His report to the shack calls for Tx3 from its SNR and a Tx
+             offset at his frequency or displaced on a repeat.
              The Fox's RR73 addressed to the shack completes the QSO even in a multi-message. RRR
              does not. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-024-07' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-10'> 'The Hound\'s limits' {

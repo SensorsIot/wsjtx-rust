@@ -1245,8 +1245,8 @@ Free:
 Tx=Rx:
   group: act
   is: "The operator's request to put the Tx offset on the Rx offset."
-  for: "The operator can transmit where he listens, also to help Auto with a difficult station."
-  limits: "With Auto on, Auto keeps that Tx offset for the present station or CQ."
+  for: "The operator can transmit where he listens, whatever is switched on."
+  limits: "The Tx offset stays there until the next station is started."
   not: [Free]
   source: "ours"
 

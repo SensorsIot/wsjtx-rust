@@ -20,10 +20,10 @@ package WsjtRustAutoRequirements {
              operator and agent cannot clear its alerts, start Tune or request level finding. Auto
              at any station blocks contest selection or end, radio settings changes and callsign
              changes across the shack.
-             Double-clicks go to Auto, and so does Tx=Rx ('CL-097-16'). StationUI holds back CQ
-             and Free, and receive and transmit ignore waterfall offset requests without a
-             refusal item. Halt QSO, emergency halt, Tune off, Auto off and the other permitted
-             acts of 'CL-119-09' remain available. */
+             Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
+             ignore waterfall offset requests without a refusal item. Tx=Rx, Halt QSO, emergency
+             halt, Tune off, Auto off and the other permitted acts of 'CL-119-09' remain
+             available. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -183,10 +183,11 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* Except in the Hound, Auto MUST use TxOffsetChoice ('CL-010-47') for its CQ and moves
              even with Hold Tx on. It requests a change from transmit only if the chosen Tx offset
-             differs, leaving the Rx offset alone. With no candidate it retains the last choice. */
+             differs, leaving the Rx offset alone. With no candidate it retains the last choice.
+             While startPort.txOffsetKept is true Auto makes no Tx offset choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-05'>
@@ -214,28 +215,6 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-097-16'> 'Auto keeps the Tx offset of Tx=Rx for its station or CQ' {
-        subject auto : WsjtRustAuto::Auto;
-        doc /* At KeepTxOffset, Auto MUST ask transmit for the given Tx offset and make no Tx
-             offset choice of its own until its work with the station it calls or works has ended
-             or, during its CQ, until a station answers or the CQ ends. Until then this goes
-             before 'CL-097-05' and 'CL-097-13'.
-             While Auto neither calls or works a station nor calls CQ, it asks once and keeps
-             nothing. In the Hound, or for a frequency outside TxOffsetRange, the request changes
-             nothing. */
-        @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-039-073'> 'Tx=Rx under Auto holds for this station' {
-        subject station : WsjtRustShack::OwnStation;
-        @ForRegressionTests;
-        objective {
-            verify 'CL-097-16' { subject :>> auto = station.auto; }
-            verify WsjtRustTransmitRequirements::'CL-009-03' {
-                subject :>> transmit = station.transmit; }
-        }
-    }
-
     verification <'TC-039-069'> 'Auto leaves an unanswered call for a station calling the shack' {
         subject auto : WsjtRustAuto::Auto;
         objective { verify 'CL-039-36'; }
@@ -247,7 +226,6 @@ package WsjtRustAutoRequirements {
             verify 'CL-039-09';
             verify 'CL-097-05';
             verify 'CL-097-13';
-            verify 'CL-097-16';
         }
     }
 }

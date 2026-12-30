@@ -186,6 +186,8 @@ package WsjtRustNeeds {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
         require WsjtRustQSORequirements::'CL-010-35' {
             in :>> qso = environment.shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-53' {
+            in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
@@ -290,7 +292,6 @@ package WsjtRustNeeds {
         require WsjtRustAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
-        require WsjtRustAutoRequirements::'CL-097-16' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
         require WsjtRustReceiveRequirements::'CL-065-01' {

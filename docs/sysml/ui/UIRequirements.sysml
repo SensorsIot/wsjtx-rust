@@ -509,11 +509,11 @@ package WsjtRustUIRequirements {
              the Tx offset at the indicated frequency. A plain press on a free slot released on a
              slot requests only the Tx offset at the low end of the slot under the release, even
              after a redraw. Other buttons or combinations request neither offset.
-             The operator can enter whole Hz, step offsets or copy one to the other using the
-             owners' reported values. Free alone asks the QSO for MoveToFreeSlot and a refusal
-             explains why no move was made. These actions start no transmission and are blocked
-             under Auto, except that Tx=Rx then goes to Auto ('CL-097-16') and is blocked only
-             in the Hound. */
+             The operator can enter whole Hz, step offsets or copy the Tx offset to the Rx offset
+             using the owners' reported values. Free asks the QSO for MoveToFreeSlot and a
+             refusal explains why no move was made. Tx=Rx asks the QSO for MoveToRxOffset, with
+             Auto on or off. These actions start no transmission and all but Tx=Rx are blocked
+             under Auto. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

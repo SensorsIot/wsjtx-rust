@@ -31,7 +31,6 @@ package WsjtRustUI {
     private import WsjtRustBandPicture::RxFrequencyPort;
     private import WsjtRustBandPicture::SpotReceiver;
     private import WsjtRustAuto::AutoStatusPort;
-    private import WsjtRustAuto::KeepTxOffsetPort;
     private import WsjtRustShackLog::LogFilePort;
     private import WsjtRustShackLog::LogAgainPort;
     private import WsjtRustShackLog::DXCallPort;
@@ -129,14 +128,8 @@ package WsjtRustUI {
         port receiveWaterfallPort : ~ReceiveWaterfallPort;
         port txOffsetPort : ~TxOffsetPort;
         port freeSlotMovePort : FreeSlotMovePort;
-        port keepTxOffsetPort : ~KeepTxOffsetPort {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
-        attribute activityInForce : Activity {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
         attribute displayLevels : DisplayLevels;
