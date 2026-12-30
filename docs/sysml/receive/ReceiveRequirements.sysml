@@ -142,19 +142,18 @@ package WsjtRustReceiveRequirements {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST give Auto, the QSO and the waterfall one freeSlotStatus, absent
              without ready audio or before the first build. A new source starts with no free
-             offset. The judgement is refreshed at period boundaries, as relevant results
-             arrive and on changes of source, mode, dial, QSO activity or active QSO parity.
+             offset.
              With an active QSO the receive parity is opposite ownParity, otherwise it is the
              current parity. Only when that parity lacks evidence may the other alone supply
              it.
              Evidence comes from recent received periods with unflattened rows, starting no
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
-             before a dial is known. The period in progress counts only with a complete result,
-             and transmit periods and marked rows are excluded.
-             Each grid offset in FreeSlotRange gives the highest measured level above the local
-             floor in dB and whether its signal overlaps a decoded station ('CL-007-13').
-             Missing level means no evidence and no free offset. Free offsets require quiet
-             audio and no such overlap.
+             before a dial is known. Transmit periods and marked rows are excluded.
+             Each grid offset in FreeSlotRange gives as levelDb the highest measured level above
+             the local floor and as decoded whether its signal overlaps a station decoded in
+             these periods ('CL-007-13'). Missing level means no evidence and no free offset. An
+             offset with evidence is free when its signal overlaps no such station, whatever its
+             level.
              The step and widths are those of FreeSlotLimits. FreeSlot intervals run from loHz
              inclusive to hiHz exclusive in ascending order, joining overlapping signals but
              keeping touching signals separate. */
