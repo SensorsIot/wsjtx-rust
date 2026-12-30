@@ -652,7 +652,6 @@ export function start(document, window, browser) {
     if (storage?.getItem(RELOADED_BUILD_KEY) === otherBuild) return;
     const isBusy = [...stations.keys()].some((letter) => {
       const values = link.shown(letter).values;
-      // A station that waits for the answer to its last call has no message ready, but a leave_count.
       const isInQso = Boolean(values.get("message_to_send") || values.get("leave_count"));
       return values.get("on_air") === true || values.get("tune_on") === true || isInQso;
     });

@@ -136,6 +136,8 @@ pub struct AutoKeys {
     pub leave_mode: LeaveMode,
     pub leave_calls: Option<i64>,
     pub tx_changes: Option<i64>,
+    /// He is also given up as soon as he begins with another station ('CL-010-45').
+    pub leave_when_working_another: bool,
     pub move_every_heard: i64,
     pub move_every_not_heard: i64,
     pub move_every_no_reports: i64,
@@ -288,6 +290,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             leave_mode: LeaveMode::Calls,
             leave_calls: Some(4),
             tx_changes: None,
+            leave_when_working_another: false,
             move_every_heard: 0,
             move_every_not_heard: 1,
             move_every_no_reports: 2,
@@ -300,7 +303,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
         operator_alert_sound: None,
         highlights: shipped_highlights(),
     };
-    let default = base(
+    let mut default = base(
         builtin_operating_strategies::DEFAULT_NAME,
         &[],
         WorkedBeforeScope::BandOperatingMode,
@@ -311,6 +314,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             QSOValueCriterion::Snr,
         ],
     );
+    default.auto_keys.leave_when_working_another = true;
     let dxcc = |name: &str, scope: WorkedBeforeScope| {
         let mut s = base(
             name,

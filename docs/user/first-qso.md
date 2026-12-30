@@ -21,7 +21,9 @@ the log already".
    ends.
 
 A single click transmits nothing: it only takes the callsign as the DX call. If the station does not answer, the
-program calls it several times and then gives up. You can double-click another one at any time.
+program calls it several times and then gives up. With the strategy "Default" it also gives up as soon as the
+station begins a contact with somebody else; **Leave when working another station** in the strategies and
+contests on the Settings page switches this on or off. You can double-click another one at any time.
 
 The button **Tx=Rx**, between **Auto** and **Tune**, puts your transmit frequency where you listen (the Rx
 offset). A transmission on the air stays where it is; the next one goes out at the new place. Your transmit

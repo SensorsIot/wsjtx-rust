@@ -156,6 +156,7 @@ pub struct AutoKeys {
     pub leave_mode: LeaveMode,
     pub leave_calls: Option<u32>,
     pub tx_changes: Option<u32>,
+    pub leave_when_working_another: bool,
     pub move_every_heard: u32,
     pub move_every_not_heard: u32,
     pub move_every_no_reports: u32,

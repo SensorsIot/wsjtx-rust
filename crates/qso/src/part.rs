@@ -401,11 +401,11 @@ impl QSO {
         let Some(counts) = &mut active.counts else {
             return;
         };
-        let unanswered = counts.follow(ranked_list, &now);
+        let in_list = counts.follow(ranked_list, &now);
         if is_hound {
             return;
         }
-        match counts.count(ranked_list, &now, unanswered) {
+        match counts.count(ranked_list, &now, in_list) {
             Some(leave_reason) => self.give_up(leave_reason, start_ms),
             None => {
                 self.leave_count = Some(counts.leave_count(&keys));
@@ -537,9 +537,16 @@ impl QSO {
             .is_some_and(|kept| !kept.is_published || kept.frequency_hz == published_hz)
     }
 
+    /// QSO::messageToSend, for transmit: absent while giveUpPending is true.
     pub fn message_to_send(&self) -> Option<&str> {
+        self.next_message().filter(|_| !self.give_up_pending())
+    }
+
+    /// QSO::nextMessage: the message the QSO sends next unless it ends, for the operator and the
+    /// external log.
+    pub fn next_message(&self) -> Option<&str> {
         match &self.active {
-            Some(active) => active.message_to_send(),
+            Some(active) => active.message_or_withheld(),
             None => self
                 .answer
                 .as_ref()
@@ -547,8 +554,8 @@ impl QSO {
         }
     }
 
-    /// QSO::giveUpPending: the last call the limit allows has gone out, and the message waits for its
-    /// judgement ('CL-010-03').
+    /// QSO::giveUpPending: a call has gone out whose judgement can give the station up, and the
+    /// message waits for it ('CL-010-03').
     pub fn give_up_pending(&self) -> bool {
         self.active
             .as_ref()
@@ -817,6 +824,7 @@ impl QSO {
                 active.take_fox_report(message);
             }
             active.counts = Some(Counts::at_call(
+                message.period_start_ms,
                 stations_worked,
                 said.is_some(),
                 self.ranked_message(message),

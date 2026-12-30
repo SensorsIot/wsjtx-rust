@@ -25,6 +25,19 @@ pub struct KeptCallsign {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Leaving {
+    pub other_callsign: String,
+    pub leave_reason: LeaveReason,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeaveReason {
+    Repetitions,
+    TxChangesUsed,
+    WorksAnother,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOExchange {
     pub exchange_kind: QSOExchangeKind,
     pub text_value: Option<String>,

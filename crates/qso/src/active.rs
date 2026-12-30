@@ -334,8 +334,8 @@ impl Active {
         self.texts.iter().find(|text| text.number == number)
     }
 
-    /// The message to send, also while it waits for the judgement of the last call. None: a limit of
-    /// the Hound has halted the sending.
+    /// The message to send, also while it waits for the judgement of a call. None: a limit of the
+    /// Hound has halted the sending.
     pub fn message_or_withheld(&self) -> Option<&str> {
         if self.hound_limit_reached {
             return None;

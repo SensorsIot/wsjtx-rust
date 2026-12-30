@@ -102,6 +102,8 @@ pub struct Leaving {
 pub enum LeaveReason {
     Repetitions,
     TxChangesUsed,
+    /// He began with another station.
+    WorksAnother,
 }
 
 /// A QSO or a CQ has ended: what ended it, and whether it was handed to the shack log.
