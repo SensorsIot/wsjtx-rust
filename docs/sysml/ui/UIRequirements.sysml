@@ -93,9 +93,8 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         doc /* The StationUI MUST explain pointer, touch and keyboard actions and give the build,
              independent port notice, GPL-3.0-only licence, sources and access to the WSJT-X
-             guide. It explains and disables band offers marked outsideRadio and actions that
-             need an ability the radio lacks. Stopping Tune or switching Auto off remains
-             possible. */
+             guide. It explains and disables actions that need an ability the radio lacks.
+             Stopping Tune or switching Auto off remains possible. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

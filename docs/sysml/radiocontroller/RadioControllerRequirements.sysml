@@ -412,8 +412,12 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-008-11'> 'The station\'s band chosen and held' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* The slice twin MUST give the station its band and offer the controls its mode's
-             working frequencies, marking the desired one and those outside known radio ranges.
+        doc /* The slice twin MUST give the station its band and offer the controls each band of
+             its mode once, at the band's own dial frequency, marking the desired offer. Beside
+             these it offers the frequencies the operator added or altered and, only while the
+             station's activityInForce is hound, the DXpedition frequencies. It offers nothing
+             outside the known radio ranges, and every band while none are known. The offers
+             alone change neither the station's band nor its desired dial.
              At startup it takes the recorded band or 20m, falling back to the first available
              band for the mode or none. Only the band persists across starts.
              ChooseBand selects a band default or an explicit working frequency, also while

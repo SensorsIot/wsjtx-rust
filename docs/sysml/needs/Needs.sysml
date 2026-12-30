@@ -350,6 +350,8 @@ package WsjtRustNeeds {
         @ForRegressionTests;
         objective {
             verify 'FR-033';
+            verify WsjtRustRadioControllerRequirements::'CL-008-11' {
+                subject :>> sliceTwin = shack.radioController.sliceTwins; }
             verify WsjtRustRadioControllerRequirements::'CL-044-10' {
                 subject :>> radioController = shack.radioController; }
             verify WsjtRustRadioControllerRequirements::'CL-044-12' {

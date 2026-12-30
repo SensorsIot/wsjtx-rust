@@ -223,6 +223,7 @@
       ["record.stationLetter", "letter"],
       ["record.txOffset", "transmit.txOffset"],
       ["record.txPower", "txPower"],
+      ["slicePort.activityInForce", "activityInForce"],
       ["slicePort.autoOn", "autoOn"],
       ["slicePort.letter", "letter"],
       ["slicePort.operatingMode", "operatingMode"],
