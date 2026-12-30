@@ -87,7 +87,20 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, setMark, tell } from "./dom.mjs";
+import {
+  answerTo,
+  ask,
+  button,
+  closeByEscape,
+  dropTyped,
+  hasTyped,
+  helpOnFocus,
+  holdsLoad,
+  make,
+  markKeyboardFocus,
+  setMark,
+  tell,
+} from "./dom.mjs";
 import { buildOrders } from "./asking.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
@@ -393,17 +406,19 @@ export function start(document, window, browser) {
     document.title = windowTitle(window.location.origin, { isConnected });
   }
 
-  /** What every document of the page needs: the layout, Esc, the help on focus. */
+  /** What every document of the page needs: the layout, Esc, the mark of and the help on focus. */
   function prepare(doc, win, last) {
     const layout = keepLayout(doc, win, last, () => {
       for (const { place } of stations.values()) if (place.ownerDocument === doc) tell(place, "sized", {});
     });
     layouts.set(doc, layout);
     const escape = closeByEscape(doc);
+    const focusMark = markKeyboardFocus(doc);
     const help = helpOnFocus(doc);
     takeAway.push(() => {
       layout.close();
       escape();
+      focusMark();
       help();
     });
     showTheme(doc);
