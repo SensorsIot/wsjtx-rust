@@ -32,9 +32,11 @@ class Installer:
             self._settle()
         if self._is_installed(commit):
             return
+        previous = self.places.version()
+        if previous is not None:
+            self._wait_for(self._reasons(auto_counts=False))     # nothing is built beside a station at work
         # The build ends early enough for everything after it.
         built = self.builder.build(commit, self.began + limits.TOTAL - limits.AFTER_CLOSING - limits.QUESTIONS)
-        previous = self.places.version()
         if previous is None:
             self._first(commit, built)
         else:
