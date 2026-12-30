@@ -80,14 +80,14 @@ package WsjtRustRankingRequirements {
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST put stations that call the shack first, then wanted stations, other
-             candidates and finally messages without a rank. Within each group, among stations
-             that call only where 'CL-039-40' leaves them equal, and among unranked messages with
-             a sender, the operating strategy's criteria apply in the order set, with
+             candidates and finally messages without a rank. The ranked stations that call the
+             shack are ordered by 'CL-039-40' first. Within each group and among unranked messages
+             with a sender, the operating strategy's criteria then apply in the order set, with
              messageNumber deciding ties. Messages without a sender follow in decoding order. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-039-10' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-40'> 'The strongest of the stations that call the shack ranked first' {
@@ -96,7 +96,7 @@ package WsjtRustRankingRequirements {
              has the stronger SNR before the weaker, under every operating strategy and under a
              contest. Only at the same SNR does the order of the operating strategy or of the
              contest decide between them. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-01'> 'What of a station is not WorkedBefore' {
@@ -286,18 +286,18 @@ package WsjtRustRankingRequirements {
              messages can rank even for a duplicate QSO, while other candidates must pass the
              contest's filters and be no duplicate. The reason gives the exclusion or the grounds
              for the rank, and only the grounds can be empty.
-             Within each group, among stations that call only where 'CL-039-40' leaves them equal,
-             a new Multiplier comes first, then more points, stronger SNR and lower messageNumber,
-             as the QSO also compares them. Missing contest facts count as no new Multiplier and
-             missing points as zero. Unranked messages follow in that order with messages without
-             a sender last. */
+             The ranked stations that call the shack are ordered by 'CL-039-40' first. Within each
+             group a new Multiplier then comes first, then more points, stronger SNR and lower
+             messageNumber, as the QSO also compares them. Missing contest facts count as no new
+             Multiplier and missing points as zero. Unranked messages follow in that order with
+             messages without a sender last. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {
