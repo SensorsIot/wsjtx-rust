@@ -28,6 +28,11 @@ fn report(from: &str) -> DecodedMessage {
     std_fields(call(SHACK_CALL), call(from), exch_report(-10))
 }
 
+/// This station calls the shack with its grid locator.
+fn calls(from: &str, grid: &str) -> DecodedMessage {
+    std_fields(call(SHACK_CALL), call(from), exch_grid(grid))
+}
+
 fn wanted(pattern: &str) -> WantedEntry {
     WantedEntry {
         pattern: pattern.into(),
@@ -96,7 +101,9 @@ fn caller_wanted_and_candidates_share_one_order() {
     assert_eq!(rows[6].why.as_deref(), Some("names no other station"));
 }
 
-// The operator's first criterion must decide even when a stronger station was decoded earlier.
+// Among the stations that do not call the shack the operator's first criterion must decide even when
+// a stronger station was decoded earlier. Of those that call, the strongest must stand on top, else
+// the weak one is answered and the strong one goes away.
 // Proves: TC-097-031
 #[test]
 fn strategy_keys_break_ties_in_the_chosen_sequence() {
@@ -157,6 +164,29 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
             "CQ PY1ABC GG66",
             "CQ DL2AAA JO51"
         ]
+    );
+
+    let mut setup = Setup::default();
+    setup.keys.order = vec![Key::Distance];
+    let mut b = Bench::start(setup);
+    let list = b.period(vec![
+        cq("DL2AAA", Some("JO51")).snr(10),
+        calls("K1XYZ", "FN42").snr(-13),
+        calls("DL1XYZ", "JO51").snr(5),
+        calls("JA1XYZ", "PM95").snr(-13),
+        cq("PY1ABC", Some("GG66")).snr(-20),
+    ]);
+    assert_eq!(
+        order(&list),
+        [
+            "HB9BLA DL1XYZ JO51",
+            "HB9BLA JA1XYZ PM95",
+            "HB9BLA K1XYZ FN42",
+            "CQ PY1ABC GG66",
+            "CQ DL2AAA JO51"
+        ],
+        "by distance: the strongest caller, at the same SNR the farther one, then the others by \
+         distance alone"
     );
 }
 
@@ -808,7 +838,8 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
 }
 
 // A new multiplier can be worth more than a louder distant station and must stand out on the page,
-// while a duplicate, which counts nothing, must not look worth a call unless he is wanted.
+// while a duplicate, which counts nothing, must not look worth a call unless he is wanted. Of the
+// stations that call the shack the strongest must stand on top all the same, else he goes away.
 // Proves: TC-063-015
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
@@ -890,6 +921,43 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!((row.rank, row.result_kind), (Some(0), Some(Kind::Wanted)));
     assert!(row.contest_result.unwrap().duplicate_qso);
     assert_eq!(shown(&b, duplicate), (Some(green), None), "wanted");
+
+    // Each is worth less the earlier he is decoded, but for the strongest, who is worth least.
+    let list = b.period(vec![
+        cq("JA2ABC", Some("PM96")).snr(10),
+        calls("HL1ABC", "PM37").snr(-13),
+        calls("JA3ABC", "PM95").snr(-13),
+        calls("K3ABC", "FN42").snr(-13),
+        calls("HL2ABC", "PM37").snr(5),
+        cq("W1AW", Some("FN42")).snr(-20),
+    ]);
+    assert_eq!(
+        order(&list),
+        [
+            "HB9BLA HL2ABC PM37",
+            "HB9BLA K3ABC FN42",
+            "HB9BLA JA3ABC PM95",
+            "HB9BLA HL1ABC PM37",
+            "CQ W1AW FN42",
+            "CQ JA2ABC PM96"
+        ],
+        "the strongest caller, at the same SNR the new Multiplier and then the points, then the \
+         others by their worth alone"
+    );
+    let whys: Vec<_> = list.ranked_messages[..4]
+        .iter()
+        .map(|r| r.why.as_deref().expect("a caller's why"))
+        .collect();
+    assert_eq!(
+        whys,
+        [
+            "calls my call · 3 points",
+            "calls my call · new multiplier · 3 points",
+            "calls my call · 4 points",
+            "calls my call · 3 points"
+        ],
+        "what each caller is worth"
+    );
 }
 
 // A rover in a different square can score again unless the log lacks the square needed to tell.

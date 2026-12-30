@@ -1,5 +1,6 @@
 //! The ends of the station's parts: what each reads of the others and gives them.
 
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_transmit::transmit::LATEST_START_PCT;
+use wsjt_rust_transmit::tx_offset_range;
 use wsjt_rust_ui::{AnswerItem, StationItem};
 
 use super::{BandPicture, CallStation, Context, SetByQso, StationThread, QSO};
@@ -858,10 +860,12 @@ impl wsjt_rust_qso::TransmitSeam for Ends {
     fn message_to_send_changed(
         &mut self,
         message_to_send: Option<String>,
+        give_up_pending: bool,
         other_callsign: Option<String>,
     ) {
         self.0.to_transmit(TransmitEvent::MessageToSend {
             message_to_send,
+            give_up_pending,
             other_callsign,
         });
     }
@@ -877,6 +881,10 @@ impl wsjt_rust_qso::TransmitSeam for Ends {
 
     fn tx_offset_hz(&self) -> f64 {
         self.0.transmit().tx_offset_hz
+    }
+
+    fn tx_offset_range_hz(&self) -> RangeInclusive<f64> {
+        tx_offset_range::MINIMUM_HZ as f64..=tx_offset_range::MAXIMUM_HZ as f64
     }
 }
 
@@ -983,6 +991,10 @@ impl wsjt_rust_auto::QsoSeam for Ends {
 
     fn answer_waiting(&self) -> bool {
         Context::read(&self.0.qso, QSO::answer_waiting).unwrap_or(false)
+    }
+
+    fn tx_offset_kept(&self) -> bool {
+        Context::read(&self.0.qso, QSO::tx_offset_kept).unwrap_or(false)
     }
 
     fn other_callsign(&self) -> Option<String> {

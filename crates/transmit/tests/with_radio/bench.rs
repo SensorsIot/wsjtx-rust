@@ -193,7 +193,7 @@ impl Bench {
         self.transmit.own_parity_changed(own_parity);
         self.transmit.transmit_allowed_changed(true);
         let text = Some(text.into());
-        self.transmit.message_to_send_changed(text, None);
+        self.transmit.message_to_send_changed(text, false, None);
         self.hand_on();
     }
 

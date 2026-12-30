@@ -257,7 +257,7 @@ called next, and B is forgotten.
   CQ, in its next listening period.
 - **A directed CQ** counts for those it names. Auto never answers one that is not for us.
 - **Tx offset:** quiet and away from other callers, never on the DX's own offset. In manual he moves after two or three unanswered
-  calls. In Auto only Auto moves it.
+  calls. In Auto, Auto moves it, except where the operator has put it with Tx=Rx.
 - **A DXpedition or special activity** has its own rules; ordinary advice does not apply there unchecked.
 
 ### Before transmitting

@@ -637,6 +637,14 @@ impl World {
         self.run_ms(600);
     }
 
+    /// After this call opening a serial port and reading the PC's serial ports take the times
+    /// measured with the product's own Hamlib, the IC-7300 model and a pair of virtual serial ports
+    /// (com0com).
+    pub fn as_measured(&self) {
+        self.radio.set(|r| r.opens_as_measured = true);
+        self.ports.takes(2100);
+    }
+
     pub fn in_service(&mut self) {
         self.rc.shack_in_service_changed(true);
         self.pump();
@@ -886,7 +894,7 @@ impl World {
         self.transmit(letter, |t| {
             t.own_parity_changed(parity);
             t.transmit_allowed_changed(true);
-            t.message_to_send_changed(Some(text), other);
+            t.message_to_send_changed(Some(text), false, other);
         });
     }
 

@@ -152,7 +152,8 @@ pub(crate) struct Cat {
     pub(crate) close_asked_ms: Option<i64>,
     /// The serial port has failed.
     pub(crate) gone: bool,
-    /// The time Hamlib gives the model for one answer.
+    /// The longest wait for one answer: the time Hamlib gives the model, or a part of it while a
+    /// search asks the kept place again.
     pub(crate) timeout_ms: i64,
     pub(crate) ptt_mic_and_data: bool,
     /// The readings that are unavailable on this link.

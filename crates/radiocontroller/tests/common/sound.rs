@@ -282,7 +282,10 @@ pub fn scale(drive_db: i64) -> f32 {
 #[derive(Clone)]
 pub struct FakePorts {
     list: Rc<RefCell<Vec<PcSerialPort>>>,
-    reading: bool,
+    /// When the reading begun ends.
+    reading: Option<i64>,
+    /// The time of a reading.
+    reading_ms: Rc<Cell<i64>>,
     events: Events,
 }
 
@@ -292,9 +295,15 @@ impl FakePorts {
         let list = names.iter().map(|name| port(name)).collect();
         FakePorts {
             list: Rc::new(RefCell::new(list)),
-            reading: false,
+            reading: None,
+            reading_ms: Rc::default(),
             events,
         }
+    }
+
+    /// Each reading from now on takes this time, in place of none.
+    pub fn takes(&self, reading_ms: i64) {
+        self.reading_ms.set(reading_ms);
     }
 
     /// The port leaves the PC's list.
@@ -322,12 +331,14 @@ fn port(name: &str) -> PcSerialPort {
 
 impl SerialPortsSeam for FakePorts {
     fn begin_reading(&mut self) {
-        assert!(!self.reading, "a reading begun in another");
-        self.reading = true;
+        assert!(self.reading.is_none(), "a reading begun in another");
+        self.reading = Some(self.events.clock.passed_ms() + self.reading_ms.get());
         self.events.push(Event::PortsRead);
     }
 
     fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
-        mem::take(&mut self.reading).then(|| Ok(self.list.borrow().clone()))
+        let now = self.events.clock.passed_ms();
+        self.reading.take_if(|ends_at| *ends_at <= now)?;
+        Some(Ok(self.list.borrow().clone()))
     }
 }

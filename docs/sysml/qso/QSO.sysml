@@ -74,6 +74,10 @@ package WsjtRustQSO {
             doc /* An answer to a repeat waits for its transmission ('CL-010-42'). */
             @BuildStatus { build = BuildProgress::built; }
         }
+        attribute txOffsetKept : Boolean {
+            doc /* The QSO keeps the Tx offset where Tx=Rx put it ('CL-010-53'). */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute qsoCounts : QSOCounts[0..1] {
             doc /* What is counted for the QSO with a station ('CL-010-44'); absent without one. The
                    QSO owns it. */
@@ -87,6 +91,7 @@ package WsjtRustQSO {
         }
         bind startPort.qsoActive = qsoInProgress;
         bind startPort.answerWaiting = answerWaiting;
+        bind startPort.txOffsetKept = txOffsetKept;
         bind startPort.otherCallsign = aPrioriContext.otherCallsign;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
         bind startPort.qsoCounts = qsoCounts;
@@ -184,9 +189,10 @@ package WsjtRustQSO {
 
     port def StartPort {
         doc /* Written from the side of a part that gives the QSO its starts: the start goes out;
-               whether the QSO is active, whether an answer to a repeat waits, its other station,
-               his QSO exchange, the counts of the QSO, the refusal of a start and the QSO's end
-               come back. The QSO uses the conjugate. */
+               whether the QSO is active, whether an answer to a repeat waits, whether the
+               operator's Tx offset is kept, its other station, his QSO exchange, the counts of
+               the QSO, the refusal of a start and the QSO's end come back. The QSO uses the
+               conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -195,6 +201,9 @@ package WsjtRustQSO {
         in attribute answerWaiting : Boolean {
             doc /* The shack's own one answer to a repeat of the station logged last waits for its
                    transmission ('CL-010-42'). */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        in attribute txOffsetKept : Boolean {
             @BuildStatus { build = BuildProgress::built; }
         }
         in attribute otherCallsign : String[0..1];
@@ -366,11 +375,13 @@ package WsjtRustQSO {
         doc /* Written from the QSO's side: the message to send, endPending, the other station, the
                own parity the message goes in and requests for a new Tx offset go out; the Tx
                offset, the start of each transmission and the end of each that has gone out to its
-               end come back. Transmit uses the conjugate. */
+               end come back. messageToSend, endPending and otherCallsign reach transmit as one
+               change. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute endPending : Boolean {
-            doc /* The QSO waits for the other station's period to say whether it ends;
-                   messageToSend is absent meanwhile ('CL-010-03'). */
+            doc /* The QSO waits for the other station's period to say whether it ends, by
+                   completion or by giving him up; messageToSend is absent meanwhile
+                   ('CL-010-03'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
         out attribute otherCallsign : String[0..1];
@@ -560,16 +571,24 @@ package WsjtRustQSO {
     }
 
     port def FreeSlotMovePort {
-        doc /* Written from the waterfall's side: Free goes out, and NoFreeSlot comes back. The QSO
-               uses the conjugate and takes each request to its end before the next; without a
-               NoFreeSlot it has asked transmit ('CL-010-35'). */
+        doc /* Written from the waterfall's side: Free and Tx=Rx go out, and NoFreeSlot comes back
+               for Free alone. The QSO uses the conjugate and takes each request to its end before
+               the next; without a NoFreeSlot it has asked transmit at Free ('CL-010-35'). */
         @BuildStatus { build = BuildProgress::built; }
         out item moveToFreeSlot : MoveToFreeSlot;
+        out item moveToRxOffset : MoveToRxOffset {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         in item noFreeSlot : NoFreeSlot;
     }
 
     item def MoveToFreeSlot {
         doc /* Free: the QSO is to move the Tx offset to the quietest free slot ('CL-010-35'). */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    item def MoveToRxOffset {
+        doc /* Tx=Rx: the QSO is to put the Tx offset on the Rx offset ('CL-010-53'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 

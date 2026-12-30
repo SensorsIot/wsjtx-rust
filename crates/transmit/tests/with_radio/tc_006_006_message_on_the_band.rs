@@ -35,7 +35,7 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
     // The message is taken away while it is on the air: the transmission runs to its end, and
     // no other follows.
     b.run_ms(2000);
-    b.transmit.message_to_send_changed(None, None);
+    b.transmit.message_to_send_changed(None, false, None);
     b.until_released();
     assert!(!b.transmit.on_air());
     b.run_ms(FT8_PERIOD_MS);

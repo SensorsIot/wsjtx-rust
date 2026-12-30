@@ -186,6 +186,8 @@ package WsjtRustNeeds {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
         require WsjtRustQSORequirements::'CL-010-35' {
             in :>> qso = environment.shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-53' {
+            in :>> qso = environment.shack.stations.qso; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WsjtRustShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WsjtRustShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }

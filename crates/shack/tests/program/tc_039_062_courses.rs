@@ -30,9 +30,15 @@ pub fn works(course: &mut Course, other: &Other, also: &[Signal]) {
 /// The same on this CQ of his.
 #[track_caller]
 fn works_on(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
+    course.sends(&format!("{} K1ABC FN42", other.callsign));
+    works_called(course, other, cq, also);
+}
+
+/// The rest of a QSO whose other station has been called on this CQ, from his answer on.
+#[track_caller]
+fn works_called(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]) {
     let call = other.callsign;
     let report = course.report_for(&cq.text);
-    course.sends(&format!("{call} K1ABC FN42"));
     course.hears_all(&with(other.says("-10"), also));
     course.sends(&format!("{call} K1ABC R{report}"));
     course.hears_all(&with(other.says("RR73"), also));
@@ -51,6 +57,19 @@ pub fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
     course.sends(&format!("{call} K1ABC RR73"));
 }
 
+/// Both have called the shack, and the first is decoded with the lower SNR.
+#[track_caller]
+fn is_heard_weaker(course: &Course, weak: &Other, strong: &Other) {
+    let snr_db = |other: &Other| {
+        let heard = course.program.heard(A, &other.calls().text);
+        heard.expect("heard before").snr_db
+    };
+    assert!(
+        snr_db(weak) < snr_db(strong),
+        "inconclusive: {weak:?} is not decoded weaker than {strong:?}"
+    );
+}
+
 pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
     let mut signals = vec![first];
     signals.extend_from_slice(also);
@@ -58,7 +77,8 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
 }
 
 // Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
-// a CQ meant for another continent.
+// a CQ meant for another continent. Of two that answer its own CQ it must take the stronger one, who
+// else goes away.
 // Proves: TC-039-062
 #[test]
 fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
@@ -72,6 +92,11 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     /// The farthest of all, whose CQ is for Europe.
     const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
+    /// Answers the same CQ, farther, so that the strategy prefers him, and weaker.
+    const ANSWERS_WEAKLY: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("VK3ABC", "QF22", 700.0)
+    };
     /// The operator's Tx offset, clear of every station heard.
     const OPERATORS_HZ: f64 = 2000.0;
 
@@ -117,18 +142,25 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
         p.message_to_send(A).as_deref() == Some(cq)
     });
     course.sends(cq);
-    course.hears_all(&[ANSWERS.calls()]);
+    course.hears_all(&[ANSWERS_WEAKLY.calls(), ANSWERS.calls()]);
+    is_heard_weaker(&course, &ANSWERS_WEAKLY, &ANSWERS);
     works_caller(&mut course, &ANSWERS, &[]);
     course.sets_auto(false);
     course.ends();
 }
 
-// Auto must answer a caller before spending another period on an unanswered call.
+// Auto must answer a caller before spending another period on an unanswered call, and of two callers
+// the stronger one first, who else goes away.
 // Proves: TC-039-062
 #[test]
 fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_given_up() {
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CALLER: Other = Other::new("DL1XYZ", "JN58", 700.0);
+    /// Calls with the caller, farther, so that the strategy prefers him, and weaker.
+    const WEAK_CALLER: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("ZL1ABC", "RF73", 2000.0)
+    };
     /// Farther than the caller, and does not answer.
     const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
     /// Of the excluded DXCCEntity as the caller is, and calls CQ.
@@ -154,11 +186,15 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
 
     let excluded = EXCLUDED.cq("");
     course.hears_all(&[ANSWERS.cq(""), excluded.clone()]);
-    let on_the_band = [CALLER.calls(), SILENT.cq(""), excluded.clone()];
+    let silent = [SILENT.cq(""), excluded.clone()];
+    let still_calls = with(WEAK_CALLER.calls(), &silent);
+    let on_the_band = with(CALLER.calls(), &still_calls);
     works(&mut course, &ANSWERS, &on_the_band);
     course.hears_all(&on_the_band);
-    let silent = [SILENT.cq(""), excluded.clone()];
-    works_caller(&mut course, &CALLER, &silent);
+    is_heard_weaker(&course, &WEAK_CALLER, &CALLER);
+    works_caller(&mut course, &CALLER, &still_calls);
+    course.hears_all(&still_calls);
+    works_caller(&mut course, &WEAK_CALLER, &silent);
 
     for _ in 0..keys.leave_calls.expect("leaveCalls") {
         course.hears_all(&silent);
@@ -423,6 +459,35 @@ fn a_station_heard_once_working_another_and_then_no_more_is_given_up_and_the_nex
         course.hears_all(&next);
     }
     the_next_one_is_worked(course, &[]);
+}
+
+/// On a slow PC the last list comes after the next own period has begun. Else the radio is keyed
+/// there twice, first for the station given up, or the next one is called a period later.
+// Proves: TC-039-062
+#[test]
+fn a_late_list_that_gives_a_station_up_keys_the_radio_once_for_the_next_one_in_that_period() {
+    /// The farther of the two, so called first; he is heard no more.
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    course.sets_auto(true);
+    let next = [NEXT.cq("")];
+    course.hears_all(&with(SILENT.cq(""), &next));
+    for _ in 1..4 {
+        course.sends("JA1ABC K1ABC FN42");
+        course.hears_all(&next);
+    }
+    course.sends("JA1ABC K1ABC FN42");
+    // Let go as the own period begins: a call that is ready is keyed now, and has no tone yet.
+    let own_period = course.decoded_late(&next, 0);
+    course.sends("W9XYZ K1ABC FN42");
+    course.sent_in(own_period);
+    course.keyed_for_the_messages_only();
+    works_called(&mut course, &NEXT, &next[0], &[]);
+    course.sets_auto(false);
+    course.ends();
 }
 
 /// Else a rare station, which works many callers and often two at a time, is left before our turn

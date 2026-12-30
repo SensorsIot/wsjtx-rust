@@ -58,6 +58,54 @@ fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_clic
     course.ends();
 }
 
+/// W9XYZ is called by hand on his CQ, nobody else is there, and every call has gone out unanswered.
+#[track_caller]
+fn calls_him_to_the_last_call(course: &mut Course) {
+    course.hears("CQ W9XYZ EN37");
+    course.double_clicks("CQ W9XYZ EN37");
+    for _ in 0..leave_calls(course) {
+        course.sends("W9XYZ K1ABC FN42");
+    }
+}
+
+/// On a slow PC the last list comes after the next own period has begun. Else the radio is keyed
+/// there for a moment, with nothing to send, for a station that is given up.
+// Proves: TC-010-030
+#[test]
+fn a_station_given_up_by_a_late_list_does_not_key_the_radio() {
+    const HIM: Other = Other::new(OTHER, "EN37", OTHER_HZ);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    calls_him_to_the_last_call(&mut course);
+    // Let go as the own period begins: a call that is ready is keyed now, and has no tone yet.
+    course.decoded_late(&[], 0);
+    course.sends_nothing(1);
+    given_up(&course, &HIM);
+    course.keyed_for_the_messages_only();
+    course.ends();
+}
+
+/// Else an operator who waits for the answer to his last call loses a period, or the station, when
+/// his PC decodes the answer only after the own period has begun.
+// Proves: TC-010-030
+#[test]
+fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    calls_him_to_the_last_call(&mut course);
+    let report = course.report_for("CQ W9XYZ EN37");
+    let answer = signal("K1ABC W9XYZ -10", OTHER_HZ).snr(OTHER_SNR_DB);
+    let own_period = course.decoded_late(&[answer], 300);
+    course.sends(&format!("W9XYZ K1ABC R{report}"));
+    course.sent_in(own_period);
+    course.keyed_for_the_messages_only();
+    course.hears("K1ABC W9XYZ RR73");
+    course.logs(OTHER);
+    course.sends("W9XYZ K1ABC 73");
+    course.ends();
+}
+
 // A repeated message after logging needs a bounded reply so it cannot tie up the transmitter.
 // Proves: TC-010-030
 #[test]

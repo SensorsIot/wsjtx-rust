@@ -501,8 +501,9 @@ impl StationThread {
                 own.transmit_allowed,
             )
         });
-        let message_to_send = Context::call(&self.ctx.qso, |qso| {
-            qso.message_to_send().map(str::to_owned)
+        let (message_to_send, give_up_pending) = Context::call(&self.ctx.qso, |qso| {
+            let message_to_send = qso.message_to_send().map(str::to_owned);
+            (message_to_send, qso.give_up_pending())
         });
         for event in [
             TransmitEvent::OperatingMode(operating_mode),
@@ -511,6 +512,7 @@ impl StationThread {
             TransmitEvent::OwnParity(own_parity),
             TransmitEvent::MessageToSend {
                 message_to_send,
+                give_up_pending,
                 other_callsign: self.qso_told.other_callsign.clone(),
             },
             TransmitEvent::SliceLive(self.ctx.slice_audio.get().slice_live),
@@ -1090,6 +1092,16 @@ impl StationThread {
                 .at_qso(|qso| qso.move_to_free_slot(move_to_free_slot))
                 .err()
                 .map(AnswerItem::NoFreeSlot),
+            StationAct::MoveToRxOffset(move_to_rx_offset) => {
+                let is_kept = self.at_qso(|qso| {
+                    qso.move_to_rx_offset(move_to_rx_offset);
+                    qso.tx_offset_kept()
+                });
+                if is_kept {
+                    self.at_auto(Auto::tx_offset_kept);
+                }
+                None
+            }
             StationAct::HaltQso(halt_qso) => {
                 self.at_qso(|qso| qso.halt_qso(halt_qso));
                 None

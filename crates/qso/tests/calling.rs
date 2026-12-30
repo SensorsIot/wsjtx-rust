@@ -108,7 +108,8 @@ fn list_of(b: &mut Bench, period: i64, complete: bool, cqs: Vec<(&str, &str)>) {
         highlight_class: None,
     };
     let ranked_messages = (1..).zip(cqs).map(ranked).collect();
-    b.to(period + b.period_ms());
+    // A late list comes now.
+    b.to((period + b.period_ms()).max(b.now()));
     b.end_period(period);
     let ranked = RankedList {
         period_decoded: PeriodDecoded {
@@ -220,6 +221,117 @@ fn the_point_after_the_last_change_ends_the_call() {
         b.qso.left().unwrap().leave_reason,
         LeaveReason::TxChangesUsed
     );
+}
+
+/// The QSO goes on without a message ready: what it has sent may have been its last call.
+#[track_caller]
+fn waits(b: &Bench, why: &str) {
+    assert!(b.active(), "the QSO goes on: {why}");
+    assert_eq!(b.text(), None, "{why}");
+    assert!(b.qso.give_up_pending(), "{why}");
+    let left = b.qso.leave_count();
+    assert!(left.is_some(), "the calls left stay shown: {why}");
+}
+
+/// The next call is ready.
+#[track_caller]
+fn next_call_is_ready(b: &Bench, why: &str) {
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA JN47"), "{why}");
+    assert!(!b.qso.give_up_pending(), "{why}");
+}
+
+/// The shack calls HIS, whom it leaves after this many unanswered calls.
+fn calling_with_a_limit_of(calls: i64) -> Bench {
+    let mut b = Bench::with(|s| {
+        let keys = &mut s.values.strategy.auto_keys;
+        keys.leave_mode = LeaveMode::Calls;
+        keys.leave_calls = Some(calls);
+    });
+    b.call(his_cq());
+    b
+}
+
+// A message held back a call too early makes the next call start late or costs it; one still ready
+// after the last call keys the transmitter for a station that is given up.
+// Proves: TC-010-050
+#[test]
+fn the_next_call_stays_ready_after_every_unanswered_call_but_the_last() {
+    for (leave_mode, last) in [(LeaveMode::Calls, 3), (LeaveMode::Contest, 4)] {
+        let mut b = Bench::with(|s| {
+            let keys = &mut s.values.strategy.auto_keys;
+            keys.leave_mode = leave_mode;
+            keys.leave_calls = Some(3);
+            // The second change point ends the calls, one for every two of them.
+            keys.move_every_no_reports = 2;
+            keys.tx_changes = Some(1);
+        });
+        b.call(his_cq());
+        for call in 1..last {
+            let his_period = b.transmit() + b.period_ms();
+            let why = format!("{leave_mode:?}, call {call} of {last}");
+            next_call_is_ready(&b, &why);
+            list(&mut b, his_period, true);
+            next_call_is_ready(&b, &why);
+        }
+        let his_period = b.transmit() + b.period_ms();
+        waits(&b, &format!("{leave_mode:?}, the last call"));
+        list(&mut b, his_period, true);
+        b.assert_not_started();
+    }
+}
+
+// On a full band the list of a period can come during the next call. Counted only then, the call on
+// the air is the last one, and a whole further call would go to a station given up.
+// Proves: TC-010-050
+#[test]
+fn a_list_that_comes_during_the_last_call_withdraws_the_message_before_the_next_own_period() {
+    let mut b = calling_with_a_limit_of(3);
+    unanswered(&mut b);
+    let after_the_second = b.transmit() + b.period_ms();
+    let after_the_last = b.transmit() + b.period_ms();
+    next_call_is_ready(
+        &b,
+        "one unanswered call is counted at the start of the third",
+    );
+    list(&mut b, after_the_second, true);
+    assert_eq!(b.qso.qso_counts().unwrap().unanswered_calls, 2);
+    waits(&b, "the late list makes the call on the air the last one");
+    b.to(after_the_last + b.period_ms());
+    waits(&b, "the next own period begins before his list is there");
+    list(&mut b, after_the_last, true);
+    b.assert_not_started();
+    assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
+}
+
+// A period can be decoded only in part or not at all. That is no reason to give the station up, and
+// without a message to send the shack would stay silent without end.
+// Proves: TC-010-050
+#[test]
+fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_lets_the_calls_go_on(
+) {
+    let mut b = calling_with_a_limit_of(2);
+    unanswered(&mut b);
+    let his_period = b.transmit() + b.period_ms();
+    waits(&b, "the last call");
+    list(&mut b, his_period, false);
+    next_call_is_ready(&b, "the list of his period is incomplete");
+
+    let sent = b.transmit();
+    waits(&b, "the last call again");
+    list(&mut b, sent, true);
+    waits(
+        &b,
+        "the list of the period of the call itself says nothing of him",
+    );
+    // That of his period is missing, and the shack is silent in its own period after it.
+    let own = sent + 2 * b.period_ms();
+    b.to(own + b.period_ms() - 1);
+    waits(&b, "no later list is there");
+    list(&mut b, own, true);
+    next_call_is_ready(&b, "the list of a later period");
+
+    unanswered(&mut b);
+    b.assert_not_started();
 }
 
 fn finish_rrr(b: &mut Bench, period: i64) {
@@ -397,7 +509,8 @@ fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
     assert!(b.log.borrow().records().is_empty());
 }
 
-// A busy station must not move our signal, and Free must keep clear of his newest frequency.
+// A busy station must not move our signal, and Free must keep clear of his newest frequency and of a
+// strong signal that nobody can decode, whose place counts as free.
 // Proves: TC-010-053
 #[test]
 fn free_respects_the_latest_signal_or_refuses_without_a_move() {
@@ -417,20 +530,31 @@ fn free_respects_the_latest_signal_or_refuses_without_a_move() {
         )
     });
     assert_eq!(b.values.borrow().tx_offset_hz, TX_HZ);
-    let slot = |tx_offset_hz, db| FreeSlotGridOffset {
+    let offset = |tx_offset_hz, db, decoded| FreeSlotGridOffset {
         tx_offset_hz,
         level_db: Some(db),
-        decoded: false,
+        decoded,
     };
+    let slot = |lo_hz| FreeSlot {
+        lo_hz,
+        hi_hz: lo_hz + 50,
+    };
+    let (beside_him, loud, on_a_station, quiet) = (1450, 1800, 2000, 2200);
     b.values.borrow_mut().free_slots = Some(FreeSlotStatus {
-        slots: vec![FreeSlot {
-            lo_hz: 1200,
-            hi_hz: 1600,
-        }],
-        grid_offsets: vec![slot(1200, -15), slot(1450, -30), slot(1800, -40)],
+        slots: vec![slot(beside_him), slot(loud), slot(quiet)],
+        grid_offsets: vec![
+            offset(beside_him, 1, false),
+            offset(loud, 25, false),
+            offset(on_a_station, 0, true),
+            offset(quiet, 3, false),
+        ],
     });
     b.tell(|q| assert_eq!(q.move_to_free_slot(MoveToFreeSlot), Ok(())));
-    assert_eq!(b.values.borrow().tx_offset_hz, 1200.0);
+    assert_eq!(
+        b.values.borrow().tx_offset_hz,
+        quiet as f64,
+        "Free goes to the quietest free place clear of him, not onto the strong signal nearer by"
+    );
     assert_eq!(b.text(), text);
     assert_eq!(b.rx_offset_hz() as f64, HZ);
     b.hear(to_me("-12"));

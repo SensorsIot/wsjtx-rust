@@ -29,7 +29,7 @@ use wsjt_rust_shack::{
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{
-    AudioEnded, AudioStarted, FindLevel, SetTune, Transmit, TransmitterRefused,
+    tx_offset_range, AudioEnded, AudioStarted, FindLevel, SetTune, Transmit, TransmitterRefused,
 };
 use wsjt_rust_ui::{SetAuto, SetOperatingMode};
 
@@ -98,7 +98,8 @@ enum Item {
     SliceAudio(SliceAudioValues),
     TransmitAllowed(bool),
     QsoActive(bool),
-    MessageToSend(Option<String>, Option<String>),
+    /// messageToSend, giveUpPending and otherCallsign.
+    MessageToSend(Option<String>, bool, Option<String>),
     OwnParity(PeriodParity),
     TxOffsetByQso(SetTxOffset),
     TxOffsetByAuto(SetTxOffset),
@@ -296,8 +297,13 @@ impl qso::SelectorSeam for Ends {
 }
 
 impl qso::TransmitSeam for Ends {
-    fn message_to_send_changed(&mut self, message: Option<String>, other: Option<String>) {
-        self.give(Item::MessageToSend(message, other));
+    fn message_to_send_changed(
+        &mut self,
+        message: Option<String>,
+        give_up_pending: bool,
+        other: Option<String>,
+    ) {
+        self.give(Item::MessageToSend(message, give_up_pending, other));
     }
     fn own_parity_changed(&mut self, own_parity: PeriodParity) {
         self.give(Item::OwnParity(own_parity));
@@ -307,6 +313,9 @@ impl qso::TransmitSeam for Ends {
     }
     fn tx_offset_hz(&self) -> f64 {
         self.read(|v| v.tx_offset_hz)
+    }
+    fn tx_offset_range_hz(&self) -> std::ops::RangeInclusive<f64> {
+        tx_offset_range::MINIMUM_HZ as f64..=tx_offset_range::MAXIMUM_HZ as f64
     }
 }
 
@@ -383,6 +392,9 @@ impl auto::QsoSeam for Ends {
     }
     fn answer_waiting(&self) -> bool {
         self.at_qso(|q| q.answer_waiting())
+    }
+    fn tx_offset_kept(&self) -> bool {
+        self.at_qso(|q| q.tx_offset_kept())
     }
     fn other_callsign(&self) -> Option<String> {
         self.at_qso(|q| q.a_priori_context().other_callsign)
@@ -731,8 +743,8 @@ impl Station {
                 self.at_transmit(|t| t.qso_active_changed(active));
                 self.w.rc.station_changed(A, values_of(&self.ends));
             }
-            Item::MessageToSend(message, other) => {
-                self.at_transmit(|t| t.message_to_send_changed(message, other));
+            Item::MessageToSend(message, give_up_pending, other) => {
+                self.at_transmit(|t| t.message_to_send_changed(message, give_up_pending, other));
             }
             Item::OwnParity(parity) => self.at_transmit(|t| t.own_parity_changed(parity)),
             Item::TxOffsetByQso(set) => self.at_transmit(|t| t.set_tx_offset_by_qso(set)),

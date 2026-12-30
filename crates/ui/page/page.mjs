@@ -68,8 +68,8 @@
 //                                       ignored, alerts, close; yes, no and cancel in a question;
 //                                       rx_offset and tx_offset (the fields, which carry
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
-//                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
-//                                       speed, divider; import_log, export_adif, export_cabrillo,
+//                                       tx_minus, tx_plus, rx_equals_tx; zero, gain, speed,
+//                                       divider; import_log, export_adif, export_cabrillo,
 //                                       refresh_audio, copy, delete, save, factory_reset;
 //                                       highlight_on, highlight_background, highlight_up,
 //                                       highlight_down; section,
@@ -87,7 +87,20 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
-import { answerTo, ask, button, closeByEscape, dropTyped, hasTyped, helpOnFocus, holdsLoad, make, setMark, tell } from "./dom.mjs";
+import {
+  answerTo,
+  ask,
+  button,
+  closeByEscape,
+  dropTyped,
+  hasTyped,
+  helpOnFocus,
+  holdsLoad,
+  make,
+  markKeyboardFocus,
+  setMark,
+  tell,
+} from "./dom.mjs";
 import { buildOrders } from "./asking.mjs";
 import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
@@ -393,17 +406,19 @@ export function start(document, window, browser) {
     document.title = windowTitle(window.location.origin, { isConnected });
   }
 
-  /** What every document of the page needs: the layout, Esc, the help on focus. */
+  /** What every document of the page needs: the layout, Esc, the mark of and the help on focus. */
   function prepare(doc, win, last) {
     const layout = keepLayout(doc, win, last, () => {
       for (const { place } of stations.values()) if (place.ownerDocument === doc) tell(place, "sized", {});
     });
     layouts.set(doc, layout);
     const escape = closeByEscape(doc);
+    const focusMark = markKeyboardFocus(doc);
     const help = helpOnFocus(doc);
     takeAway.push(() => {
       layout.close();
       escape();
+      focusMark();
       help();
     });
     showTheme(doc);
@@ -637,7 +652,9 @@ export function start(document, window, browser) {
     if (storage?.getItem(RELOADED_BUILD_KEY) === otherBuild) return;
     const isBusy = [...stations.keys()].some((letter) => {
       const values = link.shown(letter).values;
-      return values.get("on_air") === true || values.get("tune_on") === true || Boolean(values.get("message_to_send"));
+      // A station that waits for the answer to its last call has no message ready, but a leave_count.
+      const isInQso = Boolean(values.get("message_to_send") || values.get("leave_count"));
+      return values.get("on_air") === true || values.get("tune_on") === true || isInQso;
     });
     // The question for new settings comes again after the load; a path typed in it does not
     // ('CL-010-40').

@@ -20,10 +20,18 @@ pub const LSB: RadioMode = RadioMode {
     sideband: Some(Sideband::Lsb),
     data: false,
 };
-/// Where the radio answers: serial port and rate.
-const ANSWERS_AT: (&str, i64) = (COM4, 115_200);
 /// The time of an exchange.
 const EXCHANGE_MS: i64 = 5;
+/// With `opens_as_measured`: the time of an Open where the radio answers. With the dial answer after
+/// it, that is 0.9 s, as measured with the product's own Hamlib, the IC-7300 model and a pair of
+/// virtual serial ports (com0com).
+const MEASURED_OPEN_MS: i64 = 890;
+
+/// With `opens_as_measured`: how long Hamlib's call of an Open runs where no radio answers.
+/// Measured in the same way, it is 9.6 s with 1000 ms for an answer and 5.6 s with 500 ms.
+fn measured_silent_open_ms(answer_max_ms: i64) -> i64 {
+    8 * answer_max_ms + 1600
+}
 
 /// An exchange by its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +117,8 @@ struct InWork {
     given: bool,
     /// Hamlib's call runs on.
     hangs: bool,
+    /// Until when Hamlib's call runs at the least, also after its end was given.
+    returns_at: i64,
 }
 
 pub struct Radio {
@@ -126,6 +136,11 @@ pub struct Radio {
     pub swr: Option<f64>,
     /// The serial ports that cannot be opened, though the PC may list them.
     pub fails_to_open: Vec<String>,
+    /// Where the radio answers: serial port and rate.
+    pub answers_at: (String, i64),
+    /// An Open takes the time measured with Hamlib, and where no radio answers it ends as Timeout.
+    /// The radio's state when the Open goes out decides.
+    pub opens_as_measured: bool,
     /// It is switched off, by `switch`.
     off: bool,
     open: Option<(String, i64)>,
@@ -203,6 +218,8 @@ impl FakeRadio {
             alc: Some(0.01),
             swr: Some(1.1),
             fails_to_open: Vec::new(),
+            answers_at: (COM4.into(), 115_200),
+            opens_as_measured: false,
             off: false,
             open: None,
             scripts: Vec::new(),
@@ -330,7 +347,7 @@ impl Radio {
         }
         let answers = match (exchange, &self.open) {
             (HamlibExchange::Open { .. } | HamlibExchange::Close, _) => true,
-            (_, Some((port, rate))) => (port.as_str(), *rate) == ANSWERS_AT,
+            (_, Some(place)) => *place == self.answers_at,
             (_, None) => false,
         };
         if answers {
@@ -338,6 +355,22 @@ impl Radio {
         } else {
             Does::NoAnswer
         }
+    }
+
+    /// With `opens_as_measured`, an Open of a port that can be opened: whether the radio answers
+    /// there now.
+    fn measured_open(&self, exchange: &HamlibExchange) -> Option<bool> {
+        let HamlibExchange::Open {
+            serial_port,
+            serial_rate,
+            ..
+        } = exchange
+        else {
+            return None;
+        };
+        let opens = self.opens_as_measured && !self.fails_to_open.contains(serial_port);
+        let (port, rate) = &self.answers_at;
+        opens.then_some(!self.off && serial_port == port && serial_rate == rate)
     }
 
     /// The effect of a command.
@@ -418,6 +451,14 @@ impl HamlibSeam for FakeRadio {
             Does::CallHangs => (times.exchange_max_ms, true),
             _ => (EXCHANGE_MS, false),
         };
+        let (after, timeout, call_ms) = match radio.measured_open(&exchange) {
+            None => (after, timeout, after),
+            Some(true) => (MEASURED_OPEN_MS, false, MEASURED_OPEN_MS),
+            Some(false) => {
+                let call_ms = measured_silent_open_ms(times.answer_max_ms);
+                (call_ms.min(times.exchange_max_ms), true, call_ms)
+            }
+        };
         match &exchange {
             HamlibExchange::Open {
                 serial_port,
@@ -436,6 +477,7 @@ impl HamlibSeam for FakeRadio {
             bound_at: now + by_bound,
             given: false,
             hangs,
+            returns_at: now + call_ms,
         });
     }
 
@@ -470,8 +512,9 @@ impl HamlibSeam for FakeRadio {
     }
 
     fn ready(&self) -> bool {
+        let now = self.clock.passed_ms();
         let radio = self.state.borrow();
-        let runs = |w: &InWork| !w.given || w.hangs;
+        let runs = |w: &InWork| !w.given || w.hangs || now < w.returns_at;
         !radio.in_work.as_ref().is_some_and(runs)
     }
 }

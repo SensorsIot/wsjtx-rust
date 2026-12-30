@@ -4,6 +4,8 @@
 //! on the QSO is handed on after the call. Which seam reaches another thread says the crate's
 //! doc.
 
+use std::ops::RangeInclusive;
+
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
@@ -78,10 +80,12 @@ pub trait SelectorSeam {
 /// so that transmit sees the end of one QSO before the next one that starts at once
 /// ('CL-009-17').
 pub trait TransmitSeam {
-    /// A change of MessageToSendPort::messageToSend or otherCallsign, with both values.
+    /// A change of MessageToSendPort::messageToSend, giveUpPending or otherCallsign, with all three
+    /// values: transmit must not see a message withdrawn without the reason.
     fn message_to_send_changed(
         &mut self,
         message_to_send: Option<String>,
+        give_up_pending: bool,
         other_callsign: Option<String>,
     );
     /// A change of MessageToSendPort::ownParity; it comes before the message that goes in it.
@@ -90,6 +94,8 @@ pub trait TransmitSeam {
     /// MessageToSendPort::txOffset, as transmit last published it: a SetTxOffset shows once
     /// transmit has taken it.
     fn tx_offset_hz(&self) -> f64;
+    /// Transmit::txOffsetRange: a SetTxOffset outside it transmit does not take, and says nothing.
+    fn tx_offset_range_hz(&self) -> RangeInclusive<f64>;
 }
 
 /// QSO::qsoReceivePort (~WsjtRustReceive::QSOReceivePort).

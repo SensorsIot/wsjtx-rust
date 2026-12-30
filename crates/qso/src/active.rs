@@ -188,6 +188,11 @@ pub struct Active {
     older_texts: Vec<Text>,
     /// One of the Hound's limits has halted its sending ('CL-111-10').
     pub hound_limit_reached: bool,
+    /// The period of its newest transmission to its station outside the Hound, until the list of a
+    /// later period is taken or he brings progress in one.
+    unjudged_ms: Option<i64>,
+    /// QSO::giveUpPending: the message waits for the judgement of that transmission ('CL-010-03').
+    pub give_up_pending: bool,
     /// The contest serial that has gone on the air.
     pub serial_sent: Option<i64>,
     /// The signal report it sends.
@@ -239,6 +244,8 @@ impl Active {
             texts,
             older_texts: Vec::new(),
             hound_limit_reached: false,
+            unjudged_ms: None,
+            give_up_pending: false,
             serial_sent: None,
             counted: VecDeque::new(),
             dialogue: Dialogue::default(),
@@ -327,11 +334,45 @@ impl Active {
         self.texts.iter().find(|text| text.number == number)
     }
 
-    pub fn message_to_send(&self) -> Option<&str> {
+    /// The message to send, also while it waits for the judgement of the last call. None: a limit of
+    /// the Hound has halted the sending.
+    pub fn message_or_withheld(&self) -> Option<&str> {
         if self.hound_limit_reached {
             return None;
         }
         self.text().map(|text| text.to_send.as_str())
+    }
+
+    pub fn message_to_send(&self) -> Option<&str> {
+        self.message_or_withheld().filter(|_| !self.give_up_pending)
+    }
+
+    /// A transmission to its station has started outside the Hound.
+    pub fn await_judgement(&mut self, period_start_ms: i64) {
+        self.unjudged_ms = Some(period_start_ms);
+    }
+
+    /// Whether the list of this period is of an earlier one than the transmission still to be judged.
+    pub fn is_before_unjudged(&self, list_start_ms: i64) -> bool {
+        self.unjudged_ms
+            .is_some_and(|sent_ms| list_start_ms < sent_ms)
+    }
+
+    /// Something of this period has come that ends the wait for the judgement, if it is a later one
+    /// than the transmission.
+    pub fn end_wait_at(&mut self, period_start_ms: i64) {
+        if self
+            .unjudged_ms
+            .is_some_and(|sent_ms| period_start_ms > sent_ms)
+        {
+            self.end_wait();
+        }
+    }
+
+    /// Ends the wait for the judgement, also where there is none.
+    pub fn end_wait(&mut self) {
+        self.unjudged_ms = None;
+        self.give_up_pending = false;
     }
 
     /// The basis of its messages now.

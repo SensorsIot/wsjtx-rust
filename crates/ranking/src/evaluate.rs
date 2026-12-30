@@ -342,14 +342,15 @@ impl<'a> Evaluation<'a> {
         };
         self.add_facts(&mut rm, view, station.as_ref());
         // A message that names no other station is ordered by its own key, not by criteria.
-        let criteria = match (&self.inputs.selection, &station) {
+        let mut criteria = match (&self.inputs.selection, &station) {
             (Selection::Strategy(s), Some(st)) => {
                 self.criteria(&s.ranking_keys, message, view, st, distance)
             }
             (Selection::Contest { .. }, Some(_)) => {
                 // WSJT-X's "CQ: First" gives the first reply priority. A later reply
                 // can increase the score more, so compare new multipliers and points
-                // within each group before signal strength and decoding order.
+                // before signal strength and decoding order. Callers go by their
+                // signal first, below.
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
@@ -361,6 +362,11 @@ impl<'a> Evaluation<'a> {
             }
             (_, None) => Vec::new(),
         };
+        if outcome.group == Some(Group::Caller) {
+            // A strong caller is worked quickly and with few repeats, and goes away when a weak one
+            // is answered first ('CL-039-40').
+            criteria.insert(0, -i64::from(message.snr_db));
+        }
         Item {
             most_wanted: entity.and_then(|e| self.most_wanted_rank(e)),
             entry: Entry {
@@ -1124,9 +1130,10 @@ pub(crate) fn first_of_two(views: &[View], my_call: &str) -> Option<DXpeditionAd
     Some(to_shack.unwrap_or(DXpeditionAddressee::FirstCallsign))
 }
 
-/// The order of 'CL-097-03' and 'CL-063-04': the groups, a message that names no other
-/// station after every one that names one, the criteria, then only the order of decoding
-/// (the messageNumber, and of a DXpedition message the first of its two).
+/// The order of 'CL-097-03', 'CL-063-04' and 'CL-039-40': the groups, a message that names no
+/// other station after every one that names one, the criteria (of a caller his SNR before those of
+/// the selection), then only the order of decoding (the messageNumber, and of a DXpedition message
+/// the first of its two).
 fn compare(a: &Item, b: &Item) -> Ordering {
     let group = |i: &Item| i.group.map_or(3, |g| g as u8);
     group(a)

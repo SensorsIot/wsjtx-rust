@@ -425,7 +425,7 @@ impl Bench {
 
     /// The QSO's message to send, to HIS.
     pub fn message(&mut self, text: &str) {
-        self.tell(|t| t.message_to_send_changed(Some(text.into()), Some(HIS.into())));
+        self.tell(|t| t.message_to_send_changed(Some(text.into()), false, Some(HIS.into())));
     }
 
     /// The transmitter twin approves.
