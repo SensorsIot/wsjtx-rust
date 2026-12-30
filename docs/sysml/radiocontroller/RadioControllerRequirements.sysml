@@ -38,18 +38,18 @@ package WsjtRustRadioControllerRequirements {
              changes to the answering port, its identity and rate. The rates shared with settings
              are 115200, 57600, 38400, 19200, 9600, 4800, 2400 and 1200 baud.
              While the controller searches for a radio through CAT or waits to try again, and the
-             kept port is present, a radio that answers again at its kept port and rate
-             (catPlace) is found within about 20 seconds from when it answers CAT, at whatever
-             point that happens and however many serial ports the PC has. This holds for a model
-             whose own time for an answer is at most 1 second. A radio there that needs nearly
-             its model's own time for an answer is found too, at the latest by the attempt that
-             follows the search.
-             The search still reaches every other port and rate, so that a radio at another port
-             or rate is found too. A radio whose serial port was not there when the last search
-             began, or comes during a search, is found without waiting for the rest of the
-             search, also where that port failed before it went. The promise for the kept port
-             and rate holds meanwhile. A failed search during a retry leaves the earlier result
-             in place.
+             kept port is present, a radio that answers at its kept port and rate (catPlace) is
+             found within about 20 seconds from when it answers CAT, or from the start of the
+             search if it answered before, at whatever point that happens and however many serial
+             ports the PC has. This holds for a radio that gives each answer within half the time
+             Hamlib gives its model for one, where that time is at most 1 second. Any other radio
+             at its kept port and rate is found at the latest by the first retry after the search
+             ('CL-008-04').
+             A radio at another port, or at another rate of its model, is found by the search
+             too. A radio whose serial port was not there when the last search began, or comes
+             during a search, is found without waiting for the rest of the search, also where
+             that port failed before it went. The promise for the kept port and rate holds
+             meanwhile. A failed search during a retry leaves the earlier result in place.
              The radio's abilities and ranges come from its last report or the answering CAT
              model. An absent receive range or empty transmit list imposes no restriction of its
              own. */
