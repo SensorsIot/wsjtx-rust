@@ -24,8 +24,8 @@ package WsjtRustUIRequirements {
              frequency, and sends ChooseBand with the dial frequency of the offer chosen. The
              operator gets the frequency he read or a refusal, even when the settings have just
              changed. The StationUI shows the desired offer or, with none desired, the band
-             alone with the offers still available. It shows the actual dial frequency separately and reports a new band or
-             OperatingMode when its owner gives it.
+             alone with the offers still available. It shows the actual dial frequency
+             separately and reports a new band or OperatingMode when its owner gives it.
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
