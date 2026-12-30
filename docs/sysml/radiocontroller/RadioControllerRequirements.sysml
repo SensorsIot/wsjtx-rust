@@ -35,17 +35,21 @@ package WsjtRustRadioControllerRequirements {
              name a discovery only if no radio was named. Without either it reports noRadio and
              waits for a choice.
              CAT discovery needs a named serial model and a dial answer. It asks settings to keep
-             changes to the answering port, its identity and rate (catPlace). The rates shared
-             with settings are 115200, 57600, 38400, 19200, 9600, 4800, 2400 and 1200 baud.
-             While the controller searches for a radio through CAT and the radio's kept port is
-             present, a radio that answers there again at its kept rate MUST be found within
-             about 20 seconds, at whatever point of the search that happens and however many
-             serial ports the PC has. The search still reaches every other port and rate, so that
-             a radio at another port or at another rate is found too. A kept port that is not
-             present is not asked.
-             A serial port that was not there when the last search began, or that comes during a
-             search, is asked before all ports still to be asked, also where it failed before it
-             went. A failed search during a retry leaves the earlier result in place.
+             changes to the answering port, its identity and rate. The rates shared with settings
+             are 115200, 57600, 38400, 19200, 9600, 4800, 2400 and 1200 baud.
+             While the controller searches for a radio through CAT or waits to try again, and the
+             kept port is present, a radio that answers again at its kept port and rate
+             (catPlace) is found within about 20 seconds from when it answers CAT, at whatever
+             point that happens and however many serial ports the PC has. This holds for a model
+             whose own time for an answer is at most 1 second. A radio there that needs nearly
+             its model's own time for an answer is found too, at the latest by the attempt that
+             follows the search.
+             The search still reaches every other port and rate, so that a radio at another port
+             or rate is found too. A radio whose serial port was not there when the last search
+             began, or comes during a search, is found without waiting for the rest of the
+             search, also where that port failed before it went. The promise for the kept port
+             and rate holds meanwhile. A failed search during a retry leaves the earlier result
+             in place.
              The radio's abilities and ranges come from its last report or the answering CAT
              model. An absent receive range or empty transmit list imposes no restriction of its
              own. */
