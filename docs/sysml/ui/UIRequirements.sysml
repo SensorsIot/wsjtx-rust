@@ -249,8 +249,7 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
              fault and the special activity including Hound verification.
-             Tx=Rx asks the QSO for MoveToRxOffset, also while Auto is on, and starts no
-             transmission.
+             Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
              While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
              requested through the agent. Halt QSO stays available. With Auto on the StationUI
              sends DropNextStation before HaltQSO for the single page or agent request and
