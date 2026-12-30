@@ -352,7 +352,7 @@ impl Active {
         self.unjudged_ms = Some(period_start_ms);
     }
 
-    /// Whether the list of this period is one of before the transmission still to be judged.
+    /// Whether the list of this period is of an earlier one than the transmission still to be judged.
     pub fn is_before_unjudged(&self, list_start_ms: i64) -> bool {
         self.unjudged_ms
             .is_some_and(|sent_ms| list_start_ms < sent_ms)
@@ -369,7 +369,7 @@ impl Active {
         }
     }
 
-    /// Nothing waits for a judgement any more.
+    /// Ends the wait for the judgement, also where there is none.
     pub fn end_wait(&mut self) {
         self.unjudged_ms = None;
         self.give_up_pending = false;
