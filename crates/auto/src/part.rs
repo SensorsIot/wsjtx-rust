@@ -363,6 +363,12 @@ impl Auto {
         self.context_changed();
     }
 
+    /// StartPort::txOffsetKept has become true: the station transmits where the operator put the Tx
+    /// offset, and the last choice goes.
+    pub fn tx_offset_kept(&mut self) {
+        self.tx_choice = None;
+    }
+
     /// An attribute of SettingsSeam has changed. A change of the selected contest can change
     /// attributes of StationSeam too: each is told once all of them, at both seams, have their new
     /// values.
@@ -805,9 +811,12 @@ impl Auto {
     }
 
     /// Makes the Tx offset choice and asks transmit for it ('CL-039-09'); says whether it changes
-    /// the Tx offset. The Hound's Tx offset follows its own rules ('CL-024-04').
+    /// the Tx offset. The Hound's Tx offset follows its own rules ('CL-024-04'), and one the
+    /// operator put on the Rx offset stays ('CL-010-53').
     fn choose_offset(&mut self, purpose: ChoicePurpose, signals_hz: &[f64]) -> bool {
-        if self.seams.station.activity_in_force() == Activity::Hound {
+        if self.seams.station.activity_in_force() == Activity::Hound
+            || self.seams.qso.tx_offset_kept()
+        {
             return false;
         }
         let current_hz = self.tx_offset_hz();

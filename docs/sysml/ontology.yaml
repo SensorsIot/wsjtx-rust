@@ -966,9 +966,9 @@ txOffset:
 
 FreeSlot:
   group: value
-  is: "A stretch of slice audio judged quiet enough for a transmission."
-  for: "The operator and Auto can choose a place clear of other signals."
-  limits: "A FreeSlot describes recent reception."
+  is: "A stretch of slice audio in which a transmission fits between the stations decoded lately."
+  for: "The operator and Auto can choose a place clear of the decoded stations."
+  limits: "A FreeSlot describes recent reception and can hold a signal that nobody decoded."
   not: [Free]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
 
@@ -1239,8 +1239,16 @@ Free:
   group: act
   is: "The operator's request for a quieter Tx offset."
   for: "The operator can leave a busy frequency without searching the waterfall by hand."
-  not: [FreeSlot]
+  not: [FreeSlot, Tx=Rx]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
+
+Tx=Rx:
+  group: act
+  is: "The operator's request to put the Tx offset on the Rx offset."
+  for: "The operator can transmit where he listens, whatever is switched on."
+  not: [Free]
+  source: "WSJT-X (the button that sets the Tx frequency to the Rx frequency); ours keeps the offset
+    and works under Auto"
 
 reply rule:
   group: act

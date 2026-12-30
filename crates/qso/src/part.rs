@@ -15,9 +15,9 @@ use crate::limits::tu_window;
 use crate::messages::{self, Basis, Number, Own, Text, Tx4Form};
 use crate::port::{
     CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount,
-    LeaveReason, Leaving, LogHandover, MoveToFreeSlot, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause,
-    QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused,
-    TransmissionCompleted, TransmissionStarted,
+    LeaveReason, Leaving, LogHandover, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts,
+    QSOEnd, QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ,
+    StartRefusal, StartRefused, TransmissionCompleted, TransmissionStarted,
 };
 use crate::reading::{free_text_says_73, within_report_range, Class, Reading, Said};
 use crate::record::{allows_callsign, band, completed_qso, Completion};
@@ -105,6 +105,17 @@ pub struct QSO {
     /// of the other station, however long ago he was heard ('CL-010-35'). It grows only with the
     /// callsigns, not with the messages.
     newest_signals: HashMap<String, NewestSignals>,
+    /// Where Tx=Rx put the Tx offset, while the QSO keeps it there ('CL-010-53').
+    kept_offset: Option<KeptOffset>,
+}
+
+/// The Tx offset of a MoveToRxOffset.
+#[derive(Debug, Clone, Copy)]
+struct KeptOffset {
+    frequency_hz: f64,
+    /// Transmit has published it. Before that another offset is one it had until now; after
+    /// that it is one the operator has chosen since.
+    is_published: bool,
 }
 
 /// The contest or the operating strategy that counts ('CL-010-41'), by its id or its name.
@@ -158,6 +169,7 @@ impl QSO {
             given_to_receive: context_of(None, false),
             recent: VecDeque::new(),
             newest_signals: HashMap::new(),
+            kept_offset: None,
         }
     }
 
@@ -242,12 +254,31 @@ impl QSO {
         )
         .ok_or(NoFreeSlot { move_to_free_slot })?;
         let offset_hz = choice.tx_offset_hz as f64;
+        self.kept_offset = None;
         if let Some(active) = &mut self.active {
             // Free takes precedence over a pending Hound offset until transmit reports it.
             active.hound_offset_asked = offset_hz >= HOUND_LOWEST_HZ;
         }
         self.ask_tx_offset(offset_hz);
         Ok(())
+    }
+
+    /// FreeSlotMovePort::moveToRxOffset. An Rx offset that transmit does not take changes nothing.
+    pub fn move_to_rx_offset(&mut self, _move_to_rx_offset: MoveToRxOffset) {
+        self.follow_station();
+        let frequency_hz = self.seams.receive.rx_offset_hz() as f64;
+        let range_hz = self.seams.transmit.tx_offset_range_hz();
+        if !range_hz.contains(&frequency_hz) {
+            return;
+        }
+        self.kept_offset = Some(KeptOffset {
+            frequency_hz,
+            is_published: false,
+        });
+        if let Some(active) = &mut self.active {
+            active.hound_offset_asked = false;
+        }
+        self.ask_tx_offset(frequency_hz);
     }
 
     /// DecodedMessagePort::decodedMessage, in the band picture's order.
@@ -461,6 +492,14 @@ impl QSO {
     /// QSO::answerWaiting, StartPort::answerWaiting ('CL-010-42').
     pub fn answer_waiting(&self) -> bool {
         self.answer.is_some()
+    }
+
+    /// QSO::txOffsetKept, StartPort::txOffsetKept ('CL-010-53'), judged by the Tx offset transmit
+    /// has published by now.
+    pub fn tx_offset_kept(&self) -> bool {
+        let published_hz = self.seams.transmit.tx_offset_hz();
+        self.kept_offset
+            .is_some_and(|kept| !kept.is_published || kept.frequency_hz == published_hz)
     }
 
     pub fn message_to_send(&self) -> Option<&str> {
@@ -743,6 +782,7 @@ impl QSO {
             self.active = Some(active);
         }
 
+        self.kept_offset = None;
         self.set_own_parity(opposite(parity));
         self.seams.receive.set_rx_offset(SetRxOffset {
             frequency_hz: offset_hz,
@@ -1017,6 +1057,7 @@ impl QSO {
             active.furthest_of_period(period_start_ms, |from| from.after(class, tx4_sent))
         } else if class == Class::Report {
             let offset_hz = active.take_fox_report(message);
+            self.kept_offset = None;
             self.ask_tx_offset(offset_hz as f64);
             return;
         } else if is_rr73 {
@@ -1054,8 +1095,20 @@ impl QSO {
         self.unlogged.take(&alike, now_ms)
     }
 
-    /// Takes a change of the selection and of activityInForce.
+    /// Takes the Tx offset transmit has published: the operator's own choice reaches transmit
+    /// without passing the QSO, and ends the keeping.
+    fn follow_tx_offset(&mut self) {
+        let published_hz = self.seams.transmit.tx_offset_hz();
+        if !self.tx_offset_kept() {
+            self.kept_offset = None;
+        } else if let Some(kept) = &mut self.kept_offset {
+            kept.is_published = kept.frequency_hz == published_hz;
+        }
+    }
+
+    /// Takes a change of the Tx offset, of the selection and of activityInForce.
     fn follow_station(&mut self) {
+        self.follow_tx_offset();
         let selection = selection_of(&self.seams);
         if selection != self.selection {
             self.selection = selection;
@@ -1370,6 +1423,7 @@ impl QSO {
 
     /// A Hound about to call calls from where a Fox listens for it ('CL-024-04').
     fn move_hound_up(&mut self) {
+        let is_kept = self.tx_offset_kept();
         let Some(active) = &mut self.active else {
             return;
         };
@@ -1379,6 +1433,7 @@ impl QSO {
             && active.step == Step::Replying
             && !active.hound_limit_reached
             && !active.hound_offset_asked
+            && !is_kept
         {
             // Transmit shows the offset asked for only once it has taken it.
             active.hound_offset_asked = true;

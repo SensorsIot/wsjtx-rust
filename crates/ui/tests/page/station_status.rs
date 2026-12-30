@@ -114,11 +114,12 @@ fn the_received_row_keeps_its_source_when_message_numbers_restart() {
     );
 }
 
-// The operator must get the slot under the release and know when the QSO cannot find a free frequency.
+// The operator must get the slot under the release, know when the QSO cannot find a free frequency, and
+// have Tx=Rx also while Auto is on, when every other offset control would disturb Auto.
 // Proves: TC-050-012
 #[test]
-fn the_slot_at_release_sets_tx_and_free_reports_a_refusal() {
-    use wsjt_rust_qso::{MoveToFreeSlot, NoFreeSlot, SetTxOffset};
+fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_equals_rx() {
+    use wsjt_rust_qso::{MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, SetTxOffset};
     use wsjt_rust_receive::{FreeSlot, FreeSlotStatus};
     use wsjt_rust_ui::AnswerItem;
 
@@ -163,8 +164,42 @@ fn the_slot_at_release_sets_tx_and_free_reports_a_refusal() {
         "No free slot to move to: Tx stays. Press Free again later or set Tx by hand."
     );
 
+    let tx_equals_rx = a(&act("move_to_rx_offset"));
+    let to_rx_offset = StationAct::MoveToRxOffset(MoveToRxOffset);
+    page.click(&tx_equals_rx);
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(posts.len(), 3, "Tx=Rx by hand gives one request: {posts:?}");
+    assert_eq!(posts[2].station_act(), to_rx_offset);
+
     page.station(A, vec![StationValue::AutoOn(true)]);
     page.settle();
     page.click_at(x, y, "left", 0);
-    assert_eq!(page.posts().len(), 2, "Auto holds manual Tx changes");
+    page.settle();
+    assert_eq!(page.posts().len(), 3, "Auto holds manual Tx changes");
+    let others = [
+        control("rx_minus"),
+        control("rx_offset"),
+        control("rx_plus"),
+        control("tx_minus"),
+        control("tx_offset"),
+        control("tx_plus"),
+        act("move_to_free_slot"),
+        control("rx_equals_tx"),
+    ];
+    for other in others {
+        let disabled = page.disabled(&a(&other));
+        assert_eq!(disabled, Some(true), "{other} would disturb Auto");
+    }
+    let disabled = page.disabled(&tx_equals_rx);
+    assert_eq!(disabled, Some(false), "Tx=Rx works with Auto on");
+    page.click(&tx_equals_rx);
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(
+        posts.len(),
+        4,
+        "Tx=Rx with Auto gives one request: {posts:?}"
+    );
+    assert_eq!(posts[3].station_act(), to_rx_offset);
 }

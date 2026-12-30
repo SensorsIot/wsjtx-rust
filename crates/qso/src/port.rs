@@ -47,6 +47,10 @@ pub struct HaltQSO;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MoveToFreeSlot;
 
+/// Tx=Rx: the Tx offset is to go to the Rx offset ('CL-010-53').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MoveToRxOffset;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NoFreeSlot {
     /// moveToFreeSlot, the request it refuses.
