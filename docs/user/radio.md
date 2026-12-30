@@ -31,8 +31,9 @@ Press **Settings** at the top of the page and choose the tab **Radio**.
    both itself once it has found the radio. The line "Radio not ready" then goes away.
 3. Press **Close**.
 
-You can plug the radio into another USB socket at any time: the program finds it and its sound again. A sound
-device that you choose yourself stays chosen as long as it is connected.
+You can switch the radio off and on at any time: once it has started up, the program usually finds it again
+within about 20 seconds. You can also plug it into another USB socket at any time: the program finds it and its
+sound again. A sound device that you choose yourself stays chosen as long as it is connected.
 
 If a soundcard line stays empty or says "not present", the program cannot tell which sound is the radio's.
 Choose it yourself, for the input and for the output: the IC-7300 is a "USB Audio CODEC". **Do not choose the

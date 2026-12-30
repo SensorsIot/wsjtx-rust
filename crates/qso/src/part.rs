@@ -94,8 +94,8 @@ pub struct QSO {
     /// given for, and whom its station works.
     ranked: VecDeque<RankedList>,
     fox: FoxChecks,
-    /// messageToSend and otherCallsign as transmit has them.
-    given_to_transmit: (Option<String>, Option<String>),
+    /// messageToSend, giveUpPending and otherCallsign as transmit has them.
+    given_to_transmit: (Option<String>, bool, Option<String>),
     /// aPrioriContext as receive has been told of it.
     given_to_receive: APrioriContext,
     /// The newest decoded messages, also while no QSO is active: period start, callsign of the
@@ -165,7 +165,7 @@ impl QSO {
             last_list_ms: None,
             ranked: VecDeque::new(),
             fox: FoxChecks::default(),
-            given_to_transmit: (None, None),
+            given_to_transmit: (None, false, None),
             given_to_receive: context_of(None, false),
             recent: VecDeque::new(),
             newest_signals: HashMap::new(),
@@ -334,6 +334,8 @@ impl QSO {
                 if let Some(counts) = &mut active.counts {
                     counts.answered();
                 }
+                active.give_up_pending = false;
+                active.end_wait_at(message.period_start_ms);
             }
         }
         self.make_messages();
@@ -360,7 +362,12 @@ impl QSO {
         self.remember_ranked(ranked_list);
         let period = ranked_list.period_decoded;
         let start_ms = period.period_start_ms;
+        if let Some(active) = &mut self.active {
+            active.end_wait_at(start_ms);
+        }
         if !period.complete || self.last_list_ms == Some(start_ms) {
+            // An incomplete list judges nobody, so the calls go on.
+            self.publish();
             return;
         }
         self.last_list_ms = Some(start_ms);
@@ -375,7 +382,7 @@ impl QSO {
         let Some(active) = &mut self.active else {
             return;
         };
-        let Some(message_to_send) = active.message_to_send().map(str::to_string) else {
+        let Some(message_to_send) = active.message_or_withheld().map(str::to_string) else {
             if !is_hound {
                 self.end(QSOEndCause::HoundLimit, None, Some(start_ms));
             }
@@ -400,7 +407,29 @@ impl QSO {
         }
         match counts.count(ranked_list, &now, unanswered) {
             Some(leave_reason) => self.give_up(leave_reason, start_ms),
-            None => self.leave_count = Some(counts.leave_count(&keys)),
+            None => {
+                self.leave_count = Some(counts.leave_count(&keys));
+                if active.is_before_unjudged(start_ms) {
+                    self.decide_give_up_pending();
+                }
+                self.publish();
+            }
+        }
+    }
+
+    /// Whether the message waits until the list after the newest transmission has judged the station,
+    /// by the counts as they stand ('CL-010-03'): a message that stays ready keys the transmitter
+    /// before that list is there.
+    fn decide_give_up_pending(&mut self) {
+        let Some(other_callsign) = self.other_callsign().map(str::to_string) else {
+            return;
+        };
+        let (keys, psk_case) = (self.keys(), self.psk_case(&other_callsign));
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        if let (Some(counts), Some(message)) = (&active.counts, active.message_or_withheld()) {
+            active.give_up_pending = counts.next_list_can_give_up(&keys, psk_case, message);
         }
     }
 
@@ -451,6 +480,12 @@ impl QSO {
             return;
         }
         self.make_messages();
+        if self.activity != Activity::Hound && self.other_callsign().is_some() {
+            if let Some(active) = &mut self.active {
+                active.await_judgement(sent.period_start_ms);
+            }
+            self.decide_give_up_pending();
+        }
         self.publish();
     }
 
@@ -510,6 +545,14 @@ impl QSO {
                 .as_ref()
                 .map(|answer| answer.text.to_send.as_str()),
         }
+    }
+
+    /// QSO::giveUpPending: the last call the limit allows has gone out, and the message waits for its
+    /// judgement ('CL-010-03').
+    pub fn give_up_pending(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|active| active.give_up_pending)
     }
 
     pub fn hound_limit_reached(&self) -> bool {
@@ -1138,6 +1181,7 @@ impl QSO {
                 }
                 active.calling_from_ms = now_ms;
                 active.busy_with = None;
+                active.end_wait();
             }
             self.leave_count = None;
         } else if hound_ends {
@@ -1406,13 +1450,17 @@ impl QSO {
         self.move_hound_up();
         let for_transmit = (
             self.message_to_send().map(str::to_string),
+            self.give_up_pending(),
             self.a_priori_context().other_callsign,
         );
         if for_transmit != self.given_to_transmit {
             self.given_to_transmit = for_transmit.clone();
-            self.seams
-                .transmit
-                .message_to_send_changed(for_transmit.0, for_transmit.1);
+            let (message_to_send, give_up_pending, other_callsign) = for_transmit;
+            self.seams.transmit.message_to_send_changed(
+                message_to_send,
+                give_up_pending,
+                other_callsign,
+            );
         }
         let context = self.a_priori_context();
         if context != self.given_to_receive {

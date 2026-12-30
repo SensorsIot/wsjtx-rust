@@ -196,10 +196,11 @@ package WsjtRustQSORequirements {
              the message he was called on and in periods without a call of the shack. An unresolved
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
-             Progress is a change of messageToSend text since the start or last list. Progress or
-             a fresh call resets unanswered calls and change points. A change of selection or
-             leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress; its own limits stand in 'CL-111-10'.
+             Progress is a change of messageToSend text since the start or last list; its
+             withdrawal and return by 'CL-010-03' are none. Progress or a fresh call resets
+             unanswered calls and change points. A change of selection or leaving the Hound resets
+             them too and retains whether he answered. The Hound can show progress; its own limits
+             stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
@@ -274,9 +275,18 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give transmit messageToSend while sending and withdraw it on a Hound
              limit or an end without a new start. Outside an active QSO or CQ it is absent except
              for a waiting answer ('CL-010-42'). A change of activity alone cannot restart halted
-             sending. */
+             sending.
+             Outside the Hound the QSO also withdraws messageToSend once the judgement of the
+             period after its newest transmission to its station can give him up ('CL-010-45'), by
+             the counts and the PSK case as they stand. It decides this at the start of that
+             transmission and again at each list of an earlier period taken after it. The message
+             comes back at once when he brings progress, otherwise when the QSO has taken the list
+             of a later period than that transmission, complete or not, without giving him up. In
+             between giveUpPending is true. Every earlier unanswered call leaves messageToSend in
+             place. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
+        require 'CL-010-45' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -405,6 +415,7 @@ package WsjtRustQSORequirements {
             verify 'CL-010-44';
             verify 'CL-010-45';
             verify 'CL-010-46';
+            verify 'CL-010-03';
             verify 'CL-011-04';
         }
     }

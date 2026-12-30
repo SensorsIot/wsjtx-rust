@@ -262,6 +262,23 @@ impl Course {
         self.program.pace.release_run_end();
     }
 
+    /// The next period of the other stations, with these signals in it, is decoded only this long
+    /// after the own period behind it has begun. Returns the start of that own period, with the
+    /// decoding let go at this moment.
+    #[track_caller]
+    pub fn decoded_late(&self, signals: &[Signal], late_ms: i64) -> i64 {
+        let start = self.next_period(0);
+        let own_period = start + self.period();
+        self.program.pace.hold_run(start);
+        self.program.band.put(start, self.mode, signals);
+        self.run(own_period + late_ms - self.on_the_band());
+        self.program.pace.wait_run_held();
+        let is_listed = self.program.is_listed(A, start);
+        assert!(!is_listed, "inconclusive: the list came before its time");
+        self.program.pace.release_run();
+        own_period
+    }
+
     /// The other station calls CQ in its next period, and the clock goes on until the CQ is ranked:
     /// with the list that ranks it Band Activity shows its period and no older one.
     #[track_caller]
@@ -671,6 +688,27 @@ impl Course {
             "one tone for each message, each Tune and each finding"
         );
         self.check_log(true);
+    }
+
+    /// The radio was keyed once for each message so far, and for nothing else. `check_transmitter`
+    /// lets a short keying without a tone pass.
+    #[track_caller]
+    pub fn keyed_for_the_messages_only(&self) {
+        let keyings = self.program.cat.keyings();
+        assert_eq!(
+            keyings.len(),
+            self.told.len(),
+            "one keying for each of {:?}: {keyings:?}",
+            self.told
+        );
+    }
+
+    /// The last message went out in the own period that began then.
+    #[track_caller]
+    pub fn sent_in(&self, own_period: i64) {
+        let sent = self.program.sent_items(A);
+        let last = sent.last().expect("a message sent");
+        assert_eq!(last.period_start_ms, own_period, "in that period: {last:?}");
     }
 
     /// Nothing is sent in this many own periods, and at their end there is nothing to send.

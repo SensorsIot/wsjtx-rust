@@ -312,6 +312,28 @@ impl Counts {
         }
     }
 
+    /// Whether the list of the period after a transmission that has started can give him up, as the
+    /// counts stand ('CL-010-03'). `message_to_send`: the message of the QSO now.
+    pub fn next_list_can_give_up(
+        &self,
+        keys: &AutoKeys,
+        psk_case: PskCase,
+        message_to_send: &str,
+    ) -> bool {
+        let known = self.message_to_send.as_deref();
+        if known.is_some_and(|known| known != message_to_send) {
+            // He has brought progress that no list has shown yet: the next one begins the counts anew.
+            return false;
+        }
+        match keys.leave_mode {
+            LeaveMode::Calls => self.unanswered_calls + 1 >= leave_calls(keys),
+            LeaveMode::Contest => {
+                let is_change_point = self.since_change_point + 1 >= psk_case.move_every(keys);
+                self.change_points + i64::from(is_change_point) > tx_changes(keys)
+            }
+        }
+    }
+
     /// Whether he is decoded in a list and no RankedMessage with a rank of another station stands
     /// before his own.
     fn stands_first(&self, list: &RankedList, now: &AtList<'_>) -> bool {

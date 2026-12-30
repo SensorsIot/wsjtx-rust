@@ -252,13 +252,17 @@ impl Transmit {
         self.qso_active = qso_active;
     }
 
-    /// A change of MessageToSendPort::messageToSend or otherCallsign, with both values.
+    /// A change of MessageToSendPort::messageToSend, giveUpPending or otherCallsign, with all three
+    /// values.
     pub fn message_to_send_changed(
         &mut self,
         message_to_send: Option<String>,
+        give_up_pending: bool,
         other_callsign: Option<String>,
     ) {
         let transmitter_need = match (&message_to_send, &other_callsign) {
+            // It still listens for his answer, over which no other station may transmit.
+            _ if give_up_pending => Some(TransmitterNeed::ForQso),
             (None, _) => None,
             (Some(_), None) => Some(TransmitterNeed::ForCq),
             (Some(_), Some(_)) => Some(TransmitterNeed::ForQso),

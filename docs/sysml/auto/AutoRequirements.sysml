@@ -118,6 +118,7 @@ package WsjtRustAutoRequirements {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
             verify 'CL-039-36' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-11' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-28' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }

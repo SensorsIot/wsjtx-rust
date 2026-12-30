@@ -333,10 +333,24 @@ impl Link {
 
     // The search and the attempt.
 
-    /// Asks for the radio on one serial port at one rate. The port stays open where it answers.
+    /// Asks for the radio on one serial port at one rate, with the model's own time for each answer.
+    /// The port stays open where it answers.
     async fn ask(&self, rig: &RegisteredRig, port: &str, serial_rate: i64, until: Until) -> Asked {
+        self.ask_within(rig, rig.timeout_ms, port, serial_rate, until)
+            .await
+    }
+
+    /// As `ask`, with this time for each answer. A link that follows has the model's own time.
+    async fn ask_within(
+        &self,
+        rig: &RegisteredRig,
+        answer_max_ms: i64,
+        port: &str,
+        serial_rate: i64,
+        until: Until,
+    ) -> Asked {
         self.with(|core| {
-            core.cat.timeout_ms = rig.timeout_ms;
+            core.cat.timeout_ms = answer_max_ms;
             core.cat.gone = false;
             core.cat.port = Port::Open;
             core.cat.close_asked_ms = None;
@@ -351,7 +365,10 @@ impl Link {
                 let dial = self.exchange(HamlibExchange::ReadFrequency, until).await;
                 match dial {
                     Ok(HamlibAnswer::Frequency(hz)) => {
-                        self.with(|core| core.take_capabilities(&capabilities));
+                        self.with(|core| {
+                            core.cat.timeout_ms = rig.timeout_ms;
+                            core.take_capabilities(&capabilities);
+                        });
                         Asked::Answers { dial_hz: hz }
                     }
                     Ok(_) => Asked::NotHere,
@@ -386,8 +403,8 @@ impl Link {
     }
 
     /// Searches for the radio the settings name on the serial ports, in the order of PortSearch,
-    /// and gives its dial frequency. The kept place is left out where it was just asked
-    /// (`kept_asked`). The port where the radio answers stays open for the link of an attempt.
+    /// and gives its dial frequency. `kept_asked`: the kept place was just asked with the model's own
+    /// time. The port where the radio answers stays open for the link of an attempt.
     pub(super) async fn search_ports(&self, for_link: bool, kept_asked: bool) -> Option<f64> {
         self.with(|core| core.cat.found = None);
         let ports = self.read_serial_ports().await?;
@@ -399,14 +416,20 @@ impl Link {
             .filter(|r| (rig.lowest_serial_rate..=rig.highest_serial_rate).contains(r))
             .collect();
         let mut search = PortSearch::new(ports, before.as_deref(), kept, rates, kept_asked);
-        while let Some((port, rate)) = search.next.pop_front() {
+        while let Some(Question { port, rate, asks }) = search.next_question() {
             if self.with(|core| core.closing()) || !self.port_is_free().await {
                 return None;
             }
-            match self.ask(&rig, &port.name, rate, OTHER).await {
+            let answer_max_ms = match asks {
+                Asks::KeptAgain => rig.timeout_ms / port_search::KEPT_AGAIN_DIVISOR,
+                Asks::Kept | Asks::Other => rig.timeout_ms,
+            };
+            let asked = self.ask_within(&rig, answer_max_ms, &port.name, rate, OTHER);
+            match asked.await {
                 Asked::NotHere => {}
                 Asked::PortFails => {
-                    if search.port_failed(port, rate) {
+                    // The kept place is asked again anyway, so its port is not waited for here.
+                    if asks != Asks::KeptAgain && search.port_failed(port, rate) {
                         let waited = self.wait(port_search::REOPEN_MS, By::Nothing).await;
                         waited.ok()?;
                     }
@@ -432,9 +455,12 @@ impl Link {
                 return None;
             }
             // One question can take seconds, and a search of every port minutes: a port that comes
-            // meanwhile is most likely the radio's.
-            if let Some(ports) = self.read_serial_ports().await {
-                search.ports_now(ports);
+            // meanwhile is most likely the radio's. A reading takes some two seconds itself: a second
+            // one between two questions to the kept place would find the radio there too late.
+            if asks == Asks::Other {
+                if let Some(ports) = self.read_serial_ports().await {
+                    search.ports_now(ports);
+                }
             }
         }
         None
@@ -792,15 +818,36 @@ fn must_be_set(kept: Kept, desired: Value) -> bool {
     }
 }
 
+/// Which place a question of a search goes to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    /// The kept place, with the model's own time for each answer.
+    Kept,
+    /// The kept place again, with a shorter time: the radio may be switched on at any moment.
+    KeptAgain,
+    Other,
+}
+
+struct Question {
+    port: SerialPortEntry,
+    rate: i64,
+    asks: Asks,
+}
+
 /// What a search still asks: each serial port at each rate. The kept place comes first, then the
 /// ports that were not there when the search before began, then the others. A port that comes during
-/// the search goes before all that are left, also one that was asked before it went ('CL-044-15').
+/// the search goes before all that are left, also one that was asked before it went. While the kept
+/// port is there, the kept place is asked again after its first question and after each question to
+/// another place, also after the last ('CL-044-15').
 struct PortSearch {
     /// The serial ports there at the last reading.
     ports: Vec<SerialPortEntry>,
     kept: Option<CatPlace>,
     rates: Vec<i64>,
+    /// The questions with the model's own time that are left.
     next: VecDeque<(SerialPortEntry, i64)>,
+    /// The next question goes to the kept place, where its port is there.
+    kept_due: bool,
     /// The names of the kept port and of the new ones, once for each time one is opened again after
     /// its opening failed.
     reopenings: Vec<String>,
@@ -819,6 +866,7 @@ impl PortSearch {
             kept,
             rates,
             next: VecDeque::new(),
+            kept_due: true,
             reopenings: Vec::new(),
         };
         // In the first search of a run no port is new.
@@ -829,14 +877,35 @@ impl PortSearch {
             .partition(|port| before.is_none_or(|before| before.contains(port)));
         search.next = search.questions(old).into();
         search.ask_next(new);
-        if let Some(first) = search.kept_place() {
-            search.next.retain(|question| *question != first);
+        if let Some(kept) = search.kept_place() {
+            search.next.retain(|question| *question != kept);
             if !kept_asked {
-                search.reopens(&first.0.name);
-                search.next.push_front(first);
+                search.reopens(&kept.0.name);
+                search.next.push_front(kept);
             }
         }
         search
+    }
+
+    fn next_question(&mut self) -> Option<Question> {
+        if std::mem::take(&mut self.kept_due) {
+            if let Some(kept) = self.kept_place() {
+                let asks = match self.next.iter().position(|question| *question == kept) {
+                    Some(at) => {
+                        self.next.remove(at);
+                        self.kept_due = true;
+                        Asks::Kept
+                    }
+                    None => Asks::KeptAgain,
+                };
+                let (port, rate) = kept;
+                return Some(Question { port, rate, asks });
+            }
+        }
+        let (port, rate) = self.next.pop_front()?;
+        self.kept_due = true;
+        let asks = Asks::Other;
+        Some(Question { port, rate, asks })
     }
 
     /// The kept port as it is there now, with its rate.
@@ -851,18 +920,14 @@ impl PortSearch {
         ports.into_iter().flat_map(at_rates).collect()
     }
 
-    /// Asks these ports before all that are left, the kept port first and at its rate first.
+    /// Asks these ports before all that are left, the kept port first.
     fn ask_next(&mut self, new: Vec<SerialPortEntry>) {
         for port in &new {
             self.reopens(&port.name);
         }
-        let kept = self.kept_place();
+        let kept = self.kept_place().map(|(port, _)| port);
         let mut questions = self.questions(new);
-        questions.sort_by_key(|question| match &kept {
-            Some(kept) if question == kept => 0,
-            Some((port, _)) if question.0 == *port => 1,
-            _ => 2,
-        });
+        questions.sort_by_key(|(port, _)| Some(port) != kept.as_ref());
         for question in questions.into_iter().rev() {
             self.next.push_front(question);
         }

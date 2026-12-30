@@ -5,8 +5,8 @@
 //! breaks a rule is cut down until nothing more can be left out.
 //!
 //! What the rules expect comes from the messages on the air, the operator's acts and what the QSO
-//! gives its neighbours (the message to send, the own parity, log entries, QSOInLogAlready,
-//! QSOEnded), never from its state.
+//! gives its neighbours (the message to send, giveUpPending, the own parity, log entries,
+//! QSOInLogAlready, QSOEnded), never from its state.
 
 mod common;
 
@@ -35,6 +35,9 @@ const PROTOCOL: &str = "each message follows the protocol of the mode";
 const PERIODS: &str = "the shack never sends in the periods of the other station";
 const ADDRESSEE: &str =
     "what is sent goes to the station that was clicked, or is the CQ that was asked for";
+const WAIT: &str =
+    "a QSO is without a message only from a call that can be the last one until the \
+                    list of a later period";
 const CLICK: &str = "each click is taken, but for one on the 73 of the station logged last";
 const ONE_ENTRY: &str = "a completed QSO gives one log entry, and nothing else gives one";
 const ENTRY: &str = "a log entry has the right callsign, band, mode and reports";
@@ -300,6 +303,8 @@ struct Seen {
     in_log_already: usize,
     /// Halts while the answer to a repeat waited for its period.
     halted_answers: usize,
+    /// Calls after which the QSO waited without a message.
+    waits: usize,
 }
 
 struct Play {
@@ -311,6 +316,9 @@ struct Play {
     /// The shack's last message to each station that went out.
     ours: [Option<String>; 3],
     asked: For,
+    /// The period of the shack's last message to the station of the running QSO, until the list of a
+    /// later period has come.
+    unjudged: Option<i64>,
     /// An RRR on the air of a QSO that has not ended, with its period.
     rrr_on_air: Option<(usize, String, i64)>,
     /// The station of the last log entry.
@@ -344,6 +352,7 @@ impl Play {
             newest: Default::default(),
             ours: Default::default(),
             asked: For::Nobody,
+            unjudged: None,
             rrr_on_air: None,
             logged_last: None,
             seen: Seen {
@@ -366,12 +375,21 @@ impl Play {
         }
     }
 
+    /// The message the running QSO is at: the one to send, or while it waits for the judgement of its
+    /// last call, that call.
+    fn current_text(&self) -> Option<String> {
+        self.b.text().or_else(|| match self.asked {
+            For::Station(s) if self.b.qso.give_up_pending() => self.ours[s].clone(),
+            _ => None,
+        })
+    }
+
     // The rules.
 
     /// What an end of the running QSO makes of it: an RRR that went out to its end completes it.
     fn at_end(&self) -> Completes {
         match self.asked {
-            For::Station(s) if self.b.text().is_some_and(|t| t.ends_with(" RRR")) => {
+            For::Station(s) if self.current_text().is_some_and(|t| t.ends_with(" RRR")) => {
                 self.told[s].rrr_to_its_end.completes(s)
             }
             _ => Completes::No,
@@ -483,10 +501,21 @@ impl Play {
     }
 
     fn judge_sending(&self) -> Holds {
+        let pending = self.b.qso.give_up_pending();
         let Some(text) = self.b.text() else {
+            if pending {
+                let is_with_station = matches!(self.asked, For::Station(_));
+                return hold(is_with_station && self.unjudged.is_some(), WAIT, || {
+                    format!(
+                        "it waits, though no call to {:?} is to be judged",
+                        self.asked
+                    )
+                });
+            }
             let what = || "it is withdrawn, though nothing ended it".into();
             return hold(self.asked == For::Nobody, ADDRESSEE, what);
         };
+        hold(!pending, WAIT, || format!("it waits with \"{text}\" ready"))?;
         let to_send = |why: &str| format!("\"{text}\" is to be sent{why}");
         let (to, said) = parts(&text);
         let own_grid = &OWN_GRID[..4];
@@ -652,6 +681,7 @@ impl Play {
             }
             For::Station(s) => {
                 self.ours[s] = Some(text.into());
+                self.unjudged = Some(period);
                 let told = &mut self.told[s];
                 if let Some(report) = report_in(said) {
                     told.our_report = Some(report.into());
@@ -667,6 +697,7 @@ impl Play {
             }
         }
         self.b.transmit_of(text, period);
+        self.seen.waits += usize::from(self.b.qso.give_up_pending());
         self.judge(completes, at_end)
     }
 
@@ -731,7 +762,7 @@ impl Play {
         let at_end = self.at_end();
         let mut completes = Completes::No;
         if self.asked == For::Station(s) {
-            let text = self.b.text().unwrap_or_default();
+            let text = self.current_text().unwrap_or_default();
             let ours = parts(&text).1;
             // A free text names nobody: it is his 73 only once the shack has his report.
             let has_his_report = is_roger_report(ours) || matches!(ours, "RRR" | "RR73" | "73");
@@ -816,6 +847,7 @@ impl Play {
         };
         let at_end = self.at_end();
         self.b.tell(|q| q.ranked_list(&list));
+        self.unjudged = self.unjudged.filter(|sent| start <= *sent);
         self.judge(Completes::No, at_end)
     }
 }
@@ -944,6 +976,7 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
                 sum.log_entries += seen.log_entries;
                 sum.in_log_already += seen.in_log_already;
                 sum.halted_answers += seen.halted_answers;
+                sum.waits += seen.waits;
                 if let Some(broken) = broken {
                     let (first, times) = all.broken.entry(broken.rule).or_insert((number, 0));
                     *first = number.min(*first);
@@ -968,6 +1001,7 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
             seen.log_entries,
             seen.in_log_already,
             seen.halted_answers,
+            seen.waits,
         ];
         assert!(
             !occurred.contains(&0),
