@@ -103,7 +103,7 @@ package WsjtRustQSO {
         bind haltQSOPort.left = left;
         bind messageToSendPort.messageToSend = messageToSend;
         attribute giveUpPending : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         bind messageToSendPort.giveUpPending = giveUpPending;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
@@ -371,7 +371,7 @@ package WsjtRustQSO {
         out attribute giveUpPending : Boolean {
             doc /* The last call the limit allows has gone out and the QSO still waits for its
                    judgement; messageToSend is absent meanwhile ('CL-010-03'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];
         out attribute ownParity : PeriodParity;
