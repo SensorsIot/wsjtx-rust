@@ -113,6 +113,18 @@ impl Socket {
         Socket(end)
     }
 
+    /// Closes the page, and returns once the shack has ended its side of the socket.
+    #[track_caller]
+    pub fn closes(self) {
+        let stream = self.0.stream.lock().expect("the socket");
+        let _ = stream.shutdown(Shutdown::Write);
+        drop(stream);
+        let inbox = self.0.inbox.lock().expect("the inbox");
+        let waited = self.0.came.wait_timeout_while(inbox, HANGS, |i| !i.ended);
+        let (inbox, _) = waited.expect("the inbox");
+        assert!(inbox.ended, "the shack ends its side of a closed page");
+    }
+
     /// The next text message, as JSON.
     #[track_caller]
     fn message(&self) -> Json {

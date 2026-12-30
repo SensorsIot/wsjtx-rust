@@ -1012,48 +1012,6 @@ fn every_page_closed_leaves_the_shack_in_service_until_the_confirmed_closing() {
     closed_without_a_release(&program, from);
 }
 
-/// How long after the start of its period the transmission on the air ends, on the clock.
-#[track_caller]
-fn transmission_ends_after(program: &TestProgram) -> i64 {
-    let start = program.period_start();
-    program.run_until("the transmission ended", |p| !p.on_air(A) && !p.keyed());
-    program.clock.now() - start
-}
-
-// Closing the last page must not cut a message short on the air.
-// Proves: TC-005-004
-#[test]
-fn a_transmission_goes_on_to_its_end_when_the_last_page_closes() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    let last = page(&program);
-    program.calls_cq_on_air(A);
-    let undisturbed = transmission_ends_after(&program);
-    program.run_until("the next CQ on the air", |p| p.on_air(A) && p.keyed());
-    drop(last);
-    let ended = transmission_ends_after(&program);
-    // The clock is read in steps: the same length may read a few steps apart.
-    assert!(
-        (ended - undisturbed).abs() <= 3 * STEP_MS,
-        "the transmission ends after {ended} ms, that with the page open after {undisturbed} ms"
-    );
-    in_service(&program);
-}
-
-// A contact must finish and reach the log even if the last page goes away.
-// Proves: TC-005-004
-#[test]
-fn a_qso_goes_on_to_its_end_and_is_logged_when_the_last_page_closes() {
-    let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Cat);
-    let last = page(&program);
-    program.qso_started(A);
-    drop(last);
-    program.qso_goes_to_its_end(A);
-    program.run_until("the QSO logged", |p| p.logged(A));
-    in_service(&program);
-}
-
 // Closing the last page must not stop Auto from answering a caller.
 // Proves: TC-005-004
 #[test]

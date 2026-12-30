@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
@@ -41,7 +41,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 use wsjt_rust_auto::{DropNextStation, NextStation};
 use wsjt_rust_bandpicture::reception_report_link::{COLLECTOR_HOST, COLLECTOR_PORT};
-use wsjt_rust_bandpicture::NameResolutionSeam;
+use wsjt_rust_bandpicture::{BuiltInRoots, NameResolutionSeam, PSKSpotLink, PskSpotsSeam};
 use wsjt_rust_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, Message, StartCQ,
 };
@@ -745,9 +745,40 @@ impl SerialPortsSeam for PcPorts {
 /// the AudioEndpoint.
 #[derive(Clone, Default)]
 pub struct Band {
-    periods: Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>,
+    periods: Arc<Mutex<BTreeMap<i64, Arc<PeriodAudio>>>>,
     /// How far the time of day of the other stations is ahead of the PC clock, in ms.
     ahead_ms: Arc<AtomicI64>,
+}
+
+/// The audio of one period, from its start on.
+pub struct PeriodAudio {
+    samples: Vec<f32>,
+    /// The same as a stream of FLOAT_STEREO gives it, made at the first use.
+    stream: OnceLock<Vec<u8>>,
+}
+
+/// The bytes of a frame of FLOAT_STEREO.
+const FRAME_BYTES: usize = 8;
+
+impl PeriodAudio {
+    /// The sample that a stream of 48000 Hz gives in its frame of this number.
+    fn place(frame: usize) -> usize {
+        frame * 1_000_000 / 48_000 * RATE / 1_000_000
+    }
+
+    fn stream(&self) -> &[u8] {
+        self.stream.get_or_init(|| {
+            let mut bytes = Vec::new();
+            let mut frame = 0;
+            while let Some(sample) = self.samples.get(Self::place(frame)) {
+                let sample = sample.to_le_bytes();
+                bytes.extend_from_slice(&sample);
+                bytes.extend_from_slice(&sample);
+                frame += 1;
+            }
+            bytes
+        })
+    }
 }
 
 impl Band {
@@ -768,37 +799,63 @@ impl Band {
 
     /// The signals in the period that begins at this time of day.
     pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
-        assert_eq!(period_start_ms % period_ms(mode), 0, "a period's start");
+        let audio = Self::audio(mode, signals, period_start_ms as u64);
+        self.put_audio(period_start_ms, mode, Arc::new(audio));
+    }
+
+    /// The audio of a period with these signals, for `put_audio`.
+    pub fn audio(mode: OperatingMode, signals: &[Signal], seed: u64) -> PeriodAudio {
         let mode = match mode {
             OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
             OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
         };
-        let audio = signal::period(mode, signals, period_start_ms as u64);
-        lock(&self.periods).insert(period_start_ms, Arc::new(audio));
-    }
-
-    /// The sample at this time of day, in µs.
-    fn sample_at(&self, us: i64) -> f32 {
-        let band = lock(&self.periods);
-        let Some((start, audio)) = band.range(..=us.div_euclid(1000)).next_back() else {
-            return 0.0;
-        };
-        let at = ((us - start * 1000) * RATE as i64 / 1_000_000) as usize;
-        audio.get(at).copied().unwrap_or(0.0)
-    }
-
-    /// `frames` frames from the frame `first` of a stream opened at `opened_ms`, at 48000 Hz on
-    /// two channels.
-    fn frames(&self, opened_ms: i64, first: u64, frames: usize) -> Vec<f32> {
-        let mut samples = Vec::with_capacity(frames * 2);
-        let opened_ms = opened_ms + self.ahead_ms.load(Ordering::SeqCst);
-        for frame in first..first + frames as u64 {
-            let us = opened_ms * 1000 + (frame as i64 * 1_000_000) / 48_000;
-            let sample = self.sample_at(us);
-            samples.push(sample);
-            samples.push(sample);
+        PeriodAudio {
+            samples: signal::period(mode, signals, seed),
+            stream: OnceLock::new(),
         }
-        samples
+    }
+
+    /// The same as `put`, with audio made before: a test that plays a message often makes it once.
+    pub fn put_audio(&self, period_start_ms: i64, mode: OperatingMode, audio: Arc<PeriodAudio>) {
+        assert_eq!(period_start_ms % period_ms(mode), 0, "a period's start");
+        lock(&self.periods).insert(period_start_ms, audio);
+    }
+
+    /// `frames` frames of FLOAT_STEREO from the frame `first` of a stream opened at `opened_ms`.
+    fn stream(&self, opened_ms: i64, first: u64, frames: usize) -> Vec<u8> {
+        let mut bytes = vec![0; frames * FRAME_BYTES];
+        let opened_ms = opened_ms + self.ahead_ms.load(Ordering::SeqCst);
+        // The frame of the stream in which a time of the band comes.
+        let frame_of = |ms: i64| (ms - opened_ms) * 48;
+        let (first, end) = (first as i64, first as i64 + frames as i64);
+        let band = lock(&self.periods);
+        // Each period sounds until the next one begins, or until its audio is over.
+        let begins_ms = opened_ms + first.div_euclid(48);
+        let before = band.range(..=begins_ms).next_back();
+        let after = band.range(begins_ms + 1..=opened_ms + end.div_euclid(48));
+        let mut sounding = before.into_iter().chain(after).peekable();
+        while let Some((start, audio)) = sounding.next() {
+            let audio = audio.stream();
+            let start = frame_of(*start);
+            let next = sounding.peek().map_or(end, |(next, _)| frame_of(**next));
+            let to = end
+                .min(next)
+                .min(start + (audio.len() / FRAME_BYTES) as i64);
+            let from = first.max(start);
+            if from < to {
+                let place = |frame: i64| frame as usize * FRAME_BYTES;
+                let sounds = &audio[place(from - start)..place(to - start)];
+                bytes[place(from - first)..place(to - first)].copy_from_slice(sounds);
+            }
+        }
+        bytes
+    }
+
+    /// The samples of `stream`, of both channels.
+    fn frames(&self, opened_ms: i64, first: u64, frames: usize) -> Vec<f32> {
+        let bytes = self.stream(opened_ms, first, frames);
+        let samples = bytes.as_chunks::<4>().0.iter();
+        samples.map(|sample| f32::from_le_bytes(*sample)).collect()
     }
 }
 
@@ -1007,34 +1064,37 @@ impl TestAudio {
         db
     }
 
-    fn played(&self, at_ms: f64, sample: f32) {
-        if sample == 0.0 {
-            return;
-        }
-        let from_ms = (at_ms / Peak::BLOCK_MS as f64).floor() as i64 * Peak::BLOCK_MS;
+    /// These samples have played, the first at this time and the others after it at 48000 Hz.
+    fn played(&self, began_ms: f64, samples: &[f32]) {
         let mut peaks = lock(&self.peaks);
-        match peaks.last_mut().filter(|p| p.from_ms == from_ms) {
-            Some(block) => block.peak = block.peak.max(sample.abs()),
-            None => peaks.push(Peak {
-                from_ms,
-                peak: sample.abs(),
-            }),
-        }
-        drop(peaks);
         let mut tones = lock(&self.tones);
-        let positive = sample > 0.0;
-        match tones.last_mut() {
-            Some(tone) if at_ms - tone.to_ms < Tone::GAP_MS => {
-                tone.to_ms = at_ms;
-                tone.turns += u32::from(tone.positive != positive);
-                tone.positive = positive;
+        for (at, &sample) in samples.iter().enumerate() {
+            if sample == 0.0 {
+                continue;
             }
-            _ => tones.push(Tone {
-                from_ms: at_ms,
-                to_ms: at_ms,
-                turns: 0,
-                positive,
-            }),
+            let at_ms = began_ms + at as f64 / 48.0;
+            let from_ms = (at_ms / Peak::BLOCK_MS as f64).floor() as i64 * Peak::BLOCK_MS;
+            match peaks.last_mut().filter(|p| p.from_ms == from_ms) {
+                Some(block) => block.peak = block.peak.max(sample.abs()),
+                None => peaks.push(Peak {
+                    from_ms,
+                    peak: sample.abs(),
+                }),
+            }
+            let positive = sample > 0.0;
+            match tones.last_mut() {
+                Some(tone) if at_ms - tone.to_ms < Tone::GAP_MS => {
+                    tone.to_ms = at_ms;
+                    tone.turns += u32::from(tone.positive != positive);
+                    tone.positive = positive;
+                }
+                _ => tones.push(Tone {
+                    from_ms: at_ms,
+                    to_ms: at_ms,
+                    turns: 0,
+                    positive,
+                }),
+            }
         }
     }
 }
@@ -1082,8 +1142,7 @@ impl AudioInputStream for InputHandle {
         let due = ((now - self.opened_ms).max(0) * 48) as u64;
         if due > self.given {
             let frames = (due - self.given) as usize;
-            let samples = self.audio.band.frames(self.opened_ms, self.given, frames);
-            let data = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+            let data = self.audio.band.stream(self.opened_ms, self.given, frames);
             let marked = lock(&self.audio.input_break).take();
             events.push(AudioInputEvent::Buffer(NativeBuffer {
                 data,
@@ -1109,12 +1168,28 @@ impl Drop for InputHandle {
     }
 }
 
+enum Written {
+    /// So many samples at zero.
+    Silence(usize),
+    /// The samples, and how many of them have played.
+    Sound(Vec<f32>, usize),
+}
+
+impl Written {
+    fn left(&self) -> usize {
+        match self {
+            Written::Silence(left) => *left,
+            Written::Sound(samples, played) => samples.len() - played,
+        }
+    }
+}
+
 struct OutputHandle {
     audio: TestAudio,
     id: String,
     state: AudioOutputState,
-    /// What its first channel is still to play.
-    unplayed: VecDeque<f32>,
+    /// What its first channel is still to play, as it was written.
+    unplayed: VecDeque<Written>,
     played: u64,
     tick_ms: i64,
 }
@@ -1150,14 +1225,29 @@ impl OutputHandle {
             self.unplayed.clear();
         }
         let now = self.audio.clock.now();
-        let due = ((now - self.tick_ms).max(0) * 48) as usize;
-        let began_ms = self.tick_ms as f64;
+        let mut due = ((now - self.tick_ms).max(0) * 48) as usize;
+        let mut at_ms = self.tick_ms as f64;
         self.tick_ms = now;
-        let frames = due.min(self.unplayed.len());
-        for (at, sample) in self.unplayed.drain(..frames).enumerate() {
-            self.audio.played(began_ms + at as f64 / 48.0, sample);
+        while due > 0 {
+            let Some(written) = self.unplayed.front_mut() else {
+                return;
+            };
+            let frames = due.min(written.left());
+            match written {
+                Written::Silence(left) => *left -= frames,
+                Written::Sound(samples, played) => {
+                    self.audio
+                        .played(at_ms, &samples[*played..*played + frames]);
+                    *played += frames;
+                }
+            }
+            if written.left() == 0 {
+                self.unplayed.pop_front();
+            }
+            due -= frames;
+            at_ms += frames as f64 / 48.0;
+            self.played += frames as u64;
         }
-        self.played += frames as u64;
     }
 }
 
@@ -1170,9 +1260,19 @@ impl AudioOutputStream for OutputHandle {
     fn write(&mut self, data: &[u8]) {
         // Where nothing waits after it, what is written plays from now on.
         self.play();
-        let (frames, _) = data.as_chunks::<8>();
-        let first = |frame: &[u8; 8]| f32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]);
-        self.unplayed.extend(frames.iter().map(first));
+        let (frames, _) = data.as_chunks::<FRAME_BYTES>();
+        if frames.is_empty() {
+            return;
+        }
+        const ZEROS: [u8; 4096] = [0; 4096];
+        let mut parts = data.chunks(ZEROS.len());
+        let written = if parts.all(|part| part == &ZEROS[..part.len()]) {
+            Written::Silence(frames.len())
+        } else {
+            let first = |f: &[u8; FRAME_BYTES]| f32::from_le_bytes([f[0], f[1], f[2], f[3]]);
+            Written::Sound(frames.iter().map(first).collect(), 0)
+        };
+        self.unplayed.push_back(written);
     }
 
     fn frames_played(&mut self) -> u64 {
@@ -1512,6 +1612,38 @@ struct RoundsNow {
     steps: u64,
     /// How often a thread has gone from its work to its rest.
     works: u64,
+    /// The threads beside the shack's that wait on the clock ('TestPace::waits_until').
+    beside: HashMap<ThreadId, Beside>,
+}
+
+/// A thread beside the shack's, such as one that resolves a name.
+struct Beside {
+    clock: TestClock,
+    until_ms: i64,
+    /// Its wait is over, and it has not ended yet.
+    works: bool,
+}
+
+impl Beside {
+    /// Whether it has something to do at the clock as it is now.
+    fn is_due(&self) -> bool {
+        self.works || self.until_ms <= self.clock.now()
+    }
+}
+
+/// Stands in the storage of a thread beside the shack's, and is dropped as that thread ends.
+struct BesideEnd {
+    rounds: Weak<Rounds>,
+    thread: ThreadId,
+}
+
+impl Drop for BesideEnd {
+    fn drop(&mut self) {
+        if let Some(rounds) = self.rounds.upgrade() {
+            lock(&rounds.now).beside.remove(&self.thread);
+            rounds.came.notify_all();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1569,6 +1701,7 @@ impl Drop for RoundsEnd {
 
 thread_local! {
     static ROUNDS_ENDS: RefCell<Vec<RoundsEnd>> = const { RefCell::new(Vec::new()) };
+    static BESIDE_END: RefCell<Option<BesideEnd>> = const { RefCell::new(None) };
 }
 
 impl Rounds {
@@ -1609,6 +1742,60 @@ impl Rounds {
                     .0;
             }
         }
+    }
+
+    /// Waits a moment for a step of the clock; the state is let go meanwhile.
+    fn moment<'a>(&self, now: MutexGuard<'a, RoundsNow>) -> MutexGuard<'a, RoundsNow> {
+        let waited = self.wake.wait_timeout(now, Self::LOOKS);
+        waited.unwrap_or_else(|p| p.into_inner()).0
+    }
+
+    /// 'TestPace::waits_until' on a thread of the shack: it counts as at rest at every step.
+    fn thread_waits(&self, name: &str, is_over: impl Fn() -> bool) {
+        let mut now = lock(&self.now);
+        // What it has sent before goes to the others.
+        now.works += 1;
+        self.wake.notify_all();
+        loop {
+            let (steps, works) = (now.steps, now.works);
+            let round = now.of.entry(name.to_owned()).or_default();
+            round.step = steps;
+            round.looked = (!is_over()).then_some(works);
+            if round.looked.is_none() {
+                return;
+            }
+            self.came.notify_all();
+            now = self.moment(now);
+        }
+    }
+
+    /// 'TestPace::waits_until' on any other thread: from the end of its wait on, a step of the clock
+    /// waits for the end of the thread.
+    fn beside_waits(
+        self: &Arc<Self>,
+        clock: &TestClock,
+        until_ms: i64,
+        is_over: impl Fn() -> bool,
+    ) {
+        let thread = thread::current().id();
+        BESIDE_END.with(|end| {
+            end.borrow_mut().get_or_insert_with(|| BesideEnd {
+                rounds: Arc::downgrade(self),
+                thread,
+            });
+        });
+        let mut now = lock(&self.now);
+        let waits = |works| Beside {
+            clock: clock.clone(),
+            until_ms,
+            works,
+        };
+        now.beside.insert(thread, waits(false));
+        self.came.notify_all();
+        while !is_over() {
+            now = self.moment(now);
+        }
+        now.beside.insert(thread, waits(true));
     }
 
     /// The thread of this name begins a round, on the thread that calls.
@@ -1686,7 +1873,9 @@ impl TestPace {
             let running = now.of.iter().filter(runs);
             let behind = running.filter(|(_, round)| !now.has_done(round));
             let works = behind.map(|(name, _)| format!("the end of the work of {name}"));
-            works.chain(self.decoders_at_work()).collect()
+            let beside = now.beside.values().filter(|beside| beside.is_due());
+            let beside = beside.map(|_| "the end of a thread beside the shack's".to_owned());
+            works.chain(beside).chain(self.decoders_at_work()).collect()
         };
         loop {
             let waited = behind(&rounds);
@@ -1704,6 +1893,24 @@ impl TestPace {
                 .wait_timeout(rounds, Duration::from_millis(20))
                 .unwrap_or_else(|p| p.into_inner())
                 .0;
+        }
+    }
+
+    /// The thread that calls waits until the clock is there, or until `let_go`, and the clock goes on
+    /// meanwhile, as where the network or the disk gives no answer. On a thread of the shack nothing
+    /// is done until then: neither its events nor its parts have their turn.
+    pub fn waits_until(&self, clock: &TestClock, until_ms: i64, let_go: impl Fn() -> bool) {
+        let thread = thread::current().id();
+        let of_shack = {
+            let now = lock(&self.rounds.now);
+            let mut threads = now.of.iter();
+            let found = threads.find(|(_, round)| round.on == Some(thread));
+            found.map(|(name, _)| name.clone())
+        };
+        let is_over = || clock.now() >= until_ms || let_go();
+        match of_shack {
+            Some(name) => self.rounds.thread_waits(&name, is_over),
+            None => self.rounds.beside_waits(clock, until_ms, is_over),
         }
     }
 
@@ -2316,6 +2523,12 @@ impl NameResolutionSeam for TestNames {
     }
 }
 
+/// The product's link to the broker of the spots, which finds no name.
+fn spots_without_a_name() -> Box<dyn PskSpotsSeam> {
+    let names = Arc::new(TestNames::default());
+    Box::new(PSKSpotLink::new(names, Box::new(BuiltInRoots)))
+}
+
 struct NoFoxVerifier;
 
 impl FoxVerificationSeam for NoFoxVerifier {
@@ -2818,7 +3031,12 @@ pub struct Start {
     /// The socket of the test that stands for PSK Reporter's collector; none, its name does not
     /// resolve.
     pub collector: Option<SocketAddr>,
+    /// Puts the test's own stand-ins in place of those of this file.
+    pub put_in: Option<PutIn>,
 }
+
+/// It is given the seams with the stand-ins of this file, the clock and the pace of the program.
+pub type PutIn = Box<dyn Fn(&mut ProgramSeams, &TestClock, &Arc<TestPace>) + Send + Sync>;
 
 impl Start {
     /// The dataDirectory `data` and the lock file in the test's folder.
@@ -2838,6 +3056,7 @@ impl Start {
             usb: TestUsb::default(),
             product_session: false,
             collector: None,
+            put_in: None,
         }
     }
 
@@ -2997,7 +3216,7 @@ impl TestProgram {
         for &thread in &start.hold_at_start {
             pace.hold(thread);
         }
-        let seams = {
+        let mut seams = {
             let (cat, flex, audio_in, audio_out) =
                 (cat.clone(), flex.clone(), audio.clone(), audio.clone());
             let (session, tqsl, hold) = (session.clone(), tqsl.clone(), storage_hold.clone());
@@ -3061,6 +3280,7 @@ impl TestProgram {
                 flex_session: Arc::new(move || Box::new(flex.linked_anew())),
                 audio_input: Arc::new(move || Box::new(audio_in.clone())),
                 audio_output: Arc::new(move || Box::new(audio_out.clone())),
+                psk_spots: Arc::new(spots_without_a_name),
                 name_resolution: Arc::new(TestNames {
                     collector: start.collector,
                 }),
@@ -3069,6 +3289,9 @@ impl TestProgram {
                 tqsl: Arc::new(move || Box::new(tqsl.clone())),
             }
         };
+        if let Some(put_in) = &start.put_in {
+            put_in(&mut seams, &clock, &pace);
+        }
         let program = ShackProgram::start(seams);
         let uis = program.uis();
         let (shown, stop) = Shown::follow(uis.as_ref());
@@ -3168,6 +3391,12 @@ impl TestProgram {
     /// ('Keepings::under_way'), as long as the shack has not ended.
     #[track_caller]
     pub fn run(&self, ms: i64) {
+        self.run_by(ms, STEP_MS);
+    }
+
+    /// The same in steps of another length, longer where nothing is due.
+    #[track_caller]
+    pub fn run_by(&self, ms: i64, step_ms: i64) {
         let over = || self.life() == ShackLife::Ended;
         let mut left = ms;
         while left > 0 {
@@ -3175,7 +3404,7 @@ impl TestProgram {
                 let hold = self.storage_hold.load(Ordering::SeqCst);
                 !self.keepings.under_way(hold) || over()
             });
-            let step = left.min(STEP_MS);
+            let step = left.min(step_ms);
             self.pace.follow(step, || self.clock.step(step), over);
             left -= step;
         }
@@ -4622,6 +4851,7 @@ pub fn on_the_pc_at(
         }),
         audio_input: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
         audio_output: Arc::new(|| Box::new(wsjt_rust_radiocontroller::WindowsAudio)),
+        psk_spots: Arc::new(spots_without_a_name),
         name_resolution: Arc::new(TestNames::default()),
         fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
         udp: Arc::new(|| Box::new(TestUdp::default())),
