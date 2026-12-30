@@ -2,9 +2,7 @@
 
 use std::ops::Range;
 
-use crate::limits::free_slot_limits::{
-    FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, HIGHEST_FREE_LEVEL_DB, PERIODS_PER_PARITY, STEP_HZ,
-};
+use crate::limits::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, PERIODS_PER_PARITY, STEP_HZ};
 use crate::limits::free_slot_range::{FT4_HIGH_HZ, FT4_LOW_HZ, FT8_HIGH_HZ, FT8_LOW_HZ};
 use crate::math::{decibels, power_ratio};
 use crate::neighbours::{OperatingMode, PeriodParity};
@@ -213,11 +211,9 @@ impl FreeSlots {
     }
 }
 
+/// The level does not count: on a busy band no place is near the floor. It only ranks the free ones.
 fn is_free(offset: &FreeSlotGridOffset) -> bool {
-    !offset.decoded
-        && offset
-            .level_db
-            .is_some_and(|db| db <= HIGHEST_FREE_LEVEL_DB)
+    offset.level_db.is_some() && !offset.decoded
 }
 
 impl Period {

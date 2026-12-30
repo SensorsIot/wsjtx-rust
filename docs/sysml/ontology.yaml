@@ -966,9 +966,9 @@ txOffset:
 
 FreeSlot:
   group: value
-  is: "A stretch of slice audio judged quiet enough for a transmission."
-  for: "The operator and Auto can choose a place clear of other signals."
-  limits: "A FreeSlot describes recent reception."
+  is: "A stretch of slice audio in which a transmission fits between the stations decoded lately."
+  for: "The operator and Auto can choose a place clear of the decoded stations."
+  limits: "A FreeSlot describes recent reception and can hold a signal that nobody decoded."
   not: [Free]
   source: "ours: WSJT-X leaves the Tx offset to the operator"
 
