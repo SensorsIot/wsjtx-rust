@@ -399,9 +399,9 @@ fn give(transmit: &mut Transmit, event: TransmitEvent) {
         TransmitEvent::QsoActive(qso_active) => transmit.qso_active_changed(qso_active),
         TransmitEvent::MessageToSend {
             message_to_send,
-            give_up_pending,
+            end_pending,
             other_callsign,
-        } => transmit.message_to_send_changed(message_to_send, give_up_pending, other_callsign),
+        } => transmit.message_to_send_changed(message_to_send, end_pending, other_callsign),
         TransmitEvent::OwnParity(own_parity) => transmit.own_parity_changed(own_parity),
         TransmitEvent::HashedCallsignTable(table) => transmit.hashed_callsign_table_changed(table),
         TransmitEvent::SliceLive(slice_live) => transmit.slice_live_changed(slice_live),

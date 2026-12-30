@@ -652,8 +652,8 @@ export function start(document, window, browser) {
     if (storage?.getItem(RELOADED_BUILD_KEY) === otherBuild) return;
     const isBusy = [...stations.keys()].some((letter) => {
       const values = link.shown(letter).values;
-      // A station that waits for the answer to its last call has no message ready, but a leave_count.
-      const isInQso = Boolean(values.get("message_to_send") || values.get("leave_count"));
+      // A QSO that waits for the other station's period has no message ready, but his callsign.
+      const isInQso = Boolean(values.get("message_to_send") || values.get("other_callsign"));
       return values.get("on_air") === true || values.get("tune_on") === true || isInQso;
     });
     // The question for new settings comes again after the load; a path typed in it does not
