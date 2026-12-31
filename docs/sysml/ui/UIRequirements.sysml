@@ -217,17 +217,14 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
-             station's sent messages, oldest first and only of the station's band. When the
-             station comes to another band than its last one, every earlier row goes, on each
-             open page and for one opened later, and a decoded message of a period that began
-             before that change gets no row. Another OperatingMode, another frequency in the band
-             or the same band after an absence removes no row.
-             An opening supplies up to RxFrequencyRows::atOpening recent rows. A new row brings
-             the newest message into sight, while scrolling back holds until another row arrives.
-             Ranking updates the received row in place. Only a double-click or double tap on a
-             received row with a RankedMessage requests a call, using the identity and
-             destination of CL-037-05. If that message is unavailable the page reports the
-             refusal without selecting a different station.
+             station's sent messages, oldest first and only of the station's band. While that
+             band is absent, the last known one counts. The station comes to a band when it
+             differs from the last known one, and a decoded message of a period that began before
+             the station came to its band belongs to the former band.
+             An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a double-click
+             or double tap on a received row with a RankedMessage requests a call, using the
+             identity and destination of CL-037-05. If that message is unavailable the page
+             reports the refusal without selecting a different station.
              The page shows the PSK Reporter connection, who hears the station and whether the
              other station in the QSO hears it. It distinguishes a negative report, missing
              information, a station that does not report and a lost reception report. */

@@ -306,7 +306,7 @@ package WsjtRustBandPicture {
         attribute fields : PayloadFields[0..1];
         attribute messageNumber : Integer;
         attribute forRxFrequency : Boolean {
-            doc /* The message shows in Rx Frequency. Receive marks it ('CL-007-17'). */
+            doc /* Receive marks the message for Rx Frequency ('CL-007-17'). */
         }
         assert constraint aPrioriRange { aPriori == null or (aPriori >= 1 and aPriori <= 8) }
     }
