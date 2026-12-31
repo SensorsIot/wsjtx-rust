@@ -191,6 +191,8 @@ convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 convert_struct!(qso::KeptCallsign => ranking {
     callsign, was_logged, answers, grid_locator,
 });
+convert_struct!(qso::Leaving => ranking { other_callsign, leave_reason });
+convert_enum!(qso::LeaveReason => ranking { Repetitions, TxChangesUsed, WorksAnother });
 
 // What ranking reads of the settings.
 convert_struct!(settings::OperatingStrategy => ranking {
@@ -236,9 +238,9 @@ convert_enum!(settings::QSOValueCriterion => ranking {
     NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
 });
 convert_struct!(settings::AutoKeys => ranking {
-    leave_mode, leave_calls, tx_changes, move_every_heard, move_every_not_heard,
-    move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes, cq_quiet_periods,
-    cq_calls,
+    leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_heard,
+    move_every_not_heard, move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes,
+    cq_quiet_periods, cq_calls,
 });
 convert_enum!(settings::LeaveMode => ranking { Calls, Contest });
 convert_enum!(settings::OperatorAlertSound => ranking { OldPhone, Bell, Chime, Beep });

@@ -4,11 +4,13 @@
 //! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
 //! station location of the shack, form-3 with the list of station locations and the former names of
 //! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
-//! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 the present
-//! form. All hold the values of `json_files(0)`, a value for each a file of its form can hold; forms
-//! 1 and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time
-//! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`), which every form passes over, but for a
-//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
+//! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
+//! setting to leave a station that works another one, form-8 the present form. All hold the values of
+//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station
+//! location of the callsign they keep, and forms 1 to 6 give up by time where the present form has a
+//! limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`), which every form passes
+//! over, but for a `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all
+//! of them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -53,7 +55,7 @@ const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 6] = [1, 2, 3, 4, 5, 6];
+const EARLIER_FORMS: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
 
 /// The forms whose StationRecords hold a whole operating strategy.
 const FORMS_WITH_COPIES: [i64; 5] = [1, 2, 3, 4, LAST_FORM_WITH_COPIES];
@@ -307,6 +309,109 @@ fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_
     assert_eq!(read_json(&set.settings, SHACK_SETTINGS), expected);
 }
 
+/// The member that says whether a station is left as soon as it works another one.
+const LEAVE_WHEN_WORKING_ANOTHER: &str = "leave_when_working_another";
+
+/// The entry of the array under this member of a file of the set, changed.
+fn with_entry(set: &Set, file: &str, array: &str, at: usize, change: impl FnOnce(&mut Json)) {
+    let mut json = Json::read(&set.text(file));
+    let Json::Array(entries) = json.at(&[array]) else {
+        panic!("an array")
+    };
+    change(&mut entries[at]);
+    fs::write(set.path(file), json.write()).unwrap();
+}
+
+// After the update the operator must find a busy station left in Default and nowhere else, or a rare
+// one is lost under his DXCC strategies and in his contests; what he saves from then on must stay.
+// Proves: TC-022-014
+#[test]
+fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_earlier_form_and_then_as_saved(
+) {
+    let default = builtin_operating_strategies::DEFAULT_NAME;
+    let is_on = |keys: &AutoKeys| keys.leave_when_working_another;
+    for form in EARLIER_FORMS {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let mut expected = set.start().values();
+        assert_eq!(expected.unusable_saved, vec![], "form {form}");
+        // The operator had changed Default in place of another built-in.
+        let named_default = |entry: &mut Json| *entry.at(&["name"]) = Json::text(default);
+        with_entry(
+            &set,
+            OPERATING_STRATEGIES,
+            "operating_strategies",
+            0,
+            named_default,
+        );
+        let shipped = builtin_operating_strategies();
+        assert_eq!(shipped[0].name, default);
+        let changed = std::mem::replace(&mut expected.operating_strategies[4], shipped[4].clone());
+        expected.operating_strategies[0] = OperatingStrategy {
+            name: default.into(),
+            auto_keys: AutoKeys {
+                leave_when_working_another: true,
+                ..changed.auto_keys
+            },
+            ..changed
+        };
+
+        let files = set.files();
+        let mut bench = set.start();
+        let v = bench.values();
+        for strategy in &v.operating_strategies {
+            let expected = strategy.name == default;
+            assert_eq!(is_on(&strategy.auto_keys), expected, "{}", strategy.name);
+        }
+        let contests = v.contests.iter();
+        let on_in: Vec<&str> = contests
+            .filter(|c| is_on(&c.auto_keys))
+            .map(|c| c.id.as_str())
+            .collect();
+        assert_eq!(on_in, [""; 0], "form {form}: off in every contest");
+        let (shown, held) = (format!("{v:#?}"), format!("{expected:#?}"));
+        let changed = shown.lines().zip(held.lines()).find(|(is, was)| is != was);
+        assert_eq!(changed, None, "form {form}: a value has changed");
+        assert!(v == expected, "form {form}: every other value stays");
+        assert_eq!(set.files(), files, "form {form}: reading writes nothing");
+
+        // The keys kept for a contest are no value of settingsPort: the next change writes them.
+        assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+        let mut written = read_json(&set.settings, SHACK_SETTINGS);
+        let Json::Array(kept) = written.at(&["contest_keys"]) else {
+            panic!("an array")
+        };
+        let kept = kept[0].at(&["keys", "auto_keys", LEAVE_WHEN_WORKING_ANOTHER]);
+        assert_eq!(*kept, Json::Bool(false), "form {form}: a contest's keys");
+    }
+
+    // In the present form the member counts: on in one of his own and a contest, off in Default.
+    let set = Set::of_form(FORM_NUMBER);
+    let on = |entry: &mut Json| {
+        *entry.at(&["auto_keys", LEAVE_WHEN_WORKING_ANOTHER]) = Json::Bool(true);
+    };
+    with_entry(
+        &set,
+        OPERATING_STRATEGIES,
+        "operating_strategies",
+        0,
+        |entry| *entry.at(&["name"]) = Json::text(default),
+    );
+    with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, on);
+    with_entry(&set, CONTEST_FILE, "contests", 0, on);
+    let v = set.start().values();
+    assert_eq!(v.unusable_saved, vec![]);
+    let strategies = v.operating_strategies.iter();
+    let on_in: Vec<&str> = strategies
+        .filter(|s| is_on(&s.auto_keys))
+        .map(|s| s.name.as_str())
+        .collect();
+    assert_eq!(on_in, ["Mine 1"], "as he saved it");
+    let contests = v.contests.iter().map(|c| is_on(&c.auto_keys));
+    let expected = (0..v.contests.len()).map(|at| at == 0);
+    assert!(contests.eq(expected), "the contests as he saved them");
+}
+
 /// A set of this form whose file of shackSettings has these members too, or in place of its own;
 /// the station locations a start over it gives.
 #[track_caller]
@@ -488,7 +593,7 @@ const NEEDED: [(&str, &str); 7] = [
 #[test]
 fn earlier_file_that_cannot_be_converted_cannot_be_used_and_its_next_change_leaves_no_copy() {
     // Required members are checked after conversion, at both ends of the earlier forms.
-    for form in [1, 6] {
+    for form in [1, FORM_NUMBER - 1] {
         for (file, member) in NEEDED {
             let set = Set::of_form(form);
             let mut json = Json::read(&set.text(file));

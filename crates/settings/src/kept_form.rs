@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 7;
+const FORM_NUMBER: i64 = 8;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -40,6 +40,8 @@ const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
 const LAST_FORM_OF_WHOLE_STRATEGIES: i64 = 5;
 /// The last form whose AutoKeys may give up a station by time.
 const LAST_FORM_OF_GIVING_UP_BY_TIME: i64 = 6;
+/// The last form whose AutoKeys do not say whether a station that works another one is left.
+const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
 /// The member that holds the form number.
@@ -86,6 +88,12 @@ fn converted(
             calls_in_place_of_time(value);
         }
     }
+    if form <= LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER {
+        let of_strategies = part == Some(KeptPartKind::OperatingStrategies);
+        for (_, value) in &mut members {
+            leaving_at_another_as_shipped(value, of_strategies);
+        }
+    }
     Some(members)
 }
 
@@ -128,6 +136,39 @@ fn calls_in_place_of_time(value: &mut Json) {
             }
         }
         Json::Array(values) => values.iter_mut().for_each(calls_in_place_of_time),
+        _ => {}
+    }
+}
+
+/// Gives every AutoKeys in the value leaveWhenWorkingAnother as shipped: on in the operating
+/// strategy Default, off in every other one, a contest and the keys kept for one. `of_strategies`:
+/// the value is of the operating strategies; a contest may be named Default too.
+fn leaving_at_another_as_shipped(value: &mut Json, of_strategies: bool) {
+    const MEMBER: &str = "leave_when_working_another";
+    match value {
+        Json::Object(members) => {
+            let is_default = of_strategies
+                && members.iter().any(|(name, value)| {
+                    name == "name"
+                        && *value
+                            == Json::String(builtin_operating_strategies::DEFAULT_NAME.to_owned())
+                });
+            for (name, value) in members {
+                match value {
+                    Json::Object(keys) if name == "auto_keys" => {
+                        // No member of these forms.
+                        let _ = take_json(keys, MEMBER);
+                        keys.push((MEMBER.to_owned(), Json::Bool(is_default)));
+                    }
+                    value => leaving_at_another_as_shipped(value, of_strategies),
+                }
+            }
+        }
+        Json::Array(values) => {
+            for value in values {
+                leaving_at_another_as_shipped(value, of_strategies);
+            }
+        }
         _ => {}
     }
 }
@@ -865,6 +906,7 @@ record!(AutoKeys {
     leave_mode,
     leave_calls,
     tx_changes,
+    leave_when_working_another,
     move_every_heard,
     move_every_not_heard,
     move_every_no_reports,

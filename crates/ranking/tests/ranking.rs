@@ -6,7 +6,9 @@ use common::*;
 use wsjt_rust_ranking::band_picture::{
     DecodedMessage, MessageFamily, PayloadFields, RTTYRoundupFields,
 };
-use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::qso::{
+    Activity, KeptCallsign, LeaveReason, Leaving, QSOExchange, QSOExchangeKind,
+};
 use wsjt_rust_ranking::settings::{
     Continent, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, HighlightClass,
     HighlightEntry, MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key,
@@ -383,6 +385,59 @@ fn retry_pause_follows_the_ended_qso_to_its_exact_boundary() {
         Some(0)
     );
     assert!(b.ranking.retry_pauses().is_empty());
+}
+
+// A station that works several at once ends a QSO in every period and is never free: taken again at
+// each RR73, it would hold the transmitter without end. The first period in which it is free must
+// bring it back, or a rare station stays lost.
+// Proves: TC-097-032
+#[test]
+fn a_station_left_for_another_has_no_rank_while_it_works_several_at_once_and_one_when_it_is_free() {
+    const RR73: &str = "W1AW K1ABC RR73";
+    let to = |other: &str, exchange| std_fields(call(other), call("K1ABC"), exchange);
+    for (is_wanted, kind) in [(false, Kind::Candidate), (true, Kind::Wanted)] {
+        println!("on the wanted list: {is_wanted}");
+        let mut setup = Setup::default();
+        setup.keys.treat73_as_cq = Some(true);
+        let mut b = Bench::start(setup);
+        b.settings(SettingsAttribute::OperatingStrategies, |s| {
+            let keys = &mut s.operating_strategies[0].auto_keys;
+            keys.leave_when_working_another = true;
+            keys.retry_minutes = 1;
+        });
+        if is_wanted {
+            b.settings(SettingsAttribute::WantedList, |s| {
+                s.wanted.push(wanted("K1ABC"))
+            });
+        }
+        b.station(StationAttribute::OtherCallsign, |s| {
+            s.other = Some("K1ABC".into())
+        });
+        b.period(vec![to("W1AW", exch_report(-10))]);
+        b.station(StationAttribute::OtherCallsign, |s| {
+            s.other = None;
+            s.left = Some(Leaving {
+                other_callsign: "K1ABC".into(),
+                leave_reason: LeaveReason::WorksAnother,
+            });
+        });
+
+        // Longer than the retry pause of a station given up, which is four periods.
+        for _ in 0..6 {
+            let busy = b.period(vec![
+                to("W1AW", exch_roger("RR73")),
+                to("W2AW", exch_report(-10)),
+            ]);
+            let ranks: Vec<_> = busy.ranked_messages.iter().map(|r| r.rank).collect();
+            assert_eq!(ranks, [None, None], "{busy:#?}");
+            let why = ranked(&busy, RR73).why.as_deref();
+            assert_eq!(why, Some("works another station"));
+            assert!(b.ranking.retry_pauses().is_empty(), "no time is shown");
+        }
+        let free = b.period(vec![to("W1AW", exch_roger("RR73"))]);
+        let row = ranked(&free, RR73);
+        assert_eq!((row.rank, row.result_kind), (Some(0), Some(kind)));
+    }
 }
 
 // The last station can get a missed answer without trapping Auto in a string of repeat QSOs.

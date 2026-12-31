@@ -508,7 +508,10 @@ impl rk::StationSeam for StationOfRanking {
     fn activity_in_force(&self) -> rk::qso::Activity {
         self.world.borrow().activity.to()
     }
-    /// No QSO stands here, so none is kept.
+    /// No QSO stands here, so no station is left and none is kept.
+    fn left(&self) -> Option<rk::qso::Leaving> {
+        None
+    }
     fn kept_callsigns(&self) -> Vec<rk::qso::KeptCallsign> {
         Vec::new()
     }

@@ -197,11 +197,18 @@ package WsjtRustQSORequirements {
              with zero every unanswered call gives one. The limit is reached at the first change
              point after txChanges, even if the Tx offset did not move, also when it falls into
              the stay.
-             Only the giving up waits while he stays: he is decoded in the period judged, hears
-             the shack, has yet to answer, and no other ranked station precedes him. When the
-             limit was reached during the stay, he is given up at the first list at which he no
-             longer stays and which follows a transmission of the shack in the preceding period,
-             even if that period counts nothing, unless the counts have begun anew ('CL-010-44').
+             Only the giving up at the limit waits while he stays: he is decoded in the period
+             judged, hears the shack, has yet to answer, and no other ranked station precedes him.
+             When the limit was reached during the stay, he is given up at the first list at which
+             his stay is over and which follows a transmission of the shack in the preceding
+             period, even if that period counts nothing, unless the counts have begun anew
+             ('CL-010-44').
+             With leaveWhenWorkingAnother the QSO also gives him up, with the reason worksAnother,
+             at the list of the first period of his, after that of the message he was called on,
+             in which he begins with a station he was not working before ('CL-010-44'), unless he
+             has answered by then. This needs no transmission of the shack before it, and neither
+             the stay nor the limits delay it. Where a limit is reached at the same list, the
+             reason is worksAnother. The limits hold beside it unchanged.
              Under a selected contest an unranked message uses the original ranked message for the
              comparison with other stations where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
@@ -233,8 +240,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give the controls the other callsign and, outside the Hound, busyWith
              when his messages show whom he is working, with <...> for an unresolved hash. At
              PeriodDecoded a message of his to the shack takes precedence, and silence leaves the
-             indication unchanged. Being busy alone neither ends the QSO nor moves the Tx offset;
-             what his messages count stands in 'CL-010-44'. */
+             indication unchanged. Being busy alone moves no Tx offset; when it ends the QSO stands
+             in 'CL-010-45', and what his messages count in 'CL-010-44'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -262,8 +269,10 @@ package WsjtRustQSORequirements {
              meanwhile. This holds from the start of two transmissions alone: the Hound's Tx3,
              which the Fox's RR73 can complete ('CL-024-04'), but not its Tx1, since the Fox gives
              his report before his RR73; and, outside the Hound, one after which the judgement of
-             his next period can give him up ('CL-010-45'). Every other transmission leaves
-             messageToSend in place.
+             his next period can give him up ('CL-010-45'). With leaveWhenWorkingAnother that is
+             every one until he has answered; without it, or once he has answered, only one after
+             which the limit is reached if it stays unanswered, by the counts and the PSK case as
+             they stand. Every other transmission leaves messageToSend in place.
              Outside the Hound the QSO decides anew, at each list of an earlier period taken after
              that start, whether he can be given up. This can withdraw the message or give it back.
              The message comes back at once when a message of his changes the step, a CallStation

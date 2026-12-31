@@ -30,7 +30,7 @@ use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 /// ranking as it writes its neighbours' definitions.
 mod ranking {
     pub use wsjt_rust_ranking::band_picture::DecodedMessage;
-    pub use wsjt_rust_ranking::qso::{Activity, KeptCallsign};
+    pub use wsjt_rust_ranking::qso::{Activity, KeptCallsign, Leaving};
     pub use wsjt_rust_ranking::settings::*;
     pub use wsjt_rust_ranking::shack_log::ShackLogRecord;
     pub use wsjt_rust_ranking::{RankedList, RankedMessage};
@@ -76,10 +76,6 @@ impl Ends {
 
     fn psk_spots_in_use(&self) -> bool {
         Context::read(&self.0.band_picture, BandPicture::psk_spots_in_use).unwrap_or(false)
-    }
-
-    fn message_to_send(&self) -> Option<String> {
-        Context::read(&self.0.qso, |qso| qso.message_to_send().map(str::to_owned)).flatten()
     }
 
     /// StartPort::qsoActive, which an answer to a repeat of the station logged last does not raise.
@@ -468,7 +464,7 @@ impl band_picture::StationSeam for Ends {
     }
 
     fn message_to_send(&self) -> Option<String> {
-        self.message_to_send()
+        Context::read(&self.0.qso, |qso| qso.next_message().map(str::to_owned)).flatten()
     }
 }
 
@@ -660,6 +656,12 @@ impl wsjt_rust_ranking::StationSeam for Ends {
 
     fn activity_in_force(&self) -> ranking::Activity {
         self.0.own(|own| own.activity_in_force.convert())
+    }
+
+    fn left(&self) -> Option<ranking::Leaving> {
+        Context::read(&self.0.qso, |qso| qso.left().cloned())
+            .flatten()
+            .convert()
     }
 
     fn kept_callsigns(&self) -> Vec<ranking::KeptCallsign> {

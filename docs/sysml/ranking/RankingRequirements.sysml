@@ -63,13 +63,20 @@ package WsjtRustRankingRequirements {
         objective { verify 'CL-097-02'; verify 'CL-063-04'; }
     }
 
-    requirement <'CL-097-15'> 'No rank in the retry pause after a QSO' {
+    requirement <'CL-097-15'> 'No rank in the retry pause after a QSO or while he works another' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* When a QSO's otherCallsign clears or changes to another callsign, ranking MUST
              withhold the departing station's rank on the QSO's band and in its OperatingMode for
              the selection's retryMinutes at that end, unless the station calls. The RetryPause
              starts at the newest period known then and ends on expiry or a new QSO with that
              station. An unknown band matches only an unknown band.
+             A station the QSO left with the reason worksAnother gets no RetryPause. In its place
+             ranking withholds his rank on that band and in that OperatingMode, unless he calls the
+             shack, until he is free or a new QSO with him begins. He is free once, in a period
+             after the one he was left in, he calls CQ, or sends RR73 or 73 to another station and
+             in that period sends no other station a message without one of these. From that period
+             the general rules of rank apply again ('CL-097-02', 'CL-063-04'). This withholding has
+             no end by time and is not among retryPauses.
              The controls get the running pauses and their end times. While ranking keeps the
              ended QSO, a message from its last period or earlier is no new call. During the pause
              a repeat of the last kind sent to the shack in that QSO is no call either, except
@@ -221,11 +228,11 @@ package WsjtRustRankingRequirements {
     requirement <'CL-124-02'> 'A wanted station ranked before every other that does not call' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give an eligible wanted station priority over ordinary candidates under
-             either selection, unless it is the station logged last or in a RetryPause. A station
-             that calls the shack takes the higher priority of a call. A wantedList entry ceases
-             to give priority to a matching callsign when the shack log holds a QSO with it ending
-             at or after addedUTCMs on any band or in any OperatingMode, using the start if the
-             end is missing or unreadable. */
+             either selection, unless it is the station logged last or its rank is withheld by
+             'CL-097-15'. A station that calls the shack takes the higher priority of a call. A
+             wantedList entry ceases to give priority to a matching callsign when the shack log
+             holds a QSO with it ending at or after addedUTCMs on any band or in any
+             OperatingMode, using the start if the end is missing or unreadable. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
