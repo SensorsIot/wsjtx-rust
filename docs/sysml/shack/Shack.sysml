@@ -885,10 +885,11 @@ package WsjtRustShack {
         attribute activityInForce : Activity;
         assert constraint activityGiven {
             activityInForce == (if size(settingsPort.selectedContest) == 1
-                ? (if operatingMode == OperatingMode::ft4
+                ? (if not operatingMode.properties.hasHound
                     and settingsPort.selectedContest.contestSpecialActivity == Activity::hound
                     ? Activity::none else settingsPort.selectedContest.contestSpecialActivity)
-                else if operatingMode == OperatingMode::ft4 and specialActivity == Activity::hound
+                else if not operatingMode.properties.hasHound
+                    and specialActivity == Activity::hound
                 ? Activity::none else specialActivity)
         }
         bind qso.activityInForce = activityInForce;

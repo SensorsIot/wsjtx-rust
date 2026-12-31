@@ -1843,26 +1843,82 @@ package WsjtRustSettings {
         enum off;
     }
 
-    enum def OperatingMode {
-        enum ft8;
-        enum ft4;
+    enum def OperatingMode :> OperatingModeEntry {
+        enum ft8 {
+            attribute :>> properties : FT8Properties;
+        }
+        enum ft4 {
+            attribute :>> properties : FT4Properties;
+        }
     }
 
-    attribute def OperatingModeFigures {
-        doc /* The figures of FT8 and FT4: period, nominal start, frame, bandwidth and decode
-               samples. */
-        @FollowsSource { reference =
-            "WSJT-X at the behaviour baseline, Protocol.md 2.1, 2.8, 3.2.1"; }
-        attribute ft8PeriodMs : Integer = 15000;
-        attribute ft4PeriodMs : Integer = 7500;
-        attribute ft8NominalStartMs : Integer = 500;
-        attribute ft4NominalStartMs : Integer = 500;
-        attribute ft8FrameMs : Integer = 12640;
-        attribute ft4FrameMs : Integer = 5040;
-        attribute ft8BandwidthHz : Real = 50.0;
-        attribute ft4BandwidthHz : Real = 83.333333;
-        attribute ft8DecodeSamples : Integer = 180000;
-        attribute ft4DecodeSamples : Integer = 72576;
+    attribute def OperatingModeEntry {
+        doc /* What every OperatingMode has. */
+        attribute properties : OperatingModeProperties;
+    }
+
+    attribute def OperatingModeProperties {
+        doc /* What belongs to an OperatingMode and differs between them, for every part that needs
+               it. */
+        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 2.1, 2.8"; }
+        attribute periodMs : Integer;
+        attribute nominalStartMs : Integer {
+            doc /* From the start of the period to the start of a signal with a dt of zero. */
+        }
+        attribute bandwidthHz : Real {
+            doc /* The width a signal has on the air, as the waterfall shows it. */
+        }
+        attribute signalWidthHz : Integer {
+            doc /* The width kept free for a signal from its offset up when a Tx offset is judged
+                   or chosen; at least bandwidthHz. */
+        }
+        attribute lowestSlotOffsetHz : Integer {
+            doc /* The lowest Tx offset of a free slot. */
+        }
+        attribute highestSlotOffsetHz : Integer {
+            doc /* The highest Tx offset of a free slot. */
+        }
+        attribute adifMode : String {
+            doc /* The mode in the log. */
+        }
+        attribute adifSubmode : String[0..1] {
+            doc /* The submode in the log, absent for a mode without one. */
+        }
+        attribute hasHound : Boolean {
+            doc /* Whether a station can be a Hound. */
+        }
+        attribute thanksWithNextMessage : Boolean {
+            doc /* Whether in the RTTY Roundup the thanks for a QSO go out together with the next
+                   message. */
+        }
+    }
+
+    attribute def FT8Properties :> OperatingModeProperties {
+        attribute periodMs redefines OperatingModeProperties::periodMs = 15000;
+        attribute nominalStartMs redefines OperatingModeProperties::nominalStartMs = 500;
+        attribute bandwidthHz redefines OperatingModeProperties::bandwidthHz = 50.0;
+        attribute signalWidthHz redefines OperatingModeProperties::signalWidthHz = 50;
+        attribute lowestSlotOffsetHz redefines OperatingModeProperties::lowestSlotOffsetHz = 300;
+        attribute highestSlotOffsetHz redefines OperatingModeProperties::highestSlotOffsetHz = 2650;
+        attribute adifMode redefines OperatingModeProperties::adifMode = "FT8";
+        attribute adifSubmode redefines OperatingModeProperties::adifSubmode [0];
+        attribute hasHound redefines OperatingModeProperties::hasHound = true;
+        attribute thanksWithNextMessage
+            redefines OperatingModeProperties::thanksWithNextMessage = false;
+    }
+
+    attribute def FT4Properties :> OperatingModeProperties {
+        attribute periodMs redefines OperatingModeProperties::periodMs = 7500;
+        attribute nominalStartMs redefines OperatingModeProperties::nominalStartMs = 500;
+        attribute bandwidthHz redefines OperatingModeProperties::bandwidthHz = 83.333333;
+        attribute signalWidthHz redefines OperatingModeProperties::signalWidthHz = 90;
+        attribute lowestSlotOffsetHz redefines OperatingModeProperties::lowestSlotOffsetHz = 300;
+        attribute highestSlotOffsetHz redefines OperatingModeProperties::highestSlotOffsetHz = 2610;
+        attribute adifMode redefines OperatingModeProperties::adifMode = "MFSK";
+        attribute adifSubmode redefines OperatingModeProperties::adifSubmode = "FT4";
+        attribute hasHound redefines OperatingModeProperties::hasHound = false;
+        attribute thanksWithNextMessage
+            redefines OperatingModeProperties::thanksWithNextMessage = true;
     }
 
     enum def DecodeDepth {

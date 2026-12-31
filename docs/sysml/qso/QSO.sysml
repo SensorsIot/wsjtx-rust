@@ -502,7 +502,7 @@ package WsjtRustQSO {
 
     item def CompletedQSO {
         doc /* ADIF fields for the shack log ('CL-085-02'). The identity is a lower-case UUID
-               of version 4. FT4 uses MFSK with submode FT4.
+               of version 4. mode and submode are those of the OperatingMode.
                Times are UTC to the second. The first Tx2 or Tx3 sets the start to its period
                for Tx2 or the preceding period for Tx3. Without either, the first transmission
                or, failing that, the QSO start counts. The end is completion or the start if later. */

@@ -149,14 +149,15 @@ package WsjtRustReceiveRequirements {
              Evidence comes from recent received periods with unflattened rows, starting no
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
              before a dial is known. Transmit periods and marked rows are excluded.
-             Each grid offset in FreeSlotRange gives as levelDb the highest measured level above
-             the local floor and as decoded whether its signal overlaps a station decoded in
-             these periods ('CL-007-13'). Missing level means no evidence and no free offset. An
-             offset with evidence is free when its signal overlaps no such station, whatever its
-             level.
-             The step and widths are those of FreeSlotLimits. FreeSlot intervals run from loHz
-             inclusive to hiHz exclusive in ascending order, joining overlapping signals but
-             keeping touching signals separate. */
+             Each grid offset in the range of the OperatingMode gives as levelDb the highest
+             measured level above the local floor and as decoded whether its signal overlaps a
+             station decoded in these periods ('CL-007-13'). Missing level means no evidence and
+             no free offset. An offset with evidence is free when its signal overlaps no such
+             station, whatever its level.
+             The step is that of FreeSlotLimits, the range (lowestSlotOffsetHz to
+             highestSlotOffsetHz) and signalWidthHz are those of the OperatingMode. FreeSlot
+             intervals run from loHz inclusive to hiHz exclusive in ascending order, joining
+             overlapping signals but keeping touching signals separate. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-006-03' { in :>> receive = receive; }
         @FollowsSource {

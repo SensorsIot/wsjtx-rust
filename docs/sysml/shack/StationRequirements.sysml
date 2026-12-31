@@ -6,8 +6,9 @@ package WsjtRustStationRequirements {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST give its parts one activityInForce, the selected contest's
              activity even when none, otherwise its own specialActivity. Hound counts as none
-             in FT4. A change allowed by 'CL-039-35' updates the station's activity and QSO
-             exchange even during a contest, and fieldDay and rtty use that exchange. */
+             in an OperatingMode without a Hound. A change allowed by 'CL-039-35' updates the
+             station's activity and QSO exchange even during a contest, and fieldDay and rtty use
+             that exchange. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

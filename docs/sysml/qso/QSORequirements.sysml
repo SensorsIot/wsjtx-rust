@@ -6,7 +6,7 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST prepare messages that transmit can pack for the callsigns and activity
              in force. With no special activity, the report is the selected message's SNR within
-             the report range, with a sign and two digits. Tx4 says RR73 in FT8 and FT4 alike.
+             the report range, with a sign and two digits. Tx4 says RR73.
              Field Day and RTTY Roundup need a sendable QSO exchange and EU VHF needs a
              six-character grid locator. A change of activity or QSO exchange updates the active
              messages where they can be made and leaves the prepared texts otherwise. A new grid
@@ -85,18 +85,24 @@ package WsjtRustQSORequirements {
              CQ and outside a QSO. The QSO gives startPort the latest received signal report or
              QSO exchange and the band picture the last one sent.
              The QSO completes when its Tx5 or its Tx4 starts at the corresponding step. The Hound
-             follows its own completion rule ('CL-024-04'). */
+             follows its own completion rule ('CL-024-04').
+             The course of a QSO is the same in every OperatingMode. The QSO takes what differs
+             from the OperatingModeProperties and otherwise only compares whether two QSOs were
+             in the same OperatingMode. */
         require 'CL-085-02' { in :>> qso = qso; }
         require 'CL-010-28' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-007-010'> 'The QSO goes on' {
+    verification <'TC-007-010'> 'The QSO goes on, by the same course in every OperatingMode' {
         subject qso : WsjtRustQSO::QSO;
-        objective { verify 'CL-010-02'; }
+        objective {
+            verify 'CL-010-02';
+            verify 'CL-085-02';
+        }
     }
 
     requirement <'CL-011-04'> 'The QSO ended' {
@@ -407,7 +413,7 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-024-04'> 'The Hound' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The FT8 Hound MUST send only Tx1 or Tx3 in odd periods and end a running CQ on entry.
+        doc /* The Hound MUST send only Tx1 or Tx3 in odd periods and end a running CQ on entry.
              It refuses a start on an odd period or another Hound's R and signal report.
              For Tx1 below the calling range the QSO asks transmit for a higher offset unless
              txOffsetKept is true. His report to the shack calls for Tx3 from its SNR and a Tx

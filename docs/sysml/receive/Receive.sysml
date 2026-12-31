@@ -6,7 +6,6 @@ package WsjtRustReceive {
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
     private import WsjtRustSettings::OperatingMode;
-    private import WsjtRustSettings::OperatingModeFigures;
     private import WsjtRustSettings::SettingsPort;
     private import WsjtRustRadioController::SliceAudioPort;
     private import WsjtRustShackTime::ReceiveShackTimePort;
@@ -93,9 +92,7 @@ package WsjtRustReceive {
         bind hashedCallsignsPort.hashedCallsignTable = hashedCallsignTable;
         bind hashedCallsignsPort.sliceLive = sliceAudioPort.sliceLive;
 
-        attribute operatingModeFigures : OperatingModeFigures;
         attribute freeSlotLimits : FreeSlotLimits;
-        attribute freeSlotRange : FreeSlotRange;
 
         exhibit state life {
             doc /* A PortSignal in a state that has no transition for it leaves the state as it is.
@@ -227,19 +224,8 @@ package WsjtRustReceive {
     }
 
     attribute def FreeSlotLimits {
-        doc /* The offset grid and signal widths shared with the QSO and Auto. */
-
+        doc /* The offset grid shared with the QSO and Auto. */
         attribute stepHz : Integer = 10;
-        attribute ft8SignalHz : Integer = 50;
-        attribute ft4SignalHz : Integer = 90;
-    }
-
-    attribute def FreeSlotRange {
-        doc /* The lowest and highest Tx offset of a free slot in each OperatingMode. */
-        attribute ft8LowHz : Integer = 300;
-        attribute ft8HighHz : Integer = 2650;
-        attribute ft4LowHz : Integer = 300;
-        attribute ft4HighHz : Integer = 2610;
     }
 
     port def HashedCallsignsPort {
