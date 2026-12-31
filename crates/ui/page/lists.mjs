@@ -206,8 +206,8 @@ function metOf(shown, list) {
     // A DXpedition message has one row, in the place of the first of its two.
     if (!message || messages.has(message)) continue;
     const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-    // The reason is the RankedList's, also where that has none ('CL-010-09').
-    const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
+    // The place and the reason are the RankedList's, also where that has none ('CL-010-09').
+    const { rank, result_kind, why, ...facts } = message.ranked_messages.find(isSame) ?? {};
     const { source, ...listed } = own;
     // One with its own source has all its facts in the list.
     messages.set(message, { message, ranked: source === undefined ? { ...facts, ...listed } : listed });

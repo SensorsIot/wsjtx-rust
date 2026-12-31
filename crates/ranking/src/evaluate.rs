@@ -467,6 +467,12 @@ impl<'a> Evaluation<'a> {
             && (view.addressee.is_some() || !self.station.callsign_callable(call))
     }
 
+    /// The station calls and cannot be called: that is the reason on every band, since the bands
+    /// hinder nobody who calls.
+    fn is_caller_out_of_reach(&self, view: &View, call: &str) -> bool {
+        self.calls(view) && self.cannot_be_called(view, call)
+    }
+
     /// The first applicable decision supplies the strategy's tip.
     fn strategy(
         &self,
@@ -494,6 +500,9 @@ impl<'a> Evaluation<'a> {
                 || (self.band.is_some()
                     && set.result(call, self.band.as_deref(), self.inputs.mode)
                         == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
+        if self.is_caller_out_of_reach(view, call) {
+            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
+        }
         // Who calls the station is worked on every band: the bands say whom to look for.
         if !st.waits && self.off_bands(keys) {
             return Outcome::unranked(match self.band {
@@ -599,6 +608,9 @@ impl<'a> Evaluation<'a> {
         // A contest has no minimum SNR.
         let wanted_why = self.wanted_why(view, st, true);
         let is_on_contest_bands = self.on_contest_bands(contest);
+        if self.is_caller_out_of_reach(view, call) {
+            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
+        }
         if !st.waits {
             if self.band.is_none() {
                 return Outcome::unranked(WhyText::UNKNOWN_BAND);

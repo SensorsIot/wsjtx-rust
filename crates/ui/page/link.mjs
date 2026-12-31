@@ -421,7 +421,7 @@ function takeListed(ui, listed) {
   const { source, rank, result_kind, why, contest_result, ...facts } = ranked;
   const known = keepMessage(ui, source, decoded).ranked_messages;
   if (placeOfSame(known, facts) < 0) known.push(facts);
-  return ranked;
+  return { ...ranked, message_number: decoded.message_number };
 }
 
 function takeRankedList(ui, given) {
@@ -441,7 +441,9 @@ function takeRankedList(ui, given) {
   const again = listedPeriod(ui, start, list.source, isEmpty);
   if (again) {
     // Whole in place of the one before: what it lacks, such as a tally, is gone.
-    const { ranked_messages, source } = again;
+    const { source } = again;
+    // Those with their own source are callers of other periods, who wait no more.
+    const ranked_messages = again.ranked_messages.filter((one) => one.source === undefined);
     const isKept = isEmpty && ranked_messages.length > 0;
     ui.ranked_lists[ui.ranked_lists.indexOf(again)] = isKept ? { ...list, ranked_messages, source } : list;
     keepLastReceived(ui);
