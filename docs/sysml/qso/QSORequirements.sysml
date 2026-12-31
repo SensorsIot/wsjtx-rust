@@ -68,11 +68,12 @@ package WsjtRustQSORequirements {
              was heard now or in an earlier period or was left unanswered for another station.
              He leaves when his answer goes on the air, when he sends 73 or a message to another
              station, a CQ being none, and at a change of band or OperatingMode.
-             When a station is given up at the limit ('CL-010-45') or HaltQSO ends his QSO, a
-             message he sends in the selection's retryMinutes after that end, counted as the
-             RetryPause of 'CL-097-15', never makes him wait if it asks for no other answer than
-             his last one to the shack before that end, if any. This is over earlier when he is
-             called again and at a change of band or OperatingMode. */
+             Once a station is given up at the limit ('CL-010-45') or HaltQSO ends his QSO, no
+             message from before that end makes him wait. For the selection's retryMinutes after
+             it, counted as the RetryPause of 'CL-097-15', neither does one that asks for no other
+             answer than his last one to the shack before that end, if any. This is over earlier
+             when he is called again and at a change of band or OperatingMode. After it only a
+             message he sends from then on can make him wait. */
         require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -158,6 +159,7 @@ package WsjtRustQSORequirements {
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-34' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-44' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-45' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-12' { subject :>> qso = shack.stations.qso; }
             verify WsjtRustAutoRequirements::'CL-039-36' {
                 subject :>> auto = shack.stations.auto; }
@@ -206,7 +208,8 @@ package WsjtRustQSORequirements {
              QSO alike, in manual, in Auto, under every operating strategy and in a contest, which
              say only what follows from the count.
              After each transmission of the shack to him his next period decides, before and after
-             he has answered, with at most one count a period. It counts nothing when he brings
+             he has answered and also after his complete QSO, when none with him is in progress,
+             with at most one count a period. It counts nothing when he brings
              progress, whatever else he sends in it, or when he is heard and sends only to
              stations he was already working. It counts one in every other case, even if only one
              of his messages is such a case: he begins with a station he was not working before,
@@ -256,12 +259,16 @@ package WsjtRustQSORequirements {
              has answered by then. This needs no transmission of the shack before it, and neither
              the stay nor the limits delay it. Where a limit is reached at the same list, the
              reason is worksAnother. The limits hold beside it unchanged.
+             The limit holds by the same counts, but without the stay, for a station that repeats
+             after his complete QSO. He is given up at it in the period that reaches it, before
+             ranking gives that period's list. This ends no QSO, his record stays, and neither
+             left nor QSOFinished gives anything for it.
              Under a selected contest an unranked message uses the original ranked message for the
              comparison with other stations where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-043'>
