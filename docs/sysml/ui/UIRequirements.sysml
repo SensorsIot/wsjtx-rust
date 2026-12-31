@@ -110,13 +110,14 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show the waiting callers on top and below them the period's other
-             ranked and unranked messages, with the confidence information and the facts and
-             highlight ranking supplies. The operator can tell a caller heard in an earlier
-             period from the messages of the period shown. The last
-             RankedList with messages supplies position, rank, reason and grey status while
-             individual updates change facts in place. A DXpedition message appears once for
-             its first result.
+        doc /* Band Activity MUST show on top the waiting callers of the newest RankedList, also
+             when that list has no message of the period, and below them the period's other ranked
+             and unranked messages, with the confidence information and the facts and highlight
+             ranking supplies. The operator can tell a caller heard in an earlier period from the
+             messages of the period shown.
+             The rows of the period take position, rank, reason and grey status from the last
+             RankedList with messages of its period while individual updates change facts in
+             place. A DXpedition message appears once for its first result.
              A Fox code row requires Hound activity, showFoxCodes and a nonzero
              code. The operator can distinguish listening from a complete or partial attempt
              with no decodes. */
@@ -141,12 +142,11 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-057-03'> 'The period shown' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Beside the waiting callers ('CL-010-09') Band Activity MUST show the last receive
-             period alone and indicate whether the station transmitted since and whether decoding
-             fell behind. In Hound activity the operator also
-             sees that period's Fox verification results.
-             A period is identified by source and start, with an empty repeat for a known start
-             preserving its rows across a source change. A change of OperatingMode hides the
+        doc /* Below the waiting callers ('CL-010-09') Band Activity MUST show the last receive
+             period with messages alone, so that one without a decode keeps the rows shown, and
+             indicate whether the station transmitted since and whether decoding fell behind. In
+             Hound activity the operator also sees that period's Fox verification results.
+             A period is identified by source and start. A change of OperatingMode hides the
              period with its indication that decoding fell behind. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }

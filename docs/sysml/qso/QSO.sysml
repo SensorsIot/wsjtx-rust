@@ -127,7 +127,7 @@ package WsjtRustQSO {
             doc /* The station's QSO exchange for fieldDay or rtty, absent until set. */
         }
         attribute busyWith : String[0..1];
-        attribute waitingCallers : WaitingCaller[0..*] {
+        item waitingCallers : WaitingCaller[0..*] {
             doc /* Who waits for an answer ('CL-010-55'), each callsign once. Ranking reads it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
@@ -177,11 +177,11 @@ package WsjtRustQSO {
         }
     }
 
-    attribute def WaitingCaller {
+    item def WaitingCaller {
         @BuildStatus { build = BuildProgress::planned; }
         attribute callsign : String;
-        ref item receivedMessage : DecodedMessage {
-            doc /* His last message, which needs the answer. */
+        item receivedMessage : DecodedMessage {
+            doc /* His last message, which needs the answer, kept by the QSO itself. */
         }
     }
 
@@ -274,9 +274,8 @@ package WsjtRustQSO {
     }
 
     port def QSOJournalPort {
-        doc /* Written from the QSO's side: each end of a QSO or a CQ and each call to a station
-               that answers a CQ go out, for the journal ('CL-010-50'). The shack uses the
-               conjugate. */
+        doc /* Written from the QSO's side: each end of a QSO or a CQ and each call by
+               'CL-010-54' go out, for the journal ('CL-010-50'). The shack uses the conjugate. */
         @BuildStatus { build = BuildProgress::built; }
         out item qsoFinished : QSOFinished;
         out item cqAnswered : CQAnswered;

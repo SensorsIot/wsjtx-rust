@@ -272,8 +272,7 @@ package WsjtRustShack {
             @BuildStatus { build = BuildProgress::built; }
         }
         connection qsoJournal connect [1..6] stations.qso.journalPort to [1] qsoJournalPort {
-            doc /* The QSO reports the ending of a call or CQ and each call to a station that
-                   answers a CQ. */
+            doc /* The QSO reports each end of a QSO or a CQ and each call by 'CL-010-54'. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection transmitJournal connect [1..6] stations.transmit.journalPort

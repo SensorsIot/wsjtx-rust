@@ -9,14 +9,22 @@ package WsjtRustRankingRequirements {
              station's operating strategy and its current settings. The list covers the waiting
              callers ('CL-039-40') and the messages numbered from firstNumber up to but excluding
              nextNumber that arrived while receive was ready since the last NewSource or loss of
-             readiness. Ranking gives the latest period again on the changes in 'CL-010-13' or at
-             the end of a QSO with another station, without its messages if it has dropped them.
+             readiness. The first list of a period holds the waiting callers as they are after the
+             QSO has read its messages. Ranking gives the latest period again when waitingCallers
+             changes after its list, on the changes in 'CL-010-13' or at the end of a QSO with
+             another station, without its messages if it has dropped them.
+             Under either selection a message is eligible for a rank unless 'CL-042-09' leaves its
+             sender out, it is the station's own or, outside the Hound, it is a DXpedition message
+             or its sender has a callsign the QSO cannot call under the activity in force. The
+             station logged last ('CL-010-51') is eligible only in the group of 'CL-039-40', even
+             with skipWorked off.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
              decoded callsign or resolved hash in capitals without angle brackets, leaving
              messages without a sender unranked. For the two individual messages and to break a
              tie in the list, the shack's callsign comes first if present, otherwise the first
              addressee. */
+        require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
@@ -34,21 +42,16 @@ package WsjtRustRankingRequirements {
     }
 
     requirement <'CL-097-02'>
-    'Waiting callers ranked on every band, others on the operating strategy\'s, then the filter'
+    'Wanted stations and candidates ranked on the operating strategy\'s bands by its filters'
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under an operating strategy ranking MUST rank, beside the group of 'CL-039-40', on
-             the strategy's bands alone eligible wanted stations and candidates that pass its
-             filters. The station's own messages and ignored stations have no rank. Outside the
-             Hound, ranking also excludes DXpedition messages and callsigns the QSO cannot call
-             under the activity in force. The station logged last ('CL-010-51') has no rank
-             outside that group, even with skipWorked off.
-             The strategy can skip candidates worked on this band in this OperatingMode and sets
-             the minimum SNR for candidates and wanted messages other than those addressed to the
-             shack. The reason gives the first exclusion or what qualified the message and may be
-             empty for a candidate. */
+             the strategy's bands alone eligible ('CL-039-02') wanted stations and candidates that
+             pass its filters. The strategy can skip candidates worked on this band in this
+             OperatingMode and sets the minimum SNR for candidates and wanted messages. The reason
+             gives the first exclusion or what qualified the message and may be empty for a
+             candidate. */
         require 'CL-039-40' { in :>> ranking = ranking; }
-        require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
@@ -94,14 +97,15 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-039-40'> 'The waiting callers ranked first, the strongest before the others' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST put the QSO's waitingCallers ('CL-010-55') first in every RankedList, on
-             every band, under every operating strategy and under a contest, each once with the
-             message he waits with, also where that is of an earlier period. The stronger SNR of
-             that message goes first, and only at the same SNR does the order of the operating
-             strategy or of the contest decide.
-             An ignored caller and one the QSO cannot call have no rank and are not in this group.
+        doc /* Ranking MUST put the QSO's waitingCallers ('CL-010-55'), as far as their messages are
+             eligible ('CL-039-02'), first in every RankedList, on every band, under every
+             operating strategy and under a contest, each once with the message he waits with,
+             also where that is of an earlier period. The stronger SNR of that message goes first,
+             and only at the same SNR does the order of the operating strategy or of the contest
+             decide.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
-             messages of the period to the shack other than RR73 and 73 form this group. */
+             eligible messages of the period to the shack other than RR73 and 73 form this
+             group. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -216,7 +220,7 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-042-09'> 'An ignored station ranked by no operating strategy' {
+    requirement <'CL-042-09'> 'An ignored station never ranked' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST leave a sender whose whole callsign matches an ignore list entry
              unranked under either selection, even when it calls the shack. The reason identifies
@@ -226,12 +230,11 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-124-02'> 'A wanted station ranked before every other that does not call' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST give an eligible wanted station priority over ordinary candidates under
-             either selection, unless it is the station logged last or its rank is withheld by
-             'CL-097-15'. The group of 'CL-039-40' precedes it. A wantedList entry ceases to give
-             priority to a matching callsign when the shack log holds a QSO with it ending at or
-             after addedUTCMs on any band or in any OperatingMode, using the start if the end is
-             missing or unreadable. */
+        doc /* Ranking MUST give an eligible ('CL-039-02') wanted station priority over ordinary
+             candidates under either selection. A wantedList entry ceases to give priority to a
+             matching callsign when the shack log holds a QSO with it ending at or after
+             addedUTCMs on any band or in any OperatingMode, using the start if the end is missing
+             or unreadable. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -258,12 +261,13 @@ package WsjtRustRankingRequirements {
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* On arrival ranking MUST record a ring for a message to the shack that needs an answer
-             ('CL-010-02'), even without a rank, except from an ignored station or the other
-             station of the QSO. A waiting caller listed again does not ring again. Ranking also
-             records an OperatorAlert for each ranked wanted message and for ranked candidates,
-             restricting contest candidates to new Multipliers and suppressing repeated candidate
-             alerts for the same callsign and band. With the selection's sound off it still
-             records the alerts and gives rings their own sound.
+             ('CL-010-02') or, under the Hound, one other than RR73 and 73 as in 'CL-039-40', even
+             without a rank, except from an ignored station or the other station of the QSO. A
+             waiting caller listed again does not ring again. Ranking also records an
+             OperatorAlert for each ranked wanted message and for ranked candidates, restricting
+             contest candidates to new Multipliers and suppressing repeated candidate alerts for
+             the same callsign and band. With the selection's sound off it still records the
+             alerts and gives rings their own sound.
              Ranking judges each message once for alerts, using the first addressee in ranking's
              individual messages for a DXpedition. Band Activity receives the latest entries of
              this run, oldest first, losing the oldest when full. Clearing the history preserves
@@ -287,18 +291,15 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Under a contest ranking MUST apply the same group priority and exclusions for ignored
-             stations, own messages and callability as under an operating strategy. Outside the
-             group of 'CL-039-40' it ranks only on bands allowed by both the contest and its
-             ranking keys. That group and eligible wanted messages can rank even for a duplicate
-             QSO, while other candidates must pass the contest's filters and be no duplicate. The
-             reason gives the exclusion or the grounds for the rank, and only the grounds can be
-             empty.
-             Within each group a new Multiplier comes first, then more points, stronger SNR and
-             lower messageNumber, as the QSO also compares them. Missing contest facts count as no
-             new Multiplier and missing points as zero. Unranked messages follow in that order
-             with messages without a sender last. */
-        require 'CL-042-09' { in :>> ranking = ranking; }
+        doc /* Under a contest ranking MUST rank, beside the group of 'CL-039-40', eligible
+             ('CL-039-02') messages only on bands allowed by both the contest and its ranking
+             keys: wanted ones even for a duplicate QSO, other candidates only when they pass the
+             contest's filters and are no duplicate. The reason gives the exclusion or the grounds
+             for the rank, and only the grounds can be empty.
+             Among the wanted stations and among the other candidates a new Multiplier comes
+             first, then more points, stronger SNR and lower messageNumber, as the QSO also
+             compares them. Missing contest facts count as no new Multiplier and missing points as
+             zero. Unranked messages follow in that order with messages without a sender last. */
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
@@ -324,7 +325,7 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
             verify 'CL-039-40';
-            verify 'CL-097-02';
+            verify 'CL-039-02';
             verify 'CL-097-15';
         }
     }

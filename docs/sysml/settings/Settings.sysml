@@ -1154,7 +1154,7 @@ package WsjtRustSettings {
         attribute skipWorked : Boolean[0..1] {
             doc /* true: a station whose callsign is worked on the station's band in the
                    OperatingMode gets no rank; false: only the station logged last gets none
-                   ('CL-097-02'). Present under every operating strategy. A contest has none: it has
+                   ('CL-039-02'). Present under every operating strategy. A contest has none: it has
                    its duplicate QSO ('CL-063-04'). */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {

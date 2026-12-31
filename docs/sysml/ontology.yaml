@@ -1240,13 +1240,14 @@ APrioriContext:
 messageToSend:
   group: value
   is: "The message the QSO gives Transmit to send next, if any."
-  for: "Transmit sends nothing while the other station's period can still end the QSO."
+  for: "Transmit sends nothing while the other station's period can still end the QSO or hand it to a
+    WaitingCaller."
   not: [nextMessage]
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 
 nextMessage:
   group: value
-  is: "The message the QSO will send next unless it ends, if any."
+  is: "The message the QSO will send next unless it ends or goes to a WaitingCaller, if any."
   for: "The external log and the agent can see the intended text also while Transmit must wait."
   limits: "The controls and the station status carry it under the name messageToSend."
   not: [messageToSend]

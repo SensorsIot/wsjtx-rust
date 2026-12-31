@@ -52,12 +52,12 @@ package WsjtRustRanking {
                    ranking withholds his rank ('CL-097-15'). */
             @BuildStatus { build = BuildProgress::built; }
         }
-        attribute waitingCallers : WaitingCaller[0..*] {
+        ref item waitingCallers : WaitingCaller[0..*] {
             doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The shack log's value, as the QSO receives it ('CL-097-02'). */
+            doc /* The shack log's value, as the QSO receives it ('CL-039-02'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
 
