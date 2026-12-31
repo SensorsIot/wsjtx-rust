@@ -12,7 +12,7 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'After an end only the operator\'s double-click starts, with Auto on a repeat is answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4'
+    'After a QSO only the operator\'s double-click starts, with Auto on a repeat is answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;

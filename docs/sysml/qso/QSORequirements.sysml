@@ -299,9 +299,11 @@ package WsjtRustQSORequirements {
         doc /* While autoOn is false, the QSO MUST call the station of the first RankedMessage of a
              complete RankedList when that has a rank and calls the shack, as at a CallStation on
              that message. It does so during a CQ, whoever began it, and after one that ended with
-             cqCallsMade, up to the list of the period right after the last call. An accepted
-             start, HaltQSO or entry into the Hound ends this at once, and after a HaltQSO nothing
-             is sent before the next accepted start.
+             cqCallsMade, up to the list of the period right after the last call. Another list for
+             the last period taken starts nothing, while a list first taken during the CQ counts
+             even if its period began before the CQ. An accepted start, HaltQSO or entry into the
+             Hound ends this at once, and after a HaltQSO nothing is sent before the next accepted
+             start.
              A refusal gives no StartRefused, leaves the CQ as it is and gives no second choice
              from that list. After the QSO no CQ follows by itself. Every other call to the shack
              waits for a start, and while autoOn is true every one does. */
