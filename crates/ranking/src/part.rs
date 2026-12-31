@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, MessageKind};
+use crate::callsign::{
+    has_entry_form, is_exact, named_entry, views, EndedQSO, MessageKind, Withheld,
+};
 use crate::evaluate::{first_of_two, highlight, Entry, Evaluation, Inputs, Selection};
 use crate::geo::locator_centre;
+use crate::qso::LeaveReason;
 use crate::receive::{NewSource, PeriodDecoded};
 use crate::seams::{
     AutoSeam, BandActivitySeam, BandPictureSeam, RxFrequencySeam, SettingsAttribute, SettingsSeam,
@@ -77,7 +80,8 @@ pub struct Ranking {
     /// Of each callsign and station band, the latest period start of an OperatorAlert.
     alerted: HashMap<(String, Option<String>), i64>,
     active_qso: Option<ActiveQSO>,
-    /// The latest ended QSO of each station, band and OperatingMode, until its retry pause is over.
+    /// The latest ended QSO of each station, band and OperatingMode, as long as his rank is withheld
+    /// after it.
     ended_qsos: Vec<EndedQSO>,
     /// Of each callsign, the period and the kind of its newest message to the shack's callsign.
     to_shack: HashMap<String, (i64, MessageKind)>,
@@ -163,12 +167,26 @@ impl Ranking {
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
         let start_ms = period_decoded.period_start_ms;
         self.follow_periods(start_ms);
-        self.ended_qsos
-            .retain(|ended| ended.pause.end_ms > start_ms);
         self.latest_period = Some((period_decoded, self.drops));
+        self.end_withholding(start_ms);
         self.give_latest_period();
         self.kept
             .retain(|k| k.message.message_number >= period_decoded.first_number);
+    }
+
+    /// Drops each ended QSO whose station has his rank withheld no more, by the messages of the
+    /// latest PeriodDecoded.
+    fn end_withholding(&mut self, period_start_ms: i64) {
+        let mut ended_qsos = std::mem::take(&mut self.ended_qsos);
+        let my_call = self.my_call();
+        let period: Vec<&DecodedMessage> = self.span().map(|kept| &kept.message).collect();
+        ended_qsos.retain(|ended| !ended.is_over(period_start_ms, &period, &my_call));
+        self.ended_qsos = ended_qsos;
+    }
+
+    fn my_call(&self) -> String {
+        let callsign = self.seams.settings.callsign();
+        callsign.trim().to_ascii_uppercase()
     }
 
     pub fn new_source(&mut self, _new_source: NewSource) {
@@ -286,11 +304,11 @@ impl Ranking {
         let ended = self.active_qso.take();
         let has_ended = ended.is_some();
         if let Some(ended) = ended {
-            self.start_retry_pause(ended);
+            self.withhold_rank(ended);
         }
         if let Some(other_callsign) = other {
             self.ended_qsos
-                .retain(|ended| ended.pause.other_callsign != other_callsign);
+                .retain(|ended| ended.other_callsign != other_callsign);
             self.active_qso = Some(ActiveQSO {
                 other_callsign,
                 from_period_ms: self.newest_period_ms,
@@ -303,7 +321,8 @@ impl Ranking {
         }
     }
 
-    fn start_retry_pause(&mut self, qso: ActiveQSO) {
+    /// Withholds the rank of the station of a QSO that has ended ('CL-097-15').
+    fn withhold_rank(&mut self, qso: ActiveQSO) {
         // Before the first period no QSO with a station can have begun.
         let Some(newest_period_ms) = self.newest_period_ms else {
             return;
@@ -313,20 +332,29 @@ impl Ranking {
             .get(&qso.other_callsign)
             .filter(|(period_ms, _)| Some(*period_ms) >= qso.from_period_ms)
             .map(|(_, kind)| *kind);
-        let retry_ms = i64::from(self.selection().auto_keys().retry_minutes) * MS_PER_MINUTE;
-        let pause = RetryPause {
+        let works_another = self.seams.station.left().is_some_and(|left| {
+            left.leave_reason == LeaveReason::WorksAnother
+                && left
+                    .other_callsign
+                    .trim()
+                    .eq_ignore_ascii_case(&qso.other_callsign)
+        });
+        let withheld = if works_another {
+            Withheld::UntilFree
+        } else {
+            let retry_minutes = self.selection().auto_keys().retry_minutes;
+            Withheld::UntilMs(newest_period_ms + i64::from(retry_minutes) * MS_PER_MINUTE)
+        };
+        self.ended_qsos.retain(|ended| {
+            ended.other_callsign != qso.other_callsign
+                || ended.band != qso.band
+                || ended.operating_mode != qso.mode
+        });
+        self.ended_qsos.push(EndedQSO {
             other_callsign: qso.other_callsign,
             band: qso.band,
             operating_mode: qso.mode,
-            end_ms: newest_period_ms + retry_ms,
-        };
-        self.ended_qsos.retain(|ended| {
-            ended.pause.other_callsign != pause.other_callsign
-                || ended.pause.band != pause.band
-                || ended.pause.operating_mode != pause.operating_mode
-        });
-        self.ended_qsos.push(EndedQSO {
-            pause,
+            withheld,
             newest_period_ms,
             last_kind,
         });
@@ -397,10 +425,7 @@ impl Ranking {
 
     /// Ranking::retryPauses, in the order in which they began.
     pub fn retry_pauses(&self) -> Vec<RetryPause> {
-        self.ended_qsos
-            .iter()
-            .map(|ended| ended.pause.clone())
-            .collect()
+        self.ended_qsos.iter().filter_map(EndedQSO::pause).collect()
     }
 
     pub fn own_continent(&self) -> Option<Continent> {
@@ -427,7 +452,7 @@ impl Ranking {
         let station = &self.seams.station;
         let band_picture = &self.seams.band_picture;
         Inputs {
-            my_call: settings.callsign().trim().to_ascii_uppercase(),
+            my_call: self.my_call(),
             my_grid: settings.grid_locator(),
             band: station.band(),
             mode: station.operating_mode(),

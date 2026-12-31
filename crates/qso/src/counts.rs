@@ -149,6 +149,14 @@ impl StationsWorked {
         Some(Self(stations.collect()))
     }
 
+    /// Whether he sends to a station that is neither the shack nor one of these.
+    fn lack_one_of(&self, to: &[Addressee], own_callsign: &str) -> bool {
+        to.iter().any(|to| {
+            matches!(to, Addressee::Station(callsign)
+                if callsign != own_callsign && !self.0.contains(callsign))
+        })
+    }
+
     /// Whether he is heard and sends to these stations alone.
     fn are_all_of(&self, to: &[Addressee]) -> bool {
         !to.is_empty()
@@ -156,6 +164,15 @@ impl StationsWorked {
                 .iter()
                 .all(|to| matches!(to, Addressee::Station(callsign) if self.0.contains(callsign)))
     }
+}
+
+/// What the messages of the other station in a list say of the call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InList {
+    /// He could have answered in its period and did not ('CL-010-44').
+    unanswered: bool,
+    /// He sends to a station he was not working before.
+    begins_with_another: bool,
 }
 
 /// What the counts read beside the list, when it is taken.
@@ -176,6 +193,8 @@ pub struct AtList<'a> {
 /// The counts of a QSO with a station.
 #[derive(Debug, Clone)]
 pub struct Counts {
+    /// The period of the message he was called on.
+    called_on_ms: i64,
     /// The RankedMessage he was called on, where a list given to the QSO has it.
     called_on: Option<Box<RankedMessage>>,
     /// messageToSend at the last list, first at the CallStation.
@@ -197,12 +216,14 @@ impl Counts {
     /// Those of a CallStation that begins. `has_answered`: the message he was called on is to the
     /// shack's callsign.
     pub fn at_call(
+        called_on_ms: i64,
         stations_worked: StationsWorked,
         has_answered: bool,
         called_on: Option<RankedMessage>,
         message_to_send: Option<String>,
     ) -> Self {
         Self {
+            called_on_ms,
             called_on: called_on.map(Box::new),
             message_to_send,
             stations_worked,
@@ -248,11 +269,11 @@ impl Counts {
         self.has_answered = true;
     }
 
-    /// Takes what a list says of him; gives whether he could have answered in its period and did
-    /// not ('CL-010-44'). `count` follows at the same list, unless the Hound runs.
-    pub fn follow(&mut self, list: &RankedList, now: &AtList<'_>) -> bool {
+    /// Takes what a list says of him. `count` follows at the same list, unless the Hound runs.
+    pub fn follow(&mut self, list: &RankedList, now: &AtList<'_>) -> InList {
         let to = Addressee::of_list(list, now.other_callsign);
         let goes_on_with_others = self.stations_worked.are_all_of(&to);
+        let begins_with_another = self.stations_worked.lack_one_of(&to, now.own_callsign);
         if let Some(stations) = StationsWorked::said_by(&to, now.own_callsign) {
             self.stations_worked = stations;
         }
@@ -268,21 +289,33 @@ impl Counts {
         if now.of_his_parity {
             self.last_list_progressed = progress;
         }
-        !progress && !goes_on_with_others
+        InList {
+            unanswered: !progress && !goes_on_with_others,
+            begins_with_another,
+        }
     }
 
-    /// Counts at a list `follow` has taken, which gave `unanswered`; gives why he is given up at it.
+    /// Counts at a list `follow` has taken, which gave `in_list`; gives why he is given up at it.
     pub fn count(
         &mut self,
         list: &RankedList,
         now: &AtList<'_>,
-        unanswered: bool,
+        in_list: InList,
     ) -> Option<LeaveReason> {
         if !now.of_his_parity {
             return None;
         }
         let start_ms = list.period_decoded.period_start_ms;
         let keys = now.keys;
+        // Before the transmission of the shack is asked for: he is also left when none has gone out
+        // to him yet, and neither the stay nor a limit reached at this list comes first.
+        if keys.leave_when_working_another
+            && !self.has_answered
+            && start_ms > self.called_on_ms
+            && in_list.begins_with_another
+        {
+            return Some(LeaveReason::WorksAnother);
+        }
         self.staying = keys.leave_mode == LeaveMode::Contest
             && !self.has_answered
             && now.psk_case == PskCase::Heard
@@ -291,7 +324,7 @@ impl Counts {
         if !transmitted_before {
             return None;
         }
-        if unanswered {
+        if in_list.unanswered {
             self.unanswered_calls += 1;
             if keys.leave_mode == LeaveMode::Contest {
                 self.since_change_point += 1;
@@ -320,6 +353,9 @@ impl Counts {
         psk_case: PskCase,
         message_to_send: &str,
     ) -> bool {
+        if keys.leave_when_working_another && !self.has_answered {
+            return true;
+        }
         let known = self.message_to_send.as_deref();
         if known.is_some_and(|known| known != message_to_send) {
             // He has brought progress that no list has shown yet: the next one begins the counts anew.

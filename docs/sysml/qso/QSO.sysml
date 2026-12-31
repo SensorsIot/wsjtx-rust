@@ -104,7 +104,12 @@ package WsjtRustQSO {
         attribute qsoExchangeSent : QSOExchange[0..1];
         attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
-        bind haltQSOPort.messageToSend = messageToSend;
+        attribute nextMessage : String[0..1] {
+            doc /* The message the QSO will send next, for the controls and the station status:
+                   present also while endPending is true, else equal to messageToSend. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        bind haltQSOPort.messageToSend = nextMessage;
         bind haltQSOPort.otherCallsign = aPrioriContext.otherCallsign;
         bind haltQSOPort.busyWith = busyWith;
         bind haltQSOPort.callsCQ = callsCQ;
@@ -367,6 +372,10 @@ package WsjtRustQSO {
         enum txChangesUsed {
             doc /* The change points used up ('CL-010-45'). */
         }
+        enum worksAnother {
+            doc /* He began with another station. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
     }
 
     attribute def LeaveCount {
@@ -384,7 +393,8 @@ package WsjtRustQSO {
         out attribute messageToSend : String[0..1];
         out attribute endPending : Boolean {
             doc /* The QSO waits for the other station's period to say whether it ends, by
-                   completion or by giving him up ('CL-010-03'). */
+                   completion or by giving him up; messageToSend is absent meanwhile
+                   ('CL-010-03'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];
@@ -538,11 +548,11 @@ package WsjtRustQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt and Tx=Rx go out; the message to send,
-               whether the QSO calls CQ, whether a Hound's limit has halted the sending, the other
-               station, whom he is busy with, how far the QSO is from being given up, the station
-               given up last and each QSO completed with the station logged last come in. The QSO
-               uses the conjugate. */
+        doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
+               messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
+               sending, the other station, whom he is busy with, how far the QSO is from being
+               given up, the station given up last and each QSO completed with the station logged
+               last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }

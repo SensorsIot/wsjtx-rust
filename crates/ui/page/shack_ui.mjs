@@ -125,6 +125,7 @@ const AUTO_KEYS = Object.freeze([
   { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "contest"] },
   { key: "leave_calls", label: "Leave after calls", kind: "number?" },
   { key: "tx_changes", label: "Tx offset changes", kind: "number?" },
+  { key: "leave_when_working_another", label: "Leave when working another station", kind: "check" },
   { key: "move_every_heard", label: "Move every, heard", kind: "number" },
   { key: "move_every_not_heard", label: "Move every, not heard", kind: "number" },
   { key: "move_every_no_reports", label: "Move every, no reports", kind: "number" },

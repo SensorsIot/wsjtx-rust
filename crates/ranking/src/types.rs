@@ -129,6 +129,7 @@ impl WhyText {
     pub const CALLS_OWN_CALLSIGN_TEXT: &str = "calls my call";
     pub const CANNOT_BE_CALLED: &str = "cannot be called";
     pub const RETRY_PAUSE_TEXT: &str = "retry pause";
+    pub const WORKS_ANOTHER_TEXT: &str = "works another station";
     pub const DUPLICATE_QSO_TEXT: &str = "dupe";
     pub const NEW_MULTIPLIER_TEXT: &str = "new multiplier";
     pub const WANTED_TEXT: &str = "wanted (";

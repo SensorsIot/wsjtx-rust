@@ -204,6 +204,7 @@ const WORDS = {
   left: {
     repetitions: "no answer to its calls",
     tx_changes_used: "no answer after the Tx offset changes",
+    works_another: "works another station",
   },
   udp_conditions: {
     socket_unavailable: "no socket to it",

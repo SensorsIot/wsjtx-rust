@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::qso::{Activity, KeptCallsign};
+use crate::qso::{Activity, KeptCallsign, Leaving};
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
     OperatingStrategy, WantedEntry, WantedWorked,
@@ -67,6 +67,8 @@ pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     fn auto_on(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
+    /// Ranking::left. Ranking reads it when it is told of a change of otherCallsign.
+    fn left(&self) -> Option<Leaving>;
     /// Ranking::activityInForce. Ranking reads it when it evaluates and is told of no change.
     fn activity_in_force(&self) -> Activity;
     /// Ranking::keptCallsigns. Ranking reads it when it evaluates and is told of no change.
@@ -77,7 +79,7 @@ pub trait StationSeam {
 }
 
 /// The attributes of StationSeam whose changes Ranking is told. A change of otherCallsign is told
-/// once keptCallsigns has what the end of the QSO made of it.
+/// once keptCallsigns and left have what the end of the QSO made of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
     SelectedStrategy,

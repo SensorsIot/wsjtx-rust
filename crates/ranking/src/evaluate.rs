@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::band_picture::{DecodedMessage, PayloadFields};
 use crate::callsign::{
     entry_matches, is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, MessageKind,
-    Signoff, View,
+    Signoff, View, Withheld,
 };
 use crate::contest::{Count, ModeClass};
 use crate::country::{position, US_STATE_ENTITIES};
@@ -152,7 +152,8 @@ struct Station<'v> {
     /// The decoded message calls the station.
     calls: bool,
     is_logged_last: bool,
-    in_retry_pause: bool,
+    /// The why of his rank withheld after a QSO ('CL-097-15').
+    withheld_why: Option<&'static str>,
 }
 
 /// One RankedMessage on its way to the list, with the keys of its order.
@@ -307,7 +308,7 @@ impl<'a> Evaluation<'a> {
             entity: self.sets.country().entity_of(call),
             calls: calls_station,
             is_logged_last: self.is_logged_last(view, call),
-            in_retry_pause: self.in_retry_pause(call, message.period_start_ms),
+            withheld_why: self.withheld_why(call, message.period_start_ms, period),
         });
         let outcome = match (&station, &self.inputs.selection, self.count) {
             (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
@@ -444,19 +445,32 @@ impl<'a> Evaluation<'a> {
         self.inputs
             .ended_qsos
             .iter()
-            .filter(move |ended| ended.pause.other_callsign == call)
+            .filter(move |ended| ended.other_callsign == call)
+    }
+
+    /// The QSO was on the station's band and in its OperatingMode.
+    fn is_here(&self, ended: &EndedQSO) -> bool {
+        ended.band == self.inputs.band && ended.operating_mode == self.inputs.mode
     }
 
     /// The retry pause after a QSO holds for its station in that period ('CL-097-15').
     fn in_pause(&self, ended: &EndedQSO, period_start_ms: i64) -> bool {
-        ended.pause.band == self.inputs.band
-            && ended.pause.operating_mode == self.inputs.mode
-            && period_start_ms < ended.pause.end_ms
+        self.is_here(ended)
+            && matches!(ended.withheld, Withheld::UntilMs(end_ms) if period_start_ms < end_ms)
     }
 
-    fn in_retry_pause(&self, call: &str, period_start_ms: i64) -> bool {
+    /// Why the rank of a station is withheld in a period after a QSO with him ('CL-097-15').
+    /// `period`: the messages of that period.
+    fn withheld_why(
+        &self,
+        call: &str,
+        period_start_ms: i64,
+        period: &[&DecodedMessage],
+    ) -> Option<&'static str> {
         self.ended_with(call)
-            .any(|ended| self.in_pause(ended, period_start_ms))
+            .filter(|ended| self.is_here(ended))
+            .find(|ended| !ended.is_over(period_start_ms, period, &self.inputs.my_call))
+            .map(EndedQSO::why)
     }
 
     /// How often the LeaveMode of the selection lets the station logged last be answered
@@ -536,8 +550,8 @@ impl<'a> Evaluation<'a> {
         if st.is_logged_last {
             return Outcome::unranked(WhyText::WORKED);
         }
-        if st.in_retry_pause {
-            return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT);
+        if let Some(why) = st.withheld_why {
+            return Outcome::unranked(why);
         }
         if let Some(why) = wanted_why {
             return Outcome::ranked(Group::Wanted, why);
@@ -641,8 +655,8 @@ impl<'a> Evaluation<'a> {
             return Outcome::ranked(Group::Caller, worth_why(result, true))
                 .with_contest(Some(result));
         }
-        if st.in_retry_pause {
-            return Outcome::unranked(WhyText::RETRY_PAUSE_TEXT).with_contest(Some(result));
+        if let Some(why) = st.withheld_why {
+            return Outcome::unranked(why).with_contest(Some(result));
         }
         if let Some(why) = wanted_why {
             return Outcome::ranked(Group::Wanted, why).with_contest(Some(result));
@@ -757,7 +771,7 @@ impl<'a> Evaluation<'a> {
     /// can qualify even below the strategy's minimum SNR.
     fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
         // A QSO with the station logged last would give no entry.
-        if st.is_logged_last || st.in_retry_pause {
+        if st.is_logged_last || st.withheld_why.is_some() {
             return None;
         }
         let my_call = self.inputs.my_call.as_str();

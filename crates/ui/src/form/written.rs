@@ -468,7 +468,8 @@ item!(Leaving {
 });
 choice!(LeaveReason {
     Repetitions,
-    TxChangesUsed
+    TxChangesUsed,
+    WorksAnother,
 });
 item!(RetryPause {
     other_callsign,

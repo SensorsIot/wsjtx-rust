@@ -822,6 +822,7 @@ package WsjtRustShack {
         bind ranking.operatingMode = operatingMode;
         bind auto.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
+        bind ranking.left = qso.left;
         bind ranking.keptCallsigns = qso.keptCallsigns;
         bind ui.controls.retryPauses = ranking.retryPauses;
         attribute autoOn : Boolean default false {
@@ -929,7 +930,7 @@ package WsjtRustShack {
         bind bandPicture.stationStatus.rxOffset = receive.rxOffset;
         bind bandPicture.stationStatus.txOffset = transmit.txOffset;
         bind bandPicture.stationStatus.activityInForce = activityInForce;
-        bind bandPicture.stationStatus.messageToSend = qso.messageToSend;
+        bind bandPicture.stationStatus.messageToSend = qso.nextMessage;
         bind ui.bandActivity.stationLetter = letter;
         bind ui.controls.sliceLive = receive.sliceAudioPort.sliceLive;
         attribute transmitCondition : TransmitCondition {

@@ -1360,7 +1360,7 @@ impl StationThread {
         ];
         Context::call(&ctx.qso, |qso| {
             values.extend([
-                UiValue::MessageToSend(qso.message_to_send().map(str::to_owned)),
+                UiValue::MessageToSend(qso.next_message().map(str::to_owned)),
                 UiValue::CallsCq(qso.calls_cq()),
                 UiValue::OtherCallsign(qso.a_priori_context().other_callsign),
                 UiValue::BusyWith(qso.busy_with().map(str::to_owned)),

@@ -118,6 +118,7 @@ pub fn contest_table() -> Vec<Contest> {
         leave_mode: LeaveMode::Contest,
         leave_calls: None,
         tx_changes: Some(2),
+        leave_when_working_another: false,
         move_every_heard: 0,
         move_every_not_heard: 2,
         move_every_no_reports: 2,

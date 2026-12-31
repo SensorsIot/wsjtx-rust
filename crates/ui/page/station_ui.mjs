@@ -863,7 +863,6 @@ export function buildStationUI(place, letter, act, now, page) {
     // the busy line needs both callsigns.
     const isManual = value("auto_on") === false;
     const count = isManual ? value("leave_count") : null;
-    // After the last call no message is ready, and the calls left stand alone.
     const message = [value("message_to_send"), count && leaveCountText(count)].filter(Boolean).join(" · ");
     setText(messageLine, value("hound_limit_reached") === true ? HOUND_LIMIT_TEXT : message);
     const other = value("other_callsign");
