@@ -314,7 +314,7 @@ impl QSO {
             let own_callsign = self.active.as_ref().map(|active| &active.own.callsign);
             if let Some(said) = own_callsign.and_then(|callsign| reading.said_to(callsign)) {
                 // WSJT-X moves Rx only where it reacts to a message. Here a repeat moves it too, so
-                // that Tx=Rx never sends where the station no longer is.
+                // that Tx=Rx sends where the station is now.
                 if self.activity != Activity::Hound {
                     self.ask_rx_offset_of(message);
                 }
