@@ -157,6 +157,9 @@ package WsjtRustRadioController {
         attribute actualAttenuatorDb : Integer[0..1] {
             doc /* The radio's last report ('CL-008-22'). */
         }
+        attribute attenuatorRefusal : AttenuatorRefusal[0..1] {
+            doc /* Of the last SetAttenuator, cleared by the next one. */
+        }
         attribute actualPreamp : Integer[0..1] {
             doc /* The radio's last report ('CL-008-22'). */
         }
@@ -186,6 +189,7 @@ package WsjtRustRadioController {
         bind bandChoicePort.band = band;
         bind bandChoicePort.actualDialFrequency = actualDialFrequency;
         bind bandChoicePort.actualAttenuatorDb = actualAttenuatorDb;
+        bind bandChoicePort.attenuatorRefusal = attenuatorRefusal;
         bind bandChoicePort.actualPreamp = actualPreamp;
         bind bandChoicePort.bandRefusal = bandRefusal;
         bind bandChoicePort.bandOffers = bandOffers;
@@ -459,13 +463,14 @@ package WsjtRustRadioController {
     }
 
     port def BandChoicePort {
-        doc /* The station controls offer working frequencies and report the outcome of the
-             operator's choice. */
+        doc /* The station controls offer working frequencies, send the operator's choice of a band
+             or his request to switch the attenuator, and report the outcome. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute actualAttenuatorDb : Integer[0..1] {
             doc /* As CatSlicePort::attenuatorDbReported. */
         }
+        out attribute attenuatorRefusal : AttenuatorRefusal[0..1];
         out attribute actualPreamp : Integer[0..1] {
             doc /* As CatSlicePort::preampReported. */
         }
@@ -474,6 +479,27 @@ package WsjtRustRadioController {
         out attribute radioAbilities : RadioAbility[0..*];
         out attribute audioCondition : AudioCondition;
         in item chooseBand : ChooseBand;
+        in item setAttenuator : SetAttenuator;
+    }
+
+    item def SetAttenuator {
+        doc /* The operator's request to switch the attenuator. It names the wanted end, so that a
+             repeated request asks for the same again. */
+        attribute on : Boolean {
+            doc /* True for the smallest step the radio's model has, false for off. */
+        }
+    }
+
+    enum def AttenuatorRefusal {
+        doc /* Why a SetAttenuator was not carried out. */
+        enum noLink {
+            doc /* There is no link to the radio, or it was lost before the request was carried
+                 out. */
+        }
+        enum notTaken {
+            doc /* The radio refused it, cannot do it, did not answer or did not confirm it by the
+                 readback. */
+        }
     }
 
     item def ChooseBand {
@@ -621,6 +647,7 @@ package WsjtRustRadioController {
         out attribute attenuatorDbReported : Integer[0..1] {
             doc /* The attenuator in whole dB, 0 while it is off. */
         }
+        in item setAttenuator : SetAttenuator;
         out attribute preampReported : Integer[0..1] {
             doc /* The preamp by its number at the radio, 0 while it is off. */
         }

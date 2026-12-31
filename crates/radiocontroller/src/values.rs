@@ -111,6 +111,15 @@ pub enum BandRefusal {
     OutsideRadio,
 }
 
+/// Why a SetAttenuator was not carried out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AttenuatorRefusal {
+    /// There is no link to the radio, or it was lost before the request was carried out.
+    NoLink,
+    /// The radio refused it, cannot do it, did not answer or did not confirm it by the readback.
+    NotTaken,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RadioMode {
     pub sideband: Option<Sideband>,
@@ -167,6 +176,9 @@ pub struct SliceTwinValues {
     pub actual_dial_frequency_hz: Option<f64>,
     /// actualAttenuatorDb: 0 while it is off, none where the radio has not told it ('CL-008-22').
     pub actual_attenuator_db: Option<i64>,
+    /// attenuatorRefusal: of the last SetAttenuator, cleared by the next one. None also while that
+    /// one waits or is in work.
+    pub attenuator_refusal: Option<AttenuatorRefusal>,
     /// actualPreamp: its number at the radio, 0 while it is off, none where the radio has not told
     /// it.
     pub actual_preamp: Option<i64>,

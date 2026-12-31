@@ -26,9 +26,9 @@ use wsjt_rust_qso::{
     NoFreeSlot, QSOInLogAlready, SetTxOffset, StartCQ, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
-    AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetAudioDrive, SetTxPower,
-    SliceLostAnswer,
+    AttenuatorRefusal, AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode,
+    LevelResult, LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetAttenuator,
+    SetAudioDrive, SetTxPower, SliceLostAnswer,
 };
 use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
@@ -169,6 +169,7 @@ flows! {
         delete_entry => DeleteEntry(DeleteEntry),
         select_contest => SelectContest(SelectContest),
         choose_band => ChooseBand(ChooseBand),
+        set_attenuator => SetAttenuator(SetAttenuator),
     }
 }
 
@@ -325,6 +326,7 @@ flows! {
         udp_conditions => UdpConditions(Vec<UDPTargetCondition>),
         actual_dial_frequency => ActualDialFrequency(Option<f64>),
         actual_attenuator_db => ActualAttenuatorDb(Option<i64>),
+        attenuator_refusal => AttenuatorRefusal(Option<AttenuatorRefusal>),
         actual_preamp => ActualPreamp(Option<i64>),
         band_refusal => BandRefusal(Option<BandRefusal>),
         band_offers => BandOffers(Vec<BandOffer>),

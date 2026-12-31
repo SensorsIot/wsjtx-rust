@@ -120,7 +120,10 @@ fn starts_something(act: &StationAct) -> bool {
 fn is_for_radio(act: &StationAct) -> bool {
     matches!(
         act,
-        StationAct::SetTune(_) | StationAct::FindLevel(_) | StationAct::ChooseBand(_)
+        StationAct::SetTune(_)
+            | StationAct::FindLevel(_)
+            | StationAct::ChooseBand(_)
+            | StationAct::SetAttenuator(_)
     )
 }
 
@@ -1171,6 +1174,11 @@ impl StationThread {
                     .to_radio(RadioEvent::ChooseBand(self.ctx.letter, choose_band));
                 None
             }
+            StationAct::SetAttenuator(set_attenuator) => {
+                self.ctx
+                    .to_radio(RadioEvent::SetAttenuator(self.ctx.letter, set_attenuator));
+                None
+            }
         };
         Some(match refused {
             Some(item) => ActAnswer::Item(Box::new(item)),
@@ -1319,6 +1327,7 @@ impl StationThread {
         };
         vec![
             UiValue::ActualAttenuatorDb(twin.actual_attenuator_db),
+            UiValue::AttenuatorRefusal(twin.attenuator_refusal),
             UiValue::ActualPreamp(twin.actual_preamp),
             UiValue::BandRefusal(twin.band_refusal),
             UiValue::BandOffers(twin.band_offers.clone()),

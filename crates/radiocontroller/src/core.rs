@@ -14,14 +14,14 @@ use crate::input::{Input, Stream};
 use crate::levels::Levels;
 use crate::output::Output;
 use crate::part::RadioControllerSeams;
-use crate::port::{ChooseBand, HaltCause, HaltCauseSeen, SliceLostAnswer};
+use crate::port::{ChooseBand, HaltCause, HaltCauseSeen, SetAttenuator, SliceLostAnswer};
 use crate::seams::SliceAudioValues;
 use crate::serial_ports::SerialPortEntry;
 use crate::slice_audio::SliceAudio;
 use crate::transmitter::Transmitter;
 use crate::values::{
-    BandRefusal, FrequencyRange, NamedAudioEndpoints, RadioAbility, RadioControllerSettings,
-    RadioMode, Sideband, SliceTwinValues, StationValues,
+    AttenuatorRefusal, BandRefusal, FrequencyRange, NamedAudioEndpoints, RadioAbility,
+    RadioControllerSettings, RadioMode, Sideband, SliceTwinValues, StationValues,
 };
 
 /// desiredRadioMode: USB with data.
@@ -64,6 +64,9 @@ pub(crate) struct Station {
     pub(crate) band: Option<String>,
     pub(crate) desired_dial_hz: Option<f64>,
     band_refusal: Option<BandRefusal>,
+    /// The SetAttenuator that waits for the radio; the latest one counts.
+    pub(crate) attenuator_request: Option<SetAttenuator>,
+    pub(crate) attenuator_refusal: Option<AttenuatorRefusal>,
 }
 
 /// The slice with one letter, and its station where there is one.
@@ -141,7 +144,7 @@ pub(crate) enum Port {
     CloseCalled,
 }
 
-/// The questions on this link for a value that is only read ('CL-008-22').
+/// The questions on this link for a value that is asked for beside the polls ('CL-008-22').
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Questions {
     /// When the last one was asked.
@@ -163,6 +166,7 @@ pub(crate) struct Cat {
     /// search asks the kept place again.
     pub(crate) timeout_ms: i64,
     pub(crate) ptt_mic_and_data: bool,
+    pub(crate) smallest_attenuator_db: Option<i64>,
     /// The readings that are unavailable on this link.
     pub(crate) unreadable: Vec<HamlibExchange>,
     /// What cannot be set on this link.
@@ -171,7 +175,7 @@ pub(crate) struct Cat {
     pub(crate) taken: Vec<(crate::link::Kept, crate::link::Value)>,
     /// When each value that is read once in a period was read last.
     pub(crate) read_at: Vec<(crate::link::Kept, i64)>,
-    /// The questions for the values of link::cat::ONLY_READ, in their order.
+    /// The questions for the values of link::cat::ASKED_BESIDE_POLLS, in their order.
     pub(crate) questions: [Questions; 2],
     /// A question had no usable answer, and no reading of a poll was answered since.
     pub(crate) question_failed: bool,
@@ -319,6 +323,7 @@ impl Core {
                 gone: false,
                 timeout_ms: 0,
                 ptt_mic_and_data: false,
+                smallest_attenuator_db: None,
                 unreadable: Vec::new(),
                 unsettable: Vec::new(),
                 taken: Vec::new(),
@@ -401,6 +406,7 @@ impl Core {
             self.abilities.push(RadioAbility::DataRadioMode);
         }
         self.cat.ptt_mic_and_data = capabilities.ptt_mic_and_data;
+        self.cat.smallest_attenuator_db = capabilities.smallest_attenuator_db;
         let rx = || capabilities.rx_range_lists.iter().flatten();
         self.dial_range = rx()
             .map(|r| r.low_hz)
@@ -606,6 +612,8 @@ impl Core {
                     band: None,
                     desired_dial_hz: None,
                     band_refusal: None,
+                    attenuator_request: None,
+                    attenuator_refusal: None,
                 });
                 self.transmitter.halted[index(letter)] = false;
                 self.take_up_band(letter);
@@ -720,6 +728,31 @@ impl Core {
         if station.band.as_ref() != Some(&band) {
             self.levels.band_became(&band);
             station.band = Some(band);
+        }
+    }
+
+    pub(crate) fn set_attenuator(&mut self, letter: StationLetter, set_attenuator: SetAttenuator) {
+        let has_link = self.linked() && !self.closing() && self.slice_of(letter).attached;
+        let refusal = if !has_link {
+            Some(AttenuatorRefusal::NoLink)
+        } else if self.flex.linked {
+            Some(AttenuatorRefusal::NotTaken)
+        } else {
+            None
+        };
+        if let Some(station) = &mut self.slice(letter).station {
+            station.attenuator_refusal = refusal;
+            station.attenuator_request = refusal.is_none().then_some(set_attenuator);
+        }
+    }
+
+    /// The link ends, and with it each request that waits: on a later link it would switch the
+    /// attenuator at a moment when nobody asked for it ('CL-008-23').
+    pub(crate) fn attenuator_requests_end(&mut self) {
+        for station in self.slices.iter_mut().filter_map(|s| s.station.as_mut()) {
+            if station.attenuator_request.take().is_some() {
+                station.attenuator_refusal = Some(AttenuatorRefusal::NoLink);
+            }
         }
     }
 
@@ -892,6 +925,7 @@ impl Core {
             desired_dial_frequency_hz: station.desired_dial_hz,
             actual_dial_frequency_hz: slice.actual_dial_hz,
             actual_attenuator_db: slice.actual_attenuator_db,
+            attenuator_refusal: station.attenuator_refusal,
             actual_preamp: slice.actual_preamp,
             desired_radio_mode: DESIRED_RADIO_MODE,
             actual_radio_mode: slice.actual_radio_mode,

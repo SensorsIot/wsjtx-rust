@@ -26,8 +26,8 @@ use wsjt_rust_qso::{
     QSOInLogAlready, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
-    AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
-    MeterReadings, RadioAbility, RadioNotReady,
+    AttenuatorRefusal, AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::receive::PeriodDecoded;
@@ -828,6 +828,9 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         }
         N::ActualAttenuatorDb => V::ActualAttenuatorDb(number(v)),
         N::ActualPreamp => V::ActualPreamp(number(v)),
+        N::AttenuatorRefusal => {
+            V::AttenuatorRefusal((v > 0).then_some(AttenuatorRefusal::NotTaken))
+        }
         N::BandRefusal => V::BandRefusal((v > 0).then_some(BandRefusal::OnAir)),
         N::BandOffers => V::BandOffers(
             texts(v, "band")

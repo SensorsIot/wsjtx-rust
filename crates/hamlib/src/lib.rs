@@ -185,7 +185,8 @@ pub fn exchange_end(exchange: &HamlibExchange, return_code: i32) -> Result<(), E
         | HamlibExchange::Key { .. }
         | HamlibExchange::Release
         | HamlibExchange::SetVox(_)
-        | HamlibExchange::SetOutputPower(_) => false,
+        | HamlibExchange::SetOutputPower(_)
+        | HamlibExchange::SetAttenuator(_) => false,
     };
     match return_code.checked_neg() {
         Some(0) => Ok(()),

@@ -19,8 +19,12 @@ export const TX_LINE = Object.freeze({
   slice_not_live: "Tx off · slice not live",
 });
 
-/** The signs beside the dial while the attenuator or a preamp of the radio is on. */
-export const RADIO_SIGNS = Object.freeze({ ATTENUATOR: "ATT <dB> dB", PREAMP: "P.AMP <number>" });
+/** The text of the attenuator's button beside the dial, and the sign there while a preamp is on. */
+export const RADIO_SIGNS = Object.freeze({
+  ATTENUATOR: "ATT",
+  ATTENUATOR_ON: "ATT <dB> dB",
+  PREAMP: "P.AMP <number>",
+});
 
 /** How long the operator has to read a log notice. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
@@ -167,6 +171,10 @@ const WORDS = {
     no_working_frequency:
       "This is no working frequency for this mode. Choose another, or add it in the shack's Settings.",
     outside_radio: "The radio cannot transmit on this frequency. Choose another.",
+  },
+  attenuator_refusal: {
+    no_link: "The attenuator was not switched: there is no link to the radio.",
+    not_taken: "The radio did not switch its attenuator. Try again, or switch it at the radio.",
   },
   time_condition: { synchronized: "synchronized", unsynchronized: "not synchronized" },
   audio_condition: {

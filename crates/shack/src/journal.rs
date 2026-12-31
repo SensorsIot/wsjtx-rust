@@ -15,7 +15,7 @@ use wsjt_rust_auto::{
     AutoStart, AutoStartReason, DropReason, NextStationDropped, NextStationWaits, WaitReason,
 };
 use wsjt_rust_qso::{CQAnswered, LogHandover, Message, QSOEndCause, QSOFinished};
-use wsjt_rust_radiocontroller::AudioBreakKind;
+use wsjt_rust_radiocontroller::{AttenuatorRefusal, AudioBreakKind};
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{TransmitEndCause, TransmitEnded, TransmitStarted, TransmitterUse};
@@ -230,6 +230,7 @@ pub(crate) fn act(act: &StationAct, named: Option<&str>) -> Option<String> {
         StationAct::SetTune(set_tune) => switched("Tune", set_tune.enabled),
         StationAct::FindLevel(_) => "Set level".to_owned(),
         StationAct::ChooseBand(choose_band) => format!("band {}", choose_band.band),
+        StationAct::SetAttenuator(set) => switched("attenuator", set.on),
         StationAct::SetOperatingMode(set) => {
             let operating_mode = format!("{:?}", set.operating_mode);
             format!("operating mode {}", operating_mode.to_ascii_uppercase())
@@ -267,9 +268,14 @@ pub(crate) fn outcome_of(answer: &ActAnswer) -> (ActOutcome, Option<String>) {
     (ActOutcome::Refused, Some(reason))
 }
 
-/// The reason why the slice twin takes no band.
-pub(crate) fn band_refusal(refusal: impl Debug) -> String {
+/// The reason why the slice twin refuses an act.
+pub(crate) fn slice_twin_refusal(refusal: impl Debug) -> String {
     words(refusal)
+}
+
+/// The end of a request for the attenuator that was taken and could not be carried out.
+pub(crate) fn attenuator_not_switched(refusal: AttenuatorRefusal) -> String {
+    format!("attenuator not switched: {}", words(refusal))
 }
 
 pub(crate) fn act_done(act_done: &ActDone) -> String {

@@ -13,7 +13,7 @@ use crate::hamlib::{
 use crate::limits::{cat_link, keying_limits, link_times, port_search, radio_mode_limits};
 use crate::seams::RadioLinkLine;
 use crate::serial_ports::{entries, SerialPortEntry};
-use crate::values::{MeterReadings, RadioAbility};
+use crate::values::{AttenuatorRefusal, MeterReadings, RadioAbility};
 
 /// The one slice of a radio through CAT.
 const SLICE: StationLetter = StationLetter::A;
@@ -44,8 +44,8 @@ const READ_IN_POLLS: [Kept; 5] = [
     Kept::Power,
 ];
 
-/// What is only read, and never set ('CL-008-22').
-pub(super) const ONLY_READ: [HamlibExchange; 2] =
+/// What is asked for beside the polls. The twins keep no desired value of it ('CL-008-22').
+pub(super) const ASKED_BESIDE_POLLS: [HamlibExchange; 2] =
     [HamlibExchange::ReadAttenuator, HamlibExchange::ReadPreamp];
 
 /// What the twins keep.
@@ -97,14 +97,14 @@ impl Core {
     }
 
     /// Gives the radio link log its line ('CL-008-21'). A cancelled exchange, one in work when the
-    /// closing began, has one only where the serial port failed. So has a question for a value that is
-    /// only read: a radio that does not know it would fill the log.
+    /// closing began, has one only where the serial port failed. So has a reading of
+    /// ASKED_BESIDE_POLLS: a radio that does not know the value would fill the log.
     fn log_failure(&mut self, asked: &HamlibExchange, ended: ExchangeFailure, cancelled: bool) {
         let logged = match ended {
             ExchangeFailure::PortFailed => true,
             ExchangeFailure::Unavailable => false,
             ExchangeFailure::Rejected | ExchangeFailure::Protocol | ExchangeFailure::Timeout => {
-                !cancelled && !ONLY_READ.contains(asked)
+                !cancelled && !ASKED_BESIDE_POLLS.contains(asked)
             }
         };
         if logged {
@@ -138,7 +138,7 @@ impl Core {
         })
     }
 
-    /// The value of ONLY_READ that is to be asked for now, by its place there. None while the radio
+    /// The value of ASKED_BESIDE_POLLS that is to be asked for now, by its place there. None while the radio
     /// transmits, and none after a failed reading or question until a poll was answered: only a poll
     /// finds out that the radio is gone, and unanswered questions would keep it from going out.
     pub(super) fn next_question(&self) -> Option<usize> {
@@ -147,12 +147,19 @@ impl Core {
         if self.flex.linked || transmits || poll_first {
             return None;
         }
-        let asked = ONLY_READ.iter().zip(&self.cat.questions);
+        let asked = ASKED_BESIDE_POLLS.iter().zip(&self.cat.questions);
         asked.into_iter().position(|(reading, questions)| {
             let tells = questions.told || questions.failed < cat_link::FAILED_QUESTIONS;
             let due = |last: i64| self.now() - last >= cat_link::QUESTION_MS;
             tells && !self.cat.unreadable.contains(reading) && questions.last_ms.is_none_or(due)
         })
+    }
+
+    /// A SetAttenuator waits and the radio does not transmit, also not keyed by hand.
+    pub(super) fn attenuator_due(&self) -> bool {
+        let station = self.slice_of(SLICE).station.as_ref();
+        self.transmitter.transmitting != Some(true)
+            && station.is_some_and(|s| s.attenuator_request.is_some())
     }
 
     fn is_due(&self, kept: Kept) -> bool {
@@ -613,10 +620,10 @@ impl Link {
         self.judged(by, read).map(|read| read.is_ok())
     }
 
-    /// Asks for a value of ONLY_READ. An answer that is missing, refused or not understood counts for
+    /// Asks for a value of ASKED_BESIDE_POLLS. An answer that is missing, refused or not understood counts for
     /// this question alone and not in the link's row ('CL-008-06').
-    pub(super) async fn ask_only_read(&self, place: usize) -> Result<(), Stop> {
-        let reading = ONLY_READ[place].clone();
+    pub(super) async fn ask_beside_polls(&self, place: usize) -> Result<(), Stop> {
+        let reading = ASKED_BESIDE_POLLS[place].clone();
         let begun = self.now();
         let answer = self.exchange(reading.clone(), OTHER).await;
         self.with(|core| {
@@ -638,6 +645,100 @@ impl Link {
         })
     }
 
+    /// Carries out the SetAttenuator that waits ('CL-008-23'). One that a key, a release or the end
+    /// of the link stops waits again: the radio may not have it yet, and asking anew does no harm.
+    pub(super) async fn switch_attenuator(&self) -> Result<(), Stop> {
+        let taken = self.with(|core| {
+            let station = core.slice(SLICE).station.as_mut()?;
+            let asked = station.attenuator_request.take()?;
+            let step = core.cat.smallest_attenuator_db;
+            Some((asked, if asked.on { step } else { Some(0) }))
+        });
+        let Some((asked, db)) = taken else {
+            return Ok(());
+        };
+        let end = match db {
+            Some(db) => self.set_attenuator_to(db).await,
+            None => Err(Stop::NotSet),
+        };
+        self.with(|core| {
+            let station = core.slice(SLICE).station.as_mut();
+            // What came of a request that a later one has replaced counts for nothing.
+            let Some(station) = station.filter(|s| s.attenuator_request.is_none()) else {
+                return;
+            };
+            match end {
+                Ok(()) => {}
+                Err(Stop::NotSet) => station.attenuator_refusal = Some(AttenuatorRefusal::NotTaken),
+                Err(_) => station.attenuator_request = Some(asked),
+            }
+        });
+        end
+    }
+
+    /// Sets the attenuator where it differs and reads it back. Unlike another set command, one
+    /// without an answer leaves the link: a press at the attenuator must not cost a QSO
+    /// ('CL-008-06').
+    async fn set_attenuator_to(&self, db: i64) -> Result<(), Stop> {
+        let has = self.read_attenuator().await?;
+        if has == Ok(db) {
+            return Ok(());
+        }
+        self.goes_on(By::Key).await?;
+        let begun = self.now();
+        let set = self.command(HamlibExchange::SetAttenuator(db), OTHER).await;
+        match self.judged(By::Nothing, set)? {
+            Ok(()) => {}
+            Err(Fail::Gone) => return Err(Stop::Lost),
+            Err(fail) => {
+                self.with(|core| core.cat.question_failed |= fail == Fail::NoAnswer);
+                return Err(Stop::NotSet);
+            }
+        }
+        // One that cannot be read counts as set once the radio has taken it ('CL-044-09').
+        if has == Err(Fail::Unavailable) {
+            return Ok(());
+        }
+        loop {
+            self.goes_on(By::Key).await?;
+            if self.read_attenuator().await? == Ok(db) {
+                return Ok(());
+            }
+            let Some(wait) = again(self.now(), begun) else {
+                return Err(Stop::NotSet);
+            };
+            self.wait(wait, By::Key).await?;
+        }
+    }
+
+    /// Reads the attenuator for a request. An answer that is missing holds the questions back, as
+    /// that to a question does (next_question).
+    async fn read_attenuator(&self) -> Result<Result<i64, Fail>, Stop> {
+        let reading = HamlibExchange::ReadAttenuator;
+        if self.with(|core| core.cat.unreadable.contains(&reading)) {
+            return Ok(Err(Fail::Unavailable));
+        }
+        let answer = self.exchange(reading.clone(), OTHER).await;
+        match self.judged(By::Nothing, answer)? {
+            Ok(HamlibAnswer::Number(db)) => Ok(Ok(db)),
+            Ok(_) => Ok(Err(Fail::NoAnswer)),
+            Err(Fail::Gone) => Err(Stop::Lost),
+            Err(fail) => {
+                self.with(|core| match fail {
+                    Fail::Unavailable => core.cat.unreadable.push(reading),
+                    _ => core.cat.question_failed = true,
+                });
+                Ok(Err(fail))
+            }
+        }
+    }
+
+    /// Waits until the radio takes the next command of a step, unless something stops the step.
+    async fn goes_on(&self, by: By) -> Result<(), Stop> {
+        self.radio_free().await?;
+        self.with(|core| stopped(core, by)).map_or(Ok(()), Err)
+    }
+
     /// Retrying a missed read can save a link without repeating the write. A shift before
     /// PTT needs a definite answer now, so it gets no such retry.
     async fn read_in_setting(&self, kept: Kept, by: By) -> Result<Result<Value, Fail>, Stop> {
@@ -657,11 +758,8 @@ impl Link {
                 return self.judged(by, read);
             }
             self.wait(keying_limits::SWITCH_SETTLE_MS, by).await?;
-            self.radio_free().await?;
             // What fell due while Hamlib's call ran on goes out before the new reading.
-            if let Some(stop) = self.with(|core| stopped(core, by)) {
-                return Err(stop);
-            }
+            self.goes_on(by).await?;
         }
     }
 

@@ -110,7 +110,8 @@ fn a_dial_that_is_set_is_the_radios() {
 }
 
 // The page must show the attenuator and the preamp the radio really has, the preamp by its number and
-// not by the dB Hamlib gives, and wsjt-rust must never alter what the operator switched.
+// not by the dB Hamlib gives. A change of band must leave both as they are; only the operator's press
+// switches the attenuator, and the radio then really has it.
 // Proves: TC-009-019
 #[test]
 #[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
@@ -143,13 +144,26 @@ fn the_attenuator_and_the_preamp_are_the_radios_and_stay_at_a_change_of_band() {
         let is_it = |answer: &HamlibAnswer| *answer == HamlibAnswer::Number(number);
         assert!(read.iter().all(is_it), "{of:?}: {read:?}");
     }
+    assert!(log.of(0, X::SetAttenuator).is_empty(), "nobody pressed");
+
+    // The radio itself is asked with the product's link ended: both have the one port.
+    w.set_attenuator(A, false);
+    w.until("the attenuator off", 5000, |w| {
+        both(w) == (Some(0), Some(2))
+    });
     none_failed(&log);
     ends(w);
-    assert_eq!(
-        civ::attenuator_and_preamp(),
-        (20, 2),
-        "the radio still has what the operator switched on"
-    );
+    assert_eq!(civ::attenuator_and_preamp(), (0, 2), "off at the radio");
+
+    let (mut w, log) = linked(Setup::cat(), None);
+    w.until("both read on the new link", 10_000, |w| {
+        both(w) == (Some(0), Some(2))
+    });
+    w.set_attenuator(A, true);
+    w.until("the attenuator on", 5000, |w| both(w) == on);
+    none_failed(&log);
+    ends(w);
+    assert_eq!(civ::attenuator_and_preamp(), (20, 2), "on at the radio");
     civ::set_dial_hz(DIAL_HZ);
 }
 

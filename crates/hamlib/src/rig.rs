@@ -243,6 +243,11 @@ impl OpenRig {
                 HamlibExchange::ReadAttenuator => self
                     .read_db(exchange, ffi::LEVEL_ATT)
                     .map(|db| HamlibAnswer::Number(i64::from(db))),
+                HamlibExchange::SetAttenuator(db) => {
+                    let mut value = no_value();
+                    value.i = c_int::try_from(db).map_err(|_| ExchangeFailure::Rejected)?;
+                    done(ffi::rig_set_level(rig, vfo, ffi::LEVEL_ATT, value))
+                }
                 HamlibExchange::ReadPreamp => {
                     let db = self.read_db(exchange, ffi::LEVEL_PREAMP)?;
                     self.preamp_number(db).map(HamlibAnswer::Number)
@@ -372,6 +377,7 @@ impl OpenRig {
         let mut data_mode_in_ranges = false;
         let mut lists = [Vec::new(), Vec::new(), Vec::new(), Vec::new()];
         let mut filter_modes = 0;
+        let mut smallest_attenuator_db = None;
         if !caps.is_null() {
             for (number, list) in (0..).zip(lists.iter_mut()) {
                 for (range, modes) in ranges(caps, number) {
@@ -381,6 +387,15 @@ impl OpenRig {
             }
             // SAFETY: `caps` is the static capabilities of the model.
             filter_modes = unsafe { ffi::wsjt_rust_caps_filter_modes(caps) };
+            // SAFETY: as above; the shim checks the index.
+            let entry = |i| unsafe { ffi::wsjt_rust_caps_attenuator(caps, i) };
+            // Hamlib does not promise the order of the list.
+            smallest_attenuator_db = (0..)
+                .map(entry)
+                .take_while(|db| *db != 0)
+                .filter(|db| *db > 0)
+                .min()
+                .map(i64::from);
         }
         let [rx_1, tx_1, rx_2, tx_2] = lists;
         RigCapabilities {
@@ -390,6 +405,7 @@ impl OpenRig {
             rx_range_lists: [rx_1, rx_2],
             tx_range_lists: [tx_1, tx_2],
             ptt_mic_and_data: ptt_type == ffi::PTT_TYPE_RIG_MICDATA,
+            smallest_attenuator_db,
         }
     }
 
