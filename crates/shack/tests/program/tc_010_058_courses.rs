@@ -187,8 +187,8 @@ fn started_with_two_cq_calls(folder: &TestFolder) -> Course {
     course
 }
 
-/// Else the last call is made in vain. Who comes a period later answers no CQ any more: the
-/// operator may have left.
+/// Else the last call is made in vain. Who comes a period later answers no CQ: the operator
+/// may have left.
 // Proves: TC-010-058
 #[test]
 fn who_answers_right_after_the_last_cq_call_is_worked_and_who_comes_later_is_not() {
