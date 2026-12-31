@@ -39,6 +39,10 @@ const SPEED = Object.freeze({ min: 0.5, max: 8, step: DISPLAY_LEVELS.SPEED_STEP 
 /** Why a control that Auto holds is disabled ('CL-010-16'). */
 export const AUTO_HOLDS = "Auto is on: switch Auto off first";
 
+/** What the program says of each OperatingMode (OperatingModeProperties): { period_ms, bandwidth_hz }.
+ * It stands in the BrowserPage alone: the document of a detached StationUI does not have it. */
+const givenOperatingModes = () => JSON.parse(document.body.dataset.operatingModes);
+
 /** Builds the waterfall.
  * @param {HTMLElement} place
  * @param {(key: string, isAtOnce: boolean, name: string, features: object) => void} change gives a
@@ -48,8 +52,7 @@ export const AUTO_HOLDS = "Auto is on: switch Auto off first";
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
 export function buildWaterfall(place, change) {
   const document = place.ownerDocument;
-  /** What the program says of each OperatingMode (OperatingModeProperties): { period_ms, bandwidth_hz }. */
-  const operatingModes = JSON.parse(document.body.dataset.operatingModes);
+  const operatingModes = givenOperatingModes();
   /** The window the waterfall stands in now: a detached StationUI takes it along. */
   const here = () => place.ownerDocument.defaultView;
   const size = () => sizeOf(place.ownerDocument);
