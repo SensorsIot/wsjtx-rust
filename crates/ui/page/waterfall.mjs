@@ -36,7 +36,7 @@ const DETAILED_AUDIO_MS = 341;
 /** How far the time of a spectrum row by the rows before it may be from that by the clock, in ms. */
 const THIN_CLOCK_MS = 500;
 /** The height of the line of a callsign, that of .callsigns in page.css. */
-const CALLSIGN_LINE_PX = 13;
+const CALLSIGN_LINE_PX = 15;
 /** The padding of a callsign at both its ends together, as in page.css. */
 const CALLSIGN_EDGE_PX = 2;
 /** How long the callsigns of a period without a row are kept, in ms: they can come before its rows. */
@@ -328,7 +328,9 @@ export function buildWaterfall(place, change) {
     const bandwidth = properties().bandwidth_hz;
     const height = heightOf(length);
     const last = drawn.at(-1);
-    const lowest = last ? Math.min(full, last.top + last.px) : 0;
+    // Whole pixels, as the middle of a period: the sum of the rows' heights is a trace off, which would
+    // leave out a callsign that ends where they end.
+    const lowest = last ? Math.min(full, Math.round(last.top + last.px)) : 0;
     const isOn = settings?.waterfall_callsigns === true;
     const inSight = new Map();
     for (const period of isOn ? signals.keys() : []) {
