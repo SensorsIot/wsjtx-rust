@@ -55,6 +55,8 @@ pub enum X {
     ReadOutputPower,
     SetOutputPower,
     ReadMeter,
+    ReadAttenuator,
+    ReadPreamp,
 }
 
 pub fn kind(exchange: &HamlibExchange) -> X {
@@ -78,6 +80,8 @@ pub fn kind(exchange: &HamlibExchange) -> X {
         HamlibExchange::ReadOutputPower => X::ReadOutputPower,
         HamlibExchange::SetOutputPower(_) => X::SetOutputPower,
         HamlibExchange::ReadMeter(_) => X::ReadMeter,
+        HamlibExchange::ReadAttenuator => X::ReadAttenuator,
+        HamlibExchange::ReadPreamp => X::ReadPreamp,
     }
 }
 
@@ -134,6 +138,9 @@ pub struct Radio {
     pub alc: Option<f64>,
     /// The meter of the SWR on Hamlib's scale; none: the radio refuses to give it.
     pub swr: Option<f64>,
+    /// The attenuator in dB and the number of the preamp, as switched at the radio; 0 is off.
+    pub attenuator_db: i64,
+    pub preamp: i64,
     /// The serial ports that cannot be opened, though the PC may list them.
     pub fails_to_open: Vec<String>,
     /// Where the radio answers: serial port and rate.
@@ -217,6 +224,8 @@ impl FakeRadio {
             // transmission moves no level.
             alc: Some(0.01),
             swr: Some(1.1),
+            attenuator_db: 0,
+            preamp: 0,
             fails_to_open: Vec::new(),
             answers_at: (COM4.into(), 115_200),
             opens_as_measured: false,
@@ -407,6 +416,8 @@ impl Radio {
                 .swr
                 .map(HamlibAnswer::Level)
                 .ok_or(ExchangeFailure::Rejected),
+            HamlibExchange::ReadAttenuator => Ok(HamlibAnswer::Number(self.attenuator_db)),
+            HamlibExchange::ReadPreamp => Ok(HamlibAnswer::Number(self.preamp)),
             _ => Ok(HamlibAnswer::Done),
         }
     }

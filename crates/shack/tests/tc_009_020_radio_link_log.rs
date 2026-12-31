@@ -64,7 +64,8 @@ fn failed(w: &World, mark: usize) -> Vec<RadioLinkLine> {
     })
 }
 
-/// Each kind of exchange, refused once in a course that has them all: the radio is found
+/// Each kind of exchange but the readings of the attenuator and the preamp, whose refusal has no line
+/// (TC-008-012), refused once in a course that has them all: the radio is found
 /// transmitting and with every kept value differing, and then sends a message in a split.
 // Proves: TC-009-020
 #[test]

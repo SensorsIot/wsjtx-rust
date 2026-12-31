@@ -712,7 +712,8 @@ pub mod fit {
 
     /// The values of station A by which each line of the StationUI has a text of one line: a QSO with its
     /// message, its leave count, whom the other station works and the station given up last, with Auto off
-    /// after it was on, a transmission refused, and what the band picture says of the reception.
+    /// after it was on, a transmission refused, what the band picture says of the reception, and the
+    /// attenuator and a preamp on.
     fn values_of_all_lines() -> Vec<StationValue> {
         vec![
             StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into())),
@@ -742,6 +743,8 @@ pub mod fit {
                 snr_db: Some(-12),
             })),
             StationValue::ReceptionReportLost(true),
+            StationValue::ActualAttenuatorDb(Some(20)),
+            StationValue::ActualPreamp(Some(2)),
             // A contest is selected, so no strategy shows; that the continent is not known does.
             StationValue::OwnContinent(None),
             many_targets(),
