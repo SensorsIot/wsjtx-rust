@@ -278,8 +278,9 @@ package WsjtRustShackRequirements {
              Source and message number identify a decoded message across lists, with
              dxpeditionAddressee for a choice. With receive ready a choice needs the current
              source and a message still held by the band picture and StationUI. Otherwise the
-             QSO refuses a manual start and Auto can wait for a choice still shown, even from
-             an earlier source. */
+             QSO refuses the start at once, with Auto off or on. The row of a waiting caller
+             ('CL-010-55') can be chosen as long as it is listed, whatever the period or source
+             of his message and whether or not the band picture still holds it. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
@@ -295,7 +296,7 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {
