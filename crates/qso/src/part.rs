@@ -311,9 +311,14 @@ impl QSO {
                 // He may still answer us before the operator's calling limit.
                 active.follow_busy(message, &reading);
             }
-            if from_other_parity {
-                let own_callsign = self.active.as_ref().map(|active| &active.own.callsign);
-                if let Some(said) = own_callsign.and_then(|callsign| reading.said_to(callsign)) {
+            let own_callsign = self.active.as_ref().map(|active| &active.own.callsign);
+            if let Some(said) = own_callsign.and_then(|callsign| reading.said_to(callsign)) {
+                // WSJT-X moves Rx only where it reacts to a message. Here a repeat moves it too, so
+                // that Tx=Rx never sends where the station no longer is.
+                if self.activity != Activity::Hound {
+                    self.ask_rx_offset_of(message);
+                }
+                if from_other_parity {
                     self.count(message, said);
                 }
             }
@@ -888,9 +893,7 @@ impl QSO {
 
         self.kept_offset = None;
         self.set_own_parity(opposite(parity));
-        self.seams.receive.set_rx_offset(SetRxOffset {
-            frequency_hz: offset_hz,
-        });
+        self.ask_rx_offset_of(message);
         if answers_fox {
             self.ask_tx_offset(offset_hz);
         } else if !is_hound {
@@ -985,6 +988,13 @@ impl QSO {
                 self.newest_signals.insert(callsign.to_string(), newest);
             }
         }
+    }
+
+    /// Asks receive for the Rx offset of a message of the other station ('CL-010-11').
+    fn ask_rx_offset_of(&mut self, message: &DecodedMessage) {
+        self.seams.receive.set_rx_offset(SetRxOffset {
+            frequency_hz: message.frequency_hz.round(),
+        });
     }
 
     /// The Tx offset of a start with a station, clear of his signals ('CL-010-11'); `to_shack`:
