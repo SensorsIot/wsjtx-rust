@@ -125,6 +125,11 @@ pub fn desired(offer: BandOffer) -> BandOffer {
     }
 }
 
+/// The entries of the band list by the offers of `station_base`.
+pub const ENTRY_40M: &str = "40m · 7.074 MHz";
+pub const ENTRY_20M: &str = "20m · 14.074 MHz";
+pub const ENTRY_15M: &str = "15m · 21.074 MHz";
+
 /// The StationUI's values of a station on 20 m FT8, receiving, Auto off, nothing wrong.
 pub fn station_base(station: StationLetter) -> Vec<StationValue> {
     let abilities = vec![

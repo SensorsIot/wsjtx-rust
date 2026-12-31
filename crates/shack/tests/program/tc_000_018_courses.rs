@@ -1,18 +1,24 @@
-//! TC-000-018 'A selection taking effect, and a setting kept over the next start': its courses, on
-//! the assembled program with TestFakes at the OutsideThings and the test's clock. What holds in
-//! every course, `common::course` checks at each step.
+//! TC-000-018 'The bands offered, a selection taking effect, and a setting kept over the next start':
+//! its courses, on the assembled program with TestFakes at the OutsideThings and the test's clock.
+//! What holds in every course, `common::course` checks at each step.
 
 use std::sync::atomic::Ordering;
 
+use wsjt_rust_radiocontroller::ChooseBand;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{BandPower, OperatingMode, SaveShack, SettingChange};
+use wsjt_rust_settings::{
+    Activity, BandPower, CreateEntry, OperatingMode, ResetFrequencies, SaveShack, SettingChange,
+    SettingsCollection, UpdateEntry, WorkingFrequency,
+};
 use wsjt_rust_shacklog::{LoTWUploadCause, LoTWUploadFailure};
-use wsjt_rust_ui::{ShackAct, ShackValue, ShackValueName};
+use wsjt_rust_ui::{
+    ShackAct, ShackValue, ShackValueName, StationAct, StationValue, StationValueName,
+};
 
 use crate::common::course::{Course, Other, OTHER_HZ};
 use crate::common::program::{
     kept_settings, period_ms, station_locations, taken, RadioSetup, Start, TestProgram, CALLSIGN,
-    OTHER, STEP_MS, TQSL_FAILS,
+    OTHER, PERIOD_MS, STEP_MS, TQSL_FAILS,
 };
 use crate::common::TestFolder;
 
@@ -162,5 +168,191 @@ fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto
     );
     // With Auto on he would be called.
     course.hears("CQ N5KO EM12");
+    course.ends();
+}
+
+/// The band list holds exactly these entries, each a band with its dial frequency in Hz, the lowest
+/// first, and the one at `selected` is the station's.
+#[track_caller]
+fn offers(course: &Course, when: &str, expected: &[(&str, i64)], selected: Option<i64>) {
+    course.run(10 * STEP_MS);
+    let given = course
+        .program
+        .station_value(A, StationValueName::BandOffers);
+    let Some(StationValue::BandOffers(mut given)) = given else {
+        panic!("{when}: no band list: {given:?}");
+    };
+    given.sort_by_key(|offer| offer.dial_frequency_hz);
+    let entries: Vec<(&str, i64)> = given
+        .iter()
+        .map(|offer| (offer.band.as_str(), offer.dial_frequency_hz))
+        .collect();
+    assert_eq!(entries, expected, "the band list {when}");
+    let desired = given.iter().filter(|offer| offer.desired);
+    let desired: Vec<i64> = desired.map(|offer| offer.dial_frequency_hz).collect();
+    let selected: Vec<i64> = selected.into_iter().collect();
+    assert_eq!(desired, selected, "the entry selected {when}");
+}
+
+/// The station is on this band, with the radio and the page at this dial frequency.
+#[track_caller]
+fn stands_on(course: &Course, when: &str, band: &str, dial_hz: f64) {
+    let program = &course.program;
+    assert_eq!(program.band_of(A).as_deref(), Some(band), "the band {when}");
+    let at_the_radio = program.cat.get(|c| c.dial_hz);
+    assert_eq!(at_the_radio, dial_hz, "the radio's dial {when}");
+    assert_eq!(
+        program.dial_shown(A),
+        Some(dial_hz),
+        "the dial shown {when}"
+    );
+}
+
+/// The operator chooses this entry of the band list, and the radio goes there.
+#[track_caller]
+fn chooses_entry(course: &Course, band: &str, dial_hz: i64) {
+    let choose = ChooseBand {
+        band: band.into(),
+        dial_frequency_hz: Some(dial_hz),
+    };
+    let answer = course
+        .program
+        .station_act(A, StationAct::ChooseBand(choose));
+    assert!(taken(&answer), "{band} at {dial_hz} Hz: {answer:?}");
+    course.run_until("the frequency chosen at the radio", PERIOD_MS, |p| {
+        p.cat.get(|c| c.dial_hz) == dial_hz as f64 && p.dial_shown(A) == Some(dial_hz as f64)
+    });
+}
+
+/// The operator becomes a Hound, or leaves it with `Activity::None`.
+#[track_caller]
+fn sets_activity(course: &Course, activity: Activity) {
+    let answer = course.program.set_special_activity(A, activity, None);
+    assert!(taken(&answer), "{activity:?}: {answer:?}");
+    course.run_until("the activity in force", 10 * STEP_MS, |p| {
+        p.activity_in_force(A) == Some(activity)
+    });
+}
+
+/// The operator gives this act on the Settings page, against the revision it shows.
+#[track_caller]
+fn edits_frequencies(course: &Course, act: impl FnOnce(Option<i64>) -> ShackAct) {
+    let answer = course.program.shack_act(act(course.program.revision()));
+    assert!(taken(&answer), "the working frequencies: {answer:?}");
+}
+
+/// The band list offers each band the radio can transmit on once, at its usual frequency, and beside
+/// it only what the operator added and, for a Hound, the DXpedition frequencies, also after the next
+/// start: else he calls where nobody listens, disturbs a DXpedition or misses the Fox. The list alone
+/// never moves his radio.
+// Proves: TC-000-018
+#[test]
+fn the_band_list_has_each_band_once_and_more_only_for_a_hound_or_by_the_operators_own() {
+    const FT8: [(&str, i64); 3] = [("80m", 3_573_000), ("40m", 7_074_000), ("20m", 14_074_000)];
+    const FT4: [(&str, i64); 3] = [("80m", 3_575_000), ("40m", 7_047_500), ("20m", 14_080_000)];
+    const FT8_HOUND: [(&str, i64); 6] = [
+        ("80m", 3_567_000),
+        ("80m", 3_573_000),
+        ("40m", 7_056_000),
+        ("40m", 7_074_000),
+        ("20m", 14_074_000),
+        ("20m", 14_090_000),
+    ];
+    const FT8_ADDED: [(&str, i64); 4] = [
+        ("80m", 3_573_000),
+        ("40m", 7_074_000),
+        ("20m", 14_074_000),
+        ("20m", 14_076_000),
+    ];
+    const FT8_ALTERED: [(&str, i64); 4] = [
+        ("80m", 3_573_000),
+        ("40m", 7_076_000),
+        ("20m", 14_074_000),
+        ("20m", 14_076_000),
+    ];
+    let ft8 = |band: &str, dial_frequency_hz| WorkingFrequency {
+        operating_mode: OperatingMode::Ft8,
+        band: band.into(),
+        dial_frequency_hz,
+    };
+
+    // The working frequencies as shipped, of which the radio can transmit on 80, 40 and 20 m.
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut course = Course::start(&start, OperatingMode::Ft8);
+    edits_frequencies(&course, |expected_revision| {
+        ShackAct::ResetFrequencies(ResetFrequencies { expected_revision })
+    });
+    offers(&course, "in FT8 as shipped", &FT8, Some(14_074_000));
+    course.selects(OperatingMode::Ft4, "20m");
+    offers(&course, "in FT4 as shipped", &FT4, Some(14_080_000));
+    course.selects(OperatingMode::Ft8, "20m");
+    offers(&course, "back in FT8", &FT8, Some(14_074_000));
+
+    // A Hound who stays on the usual frequency, then one who goes to that of the DXpedition.
+    sets_activity(&course, Activity::Hound);
+    offers(&course, "of a Hound", &FT8_HOUND, Some(14_074_000));
+    sets_activity(&course, Activity::None);
+    course.run(PERIOD_MS);
+    offers(&course, "after the Hound", &FT8, Some(14_074_000));
+    stands_on(&course, "after the Hound", "20m", 14_074_000.0);
+    sets_activity(&course, Activity::Hound);
+    chooses_entry(&course, "20m", 14_090_000);
+    offers(&course, "at the Fox", &FT8_HOUND, Some(14_090_000));
+    sets_activity(&course, Activity::None);
+    course.run(PERIOD_MS);
+    offers(&course, "after the Hound at the Fox", &FT8, None);
+    stands_on(&course, "after the Hound at the Fox", "20m", 14_090_000.0);
+    chooses_entry(&course, "20m", 14_074_000);
+
+    // The operator's own frequencies: one added, and the usual one of 40 m altered.
+    edits_frequencies(&course, |expected_revision| {
+        ShackAct::CreateEntry(Box::new(CreateEntry {
+            collection: SettingsCollection::WorkingFrequencies,
+            expected_revision,
+            operating_strategy: None,
+            wanted: None,
+            frequency: Some(ft8("20m", 14_076_000)),
+        }))
+    });
+    offers(&course, "with one added", &FT8_ADDED, Some(14_074_000));
+    edits_frequencies(&course, |expected_revision| {
+        ShackAct::UpdateEntry(Box::new(UpdateEntry {
+            collection: SettingsCollection::WorkingFrequencies,
+            expected_revision,
+            key: "FT8 40m 7074000".into(),
+            operating_strategy: None,
+            frequency: Some(ft8("40m", 7_076_000)),
+            station_record: None,
+            contest_keys: None,
+        }))
+    });
+    offers(&course, "with 40 m altered", &FT8_ALTERED, Some(14_074_000));
+    chooses_entry(&course, "40m", 7_076_000);
+    offers(&course, "on 40 m", &FT8_ALTERED, Some(7_076_000));
+    // The altered one is the band's frequency also where the operator names none, as at a change of
+    // the OperatingMode.
+    course.selects(OperatingMode::Ft4, "40m");
+    offers(&course, "in FT4 on 40 m", &FT4, Some(7_047_500));
+    course.selects(OperatingMode::Ft8, "40m");
+    offers(
+        &course,
+        "in FT8 on 40 m again",
+        &FT8_ALTERED,
+        Some(7_076_000),
+    );
+    stands_on(&course, "in FT8 on 40 m again", "40m", 7_076_000.0);
+
+    // The settings kept hold the whole list, and the next start offers the same short one.
+    let kept = course.program.settings_kept().working_frequencies;
+    for (band, dial_hz) in [("40m", 7_056_000), ("20m", 14_090_000), ("2m", 144_174_000)] {
+        let is_kept = kept.contains(&ft8(band, dial_hz));
+        assert!(is_kept, "{band} at {dial_hz} Hz stays in the settings");
+    }
+    course.closes();
+    let again = course.program.started_again(&start);
+    let course = Course::of(again, OperatingMode::Ft8);
+    offers(&course, "after a restart", &FT8_ALTERED, Some(7_076_000));
+    stands_on(&course, "after a restart", "40m", 7_076_000.0);
     course.ends();
 }

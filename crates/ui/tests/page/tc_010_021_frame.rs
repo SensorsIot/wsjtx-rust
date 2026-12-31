@@ -239,9 +239,9 @@ fn the_text_on_refused_pop_ups_stands_in_the_line_of_its_station_ui_until_its_ne
         assert!(asks.contains(POP_UPS), "{name}: {asks}");
         assert_eq!(result_of(&mut page, other), "", "{name}: the other's line");
         assert_eq!(lines_about_pop_ups(&mut page), 1, "{name}: nowhere else");
-        page.choose(&at(other, &act("choose_band")), "40m");
+        page.choose(&at(other, &act("choose_band")), ENTRY_40M);
         assert_eq!(result_of(&mut page, own), asks, "{name}: not its request");
-        page.choose(&at(own, &act("choose_band")), "40m");
+        page.choose(&at(own, &act("choose_band")), ENTRY_40M);
         assert_eq!(result_of(&mut page, own), "", "{name}: its next request");
         assert_eq!(lines_about_pop_ups(&mut page), 0, "{name}");
     }
@@ -254,7 +254,7 @@ fn the_text_on_refused_pop_ups_takes_priority_over_a_band_refusal_and_its_change
 ) {
     let mut page = open_base();
     let words = in_words(&mut page, "band_refusal", "qso_active");
-    page.choose(&a(&act("choose_band")), "40m");
+    page.choose(&a(&act("choose_band")), ENTRY_40M);
     let refused = |refusal| vec![StationValue::BandRefusal(Some(refusal))];
     page.station(A, refused(BandRefusal::QsoActive));
     page.settle();
