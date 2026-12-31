@@ -373,7 +373,10 @@ body.detached {
   padding: 4px 10px 6px;
 }
 
-.station[data-stale] .part,
+/* The problems stay as they are, since they tell that the link is lost. */
+.station[data-stale] .part:not(.controls),
+.station[data-stale] .controls > :not(.selectors),
+.station[data-stale] .selectors > :not(.problems),
 .shack[data-stale] .bar {
   opacity: 0.55;
   filter: grayscale(0.6);
@@ -462,6 +465,22 @@ body.detached {
 
 .rx-frequency .list .row {
   grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
+}
+
+.band-activity .list {
+  position: relative;
+}
+
+/* It begins where the list is scrolled to (station_ui.mjs), so that the list can stay there at any
+   height. */
+.room-below {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 100%;
+  visibility: hidden;
+  overflow-anchor: none;
 }
 
 /* 25 rows of one line, the head and the Tx row, with the height left over. What comes and goes below

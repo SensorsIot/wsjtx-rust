@@ -97,6 +97,21 @@ const CONTEST_ACTIVITY = "The contest's activity is in force";
 /** WSJT-X's online User Guides. */
 const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
 
+/** Keeps the rows of a list in place when it becomes higher while it is scrolled to its end: the browser
+ * would scroll it back, as nothing stands below its last row ('CL-113-01'). An element without content,
+ * as high as the list is at any time, begins where the list is scrolled to. So the list can stay there,
+ * and the empty room goes as it is scrolled up.
+ * @param {HTMLElement} list */
+function keepRoomBelow(list) {
+  const room = make(list.ownerDocument, "div", { class: "room-below", "aria-hidden": "true" });
+  list.append(room);
+  const follow = () => {
+    // A list that is not shown has no place.
+    if (list.clientHeight > 0) room.style.top = `${list.scrollTop}px`;
+  };
+  list.addEventListener("scroll", follow, { passive: true });
+}
+
 /** Builds a StationUI. It reads the settings from the ShackUI's values: they cross the link once.
  * @param {HTMLElement} place
  * @param {string} letter
@@ -215,6 +230,7 @@ export function buildStationUI(place, letter, act, now, page) {
     call: choose,
     offerChoices: (callsign, event) => offerChoices(callsign, event),
   });
+  keepRoomBelow(bandPlace.querySelector(".list"));
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
   const rxFrequency = buildRxFrequency(rxPlace, choose);
   const periodBar = el("progress", { class: "period-bar", "data-value": "period_gone_pct", max: "100", value: "0" });
