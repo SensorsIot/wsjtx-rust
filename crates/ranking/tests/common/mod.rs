@@ -20,7 +20,7 @@ use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
     MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
 };
-use wsjt_rust_ranking::qso::{Activity, KeptCallsign, Leaving, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::qso::{Activity, Leaving, QSOExchange, QSOExchangeKind, WaitingCaller};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
@@ -30,7 +30,7 @@ use wsjt_rust_ranking::settings::{
     WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
     WorkedBeforeThing, WorkedSince,
 };
-use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
 use wsjt_rust_ranking::{
     AutoSeam, BandActivitySeam, BandPictureSeam, RankedList, RankedMessage, Ranking, RankingSeams,
     RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
@@ -188,9 +188,6 @@ impl BandPictureSeam for FakeBandPicture {
     fn heard_by(&self) -> Vec<String> {
         self.0.borrow().heard.clone()
     }
-    fn sending_psk_spots(&self) -> Vec<String> {
-        Vec::new()
-    }
 }
 
 /// The attributes of WorkedBeforePort.
@@ -213,7 +210,10 @@ pub struct StationState {
     pub auto: bool,
     pub other: Option<String>,
     pub left: Option<Leaving>,
-    pub kept: Vec<KeptCallsign>,
+    /// Who waits for an answer. `Bench::give` adds each who calls, as the QSO does before ranking
+    /// gets his message; the test takes off whoever has his answer.
+    pub waiting: Vec<WaitingCaller>,
+    pub logged_last: Option<StationLoggedLast>,
     pub activity: Activity,
     pub uncallable: Option<String>,
     pub mode: OperatingMode,
@@ -245,8 +245,11 @@ impl StationSeam for FakeStation {
     fn activity_in_force(&self) -> Activity {
         self.0.borrow().activity
     }
-    fn kept_callsigns(&self) -> Vec<KeptCallsign> {
-        self.0.borrow().kept.clone()
+    fn waiting_callers(&self) -> Vec<WaitingCaller> {
+        self.0.borrow().waiting.clone()
+    }
+    fn station_logged_last(&self) -> Option<StationLoggedLast> {
+        self.0.borrow().logged_last.clone()
     }
     fn callsign_callable(&self, call: &str) -> bool {
         self.0.borrow().uncallable.as_deref() != Some(call)
@@ -378,7 +381,8 @@ impl Bench {
             auto: false,
             other: None,
             left: None,
-            kept: Vec::new(),
+            waiting: Vec::new(),
+            logged_last: None,
             activity: Activity::None,
             uncallable: None,
             mode: OperatingMode::Ft8,
@@ -432,8 +436,53 @@ impl Bench {
         message.message_number = self.next_number;
         self.next_number += 1;
         message.period_start_ms = self.period_start;
+        self.may_wait(&message);
         self.ranking.decoded_message(message.clone());
         message
+    }
+
+    /// Whoever sends the shack a message that needs an answer waits with it until he sends 73 or a
+    /// message to another station, unless he is the QSO's other station; nobody does under the Hound
+    /// ('CL-010-55').
+    fn may_wait(&mut self, message: &DecodedMessage) {
+        let mut station = self.station.borrow_mut();
+        let (to, from, says_73) = match &message.fields {
+            Some(PayloadFields::Standard(fields)) => (
+                &fields.to_callsign,
+                &fields.from_callsign,
+                fields.exchange.text_value.as_deref() == Some("73"),
+            ),
+            Some(PayloadFields::RttyRoundup(fields)) => {
+                (&fields.to_callsign, &fields.from_callsign, false)
+            }
+            _ => return,
+        };
+        let to = to.text.as_deref();
+        let to_shack = to == Some(self.settings.borrow().callsign.as_str());
+        let is_cq = to.is_none_or(|to| to.starts_with("CQ"));
+        let Some(from) = from.text.as_deref() else {
+            return;
+        };
+        let callsign = from.trim_matches(['<', '>']).to_string();
+        let is_other = station.other.as_deref() == Some(callsign.as_str());
+        if is_cq || is_other || station.activity == Activity::Hound {
+            return;
+        }
+        station.waiting.retain(|w| w.callsign != callsign);
+        if !to_shack || says_73 {
+            return;
+        }
+        station.waiting.push(WaitingCaller {
+            callsign,
+            received_message: message.clone(),
+        });
+    }
+
+    /// This caller has got his answer: he waits no more, and ranking is told of it.
+    pub fn answered(&mut self, callsign: &str) {
+        self.station(StationAttribute::WaitingCallers, |s| {
+            s.waiting.retain(|w| w.callsign != callsign)
+        });
     }
 
     /// The PeriodDecoded of the current period: its span is every message given since the last.

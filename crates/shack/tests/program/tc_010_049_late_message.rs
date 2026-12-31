@@ -1,4 +1,4 @@
-//! TC-010-049 'The station logged last is answered, not worked and logged twice in a row': its
+//! TC-010-049 'A whole second QSO in a row gives no second record, and a late repeat none': its
 //! courses, on the assembled program with TestFakes at the OutsideThings and the test's clock. That
 //! the shack log has a record for each QSO told by `logs` and no other, `common::course` checks at
 //! each step.
@@ -11,7 +11,6 @@ use crate::common::adif::field;
 use crate::common::course::{contest_with_serial, rst_for, Course, Other};
 use crate::common::external_log;
 use crate::common::program::{put_settings, taken, RadioSetup, Start, PERIOD_MS, STEP_MS};
-use crate::common::signal::Signal;
 use crate::common::TestFolder;
 
 const HE: Other = Other::new("W9XYZ", "EN37", 1200.0);
@@ -59,23 +58,21 @@ fn called_on_the_cq(course: &mut Course, other: &Other) {
     course.sends(&to(other, "FN42"));
 }
 
-/// The QSO goes on after Tx1 with both signal reports, up to the other station's RR73: the shack's
-/// 73 comes next. The signal report the shack sent.
+/// The QSO goes on after Tx1 with both signal reports. The one the shack sent.
 #[track_caller]
-fn up_to_the_rr73(course: &mut Course, other: &Other, his_report: &str) -> String {
+fn both_reports(course: &mut Course, other: &Other, his_report: &str) -> String {
     let report = course.report_for(&other.cq("").text);
     course.hears_all(&[other.says(his_report)]);
     course.sends(&to(other, &format!("R{report}")));
-    course.hears_all(&[other.says("RR73")]);
     report
 }
 
-/// The rest of a QSO after Tx1, logged when the shack's 73 goes out. The signal report the shack
-/// sent.
+/// The rest of a QSO after Tx1, logged as his RR73 is heard. The signal report the shack sent.
 #[track_caller]
 fn completed_and_logged(course: &mut Course, other: &Other) -> String {
-    let report = up_to_the_rr73(course, other, "-10");
+    let report = both_reports(course, other, "-10");
     course.logs(other.callsign);
+    course.hears_all(&[other.says("RR73")]);
     course.sends(&to(other, "73"));
     course.sends_nothing(1);
     report
@@ -92,16 +89,17 @@ fn worked_and_logged(course: &mut Course, other: &Other) -> String {
 /// page is told once that he is in the log already.
 #[track_caller]
 fn completed_without_a_record(course: &mut Course) {
-    up_to_the_rr73(course, &HE, "-15");
-    gives_no_record(course, TX5);
+    both_reports(course, &HE, "-15");
+    his_message_completes_it_without_a_record(course, "RR73", TX5);
 }
 
-/// This message completes a QSO in a row with him: it goes out once, the log gets no record, and the
-/// page is told once that he is in the log already.
+/// This message of his brings the last one of a QSO in a row with him: it goes out once, the log
+/// gets no record, and the page is told once that he is in the log already.
 #[track_caller]
-fn gives_no_record(course: &mut Course, last_message: &str) {
+fn his_message_completes_it_without_a_record(course: &mut Course, his_end: &str, last: &str) {
     let mut told = course.program.in_log_already(A);
-    course.sends(last_message);
+    hears(course, his_end);
+    course.sends(last);
     course.sends_nothing(1);
     told.push(HE.callsign.into());
     assert_eq!(
@@ -111,14 +109,19 @@ fn gives_no_record(course: &mut Course, last_message: &str) {
     );
 }
 
-/// At a double-click on his message of this end he gets the 73 once, and no QSO begins.
+/// His late message of the logged QSO gets this answer once, and neither the log nor the page says
+/// anything of a second QSO.
 #[track_caller]
-fn gets_the_73_alone_at_a_double_click(course: &mut Course, end: &str) {
-    hears(course, end);
-    course.double_clicks(&HE.says(end).text);
-    course.sends(TX5);
+fn a_late_repeat_gets(course: &mut Course, his_end: &str, answer: &str) {
+    let told = course.program.in_log_already(A);
+    hears(course, his_end);
+    course.sends(answer);
     course.sends_nothing(1);
-    assert_eq!(course.program.other_callsign(A), None, "no QSO begun");
+    assert_eq!(
+        course.program.in_log_already(A),
+        told,
+        "his late {his_end} is of the logged QSO and makes no second one"
+    );
 }
 
 #[track_caller]
@@ -155,16 +158,11 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     let closed = heard.period_start_ms + PERIOD_MS + window_ms + STEP_MS;
     course.run(closed - course.program.clock.now());
     course.double_clicks(&cq.text);
-    hears(&course, "RR73");
-    course.sends(TX5);
-    course.sends_nothing(1);
+    a_late_repeat_gets(&mut course, "RR73", TX5);
     records_are(&course, 1, "his late RR73 before Tx1 is no further QSO");
 
     called_on_the_cq(&mut course, &HE);
-    hears(&course, "RR73");
-    course.double_clicks(&HE.says("RR73").text);
-    course.sends(TX5);
-    course.sends_nothing(1);
+    a_late_repeat_gets(&mut course, "RR73", TX5);
     records_are(&course, 1, "his late RR73 after Tx1 is no further QSO");
 
     called_on_the_cq(&mut course, &HE);
@@ -194,63 +192,46 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
 }
 
 /// A station that did not copy the shack's RR73 sends its R and signal report again, also after its
-/// next CQ was clicked. It gets its RR73, but a record of that would be a false QSO in which the
-/// shack sent no signal report, and that goes to LoTW. The operator is told why the log does not
-/// grow.
+/// next CQ was clicked, and also when somebody else was logged in between, so that the rule against
+/// two in a row does not catch it. It gets its RR73, but a record of that would be a false QSO in
+/// which the shack sent no signal report, and that goes to LoTW.
 // Proves: TC-010-049
 #[test]
-fn his_late_r_and_signal_report_after_his_cq_gets_its_rr73_and_gives_no_record() {
+fn his_late_r_and_report_after_his_cq_gets_rr73_and_gives_no_record_also_after_another_was_logged()
+{
     let folder = TestFolder::new();
     let mut course = started(&folder);
     course.hears_all(&[HE.calls()]);
     course.double_clicks(&HE.calls().text);
     let report = course.report_for(&HE.calls().text);
-    course.sends(&format!("W9XYZ K1ABC {report}"));
+    course.sends(&to(&HE, &report));
     hears(&course, "R-10");
     course.logs(HE.callsign);
     course.sends(RR73);
     course.sends_nothing(1);
     records_are(&course, 1, "the first QSO is logged");
-    never_in_the_log_already(&course, "the first QSO is logged");
 
     called_on_the_cq(&mut course, &HE);
-    hears(&course, "R-10");
-    gives_no_record(&mut course, RR73);
+    a_late_repeat_gets(&mut course, "R-10", RR73);
     hears(&course, "73");
     course.sends_nothing(1);
     records_are(&course, 1, "his late report is no further QSO");
+
+    worked_and_logged(&mut course, &ANOTHER);
+    called_on_the_cq(&mut course, &HE);
+    a_late_repeat_gets(&mut course, "R-10", RR73);
+    records_are(&course, 2, "nor is it after another station was logged");
+    never_in_the_log_already(&course, "no second QSO was made");
     course.ends();
 }
 
-/// The other station's repeat and the CQ of ANOTHER are heard in one period, and the operator
-/// double-clicks the repeat before the list of the period lets Auto call ANOTHER: he gets his 73
-/// first, and ANOTHER is called when he is heard again.
-#[track_caller]
-fn the_73_goes_out_before_auto_calls_another(course: &mut Course, repeat: &Signal) {
-    let cq = ANOTHER.cq("");
-    let sent_before = course.program.sent(A).len();
-    course.hears_all_and_before_the_list(&[repeat.clone(), cq.clone()], |course| {
-        course.double_clicks(&repeat.text);
-    });
-    course.run_until("the list of the period", PERIOD_MS, |p| {
-        p.is_ranked(A, &cq.text)
-    });
-    assert_eq!(
-        course.program.sent(A).len(),
-        sent_before,
-        "inconclusive: the 73 began before the list"
-    );
-    course.sends(TX5);
-    course.hears_all(std::slice::from_ref(&cq));
-    course.sends(&to(&ANOTHER, "FN42"));
-}
-
-/// A station that did not copy the shack's 73 goes back to its signal report. Auto must not go
-/// through the whole exchange once more and log him twice, nor answer him without end. The operator
-/// can still give him the 73, and Auto must not call somebody else in its place.
+/// A station that did not copy the shack's 73 goes back to its signal report. It gets its answer,
+/// but Auto must not answer it without end nor log him twice. When he then says RR73, the operator is
+/// told why the log does not grow.
 // Proves: TC-010-049
 #[test]
-fn with_auto_on_his_repeated_signal_report_gets_the_73_up_to_the_limit_and_begins_no_second_qso() {
+fn with_auto_on_his_repeated_signal_report_is_answered_up_to_the_limit_and_gives_no_second_record()
+{
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     put_settings(&start.data_directory, external_log::settings_with_one());
@@ -263,44 +244,54 @@ fn with_auto_on_his_repeated_signal_report_gets_the_73_up_to_the_limit_and_begin
     completed_and_logged(&mut course, &HE);
     external_log::has_once(&course.program, HE.callsign);
 
+    hears(&course, "-10");
+    let answer = to(
+        &HE,
+        &format!("R{}", course.report_for(&HE.says("-10").text)),
+    );
     for _ in 0..keys.leave_calls.expect("leaveCalls") {
+        course.sends(&answer);
         hears(&course, "-10");
-        course.sends(TX5);
     }
-    for _ in 0..2 {
-        hears(&course, "-10");
-        course.sends_nothing(1);
-    }
-    records_are(&course, 1, "his repeated signal report is no further QSO");
-    external_log::has_once(&course.program, HE.callsign);
+    course.sends_nothing(1);
+    hears(&course, "-10");
+    course.sends_nothing(1);
     never_in_the_log_already(&course, "no second QSO was made");
 
-    the_73_goes_out_before_auto_calls_another(&mut course, &HE.says("-10"));
+    course.double_clicks(&HE.says("-10").text);
+    course.sends(&answer);
+    his_message_completes_it_without_a_record(&mut course, "RR73", TX5);
+    records_are(&course, 1, "the second QSO in a row gives no record");
+    external_log::has_once(&course.program, HE.callsign);
+
+    course.hears_all(&[ANOTHER.cq("")]);
+    course.sends(&to(&ANOTHER, "FN42"));
     completed_and_logged(&mut course, &ANOTHER);
     course.ends();
 }
 
-/// The operator clicks the station that still calls him: it needs the 73 and no second QSO, also
-/// when the shack was started anew in between and only the log still knows him.
+/// The operator clicks the station that still calls him, and makes a whole QSO with it. The log has
+/// it already, also when the shack was started anew in between and only the log still knows him.
 // Proves: TC-010-049
 #[test]
-fn a_double_click_on_his_signal_report_or_grid_locator_gives_the_73_alone_also_after_a_new_start() {
+fn a_qso_at_a_double_click_on_his_report_or_call_gives_no_second_record_also_after_a_new_start() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut course = started_at(&start);
     worked_and_logged(&mut course, &HE);
-    gets_the_73_alone_at_a_double_click(&mut course, "-10");
-    gets_the_73_alone_at_a_double_click(&mut course, HE.grid);
-    never_in_the_log_already(&course, "no second QSO was made");
+    hears(&course, "-10");
+    course.double_clicks(&HE.says("-10").text);
+    let report = course.report_for(&HE.says("-10").text);
+    course.sends(&to(&HE, &format!("R{report}")));
+    his_message_completes_it_without_a_record(&mut course, "RR73", TX5);
 
     let mut course = started_anew(course, &start);
-    gets_the_73_alone_at_a_double_click(&mut course, "-10");
-    records_are(
-        &course,
-        1,
-        "his calls after the logged QSO are no further one",
-    );
-    never_in_the_log_already(&course, "no second QSO was made after the new start");
+    course.hears_all(&[HE.calls()]);
+    course.double_clicks(&HE.calls().text);
+    let report = course.report_for(&HE.calls().text);
+    course.sends(&to(&HE, &report));
+    his_message_completes_it_without_a_record(&mut course, "R-10", RR73);
+    records_are(&course, 1, "his QSOs after the logged one are in a row");
     course.ends();
 }
 
@@ -384,7 +375,7 @@ fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_ot
 /// before it must count too, and after that he is the station logged last as outside a contest.
 // Proves: TC-010-049
 #[test]
-fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_gets_only_the_73() {
+fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_not_again() {
     let folder = TestFolder::new();
     let mut course = started(&folder);
     worked_and_logged(&mut course, &HE);
@@ -413,9 +404,14 @@ fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_g
     }
     hears(&course, "73");
     course.sends_nothing(1);
-
-    gets_the_73_alone_at_a_double_click(&mut course, "579 0012");
-    records_are(&course, 2, "his signal report after it is no further QSO");
     never_in_the_log_already(&course, "the QSO in the contest is logged");
+
+    let again = HE.says("579 0013");
+    course.hears_all(std::slice::from_ref(&again));
+    course.double_clicks(&again.text);
+    let rst = rst_for(&course, &again.text);
+    course.sends(&format!("W9XYZ K1ABC R {rst} 0002"));
+    his_message_completes_it_without_a_record(&mut course, "RR73", TX5);
+    records_are(&course, 2, "a second QSO in a row in the contest");
     course.ends();
 }

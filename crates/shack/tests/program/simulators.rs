@@ -975,10 +975,11 @@ impl OnSimulators {
         let lists = self.shown.all_from(lists_from, |c| match c {
             UiChange::StationItem(A, sourced) => match &sourced.item {
                 StationItem::RankedList(list) if !list.period_decoded.transmit_period => {
-                    let cqs = list.ranked_messages.iter().filter_map(|m| {
+                    let rows = list.ranked_messages.iter().zip(&sourced.sources);
+                    let cqs = rows.filter_map(|(m, source)| {
                         let call = plain_cq(&m.decoded_message.content)?;
                         let ranked_message = RankedMessageRef {
-                            source: sourced.source.unwrap_or(0),
+                            source: *source,
                             message_number: m.decoded_message.message_number,
                             dxpedition_addressee: m.dxpedition_addressee,
                         };

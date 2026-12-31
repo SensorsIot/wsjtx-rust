@@ -158,14 +158,21 @@ impl Around {
     fn ask(&self, asked: Asked) {
         self.asked.borrow_mut().push(asked);
     }
-    fn start_with(&self, received: &rk::band_picture::DecodedMessage) -> Option<StartRefused> {
+    fn start_with(
+        &self,
+        received: &rk::band_picture::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
         let heard = self.heard.borrow();
         let same = |m: &&bp::DecodedMessage| {
             m.content == received.content && m.period_start_ms == received.period_start_ms
         };
         let found = heard.iter().find(same);
         let received_message = found.expect("a message of a list Auto was given").clone();
-        let call = CallStation { received_message };
+        let call = CallStation {
+            received_message,
+            chosen_by_operator,
+        };
         self.shack.borrow_mut().start(|q| q.call_station(call))
     }
     fn of_qso<T>(&self, of: impl FnOnce(&wsjt_rust_qso::QSO) -> T) -> T {
@@ -177,9 +184,13 @@ impl Around {
 }
 
 impl QsoSeam for Around {
-    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
+    fn call_station(
+        &mut self,
+        received: rk::band_picture::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
         self.ask(Asked::Call(received.content.clone()));
-        self.start_with(&received)
+        self.start_with(&received, chosen_by_operator)
     }
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.ask(Asked::StartCq);
@@ -187,9 +198,6 @@ impl QsoSeam for Around {
     }
     fn qso_active(&self) -> bool {
         self.of_qso(|q| q.qso_in_progress())
-    }
-    fn answer_waiting(&self) -> bool {
-        self.of_qso(|q| q.answer_waiting())
     }
     fn tx_offset_kept(&self) -> bool {
         self.of_qso(|q| q.tx_offset_kept())
@@ -280,8 +288,12 @@ impl StationSeam for Around {
 }
 
 impl ms::QsoSeam for Around {
-    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
-        self.start_with(&received)
+    fn call_station(
+        &mut self,
+        received: rk::band_picture::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
+        self.start_with(&received, chosen_by_operator)
     }
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
         self.shack.borrow_mut().start(|q| q.start_cq(start_cq))
@@ -304,8 +316,6 @@ impl ms::ManualCQSeam for Around {
 impl JournalSeam for Around {
     fn wait_reason_changed(&mut self, _: Option<WaitReason>) {}
     fn auto_start(&mut self, _: AutoStart) {}
-    fn next_station_waits(&mut self, _: NextStationWaits) {}
-    fn next_station_dropped(&mut self, _: NextStationDropped) {}
 }
 
 /// How the list of a period comes.
@@ -540,6 +550,14 @@ impl Bench {
         self.hand_on();
     }
 
+    /// The shack heard this message in a period before the course, at the time it says.
+    pub fn heard_before(&mut self, message: bp::DecodedMessage) {
+        let start = message.period_start_ms - T0;
+        self.around.heard.borrow_mut().push(message.clone());
+        self.shack.borrow_mut().hear_now(message, start);
+        self.hand_on();
+    }
+
     /// The period that starts at `start` ends with these messages, and with this list ranking has
     /// made of them.
     pub fn list_of_ranking(
@@ -619,7 +637,6 @@ impl Bench {
     /// The operator switches Auto off: the station lets it go.
     pub fn switch_auto_off(&mut self) {
         self.set_auto_on(false);
-        self.auto.switched_off();
         self.hand_on();
     }
 
@@ -648,20 +665,6 @@ impl Bench {
         assert!(!self.auto_on, "inconclusive: the page holds the CQ back");
         self.manual_selector.start_cq(StartCQ);
         self.hand_on();
-    }
-
-    /// The operator cancels the next station.
-    pub fn operator_cancels(&mut self) {
-        if self.auto_on {
-            self.auto.drop_next_station(DropNextStation);
-        }
-        self.hand_on();
-    }
-
-    /// The operator's Halt QSO as the page gives it: while Auto is on the DropNextStation first.
-    pub fn halt_qso(&mut self) {
-        self.operator_cancels();
-        self.operator_halts();
     }
 
     /// The operator halts the QSO.
@@ -716,11 +719,6 @@ impl Bench {
         self.auto_on
     }
 
-    /// nextStation, as the page has it from Auto; none while Auto is off.
-    pub fn next_station(&self) -> Option<NextStation> {
-        self.auto.next_station().filter(|_| self.auto_on)
-    }
-
     /// waitReason, as the page has it from Auto; none while Auto is off.
     pub fn wait_reason(&self) -> Option<WaitReason> {
         self.auto.wait_reason().filter(|_| self.auto_on)
@@ -729,13 +727,6 @@ impl Bench {
     /// The message transmit has to send.
     pub fn to_send(&self) -> Option<String> {
         self.shack.borrow().text()
-    }
-
-    /// The callsign of the last record in the shack log.
-    pub fn logged_last(&self) -> Option<String> {
-        let shack = self.shack.borrow();
-        let log = shack.log.borrow();
-        log.station_logged_last().map(|last| last.callsign.clone())
     }
 
     /// Whom the QSO gave up last, and why.

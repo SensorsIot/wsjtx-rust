@@ -672,22 +672,22 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     let answer = program.save(vec![station_locations(&[(CALLSIGN, "Home")])]);
     assert!(taken(&answer));
     program.qso_started(A);
-    // OTHER's RR73 comes, our 73 completes the QSO, and the station's last handing over meets the
-    // closing: the log thread waits while the closing is given and the record changes.
+    // OTHER's R and report comes, our RR73 completes the QSO, and the station's last handing over
+    // meets the closing: the log thread waits while the closing is given and the record changes.
     // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
     program.report_on_air(A);
-    let report = format!("{CALLSIGN} {OTHER} RR73");
+    let report = format!("{CALLSIGN} {OTHER} R-10");
     let report = [signal(&report, 1200.0).snr(-5.0)];
     program.called_until("the QSO at its end", mode, &report, |p, _| {
-        p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
+        p.message_to_send(A).is_some_and(|m| m.ends_with(" RR73"))
     });
-    // The QSO completes, and hands its CompletedQSO over, when its Tx5 starts ('CL-010-02'); the
+    // The QSO completes, and hands its CompletedQSO over, when its Tx4 starts ('CL-085-02'); the
     // log thread is held from before, so that what was handed over waits there for the closing.
     program.pace.hold(ShackThread::Log);
     let sent = program.sent_messages(A);
     program.run_until("the QSO completed", |p| {
-        p.message_to_send(A).is_none() && p.sent(A)[sent..].iter().any(|m| m.ends_with(" 73"))
+        p.message_to_send(A).is_none() && p.sent(A)[sent..].iter().any(|m| m.ends_with(" RR73"))
     });
     let fields = SetLogFields {
         tx_power: Some("100".into()),

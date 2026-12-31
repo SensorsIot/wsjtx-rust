@@ -466,9 +466,6 @@ impl rk::BandPictureSeam for BandPictureOfRanking {
     fn heard_by(&self) -> Vec<String> {
         self.0.borrow().heard_by()
     }
-    fn sending_psk_spots(&self) -> Vec<String> {
-        self.0.borrow().sending_psk_spots()
-    }
 }
 
 /// The shack log without a record.
@@ -508,12 +505,15 @@ impl rk::StationSeam for StationOfRanking {
     fn activity_in_force(&self) -> rk::qso::Activity {
         self.world.borrow().activity.to()
     }
-    /// No QSO stands here, so no station is left and none is kept.
+    /// No QSO stands here, so no station is left, none waits and none was logged.
     fn left(&self) -> Option<rk::qso::Leaving> {
         None
     }
-    fn kept_callsigns(&self) -> Vec<rk::qso::KeptCallsign> {
+    fn waiting_callers(&self) -> Vec<rk::qso::WaitingCaller> {
         Vec::new()
+    }
+    fn station_logged_last(&self) -> Option<rk::shack_log::StationLoggedLast> {
+        None
     }
     /// The QSO can make its messages for every callsign the tests name.
     fn callsign_callable(&self, _: &str) -> bool {

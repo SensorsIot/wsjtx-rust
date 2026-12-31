@@ -43,8 +43,8 @@ fn a_station_calling_cq_is_worked_by_a_double_click_and_each_log_gets_the_qso_on
     course.hears("K1ABC W9XYZ -10");
     let report = course.report_for("CQ W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC R{report}"));
-    course.hears("K1ABC W9XYZ RR73");
     course.logs(OTHER);
+    course.hears("K1ABC W9XYZ RR73");
     course.sends("W9XYZ K1ABC 73");
     course.sends_nothing(1);
 
@@ -129,10 +129,11 @@ fn a_cq_with_split_goes_on_until_the_answer_is_double_clicked_and_the_dial_is_se
     course.ends();
 }
 
-// A halt on the air must stop the signal and prevent the interrupted QSO from resuming.
+// A halt on the air must stop the signal and all sending after it. He may have copied our report all
+// the same: his RR73 then says that the QSO was made, and it must not be missing in the log.
 // Proves: TC-000-001
 #[test]
-fn an_emergency_halt_in_a_transmission_ends_it_at_once_and_the_qso_for_good() {
+fn an_emergency_halt_in_a_transmission_ends_all_sending_at_once_and_his_rr73_still_logs_the_qso() {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut course = Course::start(&start, OperatingMode::Ft4);
@@ -144,7 +145,7 @@ fn an_emergency_halt_in_a_transmission_ends_it_at_once_and_the_qso_for_good() {
     course.begins(&format!("W9XYZ K1ABC R{report}"));
     course.run(2000);
     course.emergency_halt();
-    // He has copied the report, and a QSO that went on would be logged now.
+    course.logs(OTHER);
     course.hears("K1ABC W9XYZ RR73");
     course.sends_nothing(1);
     course.ends();

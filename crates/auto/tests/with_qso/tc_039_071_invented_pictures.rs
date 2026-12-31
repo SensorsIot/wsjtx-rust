@@ -44,6 +44,9 @@ const COLOUR: &str = "a row that neither goes to the shack nor names it has a co
 const LEFT_OUT: &str =
     "a CQ that the log, the ignore list, the band or a filter leaves out has no rank";
 const PASSED_OVER: &str = "a CQ without a word that nothing in the picture leaves out has a rank";
+const CALLERS: &str = "whoever called the shack and waits for an answer stands on top, the \
+                       strongest first, whatever else the picture says of him, unless he is \
+                       ignored; no other message to the shack has a rank";
 const AUTO: &str =
     "Auto calls the station in the top row that has a rank, and nobody without one or \
                     off the bands of the selection";
@@ -293,8 +296,8 @@ enum Past {
     /// He was given up a period ago.
     RetryPause,
     LoggedLast,
-    /// His QSO ended unlogged and can go on.
-    Unfinished,
+    /// He called the shack two periods ago and has no answer.
+    Called,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -496,8 +499,8 @@ fn invent_station(dice: &mut Dice, picture: &Picture) -> Station {
     let past = match dice.below(100) {
         _ if is_own => Past::Nothing,
         0..5 => Past::RetryPause,
-        5..9 if !has_logged_last => Past::LoggedLast,
-        9..12 => Past::Unfinished,
+        5..9 if !has_logged_last && picture.band.is_some() => Past::LoggedLast,
+        9..16 => Past::Called,
         _ => Past::Nothing,
     };
     Station {
@@ -680,6 +683,24 @@ impl Picture {
         sent.or_else(|| station.logged.as_ref()?.state)
     }
 
+    /// The stations that called the shack and wait, the strongest first: the last message of each
+    /// that is no CQ is to the shack and no 73.
+    fn callers(&self) -> Vec<&Station> {
+        let waits = |station: &&Station| {
+            let not_cq = |says: &&(Says, u64)| !matches!(says.0, Says::Cq(..));
+            let last = station.says.iter().filter(not_cq).max_by_key(|s| s.1);
+            match last {
+                None => station.past == Past::Called,
+                Some((Says::ToShack(tail), _)) => *tail != "73",
+                Some(_) => false,
+            }
+        };
+        let mut callers: Vec<_> = self.stations.iter().filter(waits).collect();
+        callers.retain(|station| !station.ignored);
+        callers.sort_by_key(|station| -station.snr_db);
+        callers
+    }
+
     /// Off which bands of the selection the shack is.
     fn off_the_bands(&self) -> Option<&'static str> {
         let (keys, _) = self.keys_and_colours(true);
@@ -712,7 +733,7 @@ impl Picture {
         if station.past == Past::RetryPause {
             return Some("in his retry pause");
         }
-        if contest.is_none() && station.past == Past::LoggedLast {
+        if station.past == Past::LoggedLast {
             return Some("logged last");
         }
         if station.goes_before() {
@@ -951,6 +972,8 @@ impl fmt::Display for Row {
 
 struct RankedPicture {
     b: rb::Bench,
+    /// Those of two periods ago.
+    before: Vec<bp::DecodedMessage>,
     messages: Vec<bp::DecodedMessage>,
     /// Of each message, by its number, its station and what it says.
     said: Vec<(usize, Says)>,
@@ -991,12 +1014,13 @@ impl RankedPicture {
             let all = picture.stations.iter();
             all.filter(move |station| station.past == past)
         };
-        let kept = |station: &Station, was_logged: bool| rk::qso::KeptCallsign {
+        let logged_last = with(Past::LoggedLast).next();
+        let logged_last = logged_last.map(|station| rk::shack_log::StationLoggedLast {
             callsign: station.callsign.clone(),
-            was_logged,
-            answers: was_logged.then_some(1),
+            band: picture.band.expect("a band").into(),
+            operating_mode: mode,
             grid_locator: None,
-        };
+        });
         let mut callsigns = picture.stations.iter().map(|s| s.callsign.as_str());
         let uncallable = callsigns.find(|other| !callsign_callable(activity, callsign, other));
         assert_eq!(
@@ -1024,10 +1048,8 @@ impl RankedPicture {
             auto: false,
             other: None,
             left: None,
-            kept: with(Past::LoggedLast)
-                .map(|s| kept(s, true))
-                .chain(with(Past::Unfinished).map(|s| kept(s, false)))
-                .collect(),
+            waiting: Vec::new(),
+            logged_last,
             activity: activity.to(),
             uncallable: None,
             mode,
@@ -1063,8 +1085,21 @@ impl RankedPicture {
             let taken = b.ranking.ignore_command(ignore);
             taken.expect("inconclusive: an entry of the ignore list");
         }
-        // The period in which he was given up.
+        // The period in which one was given up and another called.
         b.period_start = T0 - 2 * rb::PERIOD_MS;
+        let mut before = Vec::new();
+        let mut said = Vec::new();
+        for (at, station) in picture.stations.iter().enumerate() {
+            if station.past != Past::Called {
+                continue;
+            }
+            let mut call = message(picture, station, Says::ToShack(GRID), words);
+            call.message_number = before.len() as u32;
+            call.period_start_ms = b.period_start;
+            b.give(call.clone().to());
+            before.push(call);
+            said.push((at, Says::ToShack(GRID)));
+        }
         b.end_period();
         for station in with(Past::RetryPause) {
             let other = Some(station.callsign.clone());
@@ -1073,14 +1108,14 @@ impl RankedPicture {
         }
 
         b.period_start = T0;
-        let mut said = Vec::new();
+        let mut now = Vec::new();
         for (at, station) in picture.stations.iter().enumerate() {
-            said.extend(station.says.iter().map(|(says, place)| (*place, at, *says)));
+            now.extend(station.says.iter().map(|(says, place)| (*place, at, *says)));
         }
-        said.sort_by_key(|(place, ..)| *place);
-        let said: Vec<_> = said.into_iter().map(|(_, at, says)| (at, says)).collect();
+        now.sort_by_key(|(place, ..)| *place);
+        said.extend(now.into_iter().map(|(_, at, says)| (at, says)));
         let mut messages = Vec::new();
-        for (number, (at, says)) in said.iter().enumerate() {
+        for (number, (at, says)) in said.iter().enumerate().skip(before.len()) {
             let mut message = message(picture, &picture.stations[*at], *says, words);
             message.frequency_hz = 300.0 + 150.0 * number as f64;
             message.message_number = number as u32;
@@ -1089,7 +1124,12 @@ impl RankedPicture {
             messages.push(message);
         }
         b.end_period();
-        RankedPicture { b, messages, said }
+        RankedPicture {
+            b,
+            before,
+            messages,
+            said,
+        }
     }
 
     /// The QSOs after the list come into the log; whether there is one.
@@ -1187,6 +1227,7 @@ impl Play<'_> {
         let rows = ranked.rows();
         self.judge_rows(&rows, false)?;
         self.judge_words(&rows)?;
+        self.judge_callers(&rows)?;
         self.judge_auto(&ranked, &rows)?;
         if ranked.log_after(self.picture) {
             self.saw("a QSO logged after the list");
@@ -1293,6 +1334,59 @@ impl Play<'_> {
         Ok(())
     }
 
+    fn judge_callers(&mut self, rows: &[Row]) -> Holds {
+        let callers = self.picture.callers();
+        let seen = || {
+            let rows: Vec<String> = rows.iter().map(Row::to_string).collect();
+            let callers: Vec<&str> = callers.iter().map(|s| s.callsign.as_str()).collect();
+            format!(
+                "{callers:?} wait, and the rows are\n    {}",
+                rows.join("\n    ")
+            )
+        };
+        let to_shack = |row: &&Row| matches!(row.says, Says::ToShack(_)) && row.rank.is_some();
+        hold(
+            rows.iter().filter(to_shack).count() == callers.len(),
+            CALLERS,
+            seen,
+        )?;
+        for (row, expected) in rows.iter().zip(&callers) {
+            let station = &self.picture.stations[row.station];
+            let is_caller = callers.iter().any(|c| c.callsign == station.callsign);
+            let is_his = matches!(row.says, Says::ToShack(_)) && is_caller;
+            // Two of the same SNR may stand either way round here.
+            let is_place = station.snr_db == expected.snr_db;
+            hold(is_his && is_place && row.rank.is_some(), CALLERS, seen)?;
+        }
+        for (holds, kind) in [
+            (callers.len() > 1, "more than one waits"),
+            (
+                callers.iter().any(|s| s.past == Past::Called),
+                "one who called in an earlier period waits",
+            ),
+            (
+                callers.iter().any(|s| s.past == Past::RetryPause),
+                "one in his retry pause waits",
+            ),
+            (
+                callers.iter().any(|s| s.past == Past::LoggedLast),
+                "the station logged last waits",
+            ),
+            (
+                self.picture.stations.iter().any(|s| {
+                    let calls = |says: &(Says, u64)| matches!(says.0, Says::ToShack(_));
+                    s.ignored && (s.past == Past::Called || s.says.iter().any(calls))
+                }),
+                "an ignored one calls the shack",
+            ),
+        ] {
+            if holds {
+                self.saw(kind);
+            }
+        }
+        Ok(())
+    }
+
     fn judge_auto(&mut self, ranked: &RankedPicture, rows: &[Row]) -> Holds {
         let top = rows.iter().find(|row| row.rank.is_some());
         // Who calls the shack has a rank on every band, for the operator's own CQ.
@@ -1353,6 +1447,9 @@ fn called_by_auto(picture: &Picture, ranked: &RankedPicture) -> Vec<String> {
         },
         |_| {},
     );
+    for call in &ranked.before {
+        b.heard_before(call.clone());
+    }
     b.list_of_ranking(0, ranked.messages.clone(), ranked.b.last_list());
     let calls = b.asked().into_iter().filter_map(|asked| match asked {
         Asked::Call(text) => Some(text),
@@ -1508,6 +1605,11 @@ fn kinds() -> BTreeSet<String> {
         "a station Auto calls",
         "a caller off the bands, whom Auto leaves alone",
         "nobody to call",
+        "more than one waits",
+        "one who called in an earlier period waits",
+        "one in his retry pause waits",
+        "the station logged last waits",
+        "an ignored one calls the shack",
         "a word that names somebody else, worth a call without its word",
         "a word accepted though it names somebody else, worth a call without its word",
         "a CQ that a word list leaves out, worth a call without its word",
@@ -1685,7 +1787,10 @@ impl fmt::Display for Picture {
                 (station.wanted, "; wanted"),
                 (station.past == Past::RetryPause, "; in his retry pause"),
                 (station.past == Past::LoggedLast, "; logged last"),
-                (station.past == Past::Unfinished, "; his QSO ended unlogged"),
+                (
+                    station.past == Past::Called,
+                    "; called the shack two periods ago",
+                ),
                 (station.logged_after, "; logged after the list"),
             ] {
                 if holds {
@@ -1717,7 +1822,8 @@ fn report(rule: &str, number: u64, times: usize) -> String {
 }
 
 // The operator trusts the colours: a coloured row is one Auto may call, and a pale CQ one it passes
-// over. Auto must neither answer a CQ meant for others nor pass over one meant for the shack.
+// over. Auto must neither answer a CQ meant for others nor pass over one meant for the shack, and who
+// called and has no answer comes before every CQ.
 // Proves: TC-039-071
 #[test]
 fn whatever_is_on_the_band_colours_show_whom_auto_may_call_and_a_cq_is_ours_unless_it_names_others()

@@ -126,8 +126,8 @@ fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto
     course.hears("K1ABC W9XYZ -10");
     let report = course.report_for("CQ W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC R{report}"));
-    course.hears("K1ABC W9XYZ RR73");
     course.logs(OTHER);
+    course.hears("K1ABC W9XYZ RR73");
     course.sends("W9XYZ K1ABC 73");
     course.hears("CQ N5KO EM12");
     course.begins("N5KO K1ABC FN42");

@@ -19,8 +19,7 @@
 //! The other stations transmit in the even periods and the shack in the odd ones, its own parity at
 //! the shack's start ('CL-010-11').
 
-use wsjt_rust_auto::NextStation;
-use wsjt_rust_qso::StartCQ;
+use wsjt_rust_qso::{StartCQ, StartRefusal};
 use wsjt_rust_radiocontroller::{
     audio_drive, level_finding, link_times, HaltCause, LevelResult, RadioNotReady, SetTxPower,
 };
@@ -31,7 +30,7 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shack::ShackLife;
 use wsjt_rust_transmit::{start_window, FindLevel};
-use wsjt_rust_ui::{ActAnswer, ShackAct, StationAct};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, StationAct};
 
 use super::adif::{adif_records, field, AdifRecord};
 use super::program::{
@@ -345,14 +344,18 @@ impl Course {
         self.program.double_click(A, ranked)
     }
 
-    /// The page shows this station as Auto's next one, waiting for his call, or none.
+    /// The double-click on the last message of this content is refused, and the page is told why.
     #[track_caller]
-    pub fn next_is(&self, callsign: Option<&str>) {
-        let expected = callsign.map(|callsign| NextStation {
-            callsign: callsign.into(),
-            start_refusal: None,
-        });
-        assert_eq!(self.program.next_station(A), expected, "Next on the page");
+    pub fn double_click_refused(&self, content: &str, reason: StartRefusal) {
+        let answer = self.double_click_answer(content);
+        let refused = match &answer {
+            ActAnswer::Item(item) => match &**item {
+                AnswerItem::StartRefused(refused) => Some(refused.reason),
+                _ => None,
+            },
+            _ => None,
+        };
+        assert_eq!(refused, Some(reason), "{content}: {answer:?}");
     }
 
     #[track_caller]

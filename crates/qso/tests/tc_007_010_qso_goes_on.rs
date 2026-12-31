@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
 use wsjt_rust_qso::hound_limits::CALLING_MS;
+use wsjt_rust_qso::{LogHandover, QSOEndCause, QSOFinished};
 use wsjt_rust_ranking::RankingResultKind;
 use wsjt_rust_settings::OperatingModeProperties;
 
@@ -104,10 +105,10 @@ fn without_what_may_differ(steps: Vec<(String, Vec<Call>)>) -> Vec<(String, Vec<
         .collect()
 }
 
-/// Plays a course, whose last step completes the QSO, with the entry of FT8, of FT4 and of the
-/// invented OperatingMode.
+/// Plays a course, whose last step ends the QSO and whose step `completing` completes it, with the
+/// entry of FT8, of FT4 and of the invented OperatingMode.
 #[track_caller]
-fn is_the_same_in_every_operating_mode(play: fn(&mut Course)) {
+fn is_the_same_in_every_operating_mode(completing: &str, play: fn(&mut Course)) {
     let mut in_ft8 = None;
     for (mode, invented_mode, mode_field, submode_field) in [
         (Ft8, None, "FT8", None),
@@ -126,13 +127,16 @@ fn is_the_same_in_every_operating_mode(play: fn(&mut Course)) {
         play(&mut course);
 
         let why = format!("mode {mode_field}, submode {submode_field:?}");
-        let (last, before) = course.steps.split_last().expect("the steps of the course");
-        for (what, given) in before {
-            assert_eq!(completed(given), [], "{why}: logged too soon, at {what}");
-        }
-        let records = completed(&last.1);
-        assert_eq!(records.len(), 1, "{why}: logged once, at {}", last.0);
-        let record = &records[0];
+        let logged: Vec<_> = course
+            .steps
+            .iter()
+            .flat_map(|(what, given)| completed(given).into_iter().map(move |r| (what, r)))
+            .collect();
+        let [(what, record)] = &logged[..] else {
+            panic!("{why}: logged once, not {logged:?}");
+        };
+        assert_eq!(*what, completing, "{why}: logged as it is complete");
+        let last = course.steps.last().expect("the steps of the course");
         assert_eq!(record.call, HIS, "{why}");
         assert_eq!(record.mode, mode_field, "the mode in the log");
         assert_eq!(
@@ -154,7 +158,7 @@ fn is_the_same_in_every_operating_mode(play: fn(&mut Course)) {
 // Proves: TC-007-010
 #[test]
 fn a_station_called_is_worked_by_the_same_course_in_every_operating_mode() {
-    is_the_same_in_every_operating_mode(|course| {
+    is_the_same_in_every_operating_mode("his \"RR73\"", |course| {
         course.calls_him();
         course.sends("K1ABC HB9BLA JN47");
         course.hears("-12");
@@ -169,7 +173,8 @@ fn a_station_called_is_worked_by_the_same_course_in_every_operating_mode() {
 // Proves: TC-007-010
 #[test]
 fn who_answers_a_cq_is_worked_by_the_same_course_in_every_operating_mode() {
-    is_the_same_in_every_operating_mode(|course| {
+    let completing = "the start of \"K1ABC HB9BLA RR73\"";
+    is_the_same_in_every_operating_mode(completing, |course| {
         course.calls_cq();
         course.sends("CQ HB9BLA JN47");
         course.hears_his_answer("FN42");
@@ -198,44 +203,49 @@ fn assert_in(b: &mut Bench, state: State, why: &str) {
     assert_eq!(ended(&calls), [false; 0], "{why}");
 }
 
-// His 73 can come before our RR73 has gone out. We still owe him a 73, and the QSO is logged with it.
-// Proves: TC-007-010
-#[test]
-fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_completes() {
-    for mode in [Ft8, Ft4] {
-        let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = mode);
-        b.hear(to_me("73"));
-        assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
-        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{mode:?}");
-        b.transmit();
-        assert_completed(&mut b);
-    }
+/// The QSO is logged once, and its 73 is still to be sent.
+#[track_caller]
+fn assert_logged_and_owes_the_73(b: &mut Bench, why: &str) {
+    let calls = b.take();
+    assert_eq!(completed(&calls).len(), 1, "{why}: {calls:?}");
+    assert_eq!(ended(&calls), [false; 0], "{why}");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{why}");
+    assert_eq!(b.step(), State::Signoff.step(), "{why}");
 }
 
-// A station may confirm with RRR. It must get our 73, and without an end there the QSO would hang and
-// be missing in the log.
+/// Our 73 goes out: the QSO ends as a logged one and gives no second record.
+#[track_caller]
+fn the_73_ends_it(b: &mut Bench) {
+    b.transmit();
+    let calls = b.take();
+    assert_eq!(completed(&calls), [], "{calls:?}");
+    assert_eq!(ended(&calls), [true]);
+    b.assert_not_started();
+}
+
+// A station may confirm with RRR. The QSO must be in the log at once, or a halt before our 73 loses
+// it, and he must get our 73.
 // Proves: TC-007-010
 #[test]
-fn his_rrr_gives_tx5_and_its_start_completes() {
+fn his_rrr_completes_the_qso_at_once_and_tx5_ends_it() {
     for mode in [Ft8, Ft4] {
         let mut b = Bench::in_state_with(State::RogerSignalReport, |s| s.values.mode = mode);
         b.transmit();
         b.hear(to_me("RRR"));
-        assert_in(&mut b, State::Signoff, "his RRR");
-        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{mode:?}");
-        b.transmit();
-        assert_completed(&mut b);
+        assert_logged_and_owes_the_73(&mut b, "his RRR");
+        the_73_ends_it(&mut b);
     }
 }
 
-/// The QSO in rogerSignalReport hears these of his messages in one period, in this order.
+/// The QSO that has sent its R and report hears these of his messages in one period, in this order.
 fn same_period(tails: [&str; 2]) {
     let mut b = Bench::in_state(State::RogerSignalReport);
+    b.transmit();
+    b.take();
     let period = b.next_period(Even);
     b.hear_all(period, tails.map(to_me).to_vec());
     let why = format!("{tails:?} in one period");
-    assert_in(&mut b, State::Signoff, &why);
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{why}");
+    assert_logged_and_owes_the_73(&mut b, &why);
     let counted: Vec<_> = b.qso.dialogue().iter().map(|e| e.text.clone()).collect();
     for tail in tails {
         let text = format!("{OWN} {HIS} {tail}");
@@ -257,92 +267,107 @@ fn his_report_then_his_rrr_in_one_period_go_to_signoff() {
     same_period(["-12", "RRR"]);
 }
 
-// A report repeated in a later period asks for another reply before we sign off.
+// A plain report after the log entry begins a new QSO: it asks for our R and report, and the logged
+// QSO must not be logged again for it.
 // Proves: TC-007-010
 #[test]
-fn his_report_in_his_next_period_after_his_rrr_steps_back() {
+fn his_report_in_his_next_period_after_his_rrr_gets_r_and_report_and_no_second_record() {
     let mut b = Bench::in_state(State::RogerSignalReport);
+    b.transmit();
     let period = b.next_period(Even);
     b.hear_of(to_me("RRR"), period);
+    assert_logged_and_owes_the_73(&mut b, "his RRR");
     b.hear_of(to_me("-12"), period + 2 * b.period_ms());
-    assert_in(
-        &mut b,
-        State::RogerSignalReport,
-        "his report in a later period",
-    );
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(completed(&b.take()), []);
 }
 
-// Starting our final RR73 or 73 must log the QSO without waiting for another reply.
+// Starting our RR73 must log the QSO without waiting for another reply; our 73 after his RR73 must
+// end the one that is in the log already.
 // Proves: TC-007-010
 #[test]
-fn the_start_of_tx4_or_of_tx5_completes_the_qso() {
+fn the_start_of_tx4_completes_the_qso_and_that_of_tx5_ends_the_logged_one() {
     for mode in [Ft8, Ft4] {
-        for state in [State::Rogers, State::Signoff] {
-            let mut b = Bench::in_state_with(state, |s| s.values.mode = mode);
-            b.transmit();
-            assert_completed(&mut b);
-        }
+        let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = mode);
+        b.transmit();
+        assert_completed(&mut b);
+        let mut b = Bench::in_state_with(State::Signoff, |s| s.values.mode = mode);
+        the_73_ends_it(&mut b);
     }
 }
 
 /// His messages, by how 'CL-010-02' classes them.
 const HIS_TAILS: [&str; 6] = ["FN42", "-12", "R-12", "RR73", "73", ""];
 
-/// The state after his message. One equal to the state before: the message changes nothing.
-fn after(state: State, tail: &str) -> State {
+/// What his message makes of the QSO in this state, whose message has gone out but for the RR73:
+/// what is sent then, None where it ends, and whether it completes the QSO ('CL-010-02',
+/// 'CL-011-04', 'CL-085-02').
+fn after(state: State, tail: &str) -> (Option<&'static str>, bool) {
     use State::*;
+    let has_both_reports = matches!(state, RogerSignalReport | Rogers);
     match (state, tail) {
-        (RogerSignalReport | Rogers, "73") => Signoff,
-        (_, "73") | (_, "") => state,
-        (_, "FN42") => SignalReport,
-        (_, "-12") => RogerSignalReport,
-        (_, "R-12") => Rogers,
-        (_, "RR73") => Signoff,
+        (_, "73") => (None, has_both_reports),
+        // His report was never received, so he gets ours again.
+        (Replying | SignalReport, "RR73") => (Some("-07"), false),
+        (_, "RR73") => (Some("73"), has_both_reports),
+        (_, "FN42") => (Some("-07"), false),
+        (_, "-12") => (Some("R-07"), false),
+        (_, "R-12") => (Some("RR73"), false),
+        (Replying, "") => (Some("JN47"), false),
+        (SignalReport, "") => (Some("-07"), false),
+        (RogerSignalReport, "") => (Some("R-07"), false),
+        (Rogers, "") => (Some("RR73"), false),
+        (Signoff, "") => (Some("73"), false),
         _ => panic!("no such message: {tail}"),
     }
 }
 
-/// The QSO in this state hears his message alone in his period, before its own message goes out.
+/// The QSO in this state hears his message alone in his period: before the RR73 and the 73 have
+/// gone out, whose start ends it, else after its own message.
 fn one_message(state: State, tail: &str) {
-    let mut b = Bench::in_state(state);
-    let text = b.text();
-    b.hear(to_me(tail));
-    let why = format!("{state:?} {tail}");
-    let next = after(state, tail);
-    assert_in(&mut b, next, &why);
-    let expected = match next {
-        State::SignalReport => "K1ABC HB9BLA -07",
-        State::RogerSignalReport => "K1ABC HB9BLA R-07",
-        State::Rogers => "K1ABC HB9BLA RR73",
-        State::Signoff => "K1ABC HB9BLA 73",
-        _ => "K1ABC HB9BLA JN47",
-    };
-    assert_eq!(b.text().as_deref(), Some(expected), "{why}");
-    if next == state {
-        assert_eq!(b.text(), text, "{why}");
+    for mode in [Ft8, Ft4] {
+        let mut b = Bench::in_state_with(state, |s| s.values.mode = mode);
+        if !matches!(state, State::Rogers | State::Signoff) {
+            b.transmit();
+            b.take();
+        }
+        b.hear(to_me(tail));
+        let why = format!("{mode:?} {state:?} {tail}");
+        let (said, completes) = after(state, tail);
+        let expected = said.map(|said| format!("K1ABC HB9BLA {said}"));
+        assert_eq!(b.text(), expected, "{why}");
+        let calls = b.take();
+        let records = completed(&calls).len();
+        assert_eq!(records, usize::from(completes), "{why}");
+        if said.is_none() {
+            let is_logged = completes || state == State::Signoff;
+            assert_eq!(ended(&calls), [is_logged], "{why}");
+            assert!(!b.active(), "{why}");
+        }
     }
 }
 
-// A stray 73 while we are still calling must not cut the call short.
+// His 73 before both have the reports says that he has gone. Calling him on would hold the
+// transmitter for nobody, and the QSO must not reach the log.
 // Proves: TC-007-010
 #[test]
-fn his_73_in_replying_changes_nothing() {
-    one_message(State::Replying, "73");
-}
-
-// A 73 before we have exchanged reports must not skip the other station's report.
-// Proves: TC-007-010
-#[test]
-fn his_73_in_signal_report_changes_nothing() {
-    one_message(State::SignalReport, "73");
-}
-
-// Once we have his report, a 73 must let us sign off instead of repeating Tx3.
-// Proves: TC-007-010
-#[test]
-fn his_73_in_roger_signal_report_gives_tx5() {
-    one_message(State::RogerSignalReport, "73");
+fn his_73_before_both_have_the_reports_ends_the_qso_unlogged_as_signed_off() {
+    for state in [State::Replying, State::SignalReport] {
+        let mut b = Bench::in_state(state);
+        b.transmit();
+        b.hear(to_me("73"));
+        b.assert_not_started();
+        assert_eq!(
+            *b.finished.borrow(),
+            [QSOFinished {
+                other_callsign: Some(HIS.into()),
+                end_cause: QSOEndCause::SignedOff,
+                leave_reason: None,
+                log_handover: Some(LogHandover::NotCompleted),
+            }]
+        );
+        assert!(b.log.borrow().records().is_empty());
+    }
 }
 
 /// A free text, which names no callsign, at this frequency.
@@ -362,10 +387,7 @@ fn free_text(text: &str, frequency_hz: f64) -> DecodedMessage {
 // Proves: TC-007-010
 #[test]
 fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
-    for (away_hz, next, text) in [
-        (25.0, State::Signoff, "K1ABC HB9BLA 73"),
-        (26.0, State::RogerSignalReport, "K1ABC HB9BLA R-07"),
-    ] {
+    for (away_hz, counts) in [(25.0, true), (26.0, false)] {
         let why = format!("a 73 in free text {away_hz} Hz from the Tx offset");
         let mut b = Bench::in_state(State::RogerSignalReport);
         b.transmit();
@@ -377,19 +399,14 @@ fn a_73_in_free_text_counts_at_25_hz_from_the_tx_offset_and_not_at_26_hz() {
             "inconclusive: {hz} Hz is not far from the Rx offset"
         );
         b.hear(free_text("TNX BOB 73", hz));
-        assert_in(&mut b, next, &why);
-        assert_eq!(b.text().as_deref(), Some(text), "{why}");
-        if next == State::RogerSignalReport {
+        if counts {
+            assert_completed(&mut b);
+        } else {
+            assert_in(&mut b, State::RogerSignalReport, &why);
+            assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"), "{why}");
             assert_eq!(b.qso.dialogue(), before, "{why}");
         }
     }
-}
-
-// A second 73 must leave our own signoff ready to send.
-// Proves: TC-007-010
-#[test]
-fn his_73_in_signoff_changes_nothing() {
-    one_message(State::Signoff, "73");
 }
 
 // A repeated locator asks for our report again so the other station can finish.
@@ -511,11 +528,9 @@ fn a_message_with_his_hash_filled_in_counts() {
         standard(OWN, "<K1ABC>", "73"),
         nonstandard("<HB9BLA> K1ABC 73"),
     ] {
-        let text = his_73.content.clone();
         let mut b = Bench::in_state(State::RogerSignalReport);
-        b.hear(his_73);
-        assert_in(&mut b, State::Signoff, &text);
         b.transmit();
+        b.hear(his_73);
         assert_completed(&mut b);
     }
 }
@@ -657,11 +672,11 @@ fn a_late_start_of_the_previous_qso_s_message_completes_no_new_qso() {
     let late = b.text().expect("Tx5");
     let period = b.next_period(Odd);
     b.halt();
-    b.call(standard(OWN, OTHER, "RR73"));
+    b.call(standard(OWN, OTHER, "R-12"));
     b.take();
     b.transmit_of(&late, period);
-    assert_in(&mut b, State::Signoff, "the late start");
-    assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA 73"));
+    assert_in(&mut b, State::Rogers, "the late start");
+    assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA RR73"));
 }
 
 // An outlying decoded report must stay within the range the QSO can use.

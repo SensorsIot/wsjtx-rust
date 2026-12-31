@@ -18,6 +18,17 @@ pub const SENT_MS: i64 = 5_700;
 /// The other stations. Two QSOs in a row with the same one would be logged once.
 const CALLS: [&str; 4] = ["W9XYZ", "N0ABC", "K5DEF", "W3GHI"];
 
+/// Those of the courses that begin with his R and report, one for each course of a program: from a
+/// station that is in the log already it would belong to the logged QSO and give no record.
+#[rustfmt::skip]
+const REPORTERS: [&str; IN_ONE_PROGRAM as usize] = [
+    "W4AAA", "W4AAB", "W4AAC", "W4AAD", "W4AAE", "W4AAF", "W4AAG", "W4AAH", "W4AAI", "W4AAJ",
+    "W4AAK", "W4AAL", "W4AAM", "W4AAN", "W4AAO", "W4AAP", "W4AAQ", "W4AAR", "W4AAS", "W4AAT",
+    "W4AAU", "W4AAV", "W4AAW", "W4AAX", "W4AAY", "W4AAZ", "W4ABA", "W4ABB", "W4ABC", "W4ABD",
+    "W4ABE", "W4ABF", "W4ABG", "W4ABH", "W4ABI", "W4ABJ", "W4ABK", "W4ABL", "W4ABM", "W4ABN",
+    "W4ABO", "W4ABP",
+];
+
 /// What of the QSO a course plays, always up to our last message. The operator chooses the station
 /// at the first message heard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -284,9 +295,11 @@ impl Course {
         let of_program = |first: usize| {
             let stretches = Stretch::ALL.into_iter().enumerate();
             let his = |at: usize| CALLS[(first + at) % CALLS.len()];
-            stretches
-                .map(|(at, stretch)| Course::undisturbed(stretch, his(at)))
-                .collect()
+            let with_calls = stretches.map(|(at, stretch)| Course::undisturbed(stretch, his(at)));
+            let reporters = REPORTERS.iter().skip(first).step_by(CALLS.len());
+            let with_reporters =
+                reporters.map(|his| Course::undisturbed(Stretch::FromHisReport, his));
+            with_calls.chain(with_reporters).collect()
         };
         (0..CALLS.len()).map(of_program).collect()
     }
@@ -444,7 +457,11 @@ pub fn invent(number: u64) -> Course {
         3..=10 => Stretch::FromHisCall,
         _ => Stretch::FromHisReport,
     };
-    let mut course = Course::undisturbed(stretch, CALLS[(number % 4) as usize]);
+    let his = match stretch {
+        Stretch::FromHisReport => REPORTERS[((number - 1) % IN_ONE_PROGRAM) as usize],
+        _ => CALLS[(number % 4) as usize],
+    };
+    let mut course = Course::undisturbed(stretch, his);
     let mut count = match dice.below(100) {
         0..=39 => 1,
         40..=64 => 2,

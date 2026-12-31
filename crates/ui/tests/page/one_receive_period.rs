@@ -1,11 +1,11 @@
-//! Band Activity shows one receive period, the last one, and a transmission takes nothing from it.
-//! Why: the operator looks for whom to call. Every row is fresh, and the top line is the station
-//! Auto calls; an older period beside it would give a second order.
+//! Band Activity shows on top who waits for an answer, below them one receive period, the last one,
+//! and a transmission takes nothing from it.
+//! Why: the operator looks for whom to call. The top line is the station Auto calls; an older period
+//! beside it would give a second order.
 
 use crate::links::{opened_now, ForThePage, Nobody};
 use crate::prelude::*;
-use wsjt_rust_auto::{DropNextStation, NextStation};
-use wsjt_rust_ranking::ContestTally;
+use wsjt_rust_ranking::{ContestTally, RankedMessage, RankingResultKind};
 use wsjt_rust_settings::contest_table;
 use wsjt_rust_shacklog::DXCallGiven;
 use wsjt_rust_ui::{StationAct, StationUI, StationUISeams};
@@ -141,14 +141,11 @@ fn a_double_click_calls_the_station_of_its_first_click_when_a_new_period_comes_b
     );
 }
 
-// With Auto on the operator can choose and cancel one call without a single click starting a QSO.
+// With Auto on the operator can choose one call without a single click starting a QSO.
 // Proves: TC-010-044
 #[test]
-fn with_auto_on_a_click_starts_nothing_a_double_click_chooses_once_and_cancel_drops_him_once() {
+fn with_auto_on_a_click_starts_nothing_and_a_double_click_chooses_once() {
     let mut page = open(base_with(StationValue::AutoOn(true)));
-    let text = a(&value("next_station"));
-    let cancel = a(&act("drop_next_station"));
-    assert!(!page.visible(&cancel), "nobody waits");
     give(&mut page, 0, Some("K1ABC"));
     page.click(&rows("received"));
     let posts = page.posts();
@@ -170,26 +167,163 @@ fn with_auto_on_a_click_starts_nothing_a_double_click_chooses_once_and_cancel_dr
         [2],
         "the station of the first click is chosen, once"
     );
+}
 
-    let next = |callsign: &str| NextStation {
-        callsign: callsign.into(),
-        start_refusal: None,
-    };
-    page.station(A, vec![StationValue::NextStation(Some(next("DL1XYZ")))]);
-    page.settle();
-    assert_eq!(page.shown_text(&text), "Next: DL1XYZ");
-    assert!(page.visible(&cancel), "a Cancel beside the next station");
-    let before = page.posts().len();
-    page.click(&cancel);
-    let posts = page.posts().split_off(before);
-    assert_eq!(posts.len(), 1, "Cancel drops him once: {posts:?}");
-    let drop = StationAct::DropNextStation(DropNextStation);
-    assert_eq!(posts[0].station_act(), drop);
+/// "HB9BLA <callsign> <tail>" of the period of this number, from a caller who waits, on top.
+fn caller(message_number: u32, callsign: &str, number: u32) -> RankedMessage {
+    let start = T0 + PERIOD_MS * i64::from(number);
+    let mut message = ranked(message_number, &format!("HB9BLA {callsign} FN42"), start);
+    message.result_kind = Some(RankingResultKind::CallsOwnCallsign);
+    message
+}
 
-    page.station(A, vec![StationValue::NextStation(None)]);
-    page.settle();
-    assert!(!page.visible(&text), "nobody waits any more");
-    assert!(!page.visible(&cancel), "no Cancel without a next station");
+/// "CQ <callsign> JO62" of the period of this number, below the callers.
+fn cq(message_number: u32, callsign: &str, number: u32) -> RankedMessage {
+    let start = T0 + PERIOD_MS * i64::from(number);
+    ranked(message_number, &format!("CQ {callsign} JO62"), start)
+}
+
+/// Ranking gives the StationUI the list of the period of this number, in this order, and before it
+/// each message of that period by itself.
+fn ranks(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
+    let start = T0 + PERIOD_MS * i64::from(number);
+    let of_the_period = |m: &&RankedMessage| m.decoded_message.period_start_ms == start;
+    for message in list.iter().filter(of_the_period) {
+        station.item(StationItem::RankedMessage(Box::new(message.clone())));
+    }
+    ranks_again(station, number, list);
+}
+
+/// The list of the period of this number alone, its ranks counted from the top.
+fn ranks_again(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
+    let mut messages = list.to_vec();
+    let with_rank = messages.iter_mut().filter(|m| m.rank.is_some());
+    for (rank, message) in (1..).zip(with_rank) {
+        message.rank = Some(rank);
+    }
+    let start = T0 + PERIOD_MS * i64::from(number);
+    let decoded = messages.iter().map(|m| &m.decoded_message);
+    let of_the_period = decoded.filter(|m| m.period_start_ms == start);
+    let first = of_the_period.map(|m| m.message_number).min();
+    let mut list = ranked_list(start, messages);
+    // The callers of earlier periods are not counted in it.
+    list.period_decoded.first_number = first.unwrap_or(list.period_decoded.next_number);
+    station.item(StationItem::RankedList(Box::new(list)));
+}
+
+/// These messages from the top down, and of them those marked as of an earlier period.
+#[track_caller]
+fn assert_waiting(page: &mut Page, messages: &[&str], earlier: &[&str]) {
+    assert_all_shown(page, messages, 0);
+    let marked = "[data-row=\"received\"][data-earlier] [data-column=\"message\"]";
+    let marked = page.texts(&a(&format!("{} {marked}", part("band_activity"))));
+    assert_eq!(marked, earlier, "the callers heard before the period shown");
+}
+
+// Whoever called and has no answer must stay in sight, and the operator must see that he was not
+// heard just now. Once answered he must be gone, or he is called twice.
+// Proves: TC-010-044
+#[test]
+fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() {
+    let given = ForThePage::default();
+    let mut station = given.station(station_base(A));
+    let mut page = open_base();
+
+    ranks(
+        &mut station,
+        0,
+        &[caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0)],
+    );
+    given.hand_on(&mut page);
+    let now = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62"];
+    assert_waiting(&mut page, &now, &[]);
+
+    // The next period brings a stronger caller and a CQ; K1ABC is not heard again.
+    let second = [
+        caller(3, "W9XYZ", 2),
+        caller(1, "K1ABC", 0),
+        cq(4, "JA1AAA", 2),
+    ];
+    ranks(&mut station, 2, &second);
+    given.hand_on(&mut page);
+    let three = ["HB9BLA W9XYZ FN42", "HB9BLA K1ABC FN42", "CQ JA1AAA JO62"];
+    assert_waiting(&mut page, &three, &["HB9BLA K1ABC FN42"]);
+
+    // A period without a decode takes neither away.
+    ranks(
+        &mut station,
+        4,
+        &[caller(3, "W9XYZ", 2), caller(1, "K1ABC", 0)],
+    );
+    given.hand_on(&mut page);
+    let two = ["HB9BLA W9XYZ FN42", "HB9BLA K1ABC FN42"];
+    assert_waiting(&mut page, &two, &two);
+
+    ranks_again(&mut station, 4, &[caller(1, "K1ABC", 0)]);
+    given.hand_on(&mut page);
+    let last = ["HB9BLA K1ABC FN42"];
+    assert_waiting(&mut page, &last, &last);
+    ranks_again(&mut station, 4, &[]);
+    given.hand_on(&mut page);
+    assert_waiting(&mut page, &[], &[]);
+}
+
+// A caller of the period shown who has his answer must not keep the top line: the operator would call
+// him again.
+// Proves: TC-010-044
+#[test]
+fn the_last_caller_who_leaves_the_period_shown_stands_among_those_without_a_rank() {
+    let given = ForThePage::default();
+    let mut station = given.station(station_base(A));
+    let mut page = open_base();
+    let mut unranked = ranked(3, "G4XYZ F5AAA 73", T0);
+    (unranked.rank, unranked.result_kind) = (None, None);
+    let list = [caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0), unranked];
+    ranks(&mut station, 0, &list);
+    given.hand_on(&mut page);
+    let all = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62", "G4XYZ F5AAA 73"];
+    assert_waiting(&mut page, &all, &[]);
+
+    // He has left, and ranking has dropped the messages of the period.
+    ranks_again(&mut station, 0, &[]);
+    given.hand_on(&mut page);
+    let shown = page.texts(&format!("{} [data-column=\"message\"]", rows("received")));
+    assert_eq!(shown.len(), 3, "the period keeps its rows: {shown:?}");
+    assert_eq!(shown[0], all[1], "the row with a rank stands above his");
+}
+
+// After receive began anew two rows can have the same message number: the double-click must call the
+// station of the row clicked, not the other one.
+// Proves: TC-010-044
+#[test]
+fn a_double_click_names_the_row_clicked_where_two_sources_gave_the_same_message_number() {
+    let given = ForThePage::default();
+    let mut station = given.station(station_base(A));
+    let mut page = open_base();
+    ranks(&mut station, 0, &[caller(1, "K1ABC", 0)]);
+    station.new_source();
+    ranks(
+        &mut station,
+        2,
+        &[caller(1, "K1ABC", 0), cq(1, "DL1XYZ", 2)],
+    );
+    given.hand_on(&mut page);
+    let both = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62"];
+    assert_waiting(&mut page, &both, &[both[0]]);
+    let earlier = format!("{}[data-earlier]", rows("received"));
+    let now = format!("{}:not([data-earlier])", rows("received"));
+    page.double_click(&earlier);
+    page.double_click(&now);
+    let posts = page.posts();
+    let chosen = posts.iter().filter(|post| post.name == "station_chosen");
+    let named = chosen.map(|post| match post.station_act() {
+        StationAct::StationChosen(chosen) => {
+            let row = chosen.ranked_message;
+            (row.source, row.message_number)
+        }
+        other => panic!("a StationChosen: {other:?}"),
+    });
+    assert_eq!(named.collect::<Vec<_>>(), [(1, 1), (2, 1)]);
 }
 
 // A later page needs the same stations to call after an empty update and a transmission.

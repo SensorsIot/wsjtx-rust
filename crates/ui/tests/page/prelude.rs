@@ -263,9 +263,9 @@ pub mod fit {
 
     use crate::prelude::*;
     use crate::tc_010_021_frame::detached_and_kept;
-    use wsjt_rust_auto::{NextStation, WaitReason};
+    use wsjt_rust_auto::WaitReason;
     use wsjt_rust_bandpicture::{HearingCondition, OtherStationHearing};
-    use wsjt_rust_qso::{LeaveCount, StartRefusal};
+    use wsjt_rust_qso::LeaveCount;
     use wsjt_rust_radiocontroller::{AudioCondition, RadioNotReady};
     use wsjt_rust_ranking::{ContestTally, RankedMessage};
     use wsjt_rust_settings::contest_table;
@@ -935,7 +935,7 @@ pub mod fit {
     pub type Coming = (&'static str, fn(&mut Page, Window));
 
     /// Every line below the buttons, a result of the station and one of the shack, and the six problems.
-    pub const COMING: [Coming; 7] = [
+    pub const COMING: [Coming; 6] = [
         ("the notice of a QSO logged", |page, _| {
             page.item(A, logged_item("K1ABC"));
         }),
@@ -971,14 +971,6 @@ pub mod fit {
                 );
             },
         ),
-        ("the next station", |page, _| {
-            // At its longest: the reason of the most words, and a callsign of 11 characters.
-            let next = NextStation {
-                callsign: "PJ4/KA1AB/P".into(),
-                start_refusal: Some(StartRefusal::CallsignsNotSendable),
-            };
-            page.station(A, vec![StationValue::NextStation(Some(next))]);
-        }),
         ("the limit of the Hound", |page, _| {
             page.station(A, vec![StationValue::HoundLimitReached(true)]);
         }),
@@ -1004,7 +996,6 @@ pub mod fit {
                 StationValue::WaitReason(None),
                 StationValue::LeaveCount(None),
                 StationValue::CqPauseLeft(None),
-                StationValue::NextStation(None),
                 StationValue::HoundLimitReached(false),
             ],
         );
@@ -1026,7 +1017,7 @@ pub mod fit {
         let missing = texts_of(window.run(
             page,
             "const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); const missing = []; \
-             for (const name of ['auto', 'next_station', 'hound_limit', 'logged', 'result', 'strategy', 'contest', 'late', 'heard']) { \
+             for (const name of ['auto', 'hound_limit', 'logged', 'result', 'strategy', 'contest', 'late', 'heard']) { \
                const e = ui.querySelector(`[data-text=\"${name}\"]`); \
                if (!e || !shows(e) || e.textContent.trim() === '') missing.push(name); } \
              const lost = ui.querySelector('[data-value=\"reception_report_lost\"]'); \

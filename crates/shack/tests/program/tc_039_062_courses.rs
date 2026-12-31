@@ -3,11 +3,12 @@
 //! `common::course` checks at each step.
 
 use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
+use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode, SettingChange,
 };
-use wsjt_rust_ui::{StationValue, StationValueName};
+use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
 use crate::common::adif::field;
 use crate::common::course::{contest_with_serial, rst_for, Course, Other};
@@ -41,8 +42,8 @@ fn works_called(course: &mut Course, other: &Other, cq: &Signal, also: &[Signal]
     let report = course.report_for(&cq.text);
     course.hears_all(&with(other.says("-10"), also));
     course.sends(&format!("{call} K1ABC R{report}"));
-    course.hears_all(&with(other.says("RR73"), also));
     course.logs(call);
+    course.hears_all(&with(other.says("RR73"), also));
     course.sends(&format!("{call} K1ABC 73"));
 }
 
@@ -77,8 +78,8 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
 }
 
 // Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
-// a CQ meant for another continent. Of two that answer its own CQ it must take the stronger one, who
-// else goes away.
+// a CQ meant for another continent. Of two that answer its own CQ it must take the stronger one first,
+// who else goes away, and then the other.
 // Proves: TC-039-062
 #[test]
 fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
@@ -145,6 +146,8 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     course.hears_all(&[ANSWERS_WEAKLY.calls(), ANSWERS.calls()]);
     is_heard_weaker(&course, &ANSWERS_WEAKLY, &ANSWERS);
     works_caller(&mut course, &ANSWERS, &[]);
+    course.hears_all(&[ANSWERS.says("73")]);
+    works_caller(&mut course, &ANSWERS_WEAKLY, &[]);
     course.sets_auto(false);
     course.ends();
 }
@@ -241,6 +244,45 @@ pub fn left_for(course: &Course, other: &Other, leave_reason: LeaveReason) {
     );
 }
 
+/// The operator has put this station on the ignore list to have no QSO with it.
+#[track_caller]
+pub fn ignores(course: &Course, other: &Other) {
+    let ignore = IgnoreCommand {
+        ignore_entry: other.callsign.into(),
+        ignore: true,
+    };
+    let answer = course
+        .program
+        .station_act(A, StationAct::IgnoreCommand(ignore));
+    assert!(taken(&answer), "the ignore list: {answer:?}");
+}
+
+/// Else a station the operator wants no QSO with gets one as soon as nobody else is there.
+// Proves: TC-039-062
+#[test]
+fn an_ignored_caller_is_never_called_though_the_station_called_is_silent_and_nobody_else_calls() {
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    const IGNORED: Other = Other::new("K6XYZ", "CM95", 700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    ignores(&course, &IGNORED);
+    course.sets_auto(true);
+    course.hears_all(&[SILENT.cq(""), IGNORED.calls()]);
+    for _ in 0..4 {
+        course.sends(&format!("{} K1ABC FN42", SILENT.callsign));
+        course.hears_all(&[IGNORED.calls()]);
+    }
+    course.sends_nothing(1);
+    given_up(&course, &SILENT);
+    for _ in 0..2 {
+        course.hears_all(&[IGNORED.calls()]);
+        course.sends_nothing(1);
+    }
+    course.ends();
+}
+
 // A contest log with a serial used twice or left out costs the operator points.
 // Proves: TC-039-062
 #[test]
@@ -324,8 +366,8 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
     course.sets_auto(false);
     let report = course.report_for("CQ W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC R{report}"));
-    course.hears_all(&[ANSWERS.says("RR73"), NEXT.cq("")]);
     course.logs(ANSWERS.callsign);
+    course.hears_all(&[ANSWERS.says("RR73"), NEXT.cq("")]);
     course.sends("W9XYZ K1ABC 73");
     for _ in 0..2 {
         course.hears_all(&[NEXT.cq("")]);
@@ -614,8 +656,8 @@ fn a_station_that_has_answered_is_not_left_when_it_then_works_another() {
     course.sends(&answer);
     course.hears_all(&[WORKS_ANOTHER.sends("W6ABC JA1ABC -10"), NEXT.cq("")]);
     course.sends(&answer);
-    course.hears_all(&[WORKS_ANOTHER.says("RR73")]);
     course.logs(WORKS_ANOTHER.callsign);
+    course.hears_all(&[WORKS_ANOTHER.says("RR73")]);
     course.sends("JA1ABC K1ABC 73");
     course.sets_auto(false);
     course.ends();

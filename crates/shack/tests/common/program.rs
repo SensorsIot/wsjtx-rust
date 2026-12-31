@@ -39,7 +39,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowThreadProcessId, SendMessageW, WM_CLOSE, WM_ENDSESSION,
     WM_QUERYENDSESSION,
 };
-use wsjt_rust_auto::{DropNextStation, NextStation};
 use wsjt_rust_bandpicture::reception_report_link::{COLLECTOR_HOST, COLLECTOR_PORT};
 use wsjt_rust_bandpicture::{BuiltInRoots, NameResolutionSeam, PSKSpotLink, PskSpotsSeam};
 use wsjt_rust_qso::{
@@ -4220,17 +4219,32 @@ impl TestProgram {
         })
     }
 
-    /// The station the page shows as Auto's next one.
-    pub fn next_station(&self, letter: StationLetter) -> Option<NextStation> {
-        match self.station_value(letter, StationValueName::NextStation) {
-            Some(StationValue::NextStation(next)) => next,
-            other => panic!("nextStation given: {other:?}"),
-        }
-    }
-
-    /// The operator presses the Cancel beside the next station.
-    pub fn drop_next_station(&self, letter: StationLetter) -> ActAnswer {
-        self.station_act(letter, StationAct::DropNextStation(DropNextStation))
+    /// The rows on top of the lists of the period that starts then, in the order in which the lists
+    /// were given: each with the reference by which the page names it.
+    pub fn top_rows(
+        &self,
+        letter: StationLetter,
+        period_start_ms: i64,
+    ) -> Vec<(RankedMessage, RankedMessageRef)> {
+        let shown = self.seen();
+        let tops = shown.iter().filter_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedList(list)
+                    if list.period_decoded.period_start_ms == period_start_ms =>
+                {
+                    let top = list.ranked_messages.first()?;
+                    let named = RankedMessageRef {
+                        source: *sourced.sources.first()?,
+                        message_number: top.decoded_message.message_number,
+                        dxpedition_addressee: top.dxpedition_addressee,
+                    };
+                    Some((top.clone(), named))
+                }
+                _ => None,
+            },
+            _ => None,
+        });
+        tops.collect()
     }
 
     /// The operator clicks once on a row of station A of this callsign.

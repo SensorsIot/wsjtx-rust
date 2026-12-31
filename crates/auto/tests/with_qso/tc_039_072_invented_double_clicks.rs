@@ -6,15 +6,16 @@
 //! down until nothing more can be left out.
 //!
 //! What the rules expect comes from the operator's acts and the messages on the air. It is held
-//! against what the parts give: the message to send and the QSO's other station, the refusal of a
-//! double-click, and nextStation and waitReason, by which the page says why not. That these two are
-//! true is judged by the air too.
+//! against what the parts give: the message to send, the QSO's other station and its end, and the
+//! refusal of a double-click.
 //!
-//! A change of band shows only as a list off the band of the strategy, without the rows of before:
-//! the QSO of this Bench stays on its dial frequency.
+//! A list is made as ranking makes it: the callers who wait in the QSO first, the strongest before
+//! the others, then the CQs the course gives a rank. A change of band shows only as a list off the
+//! band of the strategy, without the rows of before: the QSO of this Bench stays on its dial
+//! frequency.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +27,7 @@ use wsjt_rust_settings::OperatingMode;
 
 use crate::bench::shack::real::RealSettings;
 use crate::bench::{
-    self, cq_keys, heard, keys, standard, Asked, Bench, Heard, How, Odd, AS_EVER, HIS, OTHER, OWN,
+    self, cq_keys, heard, keys, standard, Bench, Heard, How, Odd, AS_EVER, HIS, OTHER, OWN,
 };
 
 const COURSES: u64 = 2000;
@@ -39,19 +40,21 @@ const ANOTHER: &str = "JA1XX";
 const LEAVE_CALLS: usize = 3;
 
 // The rules, as a failure prints them.
+const AT_ONCE: &str = "a double-click has the station called at once, whatever runs, or is refused";
 const NEXT: &str = "the next transmission after a double-click goes to the station double-clicked \
-                    last, once an answered QSO is finished";
-const LOST: &str =
-    "a double-click has the station called, or the operator is given the reason why \
-                    not";
-const REFUSED: &str = "only the 73 of the station logged last is refused";
-const WAITS: &str = "the next station waits only for an answered QSO to end or for what the wait \
-                     reason says, and is then called";
-const FINISHED: &str = "while Auto is on, a QSO whose station has answered is finished first";
-const KEPT: &str = "a station the operator chose, or that is called when Auto is switched on, is \
-                    called until he answers or is given up";
-const ANSWER: &str = "an answer that waits for the station logged last goes out before Auto calls \
-                      anybody or CQ";
+                    last";
+const REFUSED: &str =
+    "a double-click is refused exactly when the last message of the station is a \
+                       73 to the shack";
+const UNTOUCHED: &str = "a refused double-click leaves what runs alone";
+const LEFT: &str = "without an act of the operator a station is left only once his period after a \
+                    transmission to him brought nothing new, or his QSO has ended";
+const CALLER: &str = "only a station that waits for an answer takes the place of another";
+const LIMIT: &str = "a station the operator chose is called until he sends something new, signs \
+                     off or is given up at the limit";
+const BY_HAND: &str = "with Auto off and no CQ by hand nobody is called but by a double-click";
+const WAITS: &str = "off the bands of the strategy, and only there, Auto calls nobody by itself \
+                     and gives the reason";
 
 /// A rule that does not hold, and what was seen.
 struct Broken {
@@ -96,9 +99,9 @@ struct Said {
     station: usize,
     says: Says,
     report_db: i32,
-    /// Ranking gives it a rank; one to another station never gets one.
+    /// Ranking gives his CQ a rank.
     ranked: bool,
-    /// Its place among the like ones of the list.
+    /// Its place among the CQs of the list.
     place: u64,
 }
 
@@ -124,7 +127,6 @@ enum Does {
     AutoOff,
     Halt,
     Cq,
-    Cancel,
     Band,
 }
 
@@ -204,8 +206,7 @@ impl Dice {
             58..=71 => Does::AutoOn,
             72..=79 => Does::AutoOff,
             80..=85 => Does::Halt,
-            86..=89 => Does::Cq,
-            90..=92 => Does::Cancel,
+            86..=91 => Does::Cq,
             _ => Does::Band,
         }
     }
@@ -296,27 +297,57 @@ fn has_report(said: &str) -> bool {
     report.starts_with(['+', '-'])
 }
 
+/// Whether a message to the shack asks for another answer than the last one sent to him. RR73 or RRR
+/// does for certain only after the shack's R and report: before that it depends on whether his
+/// report was received, which no rule here speaks of.
+fn asks_for_another(said: &str, sent: Option<Step>) -> bool {
+    let answer = match step(said) {
+        Step::Call => Step::Report,
+        Step::Report => Step::RogerReport,
+        Step::RogerReport => Step::Roger,
+        Step::Roger => return sent == Some(Step::RogerReport),
+        Step::SeventyThree => return false,
+    };
+    sent != Some(answer)
+}
+
+/// The steps of a QSO; another report value is the same step, and RRR is the step of RR73.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Step {
+    Call,
+    Report,
+    RogerReport,
+    Roger,
+    SeventyThree,
+}
+
+fn step(said: &str) -> Step {
+    match said {
+        "73" => Step::SeventyThree,
+        "RRR" | "RR73" => Step::Roger,
+        said if has_report(said) && said.starts_with('R') => Step::RogerReport,
+        said if has_report(said) => Step::Report,
+        _ => Step::Call,
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // A course played.
 
-/// Whether the station of the QSO has answered the shack.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Answered {
-    No,
-    /// His 73 alone, at a call: an answer only where an earlier QSO with him goes on by it
-    /// ('CL-010-34'), of which no rule here speaks.
-    May,
-    Yes,
-}
-
-/// The QSO with a station.
+/// The station of the QSO, since it was called.
 #[derive(Debug, Clone, Copy)]
 struct Running {
     station: usize,
-    answered: Answered,
-    /// The operator chose him, or he was called when Auto was switched on.
-    kept: bool,
-    calls: usize,
+    /// The operator double-clicked him for it.
+    by_operator: bool,
+    /// The transmissions to him since something new came from him.
+    tries: usize,
+    /// Something was sent to him.
+    sent: bool,
+    /// His last message since the last transmission asks for another answer than that one.
+    fresh: bool,
+    /// His period after the last transmission brought nothing new.
+    quiet: bool,
 }
 
 /// To whom the message to send goes.
@@ -329,10 +360,8 @@ enum To {
 /// What the parts are judged after.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum After {
-    /// Something that ends no choice of the operator.
+    /// Something that is no choice of the operator.
     AnyEvent,
-    /// The start of a transmission.
-    Transmission,
     /// A double-click that was taken, Halt QSO or the operator's CQ.
     NewChoice,
 }
@@ -340,34 +369,40 @@ enum After {
 /// What occurred, in words, and how often.
 type Occurred = BTreeMap<&'static str, usize>;
 
+/// A message of a period with what the course says of its place in the list.
+type Row = (Said, DecodedMessage);
+
 struct Play<'a> {
     course: &'a Course,
     b: Bench,
-    /// The station double-clicked last, until the next transmission to him, a reason why not or an
-    /// act of the operator that ends the choice.
+    /// The station double-clicked last, until the next transmission to him, his 73 or an act of the
+    /// operator that ends the choice.
     chosen: Option<usize>,
     running: Option<Running>,
-    /// Whose repeat the message to send answers, without a QSO.
-    answer: Option<usize>,
-    calls_cq: bool,
-    /// The message to the shack or to others that the operator clicked for the QSO that begins.
-    clicked_to_shack: bool,
+    /// A CQ was called since the last Halt QSO.
+    cq_called: bool,
     /// Each station's messages the lists still show, the newest last.
     rows: [Vec<DecodedMessage>; 3],
+    /// The last message of each that is no CQ.
+    last: [Option<String>; 3],
+    /// Whether the newest message of each is a 73 to the shack.
+    signed_off: [bool; 3],
     /// The shack's last message to each station that went out.
     ours: [Option<String>; 3],
-    /// The stations logged.
-    logged: BTreeSet<usize>,
+    /// Its step, also after a change of band.
+    sent: [Option<Step>; 3],
     off_band: bool,
     /// A change of band falls in this period: nothing of it is decoded.
     band_changed: bool,
     on_air: bool,
-    /// The messages of the last list, in its order.
-    listed: Vec<Heard>,
+    /// The period of the last list with its messages.
+    listed: Option<(i64, Vec<Row>)>,
     /// A list still to come, with its period.
-    late: Option<(i64, Vec<Heard>)>,
-    /// What the log said last of the message to send and of the next station.
-    shown: (Option<String>, Option<String>),
+    late: Option<(i64, Vec<Row>)>,
+    /// Who waited in the last list.
+    waited: Vec<String>,
+    /// What the log said last of the message to send.
+    shown: Option<String>,
     occurred: Occurred,
     /// The course in plain words.
     log: Vec<String>,
@@ -406,18 +441,19 @@ impl<'a> Play<'a> {
             b,
             chosen: None,
             running: None,
-            answer: None,
-            calls_cq: false,
-            clicked_to_shack: false,
+            cq_called: false,
             rows: Default::default(),
+            last: Default::default(),
+            signed_off: [false; 3],
             ours: Default::default(),
-            logged: BTreeSet::new(),
+            sent: [None; 3],
             off_band: false,
             band_changed: false,
             on_air: false,
-            listed: Vec::new(),
+            listed: None,
             late: None,
-            shown: (None, None),
+            waited: Vec::new(),
+            shown: None,
             occurred: Occurred::new(),
             log: Vec::new(),
         }
@@ -448,35 +484,31 @@ impl<'a> Play<'a> {
         })
     }
 
-    /// The station that waits for his call, by nextStation without a refusal.
-    fn waiting(&self) -> Option<usize> {
-        let next = self.b.next_station()?;
-        let waits = next.start_refusal.is_none();
-        station(&next.callsign).filter(|_| waits)
+    /// Who waits for an answer in the QSO, the strongest first.
+    fn waiting(&self) -> Vec<DecodedMessage> {
+        let shack = self.b.shack.borrow();
+        let callers = shack.qso.waiting_callers().into_iter();
+        let mut callers: Vec<_> = callers.map(|caller| caller.received_message).collect();
+        callers.sort_by_key(|message| (-message.snr_db, message.message_number));
+        callers
     }
 
-    fn is_logged_last(&self, s: usize) -> bool {
-        self.b.logged_last().as_deref() == Some(CALLS[s])
+    fn sends(&self) -> String {
+        match self.b.to_send() {
+            Some(text) => format!("\"{text}\" is to be sent"),
+            None => "nothing is to be sent".into(),
+        }
     }
 
-    /// The message to send and the next station, in the words of the log where they have changed.
     fn log_what_is_shown(&mut self) {
         let text = self.b.to_send();
-        let next = self.b.next_station().map(|next| match next.start_refusal {
-            None => format!("{} waits as the next station", next.callsign),
-            Some(reason) => format!("{} is shown as refused: {reason:?}", next.callsign),
-        });
-        if self.shown.0 != text {
+        if self.shown != text {
             self.says(match &text {
                 Some(text) => format!("  -> to be sent now: \"{text}\""),
                 None => "  -> nothing is to be sent now".into(),
             });
+            self.shown = text;
         }
-        if self.shown.1 != next {
-            let none = || "no next station is shown".into();
-            self.says(format!("  -> {}", next.clone().unwrap_or_else(none)));
-        }
-        self.shown = (text, next);
     }
 
     // The rules.
@@ -484,104 +516,91 @@ impl<'a> Play<'a> {
     /// Judges what the parts have made of an event.
     fn judge(&mut self, after: After) -> Holds {
         self.log_what_is_shown();
-        let (ends, asked) = (self.b.ends(), self.b.asked());
-        let to = self.to();
+        let ends = self.b.ends();
+        self.b.asked();
         let other = self.b.other().and_then(|other| station(&other));
-        let text = self.b.to_send();
-        let sends = || match &text {
-            Some(text) => format!("\"{text}\" is to be sent"),
-            None => "nothing is to be sent".into(),
-        };
-
-        // An answer to a repeat has no other station of a QSO ('CL-010-42').
-        let answer = match (to, other) {
-            (Some(To::Station(s)), None) => Some(s),
-            _ => None,
-        };
-        let answer_before = self.answer;
-        if let (Some(s), After::AnyEvent) = (answer_before, after) {
-            hold(answer == Some(s), ANSWER, || {
-                format!("the answer to {} waited, and now {}", CALLS[s], sends())
-            })?;
-        }
+        let to = self.to();
+        let sends = self.sends();
+        let own_act = after == After::NewChoice;
 
         let before = self.running;
         let goes_on = ends.is_empty() && before.map(|running| running.station) == other;
-        if let (Some(running), false, false) = (before, goes_on, after == After::NewChoice) {
-            let call = CALLS[running.station];
-            let may_go =
-                !running.kept || running.answered != Answered::No || running.calls >= LEAVE_CALLS;
-            hold(may_go, KEPT, || {
-                format!(
-                    "{call} was called {} times, and now {}",
-                    running.calls,
-                    sends()
-                )
-            })?;
-            let is_displaced = ends.is_empty() && running.answered == Answered::Yes;
-            hold(!is_displaced, FINISHED, || {
-                format!("the QSO with {call} had not ended, and now {}", sends())
-            })?;
-        }
         let begins = other.filter(|_| !goes_on);
-        let running = match begins {
-            None => before.filter(|_| goes_on && other.is_some()),
-            Some(s) => {
-                let of_auto = asked.iter().rev().find_map(|asked| match asked {
-                    Asked::Call(text) if parts(text).1 == CALLS[s] => Some(parts(text).0 == OWN),
-                    _ => None,
-                });
-                let by_itself = of_auto.is_none() && after != After::NewChoice;
-                self.saw_if(by_itself, "a station that answers a CQ is called by itself");
-                // Who is called without Auto and without a double-click answers the operator's CQ.
-                let to_shack = by_itself || of_auto.unwrap_or(self.clicked_to_shack);
-                Some(Running {
-                    station: s,
-                    answered: match to_shack {
-                        true => Answered::Yes,
-                        false => Answered::No,
-                    },
-                    kept: self.chosen == Some(s),
-                    calls: 0,
-                })
-            }
-        };
-
-        let next = self.b.next_station();
-        let waiting = self.waiting();
-        if let Some(s) = self.chosen {
-            let refusal = next.as_ref().filter(|next| next.callsign == CALLS[s]);
-            let refusal = refusal.and_then(|next| next.start_refusal);
-            let is_completed =
-                ends.contains(&true) && before.is_some_and(|running| running.station == s);
-            if let Some(reason) = refusal {
-                hold(self.is_logged_last(s), REFUSED, || {
-                    format!("{} is refused after his wait: {reason:?}", CALLS[s])
+        if let (Some(running), false, false) = (before, goes_on, own_act) {
+            let call = CALLS[running.station];
+            if ends.is_empty() {
+                hold(running.quiet, LEFT, || {
+                    format!("{call} is left, and {sends}")
                 })?;
-                self.chosen = None;
-                self.saw("the next station is shown with a refusal");
-            } else if is_completed && waiting != Some(s) {
-                // Nothing is left to send to him: the QSO is in the log.
-                self.chosen = None;
+                self.saw_if(
+                    begins.is_some(),
+                    "a waiting caller takes the place of a station that sends nothing new",
+                );
+                self.saw_if(
+                    begins.is_some() && running.by_operator,
+                    "a waiting caller takes the place of a station the operator chose",
+                );
+                if let Some(s) = begins {
+                    let last = self.last[s].as_deref().map(parts);
+                    let is_caller = last.is_some_and(|(to, _, said)| to == OWN && said != "73");
+                    hold(is_caller, CALLER, || {
+                        format!("{} takes the place of {call}", CALLS[s])
+                    })?;
+                }
+            } else if ends.contains(&true) {
+                self.saw("a QSO ends: logged");
             } else {
-                let begins_answer = answer.filter(|_| answer != answer_before);
-                let begins_cq = to == Some(To::Cq) && !self.calls_cq;
-                let another = |begun: Option<usize>| begun.is_some_and(|begun| begun != s);
-                let gives_way = another(begins) || another(begins_answer) || begins_cq;
-                hold(!gives_way || after == After::NewChoice, NEXT, || {
-                    format!("{} was double-clicked last, and now {}", CALLS[s], sends())
+                let signed_off = self.signed_off[running.station];
+                // The shack's 73 ends the QSO after his RR73, also where he never got a report.
+                let has_ended = self.sent[running.station] == Some(Step::SeventyThree);
+                let has_ended = has_ended || signed_off;
+                let may_go = !running.by_operator || has_ended || running.tries >= LEAVE_CALLS;
+                hold(may_go, LIMIT, || {
+                    format!("{call} was called {} times, and {sends}", running.tries)
                 })?;
-                let is_seen = to == Some(To::Station(s)) || waiting == Some(s);
-                hold(is_seen, LOST, || {
-                    let call = CALLS[s];
-                    format!(
-                        "{call} is neither called nor shown as the next station, and no refusal \
-                         was given; {}",
-                        sends()
-                    )
-                })?;
+                self.saw(match signed_off {
+                    true => "a QSO ends: signed off",
+                    false => "a QSO ends: given up",
+                });
             }
         }
+        if let (Some(s), false) = (begins, own_act) {
+            let is_auto_on = self.b.is_auto_on();
+            hold(is_auto_on || self.cq_called, BY_HAND, || {
+                format!("{} is called: {sends}", CALLS[s])
+            })?;
+            hold(!is_auto_on || !self.off_band, WAITS, || {
+                format!("{} is called: {sends}", CALLS[s])
+            })?;
+            self.saw_if(
+                !is_auto_on,
+                "a caller after a CQ by hand is called by itself",
+            );
+        }
+        self.saw_if(
+            before.is_some() && own_act && begins.is_none() && !goes_on,
+            "a QSO ends: halted",
+        );
+
+        self.running = match begins {
+            None => before.filter(|_| goes_on && other.is_some()),
+            Some(station) => Some(Running {
+                station,
+                by_operator: self.chosen == Some(station),
+                tries: 0,
+                sent: false,
+                fresh: false,
+                quiet: false,
+            }),
+        };
+        if let Some(s) = self.chosen {
+            let is_called = to == Some(To::Station(s));
+            let rule = if own_act { AT_ONCE } else { NEXT };
+            hold(is_called, rule, || {
+                format!("{} was double-clicked last, and {sends}", CALLS[s])
+            })?;
+        }
+        self.cq_called |= to == Some(To::Cq);
 
         let wait_reason = self.b.wait_reason();
         let is_true =
@@ -589,51 +608,64 @@ impl<'a> Play<'a> {
         hold(is_true, WAITS, || {
             format!("the wait reason is {wait_reason:?}, and the band is one of the strategy")
         })?;
-        if let Some(s) = waiting {
-            let for_qso = running
-                .is_some_and(|running| running.station != s && running.answered != Answered::No);
-            hold(for_qso || wait_reason.is_some(), WAITS, || {
-                format!("{} waits for nothing: {}", CALLS[s], sends())
-            })?;
-            self.saw_if(for_qso, "the next station waits for an answered QSO");
-            self.saw_if(
-                wait_reason.is_some(),
-                "the next station waits for the wait reason",
-            );
-        }
+        self.saw_if(wait_reason.is_some(), "Auto waits off the bands");
 
-        if let Some(ended) = before.filter(|_| !ends.is_empty()) {
-            if ends.contains(&true) {
-                self.logged.insert(ended.station);
-                self.saw("a QSO ends: logged");
-            } else if after == After::NewChoice {
-                self.saw("a QSO ends: halted");
-            } else {
-                self.saw("a QSO ends: given up");
-            }
-            let is_called = self.chosen.is_some() && self.chosen == begins;
-            self.saw_if(is_called, "the next station is called after his wait");
-        }
-        self.running = running;
-        self.answer = answer;
-        self.calls_cq = to == Some(To::Cq);
-        if !ends.is_empty() && !self.listed.is_empty() {
-            return self.lists_again(before);
+        let has_left = {
+            let waiting = self.waiting();
+            let waits = |call: &String| waiting.iter().any(|m| parts(&m.content).1 == call);
+            !self.waited.iter().all(waits)
+        };
+        if has_left || (!ends.is_empty() && self.listed.is_some()) {
+            return self.lists_again(before.filter(|_| !ends.is_empty()));
         }
         Ok(())
     }
 
-    /// Ranking gives its last list again at the end of a QSO, whose station has no rank in it now.
+    /// Ranking gives its last list again at the end of a QSO, whose station has no rank in it now,
+    /// and when a caller has left.
     fn lists_again(&mut self, ended: Option<Running>) -> Holds {
-        let from = |heard: &Heard| station(parts(&heard.message.content).1);
-        for heard in &mut self.listed {
-            if from(heard) == ended.map(|ended| ended.station) {
-                heard.ranked = false;
-            }
+        let Some((start, mut rows)) = self.listed.take() else {
+            self.waited.clear();
+            return Ok(());
+        };
+        for (said, _) in &mut rows {
+            said.ranked &= Some(said.station) != ended.map(|ended| ended.station);
         }
-        self.listed.sort_by_key(|heard| !heard.ranked);
         self.says("the last list comes again");
-        self.b.list_again(self.listed.clone());
+        self.gives_list(start, rows)
+    }
+
+    /// The list of these messages, made as ranking makes it at this moment.
+    fn gives_list(&mut self, start: i64, rows: Vec<Row>) -> Holds {
+        let callers = self.waiting();
+        self.waited = callers
+            .iter()
+            .map(|message| parts(&message.content).1.into())
+            .collect();
+        let mut others = rows.clone();
+        others.retain(|(_, message)| {
+            let is_same = |c: &DecodedMessage| c.message_number == message.message_number;
+            !callers.iter().any(is_same)
+        });
+        let is_ranked = |(said, message): &Row| said.ranked && parts(&message.content).0 == "CQ";
+        others.sort_by_key(|row| (!is_ranked(row), row.0.place, row.0.station));
+        let others = others.into_iter().map(|row| Heard {
+            ranked: is_ranked(&row),
+            ..heard(row.1)
+        });
+        let listed: Vec<Heard> = callers.into_iter().map(heard).chain(others).collect();
+        let ranked = listed.iter().filter(|heard| heard.ranked);
+        let ranked: Vec<&str> = ranked.map(|h| h.message.content.as_str()).collect();
+        self.says(match ranked.is_empty() {
+            true => "the list comes, without anybody to call".into(),
+            false => format!("the list comes, from the top: {ranked:?}"),
+        });
+        let how = How {
+            off_band: self.off_band,
+            ..AS_EVER
+        };
+        self.listed = Some((start, rows));
+        self.b.ranks(start, &listed, how);
         self.judge(After::AnyEvent)
     }
 
@@ -672,9 +704,6 @@ impl<'a> Play<'a> {
                 let chosen = self.chosen.is_some();
                 self.saw_if(chosen, "Auto on between a double-click and the first call");
                 self.b.switch_auto_on();
-                if let Some(running) = &mut self.running {
-                    running.kept = true;
-                }
                 self.judge(After::AnyEvent)
             }
             Does::AutoOff if is_auto_on => {
@@ -682,27 +711,22 @@ impl<'a> Play<'a> {
                 self.saw("Auto switched off");
                 let chosen = self.chosen.is_some();
                 self.saw_if(chosen, "Auto off between a double-click and the first call");
-                self.lets_the_waiting_go();
                 self.b.switch_auto_off();
                 self.judge(After::AnyEvent)
             }
             Does::Halt => {
                 self.says("the operator halts the QSO");
                 self.chosen = None;
-                self.b.halt_qso();
+                self.cq_called = false;
+                self.b.operator_halts();
                 self.judge(After::NewChoice)
             }
             Does::Cq if !is_auto_on => {
                 self.says("the operator calls CQ");
                 self.chosen = None;
+                self.cq_called = true;
                 self.b.operator_calls_cq();
                 self.judge(After::NewChoice)
-            }
-            Does::Cancel if is_auto_on => {
-                self.says("the operator cancels the next station");
-                self.lets_the_waiting_go();
-                self.b.operator_cancels();
-                self.judge(After::AnyEvent)
             }
             // The radio controller refuses it while Auto is on, something is to be sent or the
             // station is on the air.
@@ -722,14 +746,7 @@ impl<'a> Play<'a> {
                 self.ours = Default::default();
                 self.judge(After::AnyEvent)
             }
-            Does::AutoOn | Does::AutoOff | Does::Cq | Does::Cancel | Does::Band => Ok(()),
-        }
-    }
-
-    /// The choice of a station that waits ends; one whose call has begun goes on.
-    fn lets_the_waiting_go(&mut self) {
-        if self.chosen.is_some() && self.chosen == self.waiting() {
-            self.chosen = None;
+            Does::AutoOn | Does::AutoOff | Does::Cq | Does::Band => Ok(()),
         }
     }
 
@@ -740,8 +757,6 @@ impl<'a> Play<'a> {
         let Some(message) = row.or(rows.last()).cloned() else {
             return Ok(());
         };
-        let (to, _, said) = parts(&message.content);
-        let to_shack = to == OWN;
         let is_auto_on = self.b.is_auto_on();
         let place = match click.list {
             List::BandActivity => "Band Activity",
@@ -758,68 +773,48 @@ impl<'a> Play<'a> {
             (List::RxFrequency, true) => "a double-click in Rx Frequency while Auto is on",
         });
         let running = self.running;
-        let his = running.filter(|running| running.station == s);
-        let is_logged_last = self.is_logged_last(s);
-        let is_repeat = is_logged_last && to_shack && his.is_none();
-        let to_send_before = self.b.to_send();
-
-        if let Some(refused) = self.b.double_click(&message) {
-            let reason = refused.reason;
-            self.says(format!("  -> refused: {reason:?}"));
-            self.saw("a double-click refused at once");
-            hold(is_repeat && said == "73", REFUSED, || {
-                format!("the double-click on {} is refused: {reason:?}", CALLS[s])
+        let sends_before = self.sends();
+        let other_before = self.b.other();
+        let refused = self.b.double_click(&message);
+        let expected = self.signed_off[s];
+        hold(refused.is_some() == expected, REFUSED, || {
+            let reason = refused.as_ref().map(|refused| refused.reason);
+            format!("the refusal of {} is {reason:?}", CALLS[s])
+        })?;
+        if let Some(refused) = refused {
+            self.says(format!("  -> refused: {:?}", refused.reason));
+            self.saw("a double-click refused");
+            self.saw_if(running.is_some(), "a double-click refused while a QSO runs");
+            let sends = self.sends();
+            let is_same = sends == sends_before && self.b.other() == other_before;
+            hold(is_same, UNTOUCHED, || {
+                format!("{sends_before} before it, and now {sends}")
             })?;
             return self.judge(After::AnyEvent);
         }
 
-        let waiting = self.waiting();
-        let answered = running.map_or(Answered::No, |running| running.answered);
-        if is_auto_on && answered == Answered::Yes {
-            hold(self.b.to_send() == to_send_before, FINISHED, || {
-                let was = to_send_before.clone().unwrap_or_default();
-                let now = self.b.to_send().unwrap_or("nothing".into());
-                format!("\"{was}\" was to be sent, and at the double-click it is {now}")
-            })?;
-            self.saw("a double-click while an answered QSO runs and Auto is on");
-        }
+        let another = running.filter(|running| running.station != s);
         self.saw_if(
-            !is_auto_on && running.is_some(),
-            "a double-click while a QSO runs in manual",
+            running.is_some() && another.is_none(),
+            "a double-click on the station being worked",
         );
-        // The QSO with him that runs fulfils it, and whoever waits stays.
-        let keeps_waiting = waiting.is_some() && waiting == self.chosen && waiting != Some(s);
-        let is_worked = match his.map(|his| his.answered) {
-            Some(Answered::Yes) => true,
-            Some(Answered::May) => keeps_waiting,
-            Some(Answered::No) | None => false,
-        };
-        if is_auto_on && is_worked {
-            self.saw("a double-click on the station being worked while Auto is on");
-            return self.judge(After::AnyEvent);
-        }
-
-        self.saw_if(is_repeat, "a double-click on the repeat after a logged QSO");
         self.saw_if(
-            self.logged.contains(&s) && !is_logged_last,
-            "a double-click on a station worked before",
+            another.is_some() && is_auto_on,
+            "a double-click while a QSO with another runs and Auto is on",
         );
+        self.saw_if(
+            another.is_some() && !is_auto_on,
+            "a double-click while a QSO with another runs in manual",
+        );
+        self.saw_if(
+            is_auto_on && self.b.wait_reason().is_some(),
+            "a double-click while Auto waits off the bands",
+        );
+        let has_waited = self.waited.iter().any(|call| call == CALLS[s]);
+        self.saw_if(has_waited, "a double-click on a waiting caller");
         self.chosen = Some(s);
-        if waiting != Some(s) {
-            self.running = None;
-            self.clicked_to_shack = to_shack;
-        }
-        self.judge(After::NewChoice)?;
-        if let (Some(Answered::May), Some(running)) =
-            (his.map(|his| his.answered), &mut self.running)
-        {
-            // Whether it began anew is not seen where the QSO with him ran on.
-            running.answered = match running.answered {
-                Answered::No => Answered::May,
-                answered => answered,
-            };
-        }
-        Ok(())
+        self.running = None;
+        self.judge(After::NewChoice)
     }
 
     // What happens on the air.
@@ -829,31 +824,25 @@ impl<'a> Play<'a> {
         self.says(format!("{OWN} sends \"{text}\""));
         let to = station(parts(text).0);
         if let Some(s) = self.chosen {
-            if to == Some(s) {
-                self.chosen = None;
-                self.saw("the station double-clicked last is called");
-            } else {
-                let is_answered = |running: Running| {
-                    Some(running.station) == to && running.answered != Answered::No
-                };
-                // The operator is given the wait reason, and what runs goes on as long as it holds.
-                let is_explained = self.waiting() == Some(s) && self.b.wait_reason().is_some();
-                let may_go_on = is_explained || self.running.is_some_and(is_answered);
-                hold(may_go_on, NEXT, || {
-                    format!("{} was double-clicked last", CALLS[s])
-                })?;
-            }
+            hold(to == Some(s), NEXT, || {
+                format!("{} was double-clicked last", CALLS[s])
+            })?;
+            self.chosen = None;
+            self.saw("the station double-clicked last is called");
         }
         if let Some(s) = to {
             self.ours[s] = Some(text.into());
-            if let Some(running) = &mut self.running {
-                running.calls += usize::from(running.station == s);
+            self.sent[s] = Some(step(parts(text).2));
+            if let Some(running) = self.running.as_mut().filter(|r| r.station == s) {
+                running.tries += 1;
+                running.sent = true;
+                running.fresh = false;
+                running.quiet = false;
             }
         }
-        self.saw_if(self.answer.is_some(), "an answer to a repeat goes out");
         self.on_air = true;
         self.b.transmission_starts(text, start);
-        self.judge(After::Transmission)
+        self.judge(After::AnyEvent)
     }
 
     /// What a station that copied the shack's last message to it sends.
@@ -893,59 +882,44 @@ impl<'a> Play<'a> {
         })
     }
 
-    /// A message of a station is decoded.
-    fn decodes(&mut self, s: usize, message: DecodedMessage, start: i64) -> Holds {
+    /// A message of a station is decoded; it as the parts got it.
+    fn decodes(
+        &mut self,
+        s: usize,
+        message: DecodedMessage,
+        start: i64,
+    ) -> Result<DecodedMessage, Broken> {
         /// The messages of a station that the lists still show.
         const ROWS: usize = 3;
         self.says(format!("{} sends \"{}\"", CALLS[s], message.content));
         let (to, _, said) = parts(&message.content);
-        if let Some(running) = &mut self.running {
-            if running.station == s && to == OWN {
-                running.answered = match (said, running.answered) {
-                    ("73", Answered::No) => Answered::May,
-                    ("73", answered) => answered,
-                    _ => Answered::Yes,
-                };
+        self.signed_off[s] = to == OWN && said == "73";
+        if to != "CQ" {
+            self.last[s] = Some(message.content.clone());
+            let is_new = to == OWN && asks_for_another(said, self.sent[s]);
+            if let Some(running) = self.running.as_mut().filter(|r| r.station == s) {
+                if is_new {
+                    running.tries = 0;
+                    running.quiet = false;
+                }
+                // His last message decides, also where he went back a step before he was answered.
+                running.fresh = is_new || (running.fresh && to != OWN);
             }
+        }
+        // His 73 ends the choice: nothing is left to send to him.
+        if self.signed_off[s] && self.chosen == Some(s) {
+            self.chosen = None;
+            self.saw("a 73 from a station chosen before he is called");
         }
         let works_another = self.running.is_some_and(|r| r.station == s) && to == ANOTHER;
         self.saw_if(works_another, "a station called works somebody else");
         let message = self.b.hears(start, message);
-        self.rows[s].push(message);
+        self.rows[s].push(message.clone());
         if self.rows[s].len() > ROWS {
             self.rows[s].remove(0);
         }
-        self.judge(After::AnyEvent)
-    }
-
-    /// The list of a period comes.
-    fn lists(&mut self, start: i64, listed: Vec<Heard>) -> Holds {
-        let ranked = listed.iter().filter(|heard| heard.ranked);
-        let ranked: Vec<&str> = ranked.map(|h| h.message.content.as_str()).collect();
-        self.says(match ranked.is_empty() {
-            true => "the list comes, without anybody to call".into(),
-            false => format!("the list comes, from the top: {ranked:?}"),
-        });
-        if let (Some(top), true) = (ranked.first(), self.b.is_auto_on()) {
-            let (to, from, _) = parts(top);
-            let from = station(from);
-            let is_left_alone = self.running.is_some_and(|running| {
-                running.kept
-                    && running.answered == Answered::No
-                    && to == OWN
-                    && from != Some(running.station)
-            });
-            let waits = self.answer.is_some() && self.answer != from;
-            self.saw_if(is_left_alone, CALLER);
-            self.saw_if(waits, "somebody Auto may call while an answer waits");
-        }
-        let how = How {
-            off_band: self.off_band,
-            ..AS_EVER
-        };
-        self.b.ranks(start, &listed, how);
-        self.listed = listed;
-        self.judge(After::AnyEvent)
+        self.judge(After::AnyEvent)?;
+        Ok(message)
     }
 
     fn period(&mut self, n: usize, period: &Period) -> Holds {
@@ -958,8 +932,8 @@ impl<'a> Play<'a> {
         self.judge(After::AnyEvent)?;
         self.acts(period, Moment::Start)?;
 
-        let own_is_odd = self.b.shack.borrow().values.borrow().own_parity == Odd;
-        let text = self.b.to_send().filter(|_| own_is_odd == is_odd);
+        let own_is_odd = |b: &Bench| b.shack.borrow().values.borrow().own_parity == Odd;
+        let text = self.b.to_send().filter(|_| own_is_odd(&self.b) == is_odd);
         if text.is_some() && period.no_start {
             self.says(format!("{OWN} misses its period"));
         }
@@ -967,8 +941,8 @@ impl<'a> Play<'a> {
         if let Some(text) = &text {
             self.transmits(text, start)?;
         }
-        if let Some((of, listed)) = self.late.take() {
-            self.lists(of, listed)?;
+        if let Some((of, rows)) = self.late.take() {
+            self.gives_list(of, rows)?;
         }
         self.b.to(start + length * 4 / 10);
         self.judge(After::AnyEvent)?;
@@ -979,46 +953,31 @@ impl<'a> Play<'a> {
         self.judge(After::AnyEvent)?;
         // While it transmits the shack hears nothing.
         let is_deaf = text.is_some() || self.band_changed;
-        let mut heard_now = Vec::new();
+        let mut rows = Vec::new();
         for said in period.says.iter().filter(|_| !is_deaf) {
             if self.course.odd[said.station] == is_odd {
-                let message = self.message(said, said.says);
-                heard_now.extend(message.map(|message| (*said, message)));
+                if let Some(message) = self.message(said, said.says) {
+                    rows.push((*said, self.decodes(said.station, message, start)?));
+                }
             }
         }
-        let is_silent = self.running.is_some_and(|running| {
-            let mut others = heard_now.iter();
-            running.calls > 0
-                && self.course.odd[running.station] == is_odd
-                && others.all(|(said, _)| said.station != running.station)
-        });
-        self.saw_if(is_silent && !is_deaf, "a station called is silent");
-        let mut listed = Vec::new();
-        for (said, message) in heard_now {
-            self.decodes(said.station, message, start)?;
-            let message = self.rows[said.station].last().expect("decoded").clone();
-            let to = parts(&message.content).0;
-            let ranked = said.ranked && to != ANOTHER;
-            // As ranking orders them: those with a rank first, of these the callers.
-            let place = (!ranked, to != OWN, said.place, said.station);
-            listed.push((
-                place,
-                Heard {
-                    ranked,
-                    ..heard(message)
-                },
-            ));
+        if let Some(running) = &mut self.running {
+            // Only the periods in which the shack does not transmit are his.
+            let is_his = own_is_odd(&self.b) != is_odd;
+            running.quiet |= is_his && running.sent && !running.fresh;
         }
+        self.saw_if(
+            self.running.is_some_and(|running| running.quiet),
+            "a station called sends nothing new",
+        );
         self.b.end_period(start);
         self.judge(After::AnyEvent)?;
         self.acts(period, Moment::BeforeList)?;
-        listed.sort_by_key(|(place, _)| *place);
-        let listed = listed.into_iter().map(|(_, heard)| heard).collect();
         if period.late_list {
             self.says("the list of this period comes late");
-            self.late = Some((start, listed));
+            self.late = Some((start, rows));
         } else {
-            self.lists(start, listed)?;
+            self.gives_list(start, rows)?;
         }
         self.acts(period, Moment::End)
     }
@@ -1058,10 +1017,9 @@ fn played(course: &Course) -> Played {
 // The kinds that must occur.
 
 const TWO_CLICKS: &str = "two double-clicks directly after each other";
-const CALLER: &str = "a caller at the top while the station kept has not answered";
 
 /// The kinds the AcceptanceCriteria list, and the outcomes without which a rule judges nothing.
-const KINDS: [&str; 39] = [
+const KINDS: [&str; 38] = [
     "a double-click in Band Activity in manual",
     "a double-click in Band Activity while Auto is on",
     "a double-click in Rx Frequency in manual",
@@ -1076,28 +1034,27 @@ const KINDS: [&str; 39] = [
     "Auto switched off",
     "Auto on between a double-click and the first call",
     "Auto off between a double-click and the first call",
-    "a double-click while a QSO runs in manual",
-    "a double-click while an answered QSO runs and Auto is on",
-    "a double-click on the station being worked while Auto is on",
+    "a double-click while a QSO with another runs in manual",
+    "a double-click while a QSO with another runs and Auto is on",
+    "a double-click on the station being worked",
+    "a double-click on a waiting caller",
+    "a double-click while Auto waits off the bands",
+    "a double-click refused",
+    "a double-click refused while a QSO runs",
     "a QSO ends: logged",
     "a QSO ends: given up",
+    "a QSO ends: signed off",
     "a QSO ends: halted",
-    "a station called is silent",
+    "a station called sends nothing new",
     "a station called works somebody else",
-    "a double-click on a station worked before",
-    "a double-click on the repeat after a logged QSO",
+    "a waiting caller takes the place of a station that sends nothing new",
+    "a waiting caller takes the place of a station the operator chose",
     "a change to a band that is not one of the strategy",
     "a change to a band of the strategy",
     "the station double-clicked last is called",
-    "a double-click refused at once",
-    "the next station waits for an answered QSO",
-    "the next station waits for the wait reason",
-    "the next station is called after his wait",
-    "the next station is shown with a refusal",
-    CALLER,
-    "somebody Auto may call while an answer waits",
-    "an answer to a repeat goes out",
-    "a station that answers a CQ is called by itself",
+    "a 73 from a station chosen before he is called",
+    "Auto waits off the bands",
+    "a caller after a CQ by hand is called by itself",
     "a course in FT8",
     "a course in FT4",
     "a course in which Auto calls CQ when idle",
@@ -1185,7 +1142,7 @@ fn report(rule: &str, number: u64, times: usize) -> String {
 
 // The operator relies on a double-click: the shack must call nobody else in its place, and must not
 // drop it without a word. Whatever the stations do and whether Auto is on, the station he chose last
-// is the next one called, or he is given the reason why not.
+// is called at once, or he is told that this station has nothing left to answer.
 // Proves: TC-039-072
 #[test]
 fn whatever_happens_the_station_double_clicked_last_is_the_next_one_called_or_a_reason_is_given() {

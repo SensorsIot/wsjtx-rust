@@ -376,20 +376,26 @@ impl qso::RandomSeam for Ends {
 // Auto.
 
 impl auto::QsoSeam for Ends {
-    fn call_station(&mut self, received: rk::band_picture::DecodedMessage) -> Option<StartRefused> {
+    fn call_station(
+        &mut self,
+        received: rk::band_picture::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
         let heard = self.0.heard.borrow();
         let same = |m: &&bp::DecodedMessage| m.message_number == received.message_number;
         let received_message = heard.iter().find(same).expect("a message heard").clone();
-        self.at_qso(|q| q.call_station(qso::CallStation { received_message }))
+        self.at_qso(|q| {
+            q.call_station(qso::CallStation {
+                received_message,
+                chosen_by_operator,
+            })
+        })
     }
     fn start_cq(&mut self, start_cq: qso::StartCQ) -> Option<StartRefused> {
         self.at_qso(|q| q.start_cq(start_cq))
     }
     fn qso_active(&self) -> bool {
         self.at_qso(|q| q.qso_in_progress())
-    }
-    fn answer_waiting(&self) -> bool {
-        self.at_qso(|q| q.answer_waiting())
     }
     fn tx_offset_kept(&self) -> bool {
         self.at_qso(|q| q.tx_offset_kept())
@@ -471,8 +477,6 @@ impl auto::StationSeam for Ends {
 impl auto::JournalSeam for Ends {
     fn wait_reason_changed(&mut self, _: Option<auto::WaitReason>) {}
     fn auto_start(&mut self, _: auto::AutoStart) {}
-    fn next_station_waits(&mut self, _: auto::NextStationWaits) {}
-    fn next_station_dropped(&mut self, _: auto::NextStationDropped) {}
 }
 
 // The station.
@@ -859,8 +863,8 @@ impl Station {
                         station: seam(),
                         journal: seam(),
                     }));
-                } else if let Some(mut auto) = self.auto.take() {
-                    self.calls_qso(|_| auto.switched_off());
+                } else {
+                    self.auto = None;
                 }
             }
             StationValue::OperatingMode => {
@@ -968,7 +972,12 @@ impl Station {
                 auto.station_chosen(StationChosen { ranked_message });
             });
         } else {
-            self.at_qso(|q| q.call_station(qso::CallStation { received_message }));
+            self.at_qso(|q| {
+                q.call_station(qso::CallStation {
+                    received_message,
+                    chosen_by_operator: true,
+                })
+            });
         }
         self.hand_on();
     }
@@ -982,8 +991,6 @@ impl Station {
     }
 
     pub fn halt_qso(&mut self) {
-        // The StationUI drops the station that waits before it, at whose end Auto would call him.
-        self.at_auto(|auto| auto.drop_next_station(auto::DropNextStation));
         self.at_qso(|q| q.halt_qso(qso::HaltQSO));
         self.hand_on();
     }

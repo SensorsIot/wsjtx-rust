@@ -194,7 +194,6 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::LeaveCount(None),
         StationValue::CqPauseLeft(None),
         StationValue::TxChoice(None),
-        StationValue::NextStation(None),
         StationValue::UdpConditions(Vec::new()),
         StationValue::ActualDialFrequency(Some(14_074_000.0)),
         StationValue::ValueNotSetBack(false),
@@ -445,8 +444,13 @@ pub fn sourced(item: StationItem) -> SourcedItem {
         | StationItem::RankedList(_) => Some(1),
         _ => None,
     };
+    let sources = match &item {
+        StationItem::RankedList(list) => vec![1; list.ranked_messages.len()],
+        _ => Vec::new(),
+    };
     SourcedItem {
         source,
+        sources,
         hidden: false,
         item,
     }

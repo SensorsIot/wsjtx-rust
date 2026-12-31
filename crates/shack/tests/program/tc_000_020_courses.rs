@@ -111,8 +111,8 @@ fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_
     course.hears_all(&[ONE.sends("K2DEF W9XYZ -10")]);
     let report = course.report_for(&cq);
     course.sends(&format!("W9XYZ K2DEF R{report}"));
-    course.hears_all(&[ONE.sends("K2DEF W9XYZ RR73")]);
     course.logs(ONE.callsign);
+    course.hears_all(&[ONE.sends("K2DEF W9XYZ RR73")]);
     course.sends("W9XYZ K2DEF 73");
     let both = WorkedThisBandAndOperatingMode;
     heard_as(&course, both, both);

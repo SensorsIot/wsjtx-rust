@@ -6,14 +6,13 @@ use common::*;
 use wsjt_rust_ranking::band_picture::{
     DecodedMessage, MessageFamily, PayloadFields, RTTYRoundupFields,
 };
-use wsjt_rust_ranking::qso::{
-    Activity, KeptCallsign, LeaveReason, Leaving, QSOExchange, QSOExchangeKind,
-};
+use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::settings::{
     Continent, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, HighlightClass,
     HighlightEntry, MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key,
     RegionKind, WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
 };
+use wsjt_rust_ranking::shack_log::StationLoggedLast;
 use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand, RankedList, RankedMessage,
     RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute, StationAttribute,
@@ -49,12 +48,13 @@ fn ignore(entry: &str) -> IgnoreCommand {
     }
 }
 
-// A late weak reply must take the same top place for Auto and the operator ahead of a wanted CQ.
+// Who called and has no answer must stand before a wanted CQ, the strongest first, also under a
+// strategy that puts distance first and when he called a period ago; else he is forgotten.
 // Proves: TC-097-031
 #[test]
 fn caller_wanted_and_candidates_share_one_order() {
     let mut setup = Setup::default();
-    setup.keys.order = vec![Key::Snr];
+    setup.keys.order = vec![Key::Distance];
     setup.keys.worked_before_thing = vec![
         WorkedBeforeThing::GridKey,
         WorkedBeforeThing::CallsignKey,
@@ -65,42 +65,60 @@ fn caller_wanted_and_candidates_share_one_order() {
     b.settings(SettingsAttribute::WantedList, |s| {
         s.wanted = vec![wanted("K*"), wanted("K1ABC"), wanted("JA1XYZ")]
     });
+    b.period(vec![calls("JA1XYZ", "PM95").snr(-13)]);
     let list = b.period(vec![
         free_text("HB9BLA 73"),
-        cq("DL1ABC", Some("JO51")).snr(2),
-        cq("PY1ABC", Some("GG66")).snr(6),
         cq("F1ABC", Some("JN18")).snr(6),
+        cq("DL1ABC", Some("JO62")).snr(2),
+        cq("PY1ABC", Some("GG66")).snr(-15),
         cq("K1ABC", None).snr(-19),
-        report("JA1XYZ").snr(-28),
+        calls("VE1XYZ", "FN84").snr(-13),
+        calls("DL1XYZ", "JO51").snr(5),
         cq(SHACK_CALL, None).snr(12),
     ]);
     assert_eq!(
         order(&list),
         [
-            "HB9BLA JA1XYZ -10",
+            "HB9BLA DL1XYZ JO51",
+            "HB9BLA JA1XYZ PM95",
+            "HB9BLA VE1XYZ FN84",
             "CQ K1ABC",
             "CQ PY1ABC GG66",
+            "CQ DL1ABC JO62",
             "CQ F1ABC JN18",
-            "CQ DL1ABC JO51",
             "CQ HB9BLA",
             "HB9BLA 73"
-        ]
+        ],
+        "the strongest caller, at the same SNR the farther one, though he called a period before"
     );
     let rows = &list.ranked_messages;
     assert_eq!(
         rows.iter().map(|r| r.rank).collect::<Vec<_>>(),
-        [Some(0), Some(1), Some(2), Some(3), Some(4), None, None]
+        [
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(4),
+            Some(5),
+            Some(6),
+            None,
+            None
+        ]
     );
-    assert_eq!(rows[0].result_kind, Some(Kind::CallsOwnCallsign));
-    assert_eq!(rows[0].why.as_deref(), Some("calls my call"));
-    assert_eq!(rows[1].result_kind, Some(Kind::Wanted));
-    assert_eq!(rows[1].why.as_deref(), Some("wanted (K1ABC)"));
+    for caller in &rows[..3] {
+        assert_eq!(caller.result_kind, Some(Kind::CallsOwnCallsign));
+        assert_eq!(caller.why.as_deref(), Some("calls my call"));
+    }
+    assert_eq!(rows[1].decoded_message.period_start_ms, T0);
+    assert_eq!(rows[3].result_kind, Some(Kind::Wanted));
+    assert_eq!(rows[3].why.as_deref(), Some("wanted (K1ABC)"));
     assert_eq!(
-        rows[2].why.as_deref(),
+        rows[4].why.as_deref(),
         Some("new DXCC, call, grid on 20m FT8")
     );
-    assert_eq!(rows[5].why.as_deref(), Some("my own message"));
-    assert_eq!(rows[6].why.as_deref(), Some("names no other station"));
+    assert_eq!(rows[7].why.as_deref(), Some("my own message"));
+    assert_eq!(rows[8].why.as_deref(), Some("names no other station"));
 }
 
 // Among the stations that do not call the shack the operator's first criterion must decide even when
@@ -335,10 +353,11 @@ fn ignore_list_refuses_changes_without_losing_an_entry() {
     );
 }
 
-// A repeated report must not start another QSO while a changed reply can still reach us.
+// A station just left must not be called on its next CQ, but one that calls the shack and waits must
+// not be held back by the pause; and the pause must end when it says, or the station stays lost.
 // Proves: TC-097-032
 #[test]
-fn retry_pause_follows_the_ended_qso_to_its_exact_boundary() {
+fn retry_pause_follows_the_ended_qso_to_its_exact_boundary_and_holds_no_waiting_caller_back() {
     let mut b = Bench::new();
     b.settings(SettingsAttribute::OperatingStrategies, |s| {
         s.operating_strategies[0].auto_keys.retry_minutes = 1
@@ -346,8 +365,8 @@ fn retry_pause_follows_the_ended_qso_to_its_exact_boundary() {
     b.station(StationAttribute::OtherCallsign, |s| {
         s.other = Some("K1ABC".into())
     });
-    let first = b.period(vec![report("K1ABC"), cq("DL1ABC", None)]);
-    assert_eq!(order(&first)[0], "HB9BLA K1ABC -10");
+    let first = b.period(vec![cq("K1ABC", None), cq("DL1ABC", None)]);
+    assert_eq!(order(&first)[0], "CQ K1ABC");
     b.station(StationAttribute::OtherCallsign, |s| s.other = None);
     let again = b.last_list();
     assert_eq!(order(&again)[0], "CQ DL1ABC");
@@ -356,16 +375,15 @@ fn retry_pause_follows_the_ended_qso_to_its_exact_boundary() {
     b.settings(SettingsAttribute::OperatingStrategies, |s| {
         s.operating_strategies[0].auto_keys.retry_minutes = 0
     });
-    let repeat = b.period(vec![
-        report("K1ABC"),
-        std_fields(call(SHACK_CALL), call("K1ABC"), exch_grid("FN42")),
-    ]);
-    assert_eq!(order(&repeat)[0], "HB9BLA K1ABC FN42");
+    let repeat = b.period(vec![cq("K1ABC", None), calls("K1ABC", "FN42")]);
+    let caller = &repeat.ranked_messages[0];
+    assert_eq!(caller.decoded_message.content, "HB9BLA K1ABC FN42");
     assert_eq!(
-        repeat.ranked_messages[0].result_kind,
-        Some(Kind::CallsOwnCallsign)
+        (caller.rank, caller.result_kind),
+        (Some(0), Some(Kind::CallsOwnCallsign))
     );
     assert_eq!(repeat.ranked_messages[1].rank, None);
+    b.answered("K1ABC");
     b.station(StationAttribute::OperatingMode, |s| {
         s.mode = OperatingMode::Ft4
     });
@@ -440,35 +458,23 @@ fn a_station_left_for_another_has_no_rank_while_it_works_several_at_once_and_one
     }
 }
 
-// The last station can get a missed answer without trapping Auto in a string of repeat QSOs.
+// The station logged last must not be called on its CQ, or Auto works it again and again; but one
+// who waits for an answer gets it, and leaves the top as soon as he has it.
 // Proves: TC-097-032
 #[test]
-fn last_logged_and_unfinished_calls_have_different_endings() {
+fn who_waits_has_a_rank_though_logged_last_until_he_is_answered_and_no_other_message_to_the_shack_has(
+) {
     let mut setup = Setup::default();
     setup.keys.skip_worked = Some(false);
     let mut b = Bench::start(setup);
     b.settings(SettingsAttribute::WantedList, |s| {
         s.wanted.push(wanted("K1ABC"))
     });
-    b.station.borrow_mut().kept = vec![
-        KeptCallsign {
-            callsign: "K1ABC".into(),
-            was_logged: true,
-            answers: Some(2),
-            grid_locator: None,
-        },
-        KeptCallsign {
-            callsign: "DL1ABC".into(),
-            was_logged: false,
-            answers: None,
-            grid_locator: None,
-        },
-    ];
+    b.station.borrow_mut().logged_last = Some(logged_last("K1ABC"));
     let end = |from, word| std_fields(call(SHACK_CALL), call(from), exch_roger(word));
     let list = b.period(vec![
         cq("K1ABC", None),
         end("K1ABC", "RR73"),
-        end("K1ABC", "73"),
         end("DL1ABC", "73"),
         end("JA1ABC", "RR73"),
     ]);
@@ -476,24 +482,43 @@ fn last_logged_and_unfinished_calls_have_different_endings() {
         ranked(&list, "CQ K1ABC").why.as_deref(),
         Some("worked on this band and in this mode")
     );
+    assert_eq!(ranked(&list, "CQ K1ABC").rank, None);
     assert_eq!(ranked(&list, "HB9BLA K1ABC RR73").rank, Some(0));
-    assert_eq!(ranked(&list, "HB9BLA DL1ABC 73").rank, Some(1));
-    assert_eq!(ranked(&list, "HB9BLA K1ABC 73").rank, None);
-    assert_eq!(ranked(&list, "HB9BLA JA1ABC RR73").rank, None);
-    b.station.borrow_mut().kept[0].answers = Some(3);
-    let finished = b.period(vec![report("K1ABC"), end("K1ABC", "RR73")]);
-    assert!(finished.ranked_messages.iter().all(|r| r.rank.is_none()));
-    b.station.borrow_mut().activity = Activity::Hound;
+    assert_eq!(ranked(&list, "HB9BLA JA1ABC RR73").rank, Some(1));
+    assert_eq!(ranked(&list, "HB9BLA DL1ABC 73").rank, None);
+    let before = b.lists().len();
+    b.answered("K1ABC");
+    assert_eq!(b.lists().len(), before + 1, "the period is given again");
+    let again = b.last_list();
+    assert_eq!(ranked(&again, "HB9BLA K1ABC RR73").rank, None);
+    assert_eq!(ranked(&again, "HB9BLA JA1ABC RR73").rank, Some(0));
+    {
+        let mut station = b.station.borrow_mut();
+        station.waiting.clear();
+        station.activity = Activity::Hound;
+    }
     let hound = b.period(vec![
         report("K1ABC"),
         dxpedition("W1AW", SHACK_CALL, "KH1/KH7Z", -12),
+        end("JA1ABC", "RR73"),
     ]);
+    assert_eq!(ranked(&hound, "HB9BLA JA1ABC RR73").rank, None);
     assert_eq!(hound.ranked_messages[0].rank, Some(0));
     assert_eq!(
         hound.ranked_messages[1].result_kind,
         Some(Kind::CallsOwnCallsign)
     );
     assert_eq!(hound.ranked_messages[2].rank, None);
+}
+
+/// This station as the one logged last, on the band and in the mode the bench starts in.
+fn logged_last(callsign: &str) -> StationLoggedLast {
+    StationLoggedLast {
+        callsign: callsign.into(),
+        band: "20m".into(),
+        operating_mode: OperatingMode::Ft8,
+        grid_locator: None,
+    }
 }
 
 /// The colour of a row and the class it stands for, which belong together: both or neither.
@@ -707,15 +732,9 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
             .push(rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42"))
     });
     assert_eq!(shown(&b, K1ABC), worked, "his QSO is in the log");
-    let logged_last = KeptCallsign {
-        callsign: "K1ABC".into(),
-        was_logged: true,
-        answers: None,
-        grid_locator: None,
-    };
     b.station(StationAttribute::OtherCallsign, |s| {
         s.other = None;
-        s.kept = vec![logged_last.clone()];
+        s.logged_last = Some(logged_last("K1ABC"));
     });
     assert_eq!(b.ranking.retry_pauses().len(), 1);
     assert_eq!(shown(&b, K1ABC), worked, "the QSO has ended");
@@ -735,18 +754,12 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
         (Some(0), Some(Kind::Wanted), Some("wanted (DL1ABC)"))
     );
 
-    // The QSO names the station logged last on the band of that QSO alone.
-    b.station(StationAttribute::Band, |s| {
-        s.band = Some("40m".into());
-        s.kept.clear();
-    });
+    // The station logged last is it on the band of that QSO alone.
+    b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     b.period(vec![cq("K1ABC", Some("FN42"))]);
     assert_eq!(shown(&b, K1ABC), green, "not worked on 40m");
 
-    b.station(StationAttribute::Band, |s| {
-        s.band = Some("20m".into());
-        s.kept = vec![logged_last];
-    });
+    b.station(StationAttribute::Band, |s| s.band = Some("20m".into()));
     b.settings(SettingsAttribute::OperatingStrategies, |s| {
         s.operating_strategies[0].ranking_keys.skip_worked = Some(false)
     });
@@ -967,6 +980,7 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
         .operator_alert_history()
         .iter()
         .any(|a| a.callsign == "JA2ABC"));
+    b.answered("JA1ABC");
 
     b.settings(SettingsAttribute::WantedList, |s| {
         s.wanted.push(wanted("JA1ABC"))
@@ -1156,7 +1170,8 @@ fn filters_explain_region_signal_country_state_and_cq_target() {
     assert_eq!(later.ranked_messages[0].why.as_deref(), Some("state list"));
 }
 
-// Clearing old notices must neither repeat a routine alert nor silence a fresh call to the shack.
+// Clearing old notices must neither repeat a routine alert nor silence a fresh call to the shack, and
+// a caller who waits must not ring at every period until he is answered.
 // Proves: TC-042-009
 #[test]
 fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
@@ -1190,7 +1205,23 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
     assert_eq!(alerts[0].id, 2);
     assert!(alerts[1..].iter().all(|a| a.calls_own_station
         && a.sound == Some(wsjt_rust_ranking::settings::OperatorAlertSound::OldPhone)));
+    // He waits and is listed again in each period, without another message of his; and a 73 needs no
+    // answer.
+    for messages in [
+        Vec::new(),
+        vec![std_fields(
+            call(SHACK_CALL),
+            call("DL1ABC"),
+            exch_roger("73"),
+        )],
+    ] {
+        let list = b.period(messages);
+        assert_eq!(order(&list)[0], "HB9BLA K1ABC -10");
+        assert_eq!(list.ranked_messages[0].rank, Some(0));
+        assert_eq!(b.ranking.operator_alert_history().len(), 3, "no other ring");
+    }
     b.station(StationAttribute::OtherCallsign, |s| {
+        s.waiting.clear();
         s.other = Some("K1ABC".into())
     });
     b.period(vec![report("K1ABC")]);

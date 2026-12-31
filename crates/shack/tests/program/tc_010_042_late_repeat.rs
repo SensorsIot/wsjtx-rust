@@ -3,6 +3,7 @@
 //! among it, `common::course` checks.
 
 use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_settings::StationLetter::A;
 
 use crate::common::course::Course;
 use crate::common::program::{RadioSetup, Start, OTHER};
@@ -34,5 +35,7 @@ fn a_repeat_more_than_30_minutes_after_the_logged_qso_is_answered_at_the_double_
     course.hears("K1ABC W9XYZ R-10");
     course.double_clicks("K1ABC W9XYZ R-10");
     course.sends(rr73);
+    let told = course.program.in_log_already(A);
+    assert!(told.is_empty(), "no second QSO was made: {told:?}");
     course.ends();
 }

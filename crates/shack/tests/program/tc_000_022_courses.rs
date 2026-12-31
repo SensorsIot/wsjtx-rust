@@ -134,19 +134,18 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
     let report = course.report_for(&TOP.cq("").text);
     course.sends(&our_call(&TOP));
     course.hears_all(&[TOP.says("-10"), chosen_cq.clone()]);
+    finishes(&mut course, &TOP, &report, std::slice::from_ref(&chosen_cq));
+    course.hears_all(std::slice::from_ref(&chosen_cq));
     let before_the_click = course.program.clock.now();
     course.double_clicks(&chosen_cq.text);
     let after_the_click = course.program.clock.now();
-    course.next_is(Some(UNRANKED.callsign));
-    finishes(&mut course, &TOP, &report, std::slice::from_ref(&chosen_cq));
-    course.hears_all(std::slice::from_ref(&chosen_cq));
     works(&mut course, &UNRANKED, &[]);
     course.sets_auto(false);
 
     let his_73 = UNRANKED.says("73");
     course.hears_all(std::slice::from_ref(&his_73));
     let answer = course.double_click_answer(&his_73.text);
-    assert!(!taken(&answer), "a 73 of a logged QSO: {answer:?}");
+    assert!(!taken(&answer), "a 73 gets no answer: {answer:?}");
 
     course.starts_cq();
     course.sends(CQ);
@@ -180,6 +179,13 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
             &["sent", &top_cq_call],
             &["transmission ended", "message", "ran to end"],
             &["heard", "K1ABC N5KO -10"],
+            &["sent", &top_report],
+            &["heard", "K1ABC N5KO RR73"],
+            &[
+                "QSO with N5KO ended",
+                "completed",
+                "handed to the shack log",
+            ],
             &["asked", "double-click", &chosen_cq.text, "taken"],
         ],
     );
@@ -193,14 +199,6 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         click,
         "A",
         &[
-            &["DK5AB", "waits", "N5KO"],
-            &["sent", &top_report],
-            &["heard", "K1ABC N5KO RR73"],
-            &[
-                "QSO with N5KO ended",
-                "completed",
-                "handed to the shack log",
-            ],
             &["Auto calls DK5AB", "chosen by the operator"],
             &["sent", &our_call(&UNRANKED)],
             &[
@@ -214,7 +212,7 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
                 "double-click",
                 &his_73.text,
                 "refused",
-                "already logged",
+                "nothing to answer",
             ],
             &["asked", "CQ", "taken"],
             &["transmitter on", "message"],
@@ -227,7 +225,7 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         "A",
         &[
             &["heard", &ANSWERS.calls().text],
-            &["CQ ended", "a station answers it"],
+            &["CQ ended", "a station answers"],
             &["the program calls W9XYZ", "he answers the CQ"],
         ],
     );

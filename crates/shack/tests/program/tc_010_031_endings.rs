@@ -1,4 +1,4 @@
-//! TC-010-031 'A QSO or a CQ ended, and nothing sent after it': its endings, on the assembled
+//! TC-010-031 'A QSO or a CQ ended, and whom the station still calls': its endings, on the assembled
 //! program with TestFakes at the OutsideThings and the test's clock. What holds in every one,
 //! `common::course` checks at each step.
 
@@ -11,6 +11,7 @@ use wsjt_rust_ui::{StationValue, StationValueName};
 use crate::common::course::{Course, Other};
 use crate::common::program::{period_ms, RadioSetup, Start, TestProgram, OTHER, STEP_MS};
 use crate::common::TestFolder;
+use crate::tc_039_062_courses::works_caller;
 
 const CQ: &str = "CQ K1ABC FN42";
 const HIS_CQ: &str = "CQ W9XYZ EN37";
@@ -338,10 +339,48 @@ fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_dou
 
     course.hears(HIS_REPORT);
     course.double_clicks(HIS_REPORT);
-    course.begins(&our_report(&course, HIS_REPORT));
+    course.begins(&report);
     course.run(1000);
     course.halts_qso();
     course.transmission_ends();
+    course.ends();
+}
+
+/// Else Auto calls the station again that the operator has just halted, since it still repeats; or a
+/// station that goes on with the QSO after all stays without an answer.
+// Proves: TC-010-031
+#[test]
+fn with_auto_on_a_halted_station_that_repeats_is_not_called_but_another_caller_and_him_at_his_next_step(
+) {
+    const HALTED: Other = Other::new(OTHER, "EN37", 1200.0);
+    /// Weaker than the one halted.
+    const CALLER: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("N5KO", "EM12", 1700.0)
+    };
+
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |_| ());
+    course.sets_auto(true);
+    course.hears_all(&[HALTED.calls()]);
+    let report = course.report_for(&HALTED.calls().text);
+    let to_the_halted = format!("W9XYZ K1ABC {report}");
+    course.sends(&to_the_halted);
+    course.hears_all(&[HALTED.calls()]);
+    course.sends(&to_the_halted);
+    course.hears_all(&[HALTED.calls()]);
+    course.halts_qso();
+    course.sends_nothing(1);
+
+    course.hears_all(&[HALTED.calls(), CALLER.calls()]);
+    works_caller(&mut course, &CALLER, &[HALTED.calls()]);
+    course.hears_all(&[CALLER.says("73")]);
+    course.sends_nothing(1);
+
+    course.hears_all(&[HALTED.says("R-10")]);
+    course.logs(HALTED.callsign);
+    course.sends("W9XYZ K1ABC RR73");
+    assert!(course.program.auto_on(A), "Auto stays on");
     course.ends();
 }
 

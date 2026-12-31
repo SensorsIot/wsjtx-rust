@@ -189,8 +189,8 @@ fn pressed_in_a_call_and_after_an_answer(by: By) {
         course.sends(&format!("W9XYZ K1ABC R{report}"));
         went_out_at(&course, HIM.hz, KEPT);
     }
-    course.hears_all(&[HIM.says("RR73")]);
     course.logs(HIM.callsign);
+    course.hears_all(&[HIM.says("RR73")]);
     course.sends("W9XYZ K1ABC 73");
     went_out_at(&course, HIM.hz, KEPT);
 
@@ -223,8 +223,8 @@ fn pressed_in_a_call_and_after_an_answer(by: By) {
         course.hears_all(&[NEXT.says("-10")]);
     }
     course.sends(&format!("N5KO K1ABC R{report}"));
-    course.hears_all(&[NEXT.says("RR73")]);
     course.logs(NEXT.callsign);
+    course.hears_all(&[NEXT.says("RR73")]);
     course.sends("N5KO K1ABC 73");
     went_out_at(&course, NEXT.hz, "pressed after his answer");
     assert_eq!(course.program.auto_on(A), by == By::Auto, "Auto stays");
@@ -254,7 +254,8 @@ fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     const ANSWERS: Other = Other { hz: 1121.0, ..HIM };
     const REPEATS: Other = Other { hz: 1740.0, ..HIM };
     const TO_ANOTHER: Other = Other { hz: 1400.0, ..HIM };
-    const CALLS_US: Other = Other::new("JA1ABC", "PM95", 800.0);
+    /// His 73 to us needs no answer, so that Auto stays with the station.
+    const SAYS_73_TO_US: Other = Other::new("JA1ABC", "PM95", 800.0);
     const TX_STAYS: &str = "the Tx offset does not follow the station";
 
     let folder = TestFolder::new();
@@ -282,7 +283,8 @@ fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     went_out_at(&course, ANSWERS.hz, "Tx=Rx sends where he answered");
 
     // Nothing from him to us in this period, so that no message of his hides a wrong move.
-    course.hears_all(&[TO_ANOTHER.sends("N5KO W9XYZ -07"), CALLS_US.calls()]);
+    let not_for_the_offset = [TO_ANOTHER.sends("N5KO W9XYZ -07"), SAYS_73_TO_US.says("73")];
+    course.hears_all(&not_for_the_offset);
     let why = "neither his message to another nor another's to us moves the Rx offset";
     rx_offset_is(&course, ANSWERS.hz, why);
     course.sends(&answer);
@@ -294,8 +296,8 @@ fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     assert_eq!(tx_offset_hz(&course), ANSWERS.hz, "{TX_STAYS}");
     went_out_at(&course, ANSWERS.hz, TX_STAYS);
 
-    course.hears_all(&[REPEATS.says("RR73")]);
     course.logs(HIM.callsign);
+    course.hears_all(&[REPEATS.says("RR73")]);
     course.sends("W9XYZ K1ABC 73");
     course.ends();
 }

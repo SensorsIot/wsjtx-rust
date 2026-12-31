@@ -15,7 +15,7 @@ use super::around_receive::{self, StationNow};
 use super::folder::TestFolder;
 use super::real::RealSettings;
 use super::real_port::RealSettingsPort;
-use super::{SharedMs, Values, DIAL_HZ};
+use super::{SharedMs, Values};
 
 // ---------------------------------------------------------------------------------------------
 // Receive.
@@ -50,7 +50,7 @@ pub fn receive(
             own_parity: values.own_parity,
             last_transmission_start_ms: values.last_transmission_start_ms,
             tx_offset_hz: values.tx_offset_hz,
-            dial_frequency_hz: Some(DIAL_HZ),
+            dial_frequency_hz: Some(values.dial_hz),
             latest_start_pct: 60,
             a_priori_context: context.borrow().clone(),
         }

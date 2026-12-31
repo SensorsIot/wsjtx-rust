@@ -130,11 +130,11 @@ fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_ca
 #[test]
 fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
     let mut b = Bench::new(keys());
-    b.list(vec![to_me("RR73"), cq(OTHER)]);
+    b.list(vec![to_me("R-12"), cq(OTHER)]);
     b.asked();
     b.transmit();
     assert_eq!(b.ends(), [true]);
-    b.list_again(vec![cq(OTHER), to_me("RR73").unranked()]);
+    b.list_again(vec![cq(OTHER), to_me("R-12").unranked()]);
     assert_eq!(b.asked(), [], "no list brings this completion");
     b.list(vec![cq(THIRD)]);
     assert_eq!(b.asked(), [called(THIRD)]);

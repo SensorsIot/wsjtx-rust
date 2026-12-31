@@ -3,9 +3,10 @@
 mod common;
 
 use common::*;
+use wsjt_rust_qso::unlogged_qso_limits::KEPT_MINUTES;
 use wsjt_rust_qso::{
-    CallStation, LeaveReason, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEnded, StartRefusal,
-    StartRefused,
+    CallStation, LeaveReason, LogHandover, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEndCause,
+    QSOEnded, QSOFinished, StartRefusal, StartRefused,
 };
 use wsjt_rust_ranking::band_picture as rp;
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
@@ -27,6 +28,7 @@ fn cq_stops_at_the_last_start_without_waiting_for_a_list() {
     let refusal = b.start(|q| {
         q.call_station(CallStation {
             received_message: own,
+            chosen_by_operator: true,
         })
     });
     assert_eq!(
@@ -318,6 +320,134 @@ fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_l
     b.assert_not_started();
 }
 
+/// "HB9BLA W9XYZ ...", a message of the third station to the shack.
+fn other_to_me(tail: &str) -> wsjt_rust_bandpicture::DecodedMessage {
+    standard(OWN, OTHER, tail)
+}
+
+/// The third station waits with this message.
+fn waits_with(tail: &str) -> [(String, String); 1] {
+    [(OTHER.into(), format!("{OWN} {OTHER} {tail}"))]
+}
+
+// With Auto on another caller can take his place after any call. A message left ready would key the
+// transmitter for a station that is no longer called.
+// Proves: TC-010-050
+#[test]
+fn with_auto_on_the_message_is_withheld_after_every_call_until_the_list_of_his_period() {
+    let mut b = Bench::with(|s| {
+        s.values.auto_on = true;
+        let keys = &mut s.values.strategy.auto_keys;
+        keys.leave_mode = LeaveMode::Calls;
+        keys.leave_calls = Some(9);
+    });
+    b.call(his_cq());
+    for complete in [true, false] {
+        next_call_is_ready(&b, "before the call");
+        let his_period = b.transmit() + b.period_ms();
+        waits(&b, "a caller can take his place");
+        list(&mut b, his_period, complete);
+    }
+    next_call_is_ready(&b, "nobody took his place");
+    b.transmit();
+    b.hear(to_me("-12"));
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"), "at once");
+    assert!(!b.qso.end_pending());
+}
+
+// Auto leaves a station by this value alone: told too early, he is left before he could answer, and
+// told for another report value, a station that only repeats is called without end.
+// Proves: TC-010-050
+#[test]
+fn nothing_new_is_judged_after_a_call_and_another_report_value_is_nothing_new() {
+    let nothing_new = |b: &Bench| b.qso.qso_counts().is_some_and(|c| c.nothing_new);
+    let unanswered = |b: &Bench| b.qso.qso_counts().map(|c| c.unanswered_calls);
+    let mut b = calling_with_a_limit_of(9);
+    let before = b.next_period(Even);
+    list(&mut b, before, true);
+    assert!(!nothing_new(&b), "nothing has been sent to him yet");
+    let his_period = b.transmit() + b.period_ms();
+    assert!(!nothing_new(&b), "his period is still to come");
+    list(&mut b, his_period, true);
+    assert!(nothing_new(&b), "silence");
+
+    let his_period = b.transmit() + b.period_ms();
+    b.hear_of(to_me("-12"), his_period);
+    list(&mut b, his_period, true);
+    assert!(!nothing_new(&b), "his report");
+    assert_eq!(unanswered(&b), Some(0));
+    for (n, tail) in ["-12", "-15", "-09"].into_iter().enumerate() {
+        let his_period = b.transmit() + b.period_ms();
+        b.hear_of(to_me(tail), his_period);
+        list(&mut b, his_period, true);
+        assert!(nothing_new(&b), "{tail}: the same step");
+        assert_eq!(unanswered(&b), Some(n as i64 + 1), "{tail}");
+    }
+}
+
+// Who repeats must not begin at zero each time another is worked in between, or he is answered
+// without end; the operator who chooses him again wants all his calls.
+// Proves: TC-010-050
+#[test]
+fn the_count_goes_on_after_another_was_worked_and_begins_anew_as_the_operator_chooses_him() {
+    for (chosen_by_operator, remaining) in [(false, 1), (true, 3)] {
+        let mut b = Bench::with(|s| {
+            let keys = &mut s.values.strategy.auto_keys;
+            keys.leave_mode = LeaveMode::Calls;
+            keys.leave_calls = Some(3);
+        });
+        b.call(to_me("FN42"));
+        for _ in 0..2 {
+            let his_period = b.transmit() + b.period_ms();
+            b.hear_of(to_me("FN42"), his_period);
+            list(&mut b, his_period, true);
+        }
+        assert_eq!(b.qso.leave_count().unwrap().remaining, 1);
+
+        b.call(standard("CQ", OTHER, "EN37"));
+        assert_eq!(b.qso.leave_count().unwrap().remaining, 3, "the third one");
+        unanswered(&mut b);
+        assert_eq!(b.call_waiting(HIS, chosen_by_operator), None);
+        assert_eq!(
+            b.qso.leave_count().unwrap().remaining,
+            remaining,
+            "chosen by the operator: {chosen_by_operator}"
+        );
+    }
+}
+
+// A station that never hears our RR73 repeats without end. It gets its RR73 up to the limit and must
+// then leave the top, or nobody else is worked; its QSO stays in the log, once.
+// Proves: TC-010-050
+#[test]
+fn who_repeats_after_his_logged_qso_is_given_up_at_the_limit_and_nothing_ends_for_it() {
+    let mut b = Bench::with(|s| {
+        let keys = &mut s.values.strategy.auto_keys;
+        keys.leave_mode = LeaveMode::Calls;
+        keys.leave_calls = Some(3);
+    });
+    b.call(to_me("R-12"));
+    for call in 1..=3 {
+        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"), "{call}");
+        let his_period = b.transmit() + b.period_ms();
+        let ends = b.finished.borrow().len();
+        b.hear_of(to_me("R-12").snr(-20 + call), his_period);
+        if call < 3 {
+            assert_eq!(b.waiting().len(), 1, "his repeat {call} needs an answer");
+            assert_eq!(b.call_waiting(HIS, false), None);
+        } else {
+            assert_eq!(b.waiting(), [], "given up with the period, before its list");
+            assert_eq!(b.finished.borrow().len(), ends);
+            assert!(b.qso.left().is_none());
+        }
+    }
+    b.assert_not_started();
+    let calls = b.take();
+    assert_eq!(completed(&calls).len(), 1);
+    assert!(!calls.iter().any(|c| matches!(c, Call::InLogAlready(_))));
+    assert_eq!(b.log.borrow().records().len(), 1);
+}
+
 // Working the station logged last again must notify the controls without duplicating the record.
 // Proves: TC-010-051
 #[test]
@@ -331,8 +461,11 @@ fn a_second_completion_on_the_same_band_and_mode_goes_to_the_controls() {
     b.call(his_cq());
     assert!(b.active());
     b.transmit();
-    b.hear(to_me("R-12"));
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"));
+    b.hear(to_me("-12"));
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    b.transmit();
+    b.hear(to_me("RR73"));
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
     b.transmit();
     b.assert_not_started();
     let calls = b.take();
@@ -364,9 +497,10 @@ fn a_resumed_roundup_qso_keeps_the_sent_serial_in_the_record() {
     b.transmit();
     assert!(serials(&b.take()).is_empty());
     b.hear(to_me("RR73"));
-    b.transmit();
     let records = completed(&b.take());
     assert_eq!(records.len(), 1);
+    b.transmit();
+    assert_eq!(completed(&b.take()), []);
     let q = &records[0];
     assert_eq!(q.stx.as_deref(), Some("0001"));
     assert_eq!(q.srx.as_deref(), Some("0013"));
@@ -375,23 +509,167 @@ fn a_resumed_roundup_qso_keeps_the_sent_serial_in_the_record() {
     assert_eq!(b.log.borrow().records().len(), 1);
 }
 
-// A late reply may recover an interrupted QSO until its last millisecond without reviving it later.
+// A late RR73 completes an interrupted QSO with the reports of that QSO until its last millisecond.
+// Later the reports are gone: he gets ours again, and a record without them must not be written.
 // Proves: TC-010-051
 #[test]
 fn a_late_acknowledgement_recovers_only_an_unexpired_report() {
-    for (delay, expected) in [(1_800_000, Some("-07")), (1_800_001, None)] {
-        let mut b = Bench::in_state(State::SignalReport);
+    let kept_ms = KEPT_MINUTES * 60_000;
+    for (delay, answer, logged) in [(kept_ms, "73", 1), (kept_ms + 1, "-07", 0)] {
+        let mut b = Bench::in_state(State::RogerSignalReport);
         b.transmit();
         b.halt();
         let end = b.now();
         b.to(end + delay);
         b.call_of(to_me("RR73"), b.next_period(Even) - 2 * b.period_ms());
+        let answer = format!("K1ABC HB9BLA {answer}");
+        assert_eq!(b.text(), Some(answer), "{delay} ms");
+        let records = completed(&b.take());
+        assert_eq!(records.len(), logged, "{delay} ms");
+        for record in records {
+            assert_eq!(record.rst_sent.as_deref(), Some("-07"));
+            assert_eq!(record.rst_rcvd.as_deref(), Some("-12"));
+        }
+    }
+}
+
+// An RR73 heard while another station is worked, or none, completes the interrupted QSO at once and
+// must not touch the one in progress; else a finished QSO is lost.
+// Proves: TC-010-051
+#[test]
+fn an_rr73_for_an_interrupted_qso_logs_it_as_it_is_heard_while_another_or_nobody_is_worked() {
+    for another in [true, false] {
+        let mut b = Bench::in_state(State::RogerSignalReport);
+        b.transmit();
+        if another {
+            b.call(standard("CQ", OTHER, "EN37"));
+            b.transmit();
+        } else {
+            b.halt();
+        }
+        b.take();
+        b.finished.borrow_mut().clear();
+        let (text, other) = (b.text(), b.other());
+
+        b.hear(to_me("RR73"));
+        let calls = b.take();
+        let [record] = &completed(&calls)[..] else {
+            panic!("one record, another worked: {another}: {calls:?}");
+        };
+        assert_eq!(record.call, HIS);
+        assert_eq!(record.rst_sent.as_deref(), Some("-07"));
+        assert_eq!(record.rst_rcvd.as_deref(), Some("-12"));
+        assert_eq!((b.text(), b.other()), (text, other), "what runs goes on");
+        assert_eq!(ended(&calls), [false; 0]);
+        assert_eq!(
+            *b.finished.borrow(),
+            [QSOFinished {
+                other_callsign: Some(HIS.into()),
+                end_cause: QSOEndCause::Completed,
+                leave_reason: None,
+                log_handover: Some(LogHandover::HandedOver),
+            }]
+        );
+        let waits = (HIS.to_string(), format!("{OWN} {HIS} RR73"));
+        assert_eq!(b.waiting(), [waits], "he still gets his 73");
+        assert_eq!(b.call_waiting(HIS, false), None);
         assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
         b.transmit();
-        let records = completed(&b.take());
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].rst_sent.as_deref(), expected, "{delay} ms");
+        assert_eq!(completed(&b.take()), []);
     }
+}
+
+// Whoever called must stay on the list until he has his answer or has gone, however long it takes,
+// and must not stay on it after that.
+// Proves: TC-010-051
+#[test]
+fn a_caller_waits_until_he_is_answered_or_goes_away_or_the_band_or_mode_changes() {
+    type Leaves = fn(&mut Bench);
+    let leaves: [(&str, Leaves); 5] = [
+        ("he is answered", |b| {
+            assert_eq!(b.call_waiting(OTHER, false), None);
+            assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA R-07"));
+            b.transmit();
+            b.call(his_cq());
+        }),
+        ("he sends 73", |b| b.hear(other_to_me("73"))),
+        ("he answers another station", |b| {
+            b.hear(standard("DL1AA", OTHER, "-10"))
+        }),
+        ("the band changes", |b| {
+            b.values.borrow_mut().dial_hz = 7_074_000.0;
+            b.run();
+        }),
+        ("the mode changes", |b| {
+            b.values.borrow_mut().mode = Ft4;
+            b.run();
+        }),
+    ];
+    for (why, leaves) in leaves {
+        let mut b = Bench::new();
+        b.hear(other_to_me("EN37"));
+        assert_eq!(b.waiting(), waits_with("EN37"));
+        b.to(b.now() + 2 * KEPT_MINUTES * 60_000);
+        assert_eq!(b.waiting(), waits_with("EN37"), "without a limit by time");
+        b.hear(standard("CQ", OTHER, "EN37"));
+        assert_eq!(b.waiting(), waits_with("EN37"), "a CQ of his");
+        b.hear(other_to_me("-12"));
+        assert_eq!(b.waiting(), waits_with("-12"), "his last message");
+
+        // Chosen and left again before our answer is out.
+        assert_eq!(b.call_waiting(OTHER, false), None);
+        assert_eq!(b.waiting(), [], "the QSO's station does not wait");
+        b.call(his_cq());
+        assert_eq!(b.waiting(), waits_with("-12"), "left unanswered");
+        b.halt();
+
+        leaves(&mut b);
+        assert_eq!(b.waiting(), [], "{why}");
+    }
+}
+
+// Halt QSO must keep a station that goes on repeating from being called again, but not for longer
+// than the retry time, and neither one that sends the next step nor one met on another band.
+// Proves: TC-010-051
+#[test]
+fn after_a_halt_a_repeat_does_not_make_him_wait_until_another_step_the_retry_time_or_another_band()
+{
+    let halted = || {
+        let mut b = Bench::with(|s| s.values.strategy.auto_keys.retry_minutes = 2);
+        b.call(other_to_me("EN37"));
+        b.transmit();
+        b.hear(other_to_me("EN37"));
+        // The newest period known at the end is that of his repeat.
+        let newest = b.now() - b.period_ms();
+        b.halt();
+        assert_eq!(b.waiting(), [], "nothing from before the halt");
+        (b, newest)
+    };
+
+    let (mut b, newest) = halted();
+    b.hear(other_to_me("EN37"));
+    assert_eq!(b.waiting(), [], "the same message again");
+    b.to(newest + 2 * 60_000 - 3 * b.period_ms());
+    b.hear(other_to_me("EN37"));
+    assert!(
+        b.now() < newest + 2 * 60_000,
+        "inconclusive: the time is over"
+    );
+    assert_eq!(b.waiting(), [], "still within the retry time");
+    b.to(newest + 2 * 60_000 + b.period_ms());
+    assert_eq!(b.waiting(), [], "only what he sends from then on");
+    b.hear(other_to_me("EN37"));
+    assert_eq!(b.waiting(), waits_with("EN37"), "after the retry time");
+
+    let (mut b, _) = halted();
+    b.hear(other_to_me("-12"));
+    assert_eq!(b.waiting(), waits_with("-12"), "another step");
+
+    let (mut b, _) = halted();
+    b.values.borrow_mut().dial_hz = 7_074_000.0;
+    b.run();
+    b.hear(other_to_me("EN37"));
+    assert_eq!(b.waiting(), waits_with("EN37"), "on another band");
 }
 
 // The Hound must fall silent at both limits and log only the Fox's RR73 after a fresh report.

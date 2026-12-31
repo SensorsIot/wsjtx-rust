@@ -1,15 +1,15 @@
-//! TC-010-030 'After a QSO only the operator's double-click starts, with Auto on a repeat is
-//! answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4':
-//! its courses, on the assembled program with TestFakes at the OutsideThings and the test's clock.
-//! What holds in every course, `common::course` checks at each step: a record comes only after the
-//! test has told it by `logs`, which so stands directly before what completes the QSO.
+//! TC-010-030 'Without a CQ by hand only a double-click starts, a free-text 73 counts, FT8 and FT4
+//! are alike': its courses, on the assembled program with TestFakes at the OutsideThings and the
+//! test's clock. What holds in every course, `common::course` checks at each step: a record comes
+//! only after the test has told it by `logs`, which so stands directly before what completes the
+//! QSO.
 
 use wsjt_rust_qso::{LeaveReason, StartRefusal};
 use wsjt_rust_ranking::band_picture::MessageFamily;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
 use wsjt_rust_transmit::start_window;
-use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
+use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::adif::field;
 use crate::common::course::{Course, Other, OTHER_HZ, OTHER_SNR_DB};
@@ -64,8 +64,8 @@ fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_clic
     course.double_clicks("K1ABC W9XYZ -10");
     let report = course.report_for("K1ABC W9XYZ -10");
     course.sends(&format!("W9XYZ K1ABC R{report}"));
-    course.hears("K1ABC W9XYZ RR73");
     course.logs(OTHER);
+    course.hears("K1ABC W9XYZ RR73");
     course.sends("W9XYZ K1ABC 73");
     course.ends();
 }
@@ -136,8 +136,8 @@ fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
     course.sends(&format!("W9XYZ K1ABC R{report}"));
     course.sent_in(own_period);
     course.keyed_for_the_messages_only();
-    course.hears("K1ABC W9XYZ RR73");
     course.logs(OTHER);
+    course.hears("K1ABC W9XYZ RR73");
     course.sends("W9XYZ K1ABC 73");
     course.ends();
 }
@@ -174,7 +174,12 @@ fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
     works_him_after_a_cq(&mut course);
     completes_with_the_start_of_rr73(&mut course);
 
-    // Auto off: nothing before the double-click, and RR73 once at it.
+    // Right after our RR73 he still belongs to the callers after the CQ, and gets it again.
+    course.hears("K1ABC W9XYZ R-10");
+    course.sends(RR73);
+    course.sends_nothing(1);
+
+    // Nobody called: from now on nothing before the double-click, and RR73 once at it.
     course.hears("K1ABC W9XYZ R-10");
     course.sends_nothing(1);
     course.hears("K1ABC W9XYZ R-10");
@@ -182,7 +187,8 @@ fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
     course.sends(RR73);
     course.sends_nothing(1);
 
-    // Auto on: once for each repeat; the one lost sets nothing back.
+    // Auto on: once for each repeat, up to the limit counted from the double-click; the one lost
+    // sets nothing back.
     course.sets_auto(true);
     course.sends_nothing(1);
     for answer in 1..answers {
@@ -199,15 +205,7 @@ fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
 
     course.sets_auto(false);
     course.hears("K1ABC W9XYZ 73");
-    let answer = course.double_click_answer("K1ABC W9XYZ 73");
-    let refused = match &answer {
-        ActAnswer::Item(item) => match &**item {
-            AnswerItem::StartRefused(refused) => Some(refused.reason),
-            _ => None,
-        },
-        _ => None,
-    };
-    assert_eq!(refused, Some(StartRefusal::AlreadyLogged), "{answer:?}");
+    course.double_click_refused("K1ABC W9XYZ 73", StartRefusal::NothingToAnswer);
     assert_eq!(course.records().len(), 1, "logged once");
     course.ends();
 }
@@ -281,12 +279,12 @@ fn hears_free_text(course: &Course, text: &str, hz: f64) {
 }
 
 /// Many operators end a QSO with a text such as `TNX BOB 73`, which names no callsign. After our R
-/// and signal report it must bring him our 73 and the QSO into the log, or it is missing there; a
-/// text of someone else, one that only looks like a 73, and one that comes before his signal report
-/// must change nothing.
+/// and signal report it must bring the QSO into the log, or it is missing there, and as his 73 it
+/// needs no answer; a text of someone else, one that only looks like a 73, and one that comes before
+/// his signal report must change nothing.
 // Proves: TC-010-030
 #[test]
-fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_gets_our_73_and_no_other_text_does() {
+fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_logs_the_qso_and_no_other_text_does() {
     let folder = TestFolder::new();
     let mut course = started_in(&folder, OperatingMode::Ft8);
     course.hears("CQ W9XYZ EN37");
@@ -315,9 +313,8 @@ fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_gets_our_73_and_no_
     course.sends(&report);
     assert_eq!(offsets(&course), (rx_hz, tx_hz), "the offsets stayed");
 
-    hears_free_text(&course, "TNX BOB 73", rx_hz);
     course.logs(OTHER);
-    course.sends("W9XYZ K1ABC 73");
+    hears_free_text(&course, "TNX BOB 73", rx_hz);
     course.sends_nothing(1);
     assert_eq!(course.records().len(), 1, "logged once");
     course.ends();
@@ -348,12 +345,13 @@ fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_w
     course.sends("N5KO K1ABC FN42");
     assert_eq!(course.program.other_callsign(A).as_deref(), Some("N5KO"));
 
-    // Louder than before: the report logged is the one he was sent.
+    // Louder than before: the report logged is the one he was sent. His RR73 completes the QSO though
+    // another station is called.
     let louder = signal("K1ABC W9XYZ RR73", OTHER_HZ).snr(OTHER_SNR_DB + 8.0);
+    course.logs(OTHER);
     course.hears_all(&[louder]);
     assert_ne!(course.report_for("K1ABC W9XYZ RR73"), report);
     course.double_clicks("K1ABC W9XYZ RR73");
-    course.logs(OTHER);
     course.sends("W9XYZ K1ABC 73");
     let records = course.records();
     let began = time_of_day(first_report - period_ms(OperatingMode::Ft4));

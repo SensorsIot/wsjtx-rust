@@ -1,22 +1,22 @@
-//! TC-010-058 'Who answers a CQ made by hand is worked by itself, the strongest first': its courses,
-//! on the assembled program with TestFakes at the OutsideThings and the test's clock. Auto is off in
-//! all of them. What holds in every course, `common::course` checks at each step.
+//! TC-010-058 'Who answers a CQ made by hand is worked by itself, one after the other, the strongest
+//! first': its courses, on the assembled program with TestFakes at the OutsideThings and the test's
+//! clock. Auto is off in all of them. What holds in every course, `common::course` checks at each
+//! step.
 
-use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, UDPMessage};
-use wsjt_rust_ui::StationAct;
 
 use crate::common::course::{Course, Other};
 use crate::common::external_log::{self, Given};
 use crate::common::program::{period_ms, put_settings, taken, RadioSetup, Start};
 use crate::common::TestFolder;
-use crate::tc_039_062_courses::{is_heard_weaker, started, works_caller};
+use crate::tc_039_062_courses::{ignores, is_heard_weaker, started, works_caller};
 
 const CQ: &str = "CQ K1ABC FN42";
 
 const HIM: Other = Other::new("W9XYZ", "EN37", 1200.0);
 const ANOTHER: Other = Other::new("N5KO", "EM12", 1700.0);
+const LATER: Other = Other::new("K6ABC", "CM87", 700.0);
 
 /// The operator starts a CQ, and its first call goes out.
 #[track_caller]
@@ -45,8 +45,8 @@ fn shown_in_the_external_log(course: &Course) -> String {
     told.expect("a Status in the external log")
 }
 
-/// The whole course in one mode, from the CQ to the silence after the QSO.
-fn is_worked_and_nobody_after_him(mode: OperatingMode) {
+/// The whole course in one mode: from the CQ over two QSOs to the silence once nobody calls.
+fn all_who_call_are_worked_until_nobody_does(mode: OperatingMode) {
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let messages = vec![
@@ -78,41 +78,51 @@ fn is_worked_and_nobody_after_him(mode: OperatingMode) {
     course.logs(HIM.callsign);
     course.sends("W9XYZ K1ABC RR73");
 
-    // No CQ runs: who calls now waits for the operator.
     course.hears_all(&[HIM.says("73"), ANOTHER.calls()]);
+    works_caller(&mut course, &ANOTHER, &[]);
+
+    // Nobody calls right after the last transmission: who comes later waits for the operator.
+    course.hears_all(&[ANOTHER.says("73")]);
     course.sends_nothing(1);
-    course.hears_all(&[ANOTHER.calls()]);
-    course.sends_nothing(1);
+    for _ in 0..2 {
+        course.hears_all(&[LATER.calls()]);
+        course.sends_nothing(1);
+    }
     let logged = given(&course).into_iter().filter_map(|given| match given {
         Given::QsoLogged { dx_call, .. } => Some(dx_call),
         _ => None,
     });
     let logged: Vec<String> = logged.collect();
-    assert_eq!(logged, [HIM.callsign], "once in the external log");
+    assert_eq!(
+        logged,
+        [HIM.callsign, ANOTHER.callsign],
+        "once each in the external log"
+    );
     course.keyed_for_the_messages_only();
     course.ends();
 }
 
 /// Else a station that answers is lost while the operator is not at the screen, the external log does
-/// not show him, or the transmitter goes on after the QSO without being asked.
+/// not show him, or the transmitter goes on without being asked once nobody calls.
 // Proves: TC-010-058
 #[test]
-fn in_ft8_who_answers_a_cq_is_worked_without_a_click_and_logged_and_then_nobody_is_called() {
-    is_worked_and_nobody_after_him(OperatingMode::Ft8);
+fn in_ft8_who_answers_a_cq_and_who_calls_after_him_are_worked_without_a_click_until_nobody_calls() {
+    all_who_call_are_worked_until_nobody_does(OperatingMode::Ft8);
 }
 
 /// The same in FT4, where the operator has even less time to click.
 // Proves: TC-010-058
 #[test]
-fn in_ft4_who_answers_a_cq_is_worked_without_a_click_and_logged_and_then_nobody_is_called() {
-    is_worked_and_nobody_after_him(OperatingMode::Ft4);
+fn in_ft4_who_answers_a_cq_and_who_calls_after_him_are_worked_without_a_click_until_nobody_calls() {
+    all_who_call_are_worked_until_nobody_does(OperatingMode::Ft4);
 }
 
-/// The stronger one is the likelier QSO. But the operator may want the weaker one, and his
-/// double-click counts.
+/// The stronger one is the likelier QSO, and the weaker one must not be forgotten though he calls no
+/// more. But the operator may want the weaker one first, and his double-click counts; the other's
+/// turn comes after him.
 // Proves: TC-010-058
 #[test]
-fn of_two_who_answer_the_stronger_is_called_and_the_weaker_where_the_operator_clicks_him() {
+fn of_two_who_answer_the_stronger_is_worked_first_or_the_one_clicked_and_then_the_other() {
     /// Farther than the stronger one, so that the operating strategy prefers him.
     const WEAK: Other = Other {
         snr_db: -11.0,
@@ -129,6 +139,10 @@ fn of_two_who_answer_the_stronger_is_called_and_the_weaker_where_the_operator_cl
     course.hears_all(&[WEAK.calls(), HIM.calls()]);
     is_heard_weaker(&course, &WEAK, &HIM);
     works_caller(&mut course, &HIM, &[]);
+    course.hears_all(&[HIM.says("73")]);
+    works_caller(&mut course, &WEAK, &[]);
+    course.hears_all(&[WEAK.says("73")]);
+    course.sends_nothing(1);
 
     calls_cq(&mut course);
     let answers = [WEAK_AND_CLICKED.calls(), ANOTHER.calls()];
@@ -136,16 +150,19 @@ fn of_two_who_answer_the_stronger_is_called_and_the_weaker_where_the_operator_cl
         is_heard_weaker(course, &WEAK_AND_CLICKED, &ANOTHER);
         course.double_clicks(&WEAK_AND_CLICKED.calls().text);
     });
-    works_caller(&mut course, &WEAK_AND_CLICKED, &[ANOTHER.calls()]);
+    works_caller(&mut course, &WEAK_AND_CLICKED, &[]);
+    course.hears_all(&[WEAK_AND_CLICKED.says("73")]);
+    works_caller(&mut course, &ANOTHER, &[]);
     course.keyed_for_the_messages_only();
     course.ends();
 }
 
 /// The operator has put him on the ignore list to have no QSO with him; the CQ is still for all
-/// others.
+/// others. His calls must not keep the calling alive either, by which the shack would answer whoever
+/// comes much later.
 // Proves: TC-010-058
 #[test]
-fn an_ignored_station_that_answers_is_passed_over_and_the_cq_goes_on() {
+fn an_ignored_station_is_passed_over_and_when_he_alone_calls_after_a_qso_the_calling_is_over() {
     const IGNORED: Other = Other::new("K6XYZ", "CM95", 700.0);
     const WEAKER: Other = Other {
         snr_db: -11.0,
@@ -154,20 +171,22 @@ fn an_ignored_station_that_answers_is_passed_over_and_the_cq_goes_on() {
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
-    let ignore = IgnoreCommand {
-        ignore_entry: IGNORED.callsign.into(),
-        ignore: true,
-    };
-    let answer = course
-        .program
-        .station_act(A, StationAct::IgnoreCommand(ignore));
-    assert!(taken(&answer), "the ignore list: {answer:?}");
+    ignores(&course, &IGNORED);
 
     calls_cq(&mut course);
     course.hears_all(&[IGNORED.calls()]);
     course.sends(CQ);
     course.hears_all(&[IGNORED.calls(), WEAKER.calls()]);
     works_caller(&mut course, &WEAKER, &[IGNORED.calls()]);
+    course.hears_all(&[IGNORED.calls()]);
+    course.sends_nothing(1);
+
+    let calls = [IGNORED.calls(), ANOTHER.calls()];
+    course.hears_all(&calls);
+    course.sends_nothing(1);
+    course.hears_all(&calls);
+    course.double_clicks(&ANOTHER.calls().text);
+    works_caller(&mut course, &ANOTHER, &[]);
     course.ends();
 }
 
@@ -205,8 +224,47 @@ fn who_answers_right_after_the_last_cq_call_is_worked_and_who_comes_later_is_not
     course.ends();
 }
 
-/// The operator halts during a CQ call, and another time after the last call: who answers then gets
-/// nothing, until the operator calls CQ again.
+/// Where no CQ of the operator runs, a caller waits for his double-click as long as he likes. The
+/// receiver's sound went away in between, and with it the numbers of the messages began anew: his row
+/// and one of now have the same number. Else the caller is forgotten, or the wrong one is called.
+// Proves: TC-010-058
+#[test]
+fn who_called_without_a_cq_stays_on_top_and_his_double_click_calls_him_beside_a_row_of_his_number()
+{
+    const CQS: Other = LATER;
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.hears_all(&[HIM.calls()]);
+    let report = course.report_for(&HIM.calls().text);
+    course.sends_nothing(2);
+
+    let within = 10 * period_ms(OperatingMode::Ft4);
+    course.program.audio.input_there(false);
+    course.run_until("receive not ready", within, |p| !p.receive_ready(A));
+    course.program.audio.input_there(true);
+    course.run_until("receive ready again", within, |p| p.receive_ready(A));
+    course.hears_ranked(&CQS);
+    let cq = course.program.heard(A, &CQS.cq("").text).expect("heard");
+    let tops = course.program.top_rows(A, cq.period_start_ms);
+    let (top, his_row) = tops.last().expect("the list of the period");
+    assert_eq!(top.decoded_message.content, HIM.calls().text, "on top");
+    let row_of_now = course.program.ranked(A, &CQS.cq("").text).expect("ranked");
+    assert!(
+        his_row.message_number == row_of_now.message_number && his_row.source != row_of_now.source,
+        "inconclusive: {his_row:?} and {row_of_now:?} have one number and two sources"
+    );
+    let answer = course.program.double_click(A, *his_row);
+    assert!(taken(&answer), "the double-click: {answer:?}");
+    course.sends(&format!("W9XYZ K1ABC {report}"));
+    course.hears_all(&[HIM.says("R-10")]);
+    course.logs(HIM.callsign);
+    course.sends("W9XYZ K1ABC RR73");
+    course.ends();
+}
+
+/// The operator halts, in turn, during a CQ call, after the last call and in a QSO while somebody
+/// waits: who calls gets nothing, until the operator calls CQ again.
 #[track_caller]
 fn nobody_is_called_after(halt: impl Fn(&mut Course)) {
     let folder = TestFolder::new();
@@ -218,15 +276,26 @@ fn nobody_is_called_after(halt: impl Fn(&mut Course)) {
     course.transmission_ends();
     course.hears_all(&[HIM.calls()]);
     course.sends_nothing(1);
+    // He still waits, and from the operator's next CQ on he is called.
+    course.starts_cq();
+    works_caller(&mut course, &HIM, &[]);
 
     calls_cq_to_the_last_call(&mut course);
     halt(&mut course);
-    course.hears_all(&[HIM.calls()]);
+    let weaker = Other {
+        snr_db: -11.0,
+        ..LATER
+    };
+    course.hears_all(&[ANOTHER.calls(), weaker.calls()]);
+    is_heard_weaker(&course, &weaker, &ANOTHER);
     course.sends_nothing(1);
 
-    calls_cq(&mut course);
-    course.hears_all(&[HIM.calls()]);
-    works_caller(&mut course, &HIM, &[]);
+    course.starts_cq();
+    let report = course.report_for(&ANOTHER.calls().text);
+    course.sends(&format!("N5KO K1ABC {report}"));
+    halt(&mut course);
+    course.hears_all(&[weaker.calls()]);
+    course.sends_nothing(2);
     course.ends();
 }
 

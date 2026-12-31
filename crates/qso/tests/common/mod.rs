@@ -97,6 +97,7 @@ pub struct Values {
     pub previous_rr73_ms: Option<i64>,
     pub fox_verified_minute_ms: Option<i64>,
     pub tx_offset_hz: f64,
+    pub dial_hz: f64,
     pub free_slots: Option<rx::FreeSlotStatus>,
     /// heardBy, the stations that hear the shack; none while no PSK spots are in use.
     pub heard_by: Option<Vec<String>>,
@@ -119,6 +120,7 @@ pub struct Start {
 #[derive(Clone)]
 struct Around {
     calls: Rc<RefCell<Vec<Call>>>,
+    finished: Rc<RefCell<Vec<QSOFinished>>>,
     values: Rc<RefCell<Values>>,
     settings: Rc<RealSettings>,
     shack_time: Rc<RefCell<sh::ShackTime>>,
@@ -321,9 +323,10 @@ impl RandomSeam for Around {
     }
 }
 
-/// The journal, which no test of this bench reads.
 impl JournalSeam for Around {
-    fn qso_finished(&mut self, _: QSOFinished) {}
+    fn qso_finished(&mut self, qso_finished: QSOFinished) {
+        self.finished.borrow_mut().push(qso_finished);
+    }
     fn cq_answered(&mut self, _: CQAnswered) {}
 }
 
@@ -350,14 +353,14 @@ impl State {
         self as u8
     }
 
-    /// The message of HIS whose CallStation starts the QSO in this state, without an activity.
+    /// The message of HIS whose CallStation starts the QSO in this state, without an activity; for
+    /// signoff the one that starts its exchange, which goes on to his RR73.
     pub fn start_message(self) -> DecodedMessage {
         match self {
             State::Replying => his_cq(),
             State::SignalReport => to_me("FN42"),
-            State::RogerSignalReport => to_me("-12"),
+            State::RogerSignalReport | State::Signoff => to_me("-12"),
             State::Rogers => to_me("R-12"),
-            State::Signoff => to_me("RR73"),
         }
     }
 }
@@ -366,6 +369,8 @@ impl State {
 pub struct Bench {
     pub qso: QSO,
     calls: Rc<RefCell<Vec<Call>>>,
+    /// The ends given for the journal, in order.
+    pub finished: Rc<RefCell<Vec<QSOFinished>>>,
     /// The calls already handed on.
     handed_on: usize,
     pub values: Rc<RefCell<Values>>,
@@ -439,6 +444,7 @@ impl Bench {
                 previous_rr73_ms: None,
                 fox_verified_minute_ms: None,
                 tx_offset_hz: TX_HZ,
+                dial_hz: DIAL_HZ,
                 free_slots: None,
                 heard_by: None,
             },
@@ -467,6 +473,7 @@ impl Bench {
         let log = below::shack_log(&shack_time, &settings, &folder);
         let around = Around {
             calls: Rc::default(),
+            finished: Rc::default(),
             values: values.clone(),
             settings: settings.clone(),
             shack_time,
@@ -491,6 +498,7 @@ impl Bench {
         let mut bench = Bench {
             qso,
             calls: around.calls,
+            finished: around.finished,
             handed_on: 0,
             values,
             settings,
@@ -511,7 +519,8 @@ impl Bench {
         bench
     }
 
-    /// A QSO with HIS in this state, without an activity.
+    /// A QSO with HIS in this state, without an activity. Its message to send has not gone out, and
+    /// in signoff it is in the log.
     pub fn in_state(state: State) -> Bench {
         Bench::in_state_with(state, |_| {})
     }
@@ -519,6 +528,10 @@ impl Bench {
     pub fn in_state_with(state: State, change: impl FnOnce(&mut Start)) -> Bench {
         let mut b = Bench::with(change);
         b.call(state.start_message());
+        if state == State::Signoff {
+            b.transmit();
+            b.hear(to_me("RR73"));
+        }
         assert_eq!(b.step(), state.step(), "the QSO of the test: {state:?}");
         assert!(b.active(), "the QSO of the test");
         b.take();
@@ -624,13 +637,45 @@ impl Bench {
         self.call_of(message, period);
     }
 
-    /// A CallStation with this message of the period that starts at `period`, at its end; now for
-    /// a period that has ended.
+    /// The operator's CallStation with this message of the period that starts at `period`, at its
+    /// end; now for a period that has ended.
     pub fn call_of(&mut self, message: DecodedMessage, period: i64) {
         self.to((period + self.period_ms()).max(self.now()));
         self.end_period(period);
         let received_message = self.of_period(message, period);
-        self.start(|q| q.call_station(CallStation { received_message }));
+        self.start(|q| {
+            q.call_station(CallStation {
+                received_message,
+                chosen_by_operator: true,
+            })
+        });
+    }
+
+    /// The CallStation for this waiting caller, with the message he waits with; the reason where it
+    /// is refused.
+    #[track_caller]
+    pub fn call_waiting(
+        &mut self,
+        callsign: &str,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
+        let waiting = self.qso.waiting_callers();
+        let caller = waiting.into_iter().find(|w| w.callsign == callsign);
+        let received_message = caller.expect("he waits").received_message;
+        self.start(|q| {
+            q.call_station(CallStation {
+                received_message,
+                chosen_by_operator,
+            })
+        })
+    }
+
+    /// Who waits for an answer, each with the text of the message he waits with.
+    pub fn waiting(&self) -> Vec<(String, String)> {
+        let waiting = self.qso.waiting_callers().into_iter();
+        waiting
+            .map(|w| (w.callsign, w.received_message.content))
+            .collect()
     }
 
     /// The station decodes this message in the next period of the parity opposite its own.
