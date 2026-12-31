@@ -138,7 +138,7 @@ pub enum QSOEndCause {
     NewStart,
     /// The call to a waiting caller after a CQ took its place ('CL-010-54').
     CqAnswered,
-    /// His 73 came before the QSO was complete.
+    /// A 73, his or ours after his RR73, ended a QSO that is not complete ('CL-011-04').
     SignedOff,
 }
 
