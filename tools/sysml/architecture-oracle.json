@@ -431,6 +431,7 @@
       ["ranking.rankedListPort", "qso.rankedListPort"],
       ["ranking.rankingPort", "ui.bandActivity.rankingPort"],
       ["ranking.rxFrequencyRankingPort", "ui.rxFrequency.rankingPort"],
+      ["ranking.waterfallRankingPort", "ui.waterfall.rankingPort"],
       ["receive.decodingPort", "bandPicture.decodingPort"],
       ["receive.freeSlotsPort", "auto.freeSlotsPort"],
       ["receive.hashedCallsignsPort", "transmit.hashedCallsignsPort"],
@@ -667,6 +668,7 @@
     "ShackEnvironment.shack.stations.ranking.rankingPort": "WsjtRustRanking::RankingPort",
     "ShackEnvironment.shack.stations.ranking.rxFrequencyRankingPort": "WsjtRustRanking::RankedMessagePort",
     "ShackEnvironment.shack.stations.ranking.settingsPort": "~WsjtRustSettings::SettingsPort",
+    "ShackEnvironment.shack.stations.ranking.waterfallRankingPort": "WsjtRustRanking::RankedMessagePort",
     "ShackEnvironment.shack.stations.ranking.workedBeforePort": "~WsjtRustShackLog::WorkedBeforePort",
     "ShackEnvironment.shack.stations.receive.decodingPort": "WsjtRustReceive::DecodingPort",
     "ShackEnvironment.shack.stations.receive.freeSlotsPort": "WsjtRustReceive::FreeSlotsPort",
@@ -711,6 +713,7 @@
     "ShackEnvironment.shack.stations.ui.rxFrequency.sentMessagePort": "~WsjtRustTransmit::SentMessagePort",
     "ShackEnvironment.shack.stations.ui.uiPort": "WsjtRustUI::UIPort",
     "ShackEnvironment.shack.stations.ui.waterfall.freeSlotMovePort": "WsjtRustQSO::FreeSlotMovePort",
+    "ShackEnvironment.shack.stations.ui.waterfall.rankingPort": "~WsjtRustRanking::RankedMessagePort",
     "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort": "~WsjtRustReceive::ReceiveWaterfallPort",
     "ShackEnvironment.shack.stations.ui.waterfall.txOffsetPort": "~WsjtRustTransmit::TxOffsetPort",
     "ShackEnvironment.shack.transmitJournalPort": "~WsjtRustTransmit::TransmitJournalPort"

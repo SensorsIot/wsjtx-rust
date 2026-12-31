@@ -527,6 +527,7 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
             "alert_notification" => D::AlertNotification(value(json)?),
             "tx_messages_to_rx_frequency" => D::TxMessagesToRxFrequency(value(json)?),
             "show_fox_codes" => D::ShowFoxCodes(value(json)?),
+            "waterfall_callsigns" => D::WaterfallCallsigns(value(json)?),
             _ => return Ok(C::OtherName(name.to_owned())),
         };
         return Ok(C::DisplaySetting(change));

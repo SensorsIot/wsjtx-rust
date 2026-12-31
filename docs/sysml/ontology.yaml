@@ -819,12 +819,12 @@ RetryPause:
 
 highlight:
   group: value
-  is: "The background colour of a message row in Band Activity or Rx Frequency."
+  is: "The colour of a message's row background and of its sender's callsign on the waterfall."
   for: "The operator can recognize relevant messages at a glance."
   limits: "Colour and rank convey separate information."
   not: [HighlightClass]
   source: "WSJT-X (Settings > Colors, Decode Highlighting); ours: per operating strategy and
-    contest, and the background alone"
+    contest, and one colour alone"
 
 HighlightClass:
   group: value

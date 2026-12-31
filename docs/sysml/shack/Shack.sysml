@@ -1033,6 +1033,11 @@ package WsjtRustShack {
             to [1] ui.rxFrequency.rankingPort {
             doc /* Ranking supplies the ranked message for each displayed decode. */
         }
+        connection waterfallRanking connect [1] ranking.waterfallRankingPort
+            to [1] ui.waterfall.rankingPort {
+            doc /* Ranking supplies the ranked message for each decoded message. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         connection ownTransmissions connect [1] transmit.sentMessagePort
             to [1] ui.rxFrequency.sentMessagePort {
             doc /* Transmit supplies messages sent by this station. */

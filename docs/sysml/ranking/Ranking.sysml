@@ -33,6 +33,9 @@ package WsjtRustRanking {
         port rankedListPort : RankedListPort;
         port rankingPort : RankingPort;
         port rxFrequencyRankingPort : RankedMessagePort;
+        port waterfallRankingPort : RankedMessagePort {
+            @BuildStatus { build = BuildProgress::built; }
+        }
 
         attribute selectedStrategy : OperatingStrategy;
         attribute band : String[0..1];
@@ -76,7 +79,7 @@ package WsjtRustRanking {
     }
 
     port def RankedMessagePort {
-        doc /* Rx Frequency receives individual messages here. */
+        doc /* Rx Frequency and the waterfall receive individual messages here. */
         out item rankedMessage : RankedMessage;
     }
 
@@ -147,8 +150,8 @@ package WsjtRustRanking {
             doc /* Absent without a sender or while the band is unknown. */
         }
         attribute highlight : String[0..1] {
-            doc /* The optional row colour in the form of
-                   WsjtRustSettings::HighlightEntry::background. */
+            doc /* The optional colour of the row and of the callsign on the waterfall, in the form
+                   of WsjtRustSettings::HighlightEntry::background. */
         }
         attribute highlightClass : HighlightClass[0..1] {
             doc /* The class whose background the highlight is. */

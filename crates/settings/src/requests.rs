@@ -287,6 +287,7 @@ fn display_name(change: &DisplaySettingChange) -> &'static str {
         D::AlertNotification(_) => "alertNotification",
         D::TxMessagesToRxFrequency(_) => "txMessagesToRxFrequency",
         D::ShowFoxCodes(_) => "showFoxCodes",
+        D::WaterfallCallsigns(_) => "waterfallCallsigns",
     }
 }
 
@@ -310,6 +311,7 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
             D::AlertNotification(_) => 10,
             D::TxMessagesToRxFrequency(_) => 11,
             D::ShowFoxCodes(_) => 12,
+            D::WaterfallCallsigns(_) => 13,
         }
     };
     let major = match change {
@@ -366,7 +368,11 @@ fn view_value(change: &SettingChange) -> bool {
         SettingChange::StationUIShown(_)
             | SettingChange::StationUIPlaces(_)
             | SettingChange::DisplaySetting(
-                D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_)
+                D::ZeroDb(_)
+                    | D::GainDb(_)
+                    | D::Speed(_)
+                    | D::SignalHeightPx(_)
+                    | D::WaterfallCallsigns(_)
             )
     )
 }
@@ -393,7 +399,13 @@ fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
         SettingsConnection::ShackSettingsUI => true,
         SettingsConnection::SettingsUI(_) => matches!(
             change,
-            C::DisplaySetting(D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_))
+            C::DisplaySetting(
+                D::ZeroDb(_)
+                    | D::GainDb(_)
+                    | D::Speed(_)
+                    | D::SignalHeightPx(_)
+                    | D::WaterfallCallsigns(_)
+            )
         ),
         SettingsConnection::RadioControllerSettings => matches!(
             change,
@@ -600,6 +612,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
                 D::AlertNotification(x) => s.alert_notification = x,
                 D::TxMessagesToRxFrequency(x) => s.tx_messages_to_rx_frequency = x,
                 D::ShowFoxCodes(x) => s.show_fox_codes = x,
+                D::WaterfallCallsigns(x) => s.waterfall_callsigns = x,
             }
         }
         C::Radio(x) => v.radio = x,

@@ -207,6 +207,7 @@ pub enum DisplaySettingChange {
     AlertNotification(bool),
     TxMessagesToRxFrequency(bool),
     ShowFoxCodes(bool),
+    WaterfallCallsigns(bool),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

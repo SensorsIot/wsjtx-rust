@@ -1823,6 +1823,7 @@ package WsjtRustSettings {
         attribute alertNotification : Boolean default false;
         attribute txMessagesToRxFrequency : Boolean default true;
         attribute showFoxCodes : Boolean default false;
+        attribute waterfallCallsigns : Boolean default true;
         assert constraint ranges {
             zeroDb >= -30 and zeroDb <= 30 and gainDb >= 10 and gainDb <= 80 and speed >= 0.5
                 and speed <= 8.0

@@ -2832,6 +2832,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
             alert_notification: DisplaySettings::ALERT_NOTIFICATION,
             tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
             show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
+            waterfall_callsigns: DisplaySettings::WATERFALL_CALLSIGNS,
         },
         radio: None,
         slice_count: ShackSettings::SLICE_COUNT,
@@ -4690,7 +4691,8 @@ pub fn revision_conflict(answer: &ActAnswer) -> bool {
 }
 
 /// Whether these changes are a view change: one view value at least and no other
-/// ('CL-005-07': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
+/// ('CL-005-07': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed, height and
+/// callsigns).
 pub fn is_view_change(changes: &[SettingChange]) -> bool {
     use wsjt_rust_settings::DisplaySettingChange as D;
     !changes.is_empty()
@@ -4700,7 +4702,11 @@ pub fn is_view_change(changes: &[SettingChange]) -> bool {
                 SettingChange::StationUIShown(_)
                     | SettingChange::StationUIPlaces(_)
                     | SettingChange::DisplaySetting(
-                        D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_)
+                        D::ZeroDb(_)
+                            | D::GainDb(_)
+                            | D::Speed(_)
+                            | D::SignalHeightPx(_)
+                            | D::WaterfallCallsigns(_)
                     )
             )
         })
