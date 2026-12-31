@@ -94,9 +94,9 @@ pub struct Repeating {
 pub struct Answers(HashMap<Repeating, u32>);
 
 impl Answers {
-    /// A QSO with him has completed: the number begins anew, at `answers`.
-    pub fn begin(&mut self, repeating: Repeating, answers: u32) {
-        self.0.insert(repeating, answers);
+    /// A QSO with him has completed: the number begins anew.
+    pub fn begin(&mut self, repeating: Repeating) {
+        self.0.insert(repeating, 0);
     }
 
     /// An answer has gone on the air.

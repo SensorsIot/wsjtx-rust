@@ -1,8 +1,6 @@
 //! WsjtRustTransmit::Transmit: the part, its CodeSeams filled, its values and the items it takes.
 
-use wsjt_rust_qso::{
-    Message, PeriodParity, SetTxOffset, TransmissionCompleted, TransmissionStarted,
-};
+use wsjt_rust_qso::{Message, PeriodParity, SetTxOffset, TransmissionStarted};
 use wsjt_rust_receive::{pack_text, HashedCallsignTable, PackedMessage, PackedText, PassedTimeMs};
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_shacktime::ShackTimeCondition;
@@ -69,7 +67,6 @@ enum Course {
     /// Waiting for approval or for the approved waveform to start.
     Asking(Asked),
     Sending {
-        sent_message: Message,
         /// The release deadline, in passed time.
         deadline_ms: i64,
     },
@@ -211,7 +208,7 @@ impl Transmit {
     /// Takes transmit on to the present: the period start, the audio start, the release deadline
     /// and the limit of a tone. Only `run` ends a transmission at its release deadline, so the caller
     /// gives an `audio_ended` that waits before it calls `run`: a transmission whose audio ended in
-    /// time then completes, however late that is taken ('CL-009-03').
+    /// time then counts as run to its end, however late that is taken ('CL-009-03').
     pub fn run(&mut self) {
         self.end_at_limit();
         self.start_audio_if_due();
@@ -403,10 +400,7 @@ impl Transmit {
                 let sent_message = given.message.clone();
                 self.spent = Some(*period);
                 self.refusal = None;
-                self.course = Course::Sending {
-                    sent_message: sent_message.clone(),
-                    deadline_ms,
-                };
+                self.course = Course::Sending { deadline_ms };
                 self.seams.qso.transmission_started(TransmissionStarted {
                     sent_message: sent_message.clone(),
                 });
@@ -424,12 +418,9 @@ impl Transmit {
 
     pub fn audio_ended(&mut self, audio_ended: AudioEnded) {
         let AudioEnded = audio_ended;
-        if let Course::Sending { sent_message, .. } = &self.course {
-            let sent_message = sent_message.clone();
+        if let Course::Sending { .. } = &self.course {
             self.course = Course::Nothing;
             self.release(false);
-            let completed = TransmissionCompleted { sent_message };
-            self.seams.qso.transmission_completed(completed);
             self.ended(TransmitterUse::ForMessage, TransmitEndCause::RanToEnd);
         }
     }
@@ -513,7 +504,7 @@ impl Transmit {
     fn end_at_limit(&mut self) {
         let now_ms = self.passed_ms();
         match &self.course {
-            Course::Sending { deadline_ms, .. }
+            Course::Sending { deadline_ms }
             | Course::Asking(Asked {
                 given: Some(Given { deadline_ms, .. }),
                 ..

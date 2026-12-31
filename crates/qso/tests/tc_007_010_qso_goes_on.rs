@@ -25,73 +25,34 @@ fn assert_in(b: &mut Bench, state: State, why: &str) {
     assert_eq!(ended(&calls), [false; 0], "{why}");
 }
 
-/// A QSO in rogers whose Tx4 has gone on the air.
-#[track_caller]
-fn rogers_after_tx4(b: &mut Bench) {
-    assert_eq!(b.step(), State::Rogers.step(), "inconclusive: in rogers");
-    assert_eq!(
-        b.text().as_deref(),
-        Some("K1ABC HB9BLA RRR"),
-        "inconclusive"
-    );
-    b.transmit();
-    assert_in(b, State::Rogers, "Tx4 RRR sent");
-}
-
-/// The same, started in rogers.
-fn in_rogers_after_tx4() -> Bench {
-    let mut b = Bench::in_state(State::Rogers);
-    rogers_after_tx4(&mut b);
-    b
-}
-
-// A 73 after our RRR must finish the QSO so the operator gets one log entry.
-// Proves: TC-007-010
-#[test]
-fn his_73_in_rogers_completes_the_qso() {
-    let mut b = in_rogers_after_tx4();
-    b.hear(to_me("73"));
-    assert_completed(&mut b);
-}
-
-// If our RRR has not gone out, we owe the other station a 73 before logging.
+// His 73 can come before our RR73 has gone out. We still owe him a 73, and the QSO is logged with it.
 // Proves: TC-007-010
 #[test]
 fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_completes() {
-    let mut b = Bench::in_state(State::Rogers);
-    b.hear(to_me("73"));
-    assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
-    b.transmit();
-    assert_completed(&mut b);
+    for mode in [Ft8, Ft4] {
+        let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = mode);
+        b.hear(to_me("73"));
+        assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
+        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{mode:?}");
+        b.transmit();
+        assert_completed(&mut b);
+    }
 }
 
-// A new station must get its own signoff even if we sent RRR to the last station.
+// A station may confirm with RRR. It must get our 73, and without an end there the QSO would hang and
+// be missing in the log.
 // Proves: TC-007-010
 #[test]
-fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
-    let mut b = in_rogers_after_tx4();
-    b.hear(to_me("73"));
-    assert_completed(&mut b);
-    b.call(standard(OWN, OTHER, "R-12"));
-    assert_in(&mut b, State::Rogers, "a new QSO in rogers");
-    b.hear(standard(OWN, OTHER, "73"));
-    assert_in(&mut b, State::Signoff, "his 73 before this QSO's Tx4");
-    assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA 73"));
-}
-
-// Repeating a report must not erase the RRR that earned the other station's 73.
-// Proves: TC-007-010
-#[test]
-fn a_tx4_sent_before_a_step_back_still_counts_when_rogers_comes_again() {
-    let mut b = in_rogers_after_tx4();
-    b.hear(to_me("-12"));
-    assert_in(&mut b, State::RogerSignalReport, "his report steps back");
-    b.transmit();
-    b.hear(to_me("R-12"));
-    assert_in(&mut b, State::Rogers, "his R and report");
-    b.hear(to_me("73"));
-    assert_completed(&mut b);
+fn his_rrr_gives_tx5_and_its_start_completes() {
+    for mode in [Ft8, Ft4] {
+        let mut b = Bench::in_state_with(State::RogerSignalReport, |s| s.values.mode = mode);
+        b.transmit();
+        b.hear(to_me("RRR"));
+        assert_in(&mut b, State::Signoff, "his RRR");
+        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{mode:?}");
+        b.transmit();
+        assert_completed(&mut b);
+    }
 }
 
 /// The QSO in rogerSignalReport hears these of his messages in one period, in this order.
@@ -139,78 +100,54 @@ fn his_report_in_his_next_period_after_his_rrr_steps_back() {
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
 }
 
-// Starting RRR alone must leave time for the other station to acknowledge it.
-// Proves: TC-007-010
-#[test]
-fn the_start_of_tx4_rrr_completes_nothing() {
-    let mut b = Bench::in_state(State::Rogers);
-    b.transmit();
-    assert_in(&mut b, State::Rogers, "RRR");
-    assert!(b.qso.end_pending(), "it waits for his 73");
-}
-
 // Starting our final RR73 or 73 must log the QSO without waiting for another reply.
 // Proves: TC-007-010
 #[test]
-fn the_start_of_tx4_rr73_or_of_tx5_completes_the_qso() {
-    for (mode, state) in [(Ft4, State::Rogers), (Ft8, State::Signoff)] {
-        let mut b = Bench::in_state_with(state, |s| s.values.mode = mode);
-        b.transmit();
-        assert_completed(&mut b);
+fn the_start_of_tx4_or_of_tx5_completes_the_qso() {
+    for mode in [Ft8, Ft4] {
+        for state in [State::Rogers, State::Signoff] {
+            let mut b = Bench::in_state_with(state, |s| s.values.mode = mode);
+            b.transmit();
+            assert_completed(&mut b);
+        }
     }
 }
 
 /// His messages, by how 'CL-010-02' classes them.
 const HIS_TAILS: [&str; 6] = ["FN42", "-12", "R-12", "RR73", "73", ""];
 
-/// The state after his message, or None when it completes the QSO. An entry equal to the state
-/// before: the message changes nothing.
-fn after(state: State, tail: &str) -> Option<State> {
+/// The state after his message. One equal to the state before: the message changes nothing.
+fn after(state: State, tail: &str) -> State {
     use State::*;
-    Some(match (state, tail) {
-        (Rogers, "73") => return None,
-        (RogerSignalReport, "73") => Signoff,
+    match (state, tail) {
+        (RogerSignalReport | Rogers, "73") => Signoff,
         (_, "73") | (_, "") => state,
         (_, "FN42") => SignalReport,
         (_, "-12") => RogerSignalReport,
         (_, "R-12") => Rogers,
         (_, "RR73") => Signoff,
         _ => panic!("no such message: {tail}"),
-    })
+    }
 }
 
-/// The QSO in this state, in rogers after its Tx4 went on the air, hears his message alone in his
-/// period. After the Tx4 a message that leaves the step brings the RRR back with the list of his
-/// period ('CL-010-03').
+/// The QSO in this state hears his message alone in his period, before its own message goes out.
 fn one_message(state: State, tail: &str) {
     let mut b = Bench::in_state(state);
     let text = b.text();
-    if state == State::Rogers {
-        rogers_after_tx4(&mut b);
-    }
     b.hear(to_me(tail));
     let why = format!("{state:?} {tail}");
-    if state == State::Rogers && after(state, tail) == Some(state) {
-        assert_eq!(b.text(), None, "{why}: the list of his period is not there");
-        let his_period = b.now() - b.period_ms();
-        b.list(his_period, true, Vec::new());
-    }
-    match after(state, tail) {
-        None => assert_completed(&mut b),
-        Some(next) => {
-            assert_in(&mut b, next, &why);
-            let expected = match next {
-                State::SignalReport => "K1ABC HB9BLA -07",
-                State::RogerSignalReport => "K1ABC HB9BLA R-07",
-                State::Rogers => "K1ABC HB9BLA RRR",
-                State::Signoff => "K1ABC HB9BLA 73",
-                _ => "K1ABC HB9BLA JN47",
-            };
-            assert_eq!(b.text().as_deref(), Some(expected), "{why}");
-            if next == state {
-                assert_eq!(b.text(), text, "{why}");
-            }
-        }
+    let next = after(state, tail);
+    assert_in(&mut b, next, &why);
+    let expected = match next {
+        State::SignalReport => "K1ABC HB9BLA -07",
+        State::RogerSignalReport => "K1ABC HB9BLA R-07",
+        State::Rogers => "K1ABC HB9BLA RR73",
+        State::Signoff => "K1ABC HB9BLA 73",
+        _ => "K1ABC HB9BLA JN47",
+    };
+    assert_eq!(b.text().as_deref(), Some(expected), "{why}");
+    if next == state {
+        assert_eq!(b.text(), text, "{why}");
     }
 }
 
@@ -296,21 +233,21 @@ fn his_report_in_rogers_steps_back_to_tx3() {
     one_message(State::Rogers, "-12");
 }
 
-// Repeating an acknowledged report must keep our RRR ready for a station that missed it.
+// Repeating an acknowledged report must keep our RR73 ready, which has not gone out yet.
 // Proves: TC-007-010
 #[test]
 fn his_r_and_report_in_rogers_leaves_tx4() {
     one_message(State::Rogers, "R-12");
 }
 
-// An RR73 while we send RRR must give the other station a final 73.
+// His RR73 before our own has gone out must give the other station a final 73.
 // Proves: TC-007-010
 #[test]
 fn his_rr73_in_rogers_gives_tx5() {
     one_message(State::Rogers, "RR73");
 }
 
-// A message without a QSO exchange must not displace the RRR we still owe.
+// A message without a QSO exchange must not displace the RR73 we still owe.
 // Proves: TC-007-010
 #[test]
 fn his_message_without_exchange_in_rogers_changes_nothing() {
@@ -328,29 +265,21 @@ fn each_message_gets_the_reply_due_at_each_step() {
     }
 }
 
-// A late 73 after our FT4 RR73 must not create a second record.
+// His 73 after our RR73 must not create a second record.
 // Proves: TC-007-010
 #[test]
-fn in_ft4_the_tx4_rr73_completes_before_his_73_which_then_starts_nothing() {
-    let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"));
-    b.transmit();
-    assert_completed(&mut b);
-    b.hear(to_me("73"));
-    let calls = b.take();
-    assert_eq!(completed(&calls), [], "{calls:?}");
-    assert_eq!(ended(&calls), [false; 0]);
-    b.assert_not_started();
-}
-
-// An early 73 in FT4 still needs an answer if our RR73 never went out.
-// Proves: TC-007-010
-#[test]
-fn in_ft4_his_73_before_the_tx4_rr73_went_on_the_air_gives_tx5() {
-    let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
-    b.hear(to_me("73"));
-    assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
+fn the_tx4_completes_before_his_73_which_then_starts_nothing() {
+    for mode in [Ft8, Ft4] {
+        let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = mode);
+        assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"), "{mode:?}");
+        b.transmit();
+        assert_completed(&mut b);
+        b.hear(to_me("73"));
+        let calls = b.take();
+        assert_eq!(completed(&calls), [], "{mode:?}: {calls:?}");
+        assert_eq!(ended(&calls), [false; 0], "{mode:?}");
+        b.assert_not_started();
+    }
 }
 
 // A Fox answering a silent Hound must still get the report it needs to finish.
@@ -370,7 +299,8 @@ fn the_fox_s_report_after_the_hound_s_calling_limit_goes_on_and_sends_again() {
 // Proves: TC-007-010
 #[test]
 fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
-    let mut b = in_rogers_after_tx4();
+    // In rogers his 73 to the shack would change the message to send.
+    let mut b = Bench::in_state(State::Rogers);
     let before = b.qso.dialogue().to_vec();
     b.hear(standard(OWN, OTHER, "73"));
     b.hear(standard(OTHER, HIS, "73"));
@@ -395,7 +325,7 @@ fn a_message_decoded_twice_in_a_period_counts_once() {
         State::Rogers,
         "three messages, two of them the same",
     );
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RRR"));
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"));
     let last = b.qso.dialogue().last().expect("his messages").clone();
     assert_eq!((last.text.as_str(), last.count), ("HB9BLA K1ABC -12", 1));
 }
@@ -404,53 +334,56 @@ fn a_message_decoded_twice_in_a_period_counts_once() {
 // Proves: TC-007-010
 #[test]
 fn a_message_with_his_hash_filled_in_counts() {
-    let mut b = in_rogers_after_tx4();
-    b.hear(standard(OWN, "<K1ABC>", "73"));
-    assert_completed(&mut b);
-    let mut b = in_rogers_after_tx4();
-    b.hear(nonstandard("<HB9BLA> K1ABC 73"));
-    assert_completed(&mut b);
+    for his_73 in [
+        standard(OWN, "<K1ABC>", "73"),
+        nonstandard("<HB9BLA> K1ABC 73"),
+    ] {
+        let text = his_73.content.clone();
+        let mut b = Bench::in_state(State::RogerSignalReport);
+        b.hear(his_73);
+        assert_in(&mut b, State::Signoff, &text);
+        b.transmit();
+        assert_completed(&mut b);
+    }
 }
 
-/// A QSO in rogers under this activity, reached by `his` with R, whose Tx4 has gone on the air.
-fn his_73_under(activity: Activity, exchange: Option<&str>, his: DecodedMessage) -> Bench {
+/// A QSO in rogers under this activity, reached by `his` with R.
+fn in_rogers_under(activity: Activity, exchange: Option<&str>, his: DecodedMessage) -> Bench {
     let mut b = Bench::with(|s| {
         s.values.activity = activity;
         s.values.qso_exchange = exchange.map(String::from);
     });
     b.call(his);
     assert_in(&mut b, State::Rogers, "his R and exchange");
-    b.transmit();
-    assert_in(&mut b, State::Rogers, "Tx4 sent");
     b
 }
 
-// A 73 after a grid exchange must log the QSO even though no signal report was due.
+// Our RR73 after a grid exchange must log the QSO even though no signal report was due.
 // Proves: TC-007-010
 #[test]
-fn his_73_completes_a_qso_whose_exchange_is_the_grid_locator() {
-    let mut b = his_73_under(Activity::WwDigi, None, to_me("R FN42"));
-    b.hear(to_me("73"));
+fn the_tx4_completes_a_qso_whose_exchange_is_the_grid_locator() {
+    let mut b = in_rogers_under(Activity::WwDigi, None, to_me("R FN42"));
+    b.transmit();
     assert_completed(&mut b);
 }
 
 // A Field Day station must be able to finish after exchanging class and section.
 // Proves: TC-007-010
 #[test]
-fn his_73_completes_a_field_day_qso() {
+fn the_tx4_completes_a_field_day_qso() {
     let his = field_day(OWN, HIS, true, "3A EMA");
-    let mut b = his_73_under(Activity::FieldDay, Some("1D DX"), his);
-    b.hear(to_me("73"));
+    let mut b = in_rogers_under(Activity::FieldDay, Some("1D DX"), his);
+    b.transmit();
     assert_completed(&mut b);
 }
 
 // An EU VHF station must be able to finish after exchanging serials and locators.
 // Proves: TC-007-010
 #[test]
-fn his_73_completes_an_eu_vhf_qso() {
+fn the_tx4_completes_an_eu_vhf_qso() {
     let his = eu_vhf(OWN, HIS, true, 57, 13, "FN42AX");
-    let mut b = his_73_under(Activity::EuVhf, None, his);
-    b.hear(to_me("73"));
+    let mut b = in_rogers_under(Activity::EuVhf, None, his);
+    b.transmit();
     assert_completed(&mut b);
 }
 
@@ -459,7 +392,7 @@ fn his_73_completes_an_eu_vhf_qso() {
 #[test]
 fn an_eu_vhf_message_with_another_hash_does_not_count() {
     let his = eu_vhf(OWN, HIS, true, 57, 13, "FN42AX");
-    let mut b = his_73_under(Activity::EuVhf, None, his);
+    let mut b = in_rogers_under(Activity::EuVhf, None, his);
     for other in [
         eu_vhf(OTHER, HIS, false, 57, 13, "FN42AX"),
         eu_vhf(OWN, OTHER, false, 57, 13, "FN42AX"),

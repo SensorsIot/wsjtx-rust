@@ -1,14 +1,14 @@
 //! The active QSO: what it has from its start to its end.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 
 use wsjt_rust_bandpicture::{DecodedMessage, QSOExchange};
-use wsjt_rust_settings::{Activity, OperatingMode};
+use wsjt_rust_settings::Activity;
 
 use crate::counts::Counts;
 use crate::dialogue::Dialogue;
 use crate::limits::{busy_other_station_limits, hound_limits};
-use crate::messages::{self, skips_tx1, Basis, Number, Own, Text, Tx4Form};
+use crate::messages::{self, skips_tx1, Basis, Number, Own, Text};
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 
 /// The counted messages remembered. A message comes a second time within the runs of the decoder
@@ -71,45 +71,22 @@ impl Step {
         }
     }
 
-    /// Where a counted message takes the QSO when no Hound runs; `tx4_sent`: a Tx4 of the QSO has
-    /// gone on the air.
-    pub fn after(self, class: Class, tx4_sent: bool) -> Next {
+    /// Where a counted message takes the QSO when no Hound runs; the same step: it stays.
+    pub fn after(self, class: Class) -> Self {
         // WSJT-X lets the operator choose each message with Auto Seq off. Here the operator
         // chooses the station. There is no message selector, so each reply follows the decode.
         match (class, self) {
-            (_, Self::Calling) | (Class::Other, _) => Next::Stay,
-            (Class::Grid, _) => Next::Go(Self::SignalReport),
-            (Class::Report, _) => Next::Go(Self::RogerSignalReport),
-            (Class::RogerReport, _) => Next::Go(Self::Rogers),
+            (_, Self::Calling) | (Class::Other, _) => self,
+            (Class::Grid, _) => Self::SignalReport,
+            (Class::Report, _) => Self::RogerSignalReport,
+            (Class::RogerReport, _) => Self::Rogers,
             // In WSJT-X a plain 73 at RogerReport can leave Tx3 repeating until the watchdog
-            // stops it. We have his report, so send one 73 to close the exchange.
-            (Class::Rogers, _) | (Class::Signoff, Self::RogerSignalReport) => {
-                Next::Go(Self::Signoff)
+            // stops it, and one at Rogers can request logging before Tx4 has gone out. We have
+            // his report and he lacks our acknowledgement, so send one 73 to close the exchange.
+            (Class::Rogers, _) | (Class::Signoff, Self::RogerSignalReport | Self::Rogers) => {
+                Self::Signoff
             }
-            // WSJT-X can request logging at Rogers before RRR has gone out. Without a Tx4
-            // on the air he still needs our acknowledgement, so let Tx5 complete the QSO.
-            (Class::Signoff, Self::Rogers) if tx4_sent => Next::Complete,
-            (Class::Signoff, Self::Rogers) => Next::Go(Self::Signoff),
-            (Class::Signoff, _) => Next::Stay,
-        }
-    }
-}
-
-/// What a counted message does to the life of the QSO.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Next {
-    Stay,
-    Go(Step),
-    Complete,
-}
-
-impl Next {
-    /// How far it takes the QSO, from `from`: calling first, the completion last.
-    fn reach(self, from: Step) -> u8 {
-        match self {
-            Self::Stay => from.progress(),
-            Self::Go(step) => step.progress(),
-            Self::Complete => Step::Signoff.progress() + 1,
+            (Class::Signoff, _) => self,
         }
     }
 }
@@ -121,7 +98,7 @@ struct CountedPeriod {
     /// The state before its first counted message.
     from: Step,
     /// The furthest its messages give.
-    furthest: Option<Next>,
+    furthest: Option<Step>,
 }
 
 /// What the messages of one period of the other station say of his other QSO ('CL-010-28').
@@ -191,7 +168,8 @@ pub struct Active {
     /// The period of its newest transmission to its station, until the list of a later period is
     /// taken or he brings progress in one.
     unjudged_ms: Option<i64>,
-    /// After that transmission a message of his can complete the QSO without another of the shack.
+    /// After that transmission, the Hound's Tx3, the Fox's RR73 can complete the QSO without another
+    /// of the shack.
     can_be_completed: bool,
     /// QSO::endPending: the message waits until his period says whether the QSO ends
     /// ('CL-010-03').
@@ -207,14 +185,6 @@ pub struct Active {
     busy_periods: Vec<BusyPeriod>,
     /// His period whose messages were counted last.
     counted_period: Option<CountedPeriod>,
-    /// The periods in which its Tx4 has gone on the air.
-    tx4_periods: BTreeSet<i64>,
-    /// The period of a Tx4 RRR on the air whose end is still to come.
-    pub rrr_on_air: Option<i64>,
-    /// A Tx4 RRR has gone out to its end.
-    tx4_completed: bool,
-    /// His periods with an R and signal report to the shack.
-    roger_report_periods: BTreeSet<i64>,
     pub exchange_sent: Option<QSOExchange>,
     pub exchange_rcvd: Option<QSOExchange>,
     pub started_ms: i64,
@@ -256,10 +226,6 @@ impl Active {
             busy_with: None,
             busy_periods: Vec::new(),
             counted_period: None,
-            tx4_periods: BTreeSet::new(),
-            rrr_on_air: None,
-            tx4_completed: false,
-            roger_report_periods: BTreeSet::new(),
             exchange_sent: None,
             exchange_rcvd: None,
             started_ms: now_ms,
@@ -284,47 +250,12 @@ impl Active {
         self.serial_sent = self.serial_sent.or(earlier.serial_sent);
         self.counted = earlier.counted;
         self.dialogue.follow(earlier.dialogue);
-        self.tx4_periods.extend(earlier.tx4_periods);
-        self.tx4_completed |= earlier.tx4_completed;
-        self.roger_report_periods
-            .extend(earlier.roger_report_periods);
         self.exchange_sent = self.exchange_sent.take().or(earlier.exchange_sent);
         self.exchange_rcvd = earlier.exchange_rcvd;
         self.started_ms = earlier.started_ms;
         self.first_sent_ms = earlier.first_sent_ms.or(self.first_sent_ms);
         self.first_tx2_ms = earlier.first_tx2_ms.or(self.first_tx2_ms);
         self.first_tx3_ms = earlier.first_tx3_ms.or(self.first_tx3_ms);
-    }
-
-    /// A Tx4 has gone on the air.
-    pub fn tx4_sent(&self) -> bool {
-        !self.tx4_periods.is_empty()
-    }
-
-    /// A transmission has gone out to its end. One the QSO did not start, or whose QSO has ended
-    /// since, says nothing of it ('CL-010-02').
-    pub fn take_completed(&mut self, period_start_ms: i64) {
-        if self.rrr_on_air == Some(period_start_ms) {
-            self.rrr_on_air = None;
-            self.tx4_completed = true;
-        }
-    }
-
-    /// Whether an end now completes it, whatever ends it ('CL-010-02').
-    pub fn completes_at_end(&self) -> bool {
-        // WSJT-X leaves an unanswered RRR to the operator's Log QSO command. We have no
-        // such prompt. Preserve the exchange on departure only if a whole RRR went out.
-        self.step == Step::Rogers && self.tx4_completed
-    }
-
-    /// The Tx4 that count as answers to his R and signal report: the first, and each in the period
-    /// directly after one with it ('CL-010-42').
-    pub fn tx4_answers(&self, period_ms: i64) -> u32 {
-        let answers = self.tx4_periods.iter().enumerate();
-        let answers = answers.filter(|(place, period)| {
-            *place == 0 || self.roger_report_periods.contains(&(**period - period_ms))
-        });
-        answers.count() as u32
     }
 
     /// Whether it has counted no message yet.
@@ -355,11 +286,9 @@ impl Active {
     pub fn await_his_period(&mut self, sent: Number, period_start_ms: i64, activity: Activity) {
         self.unjudged_ms = Some(period_start_ms);
         // The Hound's Tx1 is left out: a Fox gives his report before his RR73.
-        let completed_from = match activity {
-            Activity::Hound => Step::RogerSignalReport,
-            _ => Step::Rogers,
-        };
-        self.can_be_completed = self.step == completed_from && sent == completed_from.message();
+        self.can_be_completed = activity == Activity::Hound
+            && self.step == Step::RogerSignalReport
+            && sent == Number::Tx3;
     }
 
     /// Whether a message of his can complete the QSO after the newest transmission.
@@ -403,7 +332,6 @@ impl Active {
     pub fn basis_now(
         &self,
         activity: Activity,
-        operating_mode: OperatingMode,
         qso_exchange: Option<String>,
         next_contest_serial: i64,
     ) -> Basis {
@@ -412,10 +340,6 @@ impl Active {
             qso_exchange,
             contest_serial: self.serial_sent.unwrap_or(next_contest_serial),
             report_db: self.report_db,
-            tx4_form: match operating_mode {
-                OperatingMode::Ft4 => Tx4Form::Rr73,
-                OperatingMode::Ft8 => self.basis.tx4_form,
-            },
             with_thanks: self.basis.with_thanks,
         }
     }
@@ -453,9 +377,6 @@ impl Active {
             if let Some(exchange) = said.exchange(activity) {
                 self.exchange_rcvd = Some(exchange);
             }
-        }
-        if class == Some(Class::RogerReport) {
-            self.roger_report_periods.insert(message.period_start_ms);
         }
         if class == Some(Class::Report) {
             self.reported_ms = Some(now_ms);
@@ -574,8 +495,8 @@ impl Active {
     pub fn furthest_of_period(
         &mut self,
         period_start_ms: i64,
-        next: impl Fn(Step) -> Next,
-    ) -> Next {
+        next: impl Fn(Step) -> Step,
+    ) -> Step {
         let counted = match self.counted_period {
             Some(counted) if counted.period_start_ms == period_start_ms => counted,
             _ => CountedPeriod {
@@ -584,13 +505,9 @@ impl Active {
                 furthest: None,
             },
         };
-        let from = counted.from;
-        let this = match next(from) {
-            Next::Stay => Next::Go(from),
-            next => next,
-        };
+        let this = next(counted.from);
         let furthest = match counted.furthest {
-            Some(before) if before.reach(from) >= this.reach(from) => before,
+            Some(before) if before.progress() >= this.progress() => before,
             _ => this,
         };
         self.counted_period = Some(CountedPeriod {
@@ -615,7 +532,7 @@ impl Active {
         self.counted_period = Some(CountedPeriod {
             period_start_ms,
             from: self.step,
-            furthest: Some(Next::Go(self.step)),
+            furthest: Some(self.step),
         });
     }
 
@@ -640,10 +557,6 @@ impl Active {
             Number::Tx3 => {
                 self.first_tx3_ms.get_or_insert(period_start_ms);
             }
-            Number::Tx4 => {
-                self.tx4_periods.insert(period_start_ms);
-                self.rrr_on_air = text.to_send.ends_with(" RRR").then_some(period_start_ms);
-            }
             _ => {}
         }
         if let Some(exchange) = &text.exchange {
@@ -651,7 +564,7 @@ impl Active {
         }
         match self.step {
             Step::Signoff => text.number == Number::Tx5,
-            Step::Rogers => text.number == Number::Tx4 && text.to_send.ends_with(" RR73"),
+            Step::Rogers => text.number == Number::Tx4,
             _ => false,
         }
     }

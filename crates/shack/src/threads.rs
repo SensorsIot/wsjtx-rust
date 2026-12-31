@@ -34,8 +34,8 @@
 //!
 //! In each round the radio thread calls `RadioController::run`, then hands on each `audio_ended`
 //! that waits to its Transmit, and only then calls `Transmit::run`, which alone ends a transmission
-//! at its release deadline: so a transmission whose audio ended in time completes, however late the
-//! round comes ('CL-009-03').
+//! at its release deadline: so a transmission whose audio ended in time counts as run to its end,
+//! however late the round comes ('CL-009-03').
 //!
 //! An emergency halt reaches a station's Transmit over the radio thread, and the station by the
 //! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
@@ -67,7 +67,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
 
 use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
-use wsjt_rust_qso::{Message, SetTxOffset, TransmissionCompleted, TransmissionStarted};
+use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
     ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetAudioDrive, SetTxPower,
     SliceAudioValues, SliceLostAnswer, StationValues,
@@ -259,7 +259,6 @@ pub enum StationEvent {
     /// The TransmitValues of the station have been published.
     TransmitChanged,
     TransmissionStarted(TransmissionStarted),
-    TransmissionCompleted(TransmissionCompleted),
     PackedText(PackedText),
     SentMessage(Message),
 }

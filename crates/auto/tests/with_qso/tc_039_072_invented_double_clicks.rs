@@ -859,7 +859,7 @@ impl<'a> Play<'a> {
             return Says::Cq;
         };
         match parts(ours).2 {
-            "RRR" | "RR73" => Says::SeventyThree,
+            "RR73" => Says::SeventyThree,
             "73" => Says::Cq,
             said if has_report(said) && said.starts_with('R') => Says::Rr73,
             said if has_report(said) => Says::RogerReport,
@@ -970,11 +970,6 @@ impl<'a> Play<'a> {
         self.b.to(start + length * 4 / 10);
         self.judge(After::AnyEvent)?;
         self.acts(period, Moment::Middle)?;
-        if let Some(text) = &text {
-            self.b.to(start + length * 88 / 100);
-            self.b.transmission_ends(text, start);
-            self.judge(After::AnyEvent)?;
-        }
         self.on_air = false;
 
         self.b.to(start + length);

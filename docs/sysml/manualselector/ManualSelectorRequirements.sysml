@@ -12,13 +12,14 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'After an end only the operator\'s double-click starts, with Auto on a repeat is answered, and a 73 in free text completes a QSO'
+    'After an end only the operator\'s double-click starts, with Auto on a repeat is answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
             verify 'CL-010-29' { subject :>> manualSelector = station.manualSelector; }
             verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-12' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-41' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-44' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-45' { subject :>> qso = station.qso; }

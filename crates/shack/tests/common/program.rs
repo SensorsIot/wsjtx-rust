@@ -4075,23 +4075,22 @@ impl TestProgram {
         self.qso_goes_to_its_end(letter);
     }
 
-    /// The QSO of `qso_started` goes on to its end: OTHER gives its report, our Tx4 goes out,
-    /// OTHER gives its 73, and the QSO is logged.
+    /// The QSO of `qso_started` goes on to its end: OTHER gives its report, our RR73 goes out, with
+    /// which the QSO is logged, and OTHER gives its 73.
     pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
         self.report_on_air(letter);
         let own = self.own_callsign();
         let report = format!("{own} {OTHER} R-10");
         let report = [signal::signal(&report, 1200.0).snr(-5.0)];
-        // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
-        let is_tx4 = |m: &str| m.ends_with(" RRR") || m.ends_with(" RR73");
-        self.called_until("our Tx4", mode, &report, |p, _| {
-            p.message_to_send(letter).is_some_and(|m| is_tx4(&m))
+        // Tx4 ('CL-010-12').
+        let is_rr73 = |m: &str| m.ends_with(" RR73");
+        self.called_until("our RR73", mode, &report, |p, _| {
+            p.message_to_send(letter).is_some_and(|m| is_rr73(&m))
         });
-        self.on_air_with(letter, "our Tx4 on the air", is_tx4);
+        self.on_air_with(letter, "our RR73 on the air", is_rr73);
         let end = format!("{own} {OTHER} 73");
         let end = [signal::signal(&end, 1200.0).snr(-5.0)];
-        // After an RRR nothing is to send while the QSO waits for his 73: only without him it ended.
         self.called_until("the QSO ended", mode, &end, |p, _| {
             let is_over = p.message_to_send(letter).is_none() && p.other_callsign(letter).is_none();
             is_over && !p.on_air(letter)

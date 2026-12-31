@@ -49,7 +49,7 @@ pub use port::{
     FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, LogHandover,
     Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause, QSOEnded,
     QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused,
-    TransmissionCompleted, TransmissionStarted,
+    TransmissionStarted,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,
