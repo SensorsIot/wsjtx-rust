@@ -15,8 +15,8 @@ package WsjtRustUIRequirements {
              station by letter and band.
              A refusal or failure must say why, even when repeated. The reason appears at the
              relevant field, list or question while open, or in that UI's result until its next
-             request, subject to CL-037-02, CL-073-01 and the editor's rules. An outcome given as a value
-             appears with that value.
+             request, subject to CL-037-02, CL-073-01 and the editor's rules. An outcome given
+             as a value appears with that value.
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
              operator why it has its highlight, what of its station is not WorkedBefore and the
              reason ranking gives.
@@ -255,7 +255,7 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-010-059'> 'The problems of the station and the shack in one field' {
+    verification <'TC-010-059'> 'Each problem told once, errors first, also in a detached window' {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-037-02' { subject :>> controls = ui.controls; }
@@ -401,8 +401,8 @@ package WsjtRustUIRequirements {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST show shack time and synchronization, transmitter readings and
              startup and shutdown state. It gives every StationUI the current sharedProblems and
-             shows them itself only while a BrowserPage shows no StationUI in its frame. On
-             ShowSettings it opens the settings concerned. It offers the slice count only when
+             shows them itself only while a BrowserPage shows no StationUI in its frame. A press
+             there or ShowSettings opens the settings concerned. It offers the slice count only when
              the radio offers several slices. QSOs reported unwritten stay identifiable for the
              run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
