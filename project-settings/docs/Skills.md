@@ -246,7 +246,7 @@ looked at. A sends its report again: it now waits among the callers and gets its
   same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
 - **Order:** a station that calls us comes first. The ranking of the selected strategy or contest decides, among those who call and
   among all others, in manual and in Auto alike, and it also says when a station is given up. One missed decode is no reason to give up while nobody else calls.
-- **A station that falls silent** gives way to one that calls us, also after it has answered. Nobody who called is forgotten.
+- **A running QSO is protected.** Once a station has answered, only he himself breaks it off. A station that has not answered yet gives way to one that calls us. Nobody who called is forgotten.
 - **A QSO is complete** when both have the report and one side has confirmed it. It is then logged, once only; a repeated
   message is answered again and makes no new QSO.
 - **A station that works somebody else** is left to finish. He works another one meanwhile and calls when that station sends RR73, 73 or
