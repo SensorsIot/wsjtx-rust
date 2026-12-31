@@ -35,7 +35,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
@@ -58,7 +58,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -83,7 +83,7 @@ package WsjtRustRankingRequirements {
              Neither holds for the message a waiting caller waits with ('CL-010-55') nor, under the
              Hound, for a message to the shack other than RR73 and 73. The controls get the running
              pauses and their end times. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
@@ -116,7 +116,7 @@ package WsjtRustRankingRequirements {
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this group;
              what is said here of a caller holds for their senders. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-01'> 'What of a station is not WorkedBefore' {
@@ -245,7 +245,7 @@ package WsjtRustRankingRequirements {
              either selection. A wantedList entry ceases to give priority to a matching callsign
              when the shack log holds a QSO with it ending at or after addedUTCMs on any band or in
              any OperatingMode, using the start if the end is missing or unreadable. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
@@ -285,7 +285,7 @@ package WsjtRustRankingRequirements {
              Auto is on. */
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-063-09'> 'The QSOs of the selected contest counted by its rules' {

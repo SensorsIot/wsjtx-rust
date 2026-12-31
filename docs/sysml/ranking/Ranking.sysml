@@ -54,11 +54,11 @@ package WsjtRustRanking {
         }
         ref item waitingCallers : WaitingCaller[0..*] {
             doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
             doc /* The shack log's value, as the QSO receives it ('CL-039-02'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute ignoreList : String[0..*] ordered {

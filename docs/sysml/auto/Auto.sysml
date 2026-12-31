@@ -45,7 +45,8 @@ package WsjtRustAuto {
         attribute sendingPSKSpots : String[0..*];
 
         attribute waitReason : WaitReason[0..1] {
-            doc /* The first applicable reason for waiting, absent when free to start. */
+            doc /* The first applicable reason for waiting, absent without one. What it holds back
+                   stands in 'CL-039-05'. */
         }
         attribute cqPauseLeft : Integer[0..1] {
             doc /* Lists left in the CQ pause, absent outside it. */
@@ -120,7 +121,8 @@ package WsjtRustAuto {
         }
         enum noQSOExchange;
         enum offBand {
-            doc /* Ranking marked the last new complete list off band. */
+            doc /* Ranking marked the last new complete list off band. Whom Auto still calls stands
+                   in 'CL-039-05'. */
         }
     }
 }

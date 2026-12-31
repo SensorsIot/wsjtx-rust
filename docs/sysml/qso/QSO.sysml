@@ -129,7 +129,7 @@ package WsjtRustQSO {
         attribute busyWith : String[0..1];
         item waitingCallers : WaitingCaller[0..*] {
             doc /* Who waits for an answer ('CL-010-55'), each callsign once. Ranking reads it. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
@@ -178,7 +178,7 @@ package WsjtRustQSO {
     }
 
     item def WaitingCaller {
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute callsign : String;
         item receivedMessage : DecodedMessage {
             doc /* His last message, which needs the answer, kept by the QSO itself. */
@@ -214,7 +214,7 @@ package WsjtRustQSO {
         ref item receivedMessage : DecodedMessage;
         attribute chosenByOperator : Boolean {
             doc /* False for Auto's own choice ('CL-010-44'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -238,7 +238,7 @@ package WsjtRustQSO {
         enum stationNotCallable;
         enum nothingToAnswer {
             doc /* His last message is a 73 to the shack. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         enum noQSOExchange;
         enum contestSerialTooHigh {
@@ -332,7 +332,7 @@ package WsjtRustQSO {
         enum signedOff {
             doc /* The QSO ended at his 73, or at the shack's after his RR73 or RRR, without being
                    complete. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 
@@ -359,7 +359,7 @@ package WsjtRustQSO {
         attribute nothingNew : Boolean {
             doc /* His period after the newest transmission to him brought nothing new
                    ('CL-010-02'); false before that transmission. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute hasAnswered : Boolean {
             doc /* The other station has answered. */

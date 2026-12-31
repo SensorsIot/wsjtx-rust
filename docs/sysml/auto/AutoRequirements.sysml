@@ -42,7 +42,7 @@ package WsjtRustAutoRequirements {
              double-clicks in either list, whatever runs, while a WaitReason applies too and
              whether or not he has a rank. It gives a refusal back to the sender as StartRefused
              at once and does not try the choice again. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-38'> 'What Auto did, and why, given for the journal' {
@@ -89,7 +89,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -138,7 +138,7 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* With a contest selected, Auto MUST report noQSOExchange if the required QSO exchange
              is missing or unusable and no earlier WaitReason applies. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
@@ -149,7 +149,7 @@ package WsjtRustAutoRequirements {
              present station has answered, is stronger or was chosen by the operator. Which
              WaitReason holds this back stands in 'CL-039-05'. The switch does not count as giving
              up the station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {

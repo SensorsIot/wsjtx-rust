@@ -296,7 +296,7 @@ package WsjtRustShackRequirements {
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {

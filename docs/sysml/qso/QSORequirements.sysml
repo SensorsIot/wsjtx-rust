@@ -20,7 +20,7 @@ package WsjtRustQSORequirements {
              or addressed to the shack in a message that started a QSO. In the RTTY Roundup, in an
              OperatingMode with thanksWithNextMessage, Tx3 to the next station called begins with
              the thanks for the previous QSO when both times are recent enough at that call. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-016'> 'The six messages' {
@@ -43,7 +43,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-11' { in :>> qso = qso; }
         require 'CL-010-34' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-34'> 'An interrupted QSO goes on' {
@@ -57,7 +57,7 @@ package WsjtRustQSORequirements {
              then his R and report, RR73, RRR and 73 belong to the logged QSO, also after the
              shack or he has called anew: they complete no new QSO and give no record. Nothing
              else of it enters the new QSO. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-55'> 'Nobody who called is forgotten' {
@@ -75,7 +75,7 @@ package WsjtRustQSORequirements {
              when he is called again and at a change of band or OperatingMode. After it only a
              message he sends from then on can make him wait. */
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The last message of a station decides the answer' {
@@ -108,7 +108,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on, by the same course in every OperatingMode' {
@@ -136,7 +136,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
         require 'CL-085-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-50'>
@@ -147,7 +147,7 @@ package WsjtRustQSORequirements {
              shack one QSOFinished with the cause and, for a QSO with a station, the log outcome,
              and one more when an interrupted QSO completes while it is not the one in progress.
              For each call by 'CL-010-54', accepted or refused, it gives one CQAnswered. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-061'> 'No caller is forgotten, and each QSO is logged once' {
@@ -235,7 +235,7 @@ package WsjtRustQSORequirements {
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
              also marks him as having answered. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {
@@ -268,7 +268,7 @@ package WsjtRustQSORequirements {
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'>
@@ -316,7 +316,7 @@ package WsjtRustQSORequirements {
              exchanges. Contest activities carry the sent and received QSO exchanges where
              available in 'stx_string' and 'srx_string' alongside the applicable contest fields. */
         require 'CL-010-34' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
@@ -345,7 +345,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'>
@@ -382,7 +382,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-55' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-058'>
@@ -420,7 +420,7 @@ package WsjtRustQSORequirements {
              offset that is already clear. */
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-010-47' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {

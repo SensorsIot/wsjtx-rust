@@ -68,7 +68,7 @@ package WsjtRustStationRequirements {
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = station.auto; }
         require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = station.auto; }
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = station.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-072'>
