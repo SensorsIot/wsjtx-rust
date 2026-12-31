@@ -46,11 +46,12 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-34'> 'An interrupted QSO goes on' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST keep what was exchanged with each station and go on from there at the
-             next start with him or message of his to the shack, with the same start of the QSO,
-             grid locator, QSO exchanges and sent serial. This holds on the same known band, in
-             the same OperatingMode, activity and contest selection: for a recent unlogged QSO,
-             and for a logged one, with the fact that it is logged, for the rest of the run. */
+        doc /* The QSO MUST keep what was exchanged with each station, the start of the QSO, his
+             grid locator and the sent serial, and use them at the next start with him or message
+             of his to the shack until a new QSO with him begins ('CL-085-02'). This holds on the
+             same known band, in the same OperatingMode, activity and contest selection: for a
+             recent unlogged QSO, and for a logged one, with the fact that it is logged, for the
+             rest of the run. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
