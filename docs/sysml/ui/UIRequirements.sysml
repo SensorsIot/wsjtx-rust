@@ -206,10 +206,10 @@ package WsjtRustUIRequirements {
              within the period must preserve the operator's scroll position and keyboard focus.
              Neither that nor, where the parts stand side by side, a line, problem or result that
              comes or goes elsewhere on the page moves the rows under the pointer, so the operator
-             calls the station he aims at. What comes takes its room from the height of the lists, and the
-             scale of the page stays. Only where the lists have no more height to give may the
-             page become smaller as a whole or, on a touch device, scroll, and the rows move with
-             it. No text is cut off.
+             calls the station he aims at. What comes takes its room from the height of the lists,
+             and the scale of the page stays. Only where the lists have no more height to give may
+             the page become smaller as a whole or, on a touch device, scroll, and the rows move
+             with it. No text is cut off.
              On a small touch device, where the parts stand one below the other and the page
              scrolls, what comes or goes elsewhere on the page may move the rows. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -424,8 +424,8 @@ package WsjtRustUIRequirements {
              while a BrowserPage shows no StationUI in its frame, the ShackUI tells them itself,
              and the loss of the UI's link and a reported new build as in 'CL-037-02'. A press
              there or ShowSettings opens the settingsSection of the problem. It offers the slice
-             count only when the radio offers several slices. QSOs reported unwritten stay identifiable for the
-             run while the shack supplies them.
+             count only when the radio offers several slices. QSOs reported unwritten stay
+             identifiable for the run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
              to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
