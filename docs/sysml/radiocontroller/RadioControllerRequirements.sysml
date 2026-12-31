@@ -448,11 +448,12 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin MUST report the attenuator and the preamp as they are switched at the
              radio, within about five seconds while the radio receives. It only reads them: it
-             never switches or remembers them, also not at a change of band. It does not ask for
-             them while the radio may be keyed.
-             A value the radio does not tell is absent. A missing or refused answer to this
-             question is no fault and, unlike that to other readings ('CL-008-06'), does not count
-             towards the loss of the link; only a failed port does. */
+             never switches them and keeps no desired value for them, also not at a change of
+             band.
+             A value is absent where the radio does not offer it or has not told it on this link.
+             A missing or refused answer to this question is no fault; for the link 'CL-008-06'
+             holds. A radio that has left its first three questions for a value on a link without
+             a usable answer is not asked for that value again until the next link. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -588,9 +589,9 @@ package WsjtRustRadioControllerRequirements {
              value absent, and confirming an unreadable setting relies on the radio accepting it.
              An isolated failed poll or unanswered correction read can leave the link and last
              report intact, but repeated failures can end it. An unanswered set command, a failed
-             port or a call that remains stuck can lose the link. When the attenuator or the
-             preamp is read, only a failed port counts towards that loss ('CL-008-22'). The first
-             poll must finish before a new CAT slice becomes live or a key goes out. */
+             port or a call that remains stuck can lose the link. A missing or refused answer
+             about the attenuator or the preamp does not count towards the loss of the link. The
+             first poll must finish before a new CAT slice becomes live or a key goes out. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

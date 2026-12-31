@@ -1084,17 +1084,18 @@ output power:
 
 attenuator:
   group: value
-  is: "The switch of the radio that weakens all received signals before its receiver, in dB."
+  is: "How much the radio weakens all received signals before its receiver, in dB, 0 while it is
+    off."
   for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
-  not: [output power, audio drive]
+  not: [preamp, output power, audio drive]
   source: "amateur radio usage"
 
 preamp:
   group: value
-  is: "The switch of the radio that strengthens all received signals before its receiver, by its
-    number at the radio."
+  is: "Which preamp of the radio strengthens all received signals before its receiver, by its
+    number at the radio, 0 while it is off."
   for: "The operator uses it where signals are too weak."
-  not: [audio drive]
+  not: [attenuator, audio drive]
   source: "amateur radio usage"
 
 LevelMode:
