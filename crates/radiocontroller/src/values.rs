@@ -107,7 +107,11 @@ pub enum BandRefusal {
     AutoOn,
     QsoActive,
     OnAir,
+    /// No dial frequency is named and the band has no usual frequency.
     NoWorkingFrequency,
+    /// The dial frequency named is none to be taken on an amateur band, or not on the band named
+    /// beside it ('CL-008-11').
+    OutsideBand,
     OutsideRadio,
 }
 

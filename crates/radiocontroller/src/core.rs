@@ -691,37 +691,26 @@ impl Core {
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
         };
-        let ChooseBand {
-            band,
-            dial_frequency_hz: named,
-        } = choose_band;
         let frequencies = &self.settings.working_frequencies;
         let mode = station.values.operating_mode;
-        let dial = match named {
-            Some(named) => {
-                bands::is_working(frequencies, &band, mode, named as f64).then_some(named)
-            }
-            None => bands::usual_frequency(frequencies, &band, mode),
-        };
         // Even between transmissions, moving the dial would take Auto or an active QSO
         // away from its caller. A pending check already depends on this band and its power.
-        let refusal = if station.values.auto_on {
-            Some(BandRefusal::AutoOn)
+        let chosen = if station.values.auto_on {
+            Err(BandRefusal::AutoOn)
         } else if station.values.qso_active {
-            Some(BandRefusal::QsoActive)
+            Err(BandRefusal::QsoActive)
         } else if on_air {
-            Some(BandRefusal::OnAir)
+            Err(BandRefusal::OnAir)
         } else {
-            match dial {
-                None => Some(BandRefusal::NoWorkingFrequency),
-                Some(dial) if bands::outside_radio(dial, self.dial_range, &self.tx_ranges) => {
-                    Some(BandRefusal::OutsideRadio)
+            match bands::chosen(frequencies, mode, choose_band) {
+                Ok((_, dial)) if bands::outside_radio(dial, self.dial_range, &self.tx_ranges) => {
+                    Err(BandRefusal::OutsideRadio)
                 }
-                Some(_) => None,
+                chosen => chosen,
             }
         };
-        station.band_refusal = refusal;
-        let (None, Some(dial)) = (refusal, dial) else {
+        station.band_refusal = chosen.as_ref().err().copied();
+        let Ok((band, dial)) = chosen else {
             return;
         };
         station.desired_dial_hz = Some(dial as f64);

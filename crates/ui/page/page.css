@@ -690,6 +690,45 @@ body.detached {
   min-width: 7em;
 }
 
+/* A closed select shows the whole text of its entry, but here only the band shall show: the select lies
+   unseen over a text that looks like one, and still opens and marks its entry. */
+.band-choice {
+  position: relative;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 6em;
+  min-height: 26px;
+  padding: 2px 8px;
+  box-sizing: border-box;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.band-choice::after {
+  content: "▾";
+}
+
+.band-choice select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+
+.band-choice:has(select:disabled) {
+  opacity: 0.45;
+}
+
+:root:not([data-pointer-last]) .band-choice:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .radio-sign,
 .activity-mark {
   padding: 1px 8px;

@@ -229,7 +229,11 @@ pub(crate) fn act(act: &StationAct, named: Option<&str>) -> Option<String> {
         StationAct::SetAuto(set_auto) => switched("Auto", set_auto.on),
         StationAct::SetTune(set_tune) => switched("Tune", set_tune.enabled),
         StationAct::FindLevel(_) => "Set level".to_owned(),
-        StationAct::ChooseBand(choose_band) => format!("band {}", choose_band.band),
+        StationAct::ChooseBand(choose) => match (&choose.band, choose.dial_frequency_hz) {
+            (Some(band), _) => format!("band {band}"),
+            (None, Some(dial_hz)) => format!("dial frequency {dial_hz} Hz"),
+            (None, None) => return None,
+        },
         StationAct::SetAttenuator(set) => switched("attenuator", set.on),
         StationAct::SetOperatingMode(set) => {
             let operating_mode = format!("{:?}", set.operating_mode);

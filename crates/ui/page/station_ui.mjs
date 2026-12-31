@@ -27,6 +27,7 @@ import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
 import {
   ERROR_ENTRIES,
   filled,
+  hertz,
   HOUND_LIMIT_TEXT,
   megahertz,
   MESSAGE_LINES,
@@ -253,11 +254,10 @@ export function buildStationUI(place, letter, act, now, page) {
   bandSelect.addEventListener("change", async () => {
     const chosen = bandEntries().find((entry) => entry.text === bandSelect.value);
     showBand();
-    if (!chosen) return;
-    const answer = await changeValue("band", "choose_band", chosen.request);
-    // What became of it stands in bandRefusal alone, also when that does not change ('CL-010-16').
-    if (answer.taken && !answer.isHidden) asking.follow(bandRefusalText);
+    if (chosen) chooseBand(chosen.request);
   });
+  const bandShown = el("span", { "data-closed": "band", "aria-hidden": "true" });
+  const bandChoice = el("span", { class: "band-choice" }, bandShown, bandSelect);
   const modeSelect = select(
     { "data-act": "set_operating_mode" },
     "Mode",
@@ -268,8 +268,38 @@ export function buildStationUI(place, letter, act, now, page) {
     showMode();
     if (mode) changeValue("operating_mode", "set_operating_mode", { operating_mode: mode });
   });
-  const dial = el("span", { class: "dial mono", "data-value": "actual_dial_frequency" });
-  setHelp(dial, "The dial frequency the slice has.");
+  const dial = el("input", {
+    class: "dial",
+    type: "text",
+    inputmode: "decimal",
+    size: "11",
+    "aria-label": "Dial frequency in MHz",
+    "data-act": "choose_band",
+    "data-choice": "dial_frequency",
+    "data-value": "actual_dial_frequency",
+  });
+  setHelp(dial, "The dial frequency the slice has, in MHz. Type another and press Enter: the radio goes there. Esc or leaving the field drops what is typed.");
+  // Not keepField of dom.mjs: that gives a typed text also when the field is left, which here would move
+  // the radio without being asked.
+  let isDialTyped = false;
+  const dropDial = () => {
+    isDialTyped = false;
+    showDialField();
+  };
+  dial.addEventListener("input", () => {
+    isDialTyped = true;
+  });
+  dial.addEventListener("blur", dropDial);
+  dial.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") dropDial();
+    if (event.key !== "Enter" || event.repeat) return;
+    const text = dial.value.trim();
+    if (!isDialTyped && text !== "") return;
+    dropDial();
+    const frequency = hertz(text);
+    if (frequency === null) asking.say("Frequency must be a number in MHz, for example 14.080");
+    else chooseBand({ dial_frequency: frequency });
+  });
   // Never disabled, also not by Auto: it changes no message and no transmission ('CL-008-23').
   const attenuator = button(
     document,
@@ -407,9 +437,9 @@ export function buildStationUI(place, letter, act, now, page) {
       el(
         "div",
         { class: "row" },
-        el("label", { class: "field" }, "Band ", bandSelect),
+        el("label", { class: "field" }, "Band ", bandChoice),
         el("label", { class: "field" }, "Mode ", modeSelect),
-        dial,
+        el("label", { class: "field" }, dial, "MHz"),
         attenuator,
         preamp,
         el("label", { class: "field" }, "Strategy ", strategySelect),
@@ -426,6 +456,13 @@ export function buildStationUI(place, letter, act, now, page) {
   ui.append(waterfallPlace, lists, controls);
 
   // --- What the controls give --------------------------------------------------------------------
+  /** Gives a ChooseBand with these features. */
+  async function chooseBand(features) {
+    const answer = await changeValue("band", "choose_band", features);
+    // What became of it stands in bandRefusal alone, also when that does not change ('CL-010-16').
+    if (answer.taken && !answer.isHidden) asking.follow(bandRefusalText);
+  }
+
   function choose(met) {
     if (!met?.ranked) return;
     const ranked = { source: met.message.source, message_number: met.message.message_number };
@@ -688,6 +725,7 @@ export function buildStationUI(place, letter, act, now, page) {
           {},
           item("Tab moves from control to control; Enter and Space press the one that has the focus."),
           item("The arrow keys step the offset field that has the focus, with Shift by ten."),
+          item("Enter in the field of the dial frequency sends the radio to what is typed there; Esc brings back the frequency it has."),
           item("Esc closes the open question, else the open overlay."),
           item("No other key does anything of its own."),
         ),
@@ -757,6 +795,7 @@ export function buildStationUI(place, letter, act, now, page) {
     // With no offer desired the band shows alone, as an absent choice.
     const desired = entries.find(({ offer }) => offer.desired)?.text ?? (band === undefined ? undefined : null);
     showChoice(bandSelect, choices, desired, band ?? "no band");
+    setText(bandShown, band === undefined ? NOT_KNOWN : band ?? "no band");
     setDisabled(bandSelect, isAuto() ? AUTO_HOLDS : null);
   }
 
@@ -927,12 +966,20 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(preamp, isOn ? filled(RADIO_SIGNS.PREAMP, number) : "");
   }
 
-  function showDial() {
+  /** The field shows the radio's frequency, but for what the operator is typing in it. */
+  function showDialField() {
+    // A field that is disabled or moved to another window can lose the focus without an event.
+    isDialTyped = isDialTyped && !isAuto() && dial.ownerDocument.activeElement === dial;
+    setDisabled(dial, isAuto() ? AUTO_HOLDS : null);
+    if (isDialTyped) return;
     const dialHz = value("actual_dial_frequency");
-    let dialText = `Dial ${NOT_KNOWN}`;
-    if (dialHz === null) dialText = "No dial";
-    else if (Number.isFinite(dialHz)) dialText = `${megahertz(dialHz)} MHz`;
-    setText(dial, dialText);
+    const text = Number.isFinite(dialHz) ? megahertz(dialHz) : "";
+    if (dial.value !== text) dial.value = text;
+    dial.placeholder = dialHz === null ? "no dial" : NOT_KNOWN;
+  }
+
+  function showDial() {
+    showDialField();
     showAttenuator();
     showPreamp();
   }

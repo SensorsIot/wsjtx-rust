@@ -377,11 +377,15 @@ pub(super) fn station_act(
             })
         }
         StationActName::ChooseBand => {
-            let mut body = Body::of(given, &["band", "dial_frequency?"])?;
-            StationAct::ChooseBand(ChooseBand {
-                band: body.must("band")?,
+            let mut body = Body::of(given, &["band?", "dial_frequency?"])?;
+            let choose_band = ChooseBand {
+                band: body.may("band")?,
                 dial_frequency_hz: body.may("dial_frequency")?,
-            })
+            };
+            if choose_band.band.is_none() && choose_band.dial_frequency_hz.is_none() {
+                return Err(fault("band"));
+            }
+            StationAct::ChooseBand(choose_band)
         }
         StationActName::SetAttenuator => {
             let mut body = Body::of(given, &["on"])?;

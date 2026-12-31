@@ -60,6 +60,7 @@ pub use port::{
     SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues,
     UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
 };
+pub use rules::amateur_band_at;
 pub use seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,
     ShackSeam, ShackTimeSeam, StorageSeam, TimerId, TimerSeam,
