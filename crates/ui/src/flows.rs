@@ -11,8 +11,8 @@
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
 //!
-//! One row is no feature of a port: rx_frequency_emptied, by which an open page follows the StationUI
-//! at a change of band ('CL-057-04').
+//! One row is no feature of a port and no view of the agent link: rx_frequency_emptied, by which an
+//! open page follows the StationUI at a change of band ('CL-003-08', 'CL-057-04').
 
 use crate::neighbours::{
     OperatingModeRefused, SetLogFields, SetOperatingMode, SetOperatingStrategy, SetSpecialActivity,
