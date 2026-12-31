@@ -11,9 +11,9 @@ use wsjt_rust_ui::StationAct;
 const ROW_MS: i64 = 200;
 const SAMPLES_PER_MS: i64 = 12;
 
-/// The height of a second at Speed 1, and what a place may be off by, in CSS pixels at full size: the
-/// rows end up to half a row beside a period, and the page rounds to whole pixels.
-const PX_PER_SECOND: f64 = 4.0;
+/// The height of a period at Speed 1 in every mode, and what a place may be off by, in CSS pixels at
+/// full size: the rows end up to half a row beside a period, and the page rounds to whole pixels.
+const PERIOD_HEIGHT_PX: f64 = 60.0;
 const NEAR_PX: f64 = 2.0;
 /// How far the callsigns of a pair may stand aside of their signals: less than the height of a line.
 const PAIR_ASIDE_PX: f64 = 12.0;
@@ -236,8 +236,9 @@ impl Listening {
         let share = fit::fraction(&mut self.page);
         let canvas = a("[data-canvas=\"waterfall\"]");
         let [left, top, right, bottom] = place(&mut self.page, &canvas);
-        let middle_ms = start + self.period_ms() / 2;
-        let y = top + (self.now - middle_ms) as f64 / 1000.0 * PX_PER_SECOND * share;
+        let length = self.period_ms();
+        let periods_ago = (self.now - (start + length / 2)) as f64 / length as f64;
+        let y = top + periods_ago * PERIOD_HEIGHT_PX * share;
         let near = (NEAR_PX + aside_px) * share;
         let bandwidth_hz = self.mode.properties().bandwidth_hz;
         for signal in signals {
@@ -499,8 +500,9 @@ fn in_ft8_each_callsign_stands_turned_on_its_signal_until_the_band_changes_or_th
     );
 }
 
-// In FT4 a period is too low for a turned callsign: they must stand level on their signals and still be
-// read apart. The choice to have none must hold on a page loaded again.
+// In FT4 a period must be as high as in FT8, or the operator cannot tell its signals apart. The callsigns
+// stand level there, on their signals, and must still be read apart. The choice to have none must hold on
+// a page loaded again.
 // Proves: TC-010-060
 #[test]
 fn in_ft4_the_callsigns_stand_level_on_their_signals_and_stay_away_on_a_new_page_while_switched_off(
