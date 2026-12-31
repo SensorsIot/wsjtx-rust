@@ -348,19 +348,21 @@ package WsjtRustQSORequirements {
         }
     }
 
-    requirement <'CL-010-11'> 'The Rx and Tx offsets and Hold Tx' {
+    requirement <'CL-010-11'> 'The Rx and Tx offsets of a QSO' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At a start with a station, including an answer, the QSO MUST ask receive for the
-             selected message's Rx offset and give transmit the opposite parity. The station
-             starts with odd parity and keeps its parity across QSOs and a StartCQ, which moves
-             neither offset. The Hound uses odd parity and its own Tx offset rules.
-             Otherwise the QSO seeks a Tx offset clear of the selected signal and other remembered
-             signals of that station in its period. With Hold Tx or a message addressed to the
-             shack it keeps a clear offset or seeks the nearest suitable one. With no different
-             choice it asks transmit for no move. */
+             selected message's Rx offset and give transmit the opposite parity. Outside the
+             Hound, during a QSO with a station, it also asks receive for the frequency of every
+             message of that station to the shack, a repeat too. No other message moves the Rx
+             offset, and following the station leaves the Tx offset where it is.
+             The station starts with odd parity and keeps its parity across QSOs and a StartCQ,
+             which moves neither offset. The Hound uses odd parity and its own Tx offset rules,
+             and its Rx offset is set at the start alone.
+             Otherwise the QSO seeks at the start a Tx offset clear of the selected signal and
+             other remembered signals of that station in its period. */
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-010-47' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
@@ -406,6 +408,7 @@ package WsjtRustQSORequirements {
         @ForRegressionTests;
         objective {
             verify 'CL-010-53' { subject :>> qso = station.qso; }
+            verify 'CL-010-11' { subject :>> qso = station.qso; }
             verify 'CL-024-04' { subject :>> qso = station.qso; }
             verify WsjtRustAutoRequirements::'CL-039-09' { subject :>> auto = station.auto; }
             verify WsjtRustTransmitRequirements::'CL-009-03' {
