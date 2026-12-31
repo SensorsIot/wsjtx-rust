@@ -298,6 +298,8 @@ fn a_frequency_typed_takes_the_station_to_its_band_and_power_and_one_refused_mov
     let keying = course.program.cat.keyings().pop().expect("keyed");
     assert_eq!(keying.dial_hz, DIAL_20M, "the QSO goes on where it was");
     course.halts_qso();
+    // The slice twin is told of the halt within a step.
+    course.run(STEP_MS);
 
     types_frequency(&course, 7_056_000, None);
     reaches_the_radio(&course, 7_056_000);
