@@ -264,7 +264,7 @@ impl QSO {
         Ok(())
     }
 
-    /// FreeSlotMovePort::moveToRxOffset. An Rx offset that transmit does not take changes nothing.
+    /// HaltQSOPort::moveToRxOffset. An Rx offset that transmit does not take changes nothing.
     pub fn move_to_rx_offset(&mut self, _move_to_rx_offset: MoveToRxOffset) {
         self.follow_station();
         let frequency_hz = self.seams.receive.rx_offset_hz() as f64;

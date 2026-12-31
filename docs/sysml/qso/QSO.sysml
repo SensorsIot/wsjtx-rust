@@ -545,11 +545,14 @@ package WsjtRustQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt goes out; the message to send, whether a
-               Hound's limit has halted the sending, the other station, whom he is busy with, how
-               far the QSO is from being given up, the station given up last and each QSO completed
-               with the station logged last come in. The QSO uses the conjugate. */
+        doc /* Written from the controls' side: the halt and Tx=Rx go out; the message to send,
+               whether a Hound's limit has halted the sending, the other station, whom he is busy
+               with, how far the QSO is from being given up, the station given up last and each QSO
+               completed with the station logged last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
+        out item moveToRxOffset : MoveToRxOffset {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         in attribute messageToSend : String[0..1];
         in attribute otherCallsign : String[0..1];
         in attribute busyWith : String[0..1];
@@ -571,14 +574,10 @@ package WsjtRustQSO {
     }
 
     port def FreeSlotMovePort {
-        doc /* Written from the waterfall's side: Free and Tx=Rx go out, and NoFreeSlot comes back
-               for Free alone. The QSO uses the conjugate and takes each request to its end before
-               the next; without a NoFreeSlot it has asked transmit at Free ('CL-010-35'). */
+        doc /* Written from the waterfall's side: Free goes out, and NoFreeSlot comes back. The QSO
+               uses the conjugate; without a NoFreeSlot it has asked transmit ('CL-010-35'). */
         @BuildStatus { build = BuildProgress::built; }
         out item moveToFreeSlot : MoveToFreeSlot;
-        out item moveToRxOffset : MoveToRxOffset {
-            @BuildStatus { build = BuildProgress::built; }
-        }
         in item noFreeSlot : NoFreeSlot;
     }
 

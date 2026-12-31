@@ -165,6 +165,7 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_eq
     );
 
     let tx_equals_rx = a(&act("move_to_rx_offset"));
+    assert_eq!(page.count(&tx_equals_rx), 1, "Tx=Rx stands once");
     let to_rx_offset = StationAct::MoveToRxOffset(MoveToRxOffset);
     page.click(&tx_equals_rx);
     page.settle();
@@ -185,7 +186,6 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_eq
         control("tx_offset"),
         control("tx_plus"),
         act("move_to_free_slot"),
-        control("rx_equals_tx"),
     ];
     for other in others {
         let disabled = page.disabled(&a(&other));
