@@ -10,8 +10,8 @@ use wsjt_rust_qso::{
     QSOInLogAlready, StartRefusal, StartRefused, TxChoice,
 };
 use wsjt_rust_radiocontroller::{
-    AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
-    MeterReadings, RadioAbility, RadioNotReady,
+    AttenuatorRefusal, AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady,
 };
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
@@ -495,6 +495,7 @@ choice!(UDPCondition {
     SocketUnavailable,
     SendFailed
 });
+choice!(AttenuatorRefusal { NoLink, NotTaken });
 choice!(BandRefusal {
     AutoOn,
     QsoActive,

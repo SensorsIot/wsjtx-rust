@@ -158,6 +158,7 @@ extern "C" {
     pub(crate) fn wsjt_rust_caps_rate_min(caps: *const RigCaps) -> c_int;
     pub(crate) fn wsjt_rust_caps_rate_max(caps: *const RigCaps) -> c_int;
     pub(crate) fn wsjt_rust_caps_preamp(caps: *const RigCaps, i: c_int) -> c_int;
+    pub(crate) fn wsjt_rust_caps_attenuator(caps: *const RigCaps, i: c_int) -> c_int;
     pub(crate) fn wsjt_rust_caps_range(
         caps: *const RigCaps,
         list: c_int,

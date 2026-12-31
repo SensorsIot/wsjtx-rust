@@ -364,6 +364,7 @@ impl Link {
             } else {
                 core.life = Life::Idle;
             }
+            core.attenuator_requests_end();
             core.follow_approval();
             core.settle();
             let transmitter = &mut core.transmitter;

@@ -15,7 +15,9 @@ use crate::core::Core;
 use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::link::LinkCourse;
-use crate::port::{ChooseBand, HaltTransmitter, SetAudioDrive, SetTxPower, SliceLostAnswer};
+use crate::port::{
+    ChooseBand, HaltTransmitter, SetAttenuator, SetAudioDrive, SetTxPower, SliceLostAnswer,
+};
 use crate::seams::{
     AudioJournalSeam, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam,
     TransmitSeam,
@@ -166,6 +168,12 @@ impl RadioController {
 
     pub fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
         self.change(|core| core.choose_band(letter, choose_band));
+    }
+
+    /// BandChoicePort::setAttenuator. What becomes of it stands in SliceTwinValues::attenuator_refusal,
+    /// at once or once the radio has been asked ('CL-008-23').
+    pub fn set_attenuator(&mut self, letter: StationLetter, set_attenuator: SetAttenuator) {
+        self.change(|core| core.set_attenuator(letter, set_attenuator));
     }
 
     /// A change of TransmitterSlicePort::transmitterNeed, with the new value; every change comes,

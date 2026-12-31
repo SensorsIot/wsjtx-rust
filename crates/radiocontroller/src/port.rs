@@ -52,6 +52,14 @@ pub struct ChooseBand {
     pub dial_frequency_hz: Option<i64>,
 }
 
+/// The operator's request to switch the attenuator ('CL-008-23'). It is no toggle: the same request
+/// again asks for the same end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SetAttenuator {
+    /// on: true for the smallest step the radio's model has, false for off.
+    pub on: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SetAudioDrive {
     pub band: String,
