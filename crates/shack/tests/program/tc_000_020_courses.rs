@@ -19,24 +19,26 @@ use crate::common::TestFolder;
 const ONE: Other = Other::new("W9XYZ", "EN37", 700.0);
 const TWO: Other = Other::new("N5KO", "EM12", 1200.0);
 
-/// A QSO in FT4 on 20 m, as another log program writes it.
-fn qso(own: &str, call: &str, time_on: &str) -> String {
+/// A QSO in this mode on 20 m, as another log program writes it.
+pub fn qso(mode: OperatingMode, own: &str, call: &str, time_on: &str) -> String {
+    let mode = match mode {
+        OperatingMode::Ft8 => "<mode:3>FT8",
+        OperatingMode::Ft4 => "<mode:4>MFSK<submode:3>FT4",
+    };
     let fields = [
         ("station_callsign", own),
         ("call", call),
         ("band", "20m"),
-        ("mode", "MFSK"),
-        ("submode", "FT4"),
         ("qso_date", "20261201"),
         ("time_on", time_on),
     ];
     let fields = fields.map(|(name, value)| format!("<{name}:{}>{value}", value.len()));
-    fields.concat() + "<eor>\n"
+    fields.concat() + mode + "<eor>\n"
 }
 
 /// Imports the file; the QSOs added and those already present, of each callsign.
 #[track_caller]
-fn imported(course: &mut Course, file: &str) -> Vec<CallsignLogCount> {
+pub fn imported(course: &mut Course, file: &str) -> Vec<CallsignLogCount> {
     let import = ShackAct::LogImport(LogImport { file: file.into() });
     let answer = course.program.shack_act(import);
     course.log_changed();
@@ -49,7 +51,7 @@ fn imported(course: &mut Course, file: &str) -> Vec<CallsignLogCount> {
     }
 }
 
-fn count(callsign: &str, added: usize, present: usize) -> CallsignLogCount {
+pub fn count(callsign: &str, added: usize, present: usize) -> CallsignLogCount {
     CallsignLogCount {
         callsign: callsign.into(),
         added,
@@ -89,9 +91,9 @@ fn a_log_of_two_callsigns_goes_to_the_log_of_each_and_the_shack_works_with_that_
     heard_as(&course, NotWorked, NotWorked);
 
     let file = [
-        qso(CALLSIGN, ONE.callsign, "120000"),
-        qso(NEW_CALLSIGN, TWO.callsign, "120100"),
-        qso(CALLSIGN, "K6ABC", "120200"),
+        qso(OperatingMode::Ft4, CALLSIGN, ONE.callsign, "120000"),
+        qso(OperatingMode::Ft4, NEW_CALLSIGN, TWO.callsign, "120100"),
+        qso(OperatingMode::Ft4, CALLSIGN, "K6ABC", "120200"),
     ];
     let file = format!("<eoh>\n{}", file.concat());
     let added = [count(CALLSIGN, 2, 0), count(NEW_CALLSIGN, 1, 0)];

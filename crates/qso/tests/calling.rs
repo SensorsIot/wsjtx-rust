@@ -331,7 +331,7 @@ fn waits_with(tail: &str) -> [(String, String); 1] {
 }
 
 // With Auto on another caller can take his place after any call. A message left ready would key the
-// transmitter for a station that is no longer called.
+// transmitter for a station while Auto calls another one.
 // Proves: TC-010-050
 #[test]
 fn with_auto_on_the_message_is_withheld_after_every_call_until_the_list_of_his_period() {

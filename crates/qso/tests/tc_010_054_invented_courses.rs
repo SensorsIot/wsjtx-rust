@@ -1083,10 +1083,11 @@ impl Play {
             true => "the RankedList of the period comes",
             false => "the RankedList of the period comes, incomplete",
         });
-        // The waiting callers are on top, the strongest first, each with the message he waits with
-        // ('CL-039-40'); the others have no rank. A free text names no station.
+        // The waiting callers are on top, each with the message he waits with ('CL-039-40'); the
+        // others have no rank. Which caller comes first is ranking's choice; here it is the one
+        // whose message was decoded first. A free text names no station.
         let mut callers = self.b.qso.waiting_callers();
-        callers.sort_by_key(|caller| std::cmp::Reverse(caller.received_message.snr_db));
+        callers.sort_by_key(|caller| caller.received_message.message_number);
         let first = callers.first().map(|caller| {
             let call = |call: &&str| **call == caller.callsign;
             let s = CALLS.iter().position(call);

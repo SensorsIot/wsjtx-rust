@@ -145,16 +145,17 @@ fn a_station_chosen_is_called_before_a_waiting_caller_who_comes_next_when_he_is_
 // Proves: TC-039-063
 #[test]
 fn in_an_answered_qso_the_station_double_clicked_last_is_called_next_and_the_one_left_after_him() {
-    const ANSWERS: Other = Other::new("K6ABC", "CM87", 1700.0);
+    const ANSWERS: Other = Other {
+        snr_db: -11.0,
+        ..Other::new("K6ABC", "CM87", 1700.0)
+    };
     /// Double-clicked first. Auto by itself calls neither him nor the one clicked once.
     const REPLACED: Other = UNRANKED;
     const CHOSEN: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CLICKED_ONCE: Other = Other::new("DL1XYZ", "JN58", 2000.0);
-    /// Weaker than the one left.
-    const CALLER: Other = Other {
-        snr_db: -11.0,
-        ..Other::new("G4ABC", "IO91", 700.0)
-    };
+    /// Nearer than the middle of the United States, which places the one left by his report, and
+    /// stronger: the operating strategy puts him behind that one.
+    const CALLER: Other = Other::new("W3ABC", "FM19", 700.0);
 
     let folder = TestFolder::new();
     let mut course = started_without_germany(&folder);

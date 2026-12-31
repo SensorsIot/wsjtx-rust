@@ -48,13 +48,17 @@ fn ignore(entry: &str) -> IgnoreCommand {
     }
 }
 
-// Who called and has no answer must stand before a wanted CQ, the strongest first, also under a
-// strategy that puts distance first and when he called a period ago; else he is forgotten.
+// Who called and has no answer must stand before a wanted CQ, also when he called a period ago or is
+// weaker than the strategy allows a CQ to be; else he is forgotten. Of several the wanted one comes
+// first, whom the operator waits for, and then the strategy decides as among all others.
 // Proves: TC-097-031
 #[test]
 fn caller_wanted_and_candidates_share_one_order() {
+    const MINIMUM_SNR_DB: i32 = -20;
+
     let mut setup = Setup::default();
     setup.keys.order = vec![Key::Distance];
+    setup.keys.minimum_snr_db = Some(MINIMUM_SNR_DB);
     setup.keys.worked_before_thing = vec![
         WorkedBeforeThing::GridKey,
         WorkedBeforeThing::CallsignKey,
@@ -63,17 +67,17 @@ fn caller_wanted_and_candidates_share_one_order() {
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
     let mut b = Bench::start(setup);
     b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted = vec![wanted("K*"), wanted("K1ABC"), wanted("JA1XYZ")]
+        s.wanted = vec![wanted("K*"), wanted("K1ABC"), wanted("DL1XYZ")]
     });
-    b.period(vec![calls("JA1XYZ", "PM95").snr(-13)]);
+    b.period(vec![calls("JA1XYZ", "PM95").snr(MINIMUM_SNR_DB - 1)]);
     let list = b.period(vec![
         free_text("HB9BLA 73"),
         cq("F1ABC", Some("JN18")).snr(6),
         cq("DL1ABC", Some("JO62")).snr(2),
         cq("PY1ABC", Some("GG66")).snr(-15),
         cq("K1ABC", None).snr(-19),
-        calls("VE1XYZ", "FN84").snr(-13),
-        calls("DL1XYZ", "JO51").snr(5),
+        calls("VE1XYZ", "FN84").snr(5),
+        calls("DL1XYZ", "JO51").snr(MINIMUM_SNR_DB - 2),
         cq(SHACK_CALL, None).snr(12),
     ]);
     assert_eq!(
@@ -89,7 +93,8 @@ fn caller_wanted_and_candidates_share_one_order() {
             "CQ HB9BLA",
             "HB9BLA 73"
         ],
-        "the strongest caller, at the same SNR the farther one, though he called a period before"
+        "the wanted caller, though he is the nearest and weakest, then the farther one, though he \
+         called a period before and is the weaker one"
     );
     let rows = &list.ranked_messages;
     assert_eq!(
@@ -121,9 +126,9 @@ fn caller_wanted_and_candidates_share_one_order() {
     assert_eq!(rows[8].why.as_deref(), Some("names no other station"));
 }
 
-// Among the stations that do not call the shack the operator's first criterion must decide even when
-// a stronger station was decoded earlier. Of those that call, the strongest must stand on top, else
-// the weak one is answered and the strong one goes away.
+// The operator's first criterion must decide even when a stronger station was decoded earlier, alike
+// among the stations that call the shack and among the others; else his strategy counts for nothing
+// as soon as several call.
 // Proves: TC-097-031
 #[test]
 fn strategy_keys_break_ties_in_the_chosen_sequence() {
@@ -193,20 +198,22 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
         cq("DL2AAA", Some("JO51")).snr(10),
         calls("K1XYZ", "FN42").snr(-13),
         calls("DL1XYZ", "JO51").snr(5),
+        calls("DL2XYZ", "JO51").snr(9),
         calls("JA1XYZ", "PM95").snr(-13),
         cq("PY1ABC", Some("GG66")).snr(-20),
     ]);
     assert_eq!(
         order(&list),
         [
-            "HB9BLA DL1XYZ JO51",
             "HB9BLA JA1XYZ PM95",
             "HB9BLA K1XYZ FN42",
+            "HB9BLA DL1XYZ JO51",
+            "HB9BLA DL2XYZ JO51",
             "CQ PY1ABC GG66",
             "CQ DL2AAA JO51"
         ],
-        "by distance: the strongest caller, at the same SNR the farther one, then the others by \
-         distance alone"
+        "the callers by distance, at the same distance the one decoded first though he is weaker, \
+         then the others by distance"
     );
 }
 
@@ -906,8 +913,8 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
 }
 
 // A new multiplier can be worth more than a louder distant station and must stand out on the page,
-// while a duplicate, which counts nothing, must not look worth a call unless he is wanted. Of the
-// stations that call the shack the strongest must stand on top all the same, else he goes away.
+// while a duplicate, which counts nothing, must not look worth a call unless he is wanted. The
+// stations that call the shack stand in the same order, and there the duplicate gets his answer too.
 // Proves: TC-063-015
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
@@ -991,39 +998,54 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert!(row.contest_result.unwrap().duplicate_qso);
     assert_eq!(shown(&b, duplicate), (Some(green), None), "wanted");
 
-    // Each is worth less the earlier he is decoded, but for the strongest, who is worth least.
+    b.settings(SettingsAttribute::WantedList, |s| {
+        s.wanted = vec![wanted("HL1ABC")]
+    });
+    let mut worked = record("113000").grid("JO51");
+    worked.call = "DL3ABC".into();
+    b.log(|l| l.records.push(worked));
+    // Each is worth less the earlier he is decoded, and the strongest is worth least.
     let list = b.period(vec![
         cq("JA2ABC", Some("PM96")).snr(10),
-        calls("HL1ABC", "PM37").snr(-13),
-        calls("JA3ABC", "PM95").snr(-13),
-        calls("K3ABC", "FN42").snr(-13),
+        calls("DL3ABC", "JO51").snr(12),
+        calls("HL3ABC", "PM37").snr(-20),
         calls("HL2ABC", "PM37").snr(5),
+        calls("JA3ABC", "PM95").snr(-13),
+        calls("K3ABC", "FN42").snr(-15),
+        calls("HL1ABC", "PM37").snr(-22),
         cq("W1AW", Some("FN42")).snr(-20),
     ]);
     assert_eq!(
         order(&list),
         [
-            "HB9BLA HL2ABC PM37",
+            "HB9BLA HL1ABC PM37",
             "HB9BLA K3ABC FN42",
             "HB9BLA JA3ABC PM95",
-            "HB9BLA HL1ABC PM37",
+            "HB9BLA HL2ABC PM37",
+            "HB9BLA HL3ABC PM37",
+            "HB9BLA DL3ABC JO51",
             "CQ W1AW FN42",
             "CQ JA2ABC PM96"
         ],
-        "the strongest caller, at the same SNR the new Multiplier and then the points, then the \
-         others by their worth alone"
+        "of the callers the wanted one, the new Multiplier, more points, the stronger one and last \
+         the duplicate, then the others by their worth"
     );
-    let whys: Vec<_> = list.ranked_messages[..4]
-        .iter()
-        .map(|r| r.why.as_deref().expect("a caller's why"))
-        .collect();
+    let callers = &list.ranked_messages[..6];
+    for (rank, caller) in (0..).zip(callers) {
+        let place = (caller.rank, caller.result_kind);
+        assert_eq!(place, (Some(rank), Some(Kind::CallsOwnCallsign)));
+    }
+    let whys = callers.iter().map(|r| r.why.as_deref());
+    let whys: Vec<_> = whys.map(|why| why.expect("a caller's why")).collect();
     assert_eq!(
         whys,
         [
             "calls my call · 3 points",
             "calls my call · new multiplier · 3 points",
             "calls my call · 4 points",
-            "calls my call · 3 points"
+            "calls my call · 3 points",
+            "calls my call · 3 points",
+            "calls my call · dupe"
         ],
         "what each caller is worth"
     );
@@ -1066,7 +1088,8 @@ fn contest_rover_needs_a_distinct_known_square() {
     );
 }
 
-// A QSO already in progress when the operator adds a call must clear that exact entry on completion.
+// A QSO already in progress when the operator adds a call must clear that exact entry on completion,
+// and once worked he must not go before the others who call.
 // Proves: TC-124-004
 #[test]
 fn wanted_priority_ends_per_call_across_bands_at_the_log_time() {
@@ -1113,6 +1136,21 @@ fn wanted_priority_ends_per_call_across_bands_at_the_log_time() {
         .iter()
         .all(|r| r.result_kind == Some(Kind::Candidate)));
     assert_eq!(b.settings.borrow().worked.len(), 1);
+
+    b.settings(SettingsAttribute::WantedList, |s| {
+        s.wanted.push(wanted("JA1XYZ"))
+    });
+    let list = b.period(vec![calls("DL1XYZ", "JO51"), calls("JA1XYZ", "PM95")]);
+    assert_eq!(order(&list), ["HB9BLA JA1XYZ PM95", "HB9BLA DL1XYZ JO51"]);
+    b.log(|l| {
+        l.records
+            .push(rec("JA1XYZ", Some("40m"), T0_DATE, "120000"))
+    });
+    assert_eq!(
+        order(&b.last_list()),
+        ["HB9BLA DL1XYZ JO51", "HB9BLA JA1XYZ PM95"],
+        "the one decoded first, since the wanted one is worked"
+    );
 }
 
 // A filter tip must identify the first obstacle so the operator can tell which setting matters.

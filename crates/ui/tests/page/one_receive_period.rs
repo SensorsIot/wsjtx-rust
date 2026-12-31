@@ -238,7 +238,7 @@ fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() 
     let now = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62"];
     assert_waiting(&mut page, &now, &[]);
 
-    // The next period brings a stronger caller and a CQ; K1ABC is not heard again.
+    // The next period brings a caller of a higher rank and a CQ; K1ABC is not heard again.
     let second = [
         caller(3, "W9XYZ", 2),
         caller(1, "K1ABC", 0),

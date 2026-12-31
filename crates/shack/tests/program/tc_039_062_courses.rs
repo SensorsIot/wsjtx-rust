@@ -2,11 +2,13 @@
 //! program with TestFakes at the OutsideThings and the test's clock. What holds in every course,
 //! `common::course` checks at each step.
 
+use wsjt_rust_auto::WaitReason;
 use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-    Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode, SettingChange,
+    Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode,
+    OperatingStrategyBands, SettingChange,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
@@ -78,8 +80,8 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
 }
 
 // Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
-// a CQ meant for another continent. Of two that answer its own CQ it must take the stronger one first,
-// who else goes away, and then the other.
+// a CQ meant for another continent. Of two that answer its own CQ the far one comes first, as
+// the operator's strategy wants it, though the near one is stronger, and then the other.
 // Proves: TC-039-062
 #[test]
 fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
@@ -92,9 +94,9 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     };
     /// The farthest of all, whose CQ is for Europe.
     const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
-    const ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
+    const NEAR_ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
     /// Answers the same CQ, farther, so that the strategy prefers him, and weaker.
-    const ANSWERS_WEAKLY: Other = Other {
+    const FAR_ANSWERS: Other = Other {
         snr_db: -11.0,
         ..Other::new("VK3ABC", "QF22", 700.0)
     };
@@ -143,24 +145,24 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
         p.message_to_send(A).as_deref() == Some(cq)
     });
     course.sends(cq);
-    course.hears_all(&[ANSWERS_WEAKLY.calls(), ANSWERS.calls()]);
-    is_heard_weaker(&course, &ANSWERS_WEAKLY, &ANSWERS);
-    works_caller(&mut course, &ANSWERS, &[]);
-    course.hears_all(&[ANSWERS.says("73")]);
-    works_caller(&mut course, &ANSWERS_WEAKLY, &[]);
+    course.hears_all(&[NEAR_ANSWERS.calls(), FAR_ANSWERS.calls()]);
+    is_heard_weaker(&course, &FAR_ANSWERS, &NEAR_ANSWERS);
+    works_caller(&mut course, &FAR_ANSWERS, &[]);
+    course.hears_all(&[FAR_ANSWERS.says("73")]);
+    works_caller(&mut course, &NEAR_ANSWERS, &[]);
     course.sets_auto(false);
     course.ends();
 }
 
-// Auto must answer a caller before spending another period on an unanswered call, and of two callers
-// the stronger one first, who else goes away.
+// Auto must answer a caller before spending another period on an unanswered call, and two callers
+// one after the other in the order of the operator's strategy.
 // Proves: TC-039-062
 #[test]
 fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_given_up() {
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CALLER: Other = Other::new("DL1XYZ", "JN58", 700.0);
     /// Calls with the caller, farther, so that the strategy prefers him, and weaker.
-    const WEAK_CALLER: Other = Other {
+    const FAR_CALLER: Other = Other {
         snr_db: -11.0,
         ..Other::new("ZL1ABC", "RF73", 2000.0)
     };
@@ -190,14 +192,14 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     let excluded = EXCLUDED.cq("");
     course.hears_all(&[ANSWERS.cq(""), excluded.clone()]);
     let silent = [SILENT.cq(""), excluded.clone()];
-    let still_calls = with(WEAK_CALLER.calls(), &silent);
-    let on_the_band = with(CALLER.calls(), &still_calls);
+    let still_calls = with(CALLER.calls(), &silent);
+    let on_the_band = with(FAR_CALLER.calls(), &still_calls);
     works(&mut course, &ANSWERS, &on_the_band);
     course.hears_all(&on_the_band);
-    is_heard_weaker(&course, &WEAK_CALLER, &CALLER);
-    works_caller(&mut course, &CALLER, &still_calls);
+    is_heard_weaker(&course, &FAR_CALLER, &CALLER);
+    works_caller(&mut course, &FAR_CALLER, &still_calls);
     course.hears_all(&still_calls);
-    works_caller(&mut course, &WEAK_CALLER, &silent);
+    works_caller(&mut course, &CALLER, &silent);
 
     for _ in 0..keys.leave_calls.expect("leaveCalls") {
         course.hears_all(&silent);
@@ -280,6 +282,62 @@ fn an_ignored_caller_is_never_called_though_the_station_called_is_silent_and_nob
         course.hears_all(&[IGNORED.calls()]);
         course.sends_nothing(1);
     }
+    course.ends();
+}
+
+/// The bands of a strategy say where Auto looks for stations. Else it transmits by itself on a band
+/// the operator has left out, or lets somebody wait there who calls him.
+// Proves: TC-039-062
+#[test]
+fn off_the_bands_of_the_strategy_auto_works_who_calls_one_after_the_other_and_sends_nothing_else() {
+    const ELSEWHERE: &str = "40m";
+    /// Periods without a call, before Auto calls CQ on a band of the strategy.
+    const CQ_WAIT: i64 = 2;
+    const CALLS_CQ: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    const FIRST: Other = Other::new("W9XYZ", "EN37", 1200.0);
+    const FALLS_SILENT: Other = Other::new("K6ABC", "CM87", 700.0);
+    const CALLS_MEANWHILE: Other = Other::new("N5KO", "EM12", 2300.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    let band = course.program.band_of(A);
+    assert!(
+        band.is_some_and(|band| band != ELSEWHERE),
+        "inconclusive: the band"
+    );
+    course.program.strategy_changed(A, |strategy| {
+        strategy.ranking_keys.bands = Some(OperatingStrategyBands {
+            bands: vec![ELSEWHERE.into()],
+        });
+        strategy.auto_keys.cq_when_idle = true;
+        strategy.auto_keys.cq_wait_periods = CQ_WAIT;
+    });
+    course.sets_auto(true);
+
+    let cq = [CALLS_CQ.cq("")];
+    let nobody_is_called = |course: &Course| {
+        for _ in 0..=CQ_WAIT {
+            course.hears_all(&cq);
+            course.sends_nothing(1);
+        }
+        assert_eq!(
+            course
+                .program
+                .station_value(A, StationValueName::WaitReason),
+            Some(StationValue::WaitReason(Some(WaitReason::OffBand))),
+            "the page says why Auto waits"
+        );
+    };
+    nobody_is_called(&course);
+
+    course.hears_all(&with(FIRST.calls(), &cq));
+    works_caller(&mut course, &FIRST, &cq);
+    course.hears_all(&with(FALLS_SILENT.calls(), &cq));
+    let report = course.report_for(&FALLS_SILENT.calls().text);
+    course.sends(&format!("K6ABC K1ABC {report}"));
+    course.hears_all(&with(CALLS_MEANWHILE.calls(), &cq));
+    works_caller(&mut course, &CALLS_MEANWHILE, &cq);
+    nobody_is_called(&course);
     course.ends();
 }
 

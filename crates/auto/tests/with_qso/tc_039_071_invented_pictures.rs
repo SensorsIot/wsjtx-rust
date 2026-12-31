@@ -44,12 +44,14 @@ const COLOUR: &str = "a row that neither goes to the shack nor names it has a co
 const LEFT_OUT: &str =
     "a CQ that the log, the ignore list, the band or a filter leaves out has no rank";
 const PASSED_OVER: &str = "a CQ without a word that nothing in the picture leaves out has a rank";
-const CALLERS: &str = "whoever called the shack and waits for an answer stands on top, the \
-                       strongest first, whatever else the picture says of him, unless he is \
-                       ignored; no other message to the shack has a rank";
+const CALLERS: &str = "whoever called the shack and waits for an answer stands on top, whatever \
+                       else the picture says of him, unless he is ignored; no other message to \
+                       the shack has a rank";
+const ORDER: &str = "of those who wait the wanted ones come first, and then the selection puts \
+                     them in order as it does all stations";
 const AUTO: &str =
-    "Auto calls the station in the top row that has a rank, and nobody without one or \
-                    off the bands of the selection";
+    "Auto calls the station in the top row that has a rank, and off the bands of the \
+                    selection only one that calls the shack";
 const WORD: &str = "a CQ is taken as one without a word, unless its word names somebody else or a \
                     word list of the selection leaves it out";
 
@@ -163,6 +165,8 @@ struct Facts {
     continent: Continent,
     cq_zone: i64,
     itu_zone: i64,
+    /// Its middle, in degrees north and east.
+    middle: (f64, f64),
 }
 
 struct World {
@@ -214,6 +218,10 @@ fn world() -> &'static World {
             continent: e.continent.unwrap_or(e.dxcc_entity.continent),
             cq_zone: e.cq_zone.unwrap_or(e.dxcc_entity.cq_zone),
             itu_zone: e.itu_zone.unwrap_or(e.dxcc_entity.itu_zone),
+            middle: (
+                e.latitude_deg.unwrap_or(e.dxcc_entity.latitude_deg),
+                e.longitude_deg.unwrap_or(e.dxcc_entity.longitude_deg),
+            ),
         };
         let by_prefix = file.entries.iter().map(|e| (e.key.clone(), facts(e)));
         let mut world = World {
@@ -250,6 +258,34 @@ impl World {
         found.unwrap_or_else(|| panic!("inconclusive: {callsign} is of no country"))
     }
 }
+
+/// The middle of a grid locator of four or six characters, in degrees north and east.
+fn middle_of(grid: &str) -> (f64, f64) {
+    let at = |n: usize, first: u8| f64::from(grid.as_bytes()[n] - first);
+    let mut east = at(0, b'A') * 20.0 + at(2, b'0') * 2.0 - 180.0;
+    let mut north = at(1, b'A') * 10.0 + at(3, b'0') - 90.0;
+    if grid.len() == 6 {
+        east += (at(4, b'A') + 0.5) / 12.0;
+        north += (at(5, b'A') + 0.5) / 24.0;
+    } else {
+        east += 1.0;
+        north += 0.5;
+    }
+    (north, east)
+}
+
+/// The distance on a sphere, which is within 0.6 % of that on the Earth.
+fn km_between(one: (f64, f64), other: (f64, f64)) -> f64 {
+    const RADIUS_KM: f64 = 6371.0;
+    let [north, east, other_north, other_east] =
+        [one.0, one.1, other.0, other.1].map(f64::to_radians);
+    let half = |angle: f64| (angle / 2.0).sin().powi(2);
+    let a = half(other_north - north) + north.cos() * other_north.cos() * half(other_east - east);
+    2.0 * RADIUS_KM * a.sqrt().min(1.0).asin()
+}
+
+/// By more than this one station is farther than another by every way to calculate it.
+const FARTHER_BY_KM: f64 = 250.0;
 
 // ---------------------------------------------------------------------------------------------
 // A picture.
@@ -313,6 +349,13 @@ struct Station {
     ignored: bool,
     wanted: bool,
     past: Past,
+}
+
+/// A station that called the shack and waits.
+struct Caller<'a> {
+    station: &'a Station,
+    /// Of the message he waits with.
+    grid: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -683,22 +726,77 @@ impl Picture {
         sent.or_else(|| station.logged.as_ref()?.state)
     }
 
-    /// The stations that called the shack and wait, the strongest first: the last message of each
-    /// that is no CQ is to the shack and no 73.
-    fn callers(&self) -> Vec<&Station> {
-        let waits = |station: &&Station| {
+    /// The stations that called the shack and wait: the last message of each that is no CQ is to the
+    /// shack and no 73. Each with the grid locator of that message.
+    fn callers(&self) -> Vec<Caller<'_>> {
+        let waits_with = |station: &Station| {
             let not_cq = |says: &&(Says, u64)| !matches!(says.0, Says::Cq(..));
             let last = station.says.iter().filter(not_cq).max_by_key(|s| s.1);
             match last {
-                None => station.past == Past::Called,
-                Some((Says::ToShack(tail), _)) => *tail != "73",
-                Some(_) => false,
+                None if station.past == Past::Called => Some(GRID),
+                Some((Says::ToShack(tail), _)) if *tail != "73" => Some(*tail),
+                _ => None,
             }
         };
-        let mut callers: Vec<_> = self.stations.iter().filter(waits).collect();
-        callers.retain(|station| !station.ignored);
-        callers.sort_by_key(|station| -station.snr_db);
-        callers
+        let stations = self.stations.iter().filter(|station| !station.ignored);
+        let callers = stations.filter_map(|station| {
+            let tail = waits_with(station)?;
+            let grid = (tail == GRID).then_some(station.grid);
+            Some(Caller { station, grid })
+        });
+        callers.collect()
+    }
+
+    /// What puts the one caller before the other, by the words of the picture alone; None where they
+    /// do not tell it: the limits of the steps in which a strategy takes the SNR, and the points of a
+    /// contest for two different places.
+    fn goes_first(&self, one: &Caller, other: &Caller) -> Option<&'static str> {
+        use st::QSOValueCriterion::{Cq, Distance, MostWanted, Snr, SnrBucket};
+        if one.station.wanted != other.station.wanted {
+            return one.station.wanted.then_some("a wanted caller goes first");
+        }
+        let is_stronger = one.station.snr_db > other.station.snr_db;
+        let country = |caller: &Caller| &world().facts(&caller.station.callsign).country;
+        let is_same_place = match (one.grid, other.grid) {
+            (Some(one), Some(other)) => one == other,
+            (None, None) => country(one) == country(other),
+            _ => false,
+        };
+        if let Some(contest) = self.contest() {
+            // A QSO on another band counts for nothing in it ('CL-063-09').
+            if self.band.is_none_or(|band| !has(&contest.bands, band)) {
+                return is_stronger.then_some("off the bands of the contest the stronger");
+            }
+            let is_new = |caller: &Caller| self.is_new_multiplier(caller.station, caller.grid);
+            let is_duplicate =
+                |caller: &Caller| self.is_duplicate(&contest, caller.station, caller.grid);
+            if is_new(one) != is_new(other) {
+                return is_new(one).then_some("a new Multiplier goes first");
+            }
+            let same_points = is_same_place
+                && country(one) == country(other)
+                && !is_duplicate(one)
+                && !is_duplicate(other);
+            return (same_points && is_stronger).then_some("of the same points the stronger");
+        }
+        let own = middle_of(SHACKS[self.shack].1);
+        let km = |caller: &Caller| {
+            let middle = world().facts(&caller.station.callsign).middle;
+            km_between(own, caller.grid.map_or(middle, middle_of))
+        };
+        let is_farther = km(one) > km(other) + FARTHER_BY_KM;
+        let (keys, _) = self.keys_and_colours(true);
+        match keys.order.as_slice() {
+            // No caller calls CQ.
+            [Cq, Distance, Snr] => is_farther
+                .then_some("the farther goes first")
+                .or((is_same_place && is_stronger).then_some("at the same distance the stronger")),
+            // No Most Wanted list is in use.
+            [MostWanted, Snr] => is_stronger.then_some("the stronger goes first"),
+            [SnrBucket, Distance] => (is_farther && one.station.snr_db >= other.station.snr_db)
+                .then_some("the farther goes first, who is not weaker"),
+            order => panic!("inconclusive: no shipped strategy had the order {order:?}"),
+        }
     }
 
     /// Off which bands of the selection the shack is.
@@ -1338,7 +1436,8 @@ impl Play<'_> {
         let callers = self.picture.callers();
         let seen = || {
             let rows: Vec<String> = rows.iter().map(Row::to_string).collect();
-            let callers: Vec<&str> = callers.iter().map(|s| s.callsign.as_str()).collect();
+            let callers = callers.iter().map(|c| c.station.callsign.as_str());
+            let callers: Vec<&str> = callers.collect();
             format!(
                 "{callers:?} wait, and the rows are\n    {}",
                 rows.join("\n    ")
@@ -1350,26 +1449,40 @@ impl Play<'_> {
             CALLERS,
             seen,
         )?;
-        for (row, expected) in rows.iter().zip(&callers) {
-            let station = &self.picture.stations[row.station];
-            let is_caller = callers.iter().any(|c| c.callsign == station.callsign);
-            let is_his = matches!(row.says, Says::ToShack(_)) && is_caller;
-            // Two of the same SNR may stand either way round here.
-            let is_place = station.snr_db == expected.snr_db;
-            hold(is_his && is_place && row.rank.is_some(), CALLERS, seen)?;
+        let mut on_top: Vec<&Caller> = Vec::new();
+        for row in rows.iter().take(callers.len()) {
+            let is_him =
+                |c: &&Caller| c.station.callsign == self.picture.stations[row.station].callsign;
+            let caller = callers.iter().find(is_him);
+            let caller = caller.filter(|_| to_shack(&row));
+            hold(caller.is_some(), CALLERS, seen)?;
+            on_top.extend(caller);
         }
+        for (place, above) in on_top.iter().enumerate() {
+            for below in &on_top[place + 1..] {
+                if let Some(why) = self.picture.goes_first(below, above) {
+                    return hold(false, ORDER, || {
+                        let (below, above) = (&below.station.callsign, &above.station.callsign);
+                        format!("{below} belongs before {above}: {why}; {}", seen())
+                    });
+                }
+                if let Some(why) = self.picture.goes_first(above, below) {
+                    self.saw(format!("two wait: {why}"));
+                }
+            }
+        }
+        let any = |holds: &dyn Fn(&Station) -> bool| callers.iter().any(|c| holds(c.station));
         for (holds, kind) in [
-            (callers.len() > 1, "more than one waits"),
             (
-                callers.iter().any(|s| s.past == Past::Called),
+                any(&|s| s.past == Past::Called),
                 "one who called in an earlier period waits",
             ),
             (
-                callers.iter().any(|s| s.past == Past::RetryPause),
+                any(&|s| s.past == Past::RetryPause),
                 "one in his retry pause waits",
             ),
             (
-                callers.iter().any(|s| s.past == Past::LoggedLast),
+                any(&|s| s.past == Past::LoggedLast),
                 "the station logged last waits",
             ),
             (
@@ -1389,14 +1502,13 @@ impl Play<'_> {
 
     fn judge_auto(&mut self, ranked: &RankedPicture, rows: &[Row]) -> Holds {
         let top = rows.iter().find(|row| row.rank.is_some());
-        // Who calls the shack has a rank on every band, for the operator's own CQ.
         let is_off = self.picture.off_the_bands().is_some();
+        let top = top.filter(|row| !is_off || matches!(row.says, Says::ToShack(_)));
         self.saw(match top {
-            Some(_) if is_off => "a caller off the bands, whom Auto leaves alone",
+            Some(_) if is_off => "a caller off the bands, whom Auto calls",
             Some(_) => "a station Auto calls",
             None => "nobody to call",
         });
-        let top = top.filter(|_| !is_off);
         let called = called_by_auto(self.picture, ranked);
         let expected: Vec<String> = top.map(|row| row.text.clone()).into_iter().collect();
         hold(called == expected, AUTO, || {
@@ -1603,9 +1715,13 @@ fn kinds() -> BTreeSet<String> {
         "a CQ with a rank",
         "a sign-off to another station with a rank",
         "a station Auto calls",
-        "a caller off the bands, whom Auto leaves alone",
+        "a caller off the bands, whom Auto calls",
         "nobody to call",
-        "more than one waits",
+        "two wait: a wanted caller goes first",
+        "two wait: a new Multiplier goes first",
+        "two wait: the farther goes first",
+        "two wait: the stronger goes first",
+        "two wait: the farther goes first, who is not weaker",
         "one who called in an earlier period waits",
         "one in his retry pause waits",
         "the station logged last waits",

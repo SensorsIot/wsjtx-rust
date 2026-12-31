@@ -1,6 +1,6 @@
 //! Auto acts on the first ranked row after the QSO has judged the period.
 
-use wsjt_rust_auto::{SettingsAttribute, WaitReason};
+use wsjt_rust_auto::{SettingsAttribute, StationAttribute, WaitReason};
 use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
@@ -252,17 +252,46 @@ fn nobody_is_called_under_an_activity_without_a_contest() {
     calls_again(&mut b);
 }
 
-// Auto must skip an off-band list so the station calls only on an eligible band.
+/// The list comes on a band the selection does not name.
+const OFF_BAND: How = How {
+    off_band: true,
+    ..AS_EVER
+};
+
+/// OTHER calls the shack.
+fn caller() -> Heard {
+    heard(standard(OWN, OTHER, "FN42"))
+}
+
+/// Auto's call to `caller`.
+fn answered() -> Asked {
+    Asked::Call(caller().message.content)
+}
+
+// The bands say where Auto looks for stations: elsewhere it must call nobody by itself, but who
+// answers its CQ must not wait in vain.
 // Proves: TC-039-004
 #[test]
-fn nobody_is_called_from_a_list_off_the_band_to_one_on_it() {
-    let off_band = How {
-        off_band: true,
-        ..AS_EVER
-    };
+fn off_the_bands_nobody_is_called_but_who_calls_during_a_cq_and_on_them_the_top_line_again() {
+    let mut b = Bench::new(AutoKeys {
+        cq_wait_periods: 1,
+        ..cq_keys()
+    });
+    let start = b.next_start();
+    b.list_of(start, vec![cq(HIS)], OFF_BAND);
+    assert_eq!(b.asked(), [], "neither a call nor a CQ");
+    b.list(vec![]);
+    assert_eq!(b.asked(), [Asked::StartCq], "on a band of the selection");
+    b.round_as(vec![cq(HIS)], OFF_BAND);
+    assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
+    assert_eq!(b.asked(), [], "during the CQ");
+    b.round_as(vec![caller(), cq(HIS)], OFF_BAND);
+    assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
+    assert_eq!(b.asked(), [answered()], "who answers the CQ");
+
     let mut b = Bench::new(keys());
     let start = b.next_start();
-    b.list_of(start, vec![cq(HIS)], off_band);
+    b.list_of(start, vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
     assert_eq!(b.asked(), []);
     b.list(vec![cq(HIS)]);
@@ -270,7 +299,9 @@ fn nobody_is_called_from_a_list_off_the_band_to_one_on_it() {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
-// The operator must see the first reason blocking a call as each obstacle clears.
+// The operator must see the first reason blocking a call as each obstacle clears. Without the contest
+// exchange nobody can be answered, a caller neither, and off the bands that must be the reason shown:
+// the band alone would hold back no caller.
 // Proves: TC-039-004
 #[test]
 fn of_two_reasons_the_first_is_named() {
@@ -290,19 +321,22 @@ fn of_two_reasons_the_first_is_named() {
     b.settings(SettingsAttribute::GridLocator, |v| {
         v.grid_locator = shack::OWN_GRID.into();
     });
-    let off_band = How {
-        off_band: true,
-        ..AS_EVER
-    };
     let start = b.next_start();
-    b.list_of(start, vec![cq(HIS)], off_band);
+    b.list_of(start, vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::ActivitySet));
-    // Under a contest of Field Day offBand and noQSOExchange are left.
+    // Under a contest of Field Day noQSOExchange and offBand are left.
     let mut b = Bench::under(contest("arrl_field_day", keys()));
+    for how in [OFF_BAND, AS_EVER] {
+        let start = b.next_start();
+        b.list_of(start, vec![caller(), cq(HIS)], how);
+        assert_eq!(b.auto.wait_reason(), Some(WaitReason::NoQsoExchange));
+        assert_eq!(b.asked(), [], "the caller neither: {how:?}");
+    }
+    b.shack.borrow().values.borrow_mut().qso_exchange = Some("1A CT".into());
+    b.auto.station_changed(StationAttribute::QsoExchange);
+    assert_eq!(b.auto.wait_reason(), None);
     let start = b.next_start();
-    b.list_of(start, vec![cq(HIS)], off_band);
+    b.list_of(start, vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
-    b.list(vec![cq(HIS)]);
-    assert_eq!(b.auto.wait_reason(), Some(WaitReason::NoQsoExchange));
     assert_eq!(b.asked(), []);
 }

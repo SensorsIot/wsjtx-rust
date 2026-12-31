@@ -9,8 +9,8 @@
 //! against what the parts give: the message to send, the QSO's other station and its end, and the
 //! refusal of a double-click.
 //!
-//! A list is made as ranking makes it: the callers who wait in the QSO first, the strongest before
-//! the others, then the CQs the course gives a rank. A change of band shows only as a list off the
+//! A list is made as ranking makes it: the callers who wait in the QSO first, here in the order in
+//! which they were decoded, then the CQs the course gives a rank. A change of band shows only as a list off the
 //! band of the strategy, without the rows of before: the QSO of this Bench stays on its dial
 //! frequency.
 
@@ -54,7 +54,7 @@ const LIMIT: &str = "a station the operator chose is called until he sends somet
                      off or is given up at the limit";
 const BY_HAND: &str = "with Auto off and no CQ by hand nobody is called but by a double-click";
 const WAITS: &str = "off the bands of the strategy, and only there, Auto calls nobody by itself \
-                     and gives the reason";
+                     but who waits for an answer, and gives the reason";
 
 /// A rule that does not hold, and what was seen.
 struct Broken {
@@ -484,13 +484,20 @@ impl<'a> Play<'a> {
         })
     }
 
-    /// Who waits for an answer in the QSO, the strongest first.
+    /// Who waits for an answer in the QSO, in the order of the decoding: which one comes first is
+    /// ranking's choice.
     fn waiting(&self) -> Vec<DecodedMessage> {
         let shack = self.b.shack.borrow();
         let callers = shack.qso.waiting_callers().into_iter();
         let mut callers: Vec<_> = callers.map(|caller| caller.received_message).collect();
-        callers.sort_by_key(|message| (-message.snr_db, message.message_number));
+        callers.sort_by_key(|message| message.message_number);
         callers
+    }
+
+    /// Whether the last message of this station that is no CQ asks the shack for an answer.
+    fn is_caller(&self, s: usize) -> bool {
+        let last = self.last[s].as_deref().map(parts);
+        last.is_some_and(|(to, _, said)| to == OWN && said != "73")
     }
 
     fn sends(&self) -> String {
@@ -541,9 +548,7 @@ impl<'a> Play<'a> {
                     "a waiting caller takes the place of a station the operator chose",
                 );
                 if let Some(s) = begins {
-                    let last = self.last[s].as_deref().map(parts);
-                    let is_caller = last.is_some_and(|(to, _, said)| to == OWN && said != "73");
-                    hold(is_caller, CALLER, || {
+                    hold(self.is_caller(s), CALLER, || {
                         format!("{} takes the place of {call}", CALLS[s])
                     })?;
                 }
@@ -569,9 +574,11 @@ impl<'a> Play<'a> {
             hold(is_auto_on || self.cq_called, BY_HAND, || {
                 format!("{} is called: {sends}", CALLS[s])
             })?;
-            hold(!is_auto_on || !self.off_band, WAITS, || {
+            let is_off = is_auto_on && self.off_band;
+            hold(!is_off || self.is_caller(s), WAITS, || {
                 format!("{} is called: {sends}", CALLS[s])
             })?;
+            self.saw_if(is_off, "Auto calls a caller off the bands");
             self.saw_if(
                 !is_auto_on,
                 "a caller after a CQ by hand is called by itself",
@@ -1019,7 +1026,7 @@ fn played(course: &Course) -> Played {
 const TWO_CLICKS: &str = "two double-clicks directly after each other";
 
 /// The kinds the AcceptanceCriteria list, and the outcomes without which a rule judges nothing.
-const KINDS: [&str; 38] = [
+const KINDS: [&str; 39] = [
     "a double-click in Band Activity in manual",
     "a double-click in Band Activity while Auto is on",
     "a double-click in Rx Frequency in manual",
@@ -1054,6 +1061,7 @@ const KINDS: [&str; 38] = [
     "the station double-clicked last is called",
     "a 73 from a station chosen before he is called",
     "Auto waits off the bands",
+    "Auto calls a caller off the bands",
     "a caller after a CQ by hand is called by itself",
     "a course in FT8",
     "a course in FT4",

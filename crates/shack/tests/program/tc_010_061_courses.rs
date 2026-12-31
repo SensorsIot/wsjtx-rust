@@ -8,9 +8,10 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 
 use crate::common::course::{Course, Other};
-use crate::common::program::{RadioSetup, Start, STEP_MS};
+use crate::common::program::{RadioSetup, Start, CALLSIGN, STEP_MS};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
+use crate::tc_000_020_courses::{count, imported, qso};
 use crate::tc_039_062_courses::{given_up, works, works_caller};
 
 /// The shack stops after this many messages without anything new from him.
@@ -71,7 +72,9 @@ fn the_course_of_2026_12_31(mode: OperatingMode) {
     const FIRST: Other = with_snr(Other::new("W9XYZ", "EN37", 1200.0), -2.0);
     const SECOND: Other = with_snr(Other::new("N5KO", "EM12", 1700.0), -7.0);
     const THIRD: Other = Other::new("K6ABC", "CM87", 700.0);
-    const FOURTH: Other = with_snr(Other::new("G4ABC", "IO91", 2300.0), -12.0);
+    /// Nearer than the middle of the United States, which places the second when he repeats his
+    /// report, and stronger: the operating strategy puts him behind the second.
+    const FOURTH: Other = with_snr(Other::new("W3ABC", "FM19", 2300.0), -2.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder, mode, |_| ());
@@ -93,7 +96,7 @@ fn the_course_of_2026_12_31(mode: OperatingMode) {
     course.sends(&to(&THIRD, "RR73"));
 
     course.hears_all(&[THIRD.says("73"), FOURTH.calls()]);
-    is_weaker(&course, &FOURTH.calls(), &SECOND.says("R-10"));
+    is_weaker(&course, &SECOND.says("R-10"), &FOURTH.calls());
     course.sends(&to(&SECOND, "RR73"));
     course.hears_all(&[SECOND.says("73")]);
     works_caller(&mut course, &FOURTH, &[]);
@@ -121,34 +124,43 @@ fn in_ft4_a_caller_takes_the_turn_of_a_stronger_silent_station_and_who_missed_ou
 }
 
 /// Three call in one period, each once. The operating strategy prefers the farther ones, which are
-/// the weaker here.
+/// the weaker here, and leaves out who was worked before on the band, as one of them was.
 fn three_call_at_once(mode: OperatingMode) {
-    const STRONG: Other = with_snr(Other::new("W9XYZ", "EN37", 1200.0), -2.0);
-    const MIDDLE: Other = with_snr(Other::new("G4ABC", "IO91", 700.0), -7.0);
-    const WEAK: Other = with_snr(Other::new("JA1ABC", "PM95", 1700.0), -12.0);
+    const NEAR: Other = with_snr(Other::new("W9XYZ", "EN37", 1200.0), -2.0);
+    const WORKED_BEFORE: Other = with_snr(Other::new("G4ABC", "IO91", 700.0), -7.0);
+    const FAR: Other = with_snr(Other::new("JA1ABC", "PM95", 1700.0), -12.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder, mode, |_| ());
-    course.hears_all(&[WEAK.calls(), STRONG.calls(), MIDDLE.calls()]);
-    is_weaker(&course, &WEAK.calls(), &MIDDLE.calls());
-    is_weaker(&course, &MIDDLE.calls(), &STRONG.calls());
-    for caller in [STRONG, MIDDLE, WEAK] {
+    let log = qso(mode, CALLSIGN, WORKED_BEFORE.callsign, "120000");
+    let added = imported(&mut course, &format!("<eoh>\n{log}"));
+    assert_eq!(added, [count(CALLSIGN, 1, 0)], "inconclusive: the log");
+    course.hears_all(&[WORKED_BEFORE.cq("")]);
+    course.sends_nothing(1);
+
+    course.hears_all(&[NEAR.calls(), FAR.calls(), WORKED_BEFORE.calls()]);
+    is_weaker(&course, &FAR.calls(), &WORKED_BEFORE.calls());
+    is_weaker(&course, &WORKED_BEFORE.calls(), &NEAR.calls());
+    for caller in [FAR, WORKED_BEFORE, NEAR] {
         works_caller(&mut course, &caller, &[]);
     }
     course.ends();
 }
 
-/// Else who calls once and then waits politely for his turn is never answered.
+/// Else who calls once and then waits politely for his turn is never answered, or the operator's
+/// strategy counts for nothing as soon as several call.
 // Proves: TC-010-061
 #[test]
-fn in_ft8_three_who_call_once_in_the_same_period_are_all_worked_the_strongest_first() {
+fn in_ft8_three_who_call_once_in_one_period_are_all_worked_in_the_order_of_the_ranking_also_one_worked_before(
+) {
     three_call_at_once(OperatingMode::Ft8);
 }
 
 /// The same in FT4.
 // Proves: TC-010-061
 #[test]
-fn in_ft4_three_who_call_once_in_the_same_period_are_all_worked_the_strongest_first() {
+fn in_ft4_three_who_call_once_in_one_period_are_all_worked_in_the_order_of_the_ranking_also_one_worked_before(
+) {
     three_call_at_once(OperatingMode::Ft4);
 }
 

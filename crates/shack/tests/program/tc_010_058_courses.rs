@@ -1,7 +1,7 @@
-//! TC-010-058 'Who answers a CQ made by hand is worked by itself, one after the other, the strongest
-//! first': its courses, on the assembled program with TestFakes at the OutsideThings and the test's
-//! clock. Auto is off in all of them. What holds in every course, `common::course` checks at each
-//! step.
+//! TC-010-058 'Who answers a CQ made by hand is worked by itself, one after the other, in the
+//! order of the ranking': its courses, on the assembled program with TestFakes at the OutsideThings
+//! and the test's clock. Auto is off in all of them. What holds in every course, `common::course`
+//! checks at each step.
 
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{OperatingMode, UDPMessage};
@@ -117,42 +117,40 @@ fn in_ft4_who_answers_a_cq_and_who_calls_after_him_are_worked_without_a_click_un
     all_who_call_are_worked_until_nobody_does(OperatingMode::Ft4);
 }
 
-/// The stronger one is the likelier QSO, and the weaker one must not be forgotten though he calls no
-/// more. But the operator may want the weaker one first, and his double-click counts; the other's
-/// turn comes after him.
+/// The operator has chosen a strategy that prefers distance, and it counts for those who answer him
+/// too: the far one comes first, though the near one is stronger, who must not be forgotten though he
+/// calls no more. But the operator may want the near one first, and his double-click counts; the
+/// other's turn comes after him.
 // Proves: TC-010-058
 #[test]
-fn of_two_who_answer_the_stronger_is_worked_first_or_the_one_clicked_and_then_the_other() {
-    /// Farther than the stronger one, so that the operating strategy prefers him.
-    const WEAK: Other = Other {
+fn of_two_who_answer_the_far_weak_one_is_worked_first_or_the_one_clicked_and_then_the_other() {
+    const FAR: Other = Other {
         snr_db: -11.0,
         ..Other::new("VK3ABC", "QF22", 700.0)
     };
-    const WEAK_AND_CLICKED: Other = Other {
-        snr_db: -11.0,
-        ..Other::new("W6ABC", "CM87", 700.0)
-    };
+    /// Nearer than the other one of his CQ.
+    const NEAR_AND_CLICKED: Other = ANOTHER;
+    const FARTHER: Other = Other::new("W6ABC", "CM87", 700.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
     calls_cq(&mut course);
-    course.hears_all(&[WEAK.calls(), HIM.calls()]);
-    is_heard_weaker(&course, &WEAK, &HIM);
+    course.hears_all(&[HIM.calls(), FAR.calls()]);
+    is_heard_weaker(&course, &FAR, &HIM);
+    works_caller(&mut course, &FAR, &[]);
+    course.hears_all(&[FAR.says("73")]);
     works_caller(&mut course, &HIM, &[]);
     course.hears_all(&[HIM.says("73")]);
-    works_caller(&mut course, &WEAK, &[]);
-    course.hears_all(&[WEAK.says("73")]);
     course.sends_nothing(1);
 
     calls_cq(&mut course);
-    let answers = [WEAK_AND_CLICKED.calls(), ANOTHER.calls()];
+    let answers = [NEAR_AND_CLICKED.calls(), FARTHER.calls()];
     course.hears_all_and_before_the_list(&answers, |course| {
-        is_heard_weaker(course, &WEAK_AND_CLICKED, &ANOTHER);
-        course.double_clicks(&WEAK_AND_CLICKED.calls().text);
+        course.double_clicks(&NEAR_AND_CLICKED.calls().text);
     });
-    works_caller(&mut course, &WEAK_AND_CLICKED, &[]);
-    course.hears_all(&[WEAK_AND_CLICKED.says("73")]);
-    works_caller(&mut course, &ANOTHER, &[]);
+    works_caller(&mut course, &NEAR_AND_CLICKED, &[]);
+    course.hears_all(&[NEAR_AND_CLICKED.says("73")]);
+    works_caller(&mut course, &FARTHER, &[]);
     course.keyed_for_the_messages_only();
     course.ends();
 }
@@ -163,11 +161,8 @@ fn of_two_who_answer_the_stronger_is_worked_first_or_the_one_clicked_and_then_th
 // Proves: TC-010-058
 #[test]
 fn an_ignored_station_is_passed_over_and_when_he_alone_calls_after_a_qso_the_calling_is_over() {
+    /// Farther than the others, so that the operating strategy prefers him.
     const IGNORED: Other = Other::new("K6XYZ", "CM95", 700.0);
-    const WEAKER: Other = Other {
-        snr_db: -11.0,
-        ..HIM
-    };
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
@@ -176,8 +171,8 @@ fn an_ignored_station_is_passed_over_and_when_he_alone_calls_after_a_qso_the_cal
     calls_cq(&mut course);
     course.hears_all(&[IGNORED.calls()]);
     course.sends(CQ);
-    course.hears_all(&[IGNORED.calls(), WEAKER.calls()]);
-    works_caller(&mut course, &WEAKER, &[IGNORED.calls()]);
+    course.hears_all(&[IGNORED.calls(), HIM.calls()]);
+    works_caller(&mut course, &HIM, &[IGNORED.calls()]);
     course.hears_all(&[IGNORED.calls()]);
     course.sends_nothing(1);
 
@@ -267,6 +262,9 @@ fn who_called_without_a_cq_stays_on_top_and_his_double_click_calls_him_beside_a_
 /// waits: who calls gets nothing, until the operator calls CQ again.
 #[track_caller]
 fn nobody_is_called_after(halt: impl Fn(&mut Course)) {
+    /// Farther than ANOTHER, so that he is called first.
+    const FARTHER: Other = LATER;
+
     let folder = TestFolder::new();
     let mut course = started_with_two_cq_calls(&folder);
     course.starts_cq();
@@ -282,19 +280,14 @@ fn nobody_is_called_after(halt: impl Fn(&mut Course)) {
 
     calls_cq_to_the_last_call(&mut course);
     halt(&mut course);
-    let weaker = Other {
-        snr_db: -11.0,
-        ..LATER
-    };
-    course.hears_all(&[ANOTHER.calls(), weaker.calls()]);
-    is_heard_weaker(&course, &weaker, &ANOTHER);
+    course.hears_all(&[ANOTHER.calls(), FARTHER.calls()]);
     course.sends_nothing(1);
 
     course.starts_cq();
-    let report = course.report_for(&ANOTHER.calls().text);
-    course.sends(&format!("N5KO K1ABC {report}"));
+    let report = course.report_for(&FARTHER.calls().text);
+    course.sends(&format!("K6ABC K1ABC {report}"));
     halt(&mut course);
-    course.hears_all(&[weaker.calls()]);
+    course.hears_all(&[ANOTHER.calls()]);
     course.sends_nothing(2);
     course.ends();
 }

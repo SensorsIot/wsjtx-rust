@@ -353,11 +353,8 @@ fn halt_qso_after_a_double_click_on_another_station_ends_both_until_the_next_dou
 fn with_auto_on_a_halted_station_that_repeats_is_not_called_but_another_caller_and_him_at_his_next_step(
 ) {
     const HALTED: Other = Other::new(OTHER, "EN37", 1200.0);
-    /// Weaker than the one halted.
-    const CALLER: Other = Other {
-        snr_db: -11.0,
-        ..Other::new("N5KO", "EM12", 1700.0)
-    };
+    /// Nearer than the one halted, so that the operating strategy puts him behind that one.
+    const CALLER: Other = Other::new("W3ABC", "FM19", 1700.0);
 
     let folder = TestFolder::new();
     let mut course = started_with(&folder, |_| ());
