@@ -658,8 +658,18 @@ pub mod fit {
             &format!("{BAND_LIST} list.scrollTop = 40; return null;"),
         );
         page.settle();
-        let down = number(&window.run(page, &format!("{BAND_LIST} return list.scrollTop;")));
-        assert!(down > 0.0, "{window:?}: Band Activity is scrolled down");
+        // A high window shows every row, and then nothing scrolls.
+        let is_down = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} return list.scrollTop > 0 || list.scrollHeight <= list.clientHeight;"
+            ),
+        );
+        assert_eq!(
+            is_down,
+            Json::Bool(true),
+            "{window:?}: Band Activity is scrolled down where it can be"
+        );
     }
 
     const BAND_LIST: &str =
