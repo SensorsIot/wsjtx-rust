@@ -4,10 +4,11 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-16'> 'The operating screen' {
         subject ui : WsjtRustUI::UI;
-        doc /* Each UI MUST show the values its owners give, distinguish missing and stale values
-             and send the operator's requests to their owners. The UI must not infer one
+        doc /* Each UI MUST give the values as their owners give them, distinguish missing and stale
+             values and send the operator's requests to their owners. The agent also reads values
+             that the page does not show. The UI must not infer one
              readiness from another, except that the controls tell the receiver as not ready while
-             the link to the radio is missing ('CL-037-02'). Between updates only shack time and
+             the radio reports linkMissing ('CL-037-02'). Between updates only shack time and
              the remaining Tune time run on, and both stop advancing on loss of the UI's link.
              The operator must be able to read the station's messages and hit the intended
              control or row at any supported size. On a touch device text keeps its size
@@ -38,7 +39,7 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-057'> 'The attenuator\'s button and the preamp\'s sign' {
@@ -52,7 +53,7 @@ package WsjtRustUIRequirements {
             verify 'CL-010-16';
             verify 'CL-037-04' { subject :>> controls = ui.controls; }
             verify 'CL-050-05' { subject :>> controls = ui.controls; }
-            verify 'CL-113-01' { subject :>> bandActivity = ui.bandActivity; }
+            verify 'CL-113-01';
         }
     }
 
@@ -74,19 +75,19 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-14'> 'The period on the shack time' {
+    requirement <'CL-010-14'> 'The period on the shack time and whether the station is on the air' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show periodGonePct as transmit reports it on shack time, without
-             advancing it locally. The indication of transmission follows onAir independently of
-             period progress. */
+             advancing it locally. At every width the period indicator tells by onAir whether the
+             station is on the air, independently of period progress and even while
+             transmitCondition is unknown. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-04'> 'Whether the station may transmit and is on the air' {
+    requirement <'CL-111-04'> 'Whether a detached station may transmit' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* The StationUI MUST show at every width whether the station may transmit, in its tab
-             or, detached, in its window, and by the period indicator whether it is on the air,
-             even while transmitCondition is unknown. */
+        doc /* While detached, the StationUI MUST show in its window at every width whether the
+             station may transmit. In the frame its tab shows it ('CL-010-30'). */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -199,13 +200,13 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST return to the top for a new period. Updating a row within the
-             period must preserve the operator's scroll position and keyboard focus. Neither that
-             nor, where the parts stand side by side, a line, problem or result that comes or goes
-             elsewhere on the page moves the rows under the pointer, so the operator calls the
-             station he aims at. What comes takes its room from the height of the lists, and the
+    requirement <'CL-113-01'> 'The place of Band Activity\'s rows and the room of the lists' {
+        subject ui : WsjtRustUI::StationUI;
+        doc /* The StationUI MUST return Band Activity to its top for a new period. Updating a row
+             within the period must preserve the operator's scroll position and keyboard focus.
+             Neither that nor, where the parts stand side by side, a line, problem or result that
+             comes or goes elsewhere on the page moves the rows under the pointer, so the operator
+             calls the station he aims at. What comes takes its room from the height of the lists, and the
              scale of the page stays. Only where the lists have no more height to give may the
              page become smaller as a whole or, on a touch device, scroll, and the rows move with
              it. No text is cut off.
@@ -215,10 +216,8 @@ package WsjtRustUIRequirements {
     }
 
     verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
-        subject bandActivity : WsjtRustUI::BandActivity;
-        objective {
-            verify 'CL-113-01' { subject :>> bandActivity = bandActivity; }
-        }
+        subject ui : WsjtRustUI::StationUI;
+        objective { verify 'CL-113-01'; }
     }
 
     requirement <'CL-050-09'> 'Rx Frequency' {
@@ -252,16 +251,23 @@ package WsjtRustUIRequirements {
     requirement <'CL-037-02'> 'The problems of the station and the shack in one field' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST tell in one field, also in a detached window, the problems of the
-             station and the sharedProblems, errors before warnings, each readable in full. The
-             station's are the emergency halt cause, the receiver not ready, audio trouble, every
-             refusal of transmit and of the transmitter twin, and failed external logs. The field
-             explains recovery where Tune can clear a fault.
+             station and the sharedProblems, errors before warnings, each readable in full and
+             also beside the one it follows from. The station's are the emergency halt cause, the
+             receiver not ready, valueNotSetBack of its slice twin, audio trouble, failed external
+             logs and the refusals of transmit and of the transmitter twin. The field explains
+             recovery where Tune can clear a fault.
              The receiver is told as not ready, once, while sliceLive is false or a shared problem
-             has linkMissing in its radioNotReady.
-             Every problem stands, also beside the one it follows from. Only a refusal whose cause
-             already stands in the field, and an SWR fault that is the emergency halt cause, are
-             not told again. Pressing a shared problem that a setting clears gives ShowSettings.
-             In each UI link loss takes precedence over the problems and a reported new build
+             has linkMissing as its radioNotReady.
+             What lasts is told from the value that lasts, never from a refusal. So the refusals
+             shackTimeNotSynchronized, notApproved, radioNotReady and swrFaultLasts are never told
+             in the field. Every other refusal is told until transmit clears it.
+             A problem that is the present emergency halt cause is told once, with the halt, which
+             then gives it in place of the general cause: for swrFault the levelWarning swrFault,
+             for radioError keyNotConfirmed and linkError, for radioDiffers valueNotSetBack of the
+             transmitter twin and of the station's slice twin. If the problem outlasts the halt
+             cause, it stands by itself.
+             Pressing a shared problem with a settingsSection gives ShowSettings.
+             Loss of the UI's link takes precedence over the problems, and a reported new build
              offers a reload when connected. With none of these nothing stands in the field. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -290,7 +296,7 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-050-05'> 'The limit of a call and the QSO logged' {
+    requirement <'CL-050-05'> 'The calls left, the Hound\'s limit and the QSO logged' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show that a Hound's limit is reached and after how many more calls
              the station called is left. The operator must be able to tell a newly logged QSO
@@ -301,7 +307,7 @@ package WsjtRustUIRequirements {
     requirement <'CL-039-31'> 'Auto in the controls' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST let the operator switch Auto on or off and show its reported
-             state, why it waits, the periods left of a CQ pause and the progress of a call.
+             state, why it waits and the periods left of a CQ pause.
              Switching Auto off leaves the QSO alone. A waiting NextStation and any refusal are
              visible and the operator can cancel the choice separately. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -392,7 +398,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-30'> 'The shack\'s frame' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST provide tab A even when inactive and access to each active
-             StationUI in a tab or its own window. The settings keep the selected station and
+             StationUI in a tab or its own window. The tab tells at every width whether its
+             station may transmit. The settings keep the selected station and
              window places across starts, including places of inactive stations. A kept selection
              takes effect when the station becomes active unless another choice has intervened.
              Opening a detached window requires the operator's action. If the browser refuses, the
@@ -400,7 +407,7 @@ package WsjtRustUIRequirements {
              closing that window restores tab operation. */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-021'>
@@ -413,10 +420,11 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-31'> 'The shack\'s own controls' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST show shack time and synchronization, transmitter readings and
-             startup and shutdown state. It gives every StationUI the current sharedProblems and
-             shows them itself only while a BrowserPage shows no StationUI in its frame. A press
-             there or ShowSettings opens the settings concerned. It offers the slice count only when
-             the radio offers several slices. QSOs reported unwritten stay identifiable for the
+             startup and shutdown state. It gives every StationUI the current sharedProblems. Only
+             while a BrowserPage shows no StationUI in its frame, the ShackUI tells them itself,
+             and the loss of the UI's link and a reported new build as in 'CL-037-02'. A press
+             there or ShowSettings opens the settingsSection of the problem. It offers the slice
+             count only when the radio offers several slices. QSOs reported unwritten stay identifiable for the
              run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
              to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */

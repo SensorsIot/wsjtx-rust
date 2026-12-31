@@ -195,6 +195,9 @@ package WsjtRustRadioController {
         bind bandChoicePort.bandOffers = bandOffers;
         bind bandChoicePort.radioAbilities = radioAbilities;
         bind bandChoicePort.audioCondition = audioCondition;
+        bind bandChoicePort.valueNotSetBack = valueNotSetBack {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     part def TransmitterTwin {
@@ -464,7 +467,8 @@ package WsjtRustRadioController {
 
     port def BandChoicePort {
         doc /* The station controls offer working frequencies, send the operator's choice of a band
-             or his request to switch the attenuator, and report the outcome. */
+             or his request to switch the attenuator, and report the outcome and the slice's
+             condition. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute actualAttenuatorDb : Integer[0..1] {
@@ -478,6 +482,10 @@ package WsjtRustRadioController {
         out attribute bandOffers : BandOffer[0..*] ordered;
         out attribute radioAbilities : RadioAbility[0..*];
         out attribute audioCondition : AudioCondition;
+        out attribute valueNotSetBack : Boolean {
+            doc /* As SliceTwin::valueNotSetBack. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         in item chooseBand : ChooseBand;
         in item setAttenuator : SetAttenuator;
     }

@@ -181,8 +181,7 @@ package WsjtRustNeeds {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-055-04' {
             in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
-        require WsjtRustUIRequirements::'CL-113-01' {
-            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+        require WsjtRustUIRequirements::'CL-113-01' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
         require WsjtRustUIRequirements::'CL-006-08' {

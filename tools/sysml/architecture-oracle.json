@@ -48,6 +48,7 @@
       ["bandChoicePort.bandOffers", "bandOffers"],
       ["bandChoicePort.bandRefusal", "bandRefusal"],
       ["bandChoicePort.radioAbilities", "radioAbilities"],
+      ["bandChoicePort.valueNotSetBack", "valueNotSetBack"],
       ["letter", "stationPort.letter"],
       ["sliceAudioPort.actualDialFrequency", "actualDialFrequency"],
       ["sliceAudioPort.sliceLive", "sliceLive"],

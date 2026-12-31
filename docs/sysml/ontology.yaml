@@ -1048,7 +1048,7 @@ holdTx:
 busyWith:
   group: value
   is: "The callsign of the station the other party is working in a different QSO."
-  for: "The operator can see a possible reason for a missing reply."
+  for: "The agent can see a possible reason for a missing reply."
   limits: "An unknown callsign conveys no evidence of another QSO."
   not: [OtherStation]
   source: "ours"
@@ -1154,6 +1154,16 @@ sliceLive:
   is: "Whether a slice is in service for its station with the assigned radio settings."
   for: "The station can distinguish a usable slice from a missing one."
   limits: "A live slice can outlast a temporary loss of the radio link."
+  not: [receiver not ready]
+  source: "ours"
+
+receiver not ready:
+  group: value
+  is: "The problem that a station has no live slice or that the radio link is missing (linkMissing)."
+  for: "The operator can tell that his station waits for the radio."
+  limits: "It says nothing about the audio. Whether the slice also supplies audio is Receive's
+    receiveReady, which can be false while the receiver is ready."
+  not: [sliceLive]
   source: "ours"
 
 slice count:
@@ -1215,7 +1225,7 @@ messageToSend:
 nextMessage:
   group: value
   is: "The message the QSO will send next unless it ends, if any."
-  for: "The operator and the external log can see the intended text also while Transmit must wait."
+  for: "The external log and the agent can see the intended text also while Transmit must wait."
   limits: "The controls and the station status carry it under the name messageToSend."
   not: [messageToSend]
   source: "ours"

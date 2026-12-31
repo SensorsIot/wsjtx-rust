@@ -202,7 +202,7 @@ package WsjtRustShack {
             to [1] radioController.sliceTwins.bandChoicePort {
             doc /* The slice twin takes a band or frequency choice and the request to switch the
                    attenuator, and reports its band, actual dial, attenuator, preamp, audio
-                   availability and any refusal. */
+                   availability, any refusal and a setting it could not restore. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {

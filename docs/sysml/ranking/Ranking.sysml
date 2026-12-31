@@ -57,7 +57,7 @@ package WsjtRustRanking {
             doc /* The station's entries in order of addition for this run. */
         }
         attribute retryPauses : RetryPause[0..*] {
-            doc /* The current pauses shown by the controls ('CL-097-15'). */
+            doc /* The current pauses, which the controls read ('CL-097-15'). */
         }
         attribute ownContinent : Continent[0..1] {
             doc /* Absent while unknown. */

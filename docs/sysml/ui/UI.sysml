@@ -37,6 +37,7 @@ package WsjtRustUI {
     private import WsjtRustShackLog::LogAgainPort;
     private import WsjtRustShackLog::DXCallPort;
     private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustUIRequirements::ShackSettingsSection;
 
     abstract part def UI {
         @ImplementedIn {
@@ -56,12 +57,13 @@ package WsjtRustUI {
     }
 
     port def UIPort {
-        doc /* Written from the UI's side: each value it shows goes out as its owner gives it,
-               with every change; the operator's acts come in, each a request to the owner of
+        doc /* Written from the UI's side: each value goes out as its owner gives it, with every
+               change; the operator's acts come in, each a request to the owner of
                what it acts on, and the owner's answer goes out. The operator and the agent use
                the conjugate. */
         out attribute shownValue[0..*] {
-            doc /* A value the UI shows, as its owner gives it, by its name of 'CL-003-08'. */
+            doc /* A value the UI shows the operator or gives the agent alone, as its owner gives
+                   it, by its name of 'CL-003-08'. */
         }
         in item act {
             doc /* An act of the operator, by its name of 'CL-003-08', which the UI gives its owner
@@ -106,23 +108,25 @@ package WsjtRustUI {
             doc /* False for a warning. */
         }
         attribute reason : String {
-            doc /* What its owner reports, with any retry delay. */
+            doc /* What its owner reports, for linkMissing with any retry delay. */
         }
-        attribute radioNotReady : RadioNotReady[0..*] {
-            doc /* The reasons of the transmitter twin that this problem tells; empty for any
-                   other problem. */
+        attribute radioNotReady : RadioNotReady[0..1] {
+            doc /* The reason of the transmitter twin that this problem tells, each reason a
+                   problem of its own; absent for any other problem. */
         }
         attribute levelWarning : LevelWarning[0..1] {
             doc /* The warning of the transmitter twin that this problem tells; absent for any
                    other problem. */
         }
-        attribute clearedBySetting : Boolean;
+        attribute settingsSection : ShackSettingsSection[0..1] {
+            doc /* The section of Settings that clears the problem; absent where none does. */
+        }
     }
 
     item def ShowSettings {
         doc /* The operator pressed a problem that a setting clears. */
         @BuildStatus { build = BuildProgress::planned; }
-        attribute problem : SharedProblem;
+        attribute settingsSection : ShackSettingsSection;
     }
 
     part def StationUI :> UI {
@@ -243,7 +247,7 @@ package WsjtRustUI {
     }
 
     enum def TransmitCondition {
-        doc /* Whether a station may transmit and why not ('CL-111-04'). */
+        doc /* Whether a station may transmit and why not. */
         enum on;
         enum onAuto;
         enum off;
