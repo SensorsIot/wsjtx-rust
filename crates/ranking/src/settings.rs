@@ -328,6 +328,7 @@ pub struct DisplaySettings {
     pub alert_notification: bool,
     pub tx_messages_to_rx_frequency: bool,
     pub show_fox_codes: bool,
+    pub waterfall_callsigns: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

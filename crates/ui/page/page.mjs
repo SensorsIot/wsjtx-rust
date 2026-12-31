@@ -68,7 +68,7 @@
 //                                       ignored, alerts, close; yes, no and cancel in a question;
 //                                       rx_offset and tx_offset (the fields, which carry
 //                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
-//                                       tx_minus, tx_plus; zero, gain, speed,
+//                                       tx_minus, tx_plus; zero, gain, speed, callsigns,
 //                                       divider; import_log, export_adif, export_cabrillo,
 //                                       refresh_audio, copy, delete, save, factory_reset;
 //                                       highlight_on, highlight_background, highlight_up,
@@ -84,6 +84,9 @@
 //   data-line="rx | tx"                 the Rx and the Tx line over the waterfall, each with its
 //                                       bracket
 //   data-slot="<lo_hz>-<hi_hz>"         the bar of a free slot
+//   data-callsign="<callsign>"          the callsign on a decoded signal, with the data-source and
+//                                       data-message of its message, its data-highlight, and
+//                                       data-grey; hidden while it is not whole at its place
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 

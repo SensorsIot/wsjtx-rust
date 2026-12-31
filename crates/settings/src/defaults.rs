@@ -116,6 +116,7 @@ pub(crate) fn display_settings() -> DisplaySettings {
         alert_notification: DisplaySettings::ALERT_NOTIFICATION,
         tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
         show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
+        waterfall_callsigns: DisplaySettings::WATERFALL_CALLSIGNS,
     }
 }
 

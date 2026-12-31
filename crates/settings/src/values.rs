@@ -166,6 +166,7 @@ pub struct DisplaySettings {
     pub alert_notification: bool,
     pub tx_messages_to_rx_frequency: bool,
     pub show_fox_codes: bool,
+    pub waterfall_callsigns: bool,
 }
 
 /// The values of DisplaySettings at the first start.
@@ -182,6 +183,7 @@ impl DisplaySettings {
     pub const ALERT_NOTIFICATION: bool = false;
     pub const TX_MESSAGES_TO_RX_FREQUENCY: bool = true;
     pub const SHOW_FOX_CODES: bool = false;
+    pub const WATERFALL_CALLSIGNS: bool = true;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

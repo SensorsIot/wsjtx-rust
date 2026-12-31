@@ -767,6 +767,7 @@ record!(DisplaySettings {
     alert_notification,
     tx_messages_to_rx_frequency,
     show_fox_codes,
+    waterfall_callsigns,
 } else defaults::display_settings());
 record!(RadioChoice {
     model,
