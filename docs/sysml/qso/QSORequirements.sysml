@@ -15,7 +15,9 @@ package WsjtRustQSORequirements {
              its first transmission carrying that serial. It then sends ContestSerialSent once and
              keeps that serial for the QSO, even across a continuation.
              The station keeps the times of the last transmission start and the last RR73 counted
-             or addressed to the shack in a message that started a QSO. */
+             or addressed to the shack in a message that started a QSO. In the RTTY Roundup, in an
+             OperatingMode with thanksWithNextMessage, Tx3 to the next station called begins with
+             the thanks for the previous QSO when both times are recent enough at that call. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -86,9 +88,9 @@ package WsjtRustQSORequirements {
              QSO exchange and the band picture the last one sent.
              The QSO completes when its Tx5 or its Tx4 starts at the corresponding step. The Hound
              follows its own completion rule ('CL-024-04').
-             The course of a QSO is the same in every OperatingMode. The QSO takes what differs
-             from the OperatingModeProperties and otherwise only compares whether two QSOs were
-             in the same OperatingMode. */
+             The course of a QSO is the same in every OperatingMode. The QSO takes from the
+             OperatingModeProperties what differs between the modes and otherwise only compares
+             whether two QSOs were in the same OperatingMode. */
         require 'CL-085-02' { in :>> qso = qso; }
         require 'CL-010-28' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
@@ -365,8 +367,8 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* TxOffsetChoice MUST leave the clearance in FreeSlotChoiceLimits between the chosen
              signal and each supplied signal. Each signal extends from its offset up by the signal
-             width of the OperatingMode. A move must also avoid overlap with the current signal.
-             With no candidate it gives no choice.
+             width of the OperatingMode (signalWidthHz). A move must also avoid overlap with the
+             current signal. With no candidate it gives no choice.
              The choice favours offsets clear of decoded stations and normally uses the quietest
              preferred offset. A choice by nearness, including one without measured levels, gives
              no level. Free also requires a whole signal inside a free slot ('CL-010-35'). */

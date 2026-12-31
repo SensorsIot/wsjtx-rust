@@ -1858,15 +1858,19 @@ package WsjtRustSettings {
     }
 
     attribute def OperatingModeProperties {
-        doc /* What belongs to an OperatingMode and differs between them, for every part that needs
-               it. */
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 2.1, 2.8"; }
-        attribute periodMs : Integer;
+        doc /* What belongs to an OperatingMode and can differ between them, for every part that
+               needs it. */
+        attribute periodMs : Integer {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline, Protocol.md 2.1, 2.8"; }
+        }
         attribute nominalStartMs : Integer {
             doc /* From the start of the period to the start of a signal with a dt of zero. */
+            @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 2.8"; }
         }
         attribute bandwidthHz : Real {
             doc /* The width a signal has on the air, as the waterfall shows it. */
+            @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 2.1"; }
         }
         attribute signalWidthHz : Integer {
             doc /* The width kept free for a signal from its offset up when a Tx offset is judged
@@ -1878,11 +1882,11 @@ package WsjtRustSettings {
         attribute highestSlotOffsetHz : Integer {
             doc /* The highest Tx offset of a free slot. */
         }
-        attribute adifMode : String {
-            doc /* The mode in the log. */
+        attribute modeField : String {
+            doc /* The ADIF field MODE of the record of a QSO. */
         }
-        attribute adifSubmode : String[0..1] {
-            doc /* The submode in the log, absent for a mode without one. */
+        attribute submodeField : String[0..1] {
+            doc /* The ADIF field SUBMODE of the record of a QSO, absent for a mode without one. */
         }
         attribute hasHound : Boolean {
             doc /* Whether a station can be a Hound. */
@@ -1900,8 +1904,8 @@ package WsjtRustSettings {
         attribute signalWidthHz redefines OperatingModeProperties::signalWidthHz = 50;
         attribute lowestSlotOffsetHz redefines OperatingModeProperties::lowestSlotOffsetHz = 300;
         attribute highestSlotOffsetHz redefines OperatingModeProperties::highestSlotOffsetHz = 2650;
-        attribute adifMode redefines OperatingModeProperties::adifMode = "FT8";
-        attribute adifSubmode redefines OperatingModeProperties::adifSubmode [0];
+        attribute modeField redefines OperatingModeProperties::modeField = "FT8";
+        attribute submodeField redefines OperatingModeProperties::submodeField [0];
         attribute hasHound redefines OperatingModeProperties::hasHound = true;
         attribute thanksWithNextMessage
             redefines OperatingModeProperties::thanksWithNextMessage = false;
@@ -1914,8 +1918,8 @@ package WsjtRustSettings {
         attribute signalWidthHz redefines OperatingModeProperties::signalWidthHz = 90;
         attribute lowestSlotOffsetHz redefines OperatingModeProperties::lowestSlotOffsetHz = 300;
         attribute highestSlotOffsetHz redefines OperatingModeProperties::highestSlotOffsetHz = 2610;
-        attribute adifMode redefines OperatingModeProperties::adifMode = "MFSK";
-        attribute adifSubmode redefines OperatingModeProperties::adifSubmode = "FT4";
+        attribute modeField redefines OperatingModeProperties::modeField = "MFSK";
+        attribute submodeField redefines OperatingModeProperties::submodeField = "FT4";
         attribute hasHound redefines OperatingModeProperties::hasHound = false;
         attribute thanksWithNextMessage
             redefines OperatingModeProperties::thanksWithNextMessage = true;
