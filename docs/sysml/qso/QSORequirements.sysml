@@ -353,16 +353,17 @@ package WsjtRustQSORequirements {
         doc /* At a start with a station, including an answer, the QSO MUST ask receive for the
              selected message's Rx offset and give transmit the opposite parity. Outside the
              Hound, during a QSO with a station, it also asks receive for the frequency of every
-             message of that station to the shack, a repeat too. No other message moves the Rx
-             offset, and following the station leaves the Tx offset where it is.
+             message of the other station to the shack, a repeat too. During the QSO no other
+             message moves the Rx offset, and following the other station leaves the Tx offset
+             where it is.
              The station starts with odd parity and keeps its parity across QSOs and a StartCQ,
-             which moves neither offset. The Hound uses odd parity and its own Tx offset rules,
-             and its Rx offset is set at the start alone.
+             which moves neither offset. The Hound uses odd parity and its own Tx offset rules.
              Otherwise the QSO seeks at the start a Tx offset clear of the selected signal and
-             other remembered signals of that station in its period. */
+             other remembered signals of that station in its period. With Hold Tx it keeps a Tx
+             offset that is already clear. */
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-010-47' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
@@ -403,7 +404,9 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-056'> 'Tx=Rx does the same by hand and with Auto' {
+    verification <'TC-010-056'>
+    'The Rx offset follows the station, and Tx=Rx does the same by hand and with Auto'
+    {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
