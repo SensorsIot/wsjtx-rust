@@ -532,14 +532,12 @@ impl<'a> Evaluation<'a> {
                 || (self.band.is_some()
                     && set.result(call, self.band.as_deref(), self.inputs.mode)
                         == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
-        if let Some(bands) = &keys.bands {
-            match &self.band {
-                None => return Outcome::unranked(WhyText::UNKNOWN_BAND),
-                Some(band) if !has_band(&bands.bands, band) => {
-                    return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-                }
-                Some(_) => {}
-            }
+        // Who calls the station is worked on every band: the bands say whom to look for.
+        if !st.calls && self.off_bands(keys) {
+            return Outcome::unranked(match self.band {
+                None => WhyText::UNKNOWN_BAND,
+                Some(_) => WhyText::BAND_NOT_IN_OPERATING_STRATEGY,
+            });
         }
         if self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
@@ -638,22 +636,29 @@ impl<'a> Evaluation<'a> {
         }
         // A contest has no minimum SNR.
         let wanted_why = self.wanted_why(view, st, true);
-        let Some(band) = self.band.as_deref() else {
-            return Outcome::unranked(WhyText::UNKNOWN_BAND);
-        };
-        if !has_band(&contest.bands, band) {
-            return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
-        }
-        if self.off_bands(keys) {
-            return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-                .with_contest(Some(result));
+        let is_on_contest_bands = self.on_contest_bands(contest);
+        if !st.calls {
+            if self.band.is_none() {
+                return Outcome::unranked(WhyText::UNKNOWN_BAND);
+            }
+            if !is_on_contest_bands {
+                return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
+            }
+            if self.off_bands(keys) {
+                return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+                    .with_contest(Some(result));
+            }
         }
         if self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
         }
         if st.calls {
-            return Outcome::ranked(Group::Caller, worth_why(result, true))
-                .with_contest(Some(result));
+            // Off the contest's bands a QSO with him counts nothing in it.
+            return if is_on_contest_bands {
+                Outcome::ranked(Group::Caller, worth_why(result, true)).with_contest(Some(result))
+            } else {
+                Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT)
+            };
         }
         if let Some(why) = st.withheld_why {
             return Outcome::unranked(why).with_contest(Some(result));

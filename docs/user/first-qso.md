@@ -32,16 +32,18 @@ where the Fox tells you to. The button works at every time, also while Auto is o
 
 ## Call CQ
 
-Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, double-click its
-line,** which shows your callsign first. The program does not answer by itself: until you double-click, it goes
-on calling CQ, and it stops after a number of calls without your answer. Then press **CQ** again.
+Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, the program works
+it by itself,** also when the answer comes right after the last call. If several stations answer, it takes the
+strongest. If you double-click another station, that one comes first. After the QSO nothing more is sent by
+itself: press **CQ** again. If nobody answers, the program stops after a number of calls.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
 button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
-button is no longer filled. While Auto is on, the button only shows the CQ; **Halt QSO** ends it.
+button is no longer filled; **Halt QSO** then still stops the program from answering who calls you. While Auto is
+on, the button only shows the CQ; **Halt QSO** ends it.
 
-If several stations call you, the strongest stands on top in **Band Activity**, whatever the strategy or contest.
-[Auto](#let-auto-work) answers it first.
+If several stations call you, the strongest stands on top in **Band Activity**, whatever the strategy, the contest or
+the band. A station that calls you while no CQ runs waits for your double-click, unless [Auto](#let-auto-work) is on.
 
 ## Let Auto work
 

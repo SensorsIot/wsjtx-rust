@@ -132,6 +132,19 @@ pub enum QSOEndCause {
     ActivityChanged,
     /// A start took its place.
     NewStart,
+    /// The call to a station that answers the CQ took its place ('CL-010-54').
+    CqAnswered,
+}
+
+/// WsjtRustQSO::CQAnswered: a call to a station that answers a CQ, made without a start
+/// ('CL-010-54') and accepted or refused.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CQAnswered {
+    pub other_callsign: String,
+    /// Absent for an accepted call.
+    pub start_refusal: Option<StartRefusal>,
+    /// The call answered a repeat of the station logged last, without opening a QSO.
+    pub answers_repeat: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

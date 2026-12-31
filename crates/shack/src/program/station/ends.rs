@@ -7,8 +7,8 @@ use std::sync::Arc;
 use wsjt_rust_auto::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
 use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso::{
-    HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ,
-    StartRefused,
+    CQAnswered, HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOFinished, QSOInLogAlready,
+    SetTxOffset, StartCQ, StartRefused,
 };
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -776,6 +776,10 @@ impl wsjt_rust_qso::StationSeam for Ends {
         self.0.receive_ready.get()
     }
 
+    fn auto_on(&self) -> bool {
+        self.0.own(|own| own.auto_on)
+    }
+
     fn psk_spots_in_use(&self) -> bool {
         self.psk_spots_in_use()
     }
@@ -953,6 +957,10 @@ impl wsjt_rust_qso::ControlsSeam for Ends {
 impl wsjt_rust_qso::JournalSeam for Ends {
     fn qso_finished(&mut self, qso_finished: QSOFinished) {
         self.0.note(journal::qso_finished(&qso_finished));
+    }
+
+    fn cq_answered(&mut self, cq_answered: CQAnswered) {
+        self.0.note(journal::cq_answered(&cq_answered));
     }
 }
 

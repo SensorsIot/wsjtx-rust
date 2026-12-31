@@ -45,11 +45,11 @@ pub use messages::{callsign_callable, qso_exchange_sendable};
 pub use operating_system::OperatingSystemRandom;
 pub use part::{speaks_to, QSOSeams, QSO};
 pub use port::{
-    CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason, Leaving, LogHandover,
-    Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd, QSOEndCause, QSOEnded,
-    QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal, StartRefused,
-    TransmissionStarted,
+    CQAnswered, CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
+    FoxVerificationQuery, FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason,
+    Leaving, LogHandover, Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd,
+    QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal,
+    StartRefused, TransmissionStarted,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,

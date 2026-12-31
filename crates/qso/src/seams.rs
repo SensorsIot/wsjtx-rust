@@ -12,8 +12,8 @@ use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 use crate::port::{
-    FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOFinished, QSOInLogAlready,
-    SetTxOffset,
+    CQAnswered, FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, QSOFinished,
+    QSOInLogAlready, SetTxOffset,
 };
 
 /// QSO::settingsPort (~WsjtRustSettings::SettingsPort).
@@ -40,6 +40,9 @@ pub trait StationSeam {
     /// QSO::selectedStrategy, with the keys the settings hold for it at the same moment.
     fn selected_strategy(&self) -> OperatingStrategy;
     fn receive_ready(&self) -> bool;
+    /// QSO::autoOn, read at each list: Auto gets the same list after the QSO, and only one of the two
+    /// may call.
+    fn auto_on(&self) -> bool;
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
     fn sending_psk_spots(&self) -> Vec<String>;
@@ -138,6 +141,9 @@ pub trait JournalSeam {
     /// QSOJournalPort::qsoFinished: one at each end of a QSO or a CQ, also at one by a start in its
     /// place ('CL-010-50').
     fn qso_finished(&mut self, qso_finished: QSOFinished);
+    /// QSOJournalPort::cqAnswered: one for each call by 'CL-010-54'. The QSOFinished of the CQ it
+    /// ends comes before it.
+    fn cq_answered(&mut self, cq_answered: CQAnswered);
 }
 
 /// QSO::shackTimePort (~WsjtRustShackTime::ShackTimePort).

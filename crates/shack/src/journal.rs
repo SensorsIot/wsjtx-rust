@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use wsjt_rust_auto::{
     AutoStart, AutoStartReason, DropReason, NextStationDropped, NextStationWaits, WaitReason,
 };
-use wsjt_rust_qso::{LogHandover, Message, QSOEndCause, QSOFinished};
+use wsjt_rust_qso::{CQAnswered, LogHandover, Message, QSOEndCause, QSOFinished};
 use wsjt_rust_radiocontroller::AudioBreakKind;
 use wsjt_rust_settings::StationLetter;
 use wsjt_rust_shacktime::CurrentTimeMs;
@@ -323,6 +323,20 @@ pub(crate) fn auto_start(auto_start: &AutoStart) -> String {
     }
 }
 
+pub(crate) fn cq_answered(cq_answered: &CQAnswered) -> String {
+    let callsign = &cq_answered.other_callsign;
+    match cq_answered.start_refusal {
+        Some(refusal) => {
+            let refusal = words(refusal);
+            format!("{callsign} not called: he answers the CQ - refused, {refusal}")
+        }
+        None if cq_answered.answers_repeat => format!(
+            "the program calls {callsign}: he answers the CQ - answers his repeat, the QSO is logged"
+        ),
+        None => format!("the program calls {callsign}: he answers the CQ"),
+    }
+}
+
 pub(crate) fn wait_reason(wait_reason: Option<WaitReason>) -> String {
     match wait_reason {
         Some(reason) => format!("Auto waits: {}", words(reason)),
@@ -363,6 +377,7 @@ pub(crate) fn qso_finished(finished: &QSOFinished) -> String {
     let cause = match finished.end_cause {
         QSOEndCause::HaltQsoGiven => "halted".to_owned(),
         QSOEndCause::NewStart => "another start took its place".to_owned(),
+        QSOEndCause::CqAnswered => "a station answers it".to_owned(),
         cause => words(cause),
     };
     let leave_reason = finished
