@@ -89,7 +89,7 @@ impl Tool {
                  A value that is not given yet, and a station that is not there, are notFound.",
                 list(&mut shack_views()),
                 list(&mut station_views()),
-                list(&mut item_views().map(StationItemName::as_str)),
+                list(&mut StationItemName::ALL.iter().map(|name| name.as_str())),
             ),
             Tool::Shack => format!(
                 "Gives a request in the shack, as the operator would, and returns its answer. \
@@ -152,14 +152,7 @@ fn station_views() -> impl Iterator<Item = &'static str> {
     StationValueName::ALL
         .iter()
         .map(|name| name.as_str())
-        .chain(item_views().map(StationItemName::as_str))
-}
-
-/// The items of a station that are views: all but rx_frequency_emptied, which only tells an open page
-/// what it shows no longer ('CL-003-08').
-fn item_views() -> impl Iterator<Item = StationItemName> {
-    let names = StationItemName::ALL.iter().copied();
-    names.filter(|name| *name != StationItemName::RxFrequencyEmptied)
+        .chain(StationItemName::ALL.iter().map(|name| name.as_str()))
 }
 
 fn schema(properties: Vec<(String, Json)>, required: Vec<Json>) -> Json {
@@ -325,7 +318,7 @@ fn read_call(tool: Tool, arguments: &[(String, Json)]) -> Result<Call, String> {
         Tool::Read => {
             let view = text(VIEW_ARGUMENT)?;
             let value = StationValueName::from_link(view);
-            let item = item_views().find(|name| name.as_str() == view);
+            let item = StationItemName::from_link(view);
             let view = match (ShackValueName::from_link(view), value, item) {
                 (Some(name), _, _) => View::Shack(name),
                 (_, Some(name), _) => return Ok(Call::Read(View::Station(station()?, name))),
