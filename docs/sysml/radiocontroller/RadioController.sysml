@@ -158,8 +158,7 @@ package WsjtRustRadioController {
             doc /* The radio's last report ('CL-008-22'). */
         }
         attribute attenuatorRefusal : AttenuatorRefusal[0..1] {
-            doc /* Why the last SetAttenuator was not carried out, absent otherwise and cleared by
-                 the next one. */
+            doc /* Of the last SetAttenuator, cleared by the next one. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute actualPreamp : Integer[0..1] {
@@ -465,8 +464,8 @@ package WsjtRustRadioController {
     }
 
     port def BandChoicePort {
-        doc /* The station controls offer working frequencies and report the outcome of the
-             operator's choice. */
+        doc /* The station controls offer working frequencies, send the operator's choice of a band
+             or his request to switch the attenuator, and report the outcome. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute actualAttenuatorDb : Integer[0..1] {
@@ -656,7 +655,6 @@ package WsjtRustRadioController {
             doc /* The attenuator in whole dB, 0 while it is off. */
         }
         in item setAttenuator : SetAttenuator {
-            doc /* The operator's request handed on; the twin keeps no desired value. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         out attribute preampReported : Integer[0..1] {

@@ -38,8 +38,8 @@ package WsjtRustNeeds {
              ShackUI and problems with reception, decoding and transmission in the affected
              StationUI. This includes a radio mismatch, warnings, retry delays, refusal reasons
              and the last emergency halt cause. The operator also sees an attenuator or a preamp
-             that is switched on at the radio, a setting and no problem, since it alters which
-             stations are heard.
+             that is switched on, a setting and no problem, since it alters which stations are
+             heard.
              Unsynchronized shack time prevents new messages from starting on the air but lets one
              in progress finish. Reception continues where possible.
              A radio fault the twins cannot clear triggers an emergency halt across the shack. An

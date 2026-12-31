@@ -25,8 +25,8 @@ package WsjtRustStationRequirements {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST give the journal the outcome of each station act covered by
              'CL-005-25' and the cause of each station halt. An emergency request goes
-             directly to the shack. A band refusal comes from the slice twin, and a taken act
-             can still fail to start a transmission. */
+             directly to the shack. A band refusal and an attenuator refusal come from the slice
+             twin, and a taken act can still fail to start a transmission. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

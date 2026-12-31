@@ -452,12 +452,11 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-005-15'; }
     }
 
-    requirement <'CL-008-22'> 'The attenuator and the preamp as switched at the radio' {
+    requirement <'CL-008-22'> 'The attenuator and the preamp as the radio has them' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* The slice twin MUST report the attenuator and the preamp as they are switched at the
-             radio, within about five seconds while the radio receives. It keeps no desired value
-             for them and never switches them by itself, also not at a change of band or at the
-             start. The preamp is never switched.
+        doc /* The slice twin MUST report the attenuator and the preamp as the radio has them,
+             within about five seconds while the radio receives. It keeps no desired value for
+             either and never switches the preamp.
              A value is absent where the radio does not offer it or has not told it since the
              last link began. A missing, refused or unintelligible answer to this question is no
              fault; for the link 'CL-008-06' holds. */
@@ -467,16 +466,15 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-008-23'> 'The attenuator switched by the operator' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin MUST switch the attenuator only at the operator's request
-             (SetAttenuator), on at the smallest step the radio has or off, also while Auto is on
-             and during a QSO.
+             (SetAttenuator), also while Auto is on and during a QSO.
              While the radio transmits, the request waits until the transmission has ended, and
              then it is carried out. The latest request counts. A key goes out before a request
-             that waits.
-             The reported value changes only by the radio's report. A request not carried out
-             leaves the value as the radio reports it and gives the reason (attenuatorRefusal).
-             It raises no valueNotSetBack, no radioNotReady and no halt.
-             A request ends with the link: it is never carried out on a later link. */
+             that waits. A request ends with the link: it is never carried out on a later link.
+             A request not carried out gives its reason (attenuatorRefusal). A command that the
+             radio refuses, leaves unanswered or does not confirm raises by itself no
+             valueNotSetBack, no radioNotReady and no halt. */
         require 'CL-008-22' { in :>> sliceTwin = sliceTwin; }
+        require 'CL-044-09' { in :>> radioController = sliceTwin.that as RadioController; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -484,7 +482,13 @@ package WsjtRustRadioControllerRequirements {
     'The attenuator and preamp follow the radio, and no missing answer or untaken request costs the link'
     {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        objective { verify 'CL-008-22'; verify 'CL-008-23'; }
+        objective {
+            verify 'CL-008-22';
+            verify 'CL-008-23';
+            verify 'CL-008-06' {
+                subject :>> link = (((sliceTwin.that as RadioController).that
+                    as WsjtRustShack::Shack).that as WsjtRustShack::ShackEnvironment).cat; }
+        }
     }
 
     requirement <'CL-008-14'> 'The input AudioEndpoint opened' {
@@ -611,11 +615,10 @@ package WsjtRustRadioControllerRequirements {
              protocol errors, timeouts and port failures. An unavailable reading can leave a
              value absent, and confirming an unreadable setting relies on the radio accepting it.
              An isolated failed poll or unanswered correction read can leave the link and last
-             report intact, but repeated failures can end it. An unanswered set command other than
-             the attenuator's, a failed port or a call that remains stuck can lose the link. A
-             missing, refused or unintelligible answer to a question about the attenuator or the
-             preamp or to the command that switches the attenuator does not count towards the
-             loss of the link, but a failed port or a stuck call there still loses it.
+             report intact, but repeated failures can end it. An unanswered set command, a failed
+             port or a call that remains stuck can lose the link. Only a missing, refused or
+             unintelligible answer about the attenuator or the preamp, to a question or to a
+             command, does not count towards the loss of the link.
              The first poll must finish before a new CAT slice becomes live or a key goes out. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -647,9 +650,8 @@ package WsjtRustRadioControllerRequirements {
              request and failure of a rejected, timed out or unintelligible exchange or a port
              failure. Unavailable operations, exchanges cancelled by closing and missing,
              refused or unintelligible answers to a reading of the attenuator or the preamp
-             ('CL-008-22') are omitted except for port failures. A refused, timed out or
-             unintelligible command that switches the attenuator ('CL-008-23') has its line. A
-             line that cannot be written is lost without holding up the radio. */
+             ('CL-008-22') are omitted except for port failures. A line that cannot be written
+             is lost without holding up the radio. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

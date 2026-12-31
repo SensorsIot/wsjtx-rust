@@ -25,12 +25,9 @@ package WsjtRustUIRequirements {
              shows the desired offer or, with none desired, the band alone with the offers still
              available. The StationUI shows the actual dial frequency separately and reports a
              new band or OperatingMode when its owner gives it.
-             While the radio tells its attenuator, also while Auto is on, the StationUI offers a
-             button for it, marked as on with its dB while it is on. A press requests the other
-             end of what is shown, and then the station's result follows attenuatorRefusal as it
-             does bandRefusal after ChooseBand. Without a told value there is no button and no
-             mark of a missing value. The StationUI shows the preamp with its number while it is
-             on, and nothing while it is off or absent.
+             While the radio tells its attenuator, the StationUI offers to switch it
+             (SetAttenuator), and then the station's result follows attenuatorRefusal as it does
+             bandRefusal after ChooseBand. It shows the preamp only while it is on.
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
