@@ -14,6 +14,11 @@ package WsjtRustRankingRequirements {
              latest period again when a caller has left waitingCallers after its list, on the
              changes in 'CL-010-13' or at the end of a QSO with another station, without its
              messages if it has dropped them.
+             At a change to another band ranking drops the messages and the latest list of the
+             former band, as at a NewSource: nothing received before the change is listed after
+             it, neither in the list of the period in which the band changed nor in the latest
+             period given again. A band that is unknown for a time and comes back the same is no
+             change.
              Under either selection a message is eligible for a rank unless 'CL-042-09' or
              'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
              DXpedition message or its sender has a callsign the QSO cannot call under the
@@ -35,7 +40,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
@@ -44,12 +49,12 @@ package WsjtRustRankingRequirements {
     }
 
     requirement <'CL-097-02'>
-    'Wanted stations and candidates ranked on the operating strategy\'s bands by its filters'
+    'Wanted stations and candidates ranked by the operating strategy\'s filters'
     {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Under an operating strategy ranking MUST rank, beside the group of 'CL-039-40', on
-             the strategy's bands alone eligible ('CL-039-02') wanted stations and candidates that
-             pass its filters. The strategy can skip candidates worked on this band in this
+        doc /* Under an operating strategy ranking MUST rank, beside the group of 'CL-039-40',
+             eligible ('CL-039-02') wanted stations and candidates that pass its filters, on every
+             band alike. The strategy can skip candidates worked on this band in this
              OperatingMode and sets the minimum SNR for candidates and wanted messages. The reason
              gives the first exclusion or what qualified the message and may be empty for a
              candidate. */
@@ -58,7 +63,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -110,9 +115,9 @@ package WsjtRustRankingRequirements {
              callsOwnCallsign.
              Among themselves they stand in the order of 'CL-124-02' and then of 'CL-097-03' or,
              under a contest, of 'CL-063-04'. Whatever makes the selection leave a station out,
-             such as a filter, the minimum SNR, that he was worked before, its bands or a duplicate
-             QSO, and being the station logged last leave out no caller, and that order alone gives
-             his place.
+             such as a filter, the minimum SNR, that he was worked before, the bands of a contest
+             or a duplicate QSO, and being the station logged last leave out no caller, and that
+             order alone gives his place.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this group;
              what is said here of a caller holds for their senders. */
@@ -163,8 +168,8 @@ package WsjtRustRankingRequirements {
              list and carry the display facts, grey and highlight, but no rank, kind or contest
              result, and a reason only when grey. The flags and callsign standing use the full
              shack log regardless of the strategy's window.
-             After a worked set or band change, ranking refreshes the messages it still holds
-             from the latest period and those received since. On receipt of a PeriodDecoded or
+             After a worked set change, ranking refreshes the messages it still holds from the
+             latest period and those received since. On receipt of a PeriodDecoded or
              at the end of a QSO with another station, changes to grey, its reason, the highlight
              or its HighlightClass reach all three before the list. On a change of the
              selection's highlights alone all three get the kept messages again, and Band
@@ -176,7 +181,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-012'>
@@ -302,10 +307,10 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under a contest ranking MUST rank, beside the group of 'CL-039-40', eligible
-             ('CL-039-02') messages only on bands allowed by both the contest and its ranking
-             keys: wanted ones even for a duplicate QSO, other candidates only when they pass the
-             contest's filters and are no duplicate. The reason gives the exclusion or the grounds
-             for the rank, and only the grounds can be empty.
+             ('CL-039-02') messages only on the contest's bands: wanted ones even for a duplicate
+             QSO, other candidates only when they pass the contest's filters and are no duplicate.
+             The reason gives the exclusion or the grounds for the rank, and only the grounds can
+             be empty.
              Among the wanted stations and among the other candidates a new Multiplier comes
              first, then more points, stronger SNR and lower messageNumber, as the QSO also
              compares them. Missing contest facts count as no new Multiplier and missing points as
@@ -315,7 +320,7 @@ package WsjtRustRankingRequirements {
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {

@@ -157,6 +157,24 @@ package WsjtRustStationRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    verification <'TC-039-074'>
+    'Each band is on its own: a change of band begins the ranking anew'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustRankingRequirements::'CL-039-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
+        }
+    }
+
     requirement <'CL-045-01'> 'The station\'s state kept and taken up' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST send the settings its StationRecord by letter when a kept value
