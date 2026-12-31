@@ -603,9 +603,11 @@ export function buildRxFrequency(place, call) {
   const end = keepAtEnd(list, rows);
 
   let shown = null;
-  /** How many of the socket's rows Erase has taken away. */
+  /** The rows in which `erased` and `last` count. */
+  let counted = null;
+  /** How many of them Erase has taken away. */
   let erased = 0;
-  /** The place of the last row among the socket's rows; -1 for none. */
+  /** The place of the last row among them; -1 for none. */
   let last = -1;
   hearClicks(list, () => {}, call);
   table.addEventListener("contextmenu", (event) => event.preventDefault());
@@ -632,8 +634,9 @@ export function buildRxFrequency(place, call) {
     const built = [];
     const lastBefore = last;
     last = -1;
-    // WSJT-X can erase both panes on a band change. Keep the Rx history here so the
-    // operator can still read a reply after changing band or mode.
+    // WSJT-X erases both lists at a change of band only with its option erase_BandActivity, off at
+    // first (widgets/mainwindow.cpp, Configuration.cpp). Here both always show nothing of the former
+    // band, so that no station of it is taken for one heard now ('CL-057-04').
     shown.rx_frequency.forEach((message, at) => {
       if (at < erased) return;
       // A message transmit gave has no RankedMessages.
@@ -669,11 +672,13 @@ export function buildRxFrequency(place, call) {
 
   return {
     show(nextShown, shack) {
-      if (nextShown !== shown) {
+      shown = nextShown;
+      if (shown.rx_frequency !== counted) {
+        // Those of another socket, or of another band.
+        counted = shown.rx_frequency;
         erased = 0;
         last = -1;
       }
-      shown = nextShown;
       const values = shown.values;
       showHeard(values);
       redraw = () => draw(values, shack.values.get("display_settings"));

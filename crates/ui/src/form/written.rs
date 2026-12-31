@@ -1,6 +1,7 @@
 //! How each value, item and answer is written as JSON.
 
 use super::Features;
+use crate::flows::RxFrequencyEmptied;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
 use wsjt_rust_auto::{NextStation, WaitReason};
@@ -796,6 +797,7 @@ impl OnLink for Message {
         )
     }
 }
+item!(RxFrequencyEmptied {});
 item!(QSOKept { qso });
 item!(QSOInLogAlready { other_callsign });
 impl OnLink for SpectrumRow {

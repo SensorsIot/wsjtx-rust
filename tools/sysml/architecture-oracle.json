@@ -258,6 +258,8 @@
       ["ui.controls.stationLetter", "letter"],
       ["ui.controls.transmitCondition", "transmitCondition"],
       ["ui.rxFrequency.autoOn", "autoOn"],
+      ["ui.rxFrequency.band", "band"],
+      ["ui.rxFrequency.currentTimeMs", "receive.receiveShackTimePort.currentTimeMs"],
       ["ui.waterfall.autoOn", "autoOn"],
       ["ui.waterfall.band", "band"],
       ["ui.waterfall.operatingMode", "operatingMode"]

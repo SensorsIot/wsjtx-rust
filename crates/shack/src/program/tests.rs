@@ -901,8 +901,12 @@ struct Station {
     latest: Option<(PeriodDecoded, u32)>,
     tally: Option<u32>,
     highlight: u32,
-    /// The rows it has given Rx Frequency.
+    /// The rows it has given Rx Frequency since the last change to another band.
     rows: usize,
+    /// The last band it had, as `band` takes it; 0 until the first one.
+    last_band: u8,
+    /// When it came to that band from another one.
+    band_since_ms: Option<i64>,
     /// What of OCCURS it has given.
     notes: Vec<&'static str>,
 }
@@ -941,6 +945,8 @@ impl Station {
             tally: None,
             highlight: 0,
             rows: 0,
+            last_band: 0,
+            band_since_ms: None,
             notes: Vec::new(),
         }
     }
@@ -952,6 +958,7 @@ impl Station {
         }
         self.value(StationValue::StationLetter(self.letter));
         self.value(mode(false));
+        self.rx_frequency_band(1);
         self.value(band(1));
         for name in [
             StationValueName::AutoOn,
@@ -977,15 +984,57 @@ impl Station {
         self.ui.value(value);
     }
 
+    /// Tells Rx Frequency the band where it is another than before, as StationThread::own_changed does:
+    /// before the items and the value that come of the change. It changes within the period being
+    /// received, so that what is decoded of that period later is of the former band.
+    fn rx_frequency_band(&mut self, v: u8) {
+        let value = band(v);
+        if self.ui.shown().0.contains(&&value) {
+            return;
+        }
+        let StationValue::Band(name) = value else {
+            unreachable!("`band` gives a band");
+        };
+        let now = self.start_ms() + PERIOD_MS / 3;
+        if v > 0 {
+            if self.last_band > 0 && self.last_band != v {
+                if self.rows > 0 {
+                    self.notes
+                        .push("a change of band with rows in Rx Frequency");
+                }
+                self.rows = 0;
+                self.band_since_ms = Some(now);
+            }
+            self.last_band = v;
+        }
+        self.items_changed = true;
+        self.ui
+            .rx_frequency_band(name.as_deref(), CurrentTimeMs(now));
+    }
+
+    /// Whether the item gets a row in Rx Frequency.
+    fn has_row(&mut self, item: &StationItem) -> bool {
+        match item {
+            StationItem::DecodedMessage(message) => {
+                let since = self.band_since_ms;
+                let is_late = since.is_some_and(|since| message.period_start_ms < since);
+                if is_late {
+                    self.notes
+                        .push("a message of the former band decoded after the change");
+                }
+                !is_late
+            }
+            StationItem::SentMessage(_) => true,
+            _ => false,
+        }
+    }
+
     fn item(&mut self, item: StationItem) {
         self.items_changed |= !matches!(
             item,
             StationItem::QsoKept(_) | StationItem::QsoInLogAlready(_) | StationItem::SpectrumRow(_)
         );
-        if matches!(
-            item,
-            StationItem::DecodedMessage(_) | StationItem::SentMessage(_)
-        ) {
+        if self.has_row(&item) {
             self.rows += 1;
             if self.rows > rx_frequency_rows::AT_OPENING {
                 self.notes.push("more rows than an opening gives");
@@ -1776,6 +1825,7 @@ impl<'a> Play<'a> {
                         .notes
                         .push("a band changed before the RankedList of the period");
                 }
+                station.rx_frequency_band(*v);
                 station.kept.iter_mut().for_each(|heard| heard.look += 1);
                 (0..station.kept.len()).for_each(|at| station.by_itself(at));
                 station.value(band(*v));
@@ -2227,7 +2277,7 @@ fn told(node: &Mutex<Node>, course: Vec<Step>) -> String {
 }
 
 /// What the courses must show, since they judge nothing where it is lacking.
-const OCCURS: [&str; 13] = [
+const OCCURS: [&str; 15] = [
     "comparisons",
     "a row of the waterfall asked for",
     "a station gone",
@@ -2240,6 +2290,8 @@ const OCCURS: [&str; 13] = [
     "a period decoded late",
     "a DXpedition message with the SecondCallsign first",
     "a band changed before the RankedList of the period",
+    "a change of band with rows in Rx Frequency",
+    "a message of the former band decoded after the change",
     "more rows than an opening gives",
 ];
 

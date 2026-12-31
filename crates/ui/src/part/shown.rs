@@ -1,13 +1,14 @@
 //! What a StationUI keeps of its items: for a BrowserPage that opens, and for the StationChosen that
 //! names a RankedMessage.
 
-use crate::flows::StationItem;
+use crate::flows::{RxFrequencyEmptied, StationItem};
 use crate::limits::rx_frequency_rows::AT_OPENING;
 use crate::part::SourcedItem;
 use crate::port::RankedMessageRef;
 use std::collections::{HashMap, HashSet, VecDeque};
 use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 /// The RankedMessages held before those that nobody can name or show are dropped: more than the two
 /// a decoded message can have of every one the band picture keeps.
@@ -44,7 +45,7 @@ struct Come {
     start_ms: i64,
     /// Its RankedList has come.
     listed: bool,
-    /// A change of the band or OperatingMode has hidden it ('CL-057-03').
+    /// A change of the band ('CL-057-04') or of the OperatingMode ('CL-057-03') has hidden it.
     hidden: bool,
 }
 
@@ -79,6 +80,10 @@ pub(super) struct ShownItems {
     /// ('CL-003-08').
     hidden_list: Option<SourcedItem>,
     rows: VecDeque<SourcedItem>,
+    /// The last band the station had, also while it has none; absent until the first one.
+    rx_band: Option<String>,
+    /// When the station came to that band from another one.
+    rx_band_since: Option<CurrentTimeMs>,
     /// How many RankedMessages have come by themselves.
     came_by_themselves: u64,
 }
@@ -89,8 +94,9 @@ impl ShownItems {
         self.next_number = 0;
     }
 
-    /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03'). Gives
-    /// the latest RankedList shown until now, marked hidden, for the pages that are open.
+    /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03',
+    /// 'CL-057-04'). Gives the latest RankedList shown until now, marked hidden, for the pages that
+    /// are open.
     pub(super) fn begin_empty(&mut self) -> Option<SourcedItem> {
         for period in &mut self.come {
             period.hidden = true;
@@ -105,8 +111,32 @@ impl ShownItems {
         Some(latest)
     }
 
-    /// Keeps the item as far as it is shown later, and gives it with its source.
-    pub(super) fn item(&mut self, item: StationItem) -> SourcedItem {
+    /// The station has the band. Where it had another one before, Rx Frequency begins empty; gives
+    /// what tells the pages that are open.
+    pub(super) fn rx_band(&mut self, band: &str, now: CurrentTimeMs) -> Option<SourcedItem> {
+        let before = self.rx_band.replace(band.to_owned())?;
+        if before == band {
+            return None;
+        }
+        self.rx_band_since = Some(now);
+        self.rows.clear();
+        Some(SourcedItem {
+            source: None,
+            hidden: false,
+            item: StationItem::RxFrequencyEmptied(RxFrequencyEmptied),
+        })
+    }
+
+    /// Whether the period began before the station came to its band: its audio is at least partly of
+    /// the former one.
+    fn is_of_former_band(&self, period_start_ms: i64) -> bool {
+        self.rx_band_since
+            .is_some_and(|since| period_start_ms < since.0)
+    }
+
+    /// Keeps the item as far as it is shown later, and gives it with its source; none for a decoded
+    /// message of the former band, which Rx Frequency does not show ('CL-057-04').
+    pub(super) fn item(&mut self, item: StationItem) -> Option<SourcedItem> {
         let counted = matches!(
             item,
             StationItem::DecodedMessage(_)
@@ -130,13 +160,18 @@ impl ShownItems {
             item,
         };
         match &sourced.item {
+            StationItem::DecodedMessage(message)
+                if self.is_of_former_band(message.period_start_ms) =>
+            {
+                return None;
+            }
             StationItem::DecodedMessage(message) if message.for_rx_frequency => self.row(&sourced),
             StationItem::SentMessage(_) => self.row(&sourced),
             StationItem::RankedMessage(ranked) => self.ranked(ranked, &sourced),
             StationItem::RankedList(list) => self.list(list, &sourced, period_source),
             _ => {}
         }
-        sourced
+        Some(sourced)
     }
 
     /// Takes in that something of the period has come, its RankedList or, without one, a

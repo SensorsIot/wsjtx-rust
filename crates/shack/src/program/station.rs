@@ -825,6 +825,11 @@ impl StationThread {
                 self.at_ranking(|ranking| ranking.station_changed(ForRanking::OperatingMode));
             }
             StationValue::Band => {
+                // Here and not with the values of `show`, which come after the items: an own
+                // transmission between the two is of the new band.
+                let now = self.ctx.shared.clock.shack_time().read_receive_shack_time();
+                self.ui.rx_frequency_band(self.own.band(), now.current_time);
+                self.items_changed = true;
                 self.at_band_picture(|picture| picture.station_changed(ForBandPicture::Band));
                 self.at_ranking(|ranking| ranking.station_changed(ForRanking::Band));
             }
@@ -1307,7 +1312,7 @@ impl StationThread {
     /// Gives the StationUI each value that has changed.
     fn give_values(&mut self) {
         for value in self.values_told.changes(self.values()) {
-            // Another one hides the periods shown ('CL-057-03').
+            // Another band ('CL-057-04') or OperatingMode ('CL-057-03') hides the periods shown.
             self.items_changed |= matches!(value, UiValue::Band(_) | UiValue::OperatingMode(_));
             self.ui.value(value);
         }

@@ -10,6 +10,10 @@
 //! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
+//!
+//! One row is no feature of a port: rx_frequency_emptied, by which an open page follows the StationUI
+//! at a change of band ('CL-003-08', 'CL-057-04'). It stands under `to_open_pages`, which `ALL` and
+//! `from_link` leave out, so that the agent link offers no view of it.
 
 use crate::neighbours::{
     OperatingModeRefused, SetLogFields, SetOperatingMode, SetOperatingStrategy, SetSpecialActivity,
@@ -52,6 +56,12 @@ use wsjt_rust_shacklog::{
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 
+/// The rows of Rx Frequency given before it are gone, since the station has come to another band
+/// ('CL-057-04'). An item and no value, since a value reaches an open page later than the items: the
+/// page would take away rows of the new band.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RxFrequencyEmptied;
+
 /// Which of WsjtRustShack::LinkLimits holds for the body of an act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BodyLimit {
@@ -63,24 +73,30 @@ pub enum BodyLimit {
     Upload,
 }
 
-/// Declares a list: the enum of what crosses, the enum of its names, and the way between them.
+/// Declares a list: the enum of what crosses, the enum of its names, and the way between them. A row
+/// under `to_open_pages` only tells an open page something, and nothing can be asked for by its name.
 macro_rules! flows {
     (
         $(#[$of_kind:meta])* $kind:ident,
         $(#[$of_names:meta])* $names:ident {
             $($name:ident => $variant:ident($type:ty),)+
         }
+        $(to_open_pages {
+            $($told_name:ident => $told:ident($told_type:ty),)+
+        })?
     ) => {
         $(#[$of_kind])*
         #[derive(Debug, Clone, PartialEq)]
         pub enum $kind {
             $(#[doc = concat!("`", stringify!($name), "`.")] $variant($type),)+
+            $($(#[doc = concat!("`", stringify!($told_name), "`.")] $told($told_type),)+)?
         }
 
         $(#[$of_names])*
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub enum $names {
             $(#[doc = concat!("`", stringify!($name), "`.")] $variant,)+
+            $($(#[doc = concat!("`", stringify!($told_name), "`.")] $told,)+)?
         }
 
         impl $kind {
@@ -88,18 +104,20 @@ macro_rules! flows {
             pub const fn name(&self) -> $names {
                 match self {
                     $(Self::$variant(_) => $names::$variant,)+
+                    $($(Self::$told(_) => $names::$told,)+)?
                 }
             }
         }
 
         impl $names {
-            /// Every name, in the order of the list.
+            /// Every name in the order of the list, without those under `to_open_pages`.
             pub const ALL: &'static [$names] = &[$($names::$variant,)+];
 
             /// The name as the links write it.
             pub const fn as_str(self) -> &'static str {
                 match self {
                     $(Self::$variant => stringify!($name),)+
+                    $($(Self::$told => stringify!($told_name),)+)?
                 }
             }
 
@@ -350,6 +368,9 @@ flows! {
         qso_in_log_already => QsoInLogAlready(QSOInLogAlready),
         spectrum_row => SpectrumRow(SpectrumRow),
         detailed_spectrum_row => DetailedSpectrumRow(Box<DetailedSpectrumRow>),
+    }
+    to_open_pages {
+        rx_frequency_emptied => RxFrequencyEmptied(RxFrequencyEmptied),
     }
 }
 

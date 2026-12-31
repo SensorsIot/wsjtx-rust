@@ -143,10 +143,26 @@ package WsjtRustUIRequirements {
              transmitted since and whether decoding fell behind. In Hound activity the operator also
              sees that period's Fox verification results.
              A period is identified by source and start, with an empty repeat for a known start
-             preserving its rows across a source change. Changing band or OperatingMode hides
-             the period with its indication that decoding fell behind. */
+             preserving its rows across a source change. A change of OperatingMode hides the
+             period with its indication that decoding fell behind. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    requirement <'CL-057-04'> 'Nothing of the former band in the message lists' {
+        subject ui : WsjtRustUI::StationUI;
+        doc /* Once the station is on another band, the StationUI MUST show nothing of the former
+             band, neither in the period of Band Activity with its indications nor in the messages
+             of Rx Frequency.
+             A message decoded from a period that began before the change counts as one of the
+             former band and stays out of Rx Frequency. Band Activity MAY still show such a period
+             if nothing of it had come before the change. */
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-050-013'> 'After a change of band the message lists show the new band alone' {
+        subject ui : WsjtRustUI::StationUI;
+        objective { verify 'CL-057-04'; }
     }
 
     verification <'TC-010-044'>
@@ -155,6 +171,7 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-057-03' { subject :>> bandActivity = ui.bandActivity; }
+            verify 'CL-057-04';
             verify 'CL-037-05' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-039-31' { subject :>> controls = ui.controls; }
             verify 'CL-039-04';
@@ -222,13 +239,11 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
-             station's sent messages, oldest first across band and mode changes. An opening
-             supplies up to RxFrequencyRows::atOpening recent rows. A new row brings the newest
-             message into sight, while scrolling back holds until another row arrives.
-             Ranking updates the received row in place. Only a double-click or double tap on a
-             received row with a RankedMessage requests a call, using the identity and
-             destination of CL-037-05. If that message is unavailable the page reports the
-             refusal without selecting a different station.
+             station's sent messages, oldest first.
+             An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a double-click
+             or double tap on a received row with a RankedMessage requests a call, using the
+             identity and destination of CL-037-05. If that message is unavailable the page
+             reports the refusal without selecting a different station.
              The page shows the PSK Reporter connection, who hears the station and whether the
              other station in the QSO hears it. It distinguishes a negative report, missing
              information, a station that does not report and a lost reception report. */

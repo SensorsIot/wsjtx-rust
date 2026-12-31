@@ -273,6 +273,8 @@ package WsjtRustShackRequirements {
              countryFileStatus. Station records, catPlace, shackId, saved audio drives, Tune
              levels and output powers stay private. A hidden RankedList stays marked hidden, also
              in an opening, which gives the latest one until a later RankedList comes.
+             At a change of band ('CL-057-04') the event rx_frequency_emptied, which stands for
+             no feature, tells an open page that the earlier rows of Rx Frequency are gone.
              Source and message number identify a decoded message across lists, with
              dxpeditionAddressee for a choice. With receive ready a choice needs the current
              source and a message still held by the band picture and StationUI. Otherwise the
