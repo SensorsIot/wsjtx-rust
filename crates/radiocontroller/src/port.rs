@@ -47,7 +47,7 @@ pub struct SliceLostAnswer {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChooseBand {
     pub band: String,
-    /// dialFrequency: one working frequency of the band; absent, the band's usual frequency is
+    /// dialFrequency: one working frequency of the band; absent, the band's own dial frequency is
     /// chosen ('CL-008-11').
     pub dial_frequency_hz: Option<i64>,
 }
