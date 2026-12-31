@@ -501,9 +501,9 @@ impl StationThread {
                 own.transmit_allowed,
             )
         });
-        let (message_to_send, give_up_pending) = Context::call(&self.ctx.qso, |qso| {
+        let (message_to_send, end_pending) = Context::call(&self.ctx.qso, |qso| {
             let message_to_send = qso.message_to_send().map(str::to_owned);
-            (message_to_send, qso.give_up_pending())
+            (message_to_send, qso.end_pending())
         });
         for event in [
             TransmitEvent::OperatingMode(operating_mode),
@@ -512,7 +512,7 @@ impl StationThread {
             TransmitEvent::OwnParity(own_parity),
             TransmitEvent::MessageToSend {
                 message_to_send,
-                give_up_pending,
+                end_pending,
                 other_callsign: self.qso_told.other_callsign.clone(),
             },
             TransmitEvent::SliceLive(self.ctx.slice_audio.get().slice_live),

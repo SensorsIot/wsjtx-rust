@@ -1192,7 +1192,7 @@ APrioriContext:
 
 messageToSend:
   group: value
-  is: "The message due in the current QSO state, if any."
+  is: "The message the QSO gives Transmit to send next, if any."
   for: "The operator and Transmit can identify the intended text."
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 

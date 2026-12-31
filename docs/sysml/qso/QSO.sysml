@@ -107,10 +107,10 @@ package WsjtRustQSO {
         bind haltQSOPort.leaveCount = leaveCount;
         bind haltQSOPort.left = left;
         bind messageToSendPort.messageToSend = messageToSend;
-        attribute giveUpPending : Boolean {
+        attribute endPending : Boolean {
             @BuildStatus { build = BuildProgress::built; }
         }
-        bind messageToSendPort.giveUpPending = giveUpPending;
+        bind messageToSendPort.endPending = endPending;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
         attribute houndLimitReached : Boolean {
             doc /* A Hound's limit has halted the sending ('CL-111-10'). The QSO owns it. */
@@ -372,14 +372,15 @@ package WsjtRustQSO {
     }
 
     port def MessageToSendPort {
-        doc /* Written from the QSO's side: the message to send, whether giving up the other station
-               is pending, the other station, the own parity the message goes in and requests for a
-               new Tx offset go out; the Tx offset, the start of each transmission and the end of
-               each that has gone out to its end come back. Transmit uses the conjugate. */
+        doc /* Written from the QSO's side: the message to send, endPending, the other station, the
+               own parity the message goes in and requests for a new Tx offset go out; the Tx
+               offset, the start of each transmission and the end of each that has gone out to its
+               end come back. messageToSend, endPending and otherCallsign reach transmit as one
+               change. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
-        out attribute giveUpPending : Boolean {
-            doc /* The last call the limit allows has gone out and the QSO still waits for its
-                   judgement; messageToSend is absent meanwhile ('CL-010-03'). */
+        out attribute endPending : Boolean {
+            doc /* The QSO waits for the other station's period to say whether it ends, by
+                   completion or by giving him up ('CL-010-03'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];

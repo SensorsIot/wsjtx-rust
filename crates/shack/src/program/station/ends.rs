@@ -860,12 +860,12 @@ impl wsjt_rust_qso::TransmitSeam for Ends {
     fn message_to_send_changed(
         &mut self,
         message_to_send: Option<String>,
-        give_up_pending: bool,
+        end_pending: bool,
         other_callsign: Option<String>,
     ) {
         self.0.to_transmit(TransmitEvent::MessageToSend {
             message_to_send,
-            give_up_pending,
+            end_pending,
             other_callsign,
         });
     }

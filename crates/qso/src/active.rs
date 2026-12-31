@@ -188,11 +188,14 @@ pub struct Active {
     older_texts: Vec<Text>,
     /// One of the Hound's limits has halted its sending ('CL-111-10').
     pub hound_limit_reached: bool,
-    /// The period of its newest transmission to its station outside the Hound, until the list of a
-    /// later period is taken or he brings progress in one.
+    /// The period of its newest transmission to its station, until the list of a later period is
+    /// taken or he brings progress in one.
     unjudged_ms: Option<i64>,
-    /// QSO::giveUpPending: the message waits for the judgement of that transmission ('CL-010-03').
-    pub give_up_pending: bool,
+    /// After that transmission a message of his can complete the QSO without another of the shack.
+    can_be_completed: bool,
+    /// QSO::endPending: the message waits until his period says whether the QSO ends
+    /// ('CL-010-03').
+    pub end_pending: bool,
     /// The contest serial that has gone on the air.
     pub serial_sent: Option<i64>,
     /// The signal report it sends.
@@ -245,7 +248,8 @@ impl Active {
             older_texts: Vec::new(),
             hound_limit_reached: false,
             unjudged_ms: None,
-            give_up_pending: false,
+            can_be_completed: false,
+            end_pending: false,
             serial_sent: None,
             counted: VecDeque::new(),
             dialogue: Dialogue::default(),
@@ -334,8 +338,8 @@ impl Active {
         self.texts.iter().find(|text| text.number == number)
     }
 
-    /// The message to send, also while it waits for the judgement of the last call. None: a limit of
-    /// the Hound has halted the sending.
+    /// The message to send, also while `end_pending` withholds it. None: a limit of the Hound has
+    /// halted the sending.
     pub fn message_or_withheld(&self) -> Option<&str> {
         if self.hound_limit_reached {
             return None;
@@ -344,12 +348,31 @@ impl Active {
     }
 
     pub fn message_to_send(&self) -> Option<&str> {
-        self.message_or_withheld().filter(|_| !self.give_up_pending)
+        self.message_or_withheld().filter(|_| !self.end_pending)
     }
 
-    /// A transmission to its station has started outside the Hound.
-    pub fn await_judgement(&mut self, period_start_ms: i64) {
+    /// A transmission to its station has started that did not complete the QSO.
+    pub fn await_his_period(&mut self, sent: Number, period_start_ms: i64, activity: Activity) {
         self.unjudged_ms = Some(period_start_ms);
+        // The Hound's Tx1 is left out: a Fox gives his report before his RR73.
+        let completed_from = match activity {
+            Activity::Hound => Step::RogerSignalReport,
+            _ => Step::Rogers,
+        };
+        self.can_be_completed = self.step == completed_from && sent == completed_from.message();
+    }
+
+    /// Whether a message of his can complete the QSO after the newest transmission.
+    pub fn can_be_completed(&self) -> bool {
+        self.can_be_completed
+    }
+
+    /// A message of his of this period has changed the step: the new message is to go out, also
+    /// where he sent his before the newest transmission.
+    pub fn step_changed_at(&mut self, period_start_ms: i64) {
+        self.can_be_completed = false;
+        self.end_pending = false;
+        self.end_wait_at(period_start_ms);
     }
 
     /// Whether the list of this period is of an earlier one than the transmission still to be judged.
@@ -372,7 +395,8 @@ impl Active {
     /// Ends the wait for the judgement, also where there is none.
     pub fn end_wait(&mut self) {
         self.unjudged_ms = None;
-        self.give_up_pending = false;
+        self.can_be_completed = false;
+        self.end_pending = false;
     }
 
     /// The basis of its messages now.

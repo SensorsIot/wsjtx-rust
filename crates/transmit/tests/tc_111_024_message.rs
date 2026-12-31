@@ -129,21 +129,25 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
     assert!(!b.transmit.on_air());
 }
 
-// While the station listens for the answer to its last call, no other station of the shack may
-// transmit over that answer, and its own transmitter must stay off until it is known what to send.
+// While the station listens for what can end its QSO (his 73, or the answer to its last call), no
+// other station of the shack may transmit over it, and its own transmitter must stay off until it is
+// known what to send.
 // Proves: TC-111-024
 #[test]
-fn a_message_withdrawn_during_the_last_call_keeps_the_need_and_asks_for_nothing_while_it_listens() {
+fn a_message_withdrawn_while_the_end_is_pending_keeps_the_need_and_asks_for_nothing() {
     let mut b = Bench::on_the_air(Ft8);
     b.take();
     b.journal();
     b.tell(|t| t.message_to_send_changed(None, true, Some(HIS.into())));
     b.to(13_140);
-    assert!(b.transmit.on_air(), "the last call goes out to its end");
+    assert!(
+        b.transmit.on_air(),
+        "what is on the air goes out to its end"
+    );
     b.tell(|t| t.audio_ended(AudioEnded));
     assert!(
         matches!(b.take().as_slice(), [RELEASE, Call::Completed(_)]),
-        "the call on the air ends as every other, and the need stays"
+        "the transmission ends as every other, and the need stays"
     );
     assert_eq!(b.journal(), [ended(ForMessage, RanToEnd)]);
 
@@ -158,7 +162,7 @@ fn a_message_withdrawn_during_the_last_call_keeps_the_need_and_asks_for_nothing_
     assert_eq!(
         b.take(),
         [Call::Need(None)],
-        "given up, it leaves the transmitter to the others"
+        "with the QSO ended, it leaves the transmitter to the others"
     );
 }
 
