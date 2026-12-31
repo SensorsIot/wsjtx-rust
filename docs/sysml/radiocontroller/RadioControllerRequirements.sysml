@@ -795,7 +795,7 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-008-11'; }
     }
 
-    verification <'TC-008-011'>'A gap and a new start in the timed slice audio' {
+    verification <'TC-008-011'> 'A gap and a new start in the timed slice audio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-02'; verify 'CL-007-11'; }
     }
