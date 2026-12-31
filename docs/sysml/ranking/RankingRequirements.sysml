@@ -163,7 +163,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-012'>

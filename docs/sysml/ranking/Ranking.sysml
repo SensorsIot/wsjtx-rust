@@ -34,7 +34,7 @@ package WsjtRustRanking {
         port rankingPort : RankingPort;
         port rxFrequencyRankingPort : RankedMessagePort;
         port waterfallRankingPort : RankedMessagePort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
 
         attribute selectedStrategy : OperatingStrategy;

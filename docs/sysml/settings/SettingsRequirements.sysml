@@ -148,7 +148,7 @@ package WsjtRustSettingsRequirements {
                controller save of radio or sliceCount advances revision and WantedWorked advances
                wantedListRevision. A directory change that writes no shackSettings advances
                revision for this run only. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {

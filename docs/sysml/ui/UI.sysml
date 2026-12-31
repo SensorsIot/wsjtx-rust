@@ -129,7 +129,7 @@ package WsjtRustUI {
         port txOffsetPort : ~TxOffsetPort;
         port freeSlotMovePort : FreeSlotMovePort;
         port rankingPort : ~RankedMessagePort {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
