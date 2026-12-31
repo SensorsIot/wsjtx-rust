@@ -1808,8 +1808,9 @@ package WsjtRustSettings {
         attribute zeroDb : Integer default 0;
         attribute gainDb : Integer default 50;
         attribute speed : Real default 1.0 {
-            doc /* A factor without unit of the waterfall's time scale, 1.0 the default scale: from
-                   0.5 to 8.0, a multiple of the UI's DisplayLevels::speedStep. */
+            doc /* A factor without unit of the height of a period in the waterfall, for every
+                   OperatingMode alike, 1.0 the default height: from 0.5 to 8.0, a multiple of the
+                   UI's DisplayLevels::speedStep. */
         }
         attribute flatten : Boolean default true {
             doc /* Receive gives the waterfall its rows flattened ('CL-006-03'). */
