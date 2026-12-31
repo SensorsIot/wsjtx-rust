@@ -4,7 +4,7 @@
 
 use std::sync::atomic::Ordering;
 
-use wsjt_rust_radiocontroller::ChooseBand;
+use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     Activity, BandPower, CreateEntry, OperatingMode, ResetFrequencies, SaveShack, SettingChange,
@@ -212,16 +212,104 @@ fn stands_on(course: &Course, when: &str, band: &str, dial_hz: f64) {
 #[track_caller]
 fn chooses_entry(course: &Course, band: &str, dial_hz: i64) {
     let choose = ChooseBand {
-        band: band.into(),
+        band: Some(band.into()),
         dial_frequency_hz: Some(dial_hz),
     };
     let answer = course
         .program
         .station_act(A, StationAct::ChooseBand(choose));
     assert!(taken(&answer), "{band} at {dial_hz} Hz: {answer:?}");
+    reaches_the_radio(course, dial_hz);
+}
+
+/// The clock goes on until the radio and the page have this dial frequency.
+#[track_caller]
+fn reaches_the_radio(course: &Course, dial_hz: i64) {
     course.run_until("the frequency chosen at the radio", PERIOD_MS, |p| {
         p.cat.get(|c| c.dial_hz) == dial_hz as f64 && p.dial_shown(A) == Some(dial_hz as f64)
     });
+}
+
+/// The operator types this dial frequency, which names no band, and the page shows what became of it:
+/// the reason of a refusal, or none.
+#[track_caller]
+fn types_frequency(course: &Course, dial_hz: i64, refusal: Option<BandRefusal>) {
+    let choose = ChooseBand {
+        band: None,
+        dial_frequency_hz: Some(dial_hz),
+    };
+    let answer = course
+        .program
+        .station_act(A, StationAct::ChooseBand(choose));
+    assert!(taken(&answer), "{dial_hz} Hz: {answer:?}");
+    let what = format!("{refusal:?} for {dial_hz} Hz on the page");
+    course.run_until(&what, 5 * STEP_MS, |p| {
+        p.station_value(A, StationValueName::BandRefusal)
+            == Some(StationValue::BandRefusal(refusal))
+    });
+}
+
+/// The operator types any frequency of an amateur band, and the station hears and calls there, on the
+/// band and with the output power that belong to it: else he calls on a frequency he did not choose or
+/// with the power of another band. One that would take the station outside the band, that his radio
+/// cannot transmit on, or that comes in the middle of a QSO is refused with its reason and moves
+/// nothing: else he transmits where he must not, or leaves his partner.
+// Proves: TC-000-018
+#[test]
+fn a_frequency_typed_takes_the_station_to_its_band_and_power_and_one_refused_moves_nothing() {
+    const DIAL_20M: f64 = 14_080_000.0;
+    const DIAL_40M: f64 = 7_056_000.0;
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut course = Course::start(&start, OperatingMode::Ft8);
+    course.sets_power("20m", 80);
+    course.sets_power("40m", 40);
+
+    // No working frequency of FT8.
+    types_frequency(&course, 14_080_000, None);
+    reaches_the_radio(&course, 14_080_000);
+    stands_on(&course, "at the frequency typed", "20m", DIAL_20M);
+
+    // The reasons take turns, so that each is seen to be given anew.
+    for (dial_hz, refusal) in [
+        (14_349_000, BandRefusal::OutsideBand),
+        // 15 m, on which this radio cannot transmit.
+        (21_080_000, BandRefusal::OutsideRadio),
+        (13_500_000, BandRefusal::OutsideBand),
+    ] {
+        types_frequency(&course, dial_hz, Some(refusal));
+        course.run(PERIOD_MS);
+        let when = format!("after {dial_hz} Hz was refused");
+        stands_on(&course, &when, "20m", DIAL_20M);
+    }
+
+    course.hears_ranked(&Other::new("W9XYZ", "EN37", OTHER_HZ));
+    course.double_clicks("CQ W9XYZ EN37");
+    course.sends("W9XYZ K1ABC FN42");
+    let keying = course.program.cat.keyings().pop().expect("keyed");
+    assert_eq!(keying.dial_hz, DIAL_20M, "he calls where he typed");
+
+    // The station receives in its QSO: the frequency would be taken but for the QSO.
+    types_frequency(&course, 7_056_000, Some(BandRefusal::QsoActive));
+    course.hears("K1ABC W9XYZ -10");
+    let report = course.report_for("CQ W9XYZ EN37");
+    course.sends(&format!("W9XYZ K1ABC R{report}"));
+    stands_on(&course, "in the QSO", "20m", DIAL_20M);
+    let keying = course.program.cat.keyings().pop().expect("keyed");
+    assert_eq!(keying.dial_hz, DIAL_20M, "the QSO goes on where it was");
+    course.halts_qso();
+
+    types_frequency(&course, 7_056_000, None);
+    reaches_the_radio(&course, 7_056_000);
+    stands_on(&course, "at the frequency of 40 m typed", "40m", DIAL_40M);
+    course.hears_ranked(&Other::new("N5KO", "EM12", OTHER_HZ));
+    course.double_clicks("CQ N5KO EM12");
+    course.begins("N5KO K1ABC FN42");
+    let on_air = course.program.cat.get(|c| (c.dial_hz, c.output_power));
+    assert_eq!(on_air, (DIAL_40M, 0.4), "on the air with the power of 40 m");
+    course.transmission_ends();
+    course.halts_qso();
+    course.ends();
 }
 
 /// The operator becomes a Hound, or leaves it with `Activity::None`.

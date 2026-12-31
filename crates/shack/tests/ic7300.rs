@@ -406,7 +406,7 @@ fn receive_four_periods(
     let answer = act(uis, UiAct::Station(A, StationAct::SetOperatingMode(ft8)));
     assert!(taken(&answer), "FT8: {answer:?}");
     let choose = StationAct::ChooseBand(ChooseBand {
-        band: "40m".into(),
+        band: Some("40m".into()),
         dial_frequency_hz: None,
     });
     let answer = act(uis, UiAct::Station(A, choose));

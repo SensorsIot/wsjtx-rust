@@ -586,7 +586,7 @@ impl OnSimulators {
         assert!(taken(&answer), "the radio named: {answer:?}");
         run.wait_active();
         let choose = StationAct::ChooseBand(ChooseBand {
-            band: "20m".into(),
+            band: Some("20m".into()),
             dial_frequency_hz: None,
         });
         assert!(taken(&run.act(UiAct::Station(A, choose))));

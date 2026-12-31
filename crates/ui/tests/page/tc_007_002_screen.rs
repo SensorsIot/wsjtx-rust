@@ -643,25 +643,182 @@ fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: i64) {
     let post = page.one_post();
     assert_eq!(post.station.as_deref(), Some("A"));
     let expected = ChooseBand {
-        band: band.into(),
+        band: Some(band.into()),
         dial_frequency_hz: Some(dial_frequency_hz),
     };
     assert_eq!(post.station_act(), StationAct::ChooseBand(expected));
 }
 
-// A band request must leave the confirmed band visible until the slice responds.
+/// What the closed choice of the band shows. The select that opens the list lies over it and must
+/// itself stay unseen, or its entry shows there too.
+#[track_caller]
+fn closed_band(page: &mut Page) -> String {
+    let opacity = page.eval(&format!(
+        "getComputedStyle(__wsjtRust.one({})).opacity",
+        quoted(&band_selector())
+    ));
+    assert_eq!(opacity, string("0"), "only the band is seen, not the entry");
+    page.shown_text(&a("[data-closed=\"band\"]"))
+}
+
+/// The field of the dial frequency of station A.
+fn dial_field() -> String {
+    a("[data-act=\"choose_band\"][data-choice=\"dial_frequency\"]")
+}
+
+/// What the field of the dial frequency shows, in MHz.
+#[track_caller]
+fn dial_shown(page: &mut Page) -> String {
+    let field = dial_field();
+    control_value(page, &field).unwrap_or_else(|| panic!("the page shows {field}"))
+}
+
+/// The radio reports this dial frequency, and the page has taken it.
+fn radio_goes_to(page: &mut Page, dial_hz: f64) {
+    report(page, vec![StationValue::ActualDialFrequency(Some(dial_hz))]);
+}
+
+/// The operator clicks into the field of the dial frequency and types this in place of what stands
+/// there.
+#[track_caller]
+fn type_dial(page: &mut Page, text: &str) {
+    let field = dial_field();
+    page.click(&field);
+    page.eval(&format!(
+        "(() => {{ const e = __wsjtRust.one({}); e.select(); \
+         document.execCommand({} ? 'insertText' : 'delete', false, {}); }})()",
+        quoted(&field),
+        !text.is_empty(),
+        quoted(text)
+    ));
+    page.settle();
+    assert_eq!(dial_shown(page), text, "the text typed stands in the field");
+}
+
+fn press_enter(page: &mut Page) {
+    page.press_key("Enter", "Enter", 13);
+}
+
+/// The acts the page gave are these dial frequencies typed for station A, each without a band.
+#[track_caller]
+fn assert_dials_sent(page: &mut Page, dials_hz: &[i64], when: &str) {
+    page.settle();
+    let posts = page.posts();
+    let sent: Vec<StationAct> = posts.iter().map(|post| post.station_act()).collect();
+    let typed = |&dial_hz: &i64| {
+        StationAct::ChooseBand(ChooseBand {
+            band: None,
+            dial_frequency_hz: Some(dial_hz),
+        })
+    };
+    let expected: Vec<StationAct> = dials_hz.iter().map(typed).collect();
+    assert_eq!(sent, expected, "what the radio is asked for {when}");
+    let of_a = posts
+        .iter()
+        .all(|post| post.station.as_deref() == Some("A"));
+    assert!(of_a, "asked for station A: {posts:?}");
+}
+
+// The operator's Enter sends the frequency he typed, to the Hz and once, and a report of the radio
+// does not change it under his hands: else the radio goes where he did not send it. While he types
+// nothing, the field shows where the radio is.
+// Proves: TC-007-002
+#[test]
+fn a_frequency_typed_is_sent_once_by_enter_and_no_report_of_the_radio_overwrites_it() {
+    let mut page = open_base();
+    assert_eq!(dial_shown(&mut page), "14.074000");
+    page.click(&dial_field());
+    radio_goes_to(&mut page, 14_075_000.0);
+    assert_eq!(
+        dial_shown(&mut page),
+        "14.075000",
+        "the field entered and nothing typed: it follows the radio"
+    );
+
+    type_dial(&mut page, "14.080");
+    radio_goes_to(&mut page, 14_076_000.0);
+    assert_eq!(dial_shown(&mut page), "14.080", "what is typed stays");
+    assert_dials_sent(&mut page, &[], "before Enter");
+    press_enter(&mut page);
+    assert_dials_sent(&mut page, &[14_080_000], "at Enter");
+    assert_eq!(
+        dial_shown(&mut page),
+        "14.076000",
+        "the radio's frequency until it reports another"
+    );
+    press_enter(&mut page);
+    assert_dials_sent(&mut page, &[14_080_000], "at a second Enter");
+    radio_goes_to(&mut page, 14_080_000.0);
+    assert_eq!(dial_shown(&mut page), "14.080000");
+
+    type_dial(&mut page, "14.346466");
+    press_enter(&mut page);
+    assert_dials_sent(&mut page, &[14_080_000, 14_346_466], "to the Hz");
+}
+
+// Escape and leaving the field drop what was typed: else the radio moves without being asked, or the
+// operator reads a frequency his radio does not have.
+// Proves: TC-007-002
+#[test]
+fn escape_or_leaving_the_field_sends_nothing_and_brings_back_the_radios_frequency() {
+    for (key, windows_code) in [("Escape", 27), ("Tab", 9)] {
+        let mut page = open_base();
+        type_dial(&mut page, "14.080");
+        page.press_key(key, key, windows_code);
+        assert_eq!(dial_shown(&mut page), "14.074000", "after {key}");
+        assert_dials_sent(&mut page, &[], &format!("after {key}"));
+        page.click(&dial_field());
+        press_enter(&mut page);
+        let when = format!("at Enter after {key}");
+        assert_dials_sent(&mut page, &[], &when);
+    }
+}
+
+// A text that is no number sends nothing and the page says what it needs, and a frequency refused
+// shows why: else the operator believes his station is where it is not.
+// Proves: TC-007-002
+#[test]
+fn a_frequency_not_taken_says_why_and_the_field_shows_the_radios() {
+    let mut page = open_base();
+    for text in ["abc", ""] {
+        type_dial(&mut page, text);
+        press_enter(&mut page);
+        let said = result_of(&mut page, A);
+        assert!(
+            said.contains("number") && said.contains("MHz"),
+            "'{text}': the page says that it needs a number in MHz: {said}"
+        );
+        assert_dials_sent(&mut page, &[], &format!("at Enter on '{text}'"));
+        assert_eq!(dial_shown(&mut page), "14.074000", "after '{text}'");
+    }
+
+    type_dial(&mut page, "14.349");
+    press_enter(&mut page);
+    assert_dials_sent(&mut page, &[14_349_000], "at Enter");
+    give_refusal(&mut page, A, Some(BandRefusal::OutsideBand));
+    let words = refusal_words(&mut page, "outside_band");
+    assert_ne!(words, "outside_band", "in words");
+    assert_eq!(result_of(&mut page, A), words);
+    assert_eq!(dial_shown(&mut page), "14.074000", "after the refusal");
+    assert_eq!(closed_band(&mut page), "20m");
+}
+
+// The closed choice shows the band alone and the field beside it the radio's frequency, both only as
+// the slice confirms them: else the operator reads a band or a frequency his radio does not have.
 // Proves: TC-007-002
 #[test]
 fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
     let mut page = open_base();
+    assert_eq!(closed_band(&mut page), "20m", "without its frequency");
     assert_eq!(
         option_texts(&mut page, &band_selector()),
         [ENTRY_40M, ENTRY_20M, ENTRY_15M],
-        "a band that stands there once shows its frequency too"
+        "in the open list a band that stands there once shows its frequency too"
     );
     pick(&mut page, &band_selector(), ENTRY_40M);
     assert_one_choose_band(&mut page, "40m", 7_074_000);
     assert_eq!(chosen_text(&mut page, &band_selector()), ENTRY_20M);
+    assert_eq!(closed_band(&mut page), "20m", "until the slice twin has it");
     let offers = vec![
         desired(offer("40m", 7_074_000)),
         offer("20m", 14_074_000),
@@ -674,8 +831,10 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
             StationValue::BandOffers(offers),
         ],
     );
-    page.settle();
+    radio_goes_to(&mut page, 7_074_000.0);
     assert_eq!(chosen_text(&mut page, &band_selector()), ENTRY_40M);
+    assert_eq!(closed_band(&mut page), "40m");
+    assert_eq!(dial_shown(&mut page), "7.074000", "where the radio is now");
     assert!(
         page.text(&result_a()).unwrap_or_default().is_empty(),
         "nothing more in the result line"
@@ -716,8 +875,8 @@ fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given(
     assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
     let before = chosen_text(&mut page, &band_selector());
     assert_eq!(before, ENTRY_20M);
-    let dial = page.shown_text(&a(&value("actual_dial_frequency")));
-    assert!(dial.contains("14.074000 MHz"), "the dial to the Hz: {dial}");
+    assert_eq!(closed_band(&mut page), "20m", "without its frequency");
+    assert_eq!(dial_shown(&mut page), "14.074000", "the dial to the Hz");
     pick(&mut page, &band_selector(), "20m · 14.090 MHz");
     assert_one_choose_band(&mut page, "20m", 14_090_000);
     assert_eq!(chosen_text(&mut page, &band_selector()), before);
@@ -1140,6 +1299,13 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
             "{refused} titled"
         );
     }
+    let field = dial_field();
+    assert_eq!(
+        page.disabled(&field),
+        Some(true),
+        "no frequency can be typed: it would take the dial away from Auto's caller"
+    );
+    assert_eq!(page.help(&field).as_deref(), Some(AUTO_TITLE));
     for stays in ["halt_qso", "set_auto", "emergency_halt_request"] {
         assert_eq!(page.disabled(&a(&act(stays))), Some(false), "{stays} stays");
     }
