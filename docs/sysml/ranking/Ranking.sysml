@@ -33,6 +33,9 @@ package WsjtRustRanking {
         port rankedListPort : RankedListPort;
         port rankingPort : RankingPort;
         port rxFrequencyRankingPort : RankedMessagePort;
+        port waterfallRankingPort : RankedMessagePort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
 
         attribute selectedStrategy : OperatingStrategy;
         attribute band : String[0..1];
@@ -76,7 +79,7 @@ package WsjtRustRanking {
     }
 
     port def RankedMessagePort {
-        doc /* Rx Frequency receives individual messages here. */
+        doc /* Rx Frequency and the waterfall receive individual messages here. */
         out item rankedMessage : RankedMessage;
     }
 

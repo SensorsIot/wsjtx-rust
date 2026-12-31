@@ -128,6 +128,9 @@ package WsjtRustUI {
         port receiveWaterfallPort : ~ReceiveWaterfallPort;
         port txOffsetPort : ~TxOffsetPort;
         port freeSlotMovePort : FreeSlotMovePort;
+        port rankingPort : ~RankedMessagePort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
         attribute autoOn : Boolean;

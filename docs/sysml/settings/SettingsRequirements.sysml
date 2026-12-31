@@ -131,10 +131,11 @@ package WsjtRustSettingsRequirements {
         doc /* Settings MUST provide one current set of values for the shack via SettingsPort and
                refuse requests outside the sender's connection with invalidSettings. The ShackUI
                edits shared settings including callsign, while a StationUI may select the contest,
-               add or remove wanted entries and adjust waterfall zero, gain, speed or height. The
-               radio controller may save radio, sliceCount, catPlace and transmitter levels and
-               powers, each station its own record, and ranking may report WantedWorked. These
-               parts bypass the operator guard, and only the controller may save catPlace.
+               add or remove wanted entries and adjust the waterfall: its zero, gain, speed or
+               height, or whether it shows the callsigns. The radio controller may save radio,
+               sliceCount, catPlace and transmitter levels and powers, each station its own
+               record, and ranking may report WantedWorked. These parts bypass the operator guard,
+               and only the controller may save catPlace.
                Operator and agent SaveShack and collection edits including ResetFrequencies
                require expectedRevision, with revisionConflict for a stale value. As an exception,
                a change solely to station window positions, the visible station tab or those
@@ -147,7 +148,7 @@ package WsjtRustSettingsRequirements {
                controller save of radio or sliceCount advances revision and WantedWorked advances
                wantedListRevision. A directory change that writes no shackSettings advances
                revision for this run only. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-01'> 'The collections of settings' {
