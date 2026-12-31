@@ -704,7 +704,7 @@ export function buildStationUI(place, letter, act, now, page) {
           item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, also while Auto is on, and a QSO in progress ends; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item(`Band Activity, the column Heard: ${HEARD_HELP}`),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
-          item("The stations that call you stand on top of Band Activity, the strongest first, until they get an answer. A line at the left edge marks one heard before the period shown."),
+          item("The stations that call you stand on top of Band Activity until they get an answer, in the order of the strategy or contest, the wanted ones first. A line at the left edge marks one heard before the period shown."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
         ),

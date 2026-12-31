@@ -33,9 +33,9 @@ where the Fox tells you to. The button works at every time, also while Auto is o
 ## Call CQ
 
 Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, the program works
-it by itself,** also when the answer comes right after the last call. If several stations answer, it takes the
-strongest and then works the others one after the other, until nobody waits any more. If you double-click a
-station, that one comes first. After that nothing more is sent by itself: press **CQ** again. If nobody answers,
+it by itself,** also when the answer comes right after the last call. If several stations answer, it works them
+one after the other, in the order of the strategy or the contest, until nobody waits any more. If you double-click
+a station, that one comes first. After that nothing more is sent by itself: press **CQ** again. If nobody answers,
 the program stops after a number of calls.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
@@ -45,8 +45,10 @@ on, the button only shows the CQ; **Halt QSO** ends it.
 
 ## Stations that call you
 
-Who calls you stands on top in **Band Activity**, the strongest first, whatever the strategy, the contest or the
-band. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
+Who calls you stands on top in **Band Activity**. If several call, the strategy or the contest puts them in order, as
+it does with all stations, and those on your wanted list come first. What a strategy or contest leaves out, such as
+weak stations, stations worked before or a band, never leaves out a station that calls you; only your ignore list
+does. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
 edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when you change the
 band or the mode. Who calls you while no CQ runs waits for your double-click, unless [Auto](#let-auto-work) is on.
 
@@ -66,6 +68,9 @@ off to use them. Auto also chooses where to transmit, and only **Tx=Rx** lets yo
 
 If you double-click a station while Auto is on, that station is called at once, also when a QSO is running. Auto then
 goes on by itself.
+
+On a band that the strategy or the contest does not name, Auto answers only who calls you. It calls nobody else
+there and sends no CQ, and the page says so.
 
 Press **Auto on** to switch it off. That does not break off the QSO that is running.
 

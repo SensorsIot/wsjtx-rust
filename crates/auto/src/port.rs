@@ -8,8 +8,8 @@ pub enum WaitReason {
     NoReceive,
     CallsignOrGridUnusable,
     ActivitySet,
-    OffBand,
     NoQsoExchange,
+    OffBand,
 }
 
 /// A call or a CQ Auto has asked the QSO for, and why.

@@ -13,9 +13,13 @@ pub(crate) fn to_call(list: &RankedList) -> Option<&RankedMessage> {
 /// The same where that station waits for an answer and is another than the QSO's ('CL-039-36').
 pub(crate) fn another_caller<'a>(list: &'a RankedList, other: &str) -> Option<&'a RankedMessage> {
     to_call(list).filter(|first| {
-        first.result_kind == Some(RankingResultKind::CallsOwnCallsign)
-            && sender(&first.decoded_message).as_deref() != Some(other)
+        is_caller(first) && sender(&first.decoded_message).as_deref() != Some(other)
     })
+}
+
+/// Whether a RankedMessage is of the group of callers ('CL-039-40').
+pub(crate) fn is_caller(ranked: &RankedMessage) -> bool {
+    ranked.result_kind == Some(RankingResultKind::CallsOwnCallsign)
 }
 
 /// Keep clear of every signal of the station in the period of the list, even if only one was ranked.

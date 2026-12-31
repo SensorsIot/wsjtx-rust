@@ -293,7 +293,7 @@ impl QSO {
             self.check_fox_code(message);
         }
         // WSJT-X's Call 1st picks an answer to a CQ as it is decoded. Here the period's list
-        // selects it, once the strongest of all who answered is known ('CL-010-54').
+        // selects it, once all who answered are known and ranked ('CL-010-54').
         let step_before = self.active.as_ref().map(|active| active.step);
         let from_other_parity =
             self.parity_of(message.period_start_ms) != self.seams.station.own_parity();

@@ -8,14 +8,14 @@ use wsjt_rust_qso::{
     QSOEnded, QSOExchangeKind, SetTxOffset, StartCQ, StartRefusal, StartRefused, TxChoice,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive::FreeSlotStatus;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
 use crate::periods::parity;
 use crate::port::{AutoStart, AutoStartReason, WaitReason};
-use crate::ranked::{another_caller, signals_of, to_call};
+use crate::ranked::{another_caller, is_caller, signals_of, to_call};
 use crate::seams::{
     JournalSeam, QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute,
     StationSeam, TransmitSeam,
@@ -343,14 +343,24 @@ impl Auto {
             Some(WaitReason::CallsignOrGridUnusable)
         } else if activity != Activity::None && !in_contest {
             Some(WaitReason::ActivitySet)
-        } else if self.off_band {
-            Some(WaitReason::OffBand)
         } else if in_contest
             && !qso_exchange_sendable(activity, self.seams.station.qso_exchange().as_deref())
         {
             Some(WaitReason::NoQsoExchange)
+        } else if self.off_band {
+            Some(WaitReason::OffBand)
         } else {
             None
+        }
+    }
+
+    /// Whether no WaitReason holds back Auto's call to the station of a RankedMessage. The bands of
+    /// the selection say whom to look for, and hinder nobody who calls ('CL-039-05').
+    fn may_call(&self, ranked: &RankedMessage) -> bool {
+        match self.wait_reason {
+            None => true,
+            Some(WaitReason::OffBand) => is_caller(ranked),
+            Some(_) => false,
         }
     }
 
@@ -363,15 +373,15 @@ impl Auto {
 
     /// Takes a list while no QSO and no CQ is in progress.
     fn take_waiting(&mut self, list: &RankedList) {
-        if self.wait_reason.is_some() {
-            return;
-        }
-        if let Some(first) = to_call(list) {
+        if let Some(first) = to_call(list).filter(|first| self.may_call(first)) {
             // WSJT-X can select a reply to a pending CQ when Enable Tx is armed
             // (widgets/mainwindow_slots.cpp, on_autoButton_clicked). Auto also starts
             // QSOs while idle. Trying a lower row after refusal would call someone
             // other than the station the operator sees first in Band Activity.
             self.call_of_list(list, first, AutoStartReason::TopLine);
+            return;
+        }
+        if self.wait_reason.is_some() {
             return;
         }
         let keys = self.keys();
@@ -470,10 +480,10 @@ impl Auto {
     /// Takes a list during the CQ ('CL-097-08', 'CL-097-13').
     fn take_in_cq(&mut self, list: &RankedList) {
         if self.is_received_parity(list) {
-            let first = to_call(list).filter(|_| self.wait_reason.is_none());
-            let start_reason = |first: &RankedMessage| match first.result_kind {
-                Some(RankingResultKind::CallsOwnCallsign) => AutoStartReason::AnswersCq,
-                _ => AutoStartReason::TopLine,
+            let first = to_call(list).filter(|first| self.may_call(first));
+            let start_reason = |first: &RankedMessage| match is_caller(first) {
+                true => AutoStartReason::AnswersCq,
+                false => AutoStartReason::TopLine,
             };
             if first.is_some_and(|first| self.call_of_list(list, first, start_reason(first))) {
                 return;
@@ -497,10 +507,10 @@ impl Auto {
             qso.signals_hz = newest_hz;
         }
         // A new start lets the QSO keep the unfinished QSO for a possible return.
-        let leaves = counts.nothing_new
-            && self.wait_reason.is_none()
-            && self.seams.station.activity_in_force() != Activity::Hound;
-        let caller = another_caller(list, &qso.other).filter(|_| leaves);
+        let leaves =
+            counts.nothing_new && self.seams.station.activity_in_force() != Activity::Hound;
+        let caller =
+            another_caller(list, &qso.other).filter(|caller| leaves && self.may_call(caller));
         let calls = AutoStartReason::CallsStation;
         if caller.is_some_and(|caller| self.call_of_list(list, caller, calls)) {
             return;

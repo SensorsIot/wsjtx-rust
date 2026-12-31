@@ -350,8 +350,7 @@ impl<'a> Evaluation<'a> {
             (Selection::Contest { .. }, Some(_)) => {
                 // WSJT-X's "CQ: First" gives the first reply priority. A later reply
                 // can increase the score more, so compare new multipliers and points
-                // before signal strength and decoding order. Callers go by their
-                // signal first, below.
+                // before signal strength and decoding order.
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
@@ -363,10 +362,9 @@ impl<'a> Evaluation<'a> {
             }
             (_, None) => Vec::new(),
         };
-        if outcome.group == Some(Group::Caller) {
-            // A strong caller is worked quickly and with few repeats, and goes away when a weak one
-            // is answered first ('CL-039-40').
-            criteria.insert(0, -i64::from(message.snr_db));
+        if let (Some(Group::Caller), Some(st)) = (outcome.group, &station) {
+            // A wanted caller stays among the callers, before the others ('CL-124-02').
+            criteria.insert(0, i64::from(self.wanted_entry(st.call).is_none()));
         }
         Item {
             most_wanted: entity.and_then(|e| self.most_wanted_rank(e)),
@@ -763,11 +761,16 @@ impl<'a> Evaluation<'a> {
         if !callable {
             return None;
         }
+        let entry = self.wanted_entry(call)?;
+        Some(format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE))
+    }
+
+    /// The entry of the wanted list that gives a callsign its priority ('CL-124-02').
+    fn wanted_entry(&self, call: &str) -> Option<&str> {
         let wanted = self.inputs.wanted.iter().filter(|entry| {
             entry_matches(&entry.pattern, call) && !self.sets.worked_since(call, entry.added_utc_ms)
         });
-        let entry = named_entry(wanted.map(|e| e.pattern.as_str()), call)?;
-        Some(format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE))
+        named_entry(wanted.map(|e| e.pattern.as_str()), call)
     }
 
     fn region_passes(&self, keys: &RankingKeys, st: &Station<'_>) -> bool {
@@ -1133,9 +1136,9 @@ pub(crate) fn is_same_message(a: &DecodedMessage, b: &DecodedMessage) -> bool {
 }
 
 /// The order of 'CL-097-03', 'CL-063-04' and 'CL-039-40': the groups, a message that names no
-/// other station after every one that names one, the criteria (of a caller his SNR before those of
-/// the selection), then only the order of decoding (the messageNumber, and of a DXpedition message
-/// the first of its two).
+/// other station after every one that names one, the criteria (of a caller whether he is wanted
+/// before those of the selection), then only the order of decoding (the messageNumber, and of a
+/// DXpedition message the first of its two).
 fn compare(a: &Item, b: &Item) -> Ordering {
     let group = |i: &Item| i.group.map_or(3, |g| g as u8);
     group(a)

@@ -340,6 +340,7 @@ pub(crate) fn cq_answered(cq_answered: &CQAnswered) -> String {
 
 pub(crate) fn wait_reason(wait_reason: Option<WaitReason>) -> String {
     match wait_reason {
+        Some(WaitReason::OffBand) => "Auto waits: off band, only callers answered".to_owned(),
         Some(reason) => format!("Auto waits: {}", words(reason)),
         None => "Auto waits no longer".to_owned(),
     }
@@ -354,7 +355,7 @@ pub(crate) fn qso_finished(finished: &QSOFinished) -> String {
         QSOEndCause::HaltQsoGiven => "halted".to_owned(),
         QSOEndCause::NewStart => "another start took its place".to_owned(),
         QSOEndCause::CqAnswered => "a station answers the CQ".to_owned(),
-        QSOEndCause::SignedOff => "he sent 73".to_owned(),
+        QSOEndCause::SignedOff => "ended with 73".to_owned(),
         cause => words(cause),
     };
     let leave_reason = finished
