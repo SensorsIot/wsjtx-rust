@@ -154,7 +154,7 @@ package WsjtRustUIRequirements {
              band, neither in the period of Band Activity with its indications nor in the messages
              of Rx Frequency.
              A message decoded from a period that began before the change counts as one of the
-             former band and stays out of Rx Frequency. Band Activity can still show such a period
+             former band and stays out of Rx Frequency. Band Activity MAY still show such a period
              if nothing of it had come before the change. */
         @BuildStatus { build = BuildProgress::built; }
     }
