@@ -195,9 +195,7 @@ package WsjtRustRadioController {
         bind bandChoicePort.bandOffers = bandOffers;
         bind bandChoicePort.radioAbilities = radioAbilities;
         bind bandChoicePort.audioCondition = audioCondition;
-        bind bandChoicePort.valueNotSetBack = valueNotSetBack {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        bind bandChoicePort.valueNotSetBack = valueNotSetBack;
     }
 
     part def TransmitterTwin {
@@ -484,7 +482,6 @@ package WsjtRustRadioController {
         out attribute audioCondition : AudioCondition;
         out attribute valueNotSetBack : Boolean {
             doc /* As SliceTwin::valueNotSetBack. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         in item chooseBand : ChooseBand;
         in item setAttenuator : SetAttenuator;

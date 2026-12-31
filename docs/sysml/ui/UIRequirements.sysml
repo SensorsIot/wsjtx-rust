@@ -39,7 +39,7 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-057'> 'The attenuator\'s button and the preamp\'s sign' {
@@ -88,7 +88,7 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         doc /* While detached, the StationUI MUST show in its window at every width whether the
              station may transmit. In the frame its tab shows it ('CL-010-30'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-026'> 'Transmission distinct from permission and Tune' {
@@ -211,7 +211,7 @@ package WsjtRustUIRequirements {
              smaller as a whole or, on a touch device, scroll. On a small touch device, where the
              parts stand one below the other and the page scrolls, what comes or goes elsewhere on
              the page may move the rows. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
@@ -257,10 +257,11 @@ package WsjtRustUIRequirements {
              recovery where Tune can clear a fault.
              The receiver is told as not ready, once, while sliceLive is false or a shared problem
              has linkMissing as its radioNotReady.
-             Five refusals are never told in the field. Of shackTimeNotSynchronized, notApproved,
-             radioNotReady and swrFaultLasts the cause is told by its own value as long as it
-             holds. findingEnded is an outcome and no problem ('CL-227-02'). Every other refusal is
-             told until transmit clears it.
+             Five refusals are never told in the field. Of shackTimeNotSynchronized, radioNotReady
+             and swrFaultLasts the cause is told by its own value as long as it holds. notApproved
+             only says that the transmitter twin refused, whose own reason follows these rules.
+             findingEnded is an outcome and no problem ('CL-227-02'). Every other refusal is told
+             until transmit clears it.
              A problem that is the present emergency halt cause is told once, with the halt, which
              then gives it in place of the general cause: for swrFault the levelWarning swrFault,
              for radioError keyNotConfirmed and linkError, for radioDiffers valueNotSetBack of the
@@ -269,7 +270,7 @@ package WsjtRustUIRequirements {
              Pressing a shared problem with a settingsSection gives ShowSettings.
              Loss of the UI's link takes precedence over the problems, and a reported new build
              offers a reload when connected. With none of these nothing stands in the field. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-059'> 'Each problem told once, errors first, also in a detached window' {
@@ -283,7 +284,7 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
-             fault by a mark on the Tune button alone, and the special activity including Hound
+             fault by a mark on the Tune button, and the special activity including Hound
              verification.
              By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
@@ -302,7 +303,7 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST show that a Hound's limit is reached and after how many more calls
              the station called is left. The operator must be able to tell a newly logged QSO
              from a QSO already in the log. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {
@@ -311,7 +312,7 @@ package WsjtRustUIRequirements {
              state, why it waits and the periods left of a CQ pause.
              Switching Auto off leaves the QSO alone. A waiting NextStation and any refusal are
              visible and the operator can cancel the choice separately. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {
@@ -393,9 +394,10 @@ package WsjtRustUIRequirements {
         doc /* Station settings MUST send Tx power and propagation mode together to the station in
              SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
              findingEnded, which does not tell whether the finding succeeded, it says that the
-             finding has ended and that its result stands in the shack's Settings. Retain
-             choices, display settings and operating strategies belong to the shack. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+             finding has ended and that its result stands in the shack's Settings, which show the
+             result of the last level finding of any station. Retain choices, display settings
+             and operating strategies belong to the shack. */
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-30'> 'The shack\'s frame' {
@@ -403,7 +405,7 @@ package WsjtRustUIRequirements {
         doc /* The ShackUI MUST provide tab A even when inactive and access to each active
              StationUI in a tab or its own window. The tab tells at every width whether its
              station may transmit, by the transmitCondition that the frame reads from the
-             StationUI it places. The settings keep the selected station and window places
+             station's controls. The settings keep the selected station and window places
              across starts, including places of inactive stations. A kept selection
              takes effect when the station becomes active unless another choice has intervened.
              Opening a detached window requires the operator's action. If the browser refuses, the
@@ -411,7 +413,7 @@ package WsjtRustUIRequirements {
              closing that window restores tab operation. */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-021'>
@@ -432,7 +434,7 @@ package WsjtRustUIRequirements {
              identifiable for the run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
              to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-32'> 'The radio chosen and a slice lost' {

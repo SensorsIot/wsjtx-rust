@@ -339,7 +339,6 @@ package WsjtRustShack {
             to [1..6] stations.ui.controls.sharedProblemsPort {
             doc /* The controls of every station read the problems of the whole shack and ask for
                    the settings that clear one. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
