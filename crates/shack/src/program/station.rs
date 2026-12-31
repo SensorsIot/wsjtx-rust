@@ -17,9 +17,11 @@ use std::thread::JoinHandle;
 use wsjt_rust_auto::{Auto, AutoSeams};
 use wsjt_rust_bandpicture::{BandPicture, BandPictureSeams, NameResolutionSeam, PskSpotsSeam};
 use wsjt_rust_manualselector::{ManualSelector, ManualSelectorSeams, StationChosen};
-use wsjt_rust_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, StartRefused, QSO};
+use wsjt_rust_qso::{
+    CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, StartRefused, WaitingCaller, QSO,
+};
 use wsjt_rust_radiocontroller::SliceAudioValues;
-use wsjt_rust_ranking::{Ranking, RankingRefused, RankingSeams};
+use wsjt_rust_ranking::{RankedMessage, Ranking, RankingRefused, RankingSeams};
 use wsjt_rust_receive::{
     APrioriContext, DecoderPaceSeam, HashedCallsign, PeriodParity, Receive, ReceiveSeams,
 };
@@ -29,8 +31,8 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shacklog::ShackLogValue;
 use wsjt_rust_ui::{
-    ActAnswer, ActId, AnswerItem, StationAct, StationItem, StationUI, StationUISeams,
-    StationValue as UiValue,
+    ActAnswer, ActId, AnswerItem, RankedMessageRef, StationAct, StationItem, StationUI,
+    StationUISeams, StationValue as UiValue,
 };
 
 use self::ends::Ends;
@@ -352,6 +354,7 @@ struct StationThread {
     handing_on: bool,
     /// What the readers of the QSO, of Transmit and of the hashed callsigns were last told.
     qso_told: APrioriContext,
+    waiting_callers_told: Vec<WaitingCaller>,
     slice_twin_told: Option<wsjt_rust_radiocontroller::StationValues>,
     on_air_told: bool,
     hashed_callsigns_told: HashSet<HashedCallsign>,
@@ -474,6 +477,7 @@ impl StationThread {
                 links: Box::new(StationUiEnds(letter, Rc::clone(&ui_ends))),
             }),
             qso_told: ctx.a_priori_context(),
+            waiting_callers_told: Vec::new(),
             ctx,
             place: start.place,
             own,
@@ -770,6 +774,15 @@ impl StationThread {
                 });
             });
         }
+        let waiting_callers = Context::call(&self.ctx.qso, |qso| qso.waiting_callers());
+        if waiting_callers != self.waiting_callers_told {
+            self.waiting_callers_told = waiting_callers;
+            self.ctx.step(|station| {
+                station.at_ranking(|ranking| {
+                    ranking.station_changed(wsjt_rust_ranking::StationAttribute::WaitingCallers);
+                });
+            });
+        }
         self.at_own(OwnStation::run);
     }
 
@@ -852,7 +865,7 @@ impl StationThread {
             StationValue::LastTransmissionStartMs => self.at_receive(|receive| {
                 receive.station_changed(ForReceive::LastTransmissionStartMs);
             }),
-            StationValue::InShutdown => self.drop_auto(),
+            StationValue::InShutdown => self.auto = None,
             // Only the StationUI shows them, or their readers read them when they need them.
             StationValue::SpecialActivity
             | StationValue::TxPower
@@ -871,7 +884,6 @@ impl StationThread {
         self.ctx.to_transmit(TransmitEvent::AutoOn(auto_on));
         self.tell_slice_twin();
         if !self.own.in_shutdown() {
-            self.drop_auto();
             self.auto = auto_on.then(|| {
                 Box::new(Auto::new(AutoSeams {
                     qso: Ends::of(&self.ctx),
@@ -886,12 +898,6 @@ impl StationThread {
         self.at_ranking(|ranking| {
             ranking.station_changed(wsjt_rust_ranking::StationAttribute::AutoOn);
         });
-    }
-
-    fn drop_auto(&mut self) {
-        if let Some(mut auto) = self.auto.take() {
-            auto.switched_off();
-        }
     }
 
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
@@ -1149,10 +1155,6 @@ impl StationThread {
                 self.at_own(|own| own.set_auto(set_auto));
                 None
             }
-            StationAct::DropNextStation(drop_next_station) => {
-                self.at_auto(|auto| auto.drop_next_station(drop_next_station));
-                None
-            }
             StationAct::LogAgain(mut log_again) => {
                 log_again.station_letter = letter_name(self.ctx.letter).to_owned();
                 self.ctx.to_log(LogEvent::LogAgain(id, log_again));
@@ -1202,32 +1204,18 @@ impl StationThread {
     /// Auto takes it while it is on, else the manual selector. The act names no list: both lists
     /// are answered alike.
     fn station_chosen(&mut self, chosen: wsjt_rust_ui::StationChosen) -> ActAnswer {
-        // Only while receive is ready is it looked for among the kept messages ('CL-003-08').
-        let is_ready = self.ctx.receive_ready.get();
-        if !is_ready && self.auto.is_none() {
-            return start_answer(Context::call(&self.ctx.qso, |qso| qso.call_refused()));
+        // Without reception no row is looked for ('CL-003-08').
+        let refused = Context::call(&self.ctx.qso, |qso| qso.call_refused());
+        if refused.is_some() {
+            return start_answer(refused);
         }
-        let named = chosen.ranked_message;
-        if !is_ready {
-            // The station waits with Auto; its row can be of a source that has ended.
-            let shown = self.ui.ranked_message_of_any_source(named).cloned();
-            return match shown {
-                Some(ranked_message) => self.chosen_for_auto(StationChosen { ranked_message }),
-                None => ActAnswer::NotFound,
-            };
-        }
-        let kept = Context::call(&self.ctx.band_picture, |band_picture| {
-            band_picture
-                .decoded_messages()
-                .iter()
-                .any(|message| message.message_number == named.message_number)
-        });
-        let Some(ranked_message) = self.ui.ranked_message(named).filter(|_| kept).cloned() else {
+        let Some(ranked_message) = self.choosable(chosen.ranked_message).cloned() else {
             return ActAnswer::NotFound;
         };
         let station_chosen = StationChosen { ranked_message };
         if self.auto.is_some() {
-            return self.chosen_for_auto(station_chosen);
+            let refused = self.at_auto(|auto| auto.station_chosen(station_chosen));
+            return start_answer(refused.flatten());
         }
         self.at_manual_selector(|manual_selector| manual_selector.station_chosen(station_chosen));
         match self.ctx.choice_answer.take() {
@@ -1236,9 +1224,18 @@ impl StationThread {
         }
     }
 
-    fn chosen_for_auto(&mut self, station_chosen: StationChosen) -> ActAnswer {
-        let refused = self.at_auto(|auto| auto.station_chosen(station_chosen));
-        start_answer(refused.flatten())
+    /// The RankedMessage a choice names: that of a caller as long as he is listed, any other while
+    /// its source counts and the band picture holds its message.
+    fn choosable(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
+        self.ui.listed_caller(named).or_else(|| {
+            let kept = Context::call(&self.ctx.band_picture, |band_picture| {
+                band_picture
+                    .decoded_messages()
+                    .iter()
+                    .any(|message| message.message_number == named.message_number)
+            });
+            self.ui.ranked_message(named).filter(|_| kept)
+        })
     }
 
     /// Publishes what has changed, and then sends what the parts gave other threads, so that the
@@ -1422,7 +1419,6 @@ impl StationThread {
             UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
             UiValue::CqPauseLeft(auto.and_then(Auto::cq_pause_left)),
             UiValue::TxChoice(auto.and_then(Auto::tx_choice)),
-            UiValue::NextStation(auto.and_then(Auto::next_station)),
         ]);
         values
     }

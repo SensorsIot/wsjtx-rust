@@ -21,7 +21,7 @@ use crate::flows::{
     StationValue,
 };
 use crate::part::SourcedItem;
-use written::{members_of, OnLink};
+use written::{members_of, ranked_list, OnLink};
 use wsjt_rust_settings::{FaultyField, Json, StationLetter};
 
 /// The features of an item, by their names; without `v`, which the link adds and checks.
@@ -210,7 +210,6 @@ impl StationValue {
                 LeaveCount,
                 CqPauseLeft,
                 TxChoice,
-                NextStation,
                 UdpConditions,
                 ActualDialFrequency,
                 ActualAttenuatorDb,
@@ -233,9 +232,10 @@ impl SourcedItem {
     /// A RankedMessage carries its decoded message whole, and a RankedList its PeriodDecoded. A
     /// RankedMessage inside a RankedList is shorter: `message_number`, `dxpedition_addressee`,
     /// `rank`, `result_kind`, `grey`, `why` and `contest_result`, since ranking gives each
-    /// RankedMessage by itself too.
+    /// RankedMessage by itself too. One of another period or source than its list, a caller who
+    /// waits since, is whole and has its own `source`: a page may have it no more.
     pub fn json(&self) -> Features {
-        let item = carried!(
+        let mut item = carried!(
             &self.item,
             StationItem {
                 DecodedMessage,
@@ -249,6 +249,9 @@ impl SourcedItem {
                 DetailedSpectrumRow,
             }
         );
+        if let StationItem::RankedList(list) = &self.item {
+            item = ranked_list(list, self.source, &self.sources);
+        }
         let source = self.source.member();
         let mut features: Features = source
             .map(|source| ("source".to_owned(), source))

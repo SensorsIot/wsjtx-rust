@@ -3,12 +3,14 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
+use wsjt_rust_bandpicture::QSOExchangeKind;
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
 };
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
+use crate::messages::{Number, Text};
 use crate::port::{LeaveCount, LeaveReason, QSOCounts};
 use crate::ranked_list::{contest_order, messages_of, plain, sender};
 use crate::reading::{Party, Reading};
@@ -58,14 +60,14 @@ impl PskCase {
 
 /// To whom a message of the other station goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Addressee {
+pub enum Addressee {
     Everybody,
     /// The shack's callsign or another station's, without the angle brackets of a hashed one.
     Station(String),
 }
 
 impl Addressee {
-    fn of_party(party: &Party) -> Self {
+    pub fn of_party(party: &Party) -> Self {
         match party {
             Party::Everybody => Self::Everybody,
             Party::Unresolved => Self::Station(UNRESOLVED.to_string()),
@@ -166,6 +168,33 @@ impl StationsWorked {
     }
 }
 
+/// messageToSend as the counts compare it ('CL-010-44').
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ToSend {
+    text: String,
+    number: Number,
+    /// It gives a signal report, whose value alone brings no progress.
+    is_report: bool,
+}
+
+impl ToSend {
+    pub fn of(text: &Text) -> Self {
+        let exchange = text.exchange.as_ref();
+        Self {
+            text: text.to_send.clone(),
+            number: text.number,
+            is_report: exchange
+                .is_some_and(|exchange| exchange.exchange_kind == QSOExchangeKind::Report),
+        }
+    }
+
+    /// Whether it is progress after `before`.
+    fn is_progress_from(&self, before: &Self) -> bool {
+        let is_same_step = self.number == before.number && self.is_report && before.is_report;
+        self.text != before.text && !is_same_step
+    }
+}
+
 /// What the messages of the other station in a list say of the call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InList {
@@ -184,7 +213,7 @@ pub struct AtList<'a> {
     pub period_ms: i64,
     /// The list is of the other station's parity.
     pub of_his_parity: bool,
-    pub message_to_send: &'a str,
+    pub message_to_send: &'a ToSend,
     pub psk_case: PskCase,
     /// A contest is selected for the shack.
     pub in_contest: bool,
@@ -198,11 +227,14 @@ pub struct Counts {
     /// The RankedMessage he was called on, where a list given to the QSO has it.
     called_on: Option<Box<RankedMessage>>,
     /// messageToSend at the last list, first at the CallStation.
-    message_to_send: Option<String>,
+    message_to_send: Option<ToSend>,
     stations_worked: StationsWorked,
     has_answered: bool,
     has_progressed: bool,
     last_list_progressed: bool,
+    /// The newest transmission to him since the call: its period and its message.
+    newest_sent: Option<(i64, Number)>,
+    nothing_new: bool,
     unanswered_calls: i64,
     /// The unanswered calls since the call or the last change point.
     since_change_point: i64,
@@ -220,7 +252,7 @@ impl Counts {
         stations_worked: StationsWorked,
         has_answered: bool,
         called_on: Option<RankedMessage>,
-        message_to_send: Option<String>,
+        message_to_send: Option<ToSend>,
     ) -> Self {
         Self {
             called_on_ms,
@@ -230,6 +262,8 @@ impl Counts {
             has_answered,
             has_progressed: false,
             last_list_progressed: false,
+            newest_sent: None,
+            nothing_new: false,
             unanswered_calls: 0,
             since_change_point: 0,
             change_points: 0,
@@ -238,6 +272,30 @@ impl Counts {
             // CallStation is no call of this QSO, and counted he would be given up a call too early.
             transmitted_ms: VecDeque::new(),
         }
+    }
+
+    /// Goes on with the counts of his QSO that was interrupted or completed.
+    pub fn go_on_from(&mut self, earlier: &Self) {
+        self.unanswered_calls = earlier.unanswered_calls;
+        self.since_change_point = earlier.since_change_point;
+        self.change_points = earlier.change_points;
+        self.has_answered |= earlier.has_answered;
+        self.has_progressed = earlier.has_progressed;
+    }
+
+    /// The message of the newest transmission to him.
+    pub fn newest_sent(&self) -> Option<Number> {
+        self.newest_sent.map(|(_, number)| number)
+    }
+
+    /// Whether a transmission to him started in this period.
+    pub fn has_transmitted_in(&self, period_start_ms: i64) -> bool {
+        self.transmitted_ms.contains(&period_start_ms)
+    }
+
+    /// QSOCounts::nothingNew.
+    pub fn nothing_new(&self) -> bool {
+        self.nothing_new
     }
 
     /// Begins the counts anew; whether he has answered stays, and so do the message of the last list
@@ -255,8 +313,10 @@ impl Counts {
         self.staying = false;
     }
 
-    /// A transmission of the QSO has started in this period.
-    pub fn transmitted(&mut self, period_start_ms: i64) {
+    /// A transmission of this message of the QSO has started in this period.
+    pub fn transmitted(&mut self, period_start_ms: i64, number: Number) {
+        self.newest_sent = Some((period_start_ms, number));
+        self.nothing_new = false;
         if self.transmitted_ms.len() == REMEMBERED_TRANSMISSIONS {
             self.transmitted_ms.pop_front();
         }
@@ -267,6 +327,7 @@ impl Counts {
     /// the progress by the text remembered here.
     pub fn answered(&mut self) {
         self.has_answered = true;
+        self.nothing_new = false;
     }
 
     /// Takes what a list says of him. `count` follows at the same list, unless the Hound runs.
@@ -277,10 +338,8 @@ impl Counts {
         if let Some(stations) = StationsWorked::said_by(&to, now.own_callsign) {
             self.stations_worked = stations;
         }
-        let before = self
-            .message_to_send
-            .replace(now.message_to_send.to_string());
-        let progress = before.is_some_and(|before| before != now.message_to_send);
+        let before = self.message_to_send.replace(now.message_to_send.clone());
+        let progress = before.is_some_and(|before| now.message_to_send.is_progress_from(&before));
         if progress {
             self.zero();
             self.has_progressed = true;
@@ -288,6 +347,11 @@ impl Counts {
         }
         if now.of_his_parity {
             self.last_list_progressed = progress;
+            // By the step alone: another text of the same answer is nothing he has asked for.
+            let start_ms = list.period_decoded.period_start_ms;
+            self.nothing_new |= self.newest_sent.is_some_and(|(sent_ms, number)| {
+                start_ms > sent_ms && number == now.message_to_send.number
+            });
         }
         InList {
             unanswered: !progress && !goes_on_with_others,
@@ -325,23 +389,58 @@ impl Counts {
             return None;
         }
         if in_list.unanswered {
-            self.unanswered_calls += 1;
-            if keys.leave_mode == LeaveMode::Contest {
-                self.since_change_point += 1;
-                // A value of 0 makes every unanswered call a change point.
-                if self.since_change_point >= now.psk_case.move_every(keys) {
-                    self.change_points += 1;
-                    self.since_change_point = 0;
-                }
-            }
+            self.count_unanswered(keys, now.psk_case);
         }
         // Also where this period counts nothing: the limit may have been reached during the stay.
         match keys.leave_mode {
-            LeaveMode::Calls => {
-                (self.unanswered_calls >= leave_calls(keys)).then_some(LeaveReason::Repetitions)
+            LeaveMode::Calls => self
+                .is_limit_reached(keys)
+                .then_some(LeaveReason::Repetitions),
+            LeaveMode::Contest => {
+                (!self.staying && self.is_limit_reached(keys)).then_some(LeaveReason::TxChangesUsed)
             }
-            LeaveMode::Contest => (!self.staying && self.change_points > tx_changes(keys))
-                .then_some(LeaveReason::TxChangesUsed),
+        }
+    }
+
+    /// Counts his period after a transmission to him while no QSO with him is in progress. `to`:
+    /// whom his messages of it go to; `brings_new`: one of them asks for another answer than the
+    /// last one sent.
+    pub fn count_left(
+        &mut self,
+        to: &[Addressee],
+        brings_new: bool,
+        own_callsign: &str,
+        keys: &AutoKeys,
+        psk_case: PskCase,
+    ) {
+        let goes_on_with_others = self.stations_worked.are_all_of(to);
+        if let Some(stations) = StationsWorked::said_by(to, own_callsign) {
+            self.stations_worked = stations;
+        }
+        if brings_new {
+            self.begin_anew();
+        } else if !goes_on_with_others {
+            self.count_unanswered(keys, psk_case);
+        }
+    }
+
+    fn count_unanswered(&mut self, keys: &AutoKeys, psk_case: PskCase) {
+        self.unanswered_calls += 1;
+        if keys.leave_mode == LeaveMode::Contest {
+            self.since_change_point += 1;
+            // A value of 0 makes every unanswered call a change point.
+            if self.since_change_point >= psk_case.move_every(keys) {
+                self.change_points += 1;
+                self.since_change_point = 0;
+            }
+        }
+    }
+
+    /// Whether the limit of the LeaveMode is reached or passed, whatever the stay says.
+    pub fn is_limit_reached(&self, keys: &AutoKeys) -> bool {
+        match keys.leave_mode {
+            LeaveMode::Calls => self.unanswered_calls >= leave_calls(keys),
+            LeaveMode::Contest => self.change_points > tx_changes(keys),
         }
     }
 
@@ -351,13 +450,13 @@ impl Counts {
         &self,
         keys: &AutoKeys,
         psk_case: PskCase,
-        message_to_send: &str,
+        message_to_send: &ToSend,
     ) -> bool {
         if keys.leave_when_working_another && !self.has_answered {
             return true;
         }
-        let known = self.message_to_send.as_deref();
-        if known.is_some_and(|known| known != message_to_send) {
+        let known = self.message_to_send.as_ref();
+        if known.is_some_and(|known| message_to_send.is_progress_from(known)) {
             // He has brought progress that no list has shown yet: the next one begins the counts anew.
             return false;
         }
@@ -399,6 +498,7 @@ impl Counts {
         QSOCounts {
             has_progressed: self.has_progressed,
             last_list_progressed: self.last_list_progressed,
+            nothing_new: self.nothing_new,
             has_answered: self.has_answered,
             unanswered_calls: self.unanswered_calls,
             change_points: self.change_points,

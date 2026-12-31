@@ -2,7 +2,7 @@
 
 use crate::band_picture::{CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields};
 use crate::geo::grid4;
-use crate::qso::{Activity, QSOExchangeKind};
+use crate::qso::QSOExchangeKind;
 use crate::settings::OperatingMode;
 use crate::types::{DXpeditionAddressee, RetryPause, WhyText};
 
@@ -20,35 +20,6 @@ pub(crate) enum Signoff {
     SeventyThree,
 }
 
-/// The QSO exchange of a message; `roger`: with R before it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Exchanged {
-    #[default]
-    Nothing,
-    Grid {
-        roger: bool,
-    },
-    Report {
-        roger: bool,
-    },
-    /// That of the messages of a contest's activity.
-    Contest {
-        activity: Activity,
-        roger: bool,
-    },
-}
-
-/// The kinds of a message to the shack's callsign, by the classing of 'CL-010-02'.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum MessageKind {
-    /// Also a message of no other kind.
-    Grid,
-    Report,
-    RogerReport,
-    Rogers,
-    SeventyThree,
-}
-
 /// How long ranking withholds the rank of the station of an ended QSO ('CL-097-15').
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Withheld {
@@ -58,9 +29,8 @@ pub(crate) enum Withheld {
     UntilFree,
 }
 
-/// A QSO with a station that has ended: how long his rank is withheld on its band and in its
-/// OperatingMode, and what tells a call of his from a message of that QSO ('CL-097-02',
-/// 'CL-097-15').
+/// A QSO with a station that has ended, and how long his rank is withheld on its band and in its
+/// OperatingMode ('CL-097-15').
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct EndedQSO {
     pub other_callsign: String,
@@ -69,16 +39,9 @@ pub(crate) struct EndedQSO {
     pub withheld: Withheld,
     /// The newest period at its end.
     pub newest_period_ms: i64,
-    /// The kind of his newest message to the shack's callsign in it.
-    pub last_kind: Option<MessageKind>,
 }
 
 impl EndedQSO {
-    /// Whether a message of his of the period of `period_start_ms` is of that QSO still.
-    pub(crate) fn has_period(&self, period_start_ms: i64) -> bool {
-        period_start_ms <= self.newest_period_ms
-    }
-
     /// His RetryPause; none where his rank is withheld until he is free.
     pub(crate) fn pause(&self) -> Option<RetryPause> {
         let Withheld::UntilMs(end_ms) = self.withheld else {
@@ -103,7 +66,8 @@ impl EndedQSO {
         match self.withheld {
             Withheld::UntilMs(end_ms) => end_ms <= period_start_ms,
             Withheld::UntilFree => {
-                !self.has_period(period_start_ms) && is_free(&self.other_callsign, period, my_call)
+                period_start_ms > self.newest_period_ms
+                    && is_free(&self.other_callsign, period, my_call)
             }
         }
     }
@@ -130,7 +94,6 @@ pub(crate) struct View {
     pub cq: bool,
     pub cq_directive: Option<String>,
     pub signoff: Option<Signoff>,
-    pub exchanged: Exchanged,
     /// The first four characters of the grid locator in the message.
     pub grid: Option<String>,
     /// The state or province of a QSO exchange.
@@ -138,37 +101,6 @@ pub(crate) struct View {
 }
 
 impl View {
-    /// The kind of the message under an activity.
-    pub(crate) fn kind(&self, activity: Activity) -> MessageKind {
-        match self.signoff {
-            Some(Signoff::Rrr | Signoff::Rr73) => return MessageKind::Rogers,
-            Some(Signoff::SeventyThree) => return MessageKind::SeventyThree,
-            None => {}
-        }
-        let report = |roger: bool| {
-            if roger {
-                MessageKind::RogerReport
-            } else {
-                MessageKind::Report
-            }
-        };
-        let exchanges_grids = matches!(
-            activity,
-            Activity::NaVhf | Activity::WwDigi | Activity::ArrlDigi
-        );
-        match self.exchanged {
-            Exchanged::Report { roger } => report(roger),
-            Exchanged::Grid { roger } if exchanges_grids => report(roger),
-            Exchanged::Contest {
-                activity: own,
-                roger,
-            } if own == activity => report(roger),
-            Exchanged::Nothing | Exchanged::Grid { .. } | Exchanged::Contest { .. } => {
-                MessageKind::Grid
-            }
-        }
-    }
-
     /// The message goes to the shack's callsign.
     pub(crate) fn to(&self, my_call: &str) -> bool {
         self.first.as_deref() == Some(my_call)
@@ -231,16 +163,10 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                     .and_then(|t| grid4(t.trim_start_matches("R "))),
                 _ => None,
             };
-            let exchanged = match f.exchange.exchange_kind {
-                QSOExchangeKind::Grid => Exchanged::Grid { roger: f.ack },
-                QSOExchangeKind::Report => Exchanged::Report { roger: f.ack },
-                _ => Exchanged::Nothing,
-            };
             vec![View {
                 cq,
                 cq_directive,
                 signoff,
-                exchanged,
                 grid,
                 ..pair_view(&f.to_callsign, &f.from_callsign)
             }]
@@ -255,26 +181,12 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                 _ => None,
             };
             vec![View {
-                exchanged: Exchanged::Contest {
-                    activity: Activity::Rtty,
-                    roger: f.ack,
-                },
                 state,
                 ..pair_view(&f.to_callsign, &f.from_callsign)
             }]
         }
-        PayloadFields::FieldDay(f) => vec![View {
-            exchanged: Exchanged::Contest {
-                activity: Activity::FieldDay,
-                roger: f.ack,
-            },
-            ..pair_view(&f.to_callsign, &f.from_callsign)
-        }],
+        PayloadFields::FieldDay(f) => vec![pair_view(&f.to_callsign, &f.from_callsign)],
         PayloadFields::EuVhf(f) => vec![View {
-            exchanged: Exchanged::Contest {
-                activity: Activity::EuVhf,
-                roger: f.ack,
-            },
             grid: grid4(&f.locator),
             ..pair_view(&f.to_callsign, &f.from_callsign)
         }],
@@ -325,10 +237,7 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                     signoff: Some(Signoff::Rr73),
                     ..view(DXpeditionAddressee::FirstCallsign, &first)
                 },
-                View {
-                    exchanged: Exchanged::Report { roger: false },
-                    ..view(DXpeditionAddressee::SecondCallsign, &second)
-                },
+                view(DXpeditionAddressee::SecondCallsign, &second),
             ]
         }
     }

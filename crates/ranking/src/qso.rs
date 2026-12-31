@@ -1,5 +1,7 @@
 //! WsjtRustQSO: the definitions that cross the ports of Ranking.
 
+use crate::band_picture::DecodedMessage;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Activity {
     None,
@@ -12,16 +14,12 @@ pub enum Activity {
     Hound,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct KeptCallsign {
+/// A station that waits for an answer of the shack ('CL-010-55').
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitingCaller {
     pub callsign: String,
-    /// He is the station logged last; else his QSO ended unlogged and can go on.
-    pub was_logged: bool,
-    /// Present exactly when was_logged is true.
-    pub answers: Option<u32>,
-    /// The first four characters of the grid locator he is logged last for; absent: he is it for
-    /// every one.
-    pub grid_locator: Option<String>,
+    /// The message he waits with, also one of an earlier period.
+    pub received_message: DecodedMessage,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

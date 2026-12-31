@@ -14,11 +14,8 @@ use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
 use crate::periods::parity;
-use crate::port::{
-    AutoStart, AutoStartReason, DropNextStation, DropReason, NextStation, NextStationDropped,
-    NextStationWaits, WaitReason,
-};
-use crate::ranked::{another_caller, callable, newer_message, signals_of, to_call};
+use crate::port::{AutoStart, AutoStartReason, WaitReason};
+use crate::ranked::{another_caller, signals_of, to_call};
 use crate::seams::{
     JournalSeam, QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute,
     StationSeam, TransmitSeam,
@@ -63,24 +60,6 @@ pub struct Auto {
     /// changes.
     last_list_ms: Option<i64>,
     asked_offset: Option<AskedOffset>,
-    next: Option<Next>,
-    /// What the journal was last told of the station that waits.
-    told_waiting: Option<NextStationWaits>,
-}
-
-/// The station the operator chose, while he waits for his call and after one that began nothing
-/// ('CL-039-37').
-struct Next {
-    callsign: String,
-    /// The newest message of his that Auto knows, first the one double-clicked: he may have called
-    /// the shack since.
-    message: DecodedMessage,
-    /// His signals in the period of that message.
-    signals_hz: Vec<f64>,
-    /// A halt the operator did not give has ended the QSO: the next list says first how the station
-    /// stands.
-    until_list: bool,
-    start_refusal: Option<StartRefusal>,
 }
 
 /// WsjtRustQSO::TxOffsetChoice.
@@ -112,8 +91,6 @@ enum Work {
 /// A QSO with a station as Auto works it.
 struct QsoWork {
     other: String,
-    /// The operator chose him ('CL-039-37'), or Auto found him being called ('CL-039-36').
-    is_chosen: bool,
     /// Keep clear of the last known signals even if a decode is missed. When Auto joins
     /// a running QSO it has no starting message and must learn them from the lists.
     signals_hz: Vec<f64>,
@@ -128,7 +105,6 @@ impl QsoWork {
     fn new(other: String, signals_hz: Vec<f64>, counts: Option<QSOCounts>) -> Self {
         Self {
             other,
-            is_chosen: false,
             signals_hz,
             unanswered_calls: counts.map_or(0, |counts| counts.unanswered_calls),
             change_points: counts.map_or(0, |counts| counts.change_points),
@@ -158,14 +134,6 @@ impl QsoWork {
                 is_unanswered && self.since_move >= move_every
             }
     }
-}
-
-/// What a CallStation of Auto began.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Begun {
-    Qso,
-    /// The answer to a repeat after a logged QSO ('CL-010-42').
-    Answer,
 }
 
 struct ListSinceEnd {
@@ -208,8 +176,6 @@ impl Auto {
             awaited_list: None,
             last_list_ms: None,
             asked_offset: None,
-            next: None,
-            told_waiting: None,
         };
         auto.find_work();
         auto.renew_wait_reason();
@@ -218,11 +184,6 @@ impl Auto {
 
     /// RankedListPort::rankedList, once the QSO has judged it.
     pub fn ranked_list(&mut self, list: RankedList) {
-        self.take_list(list);
-        self.tell_waiting();
-    }
-
-    fn take_list(&mut self, list: RankedList) {
         let period = list.period_decoded;
         if !period.complete {
             return;
@@ -234,16 +195,12 @@ impl Auto {
             self.asked_offset = None;
             self.off_band = list.off_band;
             self.renew_wait_reason();
-            self.follow_next(&list);
         }
         if self.work.is_some() && !self.seams.qso.qso_active() {
             self.list_since_end = Some(ListSinceEnd {
                 list,
                 is_given_again,
             });
-            return;
-        }
-        if self.call_next() {
             return;
         }
         match self.awaited_list {
@@ -263,11 +220,10 @@ impl Auto {
 
     /// StartPort::qsoEnded.
     pub fn qso_ended(&mut self, qso_ended: QSOEnded) {
-        self.take_end(qso_ended);
-        self.tell_waiting();
-    }
-
-    fn take_end(&mut self, qso_ended: QSOEnded) {
+        if self.seams.qso.qso_active() {
+            // The operator has chosen a station since, and that call took over what Auto keeps.
+            return;
+        }
         let had_station = matches!(self.work.take(), Some(Work::Qso(_)));
         let since_end = self.list_since_end.take();
         self.memory.cq_wait = 0;
@@ -279,14 +235,6 @@ impl Auto {
             let next_period = self.operating_mode().period_ms;
             self.memory.uncounted_to_ms = ended_ms.map(|ended_ms| ended_ms + next_period);
         }
-        if qso_ended.how_ended == QSOEnd::Halted {
-            if let Some(next) = &mut self.next {
-                next.until_list = true;
-            }
-        }
-        if self.call_next() {
-            return;
-        }
         self.awaited_list = ended_ms
             .filter(|_| self.last_list_ms < ended_ms)
             .map(AwaitedList::Of);
@@ -297,69 +245,21 @@ impl Auto {
         let takes_given_again = had_station && ended_ms.is_some();
         match since_end {
             Some(since_end) if since_end.is_given_again == takes_given_again => {
-                self.take_after_end(&since_end.list);
+                self.take_waiting(&since_end.list);
             }
             _ if takes_given_again => self.awaited_list = Some(AwaitedList::GivenAgain),
             _ => {}
         }
     }
 
-    fn take_after_end(&mut self, list: &RankedList) {
-        if !self.seams.qso.qso_active() {
-            self.take_waiting(list);
-        }
-    }
-
     /// bandActivityChoicePort and rxFrequencyChoicePort, ManualChoicePort::stationChosen; gives the
-    /// startRefused that goes back over the port it came by, where it is refused at once
-    /// ('CL-039-37').
+    /// startRefused that goes back over the port it came by ('CL-039-37').
     pub fn station_chosen(&mut self, station_chosen: StationChosen) -> Option<StartRefused> {
         let message = station_chosen.ranked_message.decoded_message;
-        let activity = self.seams.station.activity_in_force();
-        let own_callsign = self.seams.settings.callsign();
-        // Judged before he waits, so that a row nobody can be called on takes no one's place.
-        let Some(callsign) = callable(&message, activity, &own_callsign) else {
-            return Some(StartRefused {
-                reason: StartRefusal::StationNotCallable,
-            });
-        };
-        let answered = self.answered();
-        if answered.as_ref() == Some(&callsign) {
-            self.dropped(callsign, DropReason::WorkedAlready);
-            return None;
-        }
-        let next = Next {
-            callsign,
-            signals_hz: vec![message.frequency_hz],
-            message,
-            until_list: false,
-            start_refusal: None,
-        };
-        if answered.is_some() || self.wait_reason.is_some() || self.is_ending() {
-            self.drop_for(&next.callsign);
-            self.next = Some(next);
-            self.tell_waiting();
-            return None;
-        }
-        match self.call_chosen(&next) {
-            Ok(()) => {
-                self.drop_for(&next.callsign);
-                self.next = None;
-                self.tell_waiting();
-                None
-            }
-            Err(reason) => Some(StartRefused { reason }),
-        }
-    }
-
-    /// AutoStatusPort::dropNextStation. A call that has begun goes on.
-    pub fn drop_next_station(&mut self, _drop_next_station: DropNextStation) {
-        self.drop_waiting(DropReason::DroppedByOperator);
-    }
-
-    /// Auto is switched off or halted: the station's last call before it lets Auto go.
-    pub fn switched_off(&mut self) {
-        self.drop_waiting(DropReason::AutoOff);
+        let signals_hz = vec![message.frequency_hz];
+        self.call(&message, AutoStartReason::ChosenByOperator, |_| signals_hz)
+            .err()
+            .map(|reason| StartRefused { reason })
     }
 
     /// FreeSlotsPort::receiveReady has changed.
@@ -388,8 +288,6 @@ impl Auto {
 
     fn context_changed(&mut self) {
         self.renew_wait_reason();
-        self.call_next();
-        self.tell_waiting();
     }
 
     pub fn wait_reason(&self) -> Option<WaitReason> {
@@ -404,77 +302,6 @@ impl Auto {
         self.tx_choice
     }
 
-    pub fn next_station(&self) -> Option<NextStation> {
-        self.next.as_ref().map(|next| NextStation {
-            callsign: next.callsign.clone(),
-            start_refusal: next.start_refusal,
-        })
-    }
-
-    /// The other station of the QSO in progress, once he has answered.
-    fn answered(&self) -> Option<String> {
-        let qso = &self.seams.qso;
-        let has_answered = qso.qso_counts().is_some_and(|counts| counts.has_answered);
-        qso.other_callsign().filter(|_| has_answered)
-    }
-
-    /// Whether the QSOEnded of what was in progress is still to come.
-    fn is_ending(&self) -> bool {
-        self.work.is_some() && !self.seams.qso.qso_active()
-    }
-
-    /// Takes what a new list says of the station that waits.
-    fn follow_next(&mut self, list: &RankedList) {
-        let Some(next) = &mut self.next else {
-            return;
-        };
-        next.until_list = false;
-        let since_ms = next.message.period_start_ms;
-        if let Some(message) = newer_message(list, &next.callsign, since_ms) {
-            next.message = message.clone();
-            next.signals_hz = signals_of(list, &next.callsign);
-        }
-    }
-
-    /// Calls the station that waits, unless something still keeps him waiting; gives whether that
-    /// has begun. Where it begins nothing he waits no more, and all else stays as it was.
-    fn call_next(&mut self) -> bool {
-        if self.wait_reason.is_some() || self.is_ending() || self.answered().is_some() {
-            return false;
-        }
-        let waiting = |next: &mut Next| next.start_refusal.is_none() && !next.until_list;
-        let Some(mut next) = self.next.take_if(waiting) else {
-            return false;
-        };
-        match self.call_chosen(&next) {
-            Ok(()) => true,
-            Err(reason) => {
-                next.start_refusal = Some(reason);
-                self.next = Some(next);
-                false
-            }
-        }
-    }
-
-    /// Calls the station the operator chose, in place of what is in progress.
-    fn call_chosen(&mut self, chosen: &Next) -> Result<(), StartRefusal> {
-        let before = self.work.take();
-        let begun = self.call_in_place(&chosen.message, AutoStartReason::ChosenByOperator, |_| {
-            chosen.signals_hz.clone()
-        });
-        if begun.is_err() {
-            self.work = before;
-            return begun;
-        }
-        if let Some(Work::Qso(qso)) = &mut self.work {
-            qso.is_chosen = true;
-        }
-        // It has taken the place of the choice by the list Auto waited for.
-        self.awaited_list = None;
-        self.list_since_end = None;
-        Ok(())
-    }
-
     /// Takes up what is in progress that Auto did not know of.
     fn find_work(&mut self) {
         if !self.seams.qso.qso_active() {
@@ -485,11 +312,7 @@ impl Auto {
             (Some(other), Some(Work::Qso(qso))) if qso.other == other => {}
             (Some(other), _) => {
                 let counts = self.seams.qso.qso_counts();
-                let mut qso = QsoWork::new(other, Vec::new(), counts);
-                // Auto cannot tell who began it: to leave the operator's station for a caller
-                // would do more harm than to stay with one an earlier Auto called.
-                qso.is_chosen = true;
-                self.work = Some(Work::Qso(qso));
+                self.work = Some(Work::Qso(QsoWork::new(other, Vec::new(), counts)));
             }
         }
     }
@@ -500,61 +323,6 @@ impl Auto {
             self.wait_reason = wait_reason;
             self.seams.journal.wait_reason_changed(wait_reason);
         }
-    }
-
-    /// Tells the journal that the next station waits, where that or what he waits for is new.
-    fn tell_waiting(&mut self) {
-        // What comes next is not known before the QSOEnded.
-        if self.is_ending() {
-            return;
-        }
-        let waiting = self
-            .next
-            .as_ref()
-            .filter(|next| next.start_refusal.is_none())
-            .map(|next| {
-                let qso_with = self.answered();
-                NextStationWaits {
-                    callsign: next.callsign.clone(),
-                    wait_reason: self.wait_reason.filter(|_| qso_with.is_none()),
-                    qso_with,
-                }
-            });
-        if self.told_waiting != waiting {
-            self.told_waiting.clone_from(&waiting);
-            if let Some(waits) = waiting {
-                self.seams.journal.next_station_waits(waits);
-            }
-        }
-    }
-
-    /// The next station goes and is not called. One whose call began nothing waits no more, and the
-    /// journal has had that.
-    fn drop_waiting(&mut self, drop_reason: DropReason) {
-        self.told_waiting = None;
-        if let Some(next) = self.next.take() {
-            if next.start_refusal.is_none() {
-                self.dropped(next.callsign, drop_reason);
-            }
-        }
-    }
-
-    /// The operator has chosen the station of this callsign, in place of any other that waits.
-    fn drop_for(&mut self, chosen: &str) {
-        if self
-            .next
-            .as_ref()
-            .is_some_and(|next| next.callsign != chosen)
-        {
-            self.drop_waiting(DropReason::OtherChosen);
-        }
-    }
-
-    fn dropped(&mut self, callsign: String, drop_reason: DropReason) {
-        self.seams.journal.next_station_dropped(NextStationDropped {
-            callsign,
-            drop_reason,
-        });
     }
 
     /// The first context reason that applies ('CL-039-05', 'CL-098-08').
@@ -595,8 +363,7 @@ impl Auto {
 
     /// Takes a list while no QSO and no CQ is in progress.
     fn take_waiting(&mut self, list: &RankedList) {
-        // A start would take the place of the answer, and the station logged last would not get it.
-        if self.wait_reason.is_some() || self.seams.qso.answer_waiting() {
+        if self.wait_reason.is_some() {
             return;
         }
         if let Some(first) = to_call(list) {
@@ -604,8 +371,7 @@ impl Auto {
             // (widgets/mainwindow_slots.cpp, on_autoButton_clicked). Auto also starts
             // QSOs while idle. Trying a lower row after refusal would call someone
             // other than the station the operator sees first in Band Activity.
-            let signals = |other: &str| signals_of(list, other);
-            let _ = self.call(&first.decoded_message, AutoStartReason::TopLine, signals);
+            self.call_of_list(list, first, AutoStartReason::TopLine);
             return;
         }
         let keys = self.keys();
@@ -631,7 +397,6 @@ impl Auto {
             other_callsign: None,
             start_reason: AutoStartReason::NothingToCall,
             start_refusal: refused.as_ref().map(|refused| refused.reason),
-            answers_repeat: false,
         });
         if refused.is_none() {
             self.memory = Memory::default();
@@ -646,41 +411,30 @@ impl Auto {
         message: &DecodedMessage,
         start_reason: AutoStartReason,
         signals_of: impl FnOnce(&str) -> Vec<f64>,
-    ) -> Result<Begun, StartRefusal> {
-        let refused = self.seams.qso.call_station(message.clone());
-        let other = self.seams.qso.other_callsign();
-        let other = other.filter(|_| self.seams.qso.qso_active());
+    ) -> Result<(), StartRefusal> {
+        let chosen_by_operator = start_reason == AutoStartReason::ChosenByOperator;
+        let refused = self
+            .seams
+            .qso
+            .call_station(message.clone(), chosen_by_operator);
         self.seams.journal.auto_start(AutoStart {
             other_callsign: sender(message),
             start_reason,
             start_refusal: refused.as_ref().map(|refused| refused.reason),
-            answers_repeat: refused.is_none() && other.is_none(),
         });
         if let Some(refused) = refused {
             return Err(refused.reason);
         }
-        let Some(other) = other else {
-            return Ok(Begun::Answer);
-        };
+        // It has taken the place of the choice by the list Auto waited for.
+        self.awaited_list = None;
+        self.list_since_end = None;
         self.memory = Memory::default();
         self.tx_choice = None;
-        let signals_hz = signals_of(&other);
-        self.work = Some(Work::Qso(QsoWork::new(other, signals_hz, None)));
-        Ok(Begun::Qso)
-    }
-
-    /// Calls as `call` does, during a QSO or a CQ, and so ends it. An answer to a repeat ends it
-    /// without a QSOEnded ('CL-011-04'), so there is no end event to reset the CQ wait.
-    fn call_in_place(
-        &mut self,
-        message: &DecodedMessage,
-        start_reason: AutoStartReason,
-        signals_of: impl FnOnce(&str) -> Vec<f64>,
-    ) -> Result<(), StartRefusal> {
-        if self.call(message, start_reason, signals_of)? == Begun::Answer {
-            self.memory.cq_wait = 0;
-            self.memory.cq_due = false;
-        }
+        self.work = self.seams.qso.other_callsign().map(|other| {
+            let signals_hz = signals_of(&other);
+            let counts = self.seams.qso.qso_counts();
+            Work::Qso(QsoWork::new(other, signals_hz, counts))
+        });
         Ok(())
     }
 
@@ -692,9 +446,17 @@ impl Auto {
         ranked: &RankedMessage,
         start_reason: AutoStartReason,
     ) -> bool {
-        let signals = |other: &str| signals_of(list, other);
-        self.call_in_place(&ranked.decoded_message, start_reason, signals)
-            .is_ok()
+        let message = &ranked.decoded_message;
+        let signals = |other: &str| {
+            let signals_hz = signals_of(list, other);
+            // Who waits from an earlier period may be silent in this one.
+            if signals_hz.is_empty() {
+                vec![message.frequency_hz]
+            } else {
+                signals_hz
+            }
+        };
+        self.call(message, start_reason, signals).is_ok()
     }
 
     /// Whether a list is of the parity the station receives its QSO in.
@@ -735,7 +497,9 @@ impl Auto {
             qso.signals_hz = newest_hz;
         }
         // A new start lets the QSO keep the unfinished QSO for a possible return.
-        let leaves = !counts.has_answered && !qso.is_chosen && self.wait_reason.is_none();
+        let leaves = counts.nothing_new
+            && self.wait_reason.is_none()
+            && self.seams.station.activity_in_force() != Activity::Hound;
         let caller = another_caller(list, &qso.other).filter(|_| leaves);
         let calls = AutoStartReason::CallsStation;
         if caller.is_some_and(|caller| self.call_of_list(list, caller, calls)) {
@@ -789,9 +553,11 @@ impl Auto {
     fn another_on_offset(&self, list: &RankedList, other: Option<&str>) -> bool {
         let width_hz = self.operating_mode().signal_width_hz as f64;
         let tx_offset_hz = self.tx_offset_hz();
+        let start_ms = list.period_decoded.period_start_ms;
         list.ranked_messages.iter().any(|ranked| {
             let message = &ranked.decoded_message;
-            (message.frequency_hz - tx_offset_hz).abs() < width_hz
+            message.period_start_ms == start_ms
+                && (message.frequency_hz - tx_offset_hz).abs() < width_hz
                 && sender(message).is_some_and(|callsign| Some(callsign.as_str()) != other)
         })
     }

@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{
-    has_entry_form, is_exact, named_entry, views, EndedQSO, MessageKind, Withheld,
+use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, Withheld};
+use crate::evaluate::{
+    first_of_two, highlight, is_same_message, Entry, Evaluation, Inputs, Selection,
 };
-use crate::evaluate::{first_of_two, highlight, Entry, Evaluation, Inputs, Selection};
 use crate::geo::locator_centre;
-use crate::qso::LeaveReason;
+use crate::qso::{Activity, LeaveReason};
 use crate::receive::{NewSource, PeriodDecoded};
 use crate::seams::{
     AutoSeam, BandActivitySeam, BandPictureSeam, RxFrequencySeam, SettingsAttribute, SettingsSeam,
@@ -64,8 +64,6 @@ struct SetsBasis {
 /// The station's QSO with a station, as long as it is active.
 struct ActiveQSO {
     other_callsign: String,
-    /// The newest period at its beginning.
-    from_period_ms: Option<i64>,
     /// The band and the OperatingMode read last while it is active.
     band: Option<String>,
     mode: OperatingMode,
@@ -83,8 +81,6 @@ pub struct Ranking {
     /// The latest ended QSO of each station, band and OperatingMode, as long as his rank is withheld
     /// after it.
     ended_qsos: Vec<EndedQSO>,
-    /// Of each callsign, the period and the kind of its newest message to the shack's callsign.
-    to_shack: HashMap<String, (i64, MessageKind)>,
     /// Of each callsign, as it was sent, the grid square of its newest message with a grid locator
     /// ('CL-055-02').
     last_grid_squares: HashMap<String, String>,
@@ -119,7 +115,6 @@ impl Ranking {
             alerted: HashMap::new(),
             active_qso: None,
             ended_qsos: Vec::new(),
-            to_shack: HashMap::new(),
             last_grid_squares: HashMap::new(),
             newest_period_ms: None,
             latest_period: None,
@@ -142,7 +137,6 @@ impl Ranking {
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
         self.follow_periods(decoded_message.period_start_ms);
-        self.follow_to_shack(&decoded_message, &inputs);
         self.follow_grid_squares(&decoded_message);
         let entries = self.evaluate_alone(&inputs, &decoded_message);
         let first = first_of_two(&views(&decoded_message), &inputs.my_call);
@@ -248,6 +242,7 @@ impl Ranking {
             }
             StationAttribute::OperatingMode => self.follow_band_and_mode(),
             StationAttribute::OtherCallsign => self.follow_qso(),
+            StationAttribute::WaitingCallers => self.follow_waiting_callers(),
             StationAttribute::AutoOn => {}
         }
     }
@@ -256,22 +251,26 @@ impl Ranking {
         self.newest_period_ms = self.newest_period_ms.max(Some(period_start_ms));
     }
 
-    fn follow_to_shack(&mut self, message: &DecodedMessage, inputs: &Inputs) {
-        for view in views(message) {
-            if !view.to(&inputs.my_call) {
-                continue;
-            }
-            let kind = view.kind(inputs.activity);
-            let Some(other) = view.other else {
-                continue;
-            };
-            let newest = self
-                .to_shack
-                .entry(other)
-                .or_insert((message.period_start_ms, kind));
-            if newest.0 <= message.period_start_ms {
-                *newest = (message.period_start_ms, kind);
-            }
+    /// Gives the latest period again where a caller of its list waits no more ('CL-039-02'). One who
+    /// has come since waits for the list of his period.
+    fn follow_waiting_callers(&mut self) {
+        if self.seams.station.activity_in_force() == Activity::Hound {
+            return;
+        }
+        let waiting = self.seams.station.waiting_callers();
+        let waits = |ranked: &RankedMessage| {
+            waiting
+                .iter()
+                .any(|caller| is_same_message(&caller.received_message, &ranked.decoded_message))
+        };
+        let has_left = self.latest_list.as_ref().is_some_and(|list| {
+            list.ranked_messages
+                .iter()
+                .take_while(|r| r.result_kind == Some(RankingResultKind::CallsOwnCallsign))
+                .any(|ranked| !waits(ranked))
+        });
+        if has_left {
+            self.give_latest_period();
         }
     }
 
@@ -311,7 +310,6 @@ impl Ranking {
                 .retain(|ended| ended.other_callsign != other_callsign);
             self.active_qso = Some(ActiveQSO {
                 other_callsign,
-                from_period_ms: self.newest_period_ms,
                 band: self.seams.station.band(),
                 mode: self.seams.station.operating_mode(),
             });
@@ -327,11 +325,6 @@ impl Ranking {
         let Some(newest_period_ms) = self.newest_period_ms else {
             return;
         };
-        let last_kind = self
-            .to_shack
-            .get(&qso.other_callsign)
-            .filter(|(period_ms, _)| Some(*period_ms) >= qso.from_period_ms)
-            .map(|(_, kind)| *kind);
         let works_another = self.seams.station.left().is_some_and(|left| {
             left.leave_reason == LeaveReason::WorksAnother
                 && left
@@ -356,7 +349,6 @@ impl Ranking {
             operating_mode: qso.mode,
             withheld,
             newest_period_ms,
-            last_kind,
         });
     }
 
@@ -459,11 +451,11 @@ impl Ranking {
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
             activity: station.activity_in_force(),
-            kept_callsigns: station.kept_callsigns(),
+            waiting_callers: station.waiting_callers(),
+            station_logged_last: station.station_logged_last(),
             ended_qsos: self.ended_qsos.clone(),
             wanted: settings.wanted_list(),
             heard_by: band_picture.heard_by(),
-            sending_psk_spots: band_picture.sending_psk_spots(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
             contest_words: settings
@@ -594,13 +586,24 @@ impl Ranking {
 
     /// The latest PeriodDecoded evaluated: its RankedList, and the RankedMessages whose grey, the
     /// why of it or the highlight is another than given last by themselves. None before the first
-    /// PeriodDecoded.
+    /// PeriodDecoded. The callers of earlier periods stand in the list too ('CL-039-40').
     fn rank_latest_period(&mut self) -> Option<(RankedList, Vec<RankedMessage>)> {
         let (period, _) = self.latest_period?;
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
         let messages: Vec<&DecodedMessage> = self.span().map(|k| &k.message).collect();
-        let evaluated = self.evaluation(&inputs).evaluate(&messages, &messages);
+        let of_earlier_periods = inputs
+            .waiting_callers
+            .iter()
+            .map(|caller| &caller.received_message)
+            .filter(|waits| {
+                !messages
+                    .iter()
+                    .any(|message| is_same_message(waits, message))
+            });
+        let listed: Vec<&DecodedMessage> =
+            messages.iter().copied().chain(of_earlier_periods).collect();
+        let evaluated = self.evaluation(&inputs).evaluate(&listed, &messages);
         let shown_otherwise = self.keep_latest(&evaluated.entries, &inputs.my_call);
         let list = RankedList {
             period_decoded: period,
@@ -639,19 +642,20 @@ impl Ranking {
     /// The kept messages of an evaluation have it as their latest. Gives those of their
     /// RankedMessages whose grey, its why or the highlight is another than by the evaluation before.
     fn keep_latest(&mut self, entries: &[Entry], my_call: &str) -> Vec<RankedMessage> {
-        let mut of_message: HashMap<u32, Vec<Entry>> = HashMap::new();
+        // Each source numbers its messages from 0, and a list has callers of earlier ones.
+        let key = |message: &DecodedMessage| (message.period_start_ms, message.message_number);
+        let mut of_message: HashMap<(i64, u32), Vec<Entry>> = HashMap::new();
         for entry in entries {
-            let number = entry.message.decoded_message.message_number;
-            of_message.entry(number).or_default().push(entry.clone());
+            let of_entry = of_message.entry(key(&entry.message.decoded_message));
+            of_entry.or_default().push(entry.clone());
         }
         let period = self.latest_period;
         let mut shown_otherwise = Vec::new();
         for kept in &mut self.kept {
-            let number = kept.message.message_number;
-            if !in_span(period, kept.drops, number) {
+            if !in_span(period, kept.drops, kept.message.message_number) {
                 continue;
             }
-            if let Some(entries) = of_message.remove(&number) {
+            if let Some(entries) = of_message.remove(&key(&kept.message)) {
                 let first = first_of_two(&views(&kept.message), my_call);
                 let latest = first_before_second(entries, first);
                 let before = std::mem::replace(&mut kept.latest, latest);

@@ -6,7 +6,6 @@ use crate::neighbours::{SetLogFields, SetOperatingMode, SetOperatingStrategy, Se
 use crate::port::{
     EmergencyHaltRequest, RankedMessageRef, SetAuto, ShackCloseAnswer, StationChosen,
 };
-use wsjt_rust_auto::DropNextStation;
 use wsjt_rust_qso::{HaltQSO, MoveToFreeSlot, MoveToRxOffset, SetTxOffset, StartCQ};
 use wsjt_rust_radiocontroller::{
     ChooseBand, SetAttenuator, SetAudioDrive, SetTxPower, SliceLostAnswer,
@@ -355,10 +354,6 @@ pub(super) fn station_act(
             StationAct::SetAuto(SetAuto {
                 on: body.must("on")?,
             })
-        }
-        StationActName::DropNextStation => {
-            none(given)?;
-            StationAct::DropNextStation(DropNextStation)
         }
         StationActName::LogAgain => {
             let mut body = Body::of(given, &["station_letter"])?;

@@ -4,7 +4,7 @@ use super::Features;
 use crate::flows::RxFrequencyEmptied;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
-use wsjt_rust_auto::{NextStation, WaitReason};
+use wsjt_rust_auto::WaitReason;
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message, NoFreeSlot,
@@ -386,10 +386,10 @@ choice!(StartRefusal {
     CallsignOrGridUnusable,
     HoundCallsNoCq,
     StationNotCallable,
+    NothingToAnswer,
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
-    AlreadyLogged,
 });
 item!(OperatorAlertEntry {
     id,
@@ -482,10 +482,6 @@ item!(LeaveCount { remaining, staying });
 item!(TxChoice {
     tx_offset_hz,
     level_db
-});
-item!(NextStation {
-    callsign,
-    start_refusal
 });
 item!(UDPTargetCondition {
     address,
@@ -760,13 +756,23 @@ item!(wsjt_rust_ranking::receive::PeriodDecoded {
 
 impl OnLink for RankedList {
     fn json(&self) -> Json {
-        ranked_list(self)
+        ranked_list(self, None, &[])
     }
 }
 
-/// A RankedList, its RankedMessages shortened to what the RankedMessages given by themselves lack.
-fn ranked_list(list: &RankedList) -> Json {
-    let messages = list.ranked_messages.iter().map(|ranked| {
+/// A RankedList of `source`, its RankedMessages shortened to what the RankedMessages given by
+/// themselves lack, but for those of another period or source. `sources`: that of each, where the
+/// item has them.
+pub(super) fn ranked_list(list: &RankedList, source: Option<u64>, sources: &[u64]) -> Json {
+    let start_ms = list.period_decoded.period_start_ms;
+    let messages = list.ranked_messages.iter().enumerate().map(|(at, ranked)| {
+        let own_source = sources.get(at).copied();
+        let is_of_period = ranked.decoded_message.period_start_ms == start_ms;
+        if let Some(own_source) = own_source.filter(|own| !is_of_period || Some(*own) != source) {
+            let mut features = members_of(object!(source: own_source));
+            features.extend(members_of(ranked.json()));
+            return Json::Object(features);
+        }
         object!(
             message_number: ranked.decoded_message.message_number,
             dxpedition_addressee: ranked.dxpedition_addressee,

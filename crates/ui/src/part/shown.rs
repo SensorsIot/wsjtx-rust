@@ -7,7 +7,7 @@ use crate::part::SourcedItem;
 use crate::port::RankedMessageRef;
 use std::collections::{HashMap, HashSet, VecDeque};
 use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
-use wsjt_rust_ranking::{RankedList, RankedMessage};
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 /// The RankedMessages held before those that nobody can name or show are dropped: more than the two
@@ -76,6 +76,8 @@ pub(super) struct ShownItems {
     periods: Vec<Period>,
     /// The latest periods that have come, in the order they came.
     come: VecDeque<Come>,
+    /// The callers of the latest RankedList, which nobody can see once its period is hidden.
+    callers: Vec<(RankedMessageRef, RankedMessage)>,
     /// The latest RankedList while it is one of a hidden period: its tally still counts
     /// ('CL-003-08').
     hidden_list: Option<SourcedItem>,
@@ -98,6 +100,7 @@ impl ShownItems {
     /// 'CL-057-04'). Gives the latest RankedList shown until now, marked hidden, for the pages that
     /// are open.
     pub(super) fn begin_empty(&mut self) -> Option<SourcedItem> {
+        self.callers.clear();
         for period in &mut self.come {
             period.hidden = true;
         }
@@ -123,6 +126,7 @@ impl ShownItems {
         Some(SourcedItem {
             source: None,
             hidden: false,
+            sources: Vec::new(),
             item: StationItem::RxFrequencyEmptied(RxFrequencyEmptied),
         })
     }
@@ -147,16 +151,19 @@ impl ShownItems {
             // The first source has begun, also where its NewSource is not given.
             self.source = self.source.max(1);
         }
-        let (period_source, hidden) = match &item {
+        let (period_source, hidden, keys) = match &item {
             StationItem::RankedList(list) => {
+                let of_list = list.ranked_messages.iter();
+                let keys = of_list.map(|message| self.key_in_list(message)).collect();
                 let period = self.comes(list.period_decoded.period_start_ms, Some(list));
-                (period.source, period.hidden)
+                (period.source, period.hidden, keys)
             }
-            _ => (self.source, false),
+            _ => (self.source, false, Vec::new()),
         };
         let sourced = SourcedItem {
             source: counted.then_some(self.source),
             hidden,
+            sources: keys.iter().map(|key| key.source).collect(),
             item,
         };
         match &sourced.item {
@@ -168,7 +175,9 @@ impl ShownItems {
             StationItem::DecodedMessage(message) if message.for_rx_frequency => self.row(&sourced),
             StationItem::SentMessage(_) => self.row(&sourced),
             StationItem::RankedMessage(ranked) => self.ranked(ranked, &sourced),
-            StationItem::RankedList(list) => self.list(list, &sourced, period_source),
+            StationItem::RankedList(list) => {
+                return Some(self.list(list, &keys, &sourced, period_source));
+            }
             _ => {}
         }
         Some(sourced)
@@ -178,9 +187,9 @@ impl ShownItems {
     /// RankedMessage by itself, and gives the period it is of.
     fn comes(&mut self, start_ms: i64, list: Option<&RankedList>) -> &Come {
         let source = self.source;
-        // Ranking gives the latest RankedList again, without its RankedMessages once the source it
-        // was heard in has ended.
-        let is_empty = list.is_some_and(|list| list.ranked_messages.is_empty());
+        // Ranking gives the latest RankedList again, without the messages of its period once the
+        // source it was heard in has ended.
+        let is_empty = list.is_some_and(has_callers_alone);
         // The source that counts is the latest, so its own period comes before those of earlier ones.
         let known = self.come.iter().rposition(|period| {
             period.start_ms == start_ms && (period.source == source || (is_empty && period.listed))
@@ -210,7 +219,8 @@ impl ShownItems {
     }
 
     fn ranked(&mut self, message: &RankedMessage, item: &SourcedItem) {
-        let key = self.hold(message, item.clone(), true);
+        let key = key_in(self.source, message);
+        self.hold(key, item.clone(), true);
         let start_ms = message.decoded_message.period_start_ms;
         if self.comes(start_ms, None).hidden {
             return;
@@ -237,20 +247,33 @@ impl ShownItems {
         }
     }
 
-    /// Keeps the RankedList with the period of its start and `period_source`.
-    fn list(&mut self, list: &RankedList, item: &SourcedItem, period_source: u64) {
-        for message in &list.ranked_messages {
+    /// Keeps the RankedList with the period of its start and `period_source`, and gives it as it is
+    /// shown. `keys`: of its RankedMessages, in their order.
+    fn list(
+        &mut self,
+        list: &RankedList,
+        keys: &[RankedMessageRef],
+        item: &SourcedItem,
+        period_source: u64,
+    ) -> SourcedItem {
+        let keyed = || keys.iter().copied().zip(&list.ranked_messages);
+        self.callers = keyed()
+            .filter(|(_, message)| !item.hidden && is_caller(message))
+            .map(|(key, message)| (key, message.clone()))
+            .collect();
+        for (key, message) in keyed() {
             let alone = SourcedItem {
-                source: item.source,
+                source: Some(key.source),
                 hidden: false,
+                sources: Vec::new(),
                 item: StationItem::RankedMessage(Box::new(message.clone())),
             };
-            self.hold(message, alone, false);
+            self.hold(key, alone, false);
         }
         if item.hidden {
             self.periods.retain(|period| period.list.is_none());
             self.hidden_list = Some(item.clone());
-            return;
+            return item.clone();
         }
         self.hidden_list = None;
         let start_ms = list.period_decoded.period_start_ms;
@@ -259,9 +282,10 @@ impl ShownItems {
             .iter()
             .position(|period| period.source == period_source && period.start_ms == start_ms);
         if let Some(before) = known.and_then(|at| self.periods[at].list.as_mut()) {
-            *before = with_rows_of(before, item);
+            let latest = with_rows_of(before, item);
+            *before = latest.clone();
             self.keep_last_received();
-            return;
+            return latest;
         }
         let ranked = known.map_or_else(Vec::new, |at| self.periods.remove(at).ranked);
         let come = Period {
@@ -275,6 +299,23 @@ impl ShownItems {
         self.periods
             .insert(waits.unwrap_or(self.periods.len()), come);
         self.keep_last_received();
+        item.clone()
+    }
+
+    /// The key of a RankedMessage of a RankedList: a caller can have been heard in an earlier source,
+    /// under whose number another message stands in this one.
+    fn key_in_list(&self, message: &RankedMessage) -> RankedMessageRef {
+        let key = key_in(self.source, message);
+        let is_held =
+            |key: &RankedMessageRef| match self.ranked.get(key).map(|held| &held.item.item) {
+                Some(StationItem::RankedMessage(held)) => is_same_message(held, message),
+                _ => false,
+            };
+        if is_held(&key) {
+            return key;
+        }
+        let mut earlier = (1..self.source).rev().map(|source| key_in(source, message));
+        earlier.find(is_held).unwrap_or(key)
     }
 
     /// Keeps of the periods with a RankedList the last, and where the station transmitted in it the
@@ -298,18 +339,10 @@ impl ShownItems {
         self.periods = kept;
     }
 
-    fn hold(
-        &mut self,
-        message: &RankedMessage,
-        item: SourcedItem,
-        by_itself: bool,
-    ) -> RankedMessageRef {
-        let key = RankedMessageRef {
-            source: self.source,
-            message_number: message.decoded_message.message_number,
-            dxpedition_addressee: message.dxpedition_addressee,
-        };
-        self.next_number = self.next_number.max(key.message_number as usize + 1);
+    fn hold(&mut self, key: RankedMessageRef, item: SourcedItem, by_itself: bool) {
+        if key.source == self.source {
+            self.next_number = self.next_number.max(key.message_number as usize + 1);
+        }
         let before = self.ranked.remove(&key).and_then(|held| held.by_itself);
         let by_itself = if by_itself {
             let place = before.map_or(self.came_by_themselves, |before| before.place);
@@ -325,13 +358,14 @@ impl ShownItems {
         if self.ranked.len() > RANKED_HELD {
             self.let_go();
         }
-        key
     }
 
     fn let_go(&mut self) {
         let periods = self.periods.iter().flat_map(|period| &period.ranked);
         let rows = self.rows.iter().flat_map(|row| self.ranked_of(row));
-        let shown: HashSet<RankedMessageRef> = periods.copied().chain(rows).collect();
+        let callers = self.callers.iter().map(|(key, _)| *key);
+        let shown: HashSet<RankedMessageRef> =
+            periods.copied().chain(rows).chain(callers).collect();
         let (source, next_number) = (self.source, self.next_number);
         self.ranked.retain(|key, _| {
             shown.contains(key)
@@ -397,6 +431,11 @@ impl ShownItems {
             .filter(|_| named.source == self.source)
     }
 
+    pub(super) fn listed_caller(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
+        let mut callers = self.callers.iter();
+        callers.find_map(|(key, message)| (*key == named).then_some(message))
+    }
+
     pub(super) fn ranked_message_of_any_source(
         &self,
         named: RankedMessageRef,
@@ -408,17 +447,75 @@ impl ShownItems {
     }
 }
 
-/// The latest RankedList of a period; where it came without a RankedMessage, with those of the one
-/// kept before and their source, by which a page finds their rows.
+fn key_in(source: u64, message: &RankedMessage) -> RankedMessageRef {
+    RankedMessageRef {
+        source,
+        message_number: message.decoded_message.message_number,
+        dxpedition_addressee: message.dxpedition_addressee,
+    }
+}
+
+fn is_same_message(one: &RankedMessage, other: &RankedMessage) -> bool {
+    let (one, other) = (&one.decoded_message, &other.decoded_message);
+    one.period_start_ms == other.period_start_ms && one.content == other.content
+}
+
+/// Whether ranking put it in the group on top ('CL-039-40').
+fn is_caller(message: &RankedMessage) -> bool {
+    message.result_kind == Some(RankingResultKind::CallsOwnCallsign)
+}
+
+/// Whether the list has nothing but callers, or nothing at all.
+fn has_callers_alone(list: &RankedList) -> bool {
+    list.ranked_messages.iter().all(is_caller)
+}
+
+/// The latest RankedList of a period; where it came with callers alone, with the other rows of the
+/// one kept before below them, and the source of these. A caller of that one who waits no more
+/// stands among those without a rank ('CL-010-09').
 fn with_rows_of(before: &SourcedItem, latest: &SourcedItem) -> SourcedItem {
     let mut kept = latest.clone();
-    if let (StationItem::RankedList(before_list), StationItem::RankedList(list)) =
+    let (StationItem::RankedList(before_list), StationItem::RankedList(list)) =
         (&before.item, &mut kept.item)
-    {
-        if list.ranked_messages.is_empty() && !before_list.ranked_messages.is_empty() {
-            list.ranked_messages = before_list.ranked_messages.clone();
-            kept.source = before.source;
-        }
+    else {
+        return kept;
+    };
+    let start_ms = list.period_decoded.period_start_ms;
+    let rows = before.sources.iter().zip(&before_list.ranked_messages);
+    let of_period: Vec<&RankedMessage> = rows
+        .filter(|(source, _)| Some(**source) == before.source)
+        .map(|(_, message)| message)
+        .filter(|message| message.decoded_message.period_start_ms == start_ms)
+        .collect();
+    let Some(source) = before.source.filter(|_| !of_period.is_empty()) else {
+        return kept;
+    };
+    if !has_callers_alone(list) {
+        return kept;
     }
+    let still_wait: HashSet<RankedMessageRef> = kept
+        .sources
+        .iter()
+        .zip(&list.ranked_messages)
+        .map(|(source, message)| key_in(*source, message))
+        .collect();
+    let rows = || {
+        let others = of_period.iter().copied();
+        others.filter(|message| !still_wait.contains(&key_in(source, message)))
+    };
+    let ranked = rows().filter(|message| message.rank.is_some() && !is_caller(message));
+    let left = rows().filter(|message| is_caller(message));
+    let unranked = rows().filter(|message| message.rank.is_none());
+    list.ranked_messages.extend(ranked.cloned());
+    list.ranked_messages
+        .extend(left.map(|message| RankedMessage {
+            rank: None,
+            result_kind: None,
+            why: None,
+            ..message.clone()
+        }));
+    list.ranked_messages.extend(unranked.cloned());
+    kept.sources.resize(list.ranked_messages.len(), source);
+    kept.source = Some(source);
     kept
 }

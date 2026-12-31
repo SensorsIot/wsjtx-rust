@@ -46,10 +46,10 @@ pub use operating_system::OperatingSystemRandom;
 pub use part::{speaks_to, QSOSeams, QSO};
 pub use port::{
     CQAnswered, CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
-    FoxVerificationQuery, FoxVerificationResult, HaltQSO, KeptCallsign, LeaveCount, LeaveReason,
-    Leaving, LogHandover, Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd,
+    FoxVerificationQuery, FoxVerificationResult, HaltQSO, LeaveCount, LeaveReason, Leaving,
+    LogHandover, Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd,
     QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal,
-    StartRefused, TransmissionStarted,
+    StartRefused, TransmissionStarted, WaitingCaller,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,

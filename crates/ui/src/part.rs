@@ -3,8 +3,8 @@
 //! its owner ('CL-010-16').
 //!
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
-//! came. While Auto is on, a StationUI holds back a CQ and Free ('CL-039-35') and gives two requests
-//! at a Halt QSO ('CL-037-04'). A call returns at once and waits for no owner.
+//! came. While Auto is on, a StationUI holds back a CQ and Free ('CL-039-35'). A call returns at once
+//! and waits for no owner.
 
 mod shown;
 
@@ -12,7 +12,6 @@ use crate::flows::{ShackAct, ShackValue, StationAct, StationItem, StationValue};
 use crate::port::{ActAnswer, ActId, RankedMessageRef};
 use shown::ShownItems;
 use std::collections::BTreeMap;
-use wsjt_rust_auto::DropNextStation;
 use wsjt_rust_ranking::RankedMessage;
 use wsjt_rust_shacktime::CurrentTimeMs;
 
@@ -49,6 +48,9 @@ pub struct SourcedItem {
     /// The item is a RankedList of a period that a change of the band ('CL-057-04') or of the
     /// OperatingMode ('CL-057-03') has hidden: Band Activity does not show it, its tally counts.
     pub hidden: bool,
+    /// Of a RankedList the source of each of its RankedMessages, in their order: a caller can have
+    /// been heard in an earlier one ('CL-010-55'). Empty for every other item.
+    pub sources: Vec<u64>,
     /// The item.
     pub item: StationItem,
 }
@@ -116,9 +118,6 @@ pub struct StationUI {
     /// The values given so far, by their place in the list.
     values: BTreeMap<usize, StationValue>,
     items: ShownItems,
-    /// The Halt QSO whose DropNextStation is not answered yet: the act has the answer of its
-    /// HaltQSO alone.
-    halting: Option<ActId>,
 }
 
 impl StationUI {
@@ -128,7 +127,6 @@ impl StationUI {
             seams,
             values: BTreeMap::new(),
             items: ShownItems::default(),
-            halting: None,
         }
     }
 
@@ -180,12 +178,6 @@ impl StationUI {
             self.seams.links.act_answer(id, ActAnswer::Given);
             return;
         }
-        if self.is_auto_on() && matches!(act, StationAct::HaltQso(_)) {
-            // Before the HaltQSO, at whose end Auto would call the next station ('CL-037-04').
-            self.halting = Some(id);
-            let drop_next = StationAct::DropNextStation(DropNextStation);
-            self.seams.owners.request(id, drop_next);
-        }
         self.seams.owners.request(id, act);
     }
 
@@ -196,9 +188,6 @@ impl StationUI {
 
     /// The owner of an act answers it.
     pub fn act_answered(&mut self, id: ActId, answer: ActAnswer) {
-        if self.halting.take_if(|halting| *halting == id).is_some() {
-            return;
-        }
         self.seams.links.act_answer(id, answer);
     }
 
@@ -211,8 +200,8 @@ impl StationUI {
     ///    with its RankedMessages, also those of a hidden period;
     /// 3. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
     ///    the one whose RankedList has not come yet, of each its RankedMessages as ranking last gave
-    ///    them by themselves and after them its RankedList, which has the RankedMessages and the
-    ///    source of the last one with any where the latest came without.
+    ///    them by themselves and after them its RankedList, which has the rows of the last one with
+    ///    any where the latest came without, below the callers of the latest.
     ///
     /// Each item stands there once: a RankedMessage that has come with its row does not come again
     /// with its period. Two RankedMessages are the same where `source`, `message_number` and
@@ -228,8 +217,14 @@ impl StationUI {
         self.items.ranked_message(named)
     }
 
-    /// The same also of an earlier source, whose rows the lists still show: for the station Auto lets
-    /// wait while receive is not ready ('CL-003-08').
+    /// The RankedMessage of a caller of the newest RankedList, whatever the period and the source of
+    /// his message ('CL-003-08').
+    pub fn listed_caller(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
+        self.items.listed_caller(named)
+    }
+
+    /// The RankedMessage last given under the reference, also of an earlier source: what the journal
+    /// names.
     pub fn ranked_message_of_any_source(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         self.items.ranked_message_of_any_source(named)
     }

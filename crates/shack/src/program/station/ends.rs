@@ -4,7 +4,7 @@ use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use wsjt_rust_auto::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
+use wsjt_rust_auto::{AutoStart, WaitReason};
 use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso::{
     CQAnswered, HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOFinished, QSOInLogAlready,
@@ -31,9 +31,9 @@ use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 /// ranking as it writes its neighbours' definitions.
 mod ranking {
     pub use wsjt_rust_ranking::band_picture::DecodedMessage;
-    pub use wsjt_rust_ranking::qso::{Activity, KeptCallsign, Leaving};
+    pub use wsjt_rust_ranking::qso::{Activity, Leaving, WaitingCaller};
     pub use wsjt_rust_ranking::settings::*;
-    pub use wsjt_rust_ranking::shack_log::ShackLogRecord;
+    pub use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
     pub use wsjt_rust_ranking::{RankedList, RankedMessage};
 }
 
@@ -79,14 +79,19 @@ impl Ends {
         Context::read(&self.0.band_picture, BandPicture::psk_spots_in_use).unwrap_or(false)
     }
 
-    /// StartPort::qsoActive, which an answer to a repeat of the station logged last does not raise.
+    /// StartPort::qsoActive.
     fn qso_in_progress(&self) -> bool {
         Context::read(&self.0.qso, QSO::qso_in_progress).unwrap_or(false)
     }
 
-    fn call_station(&self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
+    fn call_station(
+        &self,
+        received_message: ranking::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
         let call_station = CallStation {
             received_message: received_message.convert(),
+            chosen_by_operator,
         };
         Context::call(&self.0.qso, |qso| qso.call_station(call_station))
     }
@@ -622,10 +627,6 @@ impl wsjt_rust_ranking::BandPictureSeam for Ends {
     fn heard_by(&self) -> Vec<String> {
         self.heard_by()
     }
-
-    fn sending_psk_spots(&self) -> Vec<String> {
-        self.sending_psk_spots()
-    }
 }
 
 impl wsjt_rust_ranking::WorkedBeforeSeam for Ends {
@@ -665,10 +666,15 @@ impl wsjt_rust_ranking::StationSeam for Ends {
             .convert()
     }
 
-    fn kept_callsigns(&self) -> Vec<ranking::KeptCallsign> {
-        Context::read(&self.0.qso, QSO::kept_callsigns)
+    fn waiting_callers(&self) -> Vec<ranking::WaitingCaller> {
+        Context::read(&self.0.qso, QSO::waiting_callers)
             .unwrap_or_default()
             .convert()
+    }
+
+    fn station_logged_last(&self) -> Option<ranking::StationLoggedLast> {
+        let log = self.0.shared.log.read();
+        log.station_logged_last.clone().convert()
     }
 
     fn callsign_callable(&self, other_callsign: &str) -> bool {
@@ -975,21 +981,15 @@ impl wsjt_rust_auto::JournalSeam for Ends {
     fn auto_start(&mut self, auto_start: AutoStart) {
         self.0.note(journal::auto_start(&auto_start));
     }
-
-    fn next_station_waits(&mut self, next_station_waits: NextStationWaits) {
-        self.0
-            .note(journal::next_station_waits(&next_station_waits));
-    }
-
-    fn next_station_dropped(&mut self, next_station_dropped: NextStationDropped) {
-        self.0
-            .note(journal::next_station_dropped(&next_station_dropped));
-    }
 }
 
 impl wsjt_rust_auto::QsoSeam for Ends {
-    fn call_station(&mut self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
-        Ends::call_station(self, received_message)
+    fn call_station(
+        &mut self,
+        received_message: ranking::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
+        Ends::call_station(self, received_message, chosen_by_operator)
     }
 
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
@@ -998,10 +998,6 @@ impl wsjt_rust_auto::QsoSeam for Ends {
 
     fn qso_active(&self) -> bool {
         self.qso_in_progress()
-    }
-
-    fn answer_waiting(&self) -> bool {
-        Context::read(&self.0.qso, QSO::answer_waiting).unwrap_or(false)
     }
 
     fn tx_offset_kept(&self) -> bool {
@@ -1102,8 +1098,12 @@ impl wsjt_rust_auto::StationSeam for Ends {
 }
 
 impl wsjt_rust_manualselector::QsoSeam for Ends {
-    fn call_station(&mut self, received_message: ranking::DecodedMessage) -> Option<StartRefused> {
-        Ends::call_station(self, received_message)
+    fn call_station(
+        &mut self,
+        received_message: ranking::DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused> {
+        Ends::call_station(self, received_message, chosen_by_operator)
     }
 
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {

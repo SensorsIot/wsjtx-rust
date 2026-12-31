@@ -8,6 +8,7 @@ use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso as qso;
 use wsjt_rust_receive as receive;
 use wsjt_rust_settings as settings;
+use wsjt_rust_shacklog as shack_log;
 use wsjt_rust_shacktime as shack_time;
 
 /// The definitions of ranking's neighbours, as ranking writes them.
@@ -16,6 +17,7 @@ mod ranking {
     pub use wsjt_rust_ranking::qso::*;
     pub use wsjt_rust_ranking::receive::*;
     pub use wsjt_rust_ranking::settings::*;
+    pub use wsjt_rust_ranking::shack_log::StationLoggedLast;
 }
 
 /// Gives the value as another crate writes it.
@@ -34,7 +36,16 @@ macro_rules! same {
     };
 }
 
-same!(bool, u8, u32, i32, i64, f64, String);
+same!(
+    bool,
+    u8,
+    u32,
+    i32,
+    i64,
+    f64,
+    String,
+    settings::OperatingMode
+);
 
 // The settings hold every number as Integer; those the readers narrow are in a range the settings
 // have checked, so the limits of the type are never reached.
@@ -180,11 +191,13 @@ convert_period!(receive => band_picture, band_picture => ranking);
 
 convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 
-convert_struct!(qso::KeptCallsign => ranking {
-    callsign, was_logged, answers, grid_locator,
-});
+convert_struct!(qso::WaitingCaller => ranking { callsign, received_message });
 convert_struct!(qso::Leaving => ranking { other_callsign, leave_reason });
 convert_enum!(qso::LeaveReason => ranking { Repetitions, TxChangesUsed, WorksAnother });
+
+convert_struct!(shack_log::StationLoggedLast => ranking {
+    callsign, band, operating_mode, grid_locator,
+});
 
 // What ranking reads of the settings.
 convert_struct!(settings::OperatingStrategy => ranking {

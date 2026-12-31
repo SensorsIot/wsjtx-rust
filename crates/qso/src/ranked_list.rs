@@ -24,16 +24,19 @@ pub fn sender(message: &DecodedMessage) -> Option<String> {
     }
 }
 
-/// The decoded messages a station sent in a list; both RankedMessages of a DXpedition message give
-/// it.
+/// The decoded messages a station sent in the period of a list, without one of an earlier period by
+/// which it waits; both RankedMessages of a DXpedition message give it.
 pub fn messages_of<'a>(
     list: &'a RankedList,
     callsign: &'a str,
 ) -> impl Iterator<Item = &'a DecodedMessage> + 'a {
+    let start_ms = list.period_decoded.period_start_ms;
     list.ranked_messages
         .iter()
         .map(|ranked| &ranked.decoded_message)
-        .filter(move |message| sender(message).as_deref() == Some(callsign))
+        .filter(move |message| {
+            message.period_start_ms == start_ms && sender(message).as_deref() == Some(callsign)
+        })
 }
 
 /// The order of two ranked results under a contest ('CL-063-04'). That the stronger of two callers

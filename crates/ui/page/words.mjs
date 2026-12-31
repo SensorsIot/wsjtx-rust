@@ -205,17 +205,6 @@ const WORDS = {
     off_band: "the band is not one of the selection",
     no_qso_exchange: "no QSO exchange given",
   },
-  /** Why the call of the next station began nothing. */
-  start_refusal: {
-    receive_not_ready: "the station does not receive",
-    slice_not_live: "the receiver is not ready",
-    callsign_or_grid_unusable: "callsign or grid locator not usable",
-    station_not_callable: "the message names no station that can be called",
-    already_logged: "the QSO with this station is complete and in the log",
-    no_qso_exchange: "no QSO exchange given",
-    contest_serial_too_high: "the contest serial is higher than the messages can carry",
-    callsigns_not_sendable: "the messages of this activity cannot carry these callsigns",
-  },
   udp_conditions: {
     socket_unavailable: "no socket to it",
     send_failed: "the sending failed",

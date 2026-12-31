@@ -1,4 +1,18 @@
-//! WsjtRustShackLog: the definitions that cross Ranking::workedBeforePort.
+//! WsjtRustShackLog: the definitions that cross Ranking::workedBeforePort, and the station logged
+//! last.
+
+use crate::settings::OperatingMode;
+
+/// The other station of the last QSO in the present callsign log ('CL-010-51').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct StationLoggedLast {
+    pub callsign: String,
+    pub band: String,
+    pub operating_mode: OperatingMode,
+    /// The first four characters of the grid locator he is logged last for; None: he is it for
+    /// every one.
+    pub grid_locator: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ShackLogRecord {

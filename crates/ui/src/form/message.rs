@@ -241,10 +241,10 @@ fn start_refused(reason: StartRefusal) -> (&'static str, &'static str) {
             "receiveNotReady",
             "Nothing was started: the station does not receive. Start again once it does.",
         ),
-        StartRefusal::AlreadyLogged => (
-            "alreadyLogged",
-            "Nothing was started: the QSO with this station is complete and in the log. Choose \
-             another.",
+        StartRefusal::NothingToAnswer => (
+            "nothingToAnswer",
+            "Nothing was started: this station has said 73 to you, which needs no answer. Choose \
+             another, or wait until it calls again.",
         ),
     }
 }

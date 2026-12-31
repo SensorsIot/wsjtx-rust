@@ -34,16 +34,27 @@ where the Fox tells you to. The button works at every time, also while Auto is o
 
 Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, the program works
 it by itself,** also when the answer comes right after the last call. If several stations answer, it takes the
-strongest. If you double-click another station, that one comes first. After the QSO nothing more is sent by
-itself: press **CQ** again. If nobody answers, the program stops after a number of calls.
+strongest and then works the others one after the other, until nobody waits any more. If you double-click a
+station, that one comes first. After that nothing more is sent by itself: press **CQ** again. If nobody answers,
+the program stops after a number of calls.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
 button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
 button is no longer filled; **Halt QSO** then still stops the program from answering who calls you. While Auto is
 on, the button only shows the CQ; **Halt QSO** ends it.
 
-If several stations call you, the strongest stands on top in **Band Activity**, whatever the strategy, the contest or
-the band. A station that calls you while no CQ runs waits for your double-click, unless [Auto](#let-auto-work) is on.
+## Stations that call you
+
+Who calls you stands on top in **Band Activity**, the strongest first, whatever the strategy, the contest or the
+band. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
+edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when you change the
+band or the mode. Who calls you while no CQ runs waits for your double-click, unless [Auto](#let-auto-work) is on.
+
+The last message of a station decides what it gets. If it did not hear your RR73 and repeats its report, it gets
+RR73 again, also while the QSO is in the log already; that makes no second entry. If a station you are working sends
+nothing new and somebody else waits, Auto calls the one who waits, and so does the program after your **CQ**. The first
+one is answered as soon as it is heard again and its turn comes. A station whose last message to you is 73 needs no
+answer: a double-click on it starts nothing, and the page says so.
 
 ## Let Auto work
 
@@ -53,8 +64,8 @@ program chooses stations and works one after the other, without you.
 While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode and strategy are switched off. Switch Auto
 off to use them. Auto also chooses where to transmit, and only **Tx=Rx** lets you put it elsewhere.
 
-If you double-click a station while Auto is on, that station comes next; a QSO in which the other station has
-answered is finished first. The page shows it as **Next**, and **Cancel** drops it.
+If you double-click a station while Auto is on, that station is called at once, also when a QSO is running. Auto then
+goes on by itself.
 
 Press **Auto on** to switch it off. That does not break off the QSO that is running.
 
@@ -65,7 +76,7 @@ contests and awards do not allow automatic contacts.
 
 | Button | What it does |
 | --- | --- |
-| **Halt QSO** | Ends the QSO of this station and drops the next one. A transmission on the air runs to its end. Auto stays on and goes on with another station. |
+| **Halt QSO** | Ends the QSO of this station. A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, when you double-click it, or when it calls after the time **Retry after minutes** of the strategy or contest. The same holds for a station the program gave up. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
 After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the

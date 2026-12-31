@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
-use wsjt_rust_auto::{NextStation, WaitReason};
+use wsjt_rust_auto::WaitReason;
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing, SpotReceiver};
 use wsjt_rust_qso::{
     FoxCheckResult, FoxVerificationResult, LeaveCount, LeaveReason, Leaving, Message,
@@ -814,10 +814,6 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         N::TxChoice => V::TxChoice(number(v).map(|tx_offset_hz| TxChoice {
             tx_offset_hz,
             level_db: None,
-        })),
-        N::NextStation => V::NextStation(text(v, "call").map(|callsign| NextStation {
-            callsign,
-            start_refusal: None,
         })),
         N::UdpConditions => V::UdpConditions(each(v, "address", |address| UDPTargetCondition {
             address,
@@ -1687,6 +1683,7 @@ impl<'a> Play<'a> {
                 let row = wsjt_rust_ui::SourcedItem {
                     source: None,
                     hidden: false,
+                    sources: Vec::new(),
                     item: Station::row(detailed),
                 };
                 let change = UiChange::StationItem(station.letter, row);

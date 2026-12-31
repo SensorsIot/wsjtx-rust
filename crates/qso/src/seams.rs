@@ -140,9 +140,10 @@ pub trait ControlsSeam {
 /// QSO::journalPort (QSOJournalPort).
 pub trait JournalSeam {
     /// QSOJournalPort::qsoFinished: one at each end of a QSO or a CQ, also at one by a start in its
-    /// place ('CL-010-50').
+    /// place, and one more where an interrupted QSO completes while it is not the one in progress
+    /// ('CL-010-50').
     fn qso_finished(&mut self, qso_finished: QSOFinished);
-    /// QSOJournalPort::cqAnswered: one for each call by 'CL-010-54'. The QSOFinished of the CQ it
+    /// QSOJournalPort::cqAnswered: one for each call by 'CL-010-54'. The QSOFinished of what it
     /// ends comes before it.
     fn cq_answered(&mut self, cq_answered: CQAnswered);
 }

@@ -6,6 +6,8 @@ use wsjt_rust_bandpicture::DecodedMessage;
 pub struct CallStation {
     /// receivedMessage, with the fields by which 'CL-010-02' classes it.
     pub received_message: DecodedMessage,
+    /// False for Auto's own choice: only the operator's begins the counts anew ('CL-010-44').
+    pub chosen_by_operator: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,21 +26,20 @@ pub enum StartRefusal {
     CallsignOrGridUnusable,
     HoundCallsNoCq,
     StationNotCallable,
-    AlreadyLogged,
+    /// His last message is a 73 to the shack.
+    NothingToAnswer,
     NoQsoExchange,
     ContestSerialTooHigh,
     CallsignsNotSendable,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct KeptCallsign {
+/// WsjtRustQSO::WaitingCaller: a station that waits for an answer ('CL-010-55').
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitingCaller {
     pub callsign: String,
-    /// He is the station logged last; else his QSO ended unlogged and can go on.
-    pub was_logged: bool,
-    /// answers; None while was_logged is false.
-    pub answers: Option<u32>,
-    /// gridLocator, that of his StationLoggedLast; None while was_logged is false.
-    pub grid_locator: Option<String>,
+    /// His last message, which needs the answer. The QSO keeps it itself: the band picture clears
+    /// its messages with each source.
+    pub received_message: DecodedMessage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -86,6 +87,9 @@ pub struct QSOInLogAlready {
 pub struct QSOCounts {
     pub has_progressed: bool,
     pub last_list_progressed: bool,
+    /// His period after the newest transmission to him brought nothing new ('CL-010-02'); false
+    /// before that transmission.
+    pub nothing_new: bool,
     /// True at once, from the decoded message on that answers, before the list of its period.
     pub has_answered: bool,
     pub unanswered_calls: i64,
@@ -132,25 +136,26 @@ pub enum QSOEndCause {
     ActivityChanged,
     /// A start took its place.
     NewStart,
-    /// The call to a station that answers the CQ took its place ('CL-010-54').
+    /// The call to a waiting caller after a CQ took its place ('CL-010-54').
     CqAnswered,
+    /// His 73 came before the QSO was complete.
+    SignedOff,
 }
 
-/// WsjtRustQSO::CQAnswered: a call to a station that answers a CQ, made without a start
+/// WsjtRustQSO::CQAnswered: a call to a waiting caller after a CQ, made without a start
 /// ('CL-010-54') and accepted or refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CQAnswered {
     pub other_callsign: String,
     /// Absent for an accepted call.
     pub start_refusal: Option<StartRefusal>,
-    /// The call answered a repeat of the station logged last, without opening a QSO.
-    pub answers_repeat: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogHandover {
     HandedOver,
-    /// It completed with the station logged last: the controls get `QSOInLogAlready` instead.
+    /// It was complete and gave no record: a QSO with the station logged last, of which the controls
+    /// get `QSOInLogAlready`, or a further answer in a logged QSO.
     LoggedAlready,
     NotCompleted,
 }

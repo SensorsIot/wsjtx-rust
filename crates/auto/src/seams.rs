@@ -8,24 +8,25 @@ use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
-use crate::port::{AutoStart, NextStationDropped, NextStationWaits, WaitReason};
+use crate::port::{AutoStart, WaitReason};
 
 /// Auto::startPort (WsjtRustQSO::StartPort). Read the result as soon as the start returns.
-/// An accepted call that answers a repeat leaves qsoActive false and makes answerWaiting true
-/// ('CL-010-42').
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen; gives the StartPort::startRefused that answers it, where one does.
-    fn call_station(&mut self, received_message: DecodedMessage) -> Option<StartRefused>;
+    fn call_station(
+        &mut self,
+        received_message: DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused>;
     /// StartPort::startCQ; gives the StartPort::startRefused that answers it, where one does.
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
     fn qso_active(&self) -> bool;
-    fn answer_waiting(&self) -> bool;
     /// StartPort::txOffsetKept: the operator's Tx=Rx holds the Tx offset ('CL-010-53').
     fn tx_offset_kept(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
-    /// The QSO judges the list first so an answer on this list protects the QSO ('CL-039-22').
+    /// As the QSO has judged the list Auto takes ('CL-039-22').
     fn qso_counts(&self) -> Option<QSOCounts>;
 }
 
@@ -85,8 +86,6 @@ pub trait JournalSeam {
     /// waits for nothing does not come.
     fn wait_reason_changed(&mut self, wait_reason: Option<WaitReason>);
     fn auto_start(&mut self, auto_start: AutoStart);
-    fn next_station_waits(&mut self, next_station_waits: NextStationWaits);
-    fn next_station_dropped(&mut self, next_station_dropped: NextStationDropped);
 }
 
 /// The attributes of StationSeam whose changes Auto is told. It reads the others when it takes a

@@ -9,6 +9,7 @@ use crate::counts::Counts;
 use crate::dialogue::Dialogue;
 use crate::limits::{busy_other_station_limits, hound_limits};
 use crate::messages::{self, skips_tx1, Basis, Number, Own, Text};
+use crate::port::LogHandover;
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 
 /// The counted messages remembered. A message comes a second time within the runs of the decoder
@@ -51,9 +52,22 @@ impl Step {
         }
     }
 
+    /// The reply rule ('CL-010-02'): the answer to a message to the shack's callsign outside the
+    /// Hound; None: it gets none. `has_his_report`: his signal report or QSO exchange has come.
+    pub fn answering(class: Class, has_his_report: bool) -> Option<Self> {
+        match class {
+            Class::Grid | Class::Other => Some(Self::SignalReport),
+            Class::Report => Some(Self::RogerSignalReport),
+            Class::RogerReport => Some(Self::Rogers),
+            Class::Rogers if has_his_report => Some(Self::Signoff),
+            Class::Rogers => Some(Self::SignalReport),
+            Class::Signoff => None,
+        }
+    }
+
     /// The state of the first message of a start with a station, by what its received message says
     /// to the shack's callsign; None: it is not to it.
-    pub fn of_start(activity: Activity, said: Option<&Said>) -> Self {
+    pub fn of_start(activity: Activity, said: Option<&Said>, has_his_report: bool) -> Self {
         let class = said.map(|said| said.class(activity));
         if activity == Activity::Hound {
             return match class {
@@ -64,29 +78,19 @@ impl Step {
         match class {
             None if skips_tx1(activity) => Self::SignalReport,
             None => Self::Replying,
-            Some(Some(Class::Report)) => Self::RogerSignalReport,
-            Some(Some(Class::RogerReport)) => Self::Rogers,
-            Some(Some(Class::Rogers | Class::Signoff)) => Self::Signoff,
-            Some(Some(Class::Grid | Class::Other) | None) => Self::SignalReport,
+            Some(class) => class
+                .and_then(|class| Self::answering(class, has_his_report))
+                .unwrap_or(Self::SignalReport),
         }
     }
 
     /// Where a counted message takes the QSO when no Hound runs; the same step: it stays.
-    pub fn after(self, class: Class) -> Self {
+    pub fn after(self, class: Class, has_his_report: bool) -> Self {
         // WSJT-X lets the operator choose each message with Auto Seq off. Here the operator
         // chooses the station. There is no message selector, so each reply follows the decode.
         match (class, self) {
             (_, Self::Calling) | (Class::Other, _) => self,
-            (Class::Grid, _) => Self::SignalReport,
-            (Class::Report, _) => Self::RogerSignalReport,
-            (Class::RogerReport, _) => Self::Rogers,
-            // In WSJT-X a plain 73 at RogerReport can leave Tx3 repeating until the watchdog
-            // stops it, and one at Rogers can request logging before Tx4 has gone out. We have
-            // his report and he lacks our acknowledgement, so send one 73 to close the exchange.
-            (Class::Rogers, _) | (Class::Signoff, Self::RogerSignalReport | Self::Rogers) => {
-                Self::Signoff
-            }
-            (Class::Signoff, _) => self,
+            _ => Self::answering(class, has_his_report).unwrap_or(self),
         }
     }
 }
@@ -187,6 +191,12 @@ pub struct Active {
     counted_period: Option<CountedPeriod>,
     pub exchange_sent: Option<QSOExchange>,
     pub exchange_rcvd: Option<QSOExchange>,
+    /// He has sent R and report, which says that he has the shack's, also where a former run of the
+    /// program sent it.
+    he_has_report: bool,
+    /// What the log handover gave once the QSO was complete; `LoggedAlready` from the start where it
+    /// only answers him in a logged QSO. It gives no further record.
+    pub logged: Option<LogHandover>,
     pub started_ms: i64,
     first_sent_ms: Option<i64>,
     first_tx2_ms: Option<i64>,
@@ -228,6 +238,8 @@ impl Active {
             counted_period: None,
             exchange_sent: None,
             exchange_rcvd: None,
+            he_has_report: false,
+            logged: None,
             started_ms: now_ms,
             first_sent_ms: None,
             first_tx2_ms: None,
@@ -252,15 +264,37 @@ impl Active {
         self.dialogue.follow(earlier.dialogue);
         self.exchange_sent = self.exchange_sent.take().or(earlier.exchange_sent);
         self.exchange_rcvd = earlier.exchange_rcvd;
+        self.he_has_report = earlier.he_has_report;
         self.started_ms = earlier.started_ms;
         self.first_sent_ms = earlier.first_sent_ms.or(self.first_sent_ms);
         self.first_tx2_ms = earlier.first_tx2_ms.or(self.first_tx2_ms);
         self.first_tx3_ms = earlier.first_tx3_ms.or(self.first_tx3_ms);
     }
 
-    /// Whether it has counted no message yet.
-    pub fn has_counted_none(&self) -> bool {
-        self.counted.is_empty()
+    /// He begins a new QSO after the logged one: nothing exchanged in that one enters it.
+    pub fn begin_anew(&mut self, message: &DecodedMessage, now_ms: i64) {
+        self.logged = None;
+        self.exchange_sent = None;
+        self.exchange_rcvd = None;
+        self.he_has_report = false;
+        self.serial_sent = None;
+        self.report_db = within_report_range(message.snr_db);
+        self.started_ms = now_ms;
+        self.first_sent_ms = None;
+        self.first_tx2_ms = None;
+        self.first_tx3_ms = None;
+    }
+
+    /// Whether both sides have the signal report or QSO exchange of the other ('CL-085-02'), so that
+    /// a confirmation completes it.
+    pub fn has_both_reports(&self) -> bool {
+        self.exchange_rcvd.is_some() && (self.exchange_sent.is_some() || self.he_has_report)
+    }
+
+    /// Whether a message of his of this period has been counted, or the QSO started on it.
+    pub fn has_counted_of(&self, period_start_ms: i64) -> bool {
+        self.counted_period
+            .is_some_and(|counted| counted.period_start_ms == period_start_ms)
     }
 
     /// The message of its state, also while its sending is halted.
@@ -269,17 +303,15 @@ impl Active {
         self.texts.iter().find(|text| text.number == number)
     }
 
+    /// The message to send with its number, also while `end_pending` withholds it; None as there.
+    pub fn text_or_withheld(&self) -> Option<&Text> {
+        self.text().filter(|_| !self.hound_limit_reached)
+    }
+
     /// The message to send, also while `end_pending` withholds it. None: a limit of the Hound has
     /// halted the sending.
     pub fn message_or_withheld(&self) -> Option<&str> {
-        if self.hound_limit_reached {
-            return None;
-        }
-        self.text().map(|text| text.to_send.as_str())
-    }
-
-    pub fn message_to_send(&self) -> Option<&str> {
-        self.message_or_withheld().filter(|_| !self.end_pending)
+        self.text_or_withheld().map(|text| text.to_send.as_str())
     }
 
     /// A transmission to its station has started that did not complete the QSO.
@@ -378,8 +410,10 @@ impl Active {
                 self.exchange_rcvd = Some(exchange);
             }
         }
-        if class == Some(Class::Report) {
-            self.reported_ms = Some(now_ms);
+        match class {
+            Some(Class::Report) => self.reported_ms = Some(now_ms),
+            Some(Class::RogerReport) => self.he_has_report = true,
+            _ => {}
         }
         if let (Some(other), Some(grid)) = (&mut self.other, valid_grid(said)) {
             other.grid = Some(grid);
@@ -545,7 +579,7 @@ impl Active {
             .find(|text| text.is_sent_as(content))
     }
 
-    /// Takes a transmission on the air. True: it completes the QSO.
+    /// Takes a transmission on the air. True: the QSO ends with it.
     pub fn take_transmission(&mut self, text: &Text, content: &str, period_start_ms: i64) -> bool {
         self.dialogue.enter_transmitted(content, period_start_ms);
         self.hound_offset_asked = false;

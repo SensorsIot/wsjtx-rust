@@ -11,9 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::thread::JoinHandle;
 
-use wsjt_rust_auto::{
-    AutoStart, AutoStartReason, DropReason, NextStationDropped, NextStationWaits, WaitReason,
-};
+use wsjt_rust_auto::{AutoStart, AutoStartReason, WaitReason};
 use wsjt_rust_qso::{CQAnswered, LogHandover, Message, QSOEndCause, QSOFinished};
 use wsjt_rust_radiocontroller::{AttenuatorRefusal, AudioBreakKind};
 use wsjt_rust_settings::StationLetter;
@@ -223,7 +221,6 @@ pub(crate) fn act(act: &StationAct, named: Option<&str>) -> Option<String> {
             Some(content) => format!("double-click on \"{content}\""),
             None => "double-click on a message that is gone".to_owned(),
         },
-        StationAct::DropNextStation(_) => "cancel of the next station".to_owned(),
         StationAct::StartCq(_) => "CQ".to_owned(),
         StationAct::HaltQso(_) => "Halt QSO".to_owned(),
         StationAct::SetAuto(set_auto) => switched("Auto", set_auto.on),
@@ -326,9 +323,6 @@ pub(crate) fn auto_start(auto_start: &AutoStart) -> String {
     };
     match auto_start.start_refusal {
         Some(refusal) => format!("{what}: {why} - refused, {}", words(refusal)),
-        None if auto_start.answers_repeat => {
-            format!("{what}: {why} - answers his repeat, the QSO is logged")
-        }
         None => format!("{what}: {why}"),
     }
 }
@@ -340,9 +334,6 @@ pub(crate) fn cq_answered(cq_answered: &CQAnswered) -> String {
             let refusal = words(refusal);
             format!("{callsign} not called: he answers the CQ - refused, {refusal}")
         }
-        None if cq_answered.answers_repeat => format!(
-            "the program calls {callsign}: he answers the CQ - answers his repeat, the QSO is logged"
-        ),
         None => format!("the program calls {callsign}: he answers the CQ"),
     }
 }
@@ -354,31 +345,6 @@ pub(crate) fn wait_reason(wait_reason: Option<WaitReason>) -> String {
     }
 }
 
-pub(crate) fn next_station_waits(waits: &NextStationWaits) -> String {
-    let callsign = &waits.callsign;
-    match (&waits.qso_with, waits.wait_reason) {
-        (Some(other), _) => {
-            format!("next station {callsign} waits: for the end of the QSO with {other}")
-        }
-        (None, Some(reason)) => format!("next station {callsign} waits: {}", words(reason)),
-        (None, None) => format!("next station {callsign} waits: for the next list"),
-    }
-}
-
-pub(crate) fn next_station_dropped(dropped: &NextStationDropped) -> String {
-    let callsign = &dropped.callsign;
-    let why = match dropped.drop_reason {
-        // He is no next station: the double-click changed nothing.
-        DropReason::WorkedAlready => {
-            return format!("{callsign} not called anew: the QSO with him is in progress");
-        }
-        DropReason::DroppedByOperator => "the operator dropped him",
-        DropReason::OtherChosen => "the operator chose another",
-        DropReason::AutoOff => "Auto is off",
-    };
-    format!("next station {callsign} not called: {why}")
-}
-
 pub(crate) fn qso_finished(finished: &QSOFinished) -> String {
     let what = match &finished.other_callsign {
         Some(callsign) => format!("QSO with {callsign} ended"),
@@ -387,7 +353,8 @@ pub(crate) fn qso_finished(finished: &QSOFinished) -> String {
     let cause = match finished.end_cause {
         QSOEndCause::HaltQsoGiven => "halted".to_owned(),
         QSOEndCause::NewStart => "another start took its place".to_owned(),
-        QSOEndCause::CqAnswered => "a station answers it".to_owned(),
+        QSOEndCause::CqAnswered => "a station answers the CQ".to_owned(),
+        QSOEndCause::SignedOff => "he sent 73".to_owned(),
         cause => words(cause),
     };
     let leave_reason = finished

@@ -19,7 +19,8 @@
  *   dxpedition_addressee
  * @property {object[]} ranked_lists the RankedLists, the latest last, each with its source; its
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
- *   and contest_result; hidden is true in one of a period that a change of the band or
+ *   and contest_result, and one of another period or source than the list all its facts and its own
+ *   source; hidden is true in one of a period that a change of the band or
  *   OperatingMode has hidden, which then stands alone, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message; another array from each rx_frequency_emptied on */
@@ -382,8 +383,7 @@ function takeItem(ui, name, item) {
       const { decoded_message: decoded, source, ...facts } = item;
       if (!decoded) break;
       const ranked = keepMessage(ui, source, decoded).ranked_messages;
-      const same = (one) => one.dxpedition_addressee === facts.dxpedition_addressee;
-      const at = ranked.findIndex(same);
+      const at = placeOfSame(ranked, facts);
       if (at < 0) ranked.push(facts);
       else ranked[at] = facts;
       break;
@@ -397,6 +397,12 @@ function takeItem(ui, name, item) {
   }
 }
 
+/** The place among the RankedMessages of a decoded message of the one for the same addressee; -1 for
+ * none. */
+function placeOfSame(ranked, { dxpedition_addressee: addressee }) {
+  return ranked.findIndex((one) => one.dxpedition_addressee === addressee);
+}
+
 /** Keeps a decoded message as one object, whichever item brings it first. */
 function keepMessage(ui, source, decoded) {
   const key = messageKey(source, decoded.message_number);
@@ -407,9 +413,21 @@ function keepMessage(ui, source, decoded) {
   return message;
 }
 
-function takeRankedList(ui, list) {
-  const start = list.period_decoded?.period_start_ms;
-  if (!Number.isFinite(start) || !Array.isArray(list.ranked_messages)) return;
+/** Takes the decoded message out of a RankedMessage of a list that has it whole: a caller waits longer
+ * than the page keeps what no row shows. */
+function takeListed(ui, listed) {
+  const { decoded_message: decoded, ...ranked } = listed;
+  if (!decoded) return listed;
+  const { source, rank, result_kind, why, contest_result, ...facts } = ranked;
+  const known = keepMessage(ui, source, decoded).ranked_messages;
+  if (placeOfSame(known, facts) < 0) known.push(facts);
+  return ranked;
+}
+
+function takeRankedList(ui, given) {
+  const start = given.period_decoded?.period_start_ms;
+  if (!Number.isFinite(start) || !Array.isArray(given.ranked_messages)) return;
+  const list = { ...given, ranked_messages: given.ranked_messages.map((one) => takeListed(ui, one)) };
   if (list.hidden) {
     // Its period is hidden and every one before it: Band Activity begins empty.
     ui.ranked_lists = [list];
@@ -460,7 +478,7 @@ function forget(ui, start) {
   const shown = new Set(ui.rx_frequency);
   for (const list of ui.ranked_lists) {
     for (const ranked of list.ranked_messages) {
-      shown.add(ui.messages.get(messageKey(list.source, ranked.message_number)));
+      shown.add(ui.messages.get(messageKey(ranked.source ?? list.source, ranked.message_number)));
     }
   }
   for (const [key, message] of ui.messages) {

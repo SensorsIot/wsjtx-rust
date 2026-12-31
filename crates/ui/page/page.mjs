@@ -26,16 +26,17 @@
 //                                       its mark, there after a click or a tap on the mark;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
 //                                       data-value receive_ready) in the waterfall; auto (why Auto
-//                                       waits, the calls left, the CQ pause), next_station,
-//                                       hound_limit, logged in the controls; result, the result
-//                                       line of each UI. Those of the controls take no room while
-//                                       they have no text
+//                                       waits, the calls left, the CQ pause), hound_limit, logged
+//                                       in the controls; result, the result line of each UI. Those
+//                                       of the controls take no room while they have no text
 //   data-value="transmit_condition"     beside "Back to the tabs" of a detached window, whether its
 //                                       station may transmit; the tab says it in its label
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
 //   data-dxpedition-addressee="first_callsign | second_callsign"   them where the message has two
+//   data-earlier                        on the row of a caller on top of Band Activity who was heard
+//                                       before the period shown
 //   data-column="utc | db | dt | freq | message | dxcc | distance | heard_mark"   a cell
 //   data-heard="surroundings | station"   on the cell heard_mark, the mark it has: a receiver near the
 //                                       row's station, or that station itself, heard the own station;

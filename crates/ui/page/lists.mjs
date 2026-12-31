@@ -161,43 +161,74 @@ export function dtText(seconds) {
   return `${seconds < 0 && text !== "0.0" ? "-" : "+"}${text}`;
 }
 
-/** What Band Activity shows: the last period received, and above it the period this station has
- * transmitted in since, which takes nothing away. A period counts from its RankedList on, and none
- * whose RankedList is marked hidden. Deliberately no running list as in WSJT-X: every row is fresh,
- * and the top line is the station Auto calls.
+/** What Band Activity shows: on top the callers of the newest RankedList, who wait for an answer,
+ * also from earlier periods ('CL-010-09'); below them the last period received, and above that the
+ * period this station has transmitted in since, which takes nothing away. A period counts from its
+ * RankedList on, and none whose RankedList is marked hidden. Deliberately no running list as in
+ * WSJT-X: every other row is fresh, and the top line is the station Auto calls.
  * @param {import("./link.mjs").Shown} shown
  * @param {{start: number, source: number}|null} erased the latest period that was erased; it and
  *   those before it do not show again
- * @returns {{received: Period|null, sent: Period|null}}
- * @typedef {{start: number, source: number, transmit: boolean, list: object,
- *   messages: {message: object, ranked: object}[]}} Period */
+ * @returns {{callers: Met[], received: Period|null, sent: Period|null}} a caller of the period
+ *   received stands in its messages too
+ * @typedef {{message: object, ranked: object}} Met
+ * @typedef {{start: number, source: number, transmit: boolean, list: object, messages: Met[]}} Period */
 export function periodsOf(shown, erased) {
   const isErased = (start, source) => erased && start <= erased.start && source <= erased.source;
   const found = [];
+  let callers = [];
   for (const list of shown.ranked_lists) {
     const start = list.period_decoded.period_start_ms;
+    // The newest list comes last and says who waits now.
+    callers = [];
     if (list.hidden || isErased(start, list.source)) continue;
-    const messages = new Map();
-    for (const own of list.ranked_messages) {
-      const message = shown.messages.get(messageKey(list.source, own.message_number));
-      // A DXpedition message has one row, in the place of the first of its two.
-      if (!message || messages.has(message)) continue;
-      const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-      // The reason is the RankedList's, also where that has none ('CL-010-09').
-      const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
-      messages.set(message, { message, ranked: { ...facts, ...own } });
-    }
+    const listed = metOf(shown, list);
+    callers = listed.filter(isCaller);
     found.push({
       start,
       source: list.source,
       transmit: list.period_decoded.transmit_period === true,
       list,
-      messages: [...messages.values()],
+      messages: listed.filter(({ message }) => message.period_start_ms === start),
     });
   }
   found.sort((one, other) => other.start - one.start || other.source - one.source);
   const received = found.find((one) => !one.transmit) ?? null;
-  return { received, sent: found[0]?.transmit ? found[0] : null };
+  if (received) received.messages = withoutLeft(received.messages, callers);
+  return { callers, received, sent: found[0]?.transmit ? found[0] : null };
+}
+
+/** The decoded messages of a RankedList in its order, each with its RankedMessage. */
+function metOf(shown, list) {
+  const messages = new Map();
+  for (const own of list.ranked_messages) {
+    const message = shown.messages.get(messageKey(own.source ?? list.source, own.message_number));
+    // A DXpedition message has one row, in the place of the first of its two.
+    if (!message || messages.has(message)) continue;
+    const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
+    // The reason is the RankedList's, also where that has none ('CL-010-09').
+    const { why, ...facts } = message.ranked_messages.find(isSame) ?? {};
+    const { source, ...listed } = own;
+    // One with its own source has all its facts in the list.
+    messages.set(message, { message, ranked: source === undefined ? { ...facts, ...listed } : listed });
+  }
+  return [...messages.values()];
+}
+
+const isCaller = ({ ranked }) => ranked.result_kind === "calls_own_callsign";
+
+/** The messages of a period with each caller who waits no more among those without a rank. */
+function withoutLeft(messages, callers) {
+  const waiting = new Set(callers.map(({ message }) => message));
+  const hasLeft = (met) => isCaller(met) && !waiting.has(met.message);
+  if (!messages.some(hasLeft)) return messages;
+  const left = messages.filter(hasLeft).map(({ message, ranked }) => {
+    const { rank, result_kind, why, ...facts } = ranked;
+    return { message, ranked: facts };
+  });
+  const others = messages.filter((met) => !hasLeft(met));
+  const isRanked = ({ ranked }) => Number.isFinite(ranked.rank);
+  return [...others.filter(isRanked), ...left, ...others.filter((met) => !isRanked(met))];
 }
 
 /** The latest period erased, by which Erase hides those up to it: every one whose RankedList has
@@ -254,8 +285,8 @@ function buildRow(document, marks, texts) {
   return row;
 }
 
-/** Builds the row of a decoded message. */
-function receivedRow(document, { message, ranked }, mode, { isRx }) {
+/** Builds the row of a decoded message; `isEarlier`: a caller heard before the period shown. */
+function receivedRow(document, { message, ranked }, mode, { isRx, isEarlier = false }) {
   const texts = {
     utc: utc(message.period_start_ms, mode === "ft4"),
     db: String(message.snr_db),
@@ -268,7 +299,8 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
     texts.distance = distanceText(ranked ?? {});
     texts.heard_mark = "";
   }
-  const tip = tipOf(message, ranked);
+  const since = isEarlier ? `Called at ${texts.utc} and waits for an answer` : "";
+  const tip = [since, tipOf(message, ranked)].filter(Boolean).join(" · ");
   const row = buildRow(
     document,
     {
@@ -279,6 +311,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx }) {
       "data-message": message.message_number,
       "data-dxpedition-addressee": ranked?.dxpedition_addressee,
       "data-grey": ranked?.grey === true,
+      "data-earlier": isEarlier,
     },
     texts,
   );
@@ -435,19 +468,30 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     if (callsign) offerChoices(callsign, event);
   });
 
-  function periodRows(period, values, display) {
+  /** A row for each decoded message; `period`: the one shown. */
+  function messageRows(messages, period, values, display) {
     const isHound = values.get("activity_in_force") === "hound";
     const areCodesShown = isHound && display?.show_fox_codes === true;
     const built = [];
-    for (const met of period.messages) {
+    for (const met of messages) {
       const code = foxCodeOf(met.message);
       if (code !== null && !(areCodesShown && code !== "000000")) continue;
+      const isEarlier = met.message.period_start_ms !== period?.start;
       built.push({
-        key: `${period.source}/${met.message.message_number}`,
-        content: [met.message, met.ranked, mode],
-        build: () => receivedRow(document, met, mode, { isRx: false }),
+        key: messageKey(met.message.source, met.message.message_number),
+        content: [met.message, met.ranked, mode, isEarlier],
+        build: () => receivedRow(document, met, mode, { isRx: false, isEarlier }),
       });
     }
+    return built;
+  }
+
+  /** The rows of a period but for those of the callers, which stand on top. */
+  function periodRows(period, callers, values, display) {
+    const isHound = values.get("activity_in_force") === "hound";
+    const onTop = new Set(callers.map(({ message }) => message));
+    const others = period.messages.filter(({ message }) => !onTop.has(message));
+    const built = messageRows(others, period, values, display);
     if (period.messages.length === 0) {
       const isWhole = period.list.period_decoded.complete !== false;
       const text = isWhole ? "No stations decoded" : "No stations decoded in partial attempt";
@@ -497,7 +541,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   function draw(values, display) {
     const modeText = mode ? words("operating_mode", mode) : "";
     const time = (period) => utc(period.start, mode === "ft4");
-    const { received, sent } = periodsOf(shown, erased);
+    const { callers, received, sent } = periodsOf(shown, erased);
     const built = [];
     if (!received && !sent) {
       setText(header, modeText ? `${modeText} · no period yet` : "");
@@ -505,7 +549,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     }
     if (received) {
       setText(header, `${modeText} period ${time(received)} UTC`.trim());
-      built.push(...periodRows(received, values, display));
+      built.push(...periodRows(received, callers, values, display));
     }
     if (sent) {
       const text = `Tx ${time(sent)} · this station transmitted · no decode`;
@@ -516,6 +560,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
         build: () => make(document, "div", { class: "row tx-period", "data-row": "tx_period", text }),
       });
     }
+    built.unshift(...messageRows(callers, received, values, display));
     setRows(rows, built);
     showMarks();
     // At each new period to the top, wherever the operator had scrolled it ('CL-113-01').

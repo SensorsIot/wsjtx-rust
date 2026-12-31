@@ -7,20 +7,20 @@ use std::collections::HashMap;
 
 use crate::band_picture::{DecodedMessage, PayloadFields};
 use crate::callsign::{
-    entry_matches, is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, MessageKind,
-    Signoff, View, Withheld,
+    entry_matches, is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, Signoff, View,
 };
 use crate::contest::{Count, ModeClass};
 use crate::country::{position, US_STATE_ENTITIES};
 use crate::geo::{azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles};
-use crate::qso::{Activity, KeptCallsign};
+use crate::qso::{Activity, WaitingCaller};
 use crate::seams::StationSeam;
 use crate::sets::Sets;
 use crate::settings::{
     AutoKeys, Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, HighlightClass,
-    HighlightEntry, LeaveMode, MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion,
+    HighlightEntry, MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion,
     RankingKeys, RegionKind, WantedEntry, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
 };
+use crate::shack_log::StationLoggedLast;
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
     NotWorkedBeforeFlag, QSOValueOrder, RankedMessage, RankingResultKind, WhyText,
@@ -76,11 +76,11 @@ pub(crate) struct Inputs {
     pub selection: Selection,
     pub ignore: Vec<String>,
     pub activity: Activity,
-    pub kept_callsigns: Vec<KeptCallsign>,
+    pub waiting_callers: Vec<WaitingCaller>,
+    pub station_logged_last: Option<StationLoggedLast>,
     pub ended_qsos: Vec<EndedQSO>,
     pub wanted: Vec<WantedEntry>,
     pub heard_by: Vec<String>,
-    pub sending_psk_spots: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
     /// The CQ words of every contest of the settings.
@@ -96,6 +96,7 @@ pub(crate) struct Entry {
     pub message: RankedMessage,
     /// The other station's callsign.
     pub other: Option<String>,
+    /// Its message rings where it is newly decoded ('CL-042-04').
     pub calls_station: bool,
     pub dxcc_name: Option<String>,
 }
@@ -149,8 +150,8 @@ impl Outcome {
 struct Station<'v> {
     call: &'v str,
     entity: Option<DXCCEntity>,
-    /// The decoded message calls the station.
-    calls: bool,
+    /// He waits for an answer with this decoded message ('CL-039-40').
+    waits: bool,
     is_logged_last: bool,
     /// The why of his rank withheld after a QSO ('CL-097-15').
     withheld_why: Option<&'static str>,
@@ -302,11 +303,10 @@ impl<'a> Evaluation<'a> {
         period: &[&DecodedMessage],
         first: Option<DXpeditionAddressee>,
     ) -> Item {
-        let calls_station = self.calls(view, message.period_start_ms);
         let station = view.other.as_deref().map(|call| Station {
             call,
             entity: self.sets.country().entity_of(call),
-            calls: calls_station,
+            waits: self.waits(view, call, message),
             is_logged_last: self.is_logged_last(view, call),
             withheld_why: self.withheld_why(call, message.period_start_ms, period),
         });
@@ -373,7 +373,7 @@ impl<'a> Evaluation<'a> {
             entry: Entry {
                 message: rm,
                 other: view.other.clone(),
-                calls_station,
+                calls_station: self.calls(view),
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
             group: outcome.group,
@@ -392,53 +392,46 @@ impl<'a> Evaluation<'a> {
             .cloned()
     }
 
-    /// Whether a message of the period of `period_start_ms` calls the station ('CL-097-02').
-    fn calls(&self, view: &View, period_start_ms: i64) -> bool {
-        let Some(call) = view
-            .other
-            .as_deref()
-            .filter(|_| view.to(&self.inputs.my_call))
-        else {
-            return false;
+    /// Whether a message calls the station: it is to the shack and needs an answer ('CL-010-02'),
+    /// under the Hound any but RR73 and 73 ('CL-024-04').
+    fn calls(&self, view: &View) -> bool {
+        let is_answered = match view.signoff {
+            Some(Signoff::SeventyThree) => true,
+            Some(Signoff::Rr73) => {
+                self.inputs.activity == Activity::Hound || view.addressee.is_some()
+            }
+            Some(Signoff::Rrr) | None => false,
         };
-        let is_rr73 = view.signoff == Some(Signoff::Rr73);
-        if is_rr73 && view.addressee.is_some() {
-            return false;
-        }
-        let kind = view.kind(self.inputs.activity);
-        let kept = self.kept(call);
-        // Under the Hound the number of answers is not asked.
-        let last = kept
-            .filter(|_| self.inputs.activity != Activity::Hound && self.is_logged_last(view, call));
-        let can_go_on = kept.is_some_and(|kept| !kept.was_logged);
-        let is_call = match (kind, last) {
-            (MessageKind::SeventyThree, _) => can_go_on,
-            (_, Some(last)) => last.answers.unwrap_or(0) < self.answers_allowed(call),
-            (MessageKind::Rogers, None) if is_rr73 => can_go_on,
-            _ => true,
-        };
-        // In his retry pause what he said last in the QSO is no call, unless the number decides.
-        is_call
-            && !self.ended_with(call).any(|ended| {
-                ended.has_period(period_start_ms)
-                    || (last.is_none()
-                        && ended.last_kind == Some(kind)
-                        && self.in_pause(ended, period_start_ms))
-            })
+        view.to(&self.inputs.my_call) && !is_answered
     }
 
-    fn kept(&self, call: &str) -> Option<&KeptCallsign> {
-        let mut kept = self.inputs.kept_callsigns.iter();
-        kept.find(|kept| kept.callsign.trim().eq_ignore_ascii_case(call))
+    /// Whether the station waits for an answer with this message ('CL-039-40'); under the Hound
+    /// everyone does who calls.
+    fn waits(&self, view: &View, call: &str, message: &DecodedMessage) -> bool {
+        if self.inputs.activity == Activity::Hound {
+            return self.calls(view);
+        }
+        self.inputs.waiting_callers.iter().any(|caller| {
+            caller.callsign == call && is_same_message(&caller.received_message, message)
+        })
     }
 
     /// The other station is the station logged last, for the grid locator in its message
-    /// ('CL-097-02').
+    /// ('CL-010-51').
     fn is_logged_last(&self, view: &View, call: &str) -> bool {
-        self.kept(call).is_some_and(|kept| {
-            let grids = kept.grid_locator.as_deref().zip(view.grid.as_deref());
-            kept.was_logged && grids.is_none_or(|(logged, his)| logged.eq_ignore_ascii_case(his))
-        })
+        self.inputs
+            .station_logged_last
+            .as_ref()
+            .is_some_and(|last| {
+                let grids = last.grid_locator.as_deref().zip(view.grid.as_deref());
+                last.callsign.trim().eq_ignore_ascii_case(call)
+                    && self
+                        .band
+                        .as_deref()
+                        .is_some_and(|band| band.eq_ignore_ascii_case(last.band.trim()))
+                    && last.operating_mode == self.inputs.mode
+                    && grids.is_none_or(|(logged, his)| logged.eq_ignore_ascii_case(his))
+            })
     }
 
     fn ended_with<'e>(&'e self, call: &'e str) -> impl Iterator<Item = &'e EndedQSO> {
@@ -453,12 +446,6 @@ impl<'a> Evaluation<'a> {
         ended.band == self.inputs.band && ended.operating_mode == self.inputs.mode
     }
 
-    /// The retry pause after a QSO holds for its station in that period ('CL-097-15').
-    fn in_pause(&self, ended: &EndedQSO, period_start_ms: i64) -> bool {
-        self.is_here(ended)
-            && matches!(ended.withheld, Withheld::UntilMs(end_ms) if period_start_ms < end_ms)
-    }
-
     /// Why the rank of a station is withheld in a period after a QSO with him ('CL-097-15').
     /// `period`: the messages of that period.
     fn withheld_why(
@@ -471,31 +458,6 @@ impl<'a> Evaluation<'a> {
             .filter(|ended| self.is_here(ended))
             .find(|ended| !ended.is_over(period_start_ms, period, &self.inputs.my_call))
             .map(EndedQSO::why)
-    }
-
-    /// How often the LeaveMode of the selection lets the station logged last be answered
-    /// ('CL-097-02').
-    fn answers_allowed(&self, call: &str) -> u32 {
-        let keys = self.inputs.selection.auto_keys();
-        match keys.leave_mode {
-            LeaveMode::Calls => keys.leave_calls.unwrap_or(1),
-            LeaveMode::Contest => {
-                let holds = |callsigns: &[String]| {
-                    self.inputs.psk_spots_in_use
-                        && callsigns
-                            .iter()
-                            .any(|c| c.trim().eq_ignore_ascii_case(call))
-                };
-                let move_every = if holds(&self.inputs.heard_by) {
-                    keys.move_every_heard
-                } else if holds(&self.inputs.sending_psk_spots) {
-                    keys.move_every_not_heard
-                } else {
-                    keys.move_every_no_reports
-                };
-                (keys.tx_changes.unwrap_or(0) + 1) * move_every.max(1)
-            }
-        }
     }
 
     /// The other station cannot be called, by its callsign or by the DXpedition message
@@ -533,7 +495,7 @@ impl<'a> Evaluation<'a> {
                     && set.result(call, self.band.as_deref(), self.inputs.mode)
                         == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
         // Who calls the station is worked on every band: the bands say whom to look for.
-        if !st.calls && self.off_bands(keys) {
+        if !st.waits && self.off_bands(keys) {
             return Outcome::unranked(match self.band {
                 None => WhyText::UNKNOWN_BAND,
                 Some(_) => WhyText::BAND_NOT_IN_OPERATING_STRATEGY,
@@ -542,7 +504,7 @@ impl<'a> Evaluation<'a> {
         if self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
         }
-        if st.calls {
+        if st.waits {
             return Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT);
         }
         if st.is_logged_last {
@@ -637,7 +599,7 @@ impl<'a> Evaluation<'a> {
         // A contest has no minimum SNR.
         let wanted_why = self.wanted_why(view, st, true);
         let is_on_contest_bands = self.on_contest_bands(contest);
-        if !st.calls {
+        if !st.waits {
             if self.band.is_none() {
                 return Outcome::unranked(WhyText::UNKNOWN_BAND);
             }
@@ -652,13 +614,16 @@ impl<'a> Evaluation<'a> {
         if self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
         }
-        if st.calls {
+        if st.waits {
             // Off the contest's bands a QSO with him counts nothing in it.
             return if is_on_contest_bands {
                 Outcome::ranked(Group::Caller, worth_why(result, true)).with_contest(Some(result))
             } else {
                 Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT)
             };
+        }
+        if st.is_logged_last {
+            return Outcome::unranked(WhyText::WORKED).with_contest(Some(result));
         }
         if let Some(why) = st.withheld_why {
             return Outcome::unranked(why).with_contest(Some(result));
@@ -772,8 +737,8 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The why of a wanted station that has its priority and whose decoded message can be called
-    /// ('CL-124-02'). The strategy and contest check the band. A message addressed to the shack
-    /// can qualify even below the strategy's minimum SNR.
+    /// ('CL-124-02'). The strategy and contest check the band. A message to the shack counts by the
+    /// waiting of its station alone ('CL-039-40').
     fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
         // A QSO with the station logged last would give no entry.
         if st.is_logged_last || st.withheld_why.is_some() {
@@ -781,8 +746,8 @@ impl<'a> Evaluation<'a> {
         }
         let my_call = self.inputs.my_call.as_str();
         let call = st.call;
-        let callable = passes_guard(call)
-            && ((snr_ok && (view.cq || view.signoff_to_other(my_call, true))) || view.to(my_call));
+        let callable =
+            passes_guard(call) && snr_ok && (view.cq || view.signoff_to_other(my_call, true));
         if !callable {
             return None;
         }
@@ -1147,6 +1112,12 @@ pub(crate) fn first_of_two(views: &[View], my_call: &str) -> Option<DXpeditionAd
         .find(|v| v.to(my_call))
         .and_then(|v| v.addressee);
     Some(to_shack.unwrap_or(DXpeditionAddressee::FirstCallsign))
+}
+
+/// Whether two are the same decoded message. Each source numbers its messages from 0.
+pub(crate) fn is_same_message(a: &DecodedMessage, b: &DecodedMessage) -> bool {
+    (a.period_start_ms, a.message_number) == (b.period_start_ms, b.message_number)
+        && a.content == b.content
 }
 
 /// The order of 'CL-097-03', 'CL-063-04' and 'CL-039-40': the groups, a message that names no

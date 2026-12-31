@@ -379,7 +379,7 @@ export function buildStationUI(place, letter, act, now, page) {
   );
   const haltQso = press(
     "Halt QSO",
-    "Halts this station's QSO and drops the next station. A transmission on the air runs to its end.",
+    "Halts this station's QSO. For the strategy's \"Retry after minutes\" its station is called again only if it sends something else or you double-click it. A transmission on the air runs to its end.",
     { "data-act": "halt_qso" },
     () => give("halt_qso", {}),
   );
@@ -418,14 +418,6 @@ export function buildStationUI(place, letter, act, now, page) {
   );
 
   const autoLine = el("div", { class: "line", "data-text": "auto" });
-  const nextText = el("span", { "data-value": "next_station" });
-  const nextCancel = press(
-    "Cancel",
-    "Drops the next station: Auto does not call it. A call that has begun goes on.",
-    { "data-act": "drop_next_station" },
-    () => give("drop_next_station", {}),
-  );
-  const nextLine = el("div", { class: "line next-line", "data-text": "next_station", hidden: true }, nextText, nextCancel);
   const houndLine = el("div", { class: "line", "data-text": "hound_limit" });
   const loggedLine = el("div", { class: "line", "data-text": "logged" });
   const problems = buildProblems(document);
@@ -450,7 +442,7 @@ export function buildStationUI(place, letter, act, now, page) {
       problems.element,
     ),
     el("div", { class: "row buttons" }, cq, auto, txToRx, tune, haltQso, logAgain, erase, halt, settings, help),
-    el("div", { class: "lines" }, autoLine, nextLine, houndLine, loggedLine, asking.line),
+    el("div", { class: "lines" }, autoLine, houndLine, loggedLine, asking.line),
   );
 
   ui.append(waterfallPlace, lists, controls);
@@ -709,11 +701,10 @@ export function buildStationUI(place, letter, act, now, page) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, and a QSO in progress ends, but while Auto is on Auto calls it, as said below; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, also while Auto is on, and a QSO in progress ends; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
           item(`Band Activity, the column Heard: ${HEARD_HELP}`),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
-          item("While Auto is on, a click still gives the DX call only. A double-click chooses the station Auto calls next, before the top line and before any caller, and Auto stays on. A station that has not answered is left for it at once; a QSO whose other station has answered is finished and logged first. Until its call begins it stands as Next: <callsign>, and a further double-click replaces it."),
-          item("Cancel beside Next drops that station, and Auto goes on by itself. Halt QSO drops it too and ends the QSO or the call in progress; Auto stays on. An emergency halt and Auto off also drop it."),
+          item("The stations that call you stand on top of Band Activity, the strongest first, until they get an answer. A line at the left edge marks one heard before the period shown."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
         ),
@@ -895,14 +886,6 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(autoLine, parts.join(" · "));
   }
 
-  function showNext() {
-    const next = value("next_station");
-    const refusal = next?.start_refusal;
-    const why = refusal ? ` · not called: ${words("start_refusal", refusal)}` : "";
-    setText(nextText, next ? `Next: ${next.callsign}${why}` : "");
-    nextLine.hidden = !next;
-  }
-
   function showNotices() {
     setText(houndLine, value("hound_limit_reached") === true ? HOUND_LIMIT_TEXT : "");
     setText(loggedLine, logged.map((one) => one.text).join(" · "));
@@ -1080,7 +1063,6 @@ export function buildStationUI(place, letter, act, now, page) {
     showActivity();
     showButtons();
     showAutoLine();
-    showNext();
     showNotices();
     showStrategyLine();
     showPeriod();

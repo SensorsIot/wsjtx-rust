@@ -30,7 +30,7 @@ impl ManualSelector {
     /// manualChoicePort and rxFrequencyChoicePort, ManualChoicePort::stationChosen.
     pub fn station_chosen(&mut self, station_chosen: StationChosen) {
         let received_message = station_chosen.ranked_message.decoded_message;
-        if let Some(refused) = self.seams.qso.call_station(received_message) {
+        if let Some(refused) = self.seams.qso.call_station(received_message, true) {
             self.seams.manual_choice.start_refused(refused);
         }
     }

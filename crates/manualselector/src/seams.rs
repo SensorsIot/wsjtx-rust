@@ -10,7 +10,11 @@ use wsjt_rust_ranking::band_picture::DecodedMessage;
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen; gives the StartPort::startRefused that answers it, where one does.
-    fn call_station(&mut self, received_message: DecodedMessage) -> Option<StartRefused>;
+    fn call_station(
+        &mut self,
+        received_message: DecodedMessage,
+        chosen_by_operator: bool,
+    ) -> Option<StartRefused>;
     /// StartPort::startCQ; gives the StartPort::startRefused that answers it, where one does.
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
 }

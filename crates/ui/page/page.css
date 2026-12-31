@@ -583,6 +583,11 @@ body.detached {
   color: var(--dim);
 }
 
+/* A caller heard before the period shown. Drawn inside the row, so that no column moves. */
+.list .row[data-earlier] {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
 /* Every text on a highlight has the row's own colour, which stands with the highlight (dom.mjs). */
 .list .row[data-highlight] .apart {
   color: inherit;
@@ -734,10 +739,6 @@ body.detached {
   padding: 1px 8px;
   border-radius: 10px;
   border: 1px solid var(--line);
-}
-
-.next-line {
-  gap: 8px;
 }
 
 /* --- The waterfall --------------------------------------------------------------------------- */

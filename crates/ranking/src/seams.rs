@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use crate::qso::{Activity, KeptCallsign, Leaving};
+use crate::qso::{Activity, Leaving, WaitingCaller};
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
     OperatingStrategy, WantedEntry, WantedWorked,
 };
-use crate::shack_log::ShackLogRecord;
+use crate::shack_log::{ShackLogRecord, StationLoggedLast};
 use crate::types::{RankedList, RankedMessage};
 
 /// Ranking::settingsPort (~WsjtRustSettings::SettingsPort), connection rankingSettings.
@@ -49,7 +49,6 @@ pub trait BandPictureSeam {
     fn receive_ready(&self) -> bool;
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
-    fn sending_psk_spots(&self) -> Vec<String>;
 }
 
 /// Ranking::workedBeforePort (~WsjtRustShackLog::WorkedBeforePort).
@@ -71,15 +70,18 @@ pub trait StationSeam {
     fn left(&self) -> Option<Leaving>;
     /// Ranking::activityInForce. Ranking reads it when it evaluates and is told of no change.
     fn activity_in_force(&self) -> Activity;
-    /// Ranking::keptCallsigns. Ranking reads it when it evaluates and is told of no change.
-    fn kept_callsigns(&self) -> Vec<KeptCallsign>;
+    /// Ranking::waitingCallers, as they are now.
+    fn waiting_callers(&self) -> Vec<WaitingCaller>;
+    /// Ranking::stationLoggedLast. Ranking reads it when it evaluates and is told of no change.
+    fn station_logged_last(&self) -> Option<StationLoggedLast>;
     /// Whether the QSO's messages can go to a station of this callsign, in capitals, under
     /// activityInForce ('CL-097-02'). The rule is the QSO's, whose crate ranking cannot name.
     fn callsign_callable(&self, other_callsign: &str) -> bool;
 }
 
 /// The attributes of StationSeam whose changes Ranking is told. A change of otherCallsign is told
-/// once keptCallsigns and left have what the end of the QSO made of them.
+/// once waitingCallers and left have what the end of the QSO made of them, and before one of
+/// waitingCallers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
     SelectedStrategy,
@@ -87,6 +89,7 @@ pub enum StationAttribute {
     OperatingMode,
     AutoOn,
     OtherCallsign,
+    WaitingCallers,
 }
 
 /// Ranking::rankedListPort (RankedListPort), to the QSO and to Auto.

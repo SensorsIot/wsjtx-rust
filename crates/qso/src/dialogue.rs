@@ -15,11 +15,6 @@ impl Dialogue {
         &self.entries
     }
 
-    /// Whether it holds an entry of the other station.
-    pub fn has_received(&self) -> bool {
-        self.entries.iter().any(|entry| !entry.transmitted)
-    }
-
     /// Puts the entries of an earlier QSO before its own.
     pub fn follow(&mut self, earlier: Self) {
         let own = std::mem::replace(&mut self.entries, earlier.entries);

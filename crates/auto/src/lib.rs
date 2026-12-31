@@ -22,10 +22,7 @@ mod seams;
 
 pub use limits::move_off_limits;
 pub use part::{Auto, AutoSeams};
-pub use port::{
-    AutoStart, AutoStartReason, DropNextStation, DropReason, NextStation, NextStationDropped,
-    NextStationWaits, WaitReason,
-};
+pub use port::{AutoStart, AutoStartReason, WaitReason};
 pub use seams::{
     JournalSeam, QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute,
     StationSeam, TransmitSeam,
