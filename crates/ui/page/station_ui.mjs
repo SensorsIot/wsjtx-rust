@@ -30,6 +30,7 @@ import {
   HOUND_LIMIT_TEXT,
   megahertz,
   MESSAGE_LINES,
+  shortMegahertz,
   TX_LINE,
   utc,
   words,
@@ -689,10 +690,7 @@ export function buildStationUI(place, letter, act, now, page) {
     const offers = value("band_offers") ?? [];
     return offers.map((offer) => {
       const { band, dial_frequency } = offer;
-      const isOnlyOne = offers.every((other) => other === offer || other.band !== band);
-      return isOnlyOne
-        ? { offer, text: band, request: { band } }
-        : { offer, text: `${band} · ${megahertz(dial_frequency)} MHz`, request: { band, dial_frequency } };
+      return { offer, text: `${band} · ${shortMegahertz(dial_frequency)} MHz`, request: { band, dial_frequency } };
     });
   }
 
@@ -703,14 +701,9 @@ export function buildStationUI(place, letter, act, now, page) {
 
   function showBand() {
     const entries = bandEntries();
-    const choices = entries.map(({ offer, text }) => ({
-      value: text,
-      text,
-      off: offer.outside_radio ? `The radio cannot transmit on ${text}` : undefined,
-    }));
+    const choices = entries.map(({ text }) => ({ value: text, text }));
     const band = value("band");
-    // With no offer desired the band shows as an absent choice: as a value it could be that of the
-    // band's own entry, which must stay one that can be chosen.
+    // With no offer desired the band shows alone, as an absent choice.
     const desired = entries.find(({ offer }) => offer.desired)?.text ?? (band === undefined ? undefined : null);
     showChoice(bandSelect, choices, desired, band ?? "no band");
     setDisabled(bandSelect, isAuto() ? AUTO_HOLDS : null);

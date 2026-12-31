@@ -177,14 +177,16 @@ fn a_change_of_the_radio_settings_keeps_the_frequency_chosen() {
 // Proves: TC-005-013
 #[test]
 fn a_preferred_frequency_added_by_an_edit_does_not_move_the_station() {
+    /// A frequency of the operator's own: WSJT-X's default list does not have it.
+    const OWN: f64 = 14_076_000.0;
     for setup in [Setup::flex(1), Setup::cat()] {
-        let other = working_frequency(Ft8, "20m", DIAL_20M_FT8_OTHER);
-        let mut w = World::linked(setup.with(|s| s.working_frequencies = vec![other]));
+        let own = working_frequency(Ft8, "20m", OWN);
+        let mut w = World::linked(setup.with(|s| s.working_frequencies = vec![own]));
         let desired = w.slice(A).desired_dial_frequency_hz;
-        assert_eq!(desired, Some(DIAL_20M_FT8_OTHER));
+        assert_eq!(desired, Some(OWN));
         let preferred = working_frequency(Ft8, "20m", DIAL_20M_FT8);
         w.change(|s| s.working_frequencies.insert(0, preferred));
-        keeps_its_dial_at_a_change_of_the_radio_settings(&mut w, "20m", DIAL_20M_FT8_OTHER);
+        keeps_its_dial_at_a_change_of_the_radio_settings(&mut w, "20m", OWN);
     }
 }
 

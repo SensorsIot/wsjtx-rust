@@ -38,6 +38,7 @@ pub use country::{
     CountryFileEntry, CountryFileQuery, CountryFileQueryId, CountryFileSource, CountryFileStatus,
     DXCCEntity,
 };
+pub use defaults::{default_frequency_kind, DefaultFrequencyKind};
 pub use files::FileStorage;
 pub use http::{HttpCountryFile, HttpMostWantedList};
 pub use json::Json;

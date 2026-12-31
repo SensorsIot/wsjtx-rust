@@ -412,17 +412,24 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-008-11'> 'The station\'s band chosen and held' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* The slice twin MUST give the station its band and offer the controls its mode's
-             working frequencies, marking the desired one and those outside known radio ranges.
-             At startup it takes the recorded band or 20m, falling back to the first available
-             band for the mode or none. Only the band persists across starts.
-             ChooseBand selects a band default or an explicit working frequency, also while
-             disconnected. Refusals in priority order are autoOn, qsoActive, onAir,
-             noWorkingFrequency and outsideRadio. The onAir guard includes pending checks,
-             approvals and a possible key for this station.
-             A mode change uses the band's new default if available, else keeps the desired dial.
-             Editing frequencies alone leaves an established dial in place. Turning the radio
-             dial changes neither band nor target. */
+        doc /* The slice twin MUST give the station its band and offer the controls its
+             frequencies, marking the desired offer.
+             The usual frequency of a band for the station's OperatingMode is the working
+             frequency WSJT-X's default list marks preferred, without it the first one the
+             operator added or altered, which is one not in that list, otherwise none. It is never
+             a DXpedition frequency, one that list names so.
+             Each band with a usual frequency is offered once at it. Beside these stand the
+             operator's other added or altered frequencies and, only while the station's
+             activityInForce is hound, the DXpedition frequencies. Nothing outside the known
+             radio ranges is offered, and all of these while no ranges are known.
+             At startup it takes the recorded band or 20m, falling back to the first band with a
+             usual frequency or none. Only the band persists across starts.
+             ChooseBand selects the band's usual frequency or an explicit working frequency, also
+             while disconnected, or is refused with a BandRefusal.
+             A mode change uses the band's usual frequency if it has one, else keeps the desired
+             dial. A change of the offers, as on leaving the Hound, changes by itself neither the
+             station's band nor its desired dial. Turning the radio dial changes neither band nor
+             target. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -430,10 +437,11 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* At startup and after a radio settings change the slice twin MUST apply the
              station's desired dial before a newly attached slice becomes live, without keying. A
-             valid selection survives a radio change, otherwise the band default applies if
-             available and a missing target leaves the radio dial alone. A CAT correction fault
-             can leave the slice live but unable to transmit, and a slice that stayed live
-             through link loss need not become live again. */
+             desired dial that is still a working frequency of the station's band and
+             OperatingMode survives a radio change, otherwise the band's usual frequency applies
+             or, if it has none, the desired dial stays. A missing target leaves the radio dial
+             alone. A CAT correction fault can leave the slice live but unable to transmit, and a
+             slice that stayed live through link loss need not become live again. */
         require 'CL-008-11' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
         @BuildStatus { build = BuildProgress::built; }
