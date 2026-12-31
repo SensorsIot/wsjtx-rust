@@ -139,6 +139,31 @@ fn a_radio_that_does_not_tell_them_keeps_its_link_and_is_soon_not_asked_any_more
     }
 }
 
+// A radio switched off while its serial port stays must lose its link also when a question for one of
+// these values is in work just then, or the page shows a radio that is off as connected without end.
+// Proves: TC-008-012
+#[test]
+fn a_radio_switched_off_at_such_a_question_loses_its_link() {
+    let [attenuator, preamp] = QUESTIONS;
+    for (question, other) in [(attenuator, preamp), (preamp, attenuator)] {
+        let mut w = World::linked(Setup::cat());
+        followed(&mut w, 20, 2);
+        // One missed answer to the other question brings the two apart, so that each falls due while
+        // the other waits for its answer.
+        let mark = w.mark();
+        w.radio.once(other, Does::NoAnswer);
+        w.until("the missed answer", FOLLOWS_MS, |w| {
+            !w.ends_of(mark, other).is_empty()
+        });
+        w.until("the question in work", FOLLOWS_MS, |w| {
+            w.radio.in_work(question)
+        });
+        w.radio.switch(false);
+        let what = format!("the link missing after {question:?}");
+        w.until(&what, 10_000, World::link_missing);
+    }
+}
+
 // A port that fails or a call that is stuck at such a question must cost the link like at any other
 // reading, or a blocked radio still counts as connected.
 // Proves: TC-008-012
