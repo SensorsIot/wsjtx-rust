@@ -154,6 +154,7 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::HoundVerified(false),
         StationValue::FoxVerificationResult(Vec::new()),
         StationValue::MessageToSend(None),
+        StationValue::CallsCq(false),
         StationValue::OtherCallsign(None),
         StationValue::BusyWith(None),
         StationValue::HoundLimitReached(false),

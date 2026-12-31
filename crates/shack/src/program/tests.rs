@@ -715,6 +715,7 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
             }))
         }
         N::MessageToSend => V::MessageToSend(text(v, "message")),
+        N::CallsCq => V::CallsCq(on),
         N::OtherCallsign => V::OtherCallsign(text(v, "call")),
         N::BusyWith => V::BusyWith(text(v, "call")),
         N::HoundLimitReached => V::HoundLimitReached(on),

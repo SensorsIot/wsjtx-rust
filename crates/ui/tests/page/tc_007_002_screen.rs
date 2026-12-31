@@ -2,7 +2,7 @@
 
 use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_qso::{QSOInLogAlready, StartRefusal, StartRefused};
+use wsjt_rust_qso::{HaltQSO, QSOInLogAlready, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_transmit::TransmitterRefusal;
@@ -1054,7 +1054,20 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
     for stays in ["halt_qso", "set_auto", "emergency_halt_request"] {
         assert_eq!(page.disabled(&a(&act(stays))), Some(false), "{stays} stays");
     }
-    page.click(&a(&act("start_cq")));
+    let cq = a(&act("start_cq"));
+    page.click(&cq);
+    page.assert_no_post();
+
+    report(&mut page, vec![StationValue::CallsCq(true)]);
+    assert_eq!(
+        look_of(&mut page, "start_cq").background,
+        look_of(&mut page, "set_auto").background,
+        "the CQ button is filled as Auto on while Auto calls CQ"
+    );
+    assert_eq!(page.attr(&cq, "aria-pressed").as_deref(), Some("true"));
+    assert_eq!(page.disabled(&cq), Some(true), "the filled button disabled");
+    assert_eq!(page.help(&cq).as_deref(), Some(AUTO_TITLE));
+    page.click(&cq);
     page.assert_no_post();
 }
 
@@ -1224,6 +1237,49 @@ fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
             "Tune is red while the SWR fault lasts, Tune on: {tune_on}"
         );
     }
+}
+
+/// The CQ button of station A looks like this and is `pressed` to a screen reader.
+#[track_caller]
+fn assert_cq_shown(page: &mut Page, look: &Look, pressed: &str, when: &str) {
+    assert_eq!(&look_of(page, "start_cq"), look, "the CQ button {when}");
+    assert_eq!(
+        page.attr(&a(&act("start_cq")), "aria-pressed").as_deref(),
+        Some(pressed),
+        "the CQ button to a screen reader {when}"
+    );
+}
+
+// The operator must see at the CQ button that his station calls CQ, and stop the calls there, or it
+// calls without his noticing.
+// Proves: TC-007-002
+#[test]
+fn cq_is_filled_as_auto_only_while_the_station_calls_cq_and_a_press_then_ends_it() {
+    let mut page = open_base();
+    let off = look_of(&mut page, "set_auto");
+    report(&mut page, vec![StationValue::AutoOn(true)]);
+    let on = look_of(&mut page, "set_auto");
+    assert_ne!(on.background, off.background, "Auto on is filled");
+    report(&mut page, vec![StationValue::AutoOn(false)]);
+    assert_cq_shown(&mut page, &off, "false", "without a CQ");
+
+    press_cq(&mut page);
+    assert_eq!(page.one_post().station_act(), StationAct::StartCq(StartCQ));
+    assert_cq_shown(&mut page, &off, "false", "until the CQ is reported");
+    report(&mut page, vec![StationValue::CallsCq(true)]);
+    assert_cq_shown(&mut page, &on, "true", "while the station calls CQ");
+
+    press_cq(&mut page);
+    let posts = page.posts();
+    assert_eq!(posts.len(), 2, "one act for each press: {posts:?}");
+    assert_eq!(
+        posts[1].station_act(),
+        StationAct::HaltQso(HaltQSO),
+        "a press on the filled button ends the CQ"
+    );
+    assert_cq_shown(&mut page, &on, "true", "until its end is reported");
+    report(&mut page, vec![StationValue::CallsCq(false)]);
+    assert_cq_shown(&mut page, &off, "false", "after the CQ");
 }
 
 /// Station A with one row in Rx Frequency and one period in Band Activity.

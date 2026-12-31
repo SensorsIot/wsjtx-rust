@@ -9,7 +9,7 @@ use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::course::Course;
-use crate::common::program::{period_ms, RadioSetup, Start, OTHER};
+use crate::common::program::{period_ms, RadioSetup, Start, TestProgram, OTHER, STEP_MS};
 use crate::common::TestFolder;
 
 const CQ: &str = "CQ K1ABC FN42";
@@ -45,18 +45,49 @@ fn left_with(course: &Course, leave_reason: LeaveReason) {
     );
 }
 
-// A CQ without an answer must stop at the chosen limit until the operator starts another.
+/// Whether the station reports that it calls CQ.
+#[track_caller]
+fn calls_cq(program: &TestProgram) -> bool {
+    match program.station_value(A, StationValueName::CallsCq) {
+        Some(StationValue::CallsCq(calls)) => calls,
+        other => panic!("callsCQ given: {other:?}"),
+    }
+}
+
+/// The operator starts a CQ, and the station reports it at once.
+#[track_caller]
+fn starts_cq(course: &mut Course) {
+    course.starts_cq();
+    course.run_until("the CQ reported", 5 * STEP_MS, calls_cq);
+}
+
+/// The CQ goes out, not for the last time: the station reports the CQ at every step of the
+/// transmission and of the pause, until shortly before the next one.
+#[track_caller]
+fn sends_a_cq_and_calls_on(course: &mut Course) {
+    course.begins(CQ);
+    let period = period_ms(OperatingMode::Ft4);
+    let until = course.program.clock.now() + period * 7 / 4;
+    course.run_until("the end of the pause", 2 * period, |p| {
+        assert!(calls_cq(p), "a CQ goes on, and the operator is not told");
+        p.clock.now() >= until
+    });
+    course.transmission_ends();
+}
+
+// A CQ without an answer must stop at the chosen limit until the operator starts another, and he must
+// see until when his station calls.
 // Proves: TC-010-031
 #[test]
 fn a_cq_without_an_answer_ends_after_cq_calls_until_the_operator_starts_the_next() {
     let folder = TestFolder::new();
     let mut course = started_with(&folder, |keys| keys.cq_calls = 2);
     for _ in 0..2 {
-        course.starts_cq();
-        for _ in 0..2 {
-            course.sends(CQ);
-        }
+        starts_cq(&mut course);
+        sends_a_cq_and_calls_on(&mut course);
+        sends_the_last_cq(&mut course);
         course.sends_nothing(3);
+        assert!(!calls_cq(&course.program), "no CQ after the last call");
     }
     course.ends();
 }
@@ -78,12 +109,14 @@ fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_las
     course.run_until("Auto's CQ", 4 * period, |p| {
         p.message_to_send(A).as_deref() == Some(CQ)
     });
-    course.sends(CQ);
+    sends_a_cq_and_calls_on(&mut course);
     sends_the_last_cq(&mut course);
     course.run_until("Auto's next CQ", (QUIET + 3) * period, |p| {
-        p.message_to_send(A).as_deref() == Some(CQ)
+        let has_cq = p.message_to_send(A).as_deref() == Some(CQ);
+        assert_eq!(calls_cq(p), has_cq, "a CQ reported only once Auto calls");
+        has_cq
     });
-    course.sends(CQ);
+    sends_a_cq_and_calls_on(&mut course);
     // The list of the period after the last CQ does not count; the quiet lists follow, and at the
     // next one, of an own period, Auto starts: the CQ goes out in the own period after that.
     let sent = course.program.sent_items(A);
@@ -94,10 +127,46 @@ fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_las
     course.hears("K1ABC W9XYZ EN37");
     let report = course.report_for("K1ABC W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC {report}"));
+    assert!(!calls_cq(&course.program), "a QSO, and no CQ");
     course.hears("K1ABC W9XYZ R-10");
     course.logs(OTHER);
     course.sends("W9XYZ K1ABC RR73");
     course.sets_auto(false);
+    course.ends();
+}
+
+// The operator must not see a CQ during a QSO, and his transmitter must not call on after he has
+// stopped the CQ.
+// Proves: TC-010-031
+#[test]
+fn a_cq_ends_at_the_double_click_on_who_answers_it_and_at_halt_qso_during_its_transmission() {
+    const HIS_ANSWER: &str = "K1ABC W9XYZ EN37";
+    let folder = TestFolder::new();
+    let mut course = started_with(&folder, |keys| keys.cq_calls = 4);
+    starts_cq(&mut course);
+    sends_a_cq_and_calls_on(&mut course);
+    course.sends(CQ);
+    course.hears(HIS_ANSWER);
+    assert!(calls_cq(&course.program), "his answer alone ends no CQ");
+    course.double_clicks(HIS_ANSWER);
+    course.run_until("the end of the CQ", 5 * STEP_MS, |p| !calls_cq(p));
+    let report = course.report_for(HIS_ANSWER);
+    course.sends(&format!("W9XYZ K1ABC {report}"));
+    course.hears("K1ABC W9XYZ R-10");
+    course.logs(OTHER);
+    course.sends("W9XYZ K1ABC RR73");
+    assert!(!calls_cq(&course.program), "no CQ in the QSO");
+
+    starts_cq(&mut course);
+    course.begins(CQ);
+    course.run(1000);
+    assert!(calls_cq(&course.program), "more calls would follow");
+    course.halts_qso();
+    assert!(!calls_cq(&course.program), "Halt QSO ends the CQ at once");
+    assert!(course.program.on_air(A), "its transmission goes on");
+    course.transmission_ends();
+    course.sends_nothing(2);
+    assert!(!calls_cq(&course.program), "no CQ after Halt QSO");
     course.ends();
 }
 
@@ -108,6 +177,7 @@ fn sends_the_last_cq(course: &mut Course) {
     course.run_until("the end of the CQ", 1000, |p| {
         p.message_to_send(A).is_none()
     });
+    assert!(!calls_cq(&course.program), "no CQ once the last call began");
     assert!(course.program.on_air(A), "the last CQ still on the air");
     course.transmission_ends();
 }
