@@ -291,7 +291,7 @@
       ["haltQSOPort.left", "left"],
       ["haltQSOPort.messageToSend", "messageToSend"],
       ["haltQSOPort.otherCallsign", "aPrioriContext.otherCallsign"],
-      ["messageToSendPort.giveUpPending", "giveUpPending"],
+      ["messageToSendPort.endPending", "endPending"],
       ["messageToSendPort.messageToSend", "messageToSend"],
       ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],
