@@ -55,36 +55,17 @@ package WsjtRustAuto {
                    from the start of a QSO with a station and from the time
                    startPort.txOffsetKept is true, until Auto makes another choice. */
         }
-        attribute nextStation : NextStation[0..1] {
-            doc /* The waiting choice or its refusal, absent once the call begins. */
-        }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
         bind autoStatusPort.txChoice = txChoice;
-        bind autoStatusPort.nextStation = nextStation;
         bind journalPort.waitReason = waitReason;
     }
 
     port def AutoStatusPort {
-        doc /* The controls read Auto's status and can cancel the next station. */
+        doc /* The controls read Auto's status. */
         out attribute waitReason : WaitReason[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
-        out attribute nextStation : NextStation[0..1];
-        in item dropNextStation : DropNextStation;
-    }
-
-    attribute def NextStation {
-        @BuildStatus { build = BuildProgress::built; }
-        attribute callsign : String;
-        attribute startRefusal : StartRefusal[0..1] {
-            doc /* Absent while waiting. A refusal ends the wait. */
-        }
-    }
-
-    item def DropNextStation {
-        doc /* Cancel the displayed choice, if any. */
-        @BuildStatus { build = BuildProgress::built; }
     }
 
     port def AutoJournalPort {
@@ -92,8 +73,6 @@ package WsjtRustAuto {
         @BuildStatus { build = BuildProgress::built; }
         out attribute waitReason : WaitReason[0..1];
         out item autoStart : AutoStart;
-        out item nextStationWaits : NextStationWaits;
-        out item nextStationDropped : NextStationDropped;
     }
 
     item def AutoStart {
@@ -106,57 +85,25 @@ package WsjtRustAuto {
         attribute startRefusal : StartRefusal[0..1] {
             doc /* Absent for an accepted start. */
         }
-        attribute answersRepeat : Boolean {
-            doc /* The start answered a repeat without opening a QSO ('CL-010-42'). */
-        }
     }
 
     enum def AutoStartReason {
         doc /* Why Auto calls a station or CQ. */
         @BuildStatus { build = BuildProgress::built; }
         enum chosenByOperator {
-            doc /* An immediate or deferred double-click. */
+            doc /* A double-click. */
         }
         enum callsStation {
-            doc /* Another station calls the shack before the first answers ('CL-039-36'). */
+            doc /* A waiting caller in place of the QSO's station ('CL-039-36'). */
         }
         enum answersCQ {
-            doc /* A station calls the shack during CQ. */
+            doc /* A waiting caller during CQ. */
         }
         enum topLine {
             doc /* The first row when no other reason applies. */
         }
         enum nothingToCall {
             doc /* An idle CQ. */
-        }
-    }
-
-    item def NextStationWaits {
-        doc /* The choice awaits the QSO named by qsoWith, the waitReason clearing, or the next
-               list if both are absent. */
-        @BuildStatus { build = BuildProgress::built; }
-        attribute callsign : String;
-        attribute qsoWith : String[0..1];
-        attribute waitReason : WaitReason[0..1];
-    }
-
-    item def NextStationDropped {
-        doc /* A choice dismissed without a start request. */
-        @BuildStatus { build = BuildProgress::built; }
-        attribute callsign : String;
-        attribute dropReason : DropReason;
-    }
-
-    enum def DropReason {
-        doc /* Why Auto dismissed the choice ('CL-039-37'). */
-        @BuildStatus { build = BuildProgress::built; }
-        enum droppedByOperator {
-            doc /* Cancel or Halt QSO. */
-        }
-        enum otherChosen;
-        enum autoOff;
-        enum workedAlready {
-            doc /* The operator chose the station that has already answered in this QSO. */
         }
     }
 

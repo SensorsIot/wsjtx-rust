@@ -211,14 +211,12 @@ package WsjtRustNeeds {
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
         doc /* Manual operation MUST be complete without Auto. The operator can choose even an
-             unranked station by double-clicking in either list. With Auto on, an accepted choice
-             precedes Auto's own next choice.
+             unranked station by double-clicking in either list, also with Auto on.
              The contest or, outside a contest, the station's strategy governs ranking and when to
-             give up a call or CQ. Eligible calls to the shack take priority.
+             give up a call or CQ. Nobody who called the shack is forgotten.
              After an accepted QSO start the station carries on message by message until
-             completion, abandonment or halt. The existing record counts for the station logged
-             last under 'CL-010-51' and 'CL-085-02'. The operator sees a QSO left unlogged by a
-             write failure.
+             completion, abandonment or halt. The operator sees a QSO left unlogged by a write
+             failure.
              A new record in the current log removes a matching exact wantedList entry if the
              recorded end is at or after the entry's addition, using the start if the end is
              unavailable. A failed or suppressed record removes nothing. Patterns stay. */
@@ -227,7 +225,7 @@ package WsjtRustNeeds {
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
-        require WsjtRustQSORequirements::'CL-010-42' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {

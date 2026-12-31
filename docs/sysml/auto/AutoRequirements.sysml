@@ -4,10 +4,9 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* When switched on, Auto MUST start with no counts and no waiting choice and leave any
-             QSO or CQ in progress alone. It gives only CallStation and StartCQ over startPort,
-             never HaltQSO. The QSO judges each RankedList before Auto acts on the QSO's state
-             and counts. */
+        doc /* When switched on, Auto MUST start with no counts and leave any QSO or CQ in progress
+             alone. It gives only CallStation and StartCQ over startPort, never HaltQSO. The QSO
+             judges each RankedList before Auto acts on the QSO's state and counts. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::built; }
@@ -21,9 +20,9 @@ package WsjtRustAutoRequirements {
              at any station blocks contest selection or end, radio settings changes and callsign
              changes across the shack.
              Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
-             ignore waterfall offset requests without a refusal item. Tx=Rx, row selection,
-             cancelling the next station, Halt QSO, emergency halt, Tune off, Auto off and the
-             other permitted acts of 'CL-119-09' remain available. */
+             ignore waterfall offset requests without a refusal item. Tx=Rx, row selection, Halt
+             QSO, emergency halt, Tune off, Auto off and the other permitted acts of 'CL-119-09'
+             remain available. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -34,39 +33,26 @@ package WsjtRustAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        require 'CL-039-37' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-37'> 'The station the operator chooses comes before Auto\'s next choice' {
+    requirement <'CL-039-37'> 'The station the operator chooses is called at once' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Auto MUST call the station the operator double-clicks in either list before its own
-             choice, even without a rank or in a retry pause. It calls at once, including during
-             CQ, an unanswered QSO or a waiting answer to a repeat, unless a wait reason applies,
-             the other station has answered or Auto awaits QSOEnded. A choice held through a
-             halted end waits for a new complete list.
-             Auto keeps at most one waiting choice and calls it as soon as conditions allow.
-             Choosing the station that has already answered or a message with no callable station
-             leaves the choice intact. Another accepted choice takes its place, and Cancel,
-             Halt QSO or switching Auto off clears it.
-             A message with no callable station gets stationNotCallable. An immediate refusal
-             goes back to the sender as StartRefused. A refusal after waiting stays in nextStation
-             until cleared or superseded, with no automatic retry of the choice. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* Auto MUST give the QSO at once a CallStation for the station the operator
+             double-clicks in either list, whatever runs, while a WaitReason applies too and
+             whether or not he has a rank. It gives a refusal back to the sender as StartRefused
+             at once and does not try the choice again. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-38'> 'What Auto did, and why, given for the journal' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Auto MUST give the shack each start request with its reason and outcome, changes of
-             waitReason and the reasons a chosen station waits or is dropped. On journalPort a
-             change in what the station awaits gives another NextStationWaits. A refused start
-             gives AutoStart without a separate drop. */
+        doc /* Auto MUST give the shack each start request with its reason and outcome and each
+             change of waitReason. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-063'>
-    'A station double-clicked while Auto is on comes before Auto\'s next choice'
-    {
+    verification <'TC-039-063'> 'A station double-clicked while Auto is on is called at once' {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
         objective {
@@ -93,9 +79,8 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* For its own choice while idle, Auto MUST use the decoded message of the first
              RankedMessage if that row has a rank. A refusal gives no second choice from that
-             list. While a WaitReason applies, Auto starts nothing and suspends the CQ wait and
-             pause. While startPort.answerWaiting is true Auto is not idle: it makes no choice of
-             its own, neither a call nor a CQ, and suspends the CQ wait and pause as well.
+             list. While a WaitReason applies, Auto starts nothing by its own choice and suspends
+             the CQ wait and pause.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period
@@ -152,14 +137,13 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-36'> 'Auto leaves a station for one that calls the station' {
+    requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* If the first RankedMessage has a rank and comes from a different station calling the
-             shack, Auto MUST request CallStation while the current station has yet to answer,
-             counting this list. A wait reason or a current station chosen by the operator prevents
-             the switch. A station being called when Auto is switched on counts as chosen by the
-             operator. The switch does not count as giving up the station. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* When the QSO's station brought nothing new (QSOCounts::nothingNew) and the first
+             RankedMessage is a waiting caller, Auto MUST request CallStation for that caller, also
+             where the present station has answered, is stronger or was chosen by the operator. A
+             WaitReason holds this back. The switch does not count as giving up the station. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
@@ -216,11 +200,6 @@ package WsjtRustAutoRequirements {
         require 'CL-097-05' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-039-069'> 'Auto leaves an unanswered call for a station calling the shack' {
-        subject auto : WsjtRustAuto::Auto;
-        objective { verify 'CL-039-36'; }
     }
 
     verification <'TC-039-070'> 'Auto moves between calls and off an occupied Tx offset' {

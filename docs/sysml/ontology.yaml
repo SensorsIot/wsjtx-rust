@@ -76,8 +76,18 @@ OtherStation:
   for: "The band picture, ranking and QSO can refer to the same station in different roles."
   limits: "Another slice of the same shack is outside this term."
   not: [OwnStation, Fox]
-  replaces: [partner, DX station, caller (as a station)]
+  replaces: [partner, DX station]
   source: "amateur radio usage"
+
+WaitingCaller:
+  group: thing
+  is: "An OtherStation that has sent the shack a message that needs an answer, has not got it and
+    is not the one the QSO works."
+  for: "The operator and Auto forget nobody who called."
+  limits: "Its message can be of an earlier period."
+  specializes: [OtherStation]
+  also: waiting caller
+  source: "ours: WSJT-X shows a call only in the period it was heard"
 
 Operator:
   group: thing
@@ -126,7 +136,8 @@ StationUI:
 
 BandActivity:
   group: thing
-  is: "The station's list of decoded messages on its band, with their ranks where assigned."
+  is: "The station's list of its WaitingCallers and of the messages last decoded on its band, with
+    their ranks where assigned."
   for: "The operator can compare possible QSOs and see the reasons for their order."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
@@ -406,14 +417,6 @@ Auto:
   not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
-
-NextStation:
-  group: value
-  is: "The station designated by the operator for Auto's next call, including a choice that could
-    not start."
-  for: "The operator can direct Auto without interrupting an answered QSO."
-  not: [OtherStation]
-  source: "ours"
 
 ManualSelector:
   group: thing
@@ -795,7 +798,7 @@ logged last:
   group: value
   is: "The other station of the latest applicable record in the current CallsignLog, on that
     record's band and OperatingMode."
-  for: "The station can recognize a repeat of the last exchange."
+  for: "The log gets no second record of the same station in a row."
   limits: "Contest selection and the contest's grid rule can affect this identity."
   not: [WorkedBefore, duplicate QSO]
   source: "ours"
@@ -813,7 +816,7 @@ RetryPause:
   is: "The interval of reduced eligibility after a QSO with a station on a given band and
     OperatingMode."
   for: "Other stations have a chance before another attempt."
-  limits: "An incoming call differs from an unsolicited retry."
+  limits: "It does not hold back a WaitingCaller."
   not: [WorkedBefore]
   source: "ours"
 
@@ -1056,7 +1059,17 @@ busyWith:
 unanswered call:
   group: value
   is: "A transmission to the other station for which it had an opportunity to reply and did not."
-  for: "The QSO and Auto can use the same measure of progress."
+  for: "The QSO and Auto can use the same measure of when to give a station up."
+  not: [nothingNew]
+  source: "ours"
+
+nothingNew:
+  group: value
+  is: "Whether the other station's period after the newest transmission to it brought no message to
+    the shack that asks for another answer than the last one sent."
+  for: "The QSO and Auto agree when the last message is repeated or a WaitingCaller is taken."
+  limits: "A period can bring nothing new without counting as an unanswered call."
+  not: [unanswered call]
   source: "ours"
 
 SplitOperation:
@@ -1304,7 +1317,7 @@ Tx=Rx:
 
 reply rule:
   group: act
-  is: "The relationship between the messages of an exchange and the next reply in the QSO."
+  is: "The answer that the last message received from a station asks for."
   for: "The exchange can progress without manual message selection."
   source: "WSJT-X (Auto Seq); ours is always on"
 

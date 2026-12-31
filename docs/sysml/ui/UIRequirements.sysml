@@ -110,8 +110,10 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show the period's ranked and unranked messages, with the
-             confidence information and the facts and highlight ranking supplies. The last
+        doc /* Band Activity MUST show the waiting callers on top and below them the period's other
+             ranked and unranked messages, with the confidence information and the facts and
+             highlight ranking supplies. The operator can tell a caller heard in an earlier
+             period from the messages of the period shown. The last
              RankedList with messages supplies position, rank, reason and grey status while
              individual updates change facts in place. A DXpedition message appears once for
              its first result.
@@ -119,7 +121,7 @@ package WsjtRustUIRequirements {
              code. The operator can distinguish listening from a complete or partial attempt
              with no decodes. */
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-49'>
@@ -139,14 +141,15 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-057-03'> 'The period shown' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show the last receive period and indicate whether the station
-             transmitted since and whether decoding fell behind. In Hound activity the operator also
+        doc /* Beside the waiting callers ('CL-010-09') Band Activity MUST show the last receive
+             period alone and indicate whether the station transmitted since and whether decoding
+             fell behind. In Hound activity the operator also
              sees that period's Fox verification results.
              A period is identified by source and start, with an empty repeat for a known start
              preserving its rows across a source change. A change of OperatingMode hides the
              period with its indication that decoding fell behind. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-057-04'> 'Nothing of the former band in the message lists' {
@@ -170,6 +173,7 @@ package WsjtRustUIRequirements {
     {
         subject ui : WsjtRustUI::StationUI;
         objective {
+            verify 'CL-010-09' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-057-03' { subject :>> bandActivity = ui.bandActivity; }
             verify 'CL-057-04';
             verify 'CL-037-05' { subject :>> bandActivity = ui.bandActivity; }
@@ -305,9 +309,7 @@ package WsjtRustUIRequirements {
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
              While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
-             requested through the agent. Halt QSO stays available. With Auto on the StationUI
-             sends DropNextStation before HaltQSO for the single page or agent request and
-             returns the HaltQSO answer.
+             requested through the agent. Halt QSO stays available.
              Log again asks the shack log to resend and reports whether a QSO was available
              without logging another contact. */
         @BuildStatus { build = BuildProgress::built; }
@@ -325,8 +327,7 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST let the operator switch Auto on or off and show its reported
              state, why it waits and the periods left of a CQ pause.
-             Switching Auto off leaves the QSO alone. A waiting NextStation and any refusal are
-             visible and the operator can cancel the choice separately. */
+             Switching Auto off leaves the QSO alone. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

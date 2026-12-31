@@ -14,10 +14,10 @@ package WsjtRustStationRequirements {
 
     requirement <'CL-081-01'> 'What switches Auto on and off' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* The station MUST start with Auto off and accept SetAuto without changing a QSO,
-             CQ or waiting reply. Only the operator's off request or an emergency halt
-             switches Auto off, leaving the reason until Auto comes on again. A request to
-             switch off or a halt while already off leaves that reason alone. */
+        doc /* The station MUST start with Auto off and accept SetAuto without changing a QSO or
+             CQ. Only the operator's off request or an emergency halt switches Auto off, leaving
+             the reason until Auto comes on again. A request to switch off or a halt while already
+             off leaves that reason alone. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -60,16 +60,15 @@ package WsjtRustStationRequirements {
     requirement <'CL-081-04'> 'The station double-clicked last is the next one called' {
         subject station : WsjtRustShack::OwnStation;
         doc /* Each double-click on a station in either list, with Auto off or on, MUST make the
-             next transmission go to that station, or the operator is given the reason why not.
-             With Auto on, a QSO whose other station has answered is finished first. A later act
-             of the operator or a loss of reception can end the choice. */
+             next transmission go to that station, or the operator is given the reason why not. A
+             later act of the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = station.manualSelector; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = station.auto; }
         require WsjtRustAutoRequirements::'CL-039-37' { in :>> auto = station.auto; }
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = station.qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-072'>
@@ -84,7 +83,6 @@ package WsjtRustStationRequirements {
             verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-039-36' { subject :>> auto = station.auto; }
             verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = station.auto; }
-            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-54' { subject :>> qso = station.qso; }
         }
@@ -136,7 +134,7 @@ package WsjtRustStationRequirements {
     verification <'TC-010-042'> 'A repeat long after the QSO was logged' {
         subject station : WsjtRustShack::OwnStation;
         objective {
-            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
         }
     }

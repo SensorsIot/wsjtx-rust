@@ -12,7 +12,7 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'After a QSO only the operator\'s double-click starts, with Auto on a repeat is answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4'
+    'After a QSO only a double-click starts, a 73 in free text counts, and FT8 and FT4 are alike'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
@@ -26,7 +26,6 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-010-01' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-34' { subject :>> qso = station.qso; }
-            verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }

@@ -70,12 +70,7 @@ package WsjtRustQSO {
         attribute aPrioriContext : APrioriContext;
         bind qsoReceivePort.aPrioriContext = aPrioriContext;
         attribute qsoInProgress : Boolean {
-            doc /* The QSO calls CQ or works a station. A waiting answer alone leaves this
-                   false ('CL-010-42'). */
-        }
-        attribute answerWaiting : Boolean {
-            doc /* An answer to a repeat waits for its transmission ('CL-010-42'). */
-            @BuildStatus { build = BuildProgress::built; }
+            doc /* The QSO calls CQ or works a station. */
         }
         attribute callsCQ : Boolean {
             doc /* The QSO calls CQ ('CL-011-04'). */
@@ -97,7 +92,6 @@ package WsjtRustQSO {
             doc /* The station given up last and the reason ('CL-010-46'). */
         }
         bind startPort.qsoActive = qsoInProgress;
-        bind startPort.answerWaiting = answerWaiting;
         bind startPort.txOffsetKept = txOffsetKept;
         bind startPort.otherCallsign = aPrioriContext.otherCallsign;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
@@ -133,8 +127,9 @@ package WsjtRustQSO {
             doc /* The station's QSO exchange for fieldDay or rtty, absent until set. */
         }
         attribute busyWith : String[0..1];
-        attribute keptCallsigns : KeptCallsign[0..*] {
-            doc /* The callsigns the QSO gives ranking ('CL-010-34', 'CL-010-42'). */
+        attribute waitingCallers : WaitingCaller[0..*] {
+            doc /* Who waits for an answer ('CL-010-55'), each callsign once. Ranking reads it. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
@@ -182,40 +177,24 @@ package WsjtRustQSO {
         }
     }
 
-    attribute def KeptCallsign {
-        doc /* Another station whose unlogged QSO can go on, or the station logged last; each
-               callsign once. */
+    attribute def WaitingCaller {
+        @BuildStatus { build = BuildProgress::planned; }
         attribute callsign : String;
-        attribute wasLogged : Boolean {
-            doc /* He is the station logged last ('CL-010-42'); else his QSO ended unlogged and can
-                   go on ('CL-010-34'). */
-        }
-        attribute answers : Integer[0..1] {
-            doc /* The answer count for his repeats ('CL-010-42'); absent while wasLogged is
-                   false. */
-        }
-        attribute gridLocator : String[0..1] {
-            doc /* That of his StationLoggedLast; absent while wasLogged is false. */
-            @BuildStatus { build = BuildProgress::built; }
+        ref item receivedMessage : DecodedMessage {
+            doc /* His last message, which needs the answer. */
         }
     }
 
     port def StartPort {
         doc /* Written from the side of a part that gives the QSO its starts: the start goes out;
-               whether the QSO is active, whether an answer to a repeat waits, whether the
-               operator's Tx offset is kept, its other station, his QSO exchange, the counts of
-               the QSO, the refusal of a start and the QSO's end come back. The QSO uses the
-               conjugate. */
+               whether the QSO is active, whether the operator's Tx offset is kept, its other
+               station, his QSO exchange, the counts of the QSO, the refusal of a start and the
+               QSO's end come back. The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
         out item startCQ : StartCQ;
         in attribute qsoActive : Boolean;
-        in attribute answerWaiting : Boolean {
-            doc /* The shack's own one answer to a repeat of the station logged last waits for its
-                   transmission ('CL-010-42'). */
-            @BuildStatus { build = BuildProgress::built; }
-        }
         in attribute txOffsetKept : Boolean {
             @BuildStatus { build = BuildProgress::built; }
         }
@@ -231,8 +210,12 @@ package WsjtRustQSO {
     }
 
     item def CallStation {
-        doc /* Start: call the station of a received message. */
+        doc /* Start: call the station that sent a message ('CL-010-01'). */
         ref item receivedMessage : DecodedMessage;
+        attribute chosenByOperator : Boolean {
+            doc /* False for Auto's own choice ('CL-010-44'). */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     item def StartCQ {
@@ -253,7 +236,10 @@ package WsjtRustQSO {
         enum callsignOrGridUnusable;
         enum houndCallsNoCQ;
         enum stationNotCallable;
-        enum alreadyLogged;
+        enum nothingToAnswer {
+            doc /* His last message is a 73 to the shack. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         enum noQSOExchange;
         enum contestSerialTooHigh {
             doc /* The required contest serial exceeds the capacity of a message, even if the
@@ -297,14 +283,11 @@ package WsjtRustQSO {
     }
 
     item def CQAnswered {
-        doc /* A call by 'CL-010-54' to a station that answers a CQ, accepted or refused. */
+        doc /* A call by 'CL-010-54', accepted or refused. */
         @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String;
         attribute startRefusal : StartRefusal[0..1] {
             doc /* Absent for an accepted call. */
-        }
-        attribute answersRepeat : Boolean {
-            doc /* The call answered a repeat without opening a QSO ('CL-010-42'). */
         }
     }
 
@@ -345,7 +328,11 @@ package WsjtRustQSO {
             doc /* A start took its place ('CL-111-02'). */
         }
         enum cqAnswered {
-            doc /* The call to a station that answers the CQ took its place ('CL-010-54'). */
+            doc /* A call by 'CL-010-54' took its place. */
+        }
+        enum signedOff {
+            doc /* His 73 came before the QSO was complete. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 
@@ -354,8 +341,8 @@ package WsjtRustQSO {
         @BuildStatus { build = BuildProgress::built; }
         enum handedOver;
         enum loggedAlready {
-            doc /* It completed with the station logged last; the controls got QSOInLogAlready in
-                   place of the CompletedQSO. */
+            doc /* It was complete and gave no CompletedQSO: a QSO with the station logged last, or
+                   a further answer in a logged QSO. */
         }
         enum notCompleted;
     }
@@ -368,6 +355,11 @@ package WsjtRustQSO {
         }
         attribute lastListProgressed : Boolean {
             doc /* The last list taken of the other station's parity brought progress. */
+        }
+        attribute nothingNew : Boolean {
+            doc /* His period after the newest transmission to him brought nothing new
+                   ('CL-010-02'); false before that transmission. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute hasAnswered : Boolean {
             doc /* The other station has answered. */
@@ -412,9 +404,8 @@ package WsjtRustQSO {
                otherCallsign reach transmit as one change. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute endPending : Boolean {
-            doc /* The QSO waits for the other station's period to say whether it ends, by
-                   completion or by giving him up; messageToSend is absent meanwhile
-                   ('CL-010-03'). */
+            doc /* The QSO waits for the other station's period to say whether it ends or goes to
+                   a waiting caller; messageToSend is absent meanwhile ('CL-010-03'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];

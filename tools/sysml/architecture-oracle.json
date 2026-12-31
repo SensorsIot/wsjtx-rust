@@ -205,11 +205,12 @@
       ["ranking.activityInForce", "activityInForce"],
       ["ranking.autoOn", "autoOn"],
       ["ranking.band", "band"],
-      ["ranking.keptCallsigns", "qso.keptCallsigns"],
       ["ranking.left", "qso.left"],
       ["ranking.operatingMode", "operatingMode"],
       ["ranking.otherCallsign", "qso.aPrioriContext.otherCallsign"],
       ["ranking.selectedStrategy", "selectedStrategy"],
+      ["ranking.stationLoggedLast", "qso.completedQSOPort.stationLoggedLast"],
+      ["ranking.waitingCallers", "qso.waitingCallers"],
       ["receive.activityInForce", "activityInForce"],
       ["receive.autoOn", "autoOn"],
       ["receive.lastTransmissionStartMs", "lastTransmissionStartMs"],
@@ -266,7 +267,6 @@
     ],
     "ShackEnvironment.shack.stations.auto": [
       ["autoStatusPort.cqPauseLeft", "cqPauseLeft"],
-      ["autoStatusPort.nextStation", "nextStation"],
       ["autoStatusPort.txChoice", "txChoice"],
       ["autoStatusPort.waitReason", "waitReason"],
       ["journalPort.waitReason", "waitReason"]
@@ -305,7 +305,6 @@
       ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],
       ["qsoReceivePort.aPrioriContext", "aPrioriContext"],
-      ["startPort.answerWaiting", "answerWaiting"],
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "qsoInProgress"],
       ["startPort.qsoCounts", "qsoCounts"],
@@ -454,8 +453,8 @@
     ]
   },
   "contracts": {
-    "WsjtRustAuto::AutoJournalPort": {"items": {"autoStart": ["out", "WsjtRustAuto::AutoStart"], "nextStationDropped": ["out", "WsjtRustAuto::NextStationDropped"], "nextStationWaits": ["out", "WsjtRustAuto::NextStationWaits"]}},
-    "WsjtRustAuto::AutoStatusPort": {"items": {"dropNextStation": ["in", "WsjtRustAuto::DropNextStation"]}},
+    "WsjtRustAuto::AutoJournalPort": {"items": {"autoStart": ["out", "WsjtRustAuto::AutoStart"]}},
+    "WsjtRustAuto::AutoStatusPort": {"items": {}},
     "WsjtRustBandPicture::BandPicturePort": {"items": {"decodedMessage": ["out", "WsjtRustBandPicture::DecodedMessage"], "newSource": ["out", "WsjtRustReceive::NewSource"], "periodDecoded": ["out", "WsjtRustReceive::PeriodDecoded"]}},
     "WsjtRustBandPicture::DecodedMessagePort": {"items": {"decodedMessage": ["out", "WsjtRustBandPicture::DecodedMessage"], "periodDecoded": ["out", "WsjtRustReceive::PeriodDecoded"]}},
     "WsjtRustBandPicture::PSKSpotsPort": {"items": {"pskSpot": ["out", "WsjtRustBandPicture::PSKSpot"]}},

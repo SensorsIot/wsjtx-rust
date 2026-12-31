@@ -12,9 +12,10 @@ package WsjtRustRanking {
     private import WsjtRustBandPicture::DecodedMessage;
     private import WsjtRustReceive::PeriodDecoded;
     private import WsjtRustQSO::QSO::Activity;
-    private import WsjtRustQSO::KeptCallsign;
+    private import WsjtRustQSO::WaitingCaller;
     private import WsjtRustQSO::Leaving;
     private import WsjtRustShackLog::WorkedBeforePort;
+    private import WsjtRustShackLog::StationLoggedLast;
 
     part def Ranking {
         @ImplementedIn {
@@ -51,9 +52,13 @@ package WsjtRustRanking {
                    ranking withholds his rank ('CL-097-15'). */
             @BuildStatus { build = BuildProgress::built; }
         }
-        attribute keptCallsigns : KeptCallsign[0..*] {
-            doc /* The QSO supplies resumable stations and the station logged last ('CL-010-34',
-                   'CL-010-42'). */
+        attribute waitingCallers : WaitingCaller[0..*] {
+            doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        attribute stationLoggedLast : StationLoggedLast[0..1] {
+            doc /* The shack log's value, as the QSO receives it ('CL-097-02'). */
+            @BuildStatus { build = BuildProgress::planned; }
         }
 
         attribute ignoreList : String[0..*] ordered {
@@ -98,7 +103,8 @@ package WsjtRustRanking {
     }
 
     item def RankedList {
-        doc /* The RankedMessages of one period in ranking's order. */
+        doc /* The RankedMessages of one period and of the waiting callers heard earlier, in
+               ranking's order. */
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
@@ -166,8 +172,9 @@ package WsjtRustRanking {
     }
 
     enum def RankingResultKind {
-        doc /* A station that calls the shack takes the first kind even when wanted. */
-        enum callsOwnCallsign;
+        enum callsOwnCallsign {
+            doc /* Of the first group by 'CL-039-40', even when wanted. */
+        }
         enum wanted;
         enum candidate;
     }

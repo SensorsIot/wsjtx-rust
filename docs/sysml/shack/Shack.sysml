@@ -268,7 +268,7 @@ package WsjtRustShack {
                    serial and station logged last. */
         }
         connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
-            doc /* Auto reports starts, choices and waits with their reasons. */
+            doc /* Auto reports starts and waits with their reasons. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection qsoJournal connect [1..6] stations.qso.journalPort to [1] qsoJournalPort {
@@ -830,7 +830,8 @@ package WsjtRustShack {
         bind auto.operatingMode = operatingMode;
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind ranking.left = qso.left;
-        bind ranking.keptCallsigns = qso.keptCallsigns;
+        bind ranking.waitingCallers = qso.waitingCallers;
+        bind ranking.stationLoggedLast = qso.completedQSOPort.stationLoggedLast;
         bind ui.controls.retryPauses = ranking.retryPauses;
         attribute autoOn : Boolean default false {
             doc /* Auto belongs to this run alone. */
@@ -1018,7 +1019,7 @@ package WsjtRustShack {
         }
         connection autoChoice connect [1] ui.bandActivity.autoChoicePort
             to [0..1] auto.bandActivityChoicePort {
-            doc /* Auto takes the operator's next choice or returns a refusal. */
+            doc /* Auto takes the operator's choice or returns a refusal. */
             @BuildStatus { build = BuildProgress::built; }
         }
         connection manualCQ connect [1] ui.controls.manualCQPort
@@ -1055,7 +1056,7 @@ package WsjtRustShack {
             doc /* The controls request Auto and read its switch and off reason. */
         }
         connection autoStatus connect [0..1] auto.autoStatusPort to [1] ui.controls.autoStatusPort {
-            doc /* Auto reports its wait and pending choice and receives cancellations. */
+            doc /* Auto reports its wait, its CQ pause and its choice of a Tx offset. */
         }
         connection modeChoice connect [1] ui.controls.operatingModePort to [1] operatingModePort {
             doc /* The controls read and request the station's mode. */
