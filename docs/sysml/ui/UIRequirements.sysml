@@ -150,9 +150,13 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-057-04'> 'Nothing of the former band in the message lists' {
         subject ui : WsjtRustUI::StationUI;
-        doc /* After a change of the station's band, the StationUI MUST show nothing of the former
-             band in the message lists of Band Activity and Rx Frequency. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        doc /* Once the station is on another band, the StationUI MUST show nothing of the former
+             band, neither in the period of Band Activity with its indications nor in the messages
+             of Rx Frequency.
+             A message decoded from a period that began before the change counts as one of the
+             former band and stays out of Rx Frequency. Band Activity can still show such a period
+             if nothing of it had come before the change. */
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-013'> 'After a change of band the message lists show the new band alone' {
