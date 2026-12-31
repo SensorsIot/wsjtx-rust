@@ -1,10 +1,11 @@
 package WsjtRustNeeds {
-    doc /* The operator's needs for the whole shack. These five rules apply across its parts.
+    doc /* The operator's needs for the whole shack. These six rules apply across its parts.
 
            PTT is on only while a tone is generated.
            A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
            We strictly follow the protocol of the selected mode.
            A completed QSO creates one log entry. A repeated message creates none.
+           A running QSO is protected.
            Auto calls the top station. In manual, you click a station. Who answers your CQ is answered automatically, in the order of the ranking. Everything else is the same. */
     private import ScalarValues::*;
     private import WstxMarks::*;

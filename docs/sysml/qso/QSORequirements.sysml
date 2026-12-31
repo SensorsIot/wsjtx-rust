@@ -170,6 +170,22 @@ package WsjtRustQSORequirements {
         }
     }
 
+    verification <'TC-010-062'>
+    'A running QSO is protected, and a station that has not answered gives way to a caller'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustAutoRequirements::'CL-039-36' {
+                subject :>> auto = shack.stations.auto; }
+            verify 'CL-010-54' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-45' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-55' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-03' { subject :>> qso = shack.stations.qso; }
+        }
+    }
+
     verification <'TC-010-049'>
     'A whole second QSO in a row gives no second record, and a late repeat none'
     {
@@ -329,13 +345,12 @@ package WsjtRustQSORequirements {
              transmission of the shack to him, so that the transmitter is not keyed for a message
              that is not sent. endPending is true meanwhile. In the Hound this holds from the start
              of its Tx3 alone, which the Fox's RR73 can complete ('CL-024-04').
-             Outside the Hound it holds after every transmission while Auto is on ('CL-039-36') or
-             callers are called after a CQ ('CL-010-54'). Otherwise it holds only after one whose
-             judgement can give him up ('CL-010-45'): with leaveWhenWorkingAnother every one until
-             he has answered; without it, or once he has answered, only one after which the limit
-             is reached if it stays unanswered, by the counts and the PSK case as they stand.
-             There the QSO decides anew, at each list of an earlier period taken after that start,
-             whether he can be given up. This can withdraw the message or give it back.
+             Outside the Hound it holds, until he has answered, after every transmission while Auto
+             is on ('CL-039-36'), callers are called after a CQ ('CL-010-54') or
+             leaveWhenWorkingAnother is on ('CL-010-45'). Otherwise it holds only after one after
+             which the limit is reached if it stays unanswered, by the counts and the PSK case as
+             they stand. There the QSO decides anew, at each list of an earlier period taken after
+             that start, whether he can be given up. This can withdraw the message or give it back.
              The message comes back at once when a message of his changes the step, a CallStation
              continues the QSO or the Hound is entered or left. Otherwise it comes back when the
              QSO has taken the list of a period later than that of the transmission, complete or
@@ -345,7 +360,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-02'>
@@ -382,7 +397,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-55' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-058'>

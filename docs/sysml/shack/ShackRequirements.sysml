@@ -188,7 +188,7 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST NOT let a fault of PSK Reporter, Club Log, country-files.com, the Fox
              verifier or an external log, or a burst of requests from a page or an agent, alone
-             or together, cost, delay or change a message of a running QSO or end the QSO.
+             or together, cost, delay or change a message of a QSO in progress or end the QSO.
              This does not cover the radio, its sound and the PC clock, and an act of the
              operator or an agent still takes effect.
              What these outside things deliver or fail to deliver counts as another rule says,

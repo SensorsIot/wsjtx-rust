@@ -402,6 +402,18 @@ QSO:
   replaces: [contact (as a QSO), OwnCQ]
   source: "amateur radio usage; WSJT-X"
 
+running QSO:
+  group: value
+  is: "A QSO from the first message of the other station to the shack that belongs to it, a call or
+    an answer, until it is complete, the station is given up or the operator ends it."
+  for: "The operator and the station's parts can tell a QSO that has begun on both sides from a
+    station that is only called."
+  limits: "A QSO in progress begins earlier, with the shack's call, and is not running until the
+    other station has answered. QSOCounts::hasAnswered says it."
+  not: [call, CompletedQSO]
+  specializes: [QSO]
+  source: "ours"
+
 Ranking:
   group: thing
   is: "The station's assessment of decoded messages as opportunities for a QSO."

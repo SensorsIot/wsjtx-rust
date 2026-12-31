@@ -362,7 +362,7 @@ package WsjtRustQSO {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute hasAnswered : Boolean {
-            doc /* The other station has answered. */
+            doc /* The other station has answered ('CL-010-44'): from then on the QSO is running. */
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {

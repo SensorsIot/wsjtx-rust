@@ -141,15 +141,15 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
+    requirement <'CL-039-36'> 'A station that has not answered left for a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Outside the Hound, when the QSO's station brought nothing new (QSOCounts::nothingNew)
-             and the first RankedMessage is of the group of 'CL-039-40' (its resultKind is
-             callsOwnCallsign), Auto MUST request CallStation for its sender, also where the
-             present station has answered, is stronger or was chosen by the operator. Which
-             WaitReason holds this back stands in 'CL-039-05'. The switch does not count as giving
-             up the station. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* Outside the Hound, when the QSO's station has not answered (QSOCounts::hasAnswered)
+             and brought nothing new (QSOCounts::nothingNew), and the first RankedMessage is of the
+             group of 'CL-039-40' (its resultKind is callsOwnCallsign), Auto MUST request
+             CallStation for its sender, also where the present station is stronger or was chosen
+             by the operator. Which WaitReason holds this back stands in 'CL-039-05'. The switch
+             does not count as giving up the station. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
