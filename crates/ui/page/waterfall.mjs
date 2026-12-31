@@ -37,7 +37,7 @@ const DETAILED_AUDIO_MS = 341;
 const THIN_CLOCK_MS = 500;
 /** The height of the line of a callsign, that of .callsigns in page.css. */
 const CALLSIGN_LINE_PX = 13;
-/** The room the dark edge of a callsign takes at both its ends together. */
+/** The padding of a callsign at both its ends together, as in page.css. */
 const CALLSIGN_EDGE_PX = 2;
 /** How long the callsigns of a period without a row are kept, in ms: they can come before its rows. */
 const CALLSIGNS_KEPT_MS = 60000;
@@ -317,8 +317,9 @@ export function buildWaterfall(place, change) {
     return at.top + at.px * (1 - Math.min(1, (time - at.time) / at.ms));
   }
 
-  /** Puts the callsigns of each period in sight on their signals. One that is not whole there, between
-   * the ends of its period and beside the corner, is left out. */
+  /** Puts the callsigns of each period in sight on their signals. One that is not whole on the rows, or
+   * is under the corner, is left out. At a slow Speed a turned one is longer than its period is high:
+   * it reaches over the ends, unless it would cover one of a newer period there. */
   function showCallsigns(context, width, full, cornerBox) {
     const isTurned = mode !== "ft4";
     const length = properties().period_ms;
@@ -338,7 +339,9 @@ export function buildWaterfall(place, change) {
       layers.delete(period);
     }
     callsigns.classList.toggle("turned", isTurned);
-    for (const [period, middle] of inSight) {
+    const newestFirst = [...inSight].sort(([one], [other]) => other - one);
+    const newer = [];
+    for (const [period, middle] of newestFirst) {
       const { signs, turn } = signals.get(period);
       const signature = `${turn}/${width}/${height}/${isTurned}`;
       let layer = layers.get(period);
@@ -358,14 +361,18 @@ export function buildWaterfall(place, change) {
         layer.element.replaceChildren(...layer.places.map((place) => place.element));
         layers.set(period, layer);
       }
-      const top = Math.max(0, timeToY(period + length));
-      const bottom = Math.min(lowest, timeToY(period));
+      const seen = [];
       for (const { element, box } of layer.places) {
-        const isWhole = middle + box.top >= top - 1 && middle + box.bottom <= bottom + 1;
-        const isInStage = middle + box.top >= 0 && middle + box.bottom <= full;
-        const isUnderCorner = box.right > cornerBox.left && middle + box.top < cornerBox.bottom;
-        element.hidden = !isWhole || !isInStage || isUnderCorner;
+        const { left, right } = box;
+        const own = { left, right, top: middle + box.top, bottom: middle + box.bottom };
+        const isWhole = own.top >= 0 && own.bottom <= lowest;
+        const isUnderCorner = right > cornerBox.left && own.top < cornerBox.bottom;
+        const isLeftOut = !isWhole || isUnderCorner || newer.some((one) => covers(one, own));
+        // Written only where it changes: the page looks at its layout after each change of the document.
+        if (element.hidden !== isLeftOut) element.hidden = isLeftOut;
+        if (!isLeftOut) seen.push(own);
       }
+      newer.push(...seen);
       layer.element.style.transform = `translateY(${middle}px)`;
       if (!layer.element.isConnected) callsigns.append(layer.element);
     }
@@ -897,10 +904,13 @@ const signalKey = (message) => `${message.period_start_ms}/${message.source}/${m
 /** A callsign to be placed: x is the middle of its signal, length that of its text.
  * @typedef {{callsign: string, hz: number, snr: number, x: number, length: number}} Sign */
 
+const covers = (one, other) =>
+  one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
+
 /** Where the callsigns of one period stand. Each stands on the middle of its signal, moved only as far as
  * the edge of the waterfall asks. Of those that would cover each other the two strongest stand beside
- * each other where they are turned, else one above the other; the others are left out, as is each one
- * the period has no room for.
+ * each other where they are turned, else one above the other if the period is high enough; the others
+ * are left out.
  * @param {Sign[]} signs
  * @param {{width: number, height: number, isTurned: boolean}} room the width of the waterfall and the
  *   height of the period
@@ -912,11 +922,8 @@ export function placesOf(signs, { width, height, isTurned }) {
     const left = Math.max(0, Math.min(width - across, x - across / 2));
     return { left, right: left + across, top: y - down / 2, bottom: y + down / 2 };
   };
-  const covers = (one, other) =>
-    one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
-  const isRoom = (sign) => (isTurned ? sign.length : CALLSIGN_LINE_PX) <= height;
   const placed = [];
-  const strongest = signs.filter(isRoom).sort((one, other) => other.snr - one.snr || one.hz - other.hz);
+  const strongest = [...signs].sort((one, other) => other.snr - one.snr || one.hz - other.hz);
   for (const sign of strongest) {
     const box = boxAt(sign, sign.x, 0);
     const met = placed.filter((one) => covers(one.box, box));

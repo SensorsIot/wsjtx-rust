@@ -783,23 +783,14 @@ canvas.rows {
 }
 
 /* The callsigns on the signals. Each period has one element, whose top edge is the middle of the period.
-   The text is light in every theme, as the ground is dark in each, and its dark edge sets it apart from
-   a strong signal. A press goes to the waterfall below. */
+   The text is light in every theme, and its dark ground sets it, also a blue highlight, apart from a
+   signal of any colour. A press goes to the waterfall below. */
 .callsigns {
   position: absolute;
   inset: 0;
   pointer-events: none;
   font: 600 11px/13px var(--mono);
   color: #e3e6ea;
-  text-shadow:
-    1px 0 #000,
-    -1px 0 #000,
-    0 1px #000,
-    0 -1px #000,
-    1px 1px #000,
-    -1px -1px #000,
-    1px -1px #000,
-    -1px 1px #000;
 }
 
 .callsigns div {
@@ -810,6 +801,9 @@ canvas.rows {
 
 .callsigns span {
   position: absolute;
+  padding: 0 1px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 85%);
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
