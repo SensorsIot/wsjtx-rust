@@ -231,6 +231,7 @@ settings! {
         AlertNotification alert_notification,
         TxMessagesToRxFrequency tx_messages_to_rx_frequency,
         ShowFoxCodes show_fox_codes,
+        WaterfallCallsigns waterfall_callsigns,
     }
     others {
         contests,
@@ -263,10 +264,12 @@ const REVISIONS: [&str; 3] = ["revision", "strategies_revision", "wanted_list_re
 
 /// A waterfall adjustment, which a station's page may make too ('CL-005-07').
 fn is_waterfall_adjustment(change: &SettingChange) -> bool {
-    use DisplaySettingChange::{GainDb, SignalHeightPx, Speed, ZeroDb};
+    use DisplaySettingChange::{GainDb, SignalHeightPx, Speed, WaterfallCallsigns, ZeroDb};
     matches!(
         change,
-        SettingChange::DisplaySetting(ZeroDb(_) | GainDb(_) | Speed(_) | SignalHeightPx(_))
+        SettingChange::DisplaySetting(
+            ZeroDb(_) | GainDb(_) | Speed(_) | SignalHeightPx(_) | WaterfallCallsigns(_)
+        )
     )
 }
 
@@ -627,6 +630,7 @@ fn other_kinds() -> Vec<Kind> {
             [None, Some(1), Some(240)],
             [Some(0)],
         ),
+        shown_or_not(D::WaterfallCallsigns),
     ];
     kinds.extend(kinds_of_levels());
     kinds
@@ -1044,7 +1048,7 @@ impl Dice {
         let mut all = Vec::new();
         for i in first..first + count {
             let kind = adjustments[i % adjustments.len()];
-            let fits = !self.percent(8);
+            let fits = kind.unfit.is_empty() || !self.percent(8);
             let values = if fits { &kind.fit } else { &kind.unfit };
             let change = self.one_of(values).clone();
             all.push(Named { change, fits });

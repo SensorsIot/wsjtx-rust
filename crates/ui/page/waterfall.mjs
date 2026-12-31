@@ -3,12 +3,15 @@
 // The canvas data-canvas="waterfall" fills its place: 0 Hz at its left edge, 3000 Hz at its right,
 // the newest row at its top. Each level is drawn in colour(its index); a gap in GAP_COLOUR, a run of
 // rows of a transmit period in TRANSMIT_COLOUR; what no row has reached yet in colour(0). The canvas
-// data-canvas="spectrum_line" stands above it while the setting spectrum_line is on.
+// data-canvas="spectrum_line" stands above it while the setting spectrum_line is on. The callsigns of
+// the decoded signals stand over it as elements, those of a period together, so that a redraw moves
+// them and builds none.
 //
 // The functions below the builder have no DOM, so that node runs them alone. A width and a height are
 // in CSS pixels at full size (sizeOf), a colour is [red, green, blue], each 0 to 255.
 
 import { ask, button, isStepOf, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText, sizeOf } from "./dom.mjs";
+import { periodsOf, senderOf } from "./lists.mjs";
 import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
 
 /** The end of the frequency scale, in Hz. */
@@ -28,6 +31,16 @@ const PX_PER_SECOND = 4;
 const DEFAULT_HEIGHT_PX = 120;
 /** The height of the band of a run of transmit rows. */
 const TRANSMIT_BAND_PX = 6;
+/** The slice audio a detailed row is formed from, in ms: so long after its first sample it comes. */
+const DETAILED_AUDIO_MS = 341;
+/** How far the time of a spectrum row by the rows before it may be from that by the clock, in ms. */
+const THIN_CLOCK_MS = 500;
+/** The height of the line of a callsign, that of .callsigns in page.css. */
+const CALLSIGN_LINE_PX = 13;
+/** The padding of a callsign at both its ends together, as in page.css. */
+const CALLSIGN_EDGE_PX = 2;
+/** How long the callsigns of a period without a row are kept, in ms: they can come before its rows. */
+const CALLSIGNS_KEPT_MS = 60000;
 const PERIOD_LINE_COLOUR = Object.freeze([150, 160, 175]);
 /** The level at the top of a level's range (WsjtRustReceive, 120 dB above -120 dBFS). */
 const LEVEL_MAX = 120;
@@ -73,6 +86,7 @@ export function buildWaterfall(place, change) {
   const seconds = el("div", { class: "seconds", "aria-hidden": "true" });
   const rxLine = el("div", { class: "offset-line rx", "data-line": "rx", hidden: true });
   const txLine = el("div", { class: "offset-line tx", "data-line": "tx", hidden: true });
+  const callsigns = el("div", { class: "callsigns", "aria-hidden": "true" });
   const pointer = el("div", { class: "pointer", "data-pointer": true, hidden: true });
   const notReady = el("div", { class: "not-ready", "data-text": "not_ready", "data-value": "receive_ready", hidden: true });
   const level = el("div", { class: "receive-level", "data-text": "receive_level" });
@@ -110,6 +124,21 @@ export function buildWaterfall(place, change) {
     view("speed", "Speed", "How fast the rows move down.", SPEED, "speed"),
   ];
 
+  const callsignSwitch = el("input", { type: "checkbox", "data-control": "callsigns" });
+  setHelp(callsignSwitch, "Shows the callsign of its sender on each decoded signal.");
+  callsignSwitch.addEventListener("change", () => {
+    const isOn = callsignSwitch.checked;
+    showView();
+    saveView("waterfall_callsigns", false, isOn);
+  });
+  const corner = el(
+    "div",
+    { class: "corner" },
+    level,
+    ...views.map((one) => one.label),
+    el("label", { class: "view", text: "Callsigns " }, callsignSwitch),
+  );
+
   const stage = el(
     "div",
     { class: "stage" },
@@ -117,8 +146,9 @@ export function buildWaterfall(place, change) {
     seconds,
     rxLine,
     txLine,
+    callsigns,
     notReady,
-    el("div", { class: "corner" }, level, ...views.map((one) => one.label)),
+    corner,
     pointer,
   );
   const divider = el("div", { class: "divider", "data-control": "divider" });
@@ -129,8 +159,8 @@ export function buildWaterfall(place, change) {
   const strip = buildStrip();
   place.append(scale, strip.element);
 
-  /** The rows, oldest first: each { levels, flattened, first, ms, transmit, startsPeriod } or a gap
-   * { gap: true, ms }. */
+  /** The rows, oldest first: each { levels, flattened, first, time, ms, transmit, startsPeriod } or a
+   * gap { gap: true, time, ms }; time is the shack time of its beginning. */
   let rows = [];
   let settings = null;
   let auto = false;
@@ -146,6 +176,23 @@ export function buildWaterfall(place, change) {
    * in spectrum rows, which do not name it. */
   let tick = null;
   let dirty = false;
+  /** The shack time of the first sample of all, by which the rows get their times; null while it is
+   * not known. `guessed` holds the rows whose times come from the clock of the page alone, until the
+   * first row of a period tells it exactly; null from then on. */
+  let zeroTime = null;
+  /** The segments as last drawn, from the top down: each { top, px, time, ms }. */
+  let drawn = [];
+  /** What stands on the signals, by the start of their period: { signs, turn }, signs by the source and
+   * the number of the message, turn another number after each change of them. It is kept as long as
+   * the rows, which stay longer than the link keeps the messages. */
+  const signals = new Map();
+  let turns = 0;
+  /** The messages of before the last change of the band or mode, with the start of their period:
+   * ranking gives them again after it, and they are of no signal in the rows since. */
+  const passed = new Map();
+  /** The element of each period in sight, with what stands in it. */
+  const layers = new Map();
+  let shownBefore = null;
 
   const height = () =>
     draggedHeight ?? (settings?.signal_height_px > 0 ? settings.signal_height_px : DEFAULT_HEIGHT_PX);
@@ -182,11 +229,12 @@ export function buildWaterfall(place, change) {
           at -= 1;
           ms += rows[at].ms;
         }
-        found.push({ row: rows[from], px: TRANSMIT_BAND_PX, ms, startsPeriod: rows[at].startsPeriod });
+        const { startsPeriod, time } = rows[at];
+        found.push({ row: rows[from], px: TRANSMIT_BAND_PX, ms, startsPeriod, time });
         used += TRANSMIT_BAND_PX;
       } else {
         const px = rowHeight(row.ms, speed());
-        found.push({ row, px, ms: row.ms, startsPeriod: row.startsPeriod });
+        found.push({ row, px, ms: row.ms, startsPeriod: row.startsPeriod, time: row.time });
         used += px;
       }
     }
@@ -204,6 +252,8 @@ export function buildWaterfall(place, change) {
     const width = Math.round(stage.clientWidth);
     const context = canvas.getContext?.("2d");
     if (!context || width === 0) return;
+    // Read before anything is written, so that the browser lays the page out once.
+    const cornerBox = { left: corner.offsetLeft, bottom: corner.offsetTop + corner.offsetHeight };
     const ratio = pixelRatio();
     const wide = Math.round(width * ratio);
     const high = Math.round(full * ratio);
@@ -218,20 +268,22 @@ export function buildWaterfall(place, change) {
     let top = 0;
     let msDown = 0;
     let nextMark = 0;
-    let drawn = 0;
+    let drawnTo = 0;
     const marks = [];
+    drawn = [];
     for (const segment of isOff() ? [] : segments(full)) {
       // A row lower than a pixel may fall between two; a gap and the line of a period keep one.
-      const from = Math.max(drawn, Math.round(top * ratio));
+      const from = Math.max(drawnTo, Math.round(top * ratio));
       const least = segment.row.gap || segment.startsPeriod ? from + 1 : from;
       const to = Math.min(high, Math.max(least, Math.round((top + segment.px) * ratio)));
-      drawn = Math.max(drawn, to);
+      drawnTo = Math.max(drawnTo, to);
       // The ruler tells the age in seconds, whatever the height a band of a transmission has.
       while (nextMark <= msDown + segment.ms) {
         const share = segment.ms > 0 ? (nextMark - msDown) / segment.ms : 0;
         marks.push({ ms: nextMark, top: top + share * segment.px });
         nextMark += 5000;
       }
+      drawn.push({ top, px: segment.px, time: segment.time, ms: segment.ms });
       top += segment.px;
       msDown += segment.ms;
       if (to <= from) continue;
@@ -251,6 +303,129 @@ export function buildWaterfall(place, change) {
           return label;
         }),
     );
+    showCallsigns(context, width, full, cornerBox);
+  }
+
+  /** Where a shack time lies, from the top; above it for one after the newest row, Infinity for one
+   * before the oldest drawn. */
+  function timeToY(time) {
+    const newest = drawn[0];
+    if (newest && time > newest.time + newest.ms) return -rowHeight(time - newest.time - newest.ms, speed());
+    const at = drawn.find((one) => time >= one.time);
+    if (!at) return Infinity;
+    // What lies between two rows that are apart lies at their edge.
+    return at.top + at.px * (1 - Math.min(1, (time - at.time) / at.ms));
+  }
+
+  /** Puts the callsigns of each period in sight on their signals. One that is not whole on the rows, or
+   * is under the corner, is left out. At a slow Speed a turned one is longer than its period is high:
+   * it reaches over the ends, unless it would cover one of a newer period there. */
+  function showCallsigns(context, width, full, cornerBox) {
+    const isTurned = mode !== "ft4";
+    const length = properties().period_ms;
+    const bandwidth = properties().bandwidth_hz;
+    const height = rowHeight(length, speed());
+    const last = drawn.at(-1);
+    const lowest = last ? Math.min(full, last.top + last.px) : 0;
+    const isOn = settings?.waterfall_callsigns === true;
+    const inSight = new Map();
+    for (const period of isOn ? signals.keys() : []) {
+      const middle = Math.round(timeToY(period + length / 2));
+      if (middle > 0 && middle < lowest) inSight.set(period, middle);
+    }
+    for (const [period, layer] of layers) {
+      if (inSight.has(period)) continue;
+      layer.element.remove();
+      layers.delete(period);
+    }
+    callsigns.classList.toggle("turned", isTurned);
+    const newestFirst = [...inSight].sort(([one], [other]) => other - one);
+    const newer = [];
+    for (const [period, middle] of newestFirst) {
+      const { signs, turn } = signals.get(period);
+      const signature = `${turn}/${width}/${height}/${isTurned}`;
+      let layer = layers.get(period);
+      if (layer?.signature !== signature) {
+        layer ??= { element: el("div", {}) };
+        context.font = here().getComputedStyle(callsigns).font;
+        const measured = [...signs.values()].map((sign) => ({
+          ...sign,
+          x: hzToX(sign.hz + bandwidth / 2, width),
+          length: Math.ceil(context.measureText(sign.callsign).width) + CALLSIGN_EDGE_PX,
+        }));
+        layer.signature = signature;
+        layer.places = placesOf(measured, { width, height, isTurned }).map((place) => ({
+          ...place,
+          element: callsignOf(place),
+        }));
+        layer.element.replaceChildren(...layer.places.map((place) => place.element));
+        layers.set(period, layer);
+      }
+      const seen = [];
+      for (const { element, box } of layer.places) {
+        const { left, right } = box;
+        const own = { left, right, top: middle + box.top, bottom: middle + box.bottom };
+        const isWhole = own.top >= 0 && own.bottom <= lowest;
+        const isUnderCorner = right > cornerBox.left && own.top < cornerBox.bottom;
+        const isLeftOut = !isWhole || isUnderCorner || newer.some((one) => covers(one, own));
+        // Written only where it changes: the page looks at its layout after each change of the document.
+        if (element.hidden !== isLeftOut) element.hidden = isLeftOut;
+        if (!isLeftOut) seen.push(own);
+      }
+      newer.push(...seen);
+      layer.element.style.transform = `translateY(${middle}px)`;
+      if (!layer.element.isConnected) callsigns.append(layer.element);
+    }
+  }
+
+  function callsignOf({ sign, box }) {
+    const element = el("span", {
+      "data-callsign": sign.callsign,
+      "data-source": sign.source,
+      "data-message": sign.number,
+      "data-highlight": sign.highlight,
+      "data-grey": sign.isGrey,
+      text: sign.callsign,
+    });
+    element.style.left = `${(box.left + box.right) / 2}px`;
+    element.style.top = `${(box.top + box.bottom) / 2}px`;
+    element.style.color = sign.highlight ?? "";
+    return element;
+  }
+
+  /** Takes the senders of the decoded messages, each with the colour of its row in Band Activity.
+   * @returns {boolean} whether one is another than before */
+  function takeSignals(shown) {
+    const before = turns;
+    // A row has what the RankedList says of its message, once that has come.
+    const listed = new Map(periodsOf(shown, null).received?.messages.map((met) => [met.message, met.ranked]));
+    for (const message of shown.messages.values()) {
+      const ranked = listed.get(message) ?? message.ranked_messages[0];
+      const callsign = senderOf(message);
+      const { source, message_number: number, period_start_ms: period, frequency: hz, snr_db: snr } = message;
+      const key = signalKey(message);
+      if (!ranked || !callsign || hz < 0 || hz > SCALE_HZ || passed.has(key)) continue;
+      const isGrey = ranked.grey === true;
+      const highlight = ranked.highlight ?? undefined;
+      const ofPeriod = signals.get(period) ?? { signs: new Map(), turn: 0 };
+      const known = ofPeriod.signs.get(key);
+      if (known && known.isGrey === isGrey && known.highlight === highlight) continue;
+      ofPeriod.signs.set(key, { callsign, source, number, hz, snr, isGrey, highlight });
+      turns += 1;
+      ofPeriod.turn = turns;
+      signals.set(period, ofPeriod);
+    }
+    if (turns !== before) forgetSignals();
+    return turns !== before;
+  }
+
+  /** Drops the callsigns of each older period without a row. */
+  function forgetSignals() {
+    const oldest = Math.max(...signals.keys()) - CALLSIGNS_KEPT_MS;
+    const length = properties().period_ms;
+    const withRows = new Set(rows.map((row) => Math.floor(row.time / length) * length));
+    for (const period of signals.keys()) if (period < oldest && !withRows.has(period)) signals.delete(period);
+    for (const [key, period] of passed) if (period < oldest) passed.delete(key);
   }
 
   /** The pixels of a row, kept until the width, Zero or Gain changes. */
@@ -311,37 +486,77 @@ export function buildWaterfall(place, change) {
     const isDetailed = levels.length > 128;
     if (isDetailed !== (settings?.waterfall_rows !== "thin")) return;
     const ms = isDetailed ? DETAILED_ROW_MS : THIN_ROW_MS;
+    const period = periodOf(given);
     const row = {
       levels,
       first: given.first_sample,
       ms,
       transmit: given.transmit_period === true,
       flattened: settings?.flatten !== false,
-      startsPeriod: startsPeriod(given),
+      startsPeriod: lastPeriod !== null && period !== undefined && period !== lastPeriod,
     };
+    if (period !== undefined) lastPeriod = period;
     const before = rows.at(-1);
+    let isNext = false;
     if (before && !before.gap) {
       const apart = ((row.first - before.first) / SAMPLES_PER_SECOND) * 1000;
       // Rows come in the order of their samples; one that comes again or late is left out.
       if (apart <= 0) return;
       const pace = isDetailed ? DETAILED_ROW_MS : THIN_PACE_MS;
-      if (apart <= pace) before.ms = Math.max(apart, before.ms);
-      else rows.push({ gap: true, ms: Math.max(ms, apart - before.ms) });
+      isNext = apart <= pace;
+      if (isNext) before.ms = Math.max(apart, before.ms);
+      else addGap(Math.max(ms, apart - before.ms));
     }
+    row.time = timeOf(row, period, isDetailed, isNext && row.startsPeriod);
+    zeroTime?.guessed?.push(row);
     rows.push(row);
     redraw();
   }
 
-  function startsPeriod(given) {
-    let period = given.period_start_ms;
-    if (period === undefined && tick) {
-      const now = tick.shackMs + (performance.now() - tick.atMs);
-      const length = properties().period_ms;
-      period = Math.floor((now - THIN_ROW_MS) / length) * length;
+  const shackNow = () => tick.shackMs + (performance.now() - tick.atMs);
+
+  /** Adds a gap after the last row. */
+  function addGap(ms) {
+    const before = rows.at(-1);
+    const gap = { gap: true, time: before.time + before.ms, ms };
+    zeroTime?.guessed?.push(gap);
+    rows.push(gap);
+  }
+
+  /** The start of the period a row is of; undefined while it is not known. */
+  function periodOf(given) {
+    if (given.period_start_ms !== undefined || !tick) return given.period_start_ms;
+    const length = properties().period_ms;
+    return Math.floor((shackNow() - THIN_ROW_MS) / length) * length;
+  }
+
+  /** The shack time of a row's beginning. A row does not tell it: the first detailed row of a period does,
+   * by the period it names, and the others follow by their samples. Until one has come, and for
+   * spectrum rows, it is found by the clock of the page.
+   * @param {object} row
+   * @param {number|undefined} period the start of its period
+   * @param {boolean} isDetailed
+   * @param {boolean} isFirst whether it is the first row of its period, right after one of the last */
+  function timeOf(row, period, isDetailed, isFirst) {
+    if (period === undefined) return NaN;
+    const played = (row.first / SAMPLES_PER_SECOND) * 1000;
+    if (isDetailed && isFirst) {
+      const at = period - played;
+      for (const one of zeroTime?.guessed ?? []) one.time += at - zeroTime.at;
+      zeroTime = { at, guessed: null };
+      return period;
     }
-    const starts = lastPeriod !== null && period !== undefined && period !== lastPeriod;
-    if (period !== undefined) lastPeriod = period;
-    return starts;
+    const audioMs = isDetailed ? DETAILED_AUDIO_MS : THIN_ROW_MS;
+    let at = tick ? shackNow() - audioMs - played : period - played;
+    if (isDetailed) {
+      // The middle of the row lies in its period.
+      const earliest = period - played - row.ms / 2;
+      const latest = earliest + properties().period_ms;
+      if (zeroTime && zeroTime.at >= earliest - row.ms && zeroTime.at <= latest + row.ms) return zeroTime.at + played;
+      at = Math.min(latest, Math.max(earliest, at));
+    } else if (zeroTime && Math.abs(zeroTime.at - at) < THIN_CLOCK_MS) return zeroTime.at + played;
+    zeroTime = { at, guessed: isDetailed ? [] : null };
+    return at + played;
   }
 
   function showView() {
@@ -351,6 +566,7 @@ export function buildWaterfall(place, change) {
       input.wsjtRustShown = value ?? "";
       input.value = value ?? "";
     }
+    callsignSwitch.checked = settings?.waterfall_callsigns === true;
   }
 
   function showLines() {
@@ -397,7 +613,7 @@ export function buildWaterfall(place, change) {
     setText(level, mark ? `${text} · ${words("level_mark", mark)}` : text);
     level.classList.toggle("marked", Boolean(mark));
     if (wasReady && ready === false && rows.length > 0 && !rows.at(-1).gap) {
-      rows.push({ gap: true, ms: settings?.waterfall_rows === "thin" ? THIN_ROW_MS : DETAILED_ROW_MS });
+      addGap(settings?.waterfall_rows === "thin" ? THIN_ROW_MS : DETAILED_ROW_MS);
       redraw();
     }
     wasReady = ready !== false;
@@ -652,6 +868,12 @@ export function buildWaterfall(place, change) {
       if (isEmptied || otherRows) {
         rows = [];
         lastPeriod = null;
+        zeroTime = null;
+      }
+      if (isEmptied) {
+        for (const [period, { signs }] of signals) for (const key of signs.keys()) passed.set(key, period);
+        signals.clear();
+        for (const message of shown.messages.values()) passed.set(signalKey(message), message.period_start_ms);
       }
       band = nextBand ?? (nextBand === null ? null : band);
       mode = nextMode ?? mode;
@@ -664,10 +886,68 @@ export function buildWaterfall(place, change) {
       strip.show();
       stage.classList.toggle("held", auto);
       slots.classList.toggle("held", auto);
+      const isOfMessages = shown !== shownBefore || names.includes("ranked_message") || names.includes("ranked_list");
+      shownBefore = shown;
+      const areOthers = isOfMessages && takeSignals(shown);
       const isRedrawn = isEmptied || JSON.stringify(before) !== JSON.stringify(settings);
-      if (isRedrawn || names.includes("redraw")) redraw();
+      // A hidden page draws at each call: the next row brings the callsigns there.
+      const areSeen = areOthers && place.ownerDocument.visibilityState !== "hidden";
+      if (isRedrawn || areSeen || names.includes("redraw")) redraw();
     },
   };
+}
+
+/** The key of a decoded message among the callsigns. The sources begin anew with a new start of the
+ * program, while the rows stay, so its period belongs to it. */
+const signalKey = (message) => `${message.period_start_ms}/${message.source}/${message.message_number}`;
+
+/** A callsign to be placed: x is the middle of its signal, length that of its text.
+ * @typedef {{callsign: string, hz: number, snr: number, x: number, length: number}} Sign */
+
+const covers = (one, other) =>
+  one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
+
+/** Where the callsigns of one period stand. Each stands on the middle of its signal, moved only as far as
+ * the edge of the waterfall asks. Of those that would cover each other the two strongest stand beside
+ * each other where they are turned, else one above the other if the period is high enough; the others
+ * are left out.
+ * @param {Sign[]} signs
+ * @param {{width: number, height: number, isTurned: boolean}} room the width of the waterfall and the
+ *   height of the period
+ * @returns {{sign: Sign, box: {left: number, right: number, top: number, bottom: number}}[]} a box is
+ *   from the left edge and from the middle of the period */
+export function placesOf(signs, { width, height, isTurned }) {
+  const boxAt = (sign, x, y) => {
+    const [across, down] = isTurned ? [CALLSIGN_LINE_PX, sign.length] : [sign.length, CALLSIGN_LINE_PX];
+    const left = Math.max(0, Math.min(width - across, x - across / 2));
+    return { left, right: left + across, top: y - down / 2, bottom: y + down / 2 };
+  };
+  const placed = [];
+  const strongest = [...signs].sort((one, other) => other.snr - one.snr || one.hz - other.hz);
+  for (const sign of strongest) {
+    const box = boxAt(sign, sign.x, 0);
+    const met = placed.filter((one) => covers(one.box, box));
+    if (met.length === 0) {
+      placed.push({ sign, box, isPaired: false });
+      continue;
+    }
+    const [other] = met;
+    // A Fox sends several messages at one place: one callsign names it.
+    if (met.length > 1 || other.isPaired || other.sign.callsign === sign.callsign) continue;
+    if (!isTurned && 2 * CALLSIGN_LINE_PX > height) continue;
+    const pair = [sign, other.sign].sort((one, two) => one.hz - two.hz || two.snr - one.snr);
+    const middle = Math.max(CALLSIGN_LINE_PX, Math.min(width - CALLSIGN_LINE_PX, (sign.x + other.sign.x) / 2));
+    const boxes = pair.map((one, at) => {
+      const aside = (at - 0.5) * CALLSIGN_LINE_PX;
+      return isTurned ? boxAt(one, middle + aside, 0) : boxAt(one, one.x, aside);
+    });
+    const rest = placed.filter((one) => one !== other);
+    if (rest.some((one) => boxes.some((own) => covers(one.box, own)))) continue;
+    other.box = boxes[pair.indexOf(other.sign)];
+    other.isPaired = true;
+    placed.push({ sign, box: boxes[pair.indexOf(sign)], isPaired: true });
+  }
+  return placed.map(({ sign, box }) => ({ sign, box }));
 }
 
 /** Whether the first button acts with no key held. */

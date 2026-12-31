@@ -45,6 +45,9 @@ Frequencies you added or changed in **Settings** are there too. The DXpedition f
 "20m · 14.090 MHz", are there only while the activity is **Hound**. Within about half a minute, the stations heard
 appear under Band Activity, if the band is open.
 
+In the waterfall, each decoded signal carries the callsign of its station, in the colour of its row in Band Activity.
+**Callsigns** in the corner of the waterfall switches them off and on.
+
 Beside the frequency stands the button **ATT**, if your radio tells the program its attenuator. Press it to
 switch the attenuator on, at the smallest step your radio has: the button is then filled and shows, for example,
 "ATT 20 dB". Press it again to switch the attenuator off. The attenuator weakens every signal you receive: it helps

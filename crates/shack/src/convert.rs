@@ -260,7 +260,7 @@ convert_struct!(settings::WantedEntry => ranking { pattern, added_utc_ms });
 convert_struct!(settings::DisplaySettings => ranking {
     theme, waterfall_rows, zero_db, gain_db, speed, flatten, spectrum_line, signal_height_px,
     distance_in_miles, alert_sound, alert_notification, tx_messages_to_rx_frequency,
-    show_fox_codes,
+    show_fox_codes, waterfall_callsigns,
 });
 convert_enum!(settings::Theme => ranking { Day, Dark, Night });
 convert_enum!(settings::WaterfallRows => ranking { Detailed, Thin, Off });
