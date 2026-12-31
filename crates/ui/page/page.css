@@ -782,24 +782,52 @@ canvas.rows {
   text-shadow: 0 0 2px #000;
 }
 
+/* As wide as the signal, from its offset on. The dark edge sets the sign apart from a signal of any
+   colour, also of its own. */
 .offset-line {
+  --edge: var(--hairline, 1px);
   position: absolute;
   top: 0;
   bottom: 0;
-  border-left: var(--hairline, 1px) solid;
   pointer-events: none;
 }
 
-/* WSJT-X's bracket: a line at the top over the width the signal takes. */
-.offset-line::before {
+.offset-line::before,
+.offset-line::after {
   content: "";
   position: absolute;
-  left: calc(-1 * var(--hairline, 1px));
+  left: 0;
+  box-shadow:
+    var(--edge) 0 #000,
+    calc(-1 * var(--edge)) 0 #000;
+}
+
+/* The line at the offset, from the bracket's side down. Two borders, since the browser rounds each to
+   whole pixels of the screen. */
+.offset-line::after {
+  top: 8px;
+  bottom: 0;
+  border: solid;
+  border-width: 0 var(--hairline, 1px);
+}
+
+/* WSJT-X's bracket: a line at the top over the width the signal takes. Its sides leave a gap between
+   them also where the signal is a few pixels wide. */
+.offset-line::before {
+  --stroke: linear-gradient(currentColor 0 0) no-repeat;
+  --dark: linear-gradient(#000 0 0) no-repeat;
+  --side: min(4px, 33%);
+  --dark-side: calc(var(--side) + var(--edge));
   right: 0;
   top: 0;
-  height: 4px;
-  border: 2px solid;
-  border-bottom: 0;
+  height: calc(8px + var(--edge));
+  background:
+    var(--stroke) top / 100% 4px,
+    var(--stroke) left top / var(--side) 8px,
+    var(--stroke) right top / var(--side) 8px,
+    var(--dark) top / 100% calc(4px + var(--edge)),
+    var(--dark) left / var(--dark-side) 100%,
+    var(--dark) right / var(--dark-side) 100%;
 }
 
 .offset-line.rx {
