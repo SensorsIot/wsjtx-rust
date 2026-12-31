@@ -6,8 +6,9 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST show the values its owners give, distinguish missing and stale values
              and send the operator's requests to their owners. The UI must not infer one
-             readiness from another. Between updates only shack time and the remaining Tune
-             time run on, and both stop advancing on loss of the link.
+             readiness from another, except that the controls tell the receiver as not ready while
+             the link to the radio is missing ('CL-037-02'). Between updates only shack time and
+             the remaining Tune time run on, and both stop advancing on loss of the UI's link.
              The operator must be able to read the station's messages and hit the intended
              control or row at any supported size. On a touch device text keeps its size
              and the page scrolls where it must. On any other device the whole station stays in
@@ -202,8 +203,14 @@ package WsjtRustUIRequirements {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST return to the top for a new period. Updating a row within the
              period must preserve the operator's scroll position and keyboard focus. Neither that
-             nor a line, problem or result that comes or goes elsewhere on the page moves the
-             rows under the pointer, so the operator calls the station he aims at. */
+             nor, where the parts stand side by side, a line, problem or result that comes or goes
+             elsewhere on the page moves the rows under the pointer, so the operator calls the
+             station he aims at. What comes takes its room from the height of the lists, and the
+             scale of the page stays. Only where the lists have no more height to give may the
+             page become smaller as a whole or, on a touch device, scroll, and the rows move with
+             it. No text is cut off.
+             On a small touch device, where the parts stand one below the other and the page
+             scrolls, what comes or goes elsewhere on the page may move the rows. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -246,11 +253,14 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST tell in one field, also in a detached window, the problems of the
              station and the sharedProblems, errors before warnings, each readable in full. The
-             station's are the emergency halt cause, a lost slice, audio trouble, every refusal
-             of transmit and of the transmitter twin, and failed external logs. The field
+             station's are the emergency halt cause, the receiver not ready, audio trouble, every
+             refusal of transmit and of the transmitter twin, and failed external logs. The field
              explains recovery where Tune can clear a fault.
-             A cause told there is not told again by a refusal or by a problem that follows from
-             it. Pressing a shared problem that a setting clears gives ShowSettings.
+             The receiver is told as not ready, once, while sliceLive is false or a shared problem
+             has linkMissing in its radioNotReady.
+             Every problem stands, also beside the one it follows from. Only a refusal whose cause
+             already stands in the field, and an SWR fault that is the emergency halt cause, are
+             not told again. Pressing a shared problem that a setting clears gives ShowSettings.
              In each UI link loss takes precedence over the problems and a reported new build
              offers a reload when connected. With none of these nothing stands in the field. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }

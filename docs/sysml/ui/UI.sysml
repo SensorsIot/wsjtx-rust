@@ -24,6 +24,8 @@ package WsjtRustUI {
     private import WsjtRustRadioController::BandChoicePort;
     private import WsjtRustRadioController::RadioControllerPort;
     private import WsjtRustRadioController::HaltCause;
+    private import WsjtRustRadioController::RadioNotReady;
+    private import WsjtRustRadioController::LevelWarning;
     private import WsjtRustRanking::RankingPort;
     private import WsjtRustRanking::RetryPause;
     private import WsjtRustManualSelector::ManualChoicePort;
@@ -105,6 +107,14 @@ package WsjtRustUI {
         }
         attribute reason : String {
             doc /* What its owner reports, with any retry delay. */
+        }
+        attribute radioNotReady : RadioNotReady[0..*] {
+            doc /* The reasons of the transmitter twin that this problem tells; empty for any
+                   other problem. */
+        }
+        attribute levelWarning : LevelWarning[0..1] {
+            doc /* The warning of the transmitter twin that this problem tells; absent for any
+                   other problem. */
         }
         attribute clearedBySetting : Boolean;
     }
