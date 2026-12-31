@@ -115,7 +115,9 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-50'> 'How a QSO ended and who was called from a CQ given for the journal' {
+    requirement <'CL-010-50'>
+    'How a QSO ended and each call to a station that answers a CQ given for the journal'
+    {
         subject qso : WsjtRustQSO::QSO;
         doc /* At each end of a QSO or CQ, including a start in its place, the QSO MUST give the
              shack one QSOFinished with the cause and, for a QSO with a station, the log outcome.
