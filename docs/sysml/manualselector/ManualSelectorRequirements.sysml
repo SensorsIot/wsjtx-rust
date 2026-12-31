@@ -35,7 +35,7 @@ package WsjtRustManualSelectorRequirements {
         }
     }
 
-    verification <'TC-010-031'> 'A QSO or a CQ ended, and nothing sent after it' {
+    verification <'TC-010-031'> 'A QSO or a CQ ended, and whom the station still calls' {
         subject station : WsjtRustShack::OwnStation;
         objective {
             verify WsjtRustQSORequirements::'CL-010-41' { subject :>> qso = station.qso; }
@@ -50,6 +50,8 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-039-40' {
                 subject :>> ranking = station.ranking; }
         }
     }

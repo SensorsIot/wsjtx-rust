@@ -1154,8 +1154,9 @@ package WsjtRustSettings {
         attribute skipWorked : Boolean[0..1] {
             doc /* true: a station whose callsign is worked on the station's band in the
                    OperatingMode gets no rank; false: only the station logged last gets none
-                   ('CL-039-02'). Present under every operating strategy. A contest has none: it has
-                   its duplicate QSO ('CL-063-04'). */
+                   ('CL-039-02'). Neither holds for the group of 'CL-039-40'. Present under every
+                   operating strategy. A contest has none: it has its duplicate QSO
+                   ('CL-063-04'). */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
             doc /* Each once; empty: none is asked. */
@@ -1309,9 +1310,9 @@ package WsjtRustSettings {
         doc /* When a station is given up, when a CQ ends and what Auto does under an operating
                strategy or a contest. leaveMode with its values, leaveWhenWorkingAnother, the
                moveEvery values for the change points and cqCalls are the QSO's ('CL-010-41',
-               'CL-010-45'); retryMinutes is
-               ranking's ('CL-097-15'); the others are Auto's, which also moves the Tx offset by the
-               moveEvery values ('CL-097-05').
+               'CL-010-45'); retryMinutes is ranking's ('CL-097-15') and the QSO's ('CL-010-55');
+               the others are Auto's, which also moves the Tx offset by the moveEvery values
+               ('CL-097-05').
                Of leaveCalls and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {

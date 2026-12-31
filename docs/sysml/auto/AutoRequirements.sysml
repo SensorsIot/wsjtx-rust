@@ -113,7 +113,10 @@ package WsjtRustAutoRequirements {
             verify WsjtRustQSORequirements::'CL-085-02' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-39' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-09' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-063-04' {
                 subject :>> ranking = station.ranking; }
@@ -139,10 +142,11 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* When the QSO's station brought nothing new (QSOCounts::nothingNew) and the first
-             RankedMessage is a waiting caller, Auto MUST request CallStation for that caller, also
-             where the present station has answered, is stronger or was chosen by the operator. A
-             WaitReason holds this back. The switch does not count as giving up the station. */
+        doc /* Outside the Hound, when the QSO's station brought nothing new (QSOCounts::nothingNew)
+             and the first RankedMessage is of the group of 'CL-039-40' (its resultKind is
+             callsOwnCallsign), Auto MUST request CallStation for its sender, also where the
+             present station has answered, is stronger or was chosen by the operator. A WaitReason
+             holds this back. The switch does not count as giving up the station. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

@@ -6,19 +6,20 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* For each PeriodDecoded, ranking MUST give the QSO, Auto and Band Activity one
              RankedList in the same order, using the selected contest or, without one, the
-             station's operating strategy and its current settings. The list covers the waiting
-             callers ('CL-039-40') and the messages numbered from firstNumber up to but excluding
+             station's operating strategy and its current settings. The list covers the group
+             of 'CL-039-40' and the messages numbered from firstNumber up to but excluding
              nextNumber that arrived while receive was ready since the last NewSource or loss of
-             readiness. The first list of a period holds the waiting callers as they are after the
-             QSO has read its messages, and one who comes later appears with the first list of the
-             period he was heard in. Ranking gives the latest period again when a caller has left
-             waitingCallers after its list, on the changes in 'CL-010-13' or at the end of a QSO
-             with another station, without its messages if it has dropped them.
-             Under either selection a message is eligible for a rank unless 'CL-042-09' leaves its
-             sender out, it is the station's own or, outside the Hound, it is a DXpedition message
-             or its sender has a callsign the QSO cannot call under the activity in force. The
-             station logged last ('CL-010-51') is eligible only in the group of 'CL-039-40', even
-             with skipWorked off.
+             readiness. Every list holds the waiting callers as they are when it is given, the
+             first of a period after the QSO has read that period's messages. Ranking gives the
+             latest period again when a caller has left waitingCallers after its list, on the
+             changes in 'CL-010-13' or at the end of a QSO with another station, without its
+             messages if it has dropped them.
+             Under either selection a message is eligible for a rank unless 'CL-042-09' or
+             'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
+             DXpedition message or its sender has a callsign the QSO cannot call under the
+             activity in force. Outside the group of 'CL-039-40' neither the station logged last
+             ('CL-010-51'), even with skipWorked off, nor one whose rank 'CL-097-15' withholds is
+             eligible.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
              decoded callsign or resolved hash in capitals without angle brackets, leaving
@@ -87,9 +88,10 @@ package WsjtRustRankingRequirements {
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST put after the group of 'CL-039-40' the wanted stations, then other
-             candidates and finally messages without a rank. Within each group and among unranked
-             messages with a sender, the operating strategy's criteria apply in the order set, with
-             messageNumber deciding ties. Messages without a sender follow in decoding order. */
+             candidates and finally messages without a rank. Among the wanted stations, among the
+             other candidates and among unranked messages with a sender, the operating strategy's
+             criteria apply in the order set, with messageNumber deciding ties. Messages without a
+             sender follow in decoding order. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-039-10' { in :>> ranking = ranking; }

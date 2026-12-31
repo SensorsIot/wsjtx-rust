@@ -103,8 +103,8 @@ package WsjtRustRanking {
     }
 
     item def RankedList {
-        doc /* The RankedMessages of one period and of the waiting callers heard earlier, in
-               ranking's order. */
+        doc /* The RankedMessages of one period and of the group of 'CL-039-40', also those heard
+               earlier, in ranking's order. */
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {

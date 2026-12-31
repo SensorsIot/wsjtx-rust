@@ -816,7 +816,8 @@ RetryPause:
   is: "The interval of reduced eligibility after a QSO with a station on a given band and
     OperatingMode."
   for: "Other stations have a chance before another attempt."
-  limits: "It does not hold back a WaitingCaller."
+  limits: "It does not hold back a WaitingCaller, which a station given up or halted does not become by
+    a mere repeat while it lasts."
   not: [WorkedBefore]
   source: "ours"
 

@@ -5,8 +5,10 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-12'> 'The six messages of a QSO' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST prepare messages that transmit can pack for the callsigns and activity
-             in force. With no special activity, the report is the SNR of the message answered
-             within the report range, with a sign and two digits. Tx4 says RR73.
+             in force. With no special activity, the report is the SNR of the message the station
+             was called on, within the report range, with a sign and two digits. Outside the Hound
+             ('CL-024-04') it stays the same during the QSO, and an interrupted QSO that goes on
+             ('CL-010-34') keeps the report it has sent. Tx4 says RR73.
              Field Day and RTTY Roundup need a sendable QSO exchange and EU VHF needs a
              six-character grid locator. A change of activity or QSO exchange updates the active
              messages where they can be made and leaves the prepared texts otherwise. A new grid
@@ -53,7 +55,8 @@ package WsjtRustQSORequirements {
              Those of a logged QSO, with the fact that it is logged, are kept in this run until
              the shack has sent him a signal report or QSO exchange in a new QSO with him. Until
              then his R and report, RR73, RRR and 73 belong to the logged QSO, also after the
-             shack or he has called anew. Nothing else of it enters the new QSO. */
+             shack or he has called anew: they complete no new QSO and give no record. Nothing
+             else of it enters the new QSO. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -64,10 +67,12 @@ package WsjtRustQSORequirements {
              unless he is the QSO's other station. He waits without a limit by time, whether he
              was heard now or in an earlier period or was left unanswered for another station.
              He leaves when his answer goes on the air, when he sends 73 or a message to another
-             station, a CQ being none, and at a change of band or OperatingMode. A station given up
-             at the limit ('CL-010-45') or whose QSO HaltQSO ended waits, until he is called
-             again, only with a message that asks for another answer than his last one to the
-             shack before that end, if any. */
+             station, a CQ being none, and at a change of band or OperatingMode.
+             When a station is given up at the limit ('CL-010-45') or HaltQSO ends his QSO, a
+             message he sends in the selection's retryMinutes after that end, counted as the
+             RetryPause of 'CL-097-15', never makes him wait if it asks for no other answer than
+             his last one to the shack before that end, if any. This is over earlier when he is
+             called again and at a change of band or OperatingMode. */
         require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -81,11 +86,11 @@ package WsjtRustQSORequirements {
              report was never received gets the signal report again. When an answer is sent stands
              in 'CL-111-02' and 'CL-010-54'.
              Something new is a message to the shack that asks for another answer than the last
-             one sent to him. Silence, a repeat and a message to another station are nothing new,
-             and the last message is repeated until he is given up ('CL-010-45'). After a complete
-             QSO nothing is repeated by itself. The QSO tells by nothingNew whether his period
-             after its newest transmission to him brought nothing new, and judges nothing before
-             that transmission.
+             one sent to him: another step of the exchange, never only another text. Silence, a
+             repeat and a message to another station are nothing new, and the last message is
+             repeated until he is given up ('CL-010-45'). After a complete QSO nothing is repeated
+             by itself. The QSO tells by nothingNew whether his period after its newest
+             transmission to him brought nothing new, and judges nothing before that transmission.
              The messages of the station being worked count in the opposite parity alone, those of
              every other station in either, and of several in one period the furthest. A grid
              locator under naVHF, wwDigi or arrlDigi and a matching contest QSO exchange count as
@@ -153,6 +158,7 @@ package WsjtRustQSORequirements {
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-34' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-44' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-12' { subject :>> qso = shack.stations.qso; }
             verify WsjtRustAutoRequirements::'CL-039-36' {
                 subject :>> auto = shack.stations.auto; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
@@ -213,8 +219,9 @@ package WsjtRustQSORequirements {
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
              Progress is a change of messageToSend text since the start or last list. The
-             withdrawal by 'CL-010-03' is none, nor is the return of the same text; another text
-             is progress, also when it follows a withdrawal.
+             withdrawal by 'CL-010-03' is none, nor is the return of the same text or another
+             report value for the same step; any other text is progress, also when it follows a
+             withdrawal.
              The counts belong to the station. They go on when another station interrupts his QSO
              and, while he only repeats, after his QSO is complete. Unanswered calls and change
              points begin anew with something new from him ('CL-010-02'), when the operator
@@ -355,15 +362,15 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-54'> 'After a CQ the callers are called one after the other without Auto' {
         subject qso : WsjtRustQSO::QSO;
         doc /* While autoOn is false, from a CQ on, whoever began it, the QSO MUST call the station
-             of the first RankedMessage of a complete RankedList when he is a waiting caller, with
-             every effect of an accepted CallStation. It does so during the CQ, after the end of a
-             QSO and, by the rule of 'CL-039-36', during one, also one the operator started
-             meanwhile.
-             Once the CQ or a QSO has ended and nobody waits at the list of the period right after
-             the last transmission, this is over, and no new CQ begins. HaltQSO, loss of receive
-             readiness or entry into the Hound ends it at once. The call is refused as a
-             CallStation is ('CL-111-02'), but a refusal gives no StartRefused and leaves what runs
-             as it is. */
+             of the first RankedMessage of a complete RankedList when it is of the group of
+             'CL-039-40' (its resultKind is callsOwnCallsign), with every effect of an accepted
+             CallStation. It does so during the CQ, after the end of a QSO and, by the rule of
+             'CL-039-36', during one, also one the operator started meanwhile.
+             Once the CQ or a QSO has ended and the list of the period right after the last
+             transmission holds nobody of that group, this is over, and no new CQ begins.
+             HaltQSO, loss of receive readiness or entry into the Hound ends it at once. The call
+             is refused as a CallStation is ('CL-111-02'), but a refusal gives no StartRefused and
+             leaves what runs as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-55' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
