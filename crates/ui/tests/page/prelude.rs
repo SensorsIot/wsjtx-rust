@@ -672,6 +672,63 @@ pub mod fit {
         );
     }
 
+    /// Band Activity is scrolled to its end, as by the operator: its last row stands at the lower edge of
+    /// the list, by a pixel, with no empty room below it. A list that shows every row stays at its top.
+    #[track_caller]
+    pub fn scroll_band_activity_to_its_end(page: &mut Page, window: Window, when: &str) {
+        window.run(
+            page,
+            &format!("{BAND_LIST} list.scrollTop = list.scrollHeight; return null;"),
+        );
+        page.settle();
+        let found = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} const last = [...list.querySelectorAll('[data-row=\"received\"]')].at(-1); \
+                 return [list.scrollTop, box(list).bottom - box(last).bottom];"
+            ),
+        );
+        let Json::Array(found) = found else {
+            panic!("the end of the list: {}", found.text());
+        };
+        let (scrolled, room) = (number(&found[0]), number(&found[1]));
+        let shows_every_row = scrolled == 0.0 && room >= 0.0;
+        assert!(
+            shows_every_row || room.abs() <= 1.0,
+            "{window:?}, {when}: at the end of Band Activity its last row must stand at the lower edge \
+             of the list, or the operator looks at empty room instead of stations: {room} px below it, \
+             scrolled by {scrolled}"
+        );
+    }
+
+    /// Band Activity is scrolled up to its top, as by the operator.
+    #[track_caller]
+    pub fn scroll_band_activity_to_its_top(page: &mut Page, window: Window) {
+        window.run(
+            page,
+            &format!("{BAND_LIST} list.scrollTop = 0; return null;"),
+        );
+        page.settle();
+        assert_band_activity_at_its_top(page, window, "scrolled up");
+    }
+
+    /// Band Activity is at its top: its first row stands whole in the list.
+    #[track_caller]
+    pub fn assert_band_activity_at_its_top(page: &mut Page, window: Window, when: &str) {
+        let found = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} const first = list.querySelector('[data-row=\"received\"]'); \
+                 return list.scrollTop === 0 && isInside(box(first), box(list));"
+            ),
+        );
+        assert_eq!(
+            found,
+            Json::Bool(true),
+            "{window:?}, {when}: Band Activity is at its top, where the best stations stand"
+        );
+    }
+
     const BAND_LIST: &str =
         "const list = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"] \
         [data-part=\"band_activity\"] .list');";

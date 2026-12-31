@@ -2,7 +2,7 @@
 
 use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_qso::{HaltQSO, QSOInLogAlready, StartCQ, StartRefusal, StartRefused};
+use wsjt_rust_qso::{HaltQSO, LeaveCount, QSOInLogAlready, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_transmit::TransmitterRefusal;
@@ -181,6 +181,59 @@ fn assert_all_lines_change_no_size(window: Window) {
         (again - height).abs() <= 0.5,
         "{window:?}: the list has its room again: {again} of {height}"
     );
+    assert_rows_stay_at_the_end(&mut page, window);
+}
+
+/// The operator has scrolled Band Activity to its end while a line or the problems stand. As they go the
+/// list becomes higher and no row moves, else his double-click calls another station. The empty room
+/// this leaves below the last row is gone once he scrolls up and down again, and at the next period.
+#[track_caller]
+fn assert_rows_stay_at_the_end(page: &mut Page, window: Window) {
+    let leave_count = |page: &mut Page, count| {
+        page.station(A, vec![StationValue::LeaveCount(count)]);
+        page.settle();
+    };
+    let four_left = LeaveCount {
+        remaining: 4,
+        staying: false,
+    };
+
+    let height = list_height(page, window);
+    leave_count(page, Some(four_left));
+    let rows = rows_at_the_end(page, window, height, "with the calls left");
+    leave_count(page, None);
+    assert_rows_stay(page, window, &rows, "the calls left gone, at the end");
+
+    page.items(A, period(T0 + 60_000, many_messages(T0 + 60_000, 201)));
+    assert_band_activity_at_its_top(page, window, "at the next period");
+    scroll_band_activity_to_its_end(page, window, "at the next period");
+
+    let height = list_height(page, window);
+    give_six_problems(page);
+    let rows = rows_at_the_end(page, window, height, "with six problems");
+    end_six_problems(page);
+    assert_rows_stay(page, window, &rows, "the six problems gone, at the end");
+
+    scroll_band_activity_to_its_top(page, window);
+    scroll_band_activity_to_its_end(page, window, "scrolled up and down again");
+}
+
+/// Something has come that takes room from the list, which was this high: the places of the rows with
+/// the list scrolled to its end.
+#[track_caller]
+fn rows_at_the_end(
+    page: &mut Page,
+    window: Window,
+    height: f64,
+    when: &str,
+) -> Vec<(String, [f64; 2])> {
+    let lower = list_height(page, window);
+    assert!(
+        lower < height,
+        "{window:?}, {when}: the list gives the room: {lower} of {height}"
+    );
+    scroll_band_activity_to_its_end(page, window, when);
+    row_places(page, window)
 }
 
 // Showing all status lines must leave the controls under the pointer in a wide window.
