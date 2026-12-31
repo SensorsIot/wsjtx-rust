@@ -110,9 +110,9 @@ package WsjtRustRankingRequirements {
              callsOwnCallsign.
              Among themselves they stand in the order of 'CL-124-02' and then of 'CL-097-03' or,
              under a contest, of 'CL-063-04'. Whatever makes the selection leave a station out,
-             such as a filter, the minimum SNR, a QSO worked before, its bands or a duplicate QSO,
-             and being the station logged last leave out no caller, and that order alone gives his
-             place.
+             such as a filter, the minimum SNR, that he was worked before, its bands or a duplicate
+             QSO, and being the station logged last leave out no caller, and that order alone gives
+             his place.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this group;
              what is said here of a caller holds for their senders. */
