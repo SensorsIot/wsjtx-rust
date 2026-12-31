@@ -212,6 +212,8 @@ impl StationValue {
                 NextStation,
                 UdpConditions,
                 ActualDialFrequency,
+                ActualAttenuatorDb,
+                ActualPreamp,
                 BandRefusal,
                 BandOffers,
                 RadioAbilities,

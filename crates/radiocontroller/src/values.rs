@@ -165,6 +165,11 @@ pub struct SliceTwinValues {
     pub desired_dial_frequency_hz: Option<f64>,
     /// actualDialFrequency.
     pub actual_dial_frequency_hz: Option<f64>,
+    /// actualAttenuatorDb: 0 while it is off, none where the radio has not told it ('CL-008-22').
+    pub actual_attenuator_db: Option<i64>,
+    /// actualPreamp: its number at the radio, 0 while it is off, none where the radio has not told
+    /// it.
+    pub actual_preamp: Option<i64>,
     pub desired_radio_mode: RadioMode,
     pub actual_radio_mode: Option<RadioMode>,
     pub actual_split: Option<bool>,

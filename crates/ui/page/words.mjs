@@ -19,6 +19,9 @@ export const TX_LINE = Object.freeze({
   slice_not_live: "Tx off · slice not live",
 });
 
+/** The signs beside the dial while the attenuator or a preamp of the radio is on. */
+export const RADIO_SIGNS = Object.freeze({ ATTENUATOR: "ATT <dB> dB", PREAMP: "P.AMP <number>" });
+
 /** How long the operator has to read a log notice. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 

@@ -5,6 +5,12 @@ int wsjt_rust_caps_timeout(const struct rig_caps *c) { return c->timeout; }
 int wsjt_rust_caps_rate_min(const struct rig_caps *c) { return c->serial_rate_min; }
 int wsjt_rust_caps_rate_max(const struct rig_caps *c) { return c->serial_rate_max; }
 
+/* Entry i of the model's list of preamps, in dB. Returns 0 at the end of the list. */
+int wsjt_rust_caps_preamp(const struct rig_caps *c, int i)
+{
+    return i < 0 || i >= HAMLIB_MAXDBLSTSIZ ? RIG_DBLST_END : c->preamp[i];
+}
+
 /* Entry i of a range list: 0 receive list 1, 1 transmit list 1, 2 receive list 2, 3 transmit
    list 2. Returns 0 at the end of the list. */
 int wsjt_rust_caps_range(const struct rig_caps *c, int list, int i, double *low, double *high,

@@ -95,6 +95,12 @@ pub enum HamlibExchange {
     SetOutputPower(f64),
     /// `rig_get_level` of the meter.
     ReadMeter(Meter),
+    /// `rig_get_level` of RIG_LEVEL_ATT.
+    ReadAttenuator,
+    /// `rig_get_level` of RIG_LEVEL_PREAMP. Hamlib gives the preamp in dB; its number at the radio
+    /// is the place of these dB in `preamp` of the model's `rig_caps`, from 1. Of dB that are not in
+    /// that list the exchange fails with Protocol.
+    ReadPreamp,
 }
 
 /// A meter of the radio.
@@ -142,6 +148,9 @@ pub enum HamlibAnswer {
     /// Of ReadOutputPower and ReadMeter, as Hamlib gives it: the ALC and the output power on the
     /// scale 0 to 1, the SWR as its ratio. The part scales and rounds it ('CL-008-17').
     Level(f64),
+    /// Of ReadAttenuator, in whole dB, and of ReadPreamp, its number at the radio; 0 while it is
+    /// off.
+    Number(i64),
 }
 
 /// How an exchange failed, by Hamlib's return code ('CL-008-06').

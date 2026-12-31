@@ -172,6 +172,8 @@ pub fn exchange_end(exchange: &HamlibExchange, return_code: i32) -> Result<(), E
         | HamlibExchange::ReadTransmitting
         | HamlibExchange::ReadVox
         | HamlibExchange::ReadOutputPower
+        | HamlibExchange::ReadAttenuator
+        | HamlibExchange::ReadPreamp
         | HamlibExchange::ReadMeter(_) => true,
         HamlibExchange::Open { .. }
         | HamlibExchange::Close

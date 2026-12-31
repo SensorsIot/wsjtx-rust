@@ -30,6 +30,7 @@ import {
   HOUND_LIMIT_TEXT,
   megahertz,
   MESSAGE_LINES,
+  RADIO_SIGNS,
   TX_LINE,
   utc,
   words,
@@ -233,6 +234,10 @@ export function buildStationUI(place, letter, act, now, page) {
   });
   const dial = el("span", { class: "dial mono", "data-value": "actual_dial_frequency" });
   setHelp(dial, "The dial frequency the slice has.");
+  const attenuator = el("span", { class: "radio-sign", "data-value": "actual_attenuator_db", hidden: true });
+  setHelp(attenuator, "The attenuator is on at the radio: it weakens all received signals by this much.");
+  const preamp = el("span", { class: "radio-sign", "data-value": "actual_preamp", hidden: true });
+  setHelp(preamp, "This preamp is on at the radio: it strengthens all received signals.");
   const strategySelect = select(
     { "data-act": "set_operating_strategy" },
     "Operating strategy or contest",
@@ -358,6 +363,8 @@ export function buildStationUI(place, letter, act, now, page) {
       el("label", { class: "field" }, "Band ", bandSelect),
       el("label", { class: "field" }, "Mode ", modeSelect),
       dial,
+      attenuator,
+      preamp,
       el("label", { class: "field" }, "Strategy ", strategySelect),
       el("label", { class: "field" }, "Activity ", activitySelect),
       exchange,
@@ -909,12 +916,21 @@ export function buildStationUI(place, letter, act, now, page) {
     setMark(periodBar, "data-state", value("on_air") === true ? "red" : "green");
   }
 
+  /** A sign shows only while what it names is on: neither off nor a missing value has a mark. */
+  function showSign(sign, text, given) {
+    const isOn = Number.isFinite(given) && given > 0;
+    sign.hidden = !isOn;
+    setText(sign, isOn ? filled(text, given) : "");
+  }
+
   function showReadiness() {
     const dialHz = value("actual_dial_frequency");
     let dialText = `Dial ${NOT_KNOWN}`;
     if (dialHz === null) dialText = "No dial";
     else if (Number.isFinite(dialHz)) dialText = `${megahertz(dialHz)} MHz`;
     setText(dial, dialText);
+    showSign(attenuator, RADIO_SIGNS.ATTENUATOR, value("actual_attenuator_db"));
+    showSign(preamp, RADIO_SIGNS.PREAMP, value("actual_preamp"));
     const live = value("slice_live");
     setText(sliceReady, live === undefined ? `Slice ${NOT_KNOWN}` : live ? "Slice live" : "Slice not live");
     setMark(sliceReady, "data-state", live === false ? "error" : null);
