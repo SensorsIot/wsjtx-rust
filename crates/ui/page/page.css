@@ -645,6 +645,7 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
   color: var(--on-text);
 }
 
+.radio-sign,
 .activity-mark {
   padding: 1px 8px;
   border-radius: 10px;

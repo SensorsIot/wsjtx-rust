@@ -82,6 +82,8 @@ pub(crate) struct Slice {
     pub(crate) actual_dial_hz: Option<f64>,
     pub(crate) actual_radio_mode: Option<RadioMode>,
     pub(crate) actual_split: Option<bool>,
+    pub(crate) actual_attenuator_db: Option<i64>,
+    pub(crate) actual_preamp: Option<i64>,
     /// valueNotSetBack, with the change of the radio settings after which it began.
     pub(crate) fault: Option<u32>,
     pub(crate) stream: Stream,
@@ -98,6 +100,8 @@ impl Slice {
             actual_dial_hz: None,
             actual_radio_mode: None,
             actual_split: None,
+            actual_attenuator_db: None,
+            actual_preamp: None,
             fault: None,
             stream: Stream::None,
             audio: None,
@@ -145,6 +149,17 @@ pub(crate) enum Port {
     CloseCalled,
 }
 
+/// The questions on this link for a value that is only read ('CL-008-22').
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Questions {
+    /// When the last one was asked.
+    pub(crate) last_ms: Option<i64>,
+    /// How many had no usable answer.
+    pub(crate) failed: i64,
+    /// The radio has told the value: it is asked for as long as the link lasts.
+    pub(crate) told: bool,
+}
+
 /// The radio through CAT.
 pub(crate) struct Cat {
     pub(crate) port: Port,
@@ -164,6 +179,10 @@ pub(crate) struct Cat {
     pub(crate) taken: Vec<(crate::link::Kept, crate::link::Value)>,
     /// When each value that is read once in a period was read last.
     pub(crate) read_at: Vec<(crate::link::Kept, i64)>,
+    /// The questions for the values of link::cat::ONLY_READ, in their order.
+    pub(crate) questions: [Questions; 2],
+    /// A question had no usable answer, and no reading of a poll was answered since.
+    pub(crate) question_failed: bool,
     pub(crate) second_vfo_mode_set: bool,
     /// When the last exchange ended.
     pub(crate) exchange_ended_ms: i64,
@@ -312,6 +331,8 @@ impl Core {
                 unsettable: Vec::new(),
                 taken: Vec::new(),
                 read_at: Vec::new(),
+                questions: Default::default(),
+                question_failed: false,
                 second_vfo_mode_set: false,
                 exchange_ended_ms: 0,
                 failed_readings: 0,
@@ -489,6 +510,8 @@ impl Core {
         self.cat.unsettable.clear();
         self.cat.taken.clear();
         self.cat.read_at.clear();
+        self.cat.questions = Default::default();
+        self.cat.question_failed = false;
         self.cat.second_vfo_mode_set = false;
         self.cat.gone = false;
         let on_flex = !self.on_cat();
@@ -507,6 +530,8 @@ impl Core {
             slice.actual_dial_hz = None;
             slice.actual_radio_mode = None;
             slice.actual_split = None;
+            slice.actual_attenuator_db = None;
+            slice.actual_preamp = None;
         }
         self.transmitter.forget_reports();
     }
@@ -874,6 +899,8 @@ impl Core {
             ),
             desired_dial_frequency_hz: station.desired_dial_hz,
             actual_dial_frequency_hz: slice.actual_dial_hz,
+            actual_attenuator_db: slice.actual_attenuator_db,
+            actual_preamp: slice.actual_preamp,
             desired_radio_mode: DESIRED_RADIO_MODE,
             actual_radio_mode: slice.actual_radio_mode,
             actual_split: slice.actual_split,

@@ -109,6 +109,50 @@ fn a_dial_that_is_set_is_the_radios() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
+// The page must show the attenuator and the preamp the radio really has, the preamp by its number and
+// not by the dB Hamlib gives, and wsjt-rust must never alter what the operator switched.
+// Proves: TC-009-019
+#[test]
+#[ignore = "needs the IC-7300 simulator; runs in the suite hamlib-simulator"]
+fn the_attenuator_and_the_preamp_are_the_radios_and_stay_at_a_change_of_band() {
+    if skips_on_the_real_radio("civ::kept does not set back the attenuator and the preamp") {
+        return;
+    }
+    civ::the_simulator_answers_before_the_start();
+    civ::set_dial_hz(DIAL_HZ);
+    let _on = civ::attenuator_20_db_and_preamp_2();
+    let (mut w, log) = linked(Setup::cat(), None);
+    let both = |w: &World| {
+        let slice = w.slice(A);
+        (slice.actual_attenuator_db, slice.actual_preamp)
+    };
+    let on = (Some(20), Some(2));
+    w.until("ATT 20 dB and preamp 2 read", 10_000, |w| both(w) == on);
+    w.choose_band(A, "40m");
+    w.until("the dial on 40 m", 5000, |w| {
+        w.slice(A).actual_dial_frequency_hz == Some(DIAL_40M_FT8)
+    });
+    let mark = log.mark();
+    w.until("both read after the change of band", 10_000, |_| {
+        let read = |of| !log.of(mark, of).is_empty();
+        read(X::ReadAttenuator) && read(X::ReadPreamp)
+    });
+    assert_eq!(both(&w), on);
+    for (of, number) in [(X::ReadAttenuator, 20), (X::ReadPreamp, 2)] {
+        let read = log.answers(0, of);
+        let is_it = |answer: &HamlibAnswer| *answer == HamlibAnswer::Number(number);
+        assert!(read.iter().all(is_it), "{of:?}: {read:?}");
+    }
+    none_failed(&log);
+    ends(w);
+    assert_eq!(
+        civ::attenuator_and_preamp(),
+        (20, 2),
+        "the radio still has what the operator switched on"
+    );
+    civ::set_dial_hz(DIAL_HZ);
+}
+
 // A second frequency on the same band must move the rig so the operator hears the selected
 // channel.
 // Proves: TC-009-019
@@ -377,6 +421,8 @@ fn is_reading(exchange: &HamlibExchange) -> bool {
             | X::ReadVox
             | X::ReadOutputPower
             | X::ReadMeter
+            | X::ReadAttenuator
+            | X::ReadPreamp
     )
 }
 

@@ -376,6 +376,9 @@ pub struct Cat {
     /// The meter of the ALC, and that of the output power on Hamlib's scale.
     pub alc: Alc,
     pub po: f64,
+    /// The attenuator in dB and the number of the preamp, as switched at the radio; 0 is off.
+    pub attenuator_db: i64,
+    pub preamp: i64,
     /// It answers no exchange after the opening: the link is missing.
     pub silent: bool,
     /// Its serial port is gone from the PC, as with the cable pulled: every exchange fails at once.
@@ -501,6 +504,8 @@ impl CatRadio {
             swr: 1.1,
             alc: Alc::Shows(0.01),
             po: 0.9,
+            attenuator_db: 0,
+            preamp: 0,
             silent: false,
             port_gone: false,
             takes_only: Vec::new(),
@@ -615,6 +620,8 @@ impl CatRadio {
             HamlibExchange::ReadMeter(Meter::Swr) => HamlibAnswer::Level(cat.swr),
             HamlibExchange::ReadMeter(Meter::Alc) => HamlibAnswer::Level(self.alc_now(cat)),
             HamlibExchange::ReadMeter(Meter::Po) => HamlibAnswer::Level(cat.po),
+            HamlibExchange::ReadAttenuator => HamlibAnswer::Number(cat.attenuator_db),
+            HamlibExchange::ReadPreamp => HamlibAnswer::Number(cat.preamp),
             _ => HamlibAnswer::Done,
         }
     }

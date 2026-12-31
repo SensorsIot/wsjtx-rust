@@ -45,6 +45,11 @@ Frequencies you added or changed in **Settings** are there too. The DXpedition f
 "20m · 14.090 MHz", are there only while the activity is **Hound**. Within about half a minute, the stations heard
 appear under Band Activity, if the band is open.
 
+Beside the frequency the page shows "ATT 20 dB" while the attenuator of the radio is on, and "P.AMP 1" or
+"P.AMP 2" while a preamp is on. The attenuator weakens every signal you receive: if you hear few stations, look
+whether you forgot to switch it off. A preamp strengthens them. You switch both at the radio; the program only
+shows them. If nothing is shown, both are off, or your radio does not tell the program.
+
 If the line "Radio not ready" stays, it names the reason. At "no link to the radio", look whether another program
 uses the radio, for example WSJT-X or a log program: only one can. The PC may also lack the USB driver, which
 Icom offers for the IC-7300. At "the soundcard input is not open" or "the soundcard output is not

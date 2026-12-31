@@ -240,6 +240,13 @@ impl OpenRig {
                     done(ffi::rig_set_level(rig, vfo, ffi::LEVEL_RFPOWER, value))
                 }
                 HamlibExchange::ReadMeter(meter) => self.read_level(exchange, meter_level(meter)),
+                HamlibExchange::ReadAttenuator => self
+                    .read_db(exchange, ffi::LEVEL_ATT)
+                    .map(|db| HamlibAnswer::Number(i64::from(db))),
+                HamlibExchange::ReadPreamp => {
+                    let db = self.read_db(exchange, ffi::LEVEL_PREAMP)?;
+                    self.preamp_number(db).map(HamlibAnswer::Number)
+                }
             }
         }
     }
@@ -262,6 +269,43 @@ impl OpenRig {
         number(level).map(HamlibAnswer::Level)
     }
 
+    /// One of Hamlib's levels in whole dB, 0 while what it is the level of is off.
+    fn read_db(&self, exchange: &HamlibExchange, level: u64) -> Result<c_int, ExchangeFailure> {
+        // A call that writes nothing must not pass for one that says off.
+        let mut value = no_value();
+        value.i = -1;
+        // SAFETY: `rig` is open and used on this thread only. Every level read here is one of
+        // Hamlib's integer levels, so it writes `i`.
+        let db = unsafe {
+            let code = ffi::rig_get_level(self.rig, ffi::VFO_CURR, level, &mut value);
+            exchange_end(exchange, code)?;
+            value.i
+        };
+        if db < 0 {
+            return Err(ExchangeFailure::Protocol);
+        }
+        Ok(db)
+    }
+
+    /// The number at the radio of the preamp of so many dB: its place in the model's list, from 1.
+    fn preamp_number(&self, db: c_int) -> Result<i64, ExchangeFailure> {
+        if db == 0 {
+            return Ok(0);
+        }
+        // SAFETY: a look-up by number; an unknown model gives null.
+        let caps = unsafe { ffi::rig_get_caps(self.model) };
+        if caps.is_null() {
+            return Err(ExchangeFailure::Protocol);
+        }
+        // SAFETY: `caps` is the static capabilities of the model; the shim checks the index.
+        let entry = |i| unsafe { ffi::wsjt_rust_caps_preamp(caps, i) };
+        let place = (0..).map(entry).take_while(|entry| *entry != 0);
+        (1..)
+            .zip(place)
+            .find_map(|(number, entry)| (entry == db).then_some(number))
+            .ok_or(ExchangeFailure::Protocol)
+    }
+
     /// Fails with Unavailable a reading the model has no function for: Hamlib would answer some of
     /// them with an assumed value.
     fn can_read(&self, exchange: &HamlibExchange) -> Result<(), ExchangeFailure> {
@@ -277,6 +321,8 @@ impl OpenRig {
             },
             HamlibExchange::ReadOutputPower => self.gives_level(ffi::LEVEL_RFPOWER),
             HamlibExchange::ReadMeter(meter) => self.gives_level(meter_level(*meter)),
+            HamlibExchange::ReadAttenuator => self.gives_level(ffi::LEVEL_ATT),
+            HamlibExchange::ReadPreamp => self.gives_level(ffi::LEVEL_PREAMP),
             _ => true,
         };
         if has {

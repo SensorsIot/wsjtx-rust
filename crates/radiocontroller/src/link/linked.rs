@@ -22,6 +22,8 @@ enum Job {
     Meters,
     Check,
     Slices,
+    /// The question for a value that is only read, by its place in cat::ONLY_READ.
+    Question(usize),
     Poll,
 }
 
@@ -61,6 +63,10 @@ impl Core {
         if self.slices_to_keep() {
             return Some(Job::Slices);
         }
+        // Ahead of the poll: on a slow radio the next poll is due when one ends.
+        if let Some(place) = self.next_question() {
+            return Some(Job::Question(place));
+        }
         poll_due.then_some(Job::Poll)
     }
 }
@@ -85,6 +91,7 @@ impl Link {
                 Some(Job::Meters) => self.read_meters().await,
                 Some(Job::Check) => self.check().await,
                 Some(Job::Slices) => self.keep_slices().await,
+                Some(Job::Question(place)) => self.ask_only_read(place).await,
                 Some(Job::Poll) => self.poll(By::Key).await,
             };
             if let Err(stop @ (Stop::Closing | Stop::Lost)) = end {

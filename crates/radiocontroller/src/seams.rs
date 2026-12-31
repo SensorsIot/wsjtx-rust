@@ -154,6 +154,8 @@ fn asked(exchange: &HamlibExchange) -> String {
         HamlibExchange::ReadMeter(Meter::Alc) => "reading the ALC meter".to_owned(),
         HamlibExchange::ReadMeter(Meter::Po) => "reading the output power meter".to_owned(),
         HamlibExchange::ReadMeter(Meter::Swr) => "reading the SWR meter".to_owned(),
+        HamlibExchange::ReadAttenuator => "reading the attenuator".to_owned(),
+        HamlibExchange::ReadPreamp => "reading the preamp".to_owned(),
     }
 }
 

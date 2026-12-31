@@ -44,6 +44,10 @@ const READ_IN_POLLS: [Kept; 5] = [
     Kept::Power,
 ];
 
+/// What is only read, and never set ('CL-008-22').
+pub(super) const ONLY_READ: [HamlibExchange; 2] =
+    [HamlibExchange::ReadAttenuator, HamlibExchange::ReadPreamp];
+
 /// What the twins keep.
 const KEPT: [Kept; 6] = [
     Kept::RadioMode,
@@ -93,13 +97,14 @@ impl Core {
     }
 
     /// Gives the radio link log its line ('CL-008-21'). A cancelled exchange, one in work when the
-    /// closing began, has one only where the serial port failed.
+    /// closing began, has one only where the serial port failed. So has a question for a value that is
+    /// only read: a radio that does not know it would fill the log.
     fn log_failure(&mut self, asked: &HamlibExchange, ended: ExchangeFailure, cancelled: bool) {
         let logged = match ended {
             ExchangeFailure::PortFailed => true,
             ExchangeFailure::Unavailable => false,
             ExchangeFailure::Rejected | ExchangeFailure::Protocol | ExchangeFailure::Timeout => {
-                !cancelled
+                !cancelled && !ONLY_READ.contains(asked)
             }
         };
         if logged {
@@ -130,6 +135,23 @@ impl Core {
         failed.or(transmitting).or_else(|| {
             let due = READ_IN_POLLS.into_iter().filter(|k| self.is_due(*k));
             due.map(reading_of).find(to_make)
+        })
+    }
+
+    /// The value of ONLY_READ that is to be asked for now, by its place there. None while the radio
+    /// transmits, and none after a failed reading or question until a poll was answered: only a poll
+    /// finds out that the radio is gone, and unanswered questions would keep it from going out.
+    pub(super) fn next_question(&self) -> Option<usize> {
+        let transmits = self.transmitter.transmitting == Some(true);
+        let poll_first = self.cat.failed_reading.is_some() || self.cat.question_failed;
+        if self.flex.linked || transmits || poll_first {
+            return None;
+        }
+        let asked = ONLY_READ.iter().zip(&self.cat.questions);
+        asked.into_iter().position(|(reading, questions)| {
+            let tells = questions.told || questions.failed < cat_link::FAILED_QUESTIONS;
+            let due = |last: i64| self.now() - last >= cat_link::QUESTION_MS;
+            tells && !self.cat.unreadable.contains(reading) && questions.last_ms.is_none_or(due)
         })
     }
 
@@ -167,6 +189,12 @@ impl Core {
             }
             (HamlibExchange::ReadTransmitting, HamlibAnswer::Switch(on)) => {
                 self.transmitting_reported(*on);
+            }
+            (HamlibExchange::ReadAttenuator, HamlibAnswer::Number(db)) => {
+                self.slice(SLICE).actual_attenuator_db = Some(*db);
+            }
+            (HamlibExchange::ReadPreamp, HamlibAnswer::Number(number)) => {
+                self.slice(SLICE).actual_preamp = Some(*number);
             }
             _ => {}
         }
@@ -285,7 +313,9 @@ impl Link {
             Ok(HamlibAnswer::RadioMode(mode)) => Ok(Value::RadioMode(mode)),
             Ok(HamlibAnswer::Switch(on)) => Ok(Value::Switch(on)),
             Ok(HamlibAnswer::Level(level)) => Ok(Value::Percent(percent(level))),
-            Ok(HamlibAnswer::Opened(_) | HamlibAnswer::Done) => Err(Fail::NoAnswer),
+            Ok(HamlibAnswer::Opened(_) | HamlibAnswer::Done | HamlibAnswer::Number(_)) => {
+                Err(Fail::NoAnswer)
+            }
             Err(fail) => {
                 if fail == Fail::Unavailable {
                     self.with(|core| core.cat.unreadable.push(reading));
@@ -562,6 +592,7 @@ impl Link {
             match read {
                 Ok(_) => {
                     core.cat.failed_readings = 0;
+                    core.cat.question_failed = false;
                     core.cat.poll_made.push(reading);
                 }
                 Err(Fail::Unavailable) => {}
@@ -580,6 +611,31 @@ impl Link {
             Ok(())
         })?;
         self.judged(by, read).map(|read| read.is_ok())
+    }
+
+    /// Asks for a value of ONLY_READ. An answer that is missing, refused or not understood counts for
+    /// this question alone and not in the link's row ('CL-008-06').
+    pub(super) async fn ask_only_read(&self, place: usize) -> Result<(), Stop> {
+        let reading = ONLY_READ[place].clone();
+        let begun = self.now();
+        let answer = self.exchange(reading.clone(), OTHER).await;
+        self.with(|core| {
+            if core.closing() {
+                return Err(Stop::Closing);
+            }
+            let questions = &mut core.cat.questions[place];
+            questions.last_ms = Some(begun);
+            match answer {
+                Ok(HamlibAnswer::Number(_)) => questions.told = true,
+                Err(Fail::Gone) => return Err(Stop::Lost),
+                Err(Fail::Unavailable) => core.cat.unreadable.push(reading),
+                Ok(_) | Err(Fail::Refused | Fail::Mismatch | Fail::NoAnswer) => {
+                    questions.failed += 1;
+                    core.cat.question_failed = true;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Retrying a missed read can save a link without repeating the write. A shift before

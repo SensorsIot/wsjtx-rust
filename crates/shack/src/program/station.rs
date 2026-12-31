@@ -1318,6 +1318,8 @@ impl StationThread {
             return Vec::new();
         };
         vec![
+            UiValue::ActualAttenuatorDb(twin.actual_attenuator_db),
+            UiValue::ActualPreamp(twin.actual_preamp),
             UiValue::BandRefusal(twin.band_refusal),
             UiValue::BandOffers(twin.band_offers.clone()),
             UiValue::RadioAbilities(radio.abilities.clone()),

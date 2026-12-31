@@ -324,6 +324,8 @@ flows! {
         next_station => NextStation(Option<NextStation>),
         udp_conditions => UdpConditions(Vec<UDPTargetCondition>),
         actual_dial_frequency => ActualDialFrequency(Option<f64>),
+        actual_attenuator_db => ActualAttenuatorDb(Option<i64>),
+        actual_preamp => ActualPreamp(Option<i64>),
         band_refusal => BandRefusal(Option<BandRefusal>),
         band_offers => BandOffers(Vec<BandOffer>),
         radio_abilities => RadioAbilities(Vec<RadioAbility>),

@@ -826,6 +826,8 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         N::ActualDialFrequency => {
             V::ActualDialFrequency((v > 0).then_some(14_074_000.0 + f64::from(v)))
         }
+        N::ActualAttenuatorDb => V::ActualAttenuatorDb(number(v)),
+        N::ActualPreamp => V::ActualPreamp(number(v)),
         N::BandRefusal => V::BandRefusal((v > 0).then_some(BandRefusal::OnAir)),
         N::BandOffers => V::BandOffers(
             texts(v, "band")

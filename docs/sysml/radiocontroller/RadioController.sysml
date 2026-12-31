@@ -154,6 +154,12 @@ package WsjtRustRadioController {
         attribute actualDialFrequency : FrequencyValue[0..1] {
             doc /* Last reported dial excluding a temporary shift ('CL-008-13'). */
         }
+        attribute actualAttenuatorDb : Integer[0..1] {
+            doc /* The radio's last report ('CL-008-22'). */
+        }
+        attribute actualPreamp : Integer[0..1] {
+            doc /* The radio's last report ('CL-008-22'). */
+        }
         attribute desiredRadioMode : RadioMode {
             doc /* USB with data for FT8 and FT4. */
         }
@@ -179,6 +185,8 @@ package WsjtRustRadioController {
         bind stationPort.band = band;
         bind bandChoicePort.band = band;
         bind bandChoicePort.actualDialFrequency = actualDialFrequency;
+        bind bandChoicePort.actualAttenuatorDb = actualAttenuatorDb;
+        bind bandChoicePort.actualPreamp = actualPreamp;
         bind bandChoicePort.bandRefusal = bandRefusal;
         bind bandChoicePort.bandOffers = bandOffers;
         bind bandChoicePort.radioAbilities = radioAbilities;
@@ -455,6 +463,12 @@ package WsjtRustRadioController {
              operator's choice. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
+        out attribute actualAttenuatorDb : Integer[0..1] {
+            doc /* As CatSlicePort::attenuatorDbReported. */
+        }
+        out attribute actualPreamp : Integer[0..1] {
+            doc /* As CatSlicePort::preampReported. */
+        }
         out attribute bandRefusal : BandRefusal[0..1];
         out attribute bandOffers : BandOffer[0..*] ordered;
         out attribute radioAbilities : RadioAbility[0..*];
@@ -604,6 +618,12 @@ package WsjtRustRadioController {
             doc /* The frequency of the slice's second VFO in a split operation. */
         }
         out attribute secondVFOReported : FrequencyValue[0..1];
+        out attribute attenuatorDbReported : Integer[0..1] {
+            doc /* The attenuator in whole dB, 0 while it is off. */
+        }
+        out attribute preampReported : Integer[0..1] {
+            doc /* The preamp by its number at the radio, 0 while it is off. */
+        }
     }
 
     item def OpenSlice {

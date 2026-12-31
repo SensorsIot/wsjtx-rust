@@ -68,6 +68,12 @@ pub mod cat_link {
     /// An isolated bad read need not cost a QSO. An unanswered write is different
     /// because it may already have changed the radio.
     pub const FAILED_READINGS: i64 = 3;
+    /// A radio that does not tell its attenuator or its preamp is asked so often for it on a link.
+    /// Each question it leaves without an answer holds up a key that falls due meanwhile.
+    pub const FAILED_QUESTIONS: i64 = 3;
+    /// How often the attenuator and the preamp are asked for. Two such times and one answer that does
+    /// not come stay within the five seconds of 'CL-008-22'.
+    pub const QUESTION_MS: i64 = 2000;
 }
 
 pub mod port_search {

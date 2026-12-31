@@ -39,7 +39,9 @@
       ["transmitterTwin.workingFrequencies", "settingsPort.workingFrequencies"]
     ],
     "ShackEnvironment.shack.radioController.sliceTwins": [
+      ["bandChoicePort.actualAttenuatorDb", "actualAttenuatorDb"],
       ["bandChoicePort.actualDialFrequency", "actualDialFrequency"],
+      ["bandChoicePort.actualPreamp", "actualPreamp"],
       ["bandChoicePort.audioCondition", "audioCondition"],
       ["bandChoicePort.band", "band"],
       ["bandChoicePort.bandOffers", "bandOffers"],

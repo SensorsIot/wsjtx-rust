@@ -32,6 +32,10 @@ const SET_DIAL: u8 = 0x05;
 const TRANSMITTING: &[u8] = &[0x1C, 0x00];
 const RF_POWER: &[u8] = &[0x14, 0x0A];
 const READ_ALC: &[u8] = &[0x15, 0x13];
+/// Its data: the dB in two digits, 0 for off.
+const ATTENUATOR: &[u8] = &[0x11];
+/// Its data: the number of the preamp, 0 for off.
+const PREAMP: &[u8] = &[0x16, 0x02];
 /// RF POWER `0003`, the most a test keys the real radio at.
 const LOWEST_POWER: u8 = 3;
 /// RF POWER `0012`, 4.7 % of the control, for the tests of SOUND_TESTS alone: the lowest at which
@@ -253,6 +257,50 @@ pub fn key(on: bool) {
     ask(&[TRANSMITTING, &[u8::from(on)]].concat());
 }
 
+/// The attenuator in dB and the number of the preamp the simulator has; 0 is off.
+#[track_caller]
+pub fn attenuator_and_preamp() -> (i64, i64) {
+    let (attenuator, preamp) = (ask(ATTENUATOR), ask(PREAMP));
+    let ([db], [number]) = (attenuator.as_slice(), preamp.as_slice()) else {
+        panic!("inconclusive: attenuator {attenuator:02X?}, preamp {preamp:02X?}");
+    };
+    (i64::from(db / 16 * 10 + db % 16), i64::from(*number))
+}
+
+/// The attenuator and the preamp of the simulator switched on, both off again when it is dropped, also
+/// when the test fails. The test holds it from before the product opens the port until its end.
+pub struct SwitchedOn;
+
+/// Switches the attenuator of 20 dB and preamp 2 on. Never on the real radio, where `Kept` does not
+/// set them back.
+#[track_caller]
+pub fn attenuator_20_db_and_preamp_2() -> SwitchedOn {
+    assert!(!on_the_real_radio(), "SAFETY: switches the simulator alone");
+    let switched = SwitchedOn;
+    ask(&[ATTENUATOR, &[0x20]].concat());
+    ask(&[PREAMP, &[2]].concat());
+    let read = attenuator_and_preamp();
+    assert_eq!(read, (20, 2), "inconclusive: the simulator has not both on");
+    switched
+}
+
+impl Drop for SwitchedOn {
+    fn drop(&mut self) {
+        let off = port_when_free().and_then(|mut port| {
+            for of in [ATTENUATOR, PREAMP] {
+                let command = [of, &[0]].concat();
+                within(&mut port, &command, SET_BACK_MS, true).map_err(|e| e.to_string())?;
+            }
+            Ok(())
+        });
+        if let Err(why) = off {
+            let said = format!("the attenuator and the preamp of the simulator stay on: {why}");
+            let _ = writeln!(stderr(), "{said}");
+            assert!(std::thread::panicking(), "inconclusive: {said}");
+        }
+    }
+}
+
 /// The data of the radio's answer to the command, empty for a command taken. The command is
 /// given again each second, with the port kept open, until the radio answers. Without an answer the
 /// test can judge nothing.
@@ -459,7 +507,7 @@ fn keying_at(power: u8) -> Kept {
 impl Kept {
     /// Each setting that differs from what was found is set and read back; the faults.
     fn set_back(&self) -> Vec<String> {
-        let mut port = match self.port_when_free() {
+        let mut port = match port_when_free() {
             Ok(port) => port,
             Err(e) => return vec![e],
         };
@@ -482,19 +530,19 @@ impl Kept {
         }
         faults
     }
+}
 
-    /// The port, once the product has closed it.
-    fn port_when_free(&self) -> Result<File, String> {
-        let until = Instant::now() + Duration::from_millis(SET_BACK_MS as u64);
-        loop {
-            match try_open_port() {
-                Ok(port) => {
-                    drop(port);
-                    return Ok(open_port());
-                }
-                Err(e) if Instant::now() > until => return Err(format!("{}: {e}", port())),
-                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+/// The port, once the product has closed it.
+fn port_when_free() -> Result<File, String> {
+    let until = Instant::now() + Duration::from_millis(SET_BACK_MS as u64);
+    loop {
+        match try_open_port() {
+            Ok(port) => {
+                drop(port);
+                return Ok(open_port());
             }
+            Err(e) if Instant::now() > until => return Err(format!("{}: {e}", port())),
+            Err(_) => std::thread::sleep(Duration::from_millis(500)),
         }
     }
 }
