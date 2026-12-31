@@ -32,8 +32,7 @@ package WsjtRustQSORequirements {
              at least four characters of its grid locator.
              For a QSO with a station the first reply follows the selected message and the
              activity in force. The QSO gives receive the other callsign and any valid grid
-             locator and gives startPort the received signal report or QSO exchange when present.
-             A decoded answer to a CQ alone selects nobody. */
+             locator and gives startPort the received signal report or QSO exchange when present. */
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-11' { in :>> qso = qso; }
@@ -282,16 +281,51 @@ package WsjtRustQSORequirements {
     requirement <'CL-111-02'> 'Transmission on by a start only' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST wait for a QSO start, either StartCQ or CallStation, before it begins
-             sending. An accepted start takes the place of what runs, except that StartCQ during a
-             CQ has no effect and gives no refusal. A refused start gives its sender one
-             StartRefused at once, leaves what runs in place and never waits for a retry.
+             sending, except when it calls a station that answers a CQ ('CL-010-54'). An accepted
+             start takes the place of what runs, except that StartCQ during a CQ has no effect and
+             gives no refusal. A refused start gives its sender one StartRefused at once, leaves
+             what runs in place and never waits for a retry.
              Both starts need a live slice, usable shack callsign and grid locator and sendable
              messages ('CL-010-12'). Only CallStation needs receive ready and a callable station
              ('CL-010-01'). The Hound refuses CQ. */
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    requirement <'CL-010-54'> 'Who answers a CQ is called without a start while Auto is off' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* While autoOn is false, the QSO MUST call the station of the first RankedMessage of a
+             complete RankedList when that has a rank and calls the shack, as at a CallStation on
+             that message. It does so during a CQ, whoever began it, and after one that ended with
+             cqCallsMade, up to the list of the period right after the last call. An accepted
+             start, HaltQSO or entry into the Hound ends this at once, and after a HaltQSO nothing
+             is sent before the next accepted start.
+             A refusal gives no StartRefused, leaves the CQ as it is and gives no second choice
+             from that list. After the QSO no CQ follows by itself. Every other call to the shack
+             waits for a start, and while autoOn is true every one does. */
+        require 'CL-010-01' { in :>> qso = qso; }
+        require WsjtRustRankingRequirements::'CL-039-40' {
+            in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-010-058'>
+    'Who answers a CQ made by hand is worked by itself, the strongest first'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify 'CL-010-54' { subject :>> qso = station.qso; }
+            verify 'CL-111-02' { subject :>> qso = station.qso; }
+            verify 'CL-011-04' { subject :>> qso = station.qso; }
+            verify 'CL-010-41' { subject :>> qso = station.qso; }
+            verify WsjtRustRankingRequirements::'CL-039-40' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-09' {
+                subject :>> ranking = station.ranking; }
+        }
     }
 
     requirement <'CL-010-11'> 'The Rx and Tx offsets and Hold Tx' {
@@ -447,6 +481,7 @@ package WsjtRustQSORequirements {
         @ForRegressionTests;
         objective {
             verify 'CL-111-02';
+            verify 'CL-010-54';
             verify 'CL-010-03';
             verify 'CL-010-02';
             verify 'CL-010-11';

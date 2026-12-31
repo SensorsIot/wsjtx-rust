@@ -183,6 +183,7 @@
       ["bandPicture.stationStatus.txOffset", "transmit.txOffset"],
       ["operatingModePort.operatingMode", "operatingMode"],
       ["qso.activityInForce", "activityInForce"],
+      ["qso.autoOn", "autoOn"],
       ["qso.foxVerifiedMinuteMs", "foxVerifiedMinuteMs"],
       ["qso.heardBy", "bandPicture.heardBy"],
       ["qso.lastTransmissionStartMs", "lastTransmissionStartMs"],

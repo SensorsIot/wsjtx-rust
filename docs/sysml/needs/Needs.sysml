@@ -5,7 +5,7 @@ package WsjtRustNeeds {
            A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
            We strictly follow the protocol of the selected mode.
            A completed QSO creates one log entry. A repeated message creates none.
-           Auto calls the top station. In manual, you click a station. Everything else is the same. */
+           Auto calls the top station. In manual, you click a station. Who answers your CQ is answered automatically, the strongest first. Everything else is the same. */
     private import ScalarValues::*;
     private import WstxMarks::*;
 
@@ -220,6 +220,7 @@ package WsjtRustNeeds {
              recorded end is at or after the entry's addition, using the start if the end is
              unavailable. A failed or suppressed record removes nothing. Patterns stay. */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
+        require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }

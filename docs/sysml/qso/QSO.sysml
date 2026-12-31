@@ -51,6 +51,9 @@ package WsjtRustQSO {
 
         attribute selectedStrategy : OperatingStrategy;
         attribute receiveReady : Boolean;
+        attribute autoOn : Boolean {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
         attribute sendingPSKSpots : String[0..*];

@@ -85,6 +85,7 @@ package WsjtRustStationRequirements {
             verify WsjtRustAutoRequirements::'CL-039-37' { subject :>> auto = station.auto; }
             verify WsjtRustQSORequirements::'CL-010-42' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-111-02' { subject :>> qso = station.qso; }
+            verify WsjtRustQSORequirements::'CL-010-54' { subject :>> qso = station.qso; }
         }
     }
 

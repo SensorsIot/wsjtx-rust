@@ -30,16 +30,16 @@ package WsjtRustRankingRequirements {
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
         subject ranking : WsjtRustRanking::Ranking;
-        objective { verify 'CL-039-02'; }
+        objective { verify 'CL-039-02'; verify 'CL-097-02'; verify 'CL-063-04'; }
     }
 
     requirement <'CL-097-02'>
-    'Ranked only on the operating strategy\'s bands, a station that calls, then the filter'
+    'A station that calls ranked on every band, others on the operating strategy\'s, then the filter'
     {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Under an operating strategy ranking MUST rank eligible calls to the shack, eligible
-             wanted stations and candidates that pass the strategy's filters. The station's own
-             messages, ignored stations and messages off the strategy's bands have no rank.
+        doc /* Under an operating strategy ranking MUST rank eligible calls to the shack on every
+             band, and on the strategy's bands alone eligible wanted stations and candidates that
+             pass its filters. The station's own messages and ignored stations have no rank.
              Outside the Hound, ranking also excludes DXpedition messages and callsigns the QSO
              cannot call under the activity in force.
              Ranking uses the QSO's keptCallsigns to recognise calls that can continue an unlogged
@@ -55,7 +55,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -281,9 +281,9 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under a contest ranking MUST apply the same group priority and exclusions for ignored
-             stations, own messages and callability as under an operating strategy, on
-             bands allowed by both the contest and its ranking keys. Calls and eligible wanted
-             messages can rank even for a duplicate QSO, while other candidates must pass the
+             stations, own messages and callability as under an operating strategy. It ranks calls
+             on every band and all others only on bands allowed by both the contest and its ranking
+             keys. Calls and eligible wanted messages can rank even for a duplicate QSO, while other candidates must pass the
              contest's filters and be no duplicate. The reason gives the exclusion or the grounds
              for the rank, and only the grounds can be empty.
              The ranked stations that call the shack are ordered by 'CL-039-40' first. Within each
@@ -297,7 +297,7 @@ package WsjtRustRankingRequirements {
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {

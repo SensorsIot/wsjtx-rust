@@ -839,6 +839,7 @@ package WsjtRustShack {
         bind transmit.qsoActive = qso.aPrioriContext.qsoActive;
         bind receive.autoOn = autoOn;
         bind ranking.autoOn = autoOn;
+        bind qso.autoOn = autoOn;
         assert constraint autoWhileOn { autoOn == (size(auto) == 1) }
         attribute ownParity : PeriodParity;
         attribute lastTransmissionStartMs : Integer[0..1] {
