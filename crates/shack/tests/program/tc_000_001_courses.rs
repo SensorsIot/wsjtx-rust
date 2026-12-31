@@ -99,7 +99,8 @@ fn dial_moved_and_set_back(course: &Course) {
     assert_eq!(program.dial_shown(A), Some(DIAL_20M_FT4));
 }
 
-// A split CQ must reach the answering station and return the dial to the listening frequency.
+// A split CQ must end at the station that answers it, who is worked without a double-click, and
+// return the dial to the listening frequency.
 // Proves: TC-000-001
 #[test]
 fn a_cq_with_split_goes_on_until_the_answer_is_double_clicked_and_the_dial_is_set_back() {
@@ -115,13 +116,9 @@ fn a_cq_with_split_goes_on_until_the_answer_is_double_clicked_and_the_dial_is_se
     course.starts_cq();
     course.sends("CQ K1ABC FN42");
     dial_moved_and_set_back(&course);
-    for _ in 0..2 {
-        course.hears("K1ABC W9XYZ EN37");
-        course.sends("CQ K1ABC FN42");
-        dial_moved_and_set_back(&course);
-    }
+    course.sends("CQ K1ABC FN42");
+    dial_moved_and_set_back(&course);
     course.hears("K1ABC W9XYZ EN37");
-    course.double_clicks("K1ABC W9XYZ EN37");
     let report = course.report_for("K1ABC W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC {report}"));
     dial_moved_and_set_back(&course);

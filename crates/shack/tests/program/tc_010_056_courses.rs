@@ -270,9 +270,9 @@ fn pressed_during_a_cq(by: By) {
         went_out_at(&course, RX_HZ, "the CQ stays where Tx=Rx put it");
     }
 
+    // He is called by itself, by hand as with Auto.
     let calls = ANSWERS.calls();
     course.hears_all(std::slice::from_ref(&calls));
-    starts_on(&mut course, by, &calls.text);
     let report = course.report_for(&calls.text);
     course.sends(&format!("W9XYZ K1ABC {report}"));
     went_out_clear_of(&course, ANSWERS.hz);

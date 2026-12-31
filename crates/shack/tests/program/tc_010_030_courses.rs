@@ -1,4 +1,4 @@
-//! TC-010-030 'After an end only the operator's double-click starts, with Auto on a repeat is
+//! TC-010-030 'After a QSO only the operator's double-click starts, with Auto on a repeat is
 //! answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4':
 //! its courses, on the assembled program with TestFakes at the OutsideThings and the test's clock.
 //! What holds in every course, `common::course` checks at each step: a record comes only after the
@@ -142,14 +142,13 @@ fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
     course.ends();
 }
 
-/// He answers the shack's CQ, and the operator works him up to his R and signal report: RR73 comes
-/// next.
+/// He answers the shack's CQ and is worked, without an act of the operator, up to his R and signal
+/// report: RR73 comes next.
 #[track_caller]
 fn works_him_after_a_cq(course: &mut Course) {
     course.starts_cq();
     course.sends("CQ K1ABC FN42");
     course.hears("K1ABC W9XYZ EN37");
-    course.double_clicks("K1ABC W9XYZ EN37");
     let report = course.report_for("K1ABC W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC {report}"));
     course.hears("K1ABC W9XYZ R-10");

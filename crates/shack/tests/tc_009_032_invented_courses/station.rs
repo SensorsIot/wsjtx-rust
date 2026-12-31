@@ -242,6 +242,9 @@ impl qso::StationSeam for Ends {
     fn receive_ready(&self) -> bool {
         Ends::receive_ready(self)
     }
+    fn auto_on(&self) -> bool {
+        self.read(|v| v.auto_on)
+    }
     fn psk_spots_in_use(&self) -> bool {
         false
     }
@@ -350,6 +353,7 @@ impl qso::ControlsSeam for Ends {
 
 impl qso::JournalSeam for Ends {
     fn qso_finished(&mut self, _: qso::QSOFinished) {}
+    fn cq_answered(&mut self, _: qso::CQAnswered) {}
 }
 
 impl qso::ShackTimeSeam for Ends {

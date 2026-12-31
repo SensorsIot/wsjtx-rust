@@ -44,7 +44,9 @@ const COLOUR: &str = "a row that neither goes to the shack nor names it has a co
 const LEFT_OUT: &str =
     "a CQ that the log, the ignore list, the band or a filter leaves out has no rank";
 const PASSED_OVER: &str = "a CQ without a word that nothing in the picture leaves out has a rank";
-const AUTO: &str = "Auto calls the station in the top row that has a rank, and nobody without one";
+const AUTO: &str =
+    "Auto calls the station in the top row that has a rank, and nobody without one or \
+                    off the bands of the selection";
 const WORD: &str = "a CQ is taken as one without a word, unless its word names somebody else or a \
                     word list of the selection leaves it out";
 
@@ -678,22 +680,30 @@ impl Picture {
         sent.or_else(|| station.logged.as_ref()?.state)
     }
 
+    /// Off which bands of the selection the shack is.
+    fn off_the_bands(&self) -> Option<&'static str> {
+        let (keys, _) = self.keys_and_colours(true);
+        let is_off = |bands: &[String]| self.band.is_none_or(|band| !has(bands, band));
+        if keys.bands.as_ref().is_some_and(|b| is_off(&b.bands)) {
+            return Some("off the bands of the filter");
+        }
+        let contest = self.contest();
+        let is_off_contest = contest.is_some_and(|c| is_off(&c.bands));
+        is_off_contest.then_some("off the bands of the contest")
+    }
+
     /// What the picture leaves the CQ of a station out for, beside its word.
     fn left_out_for(&self, station: &Station) -> Option<&'static str> {
         let (keys, _) = self.keys_and_colours(true);
         let contest = self.contest();
-        let is_off = |bands: &[String]| self.band.is_none_or(|band| !has(bands, band));
         if station.callsign == self.own_callsign() {
             return Some("the own CQ");
         }
         if station.ignored {
             return Some("ignored");
         }
-        if keys.bands.as_ref().is_some_and(|b| is_off(&b.bands)) {
-            return Some("off the bands of the filter");
-        }
-        if contest.as_ref().is_some_and(|c| is_off(&c.bands)) {
-            return Some("off the bands of the contest");
+        if let Some(why) = self.off_the_bands() {
+            return Some(why);
         }
         let minimum = keys.minimum_snr_db;
         if minimum.is_some_and(|minimum| i64::from(station.snr_db) < minimum) {
@@ -1285,10 +1295,14 @@ impl Play<'_> {
 
     fn judge_auto(&mut self, ranked: &RankedPicture, rows: &[Row]) -> Holds {
         let top = rows.iter().find(|row| row.rank.is_some());
+        // Who calls the shack has a rank on every band, for the operator's own CQ.
+        let is_off = self.picture.off_the_bands().is_some();
         self.saw(match top {
+            Some(_) if is_off => "a caller off the bands, whom Auto leaves alone",
             Some(_) => "a station Auto calls",
             None => "nobody to call",
         });
+        let top = top.filter(|_| !is_off);
         let called = called_by_auto(self.picture, ranked);
         let expected: Vec<String> = top.map(|row| row.text.clone()).into_iter().collect();
         hold(called == expected, AUTO, || {
@@ -1492,6 +1506,7 @@ fn kinds() -> BTreeSet<String> {
         "a CQ with a rank",
         "a sign-off to another station with a rank",
         "a station Auto calls",
+        "a caller off the bands, whom Auto leaves alone",
         "nobody to call",
         "a word that names somebody else, worth a call without its word",
         "a word accepted though it names somebody else, worth a call without its word",

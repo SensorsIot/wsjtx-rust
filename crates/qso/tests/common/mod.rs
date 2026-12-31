@@ -165,6 +165,9 @@ impl StationSeam for Around {
     fn receive_ready(&self) -> bool {
         self.values.borrow().receive_ready
     }
+    fn auto_on(&self) -> bool {
+        self.values.borrow().auto_on
+    }
     fn psk_spots_in_use(&self) -> bool {
         self.values.borrow().heard_by.is_some()
     }
@@ -308,6 +311,7 @@ impl RandomSeam for Around {
 /// The journal, which no test of this bench reads.
 impl JournalSeam for Around {
     fn qso_finished(&mut self, _: QSOFinished) {}
+    fn cq_answered(&mut self, _: CQAnswered) {}
 }
 
 /// A state of an active QSO, with the step of its aPrioriContext.
@@ -642,13 +646,15 @@ impl Bench {
     }
 
     /// This message of the period that starts at `period`, without a change of the time and
-    /// without its PeriodDecoded: that follows by `end_period`, or as time passes its end.
-    pub fn hear_now(&mut self, message: DecodedMessage, period: i64) {
+    /// without its PeriodDecoded: that follows by `end_period`, or as time passes its end. Gives
+    /// the message as the QSO was given it, with its number.
+    pub fn hear_now(&mut self, message: DecodedMessage, period: i64) -> DecodedMessage {
         let message = self.of_period(message, period);
         if !matches!(self.open, Some((open, _)) if open == period) {
             self.open = Some((period, message.message_number));
         }
-        self.tell(|q| q.decoded_message(message));
+        self.tell(|q| q.decoded_message(message.clone()));
+        message
     }
 
     /// The PeriodDecoded of the period that starts at `period`, after those of the periods

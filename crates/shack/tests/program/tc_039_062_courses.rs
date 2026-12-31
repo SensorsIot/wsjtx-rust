@@ -59,7 +59,7 @@ pub fn works_caller(course: &mut Course, other: &Other, also: &[Signal]) {
 
 /// Both have called the shack, and the first is decoded with the lower SNR.
 #[track_caller]
-fn is_heard_weaker(course: &Course, weak: &Other, strong: &Other) {
+pub fn is_heard_weaker(course: &Course, weak: &Other, strong: &Other) {
     let snr_db = |other: &Other| {
         let heard = course.program.heard(A, &other.calls().text);
         heard.expect("heard before").snr_db

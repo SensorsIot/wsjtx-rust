@@ -531,7 +531,10 @@ impl<'a> Play<'a> {
                     Asked::Call(text) if parts(text).1 == CALLS[s] => Some(parts(text).0 == OWN),
                     _ => None,
                 });
-                let to_shack = of_auto.unwrap_or(self.clicked_to_shack);
+                let by_itself = of_auto.is_none() && after != After::NewChoice;
+                self.saw_if(by_itself, "a station that answers a CQ is called by itself");
+                // Who is called without Auto and without a double-click answers the operator's CQ.
+                let to_shack = by_itself || of_auto.unwrap_or(self.clicked_to_shack);
                 Some(Running {
                     station: s,
                     answered: match to_shack {
@@ -1058,7 +1061,7 @@ const TWO_CLICKS: &str = "two double-clicks directly after each other";
 const CALLER: &str = "a caller at the top while the station kept has not answered";
 
 /// The kinds the AcceptanceCriteria list, and the outcomes without which a rule judges nothing.
-const KINDS: [&str; 38] = [
+const KINDS: [&str; 39] = [
     "a double-click in Band Activity in manual",
     "a double-click in Band Activity while Auto is on",
     "a double-click in Rx Frequency in manual",
@@ -1094,6 +1097,7 @@ const KINDS: [&str; 38] = [
     CALLER,
     "somebody Auto may call while an answer waits",
     "an answer to a repeat goes out",
+    "a station that answers a CQ is called by itself",
     "a course in FT8",
     "a course in FT4",
     "a course in which Auto calls CQ when idle",

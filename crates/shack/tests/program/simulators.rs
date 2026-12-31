@@ -3,8 +3,7 @@
 //! address the simulator's tool gives (`simulator_port_given`) with the radio named and station A on
 //! 20 m, and closes the program with the port free and the simulator receiving; a loss of the band's
 //! sound on its way fails the test. `qso_on_the_simulators` puts one whole QSO between the start and
-//! the close, from StartCQ and the double-click on the answer until it is kept. The output shows what
-//! station A receives and sends.
+//! the close, from StartCQ until it is kept. The output shows what station A receives and sends.
 
 use std::collections::HashSet;
 use std::ffi::c_void;
@@ -80,6 +79,8 @@ const STEP_MAX: Duration = Duration::from_secs(180);
 /// A QSO with one answer: CQ, report, RR73 and the 73 heard, with periods of FT8 missed; a period
 /// of FT4 is shorter.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
+/// From the start of the last CQ call to the answer decoded: two periods of FT8, and one to spare.
+const LAST_ANSWER_MAX: Duration = Duration::from_secs(45);
 /// The longest the shack takes to start or to end.
 const LIFE_MAX: Duration = Duration::from_secs(60);
 
@@ -276,8 +277,8 @@ enum QsoEnd {
     GivenUp(Leaving),
 }
 
-/// The end of the QSO the operator started at the mark, once the station shows it. `left` is absent
-/// from the start on, so one shown since then is of this QSO.
+/// The end of the QSO that came of the operator's start at the mark, once the station shows it. `left`
+/// is absent from the start on, so one shown since then is of this QSO.
 fn qso_end(shown: &Shown, started: usize) -> Option<QsoEnd> {
     let ends = shown.all_from(started, |c| match c {
         UiChange::StationItem(A, sourced) => match &sourced.item {
@@ -301,23 +302,19 @@ fn cq_ended(shown: &Shown, started: usize) -> bool {
     messages.contains(&true) && messages.last() == Some(&false)
 }
 
-/// The first message since the mark in which a station calls the shack, as an act names it.
-fn call_heard(shown: &Shown, from: usize) -> Option<RankedMessageRef> {
+/// Whether a station has called the shack since the mark.
+fn call_heard(shown: &Shown, from: usize) -> bool {
     let to_us = format!("{CALLSIGN} ");
     let calls = shown.all_from(from, |c| match c {
         UiChange::StationItem(A, sourced) => match &sourced.item {
             StationItem::RankedMessage(m) if m.decoded_message.content.starts_with(&to_us) => {
-                Some(RankedMessageRef {
-                    source: sourced.source.unwrap_or(0),
-                    message_number: m.decoded_message.message_number,
-                    dxpedition_addressee: m.dxpedition_addressee,
-                })
+                Some(())
             }
             _ => None,
         },
         _ => None,
     });
-    calls.into_iter().next()
+    !calls.is_empty()
 }
 
 #[track_caller]
@@ -660,8 +657,8 @@ impl OnSimulators {
         self.ends.lock().expect("the exchanges").clone()
     }
 
-    /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station,
-    /// the operator's double-click on it, and the QSO logged. Its call.
+    /// One QSO, once Receive decodes the band: the CQ, the answer of the band simulator's station, and
+    /// the QSO logged. Its call.
     #[track_caller]
     fn qso(&self) -> String {
         self.until("a message of the band decoded", STEP_MAX, || {
@@ -670,20 +667,19 @@ impl OnSimulators {
         let from = self.shown.mark();
         let cq = self.act(UiAct::Station(A, StationAct::StartCq(StartCQ)));
         assert!(taken(&cq), "StartCQ: {cq:?}");
-        let mut answer = None;
         self.until("an answer to the CQ", QSO_MAX, || {
-            answer = call_heard(&self.shown, from);
-            answer.is_some() || cq_ended(&self.shown, from)
+            call_heard(&self.shown, from) || cq_ended(&self.shown, from)
         });
-        let ranked_message = answer.expect("no QSO logged: the CQ ended, and no station answered");
+        // The answer to the last call comes only after the CQ has ended.
+        let answered = comes_within(LAST_ANSWER_MAX, || call_heard(&self.shown, from));
+        assert!(
+            answered,
+            "no QSO logged: the CQ ended, and no station answered"
+        );
 
-        let started = self.shown.mark();
-        let chosen = StationAct::StationChosen(StationChosen { ranked_message });
-        let chosen = self.act(UiAct::Station(A, chosen));
-        assert!(taken(&chosen), "the double-click on the answer: {chosen:?}");
         let mut end = None;
         self.until("the QSO logged", QSO_MAX, || {
-            end = qso_end(&self.shown, started);
+            end = qso_end(&self.shown, from);
             end.is_some()
         });
         match end.expect("the end of the wait") {

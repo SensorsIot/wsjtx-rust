@@ -11,7 +11,7 @@ use wsjt_rust_settings::{CabrilloHeader, OperatingMode, SettingChange, UDPMessag
 use crate::common::course::{Course, Other};
 use crate::common::program::{taken, RadioSetup, Start, TestProgram};
 use crate::common::{wait_until, TestClock, TestFolder, T0};
-use crate::tc_039_062_courses::{started, works};
+use crate::tc_039_062_courses::{started, works, works_caller};
 use crate::tc_039_063_courses::{finishes, our_call, started_without_germany, TOP, UNRANKED};
 
 const MINUTE_MS: i64 = 60_000;
@@ -123,6 +123,8 @@ fn private_settings(course: &Course) -> (Vec<SettingChange>, [&'static str; 6]) 
 fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_order_with_their_reasons(
 ) {
     const CQ: &str = "CQ K1ABC FN42";
+    /// Answers the operator's CQ.
+    const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
     let folder = TestFolder::new();
     let mut course = started_without_germany(&folder);
@@ -145,6 +147,12 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
     course.hears_all(std::slice::from_ref(&his_73));
     let answer = course.double_click_answer(&his_73.text);
     assert!(!taken(&answer), "a 73 of a logged QSO: {answer:?}");
+
+    course.starts_cq();
+    course.sends(CQ);
+    course.hears_all(&[ANSWERS.calls()]);
+    let answers_report = course.report_for(&ANSWERS.calls().text);
+    works_caller(&mut course, &ANSWERS, &[]);
 
     let (changes, private) = private_settings(&course);
     let answer = course.program.save(changes);
@@ -181,7 +189,7 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         *earliest <= *at && *at <= *latest,
         "the UTC time of the double-click, from {earliest} to {latest}: {at}"
     );
-    lines.told_in_order(
+    let first_cq = lines.told_in_order(
         click,
         "A",
         &[
@@ -213,7 +221,36 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
             &["sent", CQ],
         ],
     );
-    let last_sent = lines.told(click, "A", &["sent", CQ]);
+    // Nobody asked for the call to who answers the CQ: the journal says why the program sent it.
+    let called = lines.told_in_order(
+        first_cq,
+        "A",
+        &[
+            &["heard", &ANSWERS.calls().text],
+            &["CQ ended", "a station answers it"],
+            &["the program calls W9XYZ", "he answers the CQ"],
+        ],
+    );
+    let first_to_him = lines.told(0, "A", &["sent", "W9XYZ K1ABC"]);
+    assert!(
+        called < first_to_him,
+        "why, before the first message to him"
+    );
+    let worked = lines.told_in_order(
+        called,
+        "A",
+        &[
+            &["sent", &format!("W9XYZ K1ABC {answers_report}")],
+            &["QSO with W9XYZ ended", "completed"],
+        ],
+    );
+    let started_over = lines.with("another start took its place");
+    assert!(
+        started_over.is_empty(),
+        "no start ended a CQ or a QSO: {started_over:?}"
+    );
+
+    let last_sent = lines.told(worked, "A", &["sent", CQ]);
     for call in ["Auto calls N5KO", "Auto calls DK5AB"] {
         assert_eq!(lines.with(call).len(), 1, "each is called once: {call}");
     }

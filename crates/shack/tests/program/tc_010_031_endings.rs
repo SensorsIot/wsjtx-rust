@@ -8,7 +8,7 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
 use wsjt_rust_ui::{StationValue, StationValueName};
 
-use crate::common::course::Course;
+use crate::common::course::{Course, Other};
 use crate::common::program::{period_ms, RadioSetup, Start, TestProgram, OTHER, STEP_MS};
 use crate::common::TestFolder;
 
@@ -135,27 +135,45 @@ fn with_auto_on_a_cq_comes_again_after_the_quiet_periods_and_who_answers_its_las
     course.ends();
 }
 
-// The operator must not see a CQ during a QSO, and his transmitter must not call on after he has
-// stopped the CQ.
+/// The station that has answered the CQ is worked to the end, and no CQ is reported from the start of
+/// the report to him on.
+#[track_caller]
+fn works_after_the_cq(course: &mut Course, other: &Other) {
+    let call = other.callsign;
+    let report = course.report_for(&other.calls().text);
+    course.begins(&format!("{call} K1ABC {report}"));
+    assert!(!calls_cq(&course.program), "the CQ ends with his answer");
+    course.transmission_ends();
+    course.hears_all(&[other.says("R-10")]);
+    course.logs(call);
+    course.sends(&format!("{call} K1ABC RR73"));
+    assert!(!calls_cq(&course.program), "no CQ in the QSO");
+}
+
+// The operator must not see a CQ during a QSO, whether the answer was called by itself or by his
+// double-click, and his transmitter must not call on after he has stopped the CQ.
 // Proves: TC-010-031
 #[test]
 fn a_cq_ends_at_the_double_click_on_who_answers_it_and_at_halt_qso_during_its_transmission() {
-    const HIS_ANSWER: &str = "K1ABC W9XYZ EN37";
+    const ANSWERS: Other = Other::new(OTHER, "EN37", 1200.0);
+    const CLICKED: Other = Other::new("N5KO", "EM12", 1200.0);
     let folder = TestFolder::new();
     let mut course = started_with(&folder, |keys| keys.cq_calls = 4);
     starts_cq(&mut course);
     sends_a_cq_and_calls_on(&mut course);
     course.sends(CQ);
-    course.hears(HIS_ANSWER);
-    assert!(calls_cq(&course.program), "his answer alone ends no CQ");
-    course.double_clicks(HIS_ANSWER);
-    course.run_until("the end of the CQ", 5 * STEP_MS, |p| !calls_cq(p));
-    let report = course.report_for(HIS_ANSWER);
-    course.sends(&format!("W9XYZ K1ABC {report}"));
-    course.hears("K1ABC W9XYZ R-10");
-    course.logs(OTHER);
-    course.sends("W9XYZ K1ABC RR73");
-    assert!(!calls_cq(&course.program), "no CQ in the QSO");
+    course.hears_all(&[ANSWERS.calls()]);
+    works_after_the_cq(&mut course, &ANSWERS);
+
+    // At the double-click, before the list of his period.
+    starts_cq(&mut course);
+    course.sends(CQ);
+    course.hears_all_and_before_the_list(&[CLICKED.calls()], |course| {
+        assert!(calls_cq(&course.program), "inconclusive: ended before");
+        course.double_clicks(&CLICKED.calls().text);
+        course.run_until("the end of the CQ", 5 * STEP_MS, |p| !calls_cq(p));
+    });
+    works_after_the_cq(&mut course, &CLICKED);
 
     starts_cq(&mut course);
     course.begins(CQ);

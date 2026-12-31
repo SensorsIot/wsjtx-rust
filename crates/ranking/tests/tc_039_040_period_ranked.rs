@@ -3,12 +3,13 @@
 mod common;
 
 use common::*;
+use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::settings::{
     DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RankingKeys,
 };
 use wsjt_rust_ranking::{
-    DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute, StationAttribute,
-    WhyText,
+    DXpeditionAddressee, RankedList, RankedMessage, RankingResultKind, SettingsAttribute,
+    StationAttribute, WhyText,
 };
 
 fn bands(b: &[&str]) -> Option<OperatingStrategyBands> {
@@ -125,16 +126,38 @@ fn under_a_contest_the_list_ranks_by_the_contest_and_carries_its_tally() {
     assert!(r.contest_result.is_some());
 }
 
-// Auto must have nobody to call outside the bands chosen for the strategy.
+/// The station that calls the shack stands on top with a rank, also off the bands; the others of
+/// the list.
+#[track_caller]
+fn others_below_the_caller<'a>(
+    list: &'a RankedList,
+    caller: &DecodedMessage,
+) -> &'a [RankedMessage] {
+    let (first, others) = list.ranked_messages.split_first().expect("the caller");
+    assert_eq!(first.decoded_message.content, caller.content, "{list:#?}");
+    assert_eq!(first.rank, Some(0), "who calls the shack is answered");
+    assert_eq!(first.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    others
+}
+
+// Outside the bands chosen for the strategy nobody is looked for, but the operator who calls CQ
+// there wants whoever answers him to be called.
 // Proves: TC-039-040
 #[test]
 fn off_the_strategys_bands_the_list_is_off_band_and_ranks_none() {
     let mut setup = base();
     setup.keys.bands = bands(&["40m"]);
     let mut bench = Bench::start(setup);
-    let list = bench.period(vec![cq("K1ABC", Some("FN42")), cq("JA1XYZ", Some("PM95"))]);
+    let caller = std_fields(call(SHACK_CALL), call("W1AW"), exch_grid("FN31"));
+    let list = bench.period(vec![
+        cq("K1ABC", Some("FN42")),
+        cq("JA1XYZ", Some("PM95")),
+        caller.clone(),
+    ]);
     assert!(list.off_band);
-    for r in &list.ranked_messages {
+    let others = others_below_the_caller(&list, &caller);
+    assert_eq!(others.len(), 2, "{list:#?}");
+    for r in others {
         assert_eq!(r.rank, None);
         assert_eq!(
             r.why.as_deref(),
@@ -143,14 +166,18 @@ fn off_the_strategys_bands_the_list_is_off_band_and_ranks_none() {
     }
 }
 
-// A station outside the contest bands must not draw Auto into a QSO that cannot count.
+// A station outside the contest bands must not draw Auto into a QSO that cannot count, but one that
+// calls the shack there is still answered.
 // Proves: TC-039-040
 #[test]
 fn off_the_contests_bands_the_list_is_off_band_and_ranks_none() {
     let mut bench = Bench::start(base_contest(&["40m"]));
-    let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    let caller = std_fields(call(SHACK_CALL), call("W1AW"), exch_grid("FN31"));
+    let list = bench.period(vec![cq("JA1XYZ", Some("PM95")), caller.clone()]);
     assert!(list.off_band);
-    let r = &list.ranked_messages[0];
+    let [r] = others_below_the_caller(&list, &caller) else {
+        panic!("one station beside the caller: {list:#?}");
+    };
     assert_eq!(r.rank, None);
     assert_eq!(r.why.as_deref(), Some(WhyText::BAND_NOT_IN_CONTEST));
 }
@@ -235,12 +262,14 @@ fn dxpedition_message_to_the_shack_as_second_callsign_puts_that_ranked_message_f
     let mut bench = Bench::start(setup);
     let list = bench.period(vec![dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12)]);
     assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
-    for r in &list.ranked_messages {
+    let whys = [
+        // Only a Hound can call the DXpedition; the band is no hindrance for one that calls.
+        WhyText::CANNOT_BE_CALLED,
+        WhyText::BAND_NOT_IN_OPERATING_STRATEGY,
+    ];
+    for (r, why) in list.ranked_messages.iter().zip(whys) {
         assert_eq!(r.rank, None, "{r:#?}");
-        assert_eq!(
-            r.why.as_deref(),
-            Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-        );
+        assert_eq!(r.why.as_deref(), Some(why));
     }
     let addressees: Vec<_> = list
         .ranked_messages
