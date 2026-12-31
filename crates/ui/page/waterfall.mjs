@@ -26,8 +26,8 @@ const THIN_ROW_MS = 1000;
 /** The operator link gives a spectrum row once in this time (SocketProtocol::thinRowMs), in ms: a
  * row stands until the next one, since what lies between was left out and is not missing. */
 const THIN_PACE_MS = 2000;
-/** The height of a second of slice audio at speed 1: the default height shows two FT8 periods. */
-const PX_PER_SECOND = 4;
+/** The height of a received period at speed 1, in every OperatingMode: the default height shows two. */
+const PERIOD_PX = 60;
 const DEFAULT_HEIGHT_PX = 120;
 /** The height of the band of a run of transmit rows. */
 const TRANSMIT_BAND_PX = 6;
@@ -197,6 +197,8 @@ export function buildWaterfall(place, change) {
   const height = () =>
     draggedHeight ?? (settings?.signal_height_px > 0 ? settings.signal_height_px : DEFAULT_HEIGHT_PX);
   const speed = () => settings?.speed ?? 1;
+  /** The height of so much received slice audio, in ms, at the present mode and Speed. */
+  const heightOf = (ms) => rowHeight(ms, properties().period_ms, speed());
   const isOff = () => settings?.waterfall_rows === "off";
 
   function redraw() {
@@ -233,7 +235,7 @@ export function buildWaterfall(place, change) {
         found.push({ row: rows[from], px: TRANSMIT_BAND_PX, ms, startsPeriod, time });
         used += TRANSMIT_BAND_PX;
       } else {
-        const px = rowHeight(row.ms, speed());
+        const px = heightOf(row.ms);
         found.push({ row, px, ms: row.ms, startsPeriod: row.startsPeriod, time: row.time });
         used += px;
       }
@@ -244,7 +246,7 @@ export function buildWaterfall(place, change) {
     return found;
   }
 
-  const rowsIn = (full) => Math.max(600, full / rowHeight(DETAILED_ROW_MS, SPEED.min));
+  const rowsIn = (full) => Math.max(600, full / rowHeight(DETAILED_ROW_MS, properties().period_ms, SPEED.min));
 
   function drawRows() {
     const full = height();
@@ -310,7 +312,7 @@ export function buildWaterfall(place, change) {
    * before the oldest drawn. */
   function timeToY(time) {
     const newest = drawn[0];
-    if (newest && time > newest.time + newest.ms) return -rowHeight(time - newest.time - newest.ms, speed());
+    if (newest && time > newest.time + newest.ms) return -heightOf(time - newest.time - newest.ms);
     const at = drawn.find((one) => time >= one.time);
     if (!at) return Infinity;
     // What lies between two rows that are apart lies at their edge.
@@ -324,7 +326,7 @@ export function buildWaterfall(place, change) {
     const isTurned = mode !== "ft4";
     const length = properties().period_ms;
     const bandwidth = properties().bandwidth_hz;
-    const height = rowHeight(length, speed());
+    const height = heightOf(length);
     const last = drawn.at(-1);
     const lowest = last ? Math.min(full, last.top + last.px) : 0;
     const isOn = settings?.waterfall_callsigns === true;
@@ -1051,12 +1053,13 @@ export function xToHz(x, width) {
 }
 
 /** The height on the canvas of the slice audio of `ms`: 1000 for a spectrum row, 200 for a detailed
- * one. It grows in proportion to both.
+ * one. A whole period is equally high in every OperatingMode ('CL-054-02').
  * @param {number} ms
+ * @param {number} periodMs the length of a period of the OperatingMode
  * @param {number} speed the setting speed
  * @returns {number} */
-export function rowHeight(ms, speed) {
-  return (ms / 1000) * PX_PER_SECOND * speed;
+export function rowHeight(ms, periodMs, speed) {
+  return (ms / periodMs) * PERIOD_PX * speed;
 }
 
 /** Where the spectrum line lies at a level, from the top of its canvas: `height` at black and below
