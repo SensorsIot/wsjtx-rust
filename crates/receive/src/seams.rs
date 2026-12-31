@@ -121,9 +121,10 @@ pub trait PassedTimeSeam {
 /// The pace at which the PC lets the decoder go on. The SysmlModel has no port or part for it.
 /// OperatingSystemDecoderPace fills it, which never holds it.
 pub trait DecoderPaceSeam: Send + Sync {
-    /// The decoder is at `step` and goes on when the call returns. It comes on the decoder's
-    /// thread, and Receive waits for it in no operation: while it holds before EndGiven, the
-    /// decoder run stays in work and gives nothing, until Receive restarts the decoder. A call
+    /// The decoder run is at `step` and goes on when the call returns. Ordered comes on the thread
+    /// that calls Receive, and the filler returns from it at once. Every other point comes on the
+    /// decoder's thread, and Receive waits for it in no operation: while it holds before EndGiven,
+    /// the decoder run stays in work and gives nothing, until Receive restarts the decoder. A call
     /// of a decoder that was restarted or dropped may still hold; what follows it reaches
     /// nobody.
     fn reached(&self, step: DecoderStep);
@@ -140,10 +141,14 @@ pub struct DecoderStep {
     pub point: DecoderPoint,
 }
 
-/// The points of a decoder run at which the decoder asks for its pace.
+/// The points of a decoder run: its order by Receive, then those at which the decoder asks for its
+/// pace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecoderPoint {
-    /// The decoder run is made, and nothing of it is decoded.
+    /// Receive orders the decoder run, and the decoder's thread cannot have taken it yet. EndGiven
+    /// follows for each, unless the PC gives the decoder no thread.
+    Ordered,
+    /// The decoder's thread has taken the decoder run, and nothing of it is decoded.
     Begun,
     /// A message has been given to Receive, and the halt point of its candidate is not reached.
     MessageGiven,
@@ -153,7 +158,7 @@ pub enum DecoderPoint {
     /// The decoder run is over, and its end is not given.
     BeforeEnd,
     /// The end of the decoder run has been given: the next operation of Receive takes it. While
-    /// the call holds, only the next decoder run waits. It does not come where Receive has
-    /// restarted or dropped the decoder before.
+    /// the call holds, only the next decoder run waits. It comes also where Receive has restarted
+    /// or dropped the decoder before; the end then reaches nobody.
     EndGiven,
 }

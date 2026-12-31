@@ -62,6 +62,8 @@ impl Decoder {
     /// Makes a decoder run. The one before has ended.
     pub fn make(&mut self, run: DecoderRun) {
         self.worker.ending = Arc::default();
+        // Before the thread can take it, so that none of its other points comes first.
+        self.pace.reached(step_of(&run, DecoderPoint::Ordered));
         // Without a thread to take it the decoder run shows no progress, and its stall time
         // restarts the decoder.
         let _ = self
@@ -124,11 +126,7 @@ impl Worker {
             let mut decoders = Decoders::new(callsigns);
             for (run, ending) in runs_made {
                 let mut host = Host {
-                    step: |point| DecoderStep {
-                        period_start_ms: run.period_start_ms,
-                        ft8_decoder_run: run.kind.ft8_decoder_run(),
-                        point,
-                    },
+                    run: &run,
                     pace: &*pace,
                     giving: &giving,
                     ending: &ending,
@@ -140,10 +138,11 @@ impl Worker {
                 let end = Given::End {
                     withdrawn: host.withdrawn,
                 };
-                if giving.send(end).is_err() {
+                let sent = giving.send(end);
+                host.reached(DecoderPoint::EndGiven);
+                if sent.is_err() {
                     return;
                 }
-                host.reached(DecoderPoint::EndGiven);
             }
         });
         Self {
@@ -154,9 +153,18 @@ impl Worker {
     }
 }
 
+/// This decoder run at this point.
+fn step_of(run: &DecoderRun, point: DecoderPoint) -> DecoderStep {
+    DecoderStep {
+        period_start_ms: run.period_start_ms,
+        ft8_decoder_run: run.kind.ft8_decoder_run(),
+        point,
+    }
+}
+
 /// Whom a decoder run on the thread gives its messages.
-struct Host<'a, S: Fn(DecoderPoint) -> DecoderStep> {
-    step: S,
+struct Host<'a> {
+    run: &'a DecoderRun,
     pace: &'a dyn DecoderPaceSeam,
     giving: &'a Sender<Given>,
     ending: &'a Ending,
@@ -164,13 +172,13 @@ struct Host<'a, S: Fn(DecoderPoint) -> DecoderStep> {
     withdrawn: bool,
 }
 
-impl<S: Fn(DecoderPoint) -> DecoderStep> Host<'_, S> {
+impl Host<'_> {
     fn reached(&self, point: DecoderPoint) {
-        self.pace.reached((self.step)(point));
+        self.pace.reached(step_of(self.run, point));
     }
 }
 
-impl<S: Fn(DecoderPoint) -> DecoderStep> RunHost for Host<'_, S> {
+impl RunHost for Host<'_> {
     fn give(&mut self, message: RunMessage) {
         // After a restart nobody takes it.
         let _ = self.giving.send(Given::Message(Box::new(message)));
