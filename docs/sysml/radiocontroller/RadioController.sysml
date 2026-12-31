@@ -155,11 +155,9 @@ package WsjtRustRadioController {
         }
         attribute actualAttenuatorDb : Integer[0..1] {
             doc /* The radio's last report ('CL-008-22'). */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute actualPreamp : Integer[0..1] {
             doc /* The radio's last report ('CL-008-22'). */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute desiredRadioMode : RadioMode {
             doc /* USB with data for FT8 and FT4. */
@@ -464,11 +462,9 @@ package WsjtRustRadioController {
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute actualAttenuatorDb : Integer[0..1] {
             doc /* As CatSlicePort::attenuatorDbReported. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         out attribute actualPreamp : Integer[0..1] {
             doc /* As CatSlicePort::preampReported. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         out attribute bandRefusal : BandRefusal[0..1];
         out attribute bandOffers : BandOffer[0..*] ordered;
@@ -624,11 +620,9 @@ package WsjtRustRadioController {
         out attribute secondVFOReported : FrequencyValue[0..1];
         out attribute attenuatorDbReported : Integer[0..1] {
             doc /* The attenuator in whole dB, 0 while it is off. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         out attribute preampReported : Integer[0..1] {
             doc /* The preamp by its number at the radio, 0 while it is off. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 
