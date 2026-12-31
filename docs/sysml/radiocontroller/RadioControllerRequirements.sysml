@@ -427,11 +427,10 @@ package WsjtRustRadioControllerRequirements {
              ChooseBand, also while disconnected, selects the band's usual frequency or the dial
              frequency it names. That is a working frequency of the station's OperatingMode, or any
              other for which the dial and everything the station can send there, at every Tx offset
-             of txOffsetRange in FT8 and in FT4, lie inside one amateur band, by the band limits
-             that hold for a WorkingFrequency. The band follows from the dial frequency named, and
-             a band named beside it must be that band. The choice adds neither a working frequency
-             nor a BandOffer. A choice refused with a BandRefusal changes neither the band nor the
-             desired dial.
+             of Transmit's txOffsetRange in FT8 and in FT4, lie inside one amateur band, by the
+             band limits that hold for a WorkingFrequency. The band follows from the dial
+             frequency named, and a band named beside it must be that band. A choice refused with
+             a BandRefusal changes neither the band nor the desired dial.
              A mode change uses the band's usual frequency if it has one, else keeps the desired
              dial. A change of the offers, as on leaving the Hound, changes by itself neither the
              station's band nor its desired dial. Turning the radio dial changes neither band nor

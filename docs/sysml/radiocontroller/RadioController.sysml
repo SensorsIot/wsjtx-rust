@@ -528,7 +528,8 @@ package WsjtRustRadioController {
             doc /* In whole Hz. */
         }
         attribute desired : Boolean {
-            doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). */
+            doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). None is, while
+                   the desired dial is no offer. */
         }
     }
 
@@ -547,9 +548,8 @@ package WsjtRustRadioController {
             doc /* No dialFrequency is named and the band has no usual frequency. */
         }
         enum outsideBand {
-            doc /* The dialFrequency named is no working frequency of the station's OperatingMode
-                   and does not lie, with all the station can send there, inside one amateur band,
-                   or it does not lie inside the band named beside it. */
+            doc /* The dialFrequency named is none that 'CL-008-11' takes on an amateur band, or not
+                   on the band named beside it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         enum outsideRadio {
