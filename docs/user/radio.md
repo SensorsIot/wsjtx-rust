@@ -39,9 +39,11 @@ If a soundcard line stays empty or says "not present", the program cannot tell w
 Choose it yourself, for the input and for the output: the IC-7300 is a "USB Audio CODEC". **Do not choose the
 loudspeakers of the PC.** If the radio is not in the lists, connect it and press **Refresh**.
 
-The page now shows the station with its waterfall. Choose the **Mode**, FT8 or FT4, and then the **Band**. Where
-a band has several frequencies, the list shows each: the usual one for FT8 on 20 m is "20m · 14.074000 MHz".
-Within about half a minute, the stations heard appear under Band Activity, if the band is open.
+The page now shows the station with its waterfall. Choose the **Mode**, FT8 or FT4, and then the **Band**. The list shows
+each band on which your radio can transmit with its usual frequency, for example "20m · 14.074 MHz" for FT8.
+Frequencies you added or changed in **Settings** are there too. The DXpedition frequencies, such as
+"20m · 14.090 MHz", are there only while the activity is **Hound**. Within about half a minute, the stations heard
+appear under Band Activity, if the band is open.
 
 If the line "Radio not ready" stays, it names the reason. At "no link to the radio", look whether another program
 uses the radio, for example WSJT-X or a log program: only one can. The PC may also lack the USB driver, which

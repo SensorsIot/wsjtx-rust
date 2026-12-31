@@ -778,6 +778,7 @@ impl StationThread {
             .ctx
             .own(|own| wsjt_rust_radiocontroller::StationValues {
                 operating_mode: own.operating_mode,
+                activity_in_force: own.activity_in_force,
                 auto_on: own.auto_on,
                 qso_active: self.qso_told.qso_active,
             });
@@ -835,6 +836,7 @@ impl StationThread {
                 self.at_auto(|auto| auto.station_changed(ForAuto::QsoExchange));
             }
             StationValue::ActivityInForce => {
+                self.tell_slice_twin();
                 self.at_qso(|qso| qso.station_changed(ForQso::ActivityInForce));
                 self.at_auto(|auto| auto.station_changed(ForAuto::ActivityInForce));
             }

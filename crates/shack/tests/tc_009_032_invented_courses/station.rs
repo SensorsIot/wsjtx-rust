@@ -582,6 +582,7 @@ impl Drop for Station {
 fn values_of(ends: &Ends) -> StationValues {
     ends.read(|v| StationValues {
         operating_mode: v.mode,
+        activity_in_force: Activity::None,
         auto_on: v.auto_on,
         qso_active: v.qso_active,
     })

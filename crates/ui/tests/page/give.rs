@@ -108,12 +108,11 @@ pub fn shack_base() -> Vec<ShackValue> {
     ]
 }
 
-/// A working frequency offered for the station, inside the radio and not the desired one.
+/// A working frequency offered for the station, not the desired one.
 pub fn offer(band: &str, dial_frequency_hz: i64) -> BandOffer {
     BandOffer {
         band: band.into(),
         dial_frequency_hz,
-        outside_radio: false,
         desired: false,
     }
 }

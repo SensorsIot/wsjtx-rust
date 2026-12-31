@@ -832,7 +832,6 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
                 .map(|band| BandOffer {
                     band,
                     dial_frequency_hz: 14_074_000,
-                    outside_radio: false,
                     desired: false,
                 })
                 .collect(),
