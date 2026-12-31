@@ -18,7 +18,7 @@ package WsjtRustRankingRequirements {
              'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
              DXpedition message or its sender has a callsign the QSO cannot call under the
              activity in force. A station whose rank 'CL-097-15' withholds is not eligible, nor,
-             outside the group of 'CL-039-40', is the station logged last ('CL-010-51'), even with
+             except as 'CL-039-40' says, is the station logged last ('CL-010-51'), even with
              skipWorked off.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
@@ -108,11 +108,9 @@ package WsjtRustRankingRequirements {
              also where that is of an earlier period, and each with a rank and the resultKind
              callsOwnCallsign.
              Among themselves they stand in the order of 'CL-097-03' or, under a contest, of
-             'CL-063-04', the wanted ones first ('CL-124-02'). A caller whom a filter of the
-             selection, a duplicate QSO in a contest or being the station logged last would leave
-             out if he did not call stands behind the other callers, several such callers by the
-             same criteria. The selection's bands and what it asks of a CQ alone put nobody
-             behind.
+             'CL-063-04', the wanted ones first ('CL-124-02'). What makes the selection leave a
+             station out (its filters with the minimum SNR, its bands, a duplicate QSO) and being
+             the station logged last leave out no caller, and that order alone gives his place.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this
              group. */
