@@ -37,7 +37,7 @@ package WsjtRustUIRequirements {
              too. New rows and periods can appear, and reconnecting restores the opening data. */
         require 'CL-010-08' { in :>> ui = ui; }
         require 'CL-073-01' { in :>> ui = ui; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-057'> 'The attenuator\'s button and the preamp\'s sign' {

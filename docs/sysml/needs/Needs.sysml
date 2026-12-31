@@ -347,7 +347,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-000-025'>

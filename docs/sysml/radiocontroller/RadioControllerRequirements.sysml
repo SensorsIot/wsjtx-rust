@@ -468,14 +468,15 @@ package WsjtRustRadioControllerRequirements {
         doc /* The slice twin MUST switch the attenuator only at the operator's request
              (SetAttenuator), also while Auto is on and during a QSO.
              While the radio transmits, the request waits until the transmission has ended, and
-             then it is carried out. The latest request counts. A key goes out before a request
-             that waits. A request ends with the link: it is never carried out on a later link.
+             then it is carried out. The latest request takes the place of one that waits. A key
+             goes out before a request that waits. A request ends with the link: it is never
+             carried out on a later link.
              A request not carried out gives its reason (attenuatorRefusal). A command that the
-             radio refuses, leaves unanswered or does not confirm raises by itself no
-             valueNotSetBack, no radioNotReady and no halt. */
+             radio refuses, cannot carry out, leaves unanswered or does not confirm raises by
+             itself no valueNotSetBack, no radioNotReady and no halt. */
         require 'CL-008-22' { in :>> sliceTwin = sliceTwin; }
         require 'CL-044-09' { in :>> radioController = sliceTwin.that as RadioController; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-012'>
@@ -615,12 +616,13 @@ package WsjtRustRadioControllerRequirements {
              protocol errors, timeouts and port failures. An unavailable reading can leave a
              value absent, and confirming an unreadable setting relies on the radio accepting it.
              An isolated failed poll or unanswered correction read can leave the link and last
-             report intact, but repeated failures can end it. An unanswered set command, a failed
-             port or a call that remains stuck can lose the link. Only a missing, refused or
-             unintelligible answer about the attenuator or the preamp, to a question or to a
-             command, does not count towards the loss of the link.
+             report intact, but repeated failures can end it. An unanswered set command can
+             lose the link, and so can a failed port or a call that remains stuck, at any
+             exchange. Otherwise a missing, refused or unintelligible answer about the attenuator
+             or the preamp, to a question or to a command, does not count towards the loss of the
+             link.
              The first poll must finish before a new CAT slice becomes live or a key goes out. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-021'> 'Failed exchanges and the radio link' {
@@ -652,7 +654,7 @@ package WsjtRustRadioControllerRequirements {
              refused or unintelligible answers to a reading of the attenuator or the preamp
              ('CL-008-22') are omitted except for port failures. A line that cannot be written
              is lost without holding up the radio. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-020'> 'The failed exchanges with the radio logged' {

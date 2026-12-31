@@ -159,7 +159,6 @@ package WsjtRustRadioController {
         }
         attribute attenuatorRefusal : AttenuatorRefusal[0..1] {
             doc /* Of the last SetAttenuator, cleared by the next one. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute actualPreamp : Integer[0..1] {
             doc /* The radio's last report ('CL-008-22'). */
@@ -471,9 +470,7 @@ package WsjtRustRadioController {
         out attribute actualAttenuatorDb : Integer[0..1] {
             doc /* As CatSlicePort::attenuatorDbReported. */
         }
-        out attribute attenuatorRefusal : AttenuatorRefusal[0..1] {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        out attribute attenuatorRefusal : AttenuatorRefusal[0..1];
         out attribute actualPreamp : Integer[0..1] {
             doc /* As CatSlicePort::preampReported. */
         }
@@ -482,15 +479,12 @@ package WsjtRustRadioController {
         out attribute radioAbilities : RadioAbility[0..*];
         out attribute audioCondition : AudioCondition;
         in item chooseBand : ChooseBand;
-        in item setAttenuator : SetAttenuator {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        in item setAttenuator : SetAttenuator;
     }
 
     item def SetAttenuator {
         doc /* The operator's request to switch the attenuator. It names the wanted end, so that a
              repeated request asks for the same again. */
-        @BuildStatus { build = BuildProgress::planned; }
         attribute on : Boolean {
             doc /* True for the smallest step the radio's model has, false for off. */
         }
@@ -498,7 +492,6 @@ package WsjtRustRadioController {
 
     enum def AttenuatorRefusal {
         doc /* Why a SetAttenuator was not carried out. */
-        @BuildStatus { build = BuildProgress::planned; }
         enum noLink {
             doc /* There is no link to the radio, or it was lost before the request was carried
                  out. */
@@ -654,9 +647,7 @@ package WsjtRustRadioController {
         out attribute attenuatorDbReported : Integer[0..1] {
             doc /* The attenuator in whole dB, 0 while it is off. */
         }
-        in item setAttenuator : SetAttenuator {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        in item setAttenuator : SetAttenuator;
         out attribute preampReported : Integer[0..1] {
             doc /* The preamp by its number at the radio, 0 while it is off. */
         }
