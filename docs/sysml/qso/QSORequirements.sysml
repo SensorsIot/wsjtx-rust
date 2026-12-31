@@ -115,11 +115,12 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-50'> 'How a QSO ended given for the journal' {
+    requirement <'CL-010-50'> 'How a QSO ended and who was called from a CQ given for the journal' {
         subject qso : WsjtRustQSO::QSO;
         doc /* At each end of a QSO or CQ, including a start in its place, the QSO MUST give the
-             shack one QSOFinished with the cause and, for a QSO with a station, the log outcome. */
-        @BuildStatus { build = BuildProgress::built; }
+             shack one QSOFinished with the cause and, for a QSO with a station, the log outcome.
+             For each call by 'CL-010-54', accepted or refused, it gives one CQAnswered. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-049'>
@@ -306,16 +307,11 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-54'> 'Who answers a CQ is called without a start while Auto is off' {
         subject qso : WsjtRustQSO::QSO;
         doc /* While autoOn is false, the QSO MUST call the station of the first RankedMessage of a
-             complete RankedList when that has a rank and calls the shack, as at a CallStation on
-             that message. It does so during a CQ, whoever began it, and after one that ended with
-             cqCallsMade, up to the list of the period right after the last call. Another list for
-             the last period taken starts nothing, while a list first taken during the CQ counts
-             even if its period began before the CQ. An accepted start, HaltQSO or entry into the
-             Hound ends this at once, and after a HaltQSO nothing is sent before the next accepted
-             start.
-             A refusal gives no StartRefused, leaves the CQ as it is and gives no second choice
-             from that list. After the QSO no CQ follows by itself. Every other call to the shack
-             waits for a start, and while autoOn is true every one does. */
+             complete RankedList when its resultKind is callsOwnCallsign, with every effect of an
+             accepted CallStation on that message. It does so at the lists it takes during a CQ,
+             whoever began it, and after a CQ that ended with cqCallsMade up to the list of the
+             period right after the last call. An accepted CallStation, HaltQSO or entry into the
+             Hound ends this at once. A refusal gives no StartRefused and leaves the CQ as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }

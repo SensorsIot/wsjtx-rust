@@ -288,10 +288,26 @@ package WsjtRustQSO {
     }
 
     port def QSOJournalPort {
-        doc /* Written from the QSO's side: each end of a QSO or a CQ goes out, for the journal
-               ('CL-010-50'). The shack uses the conjugate. */
+        doc /* Written from the QSO's side: each end of a QSO or a CQ and each call to a station
+               that answers a CQ go out, for the journal ('CL-010-50'). The shack uses the
+               conjugate. */
         @BuildStatus { build = BuildProgress::built; }
         out item qsoFinished : QSOFinished;
+        out item cqAnswered : CQAnswered {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+    }
+
+    item def CQAnswered {
+        doc /* The QSO called a station that answers a CQ ('CL-010-54'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute otherCallsign : String;
+        attribute startRefusal : StartRefusal[0..1] {
+            doc /* Absent for an accepted call. */
+        }
+        attribute answersRepeat : Boolean {
+            doc /* The call answered a repeat without opening a QSO ('CL-010-42'). */
+        }
     }
 
     item def QSOFinished {
@@ -329,6 +345,10 @@ package WsjtRustQSO {
         }
         enum newStart {
             doc /* A start took its place ('CL-111-02'). */
+        }
+        enum cqAnswered {
+            doc /* The call to a station that answers the CQ took its place ('CL-010-54'). */
+            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 

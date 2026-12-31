@@ -290,9 +290,9 @@ package WsjtRustRankingRequirements {
         doc /* Under a contest ranking MUST apply the same group priority and exclusions for ignored
              stations, own messages and callability as under an operating strategy. It ranks calls
              on every band and all others only on bands allowed by both the contest and its ranking
-             keys. Calls and eligible wanted messages can rank even for a duplicate QSO, while other candidates must pass the
-             contest's filters and be no duplicate. The reason gives the exclusion or the grounds
-             for the rank, and only the grounds can be empty.
+             keys. Calls and eligible wanted messages can rank even for a duplicate QSO, while
+             other candidates must pass the contest's filters and be no duplicate. The reason gives
+             the exclusion or the grounds for the rank, and only the grounds can be empty.
              The ranked stations that call the shack are ordered by 'CL-039-40' first. Within each
              group a new Multiplier then comes first, then more points, stronger SNR and lower
              messageNumber, as the QSO also compares them. Missing contest facts count as no new
