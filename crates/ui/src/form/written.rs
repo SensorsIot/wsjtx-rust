@@ -502,6 +502,7 @@ choice!(BandRefusal {
     QsoActive,
     OnAir,
     NoWorkingFrequency,
+    OutsideBand,
     OutsideRadio,
 });
 impl OnLink for BandOffer {

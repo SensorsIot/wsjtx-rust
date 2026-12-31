@@ -170,11 +170,13 @@ const WORDS = {
     finding_ended: "the level finding has ended; its result stands in the shack's Settings",
   },
   band_refusal: {
-    auto_on: "Auto is on. Switch Auto off to change the band.",
-    qso_active: "A QSO is active. Halt it or wait for its end to change the band.",
-    on_air: "The station transmits. Wait for its end to change the band.",
+    auto_on: "Auto is on. Switch Auto off to change the band or the frequency.",
+    qso_active: "A QSO is active. Halt it or wait for its end to change the band or the frequency.",
+    on_air: "The station transmits. Wait for its end to change the band or the frequency.",
     no_working_frequency:
-      "This is no working frequency for this mode. Choose another, or add it in the shack's Settings.",
+      "This band has no working frequency for this mode. Type a frequency, or add one in the shack's Settings.",
+    outside_band:
+      "The station would leave the amateur band there: the frequency and the whole audio range above it must lie inside one band.",
     outside_radio: "The radio cannot transmit on this frequency. Choose another.",
   },
   attenuator_refusal: {
@@ -330,6 +332,14 @@ export function utc(ms, withTenth = false) {
  * @returns {string} */
 export function megahertz(hz) {
   return (hz / 1e6).toFixed(6);
+}
+
+/** The whole Hz of a frequency typed in MHz, rounded to the nearest; null where the text is no number.
+ * @param {string} text
+ * @returns {number|null} */
+export function hertz(text) {
+  const hz = /^\d+(\.\d*)?$/.test(text) ? Math.round(Number(text) * 1e6) : NaN;
+  return Number.isSafeInteger(hz) ? hz : null;
 }
 
 /** A frequency in MHz as an entry of the band list shows it: three decimals, and more only where

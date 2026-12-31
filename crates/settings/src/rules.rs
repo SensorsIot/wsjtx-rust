@@ -88,6 +88,15 @@ pub(crate) fn is_adif_band(band: &str) -> bool {
     ADIF_BANDS.iter().any(|(name, _, _)| *name == band)
 }
 
+/// The amateur band a frequency in Hz lies in, by its name as ADIF writes it in lower case, with the
+/// band's upper limit in Hz.
+pub fn amateur_band_at(frequency_hz: i64) -> Option<(&'static str, i64)> {
+    ADIF_BANDS
+        .iter()
+        .find(|(_, low, high)| (*low..=*high).contains(&frequency_hz))
+        .map(|&(name, _, high)| (name, high))
+}
+
 fn band_limits(band: &str) -> Option<(i64, i64)> {
     ADIF_BANDS
         .iter()

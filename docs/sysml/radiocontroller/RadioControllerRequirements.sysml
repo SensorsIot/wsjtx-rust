@@ -424,8 +424,13 @@ package WsjtRustRadioControllerRequirements {
              radio ranges is offered, and all of these while no ranges are known.
              At startup it takes the recorded band or 20m, falling back to the first band with a
              usual frequency or none. Only the band persists across starts.
-             ChooseBand selects the band's usual frequency or an explicit working frequency, also
-             while disconnected, or is refused with a BandRefusal.
+             ChooseBand, also while disconnected, selects the band's usual frequency or the dial
+             frequency it names. That is a working frequency of the station's OperatingMode, or any
+             other for which the dial and everything the station can send there, at every Tx offset
+             of Transmit's txOffsetRange in FT8 and in FT4, lie inside one amateur band, by the
+             band limits that hold for a WorkingFrequency. The band follows from the dial
+             frequency named, and a band named beside it must be that band. A choice refused with
+             a BandRefusal changes neither the band nor the desired dial.
              A mode change uses the band's usual frequency if it has one, else keeps the desired
              dial. A change of the offers, as on leaving the Hound, changes by itself neither the
              station's band nor its desired dial. Turning the radio dial changes neither band nor
@@ -778,6 +783,13 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-008-010'> 'The band held through the Tune check and release' {
+        subject sliceTwin : WsjtRustRadioController::SliceTwin;
+        objective { verify 'CL-008-11'; }
+    }
+
+    verification <'TC-008-013'>
+    'The exact limit of a dial frequency chosen at the ends of a band'
+    {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-11'; }
     }

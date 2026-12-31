@@ -22,11 +22,8 @@ package WsjtRustUIRequirements {
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
              operator why it has its highlight, what of its station is not WorkedBefore and the
              reason ranking gives.
-             The StationUI offers the BandOffers in the order given, each with its band and dial
-             frequency, and sends ChooseBand with the dial frequency of the offer chosen. It
-             shows the desired offer or, with none desired, the band alone with the offers still
-             available. The StationUI shows the actual dial frequency separately and reports a
-             new band or OperatingMode when its owner gives it.
+             The StationUI offers the BandOffers in the order given, also takes a dial frequency
+             the operator types, and sends either as ChooseBand.
              While the radio tells its attenuator, the StationUI offers to switch it
              (SetAttenuator), and then the station's result follows attenuatorRefusal as it does
              bandRefusal after ChooseBand. It shows the preamp only while it is on.

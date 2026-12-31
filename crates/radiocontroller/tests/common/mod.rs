@@ -838,8 +838,18 @@ impl World {
 
     pub fn choose(&mut self, letter: StationLetter, band: &str, dial_hz: Option<f64>) {
         let choose_band = ChooseBand {
-            band: band.into(),
+            band: Some(band.into()),
             dial_frequency_hz: dial_hz.map(|hz| hz as i64),
+        };
+        self.rc.choose_band(letter, choose_band);
+        self.pump();
+    }
+
+    /// The operator types a dial frequency, which names no band.
+    pub fn type_frequency(&mut self, letter: StationLetter, dial_hz: i64) {
+        let choose_band = ChooseBand {
+            band: None,
+            dial_frequency_hz: Some(dial_hz),
         };
         self.rc.choose_band(letter, choose_band);
         self.pump();

@@ -1,10 +1,12 @@
 //! The bands of a station by the shack's working frequencies and the radio's ranges ('CL-008-11').
 
 use wsjt_rust_settings::{
-    default_frequency_kind, DefaultFrequencyKind, OperatingMode, WorkingFrequency,
+    amateur_band_at, default_frequency_kind, DefaultFrequencyKind, OperatingMode, WorkingFrequency,
 };
+use wsjt_rust_transmit::tx_offset_range;
 
-use crate::values::{BandOffer, FrequencyRange};
+use crate::port::ChooseBand;
+use crate::values::{BandOffer, BandRefusal, FrequencyRange};
 
 /// The band a station takes up without a StationRecord that keeps one.
 pub(crate) const FIRST_BAND: &str = "20m";
@@ -53,6 +55,49 @@ pub(crate) fn usual_frequency(
     rows.find(|f| default_frequency_kind(f) == Some(DefaultFrequencyKind::Preferred))
         .or(own)
         .map(|f| f.dial_frequency_hz)
+}
+
+/// How far above its dial frequency the station can send, in Hz: at the highest Tx offset, in the
+/// OperatingMode with the widest signal.
+fn highest_sent_hz() -> f64 {
+    let widths = OperatingMode::ALL.map(|mode| mode.properties().bandwidth_hz);
+    tx_offset_range::MAXIMUM_HZ as f64 + widths.into_iter().fold(0.0, f64::max)
+}
+
+/// The amateur band of a dial frequency in Hz that can be chosen: a working frequency of the
+/// OperatingMode, or one from which all the station can send stays inside the band.
+fn band_of_dial(
+    frequencies: &[WorkingFrequency],
+    operating_mode: OperatingMode,
+    dial_hz: i64,
+) -> Option<&'static str> {
+    let (band, upper_hz) = amateur_band_at(dial_hz)?;
+    let is_inside = dial_hz as f64 + highest_sent_hz() <= upper_hz as f64;
+    (is_inside || is_working(frequencies, band, operating_mode, dial_hz as f64)).then_some(band)
+}
+
+/// The band and the dial frequency in Hz that a ChooseBand selects for an OperatingMode.
+pub(crate) fn chosen(
+    frequencies: &[WorkingFrequency],
+    operating_mode: OperatingMode,
+    choose_band: ChooseBand,
+) -> Result<(String, i64), BandRefusal> {
+    let ChooseBand {
+        band: named,
+        dial_frequency_hz,
+    } = choose_band;
+    if let Some(dial) = dial_frequency_hz {
+        return band_of_dial(frequencies, operating_mode, dial)
+            .filter(|band| named.is_none_or(|named| named == *band))
+            .map(|band| (band.to_owned(), dial))
+            .ok_or(BandRefusal::OutsideBand);
+    }
+    named
+        .and_then(|band| {
+            let dial = usual_frequency(frequencies, &band, operating_mode)?;
+            Some((band, dial))
+        })
+        .ok_or(BandRefusal::NoWorkingFrequency)
 }
 
 /// Whether a dial frequency lies outside what the radio can be set to or transmit on.

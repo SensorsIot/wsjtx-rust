@@ -19,7 +19,7 @@ under **SET**, **Connectors**:
 Set the **AGC** to SLOW. Leave the speech compressor, the noise blanker and the noise reduction off.
 
 The program sets the frequency and the mode, USB with data (USB-D), itself. If you change them at the radio,
-the program sets them back: choose the band on the page.
+the program sets them back: choose the band or the frequency on the page.
 
 ## Choose the radio and its sound
 
@@ -42,7 +42,23 @@ loudspeakers of the PC.** If the radio is not in the lists, connect it and press
 The page now shows the station with its waterfall. Choose the **Mode**, FT8 or FT4, and then the **Band**. The list shows
 each band on which your radio can transmit with its usual frequency, for example "20m · 14.074 MHz" for FT8.
 Frequencies you added or changed in **Settings** are there too. The DXpedition frequencies, such as
-"20m · 14.090 MHz", are there only while the activity is **Hound**. Within about half a minute, the stations heard
+"20m · 14.090 MHz", are there only while the activity is **Hound**.
+
+The field with **MHz** behind it shows the frequency of the radio. To go to any other, for example to a
+DXpedition, type it there in MHz, such as `14.080`, and press Enter: the radio goes there, and the band follows
+by itself. Esc, or leaving the field, brings back the frequency the radio has, and nothing is sent.
+
+A frequency is refused, and the page says why, if
+
+- the station could leave the amateur band there: the frequency and the whole audio range above it, about
+  3.5 kHz, must lie inside one band. On 20 m, 14.346 MHz is taken and 14.349 MHz is not. Only a frequency
+  that you added in **Settings** for this mode may lie nearer to the end of its band;
+- your radio cannot transmit there;
+- a QSO is active or the station transmits. While Auto is on, the field cannot be used.
+
+When you change the mode or start the program again, the station goes back to the usual frequency of its band.
+
+Within about half a minute, the stations heard
 appear under Band Activity, if the band is open.
 
 In the waterfall, each decoded signal carries the callsign of its station, in the colour of its row in Band Activity.

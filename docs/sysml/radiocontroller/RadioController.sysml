@@ -5,6 +5,7 @@ package WsjtRustRadioController {
     private import ScalarValues::Real;
     private import ScalarValues::String;
     private import ISQ::FrequencyValue;
+    private import SequenceFunctions::size;
     private import WstxMarks::*;
     private import WsjtRustSettings::SettingsPort;
     private import WsjtRustSettings::WorkingFrequency;
@@ -465,8 +466,8 @@ package WsjtRustRadioController {
 
     port def BandChoicePort {
         doc /* The station controls offer working frequencies, send the operator's choice of a band
-             or his request to switch the attenuator, and report the outcome and the slice's
-             condition. */
+             or a dial frequency or his request to switch the attenuator, and report the outcome
+             and the slice's condition. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute actualAttenuatorDb : Integer[0..1] {
@@ -508,15 +509,15 @@ package WsjtRustRadioController {
     }
 
     item def ChooseBand {
-        doc /* The operator's choice of a band, or of one working frequency of it, for the
-               station. */
-        attribute band : String {
-            doc /* As ADIF writes it in lower case. */
+        doc /* The operator's choice of a band, of a dial frequency or of both together, for the
+               station ('CL-008-11'). */
+        attribute band : String[0..1] {
+            doc /* As ADIF writes it in lower case; absent, it follows from dialFrequency. */
         }
         attribute dialFrequency : FrequencyValue[0..1] {
-            doc /* The working frequency chosen on the band, in whole Hz; absent, the choice is of
-                   the band's usual frequency ('CL-008-11'). */
+            doc /* In whole Hz; absent, the choice is of the band's usual frequency. */
         }
+        assert constraint somethingChosen { size(band) + size(dialFrequency) >= 1 }
     }
 
     attribute def BandOffer {
@@ -526,7 +527,8 @@ package WsjtRustRadioController {
             doc /* In whole Hz. */
         }
         attribute desired : Boolean {
-            doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). */
+            doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). None is, while
+                   the desired dial is no offer. */
         }
     }
 
@@ -542,8 +544,11 @@ package WsjtRustRadioController {
             doc /* The transmitter is requested or may be keyed for this station. */
         }
         enum noWorkingFrequency {
-            doc /* No dialFrequency is named and the band has no usual frequency, or the one named
-                   is no working frequency of the station's OperatingMode on that band. */
+            doc /* No dialFrequency is named and the band has no usual frequency. */
+        }
+        enum outsideBand {
+            doc /* The dialFrequency named is none that 'CL-008-11' takes on an amateur band, or not
+                   on the band named beside it. */
         }
         enum outsideRadio {
             doc /* The frequency chosen lies outside what the radio can be set to or transmit on.

@@ -4294,7 +4294,7 @@ impl TestProgram {
 
     pub fn choose_band(&self, letter: StationLetter, band: &str) -> ActAnswer {
         let choose = ChooseBand {
-            band: band.into(),
+            band: Some(band.into()),
             dial_frequency_hz: None,
         };
         self.station_act(letter, StationAct::ChooseBand(choose))
