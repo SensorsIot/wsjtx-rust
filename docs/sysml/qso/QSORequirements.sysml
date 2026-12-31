@@ -122,9 +122,9 @@ package WsjtRustQSORequirements {
     requirement <'CL-011-04'> 'The QSO ended' {
         subject qso : WsjtRustQSO::QSO;
         doc /* Outside the Hound the QSO MUST end at the start of the shack's RR73, after his RR73
-             or RRR at the start of the shack's 73, and at once at his 73, which ends a QSO that is
-             not complete ('CL-085-02') unlogged with the cause signedOff. In the Hound it ends on
-             completion ('CL-024-04').
+             or RRR at the start of the shack's 73, and at once at his 73. A QSO that ends at
+             either 73 without being complete ('CL-085-02') ends unlogged with the cause
+             signedOff. In the Hound it ends on completion ('CL-024-04').
              HaltQSO, the calling and receive conditions of 'CL-010-41' and a start that takes its
              place without continuing it ('CL-111-02'), StartCQ included, end it too, and entry
              into the Hound ends a CQ. The end leaves a transmission on the air to finish.
@@ -386,7 +386,7 @@ package WsjtRustQSORequirements {
     }
 
     verification <'TC-010-058'>
-    'Who answers a CQ made by hand is worked by itself, one after the other, the strongest first'
+    'Who answers a CQ made by hand is worked by itself, one after the other, in the order of the ranking'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;

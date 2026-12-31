@@ -330,7 +330,8 @@ package WsjtRustQSO {
             doc /* A call by 'CL-010-54' took its place. */
         }
         enum signedOff {
-            doc /* His 73 came before the QSO was complete. */
+            doc /* The QSO ended at his 73, or at the shack's after his RR73 or RRR, without being
+                   complete. */
             @BuildStatus { build = BuildProgress::planned; }
         }
     }

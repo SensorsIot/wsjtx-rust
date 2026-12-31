@@ -5,7 +5,7 @@ package WsjtRustNeeds {
            A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
            We strictly follow the protocol of the selected mode.
            A completed QSO creates one log entry. A repeated message creates none.
-           Auto calls the top station. In manual, you click a station. Who answers your CQ is answered automatically, the strongest first. Everything else is the same. */
+           Auto calls the top station. In manual, you click a station. Who answers your CQ is answered automatically, in the order of the ranking. Everything else is the same. */
     private import ScalarValues::*;
     private import WstxMarks::*;
 

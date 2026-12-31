@@ -98,14 +98,21 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-40'> 'The waiting callers ranked first, the strongest before the others' {
+    requirement <'CL-039-40'>
+    'The waiting callers ranked first, among themselves in the order of the ranking'
+    {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST put the QSO's waitingCallers ('CL-010-55'), as far as their messages are
              eligible ('CL-039-02'), first in every RankedList, on every band, under every
              operating strategy and under a contest, each once with the message he waits with,
-             also where that is of an earlier period. The stronger SNR of that message goes first,
-             and only at the same SNR does the order of the operating strategy or of the contest
-             decide.
+             also where that is of an earlier period, and each with a rank and the resultKind
+             callsOwnCallsign.
+             Among themselves they stand in the order of 'CL-097-03' or, under a contest, of
+             'CL-063-04', the wanted ones first ('CL-124-02'). A caller whom a filter of the
+             selection, a duplicate QSO in a contest or being the station logged last would leave
+             out if he did not call stands behind the other callers, several such callers by the
+             same criteria. The selection's bands and what it asks of a CQ alone put nobody
+             behind.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this
              group. */
@@ -231,14 +238,14 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-124-02'> 'A wanted station ranked before every other that does not call' {
+    requirement <'CL-124-02'> 'A wanted station ranked first among the callers and among the others' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST give an eligible ('CL-039-02') wanted station priority over ordinary
-             candidates under either selection. A wantedList entry ceases to give priority to a
-             matching callsign when the shack log holds a QSO with it ending at or after
-             addedUTCMs on any band or in any OperatingMode, using the start if the end is missing
-             or unreadable. */
-        @BuildStatus { build = BuildProgress::built; }
+             candidates and, when he is a caller, over the other callers ('CL-039-40'), under
+             either selection. A wantedList entry ceases to give priority to a matching callsign
+             when the shack log holds a QSO with it ending at or after addedUTCMs on any band or in
+             any OperatingMode, using the start if the end is missing or unreadable. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
