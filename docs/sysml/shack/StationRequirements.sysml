@@ -158,7 +158,7 @@ package WsjtRustStationRequirements {
     }
 
     verification <'TC-039-074'>
-    'Each band is on its own: a change of band begins the ranking anew'
+    'Each band is on its own, and an operating strategy holds on every band'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
@@ -169,8 +169,13 @@ package WsjtRustStationRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-15' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-01' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-02' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-09' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
             verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
         }
     }

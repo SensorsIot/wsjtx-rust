@@ -8,17 +8,12 @@ package WsjtRustRankingRequirements {
              RankedList in the same order, using the selected contest or, without one, the
              station's operating strategy and its current settings. The list covers the group
              of 'CL-039-40' and the messages numbered from firstNumber up to but excluding
-             nextNumber that arrived while receive was ready since the last NewSource or loss of
-             readiness. Every list holds the waiting callers as they are when it is given, the
-             first of a period after the QSO has read that period's messages. Ranking gives the
-             latest period again when a caller has left waitingCallers after its list, on the
-             changes in 'CL-010-13' or at the end of a QSO with another station, without its
-             messages if it has dropped them.
-             At a change to another band ranking drops the messages and the latest list of the
-             former band, as at a NewSource: nothing received before the change is listed after
-             it, neither in the list of the period in which the band changed nor in the latest
-             period given again. A band that is unknown for a time and comes back the same is no
-             change.
+             nextNumber that arrived while receive was ready since the last NewSource, loss of
+             readiness or change to another band. Every list holds the waiting callers as they are
+             when it is given, the first of a period after the QSO has read that period's
+             messages. Ranking gives the latest period again when a caller has left waitingCallers
+             after its list, on the changes in 'CL-010-13' or at the end of a QSO with another
+             station, without its messages if it has dropped them.
              Under either selection a message is eligible for a rank unless 'CL-042-09' or
              'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
              DXpedition message or its sender has a callsign the QSO cannot call under the
@@ -53,11 +48,10 @@ package WsjtRustRankingRequirements {
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under an operating strategy ranking MUST rank, beside the group of 'CL-039-40',
-             eligible ('CL-039-02') wanted stations and candidates that pass its filters, on every
-             band alike. The strategy can skip candidates worked on this band in this
-             OperatingMode and sets the minimum SNR for candidates and wanted messages. The reason
-             gives the first exclusion or what qualified the message and may be empty for a
-             candidate. */
+             eligible ('CL-039-02') wanted stations and candidates that pass its filters. The
+             strategy can skip candidates worked on this band in this OperatingMode and sets the
+             minimum SNR for candidates and wanted messages. The reason gives the first exclusion
+             or what qualified the message and may be empty for a candidate. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
@@ -181,7 +175,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-012'>
