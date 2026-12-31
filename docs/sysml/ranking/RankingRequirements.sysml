@@ -145,16 +145,16 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST give Band Activity and Rx Frequency the same individual RankedMessages
-             on arrival, even while receive is not ready. They are judged as for a list and carry
-             the display facts, grey and highlight, but no rank, kind or contest result, and a
-             reason only when grey. The flags and callsign standing use the full shack log
-             regardless of the strategy's window.
+        doc /* Ranking MUST give Band Activity, Rx Frequency and the waterfall the same individual
+             RankedMessages on arrival, even while receive is not ready. They are judged as for a
+             list and carry the display facts, grey and highlight, but no rank, kind or contest
+             result, and a reason only when grey. The flags and callsign standing use the full
+             shack log regardless of the strategy's window.
              After a worked set or band change, ranking refreshes the messages it still holds
              from the latest period and those received since. On receipt of a PeriodDecoded or
              at the end of a QSO with another station, changes to grey, its reason, the highlight
-             or its HighlightClass reach both displays before the list. On a change of the
-             selection's highlights alone both displays get the kept messages again, and Band
+             or its HighlightClass reach all three before the list. On a change of the
+             selection's highlights alone all three get the kept messages again, and Band
              Activity alone gets the latest list if still held, with order and all facts but the
              highlight and its HighlightClass unchanged.
              For Band Activity's mark alone, a missing grid square can come from the last locator
@@ -163,7 +163,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-012'>
