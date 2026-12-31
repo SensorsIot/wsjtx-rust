@@ -2,13 +2,16 @@
 //!
 //! Three stations, an operator and a bad band do anything in any order, and after every step the
 //! rules must hold. A course is made from its number, so every run plays the same ones. One that
-//! breaks a rule is cut down until nothing more can be left out.
+//! breaks a rule is cut down until nothing more can be left out. Every second course has the setting
+//! on that a station is left as soon as it works another one.
 //!
 //! What the rules expect comes from the messages on the air, the operator's acts and what the QSO
 //! gives its neighbours (the message to send, giveUpPending, the own parity, log entries,
 //! QSOInLogAlready, QSOEnded), never from its state.
 
 mod common;
+#[path = "../../auto/tests/with_qso/of_ranking.rs"]
+mod of_ranking;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -19,14 +22,17 @@ use std::sync::Mutex;
 
 use common::real::RealSettings;
 use common::*;
+use of_ranking::of_ranking;
 use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
-use wsjt_rust_qso::{CallStation, CompletedQSO, StartRefusal, TransmissionCompleted};
-use wsjt_rust_ranking::RankedList;
+use wsjt_rust_qso::{CallStation, CompletedQSO, LeaveReason, StartRefusal, TransmissionCompleted};
+use wsjt_rust_ranking::{RankedList, RankedMessage};
 
 const COURSES: u64 = 2000;
 
 const CALLS: [&str; 3] = [HIS, OTHER, "DL1AA"];
 const GRIDS: [&str; 3] = ["FN42", "EN61", "JO62"];
+/// The station the three send to beside the shack.
+const FOURTH: &str = "JA1XX";
 
 // The rules, as a failure prints them.
 const ASKED_FOR: &str = "nothing is to be sent that nobody asked for";
@@ -38,6 +44,11 @@ const ADDRESSEE: &str =
 const WAIT: &str =
     "a QSO is without a message only from a call that can be the last one until the \
                     list of a later period";
+const WAIT_EACH: &str = "with the setting on no further call is ready before the list after the \
+                         last one, as long as he has not answered";
+const LEAVE: &str =
+    "with the setting on a station that has not answered is left at the first list \
+                     in which it begins with another one, and for this reason never else";
 const CLICK: &str = "each click is taken, but for one on the 73 of the station logged last";
 const ONE_ENTRY: &str = "a completed QSO gives one log entry, and nothing else gives one";
 const ENTRY: &str = "a log entry has the right callsign, band, mode and reports";
@@ -114,6 +125,8 @@ struct Period {
 #[derive(Debug, Clone, PartialEq)]
 struct Course {
     ft4: bool,
+    /// The setting: a station is left as soon as it works another one.
+    leaves: bool,
     periods: Vec<Period>,
 }
 
@@ -189,7 +202,11 @@ fn invent(number: u64) -> Course {
         period
     });
     let periods = periods.collect();
-    Course { ft4, periods }
+    Course {
+        ft4,
+        leaves: number.is_multiple_of(2),
+        periods,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -218,6 +235,10 @@ fn is_roger_report(said: &str) -> bool {
 
 fn is_free_text(message: &DecodedMessage) -> bool {
     message.family == Some(MessageFamily::FreeText)
+}
+
+fn is_to_another(message: &DecodedMessage) -> bool {
+    message.content.starts_with(FOURTH)
 }
 
 fn free_text(text: &str) -> DecodedMessage {
@@ -295,6 +316,17 @@ enum Completes {
     Must(usize),
 }
 
+/// The call of the station the operator chose last.
+#[derive(Debug, Clone, Copy, Default)]
+struct Called {
+    /// The period of the message he was called on.
+    on: i64,
+    /// He works the fourth station, by the lists the QSO was given.
+    works_fourth: bool,
+    /// He was called on a message to the shack, or one of his has changed what is to be sent.
+    has_answered: bool,
+}
+
 /// How often there was something to judge.
 #[derive(Debug, Clone, Copy, Default)]
 struct Seen {
@@ -305,11 +337,15 @@ struct Seen {
     halted_answers: usize,
     /// Calls after which the QSO waited without a message.
     waits: usize,
+    /// Stations left as they began with another one.
+    left_for_another: usize,
 }
 
 struct Play {
     b: Bench,
     ft4: bool,
+    leaves: bool,
+    called: Called,
     told: [Told; 3],
     /// Each station's newest message, with its period.
     newest: [Option<(DecodedMessage, i64)>; 3],
@@ -335,19 +371,24 @@ thread_local! {
 }
 
 impl Play {
-    fn new(ft4: bool) -> Self {
+    fn new(ft4: bool, leaves: bool) -> Self {
         let running = RUNNING.with_borrow_mut(|running| {
             let running = running.get_or_insert_with(|| Bench::new().settings.clone());
             running.clone()
         });
         let mode = if ft4 { Ft4 } else { Ft8 };
-        let mut b = Bench::on(Some(running), |s| s.values.mode = mode);
+        let mut b = Bench::on(Some(running), |s| {
+            s.values.mode = mode;
+            s.values.strategy.auto_keys.leave_when_working_another = leaves;
+        });
         b.take();
         // Without a Hound, a contest and a Fox nothing comes from the passing of time alone.
         b.longest_step_ms = i64::MAX;
         Play {
             b,
             ft4,
+            leaves,
+            called: Called::default(),
             told: Default::default(),
             newest: Default::default(),
             ours: Default::default(),
@@ -620,6 +661,13 @@ impl Play {
         let call_station = CallStation { received_message };
         let refused = self.b.start(|q| q.call_station(call_station));
         let refused = refused.map(|refused| refused.reason);
+        if refused.is_none() && !goes_on {
+            self.called = Called {
+                on: period,
+                works_fourth: is_to_another(&message),
+                has_answered: to_shack,
+            };
+        }
         let expected = (is_repeat && said == "73").then_some(StartRefusal::AlreadyLogged);
         hold(refused == expected, CLICK, || match refused {
             Some(reason) => format!("it is refused: {reason:?}"),
@@ -697,7 +745,14 @@ impl Play {
             }
         }
         self.b.transmit_of(text, period);
-        self.seen.waits += usize::from(self.b.qso.give_up_pending());
+        let waits = self.b.qso.give_up_pending();
+        self.seen.waits += usize::from(waits);
+        let calls_him = matches!(self.asked, For::Station(_)) && completes == Completes::No;
+        if self.leaves && calls_him && !self.called.has_answered {
+            hold(waits, WAIT_EACH, || {
+                format!("\"{text}\" has begun, and the next call is ready")
+            })?;
+        }
         self.judge(completes, at_end)
     }
 
@@ -739,7 +794,7 @@ impl Play {
             Says::Answer => return self.message(s, self.answer(s), report_db),
             Says::Again => return self.newest[s].as_ref().map(|(m, _)| m.clone()),
             Says::Cq => standard("CQ", CALLS[s], GRIDS[s]),
-            Says::ToAnother => standard("JA1XX", CALLS[s], "-10"),
+            Says::ToAnother => standard(FOURTH, CALLS[s], "-10"),
             Says::Grid => to_shack(GRIDS[s]),
             Says::Report => to_shack(&format!("{report_db:+03}")),
             Says::RogerReport => to_shack(&format!("R{report_db:+03}")),
@@ -774,7 +829,12 @@ impl Play {
                 completes = self.told[s].rrr_started.completes(s);
             }
         }
+        let next = |play: &Self| play.b.qso.next_message().map(String::from);
+        let before = next(self);
         self.b.hear_now(message.clone(), period);
+        if self.asked == For::Station(s) && next(self) != before {
+            self.called.has_answered = true;
+        }
         if !is_free_text(&message) {
             self.newest[s] = Some((message, period));
         }
@@ -817,21 +877,30 @@ impl Play {
             }
         }
         self.to(start + length)?;
-        for (s, message) in heard {
-            self.decodes(s, message, start)?;
+        for (s, message) in &heard {
+            self.decodes(*s, message.clone(), start)?;
         }
         let at_end = self.at_end();
         self.b.end_period(start);
         self.judge(Completes::No, at_end)?;
         if period.list {
-            self.ranked_list(start, sends)?;
+            self.ranked_list(start, sends, &heard)?;
         }
         period.end.map_or(Ok(()), |does| self.act(does))
     }
 
-    /// The RankedList of a period comes, by which the QSO counts its unanswered calls.
-    fn ranked_list(&mut self, start: i64, transmit_period: bool) -> Holds {
+    /// The RankedList of a period comes, by which the QSO counts its unanswered calls and sees that
+    /// he begins with another station.
+    fn ranked_list(
+        &mut self,
+        start: i64,
+        transmit_period: bool,
+        heard: &[(usize, DecodedMessage)],
+    ) -> Holds {
         self.says("the RankedList of the period comes");
+        // A free text names no station.
+        let of_stations = heard.iter().filter(|(_, message)| !is_free_text(message));
+        let ranked_messages = of_stations.map(|(_, message)| listed(message, start));
         let list = RankedList {
             period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
                 period_start_ms: T0 + start,
@@ -841,14 +910,60 @@ impl Play {
                 transmit_period,
                 decoded_late: false,
             },
-            ranked_messages: Vec::new(),
+            ranked_messages: ranked_messages.collect(),
             off_band: false,
             tally: None,
         };
         let at_end = self.at_end();
         self.b.tell(|q| q.ranked_list(&list));
         self.unjudged = self.unjudged.filter(|sent| start <= *sent);
+        if let For::Station(s) = self.asked {
+            let his = heard.iter().find(|(station, _)| *station == s);
+            self.judge_leaving(s, start, his.map(|(_, message)| message))?;
+        }
         self.judge(Completes::No, at_end)
+    }
+
+    /// Judges whether the list of a period, with this message of the station of the running QSO in
+    /// it, had him left as one that begins with another station.
+    fn judge_leaving(&mut self, s: usize, start: i64, his: Option<&DecodedMessage>) -> Holds {
+        let to_another = his.is_some_and(is_to_another);
+        let begins = to_another && !self.called.works_fourth && start > self.called.on;
+        let is_due = self.leaves && begins && !self.called.has_answered;
+        let left = self.b.qso.left().filter(|_| !self.b.active());
+        let is_left = left.is_some_and(|left| left.leave_reason == LeaveReason::WorksAnother);
+        hold(is_left == is_due, LEAVE, || match is_due {
+            true => format!("{} begins with {FOURTH} and is not left for it", CALLS[s]),
+            false => format!("{} is left as one that begins with another", CALLS[s]),
+        })?;
+        self.seen.left_for_another += usize::from(is_left);
+        // A CQ alone ends his QSOs; silence, a message to the shack and a free text do not.
+        if to_another || his.is_some_and(|message| message.content.starts_with("CQ ")) {
+            self.called.works_fourth = to_another;
+        }
+        Ok(())
+    }
+}
+
+/// A message of the period that starts at `start` in its RankedList, without a rank.
+fn listed(message: &DecodedMessage, start: i64) -> RankedMessage {
+    let mut decoded_message = of_ranking(message);
+    decoded_message.period_start_ms = T0 + start;
+    RankedMessage {
+        decoded_message,
+        dxpedition_addressee: None,
+        rank: None,
+        result_kind: None,
+        grey: false,
+        why: None,
+        contest_result: None,
+        dxcc_entity: None,
+        grid_distance: None,
+        grid_square: None,
+        flags: Vec::new(),
+        callsign_standing: None,
+        highlight: None,
+        highlight_class: None,
     }
 }
 
@@ -859,7 +974,7 @@ struct Played {
 }
 
 fn played(course: &Course) -> Played {
-    let mut play = Play::new(course.ft4);
+    let mut play = Play::new(course.ft4, course.leaves);
     let holds = catch_unwind(AssertUnwindSafe(|| {
         let mut periods = course.periods.iter().enumerate();
         periods.try_for_each(|(n, period)| play.period(n, period))
@@ -937,9 +1052,11 @@ fn report(rule: &str, number: u64, times: usize) -> String {
     let Played { broken, log, .. } = played(&course);
     let what = broken.map_or("not seen again".into(), |broken| broken.what);
     let mode = if course.ft4 { "FT4" } else { "FT8" };
+    let leaves = if course.leaves { "on" } else { "off" };
     format!(
         "BROKEN RULE: {rule}\n\
-         by {times} of {COURSES} courses; the first, course {number}, cut down, in {mode}:\n  \
+         by {times} of {COURSES} courses; the first, course {number}, cut down, in {mode}, the \
+         setting {leaves}:\n  \
          {}\n  => {what}\n",
         log.join("\n  ")
     )
@@ -977,6 +1094,7 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
                 sum.in_log_already += seen.in_log_already;
                 sum.halted_answers += seen.halted_answers;
                 sum.waits += seen.waits;
+                sum.left_for_another += seen.left_for_another;
                 if let Some(broken) = broken {
                     let (first, times) = all.broken.entry(broken.rule).or_insert((number, 0));
                     *first = number.min(*first);
@@ -1002,6 +1120,7 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
             seen.in_log_already,
             seen.halted_answers,
             seen.waits,
+            seen.left_for_another,
         ];
         assert!(
             !occurred.contains(&0),

@@ -20,7 +20,7 @@ use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
     MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
 };
-use wsjt_rust_ranking::qso::{Activity, KeptCallsign, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::qso::{Activity, KeptCallsign, Leaving, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
 use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
@@ -212,6 +212,7 @@ impl WorkedBeforeSeam for FakeWorkedBefore {
 pub struct StationState {
     pub auto: bool,
     pub other: Option<String>,
+    pub left: Option<Leaving>,
     pub kept: Vec<KeptCallsign>,
     pub activity: Activity,
     pub uncallable: Option<String>,
@@ -237,6 +238,9 @@ impl StationSeam for FakeStation {
     }
     fn other_callsign(&self) -> Option<String> {
         self.0.borrow().other.clone()
+    }
+    fn left(&self) -> Option<Leaving> {
+        self.0.borrow().left.clone()
     }
     fn activity_in_force(&self) -> Activity {
         self.0.borrow().activity
@@ -373,6 +377,7 @@ impl Bench {
             selected_strategy: setup.strategy(),
             auto: false,
             other: None,
+            left: None,
             kept: Vec::new(),
             activity: Activity::None,
             uncallable: None,
@@ -609,6 +614,7 @@ pub fn auto_keys() -> AutoKeys {
         leave_mode: LeaveMode::Calls,
         leave_calls: Some(3),
         tx_changes: None,
+        leave_when_working_another: false,
         move_every_heard: 0,
         move_every_not_heard: 0,
         move_every_no_reports: 0,

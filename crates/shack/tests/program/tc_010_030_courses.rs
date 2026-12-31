@@ -3,7 +3,7 @@
 //! TestFakes at the OutsideThings and the test's clock. What holds in every course,
 //! `common::course` checks at each step.
 
-use wsjt_rust_qso::StartRefusal;
+use wsjt_rust_qso::{LeaveReason, StartRefusal};
 use wsjt_rust_ranking::band_picture::MessageFamily;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
@@ -14,7 +14,9 @@ use crate::common::course::{Course, Other, OTHER_HZ, OTHER_SNR_DB};
 use crate::common::program::{period_ms, RadioSetup, Start, OTHER};
 use crate::common::signal::signal;
 use crate::common::TestFolder;
-use crate::tc_039_062_courses::{given_up, leaves_after_four_calls, works_four_others};
+use crate::tc_039_062_courses::{
+    given_up, leaves_after_four_calls, leaves_who_works_another, left_for, works_four_others,
+};
 
 fn started(folder: &TestFolder) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
@@ -55,6 +57,30 @@ fn a_station_that_does_not_answer_is_given_up_and_worked_only_at_the_double_clic
     course.hears("K1ABC W9XYZ RR73");
     course.logs(OTHER);
     course.sends("W9XYZ K1ABC 73");
+    course.ends();
+}
+
+/// Else the transmitter calls on for a station that works another one, or calls somebody the operator
+/// did not choose.
+// Proves: TC-010-030
+#[test]
+fn by_hand_the_calls_end_when_he_works_another_and_nobody_else_is_called() {
+    const HIM: Other = Other::new(OTHER, "EN37", OTHER_HZ);
+    const ELSE: Other = Other::new("JA1ABC", "PM95", 1700.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_who_works_another(&course);
+    course.hears_all(&[HIM.cq(""), ELSE.cq("")]);
+    course.double_clicks("CQ W9XYZ EN37");
+    course.sends("W9XYZ K1ABC FN42");
+    course.hears_all(&[HIM.sends("W6ABC W9XYZ -10"), ELSE.cq("")]);
+    course.sends_nothing(1);
+    left_for(&course, &HIM, LeaveReason::WorksAnother);
+    // Free again: with Auto he would be called now.
+    course.hears_all(&[HIM.cq(""), ELSE.cq("")]);
+    course.sends_nothing(1);
+    course.keyed_for_the_messages_only();
     course.ends();
 }
 

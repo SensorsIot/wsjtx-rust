@@ -225,9 +225,15 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
 /// The controls name this station as given up after its unanswered calls.
 #[track_caller]
 pub fn given_up(course: &Course, other: &Other) {
+    left_for(course, other, LeaveReason::Repetitions);
+}
+
+/// The controls name this station as left for this reason.
+#[track_caller]
+pub fn left_for(course: &Course, other: &Other, leave_reason: LeaveReason) {
     let left = Leaving {
         other_callsign: other.callsign.into(),
-        leave_reason: LeaveReason::Repetitions,
+        leave_reason,
     };
     assert_eq!(
         course.program.station_value(A, StationValueName::Left),
@@ -350,13 +356,24 @@ const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
 /// The next station of the list.
 const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
-/// The operating strategy selected gives a station up after four unanswered calls.
+/// The operating strategy selected gives a station up after four unanswered calls, and not because
+/// it works another one.
 #[track_caller]
 pub fn leaves_after_four_calls(course: &Course) {
     course.program.strategy_changed(A, |strategy| {
         assert_eq!(strategy.auto_keys.leave_mode, LeaveMode::Calls);
         strategy.auto_keys.leave_calls = Some(4);
+        strategy.auto_keys.leave_when_working_another = false;
     });
+}
+
+/// The operating strategy selected is "Default" as shipped, which leaves a station that works
+/// another one.
+#[track_caller]
+pub fn leaves_who_works_another(course: &Course) {
+    let strategy = course.program.selected_strategy(A);
+    assert_eq!(strategy.name, "Default");
+    assert!(strategy.auto_keys.leave_when_working_another);
 }
 
 /// The page shows this many calls left before the station called is given up.
@@ -486,6 +503,120 @@ fn a_late_list_that_gives_a_station_up_keys_the_radio_once_for_the_next_one_in_t
     course.sent_in(own_period);
     course.keyed_for_the_messages_only();
     works_called(&mut course, &NEXT, &next[0], &[]);
+    course.sets_auto(false);
+    course.ends();
+}
+
+/// The shack sends this message in the own period right behind that of this message, heard before.
+#[track_caller]
+fn sends_at_once(course: &mut Course, message: &str, heard: &Signal) {
+    let heard = course.program.heard(A, &heard.text).expect("heard before");
+    course.sends(message);
+    course.sent_in(heard.period_start_ms + period_ms(OperatingMode::Ft4));
+}
+
+/// Else Auto loses four periods on a station that works somebody else, or loses the station itself,
+/// which is free again a moment later, to the retry pause.
+// Proves: TC-039-062
+#[test]
+fn a_station_that_works_another_is_left_at_once_and_called_again_as_soon_as_it_is_free() {
+    const CALL: &str = "JA1ABC K1ABC FN42";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_who_works_another(&course);
+    course.sets_auto(true);
+    course.hears_all(&[WORKS_ANOTHER.cq(""), NEXT.cq("")]);
+    course.sends(CALL);
+    let busy = WORKS_ANOTHER.sends("W6ABC JA1ABC -10");
+    course.hears_all(&[busy.clone(), NEXT.cq("")]);
+    sends_at_once(&mut course, "W9XYZ K1ABC FN42", &busy);
+
+    // The next one begins with somebody else too, and the first calls CQ in the same period.
+    let free = WORKS_ANOTHER.cq("");
+    course.hears_all(&[NEXT.sends("K7XYZ W9XYZ -10"), free.clone()]);
+    sends_at_once(&mut course, CALL, &free);
+
+    // He begins with another once more, and nobody else is there while he works that one.
+    for _ in 0..2 {
+        course.hears_all(&[WORKS_ANOTHER.sends("VE3ABC JA1ABC -10")]);
+        course.sends_nothing(1);
+        left_for(&course, &WORKS_ANOTHER, LeaveReason::WorksAnother);
+    }
+    let free = WORKS_ANOTHER.sends("VE3ABC JA1ABC RR73");
+    course.hears_all(std::slice::from_ref(&free));
+    sends_at_once(&mut course, CALL, &free);
+    course.keyed_for_the_messages_only();
+    works_called(&mut course, &WORKS_ANOTHER, &free, &[]);
+    course.ends();
+}
+
+/// On a slow PC the list comes after the next own period has begun. Else the radio is keyed there
+/// twice, first for the station that works another one, or the next one is called a period later.
+// Proves: TC-039-062
+#[test]
+fn a_late_list_with_the_station_working_another_keys_the_radio_once_for_the_next_one() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_who_works_another(&course);
+    course.sets_auto(true);
+    let next = NEXT.cq("");
+    course.hears_all(&[WORKS_ANOTHER.cq(""), next.clone()]);
+    course.sends("JA1ABC K1ABC FN42");
+    // Let go as the own period begins: a call that is ready is keyed now, and has no tone yet.
+    let busy = WORKS_ANOTHER.sends("W6ABC JA1ABC -10");
+    let own_period = course.decoded_late(&[busy, next.clone()], 0);
+    course.sends("W9XYZ K1ABC FN42");
+    course.sent_in(own_period);
+    course.keyed_for_the_messages_only();
+    works_called(&mut course, &NEXT, &next, &[]);
+    course.sets_auto(false);
+    course.ends();
+}
+
+/// Else a station called at the end of its QSO is left because it repeats a message of that QSO.
+// Proves: TC-039-062
+#[test]
+fn a_station_that_goes_on_with_the_one_it_worked_is_called_on_until_it_begins_with_another() {
+    const CALL: &str = "JA1ABC K1ABC FN42";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_who_works_another(&course);
+    course.sets_auto(true);
+    course.hears_all(&[WORKS_ANOTHER.sends("W6ABC JA1ABC RR73")]);
+    course.sends(CALL);
+    for goes_on in ["W6ABC JA1ABC -10", "W6ABC JA1ABC RR73"] {
+        course.hears_all(&[WORKS_ANOTHER.sends(goes_on), NEXT.cq("")]);
+        course.sends(CALL);
+    }
+    let begins = WORKS_ANOTHER.sends("K7XYZ JA1ABC -10");
+    course.hears_all(&[begins.clone(), NEXT.cq("")]);
+    sends_at_once(&mut course, "W9XYZ K1ABC FN42", &begins);
+    works_called(&mut course, &NEXT, &NEXT.cq(""), &[]);
+    course.sets_auto(false);
+    course.ends();
+}
+
+/// Else a QSO is broken off after his report, only because he works two at a time.
+// Proves: TC-039-062
+#[test]
+fn a_station_that_has_answered_is_not_left_when_it_then_works_another() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_who_works_another(&course);
+    course.sets_auto(true);
+    course.hears_all(&[WORKS_ANOTHER.cq("")]);
+    let report = course.report_for(&WORKS_ANOTHER.cq("").text);
+    course.sends("JA1ABC K1ABC FN42");
+    course.hears_all(&[WORKS_ANOTHER.says("-10")]);
+    let answer = format!("JA1ABC K1ABC R{report}");
+    course.sends(&answer);
+    course.hears_all(&[WORKS_ANOTHER.sends("W6ABC JA1ABC -10"), NEXT.cq("")]);
+    course.sends(&answer);
+    course.hears_all(&[WORKS_ANOTHER.says("RR73")]);
+    course.logs(WORKS_ANOTHER.callsign);
+    course.sends("JA1ABC K1ABC 73");
     course.sets_auto(false);
     course.ends();
 }

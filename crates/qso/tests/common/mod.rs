@@ -402,12 +402,16 @@ impl Bench {
     /// The same. `running`: the settings of an earlier Bench, for a test that alters none; they
     /// stay as they are, and `settings` of the Start has no effect.
     pub fn on(running: Option<Rc<RealSettings>>, change: impl FnOnce(&mut Start)) -> Bench {
+        // Default, but with the calls going on while the station called works another one: a test of
+        // that setting switches it on.
+        let mut strategy = builtin_operating_strategies().remove(0);
+        strategy.auto_keys.leave_when_working_another = false;
         let mut start = Start {
             values: Values {
                 mode: Ft8,
                 activity: Activity::None,
                 qso_exchange: None,
-                strategy: builtin_operating_strategies().remove(0),
+                strategy,
                 contest: None,
                 receive_ready: true,
                 auto_on: false,

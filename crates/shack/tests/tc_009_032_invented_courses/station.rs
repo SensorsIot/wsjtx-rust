@@ -50,6 +50,7 @@ fn strategy() -> OperatingStrategy {
         leave_mode: LeaveMode::Calls,
         leave_calls: Some(3),
         tx_changes: None,
+        leave_when_working_another: false,
         move_every_heard: 0,
         move_every_not_heard: 0,
         move_every_no_reports: 0,

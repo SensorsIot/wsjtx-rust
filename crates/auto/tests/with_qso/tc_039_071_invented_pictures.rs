@@ -1013,6 +1013,7 @@ impl RankedPicture {
         let station = rb::StationState {
             auto: false,
             other: None,
+            left: None,
             kept: with(Past::LoggedLast)
                 .map(|s| kept(s, true))
                 .chain(with(Past::Unfinished).map(|s| kept(s, false)))
