@@ -119,6 +119,7 @@ package WsjtRustUI {
         port sentMessagePort : ~SentMessagePort;
         port manualChoicePort : ManualChoicePort;
         port autoChoicePort : ManualChoicePort;
+        attribute band : String[0..1];
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
         attribute rxFrequencyRows : RxFrequencyRows;

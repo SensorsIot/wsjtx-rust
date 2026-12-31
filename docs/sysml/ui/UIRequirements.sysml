@@ -217,9 +217,13 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
-             station's sent messages, oldest first across band and mode changes. An opening
-             supplies up to RxFrequencyRows::atOpening recent rows. A new row brings the newest
-             message into sight, while scrolling back holds until another row arrives.
+             station's sent messages, oldest first and only of the station's band. When the
+             station comes to another band than its last one, every earlier row goes, on each
+             open page and for one opened later, and a decoded message of a period that began
+             before that change gets no row. Another OperatingMode, another frequency in the band
+             or the same band after an absence removes no row.
+             An opening supplies up to RxFrequencyRows::atOpening recent rows. A new row brings
+             the newest message into sight, while scrolling back holds until another row arrives.
              Ranking updates the received row in place. Only a double-click or double tap on a
              received row with a RankedMessage requests a call, using the identity and
              destination of CL-037-05. If that message is unavailable the page reports the
@@ -227,7 +231,12 @@ package WsjtRustUIRequirements {
              The page shows the PSK Reporter connection, who hears the station and whether the
              other station in the QSO hears it. It distinguishes a negative report, missing
              information, a station that does not report and a lost reception report. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-050-013'> 'After a change of band Rx Frequency shows the new band alone' {
+        subject rxFrequency : WsjtRustUI::RxFrequency;
+        objective { verify 'CL-050-09'; }
     }
 
     verification <'TC-050-011'> 'The selected Rx Frequency message keeps its source' {
