@@ -12,6 +12,7 @@ package WsjtRustRadioController {
     private import WsjtRustSettings::RadioPlace;
     private import WsjtRustSettings::StationRecord;
     private import WsjtRustSettings::OperatingMode;
+    private import WsjtRustQSO::QSO::Activity;
     private import WsjtRustTransmit::TransmitterSlicePort;
     private import WsjtRustTransmit::TransmissionAudioPort;
     private import WsjtRustShackTime::SliceTwinTimePort;
@@ -283,9 +284,11 @@ package WsjtRustRadioController {
     }
 
     port def SlicePort {
-        doc /* The station supplies the conditions for a band choice and receives its band. */
+        doc /* The station supplies the conditions for the band offers and a band choice and
+             receives its band. */
         out attribute letter : String;
         out attribute operatingMode : OperatingMode;
+        out attribute activityInForce : Activity;
         out attribute autoOn : Boolean;
         out attribute qsoActive : Boolean;
         in attribute band : String[0..1];
@@ -467,7 +470,7 @@ package WsjtRustRadioController {
         }
         attribute dialFrequency : FrequencyValue[0..1] {
             doc /* The working frequency chosen on the band, in whole Hz; absent, the choice is of
-                   the band's own dial frequency ('CL-008-11'). */
+                   the band's usual frequency ('CL-008-11'). */
         }
     }
 
@@ -476,9 +479,6 @@ package WsjtRustRadioController {
         attribute band : String;
         attribute dialFrequency : FrequencyValue {
             doc /* In whole Hz. */
-        }
-        attribute outsideRadio : Boolean {
-            doc /* Its dialFrequency lies outside what the radio can be set to or transmit on. */
         }
         attribute desired : Boolean {
             doc /* It is the offer the slice twin keeps its slice at ('CL-008-11'). */
@@ -497,8 +497,8 @@ package WsjtRustRadioController {
             doc /* The transmitter is requested or may be keyed for this station. */
         }
         enum noWorkingFrequency {
-            doc /* The band has no working frequency for the station's OperatingMode, or the
-                   dialFrequency named is none of that OperatingMode on that band. */
+            doc /* No dialFrequency is named and the band has no usual frequency, or the one named
+                   is no working frequency of the station's OperatingMode on that band. */
         }
         enum outsideRadio {
             doc /* The frequency chosen lies outside what the radio can be set to or transmit on.

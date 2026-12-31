@@ -223,6 +223,7 @@
       ["record.stationLetter", "letter"],
       ["record.txOffset", "transmit.txOffset"],
       ["record.txPower", "txPower"],
+      ["slicePort.activityInForce", "activityInForce"],
       ["slicePort.autoOn", "autoOn"],
       ["slicePort.letter", "letter"],
       ["slicePort.operatingMode", "operatingMode"],
@@ -285,6 +286,7 @@
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
       ["haltQSOPort.busyWith", "busyWith"],
+      ["haltQSOPort.callsCQ", "callsCQ"],
       ["haltQSOPort.houndLimitReached", "houndLimitReached"],
       ["haltQSOPort.leaveCount", "leaveCount"],
       ["haltQSOPort.left", "left"],

@@ -108,7 +108,9 @@ package WsjtRustQSORequirements {
              transmission on the air to finish.
              Except at a start in its place the QSO gives QSOEnded on startPort when ready for a
              new start, after any log handover. Completion gives logged. Other ends give givenUp,
-             cqCallsMade or halted. */
+             cqCallsMade or halted.
+             The QSO gives the controls callsCQ, true from an accepted StartCQ, whoever gave it, to
+             the end of that CQ, also between two transmissions, and false otherwise. */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::built; }

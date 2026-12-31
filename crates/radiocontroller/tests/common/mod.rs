@@ -37,7 +37,7 @@ use wsjt_rust_radiocontroller::{
     StationValues, TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
-    OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
+    Activity, OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
     WorkingFrequency,
 };
 use wsjt_rust_shacktime::{PcTimeSeam, ShackTime, ShackTimeSeams, TimeOfDayMs, TxBeginValues};
@@ -577,6 +577,7 @@ impl World {
                 .then(|| Transmit::new(seams(), OperatingMode::Ft8, Some(1500)));
             let values = StationValues {
                 operating_mode: OperatingMode::Ft8,
+                activity_in_force: Activity::None,
                 auto_on: false,
                 qso_active: false,
             };

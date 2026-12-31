@@ -775,6 +775,7 @@ impl StationThread {
             .ctx
             .own(|own| wsjt_rust_radiocontroller::StationValues {
                 operating_mode: own.operating_mode,
+                activity_in_force: own.activity_in_force,
                 auto_on: own.auto_on,
                 qso_active: self.qso_told.qso_active,
             });
@@ -832,6 +833,7 @@ impl StationThread {
                 self.at_auto(|auto| auto.station_changed(ForAuto::QsoExchange));
             }
             StationValue::ActivityInForce => {
+                self.tell_slice_twin();
                 self.at_qso(|qso| qso.station_changed(ForQso::ActivityInForce));
                 self.at_auto(|auto| auto.station_changed(ForAuto::ActivityInForce));
             }
@@ -1357,6 +1359,7 @@ impl StationThread {
         Context::call(&ctx.qso, |qso| {
             values.extend([
                 UiValue::MessageToSend(qso.message_to_send().map(str::to_owned)),
+                UiValue::CallsCq(qso.calls_cq()),
                 UiValue::OtherCallsign(qso.a_priori_context().other_callsign),
                 UiValue::BusyWith(qso.busy_with().map(str::to_owned)),
                 UiValue::HoundLimitReached(qso.hound_limit_reached()),

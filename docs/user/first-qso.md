@@ -34,6 +34,10 @@ Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a st
 line,** which shows your callsign first. The program does not answer by itself: until you double-click, it goes
 on calling CQ, and it stops after a number of calls without your answer. Then press **CQ** again.
 
+The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
+button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
+button is no longer filled. While Auto is on, the button only shows the CQ; **Halt QSO** ends it.
+
 If several stations call you, the strongest stands on top in **Band Activity**, whatever the strategy or contest.
 [Auto](#let-auto-work) answers it first.
 
