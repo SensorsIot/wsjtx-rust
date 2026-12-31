@@ -22,7 +22,7 @@
  *   and contest_result; hidden is true in one of a period that a change of the band or
  *   OperatingMode has hidden, which then stands alone, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
- *   as in `messages` or a sent_message */
+ *   as in `messages` or a sent_message; another array from each rx_frequency_emptied on */
 
 /** The version of the messages of the link (WsjtRustShack::SocketProtocol). */
 const VERSION = 1;
@@ -374,6 +374,9 @@ function takeItem(ui, name, item) {
       break;
     case "sent_message":
       ui.rx_frequency.push(item);
+      break;
+    case "rx_frequency_emptied":
+      ui.rx_frequency = [];
       break;
     case "ranked_message": {
       const { decoded_message: decoded, source, ...facts } = item;

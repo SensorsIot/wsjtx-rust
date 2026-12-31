@@ -14,6 +14,7 @@ use shown::ShownItems;
 use std::collections::BTreeMap;
 use wsjt_rust_auto::DropNextStation;
 use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_shacktime::CurrentTimeMs;
 
 /// The ports of WsjtRustUI::ShackUI, filled by the entry point.
 pub struct ShackUISeams {
@@ -45,8 +46,8 @@ pub struct SourcedItem {
     /// first since the shack's start; given with each DecodedMessage, RankedMessage and
     /// RankedList, absent for every other item.
     pub source: Option<u64>,
-    /// The item is a RankedList of a period that a change of the band or OperatingMode has hidden
-    /// ('CL-057-03'): Band Activity does not show it, its tally counts.
+    /// The item is a RankedList of a period that a change of the band ('CL-057-04') or of the
+    /// OperatingMode ('CL-057-03') has hidden: Band Activity does not show it, its tally counts.
     pub hidden: bool,
     /// The item.
     pub item: StationItem,
@@ -148,11 +149,24 @@ impl StationUI {
         }
     }
 
+    /// RxFrequency::band has changed, at RxFrequency::currentTimeMs. Where the station comes to
+    /// another band than the last one it had, Rx Frequency is emptied and takes no message of a
+    /// period that began before ('CL-057-04'); a band that is absent for a time is no change.
+    ///
+    /// To be called at the change itself, before the items that come after it. `value` is given the
+    /// band too, for Band Activity and the pages, and can come later.
+    pub fn rx_frequency_band(&mut self, band: Option<&str>, current_time: CurrentTimeMs) {
+        if let Some(emptied) = band.and_then(|band| self.items.rx_band(band, current_time)) {
+            self.seams.links.shown_item(&emptied);
+        }
+    }
+
     /// An owner gives an item that answers no act. It goes to the links with the source that counts
-    /// then.
+    /// then; a decoded message of the former band goes nowhere.
     pub fn item(&mut self, item: StationItem) {
-        let item = self.items.item(item);
-        self.seams.links.shown_item(&item);
+        if let Some(item) = self.items.item(item) {
+            self.seams.links.shown_item(&item);
+        }
     }
 
     /// RxFrequencyPort::newSource: the message numbers begin anew, and the source counts one more.
@@ -192,8 +206,8 @@ impl StationUI {
     /// each as last given, in the order of the list; and these items, in this order:
     /// 1. the latest RankedList alone, marked hidden, where a change of the band or OperatingMode has
     ///    hidden its period and no later one has come;
-    /// 2. the latest rows of Rx Frequency, decoded messages and own transmissions, at most
-    ///    rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
+    /// 2. the latest rows of Rx Frequency since the last change of band, decoded messages and own
+    ///    transmissions, at most rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
     ///    RankedMessages, also those of a hidden period;
     /// 3. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
     ///    the one whose RankedList has not come yet, of each its RankedMessages as ranking last gave

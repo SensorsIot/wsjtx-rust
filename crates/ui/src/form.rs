@@ -241,6 +241,7 @@ impl SourcedItem {
                 RankedMessage,
                 RankedList,
                 SentMessage,
+                RxFrequencyEmptied,
                 QsoKept,
                 QsoInLogAlready,
                 SpectrumRow,

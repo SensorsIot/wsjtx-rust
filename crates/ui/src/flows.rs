@@ -10,6 +10,9 @@
 //! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
 //! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
 //! StationUI gives it ('CL-005-07').
+//!
+//! One row is no feature of a port: rx_frequency_emptied, by which an open page follows the StationUI
+//! at a change of band ('CL-057-04').
 
 use crate::neighbours::{
     OperatingModeRefused, SetLogFields, SetOperatingMode, SetOperatingStrategy, SetSpecialActivity,
@@ -51,6 +54,12 @@ use wsjt_rust_shacklog::{
 };
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wsjt_rust_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
+
+/// The rows of Rx Frequency given before it are gone, since the station has come to another band
+/// ('CL-057-04'). An item and no value, since a value reaches an open page later than the items: the
+/// page would take away rows of the new band.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RxFrequencyEmptied;
 
 /// Which of WsjtRustShack::LinkLimits holds for the body of an act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -345,6 +354,7 @@ flows! {
         ranked_message => RankedMessage(Box<RankedMessage>),
         ranked_list => RankedList(Box<RankedList>),
         sent_message => SentMessage(Message),
+        rx_frequency_emptied => RxFrequencyEmptied(RxFrequencyEmptied),
         qso_kept => QsoKept(QSOKept),
         qso_in_log_already => QsoInLogAlready(QSOInLogAlready),
         spectrum_row => SpectrumRow(SpectrumRow),
