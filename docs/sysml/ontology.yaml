@@ -403,13 +403,15 @@ QSO:
   source: "amateur radio usage; WSJT-X"
 
 running QSO:
-  group: value
+  group: thing
   is: "A QSO from the first message of the other station to the shack that belongs to it, a call or
     an answer, until it is complete, the station is given up or the operator ends it."
   for: "The operator and the station's parts can tell a QSO that has begun on both sides from a
     station that is only called."
-  limits: "A QSO in progress begins earlier, with the shack's call, and is not running until the
-    other station has answered. QSOCounts::hasAnswered says it."
+  limits: "Where the shack calls first, the QSO is in progress from that call on but runs only once
+    the other station has answered. Where the station called the shack, it runs from the start. A QSO
+    the operator left for another station by a double-click does not run meanwhile, and runs again
+    without a new answer when Auto or the QSO takes it up again. QSOCounts::hasAnswered says it."
   not: [call, CompletedQSO]
   specializes: [QSO]
   source: "ours"

@@ -81,7 +81,7 @@ package WsjtRustAutoRequirements {
              RankedMessage if that row has a rank. A refusal gives no second choice from that
              list. While a WaitReason applies, Auto starts nothing by its own choice and suspends
              the CQ wait and pause; under offBand alone it still calls the group of 'CL-039-40',
-             when idle, during a CQ and during a QSO.
+             when idle, during a CQ and, by the rule of 'CL-039-36', during a QSO.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period

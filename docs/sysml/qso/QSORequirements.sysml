@@ -341,16 +341,18 @@ package WsjtRustQSORequirements {
              limit or an end without a new start. Outside an active QSO or CQ it is absent. A change
              of activity alone cannot restart halted sending.
              The QSO also withdraws messageToSend while the other station's period after its newest
-             transmission to him can end the QSO or hand it to a waiting caller without another
-             transmission of the shack to him, so that the transmitter is not keyed for a message
-             that is not sent. endPending is true meanwhile. In the Hound this holds from the start
-             of its Tx3 alone, which the Fox's RR73 can complete ('CL-024-04').
+             transmission to him can give him up, put a waiting caller in his place or, in the
+             Hound, complete the QSO, without another transmission of the shack to him, so that the
+             transmitter is not keyed for a message that is not sent. endPending is true meanwhile.
+             In the Hound this holds from the start of its Tx3 alone, which the Fox's RR73 can
+             complete ('CL-024-04').
              Outside the Hound it holds, until he has answered, after every transmission while Auto
              is on ('CL-039-36'), callers are called after a CQ ('CL-010-54') or
              leaveWhenWorkingAnother is on ('CL-010-45'). Otherwise it holds only after one after
              which the limit is reached if it stays unanswered, by the counts and the PSK case as
              they stand. There the QSO decides anew, at each list of an earlier period taken after
              that start, whether he can be given up. This can withdraw the message or give it back.
+             Outside the Hound no message is held back for his 73 ('CL-011-04').
              The message comes back at once when a message of his changes the step, a CallStation
              continues the QSO or the Hound is entered or left. Otherwise it comes back when the
              QSO has taken the list of a period later than that of the transmission, complete or
