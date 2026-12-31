@@ -122,7 +122,7 @@ package WsjtRustQSORequirements {
         doc /* At each end of a QSO or CQ, including a start in its place, the QSO MUST give the
              shack one QSOFinished with the cause and, for a QSO with a station, the log outcome.
              For each call by 'CL-010-54', accepted or refused, it gives one CQAnswered. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-049'>
@@ -290,7 +290,9 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-02'> 'Transmission on by a start only' {
+    requirement <'CL-111-02'>
+    'Sending begins only by a start or by a call to a station that answers a CQ'
+    {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST wait for a QSO start, either StartCQ or CallStation, before it begins
              sending, except when it calls a station that answers a CQ ('CL-010-54'). An accepted
@@ -303,7 +305,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-54'> 'Who answers a CQ is called without a start while Auto is off' {
@@ -313,11 +315,12 @@ package WsjtRustQSORequirements {
              accepted CallStation on that message. It does so at the lists it takes during a CQ,
              whoever began it, and after a CQ that ended with cqCallsMade up to the list of the
              period right after the last call. An accepted CallStation, HaltQSO or entry into the
-             Hound ends this at once. A refusal gives no StartRefused and leaves the CQ as it is. */
+             Hound ends this at once. The call is refused as a CallStation is ('CL-111-02'), but a
+             refusal gives no StartRefused and leaves the CQ as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-058'>

@@ -52,7 +52,7 @@ package WsjtRustQSO {
         attribute selectedStrategy : OperatingStrategy;
         attribute receiveReady : Boolean;
         attribute autoOn : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
@@ -293,14 +293,12 @@ package WsjtRustQSO {
                conjugate. */
         @BuildStatus { build = BuildProgress::built; }
         out item qsoFinished : QSOFinished;
-        out item cqAnswered : CQAnswered {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        out item cqAnswered : CQAnswered;
     }
 
     item def CQAnswered {
-        doc /* The QSO called a station that answers a CQ ('CL-010-54'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        doc /* A call by 'CL-010-54' to a station that answers a CQ, accepted or refused. */
+        @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String;
         attribute startRefusal : StartRefusal[0..1] {
             doc /* Absent for an accepted call. */
@@ -348,7 +346,6 @@ package WsjtRustQSO {
         }
         enum cqAnswered {
             doc /* The call to a station that answers the CQ took its place ('CL-010-54'). */
-            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 

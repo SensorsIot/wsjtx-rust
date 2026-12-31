@@ -55,7 +55,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -304,7 +304,7 @@ package WsjtRustRankingRequirements {
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {

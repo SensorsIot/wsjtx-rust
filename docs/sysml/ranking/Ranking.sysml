@@ -100,8 +100,7 @@ package WsjtRustRanking {
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
             doc /* True if the band fails the selection's band restrictions, including an unknown
-                   band when bands are required. Only a station that calls the shack can then have
-                   a rank. */
+                   band when bands are required. */
         }
         attribute tally : ContestTally[0..1] {
             doc /* The selected contest's count, absent without a contest. */
