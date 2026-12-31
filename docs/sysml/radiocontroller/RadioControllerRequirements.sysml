@@ -435,7 +435,7 @@ package WsjtRustRadioControllerRequirements {
              dial. A change of the offers, as on leaving the Hound, changes by itself neither the
              station's band nor its desired dial. Turning the radio dial changes neither band nor
              target. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-005-15'> 'The radio given the wanted dial' {

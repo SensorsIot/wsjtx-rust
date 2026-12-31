@@ -511,7 +511,6 @@ package WsjtRustRadioController {
     item def ChooseBand {
         doc /* The operator's choice of a band, of a dial frequency or of both together, for the
                station ('CL-008-11'). */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
         attribute band : String[0..1] {
             doc /* As ADIF writes it in lower case; absent, it follows from dialFrequency. */
         }
@@ -550,7 +549,6 @@ package WsjtRustRadioController {
         enum outsideBand {
             doc /* The dialFrequency named is none that 'CL-008-11' takes on an amateur band, or not
                    on the band named beside it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         enum outsideRadio {
             doc /* The frequency chosen lies outside what the radio can be set to or transmit on.
