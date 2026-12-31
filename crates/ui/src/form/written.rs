@@ -507,7 +507,6 @@ impl OnLink for BandOffer {
         object!(
             band: self.band,
             dial_frequency: self.dial_frequency_hz,
-            outside_radio: self.outside_radio,
             desired: self.desired,
         )
     }

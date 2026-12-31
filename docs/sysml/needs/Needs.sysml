@@ -344,12 +344,14 @@ package WsjtRustNeeds {
     }
 
     verification <'TC-000-018'>
-    'A selection taking effect, and a setting kept over the next start'
+    'The bands offered, a selection taking effect, and a setting kept over the next start'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
         objective {
             verify 'FR-033';
+            verify WsjtRustRadioControllerRequirements::'CL-008-11' {
+                subject :>> sliceTwin = shack.radioController.sliceTwins; }
             verify WsjtRustRadioControllerRequirements::'CL-044-10' {
                 subject :>> radioController = shack.radioController; }
             verify WsjtRustRadioControllerRequirements::'CL-044-12' {

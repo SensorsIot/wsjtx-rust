@@ -20,11 +20,11 @@ package WsjtRustUIRequirements {
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
              operator why it has its highlight, what of its station is not WorkedBefore and the
              reason ranking gives.
-             The StationUI offers the BandOffers in the order given and sends ChooseBand with
-             the dial frequency only for a band with several offers. It shows the desired offer
-             or, with none desired, the band alone with the offers still available. The
-             StationUI shows the actual dial frequency separately and reports a new band or
-             OperatingMode when its owner gives it.
+             The StationUI offers the BandOffers in the order given, each with its band and dial
+             frequency, and sends ChooseBand with the dial frequency of the offer chosen. It
+             shows the desired offer or, with none desired, the band alone with the offers still
+             available. The StationUI shows the actual dial frequency separately and reports a
+             new band or OperatingMode when its owner gives it.
              Once the operator link accepts ChooseBand the station's result follows
              bandRefusal, possibly still the prior value, until its next request or a complete
              new opening. A link refusal has its own message instead.
@@ -41,6 +41,7 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-010-16';
+            verify 'CL-037-04' { subject :>> controls = ui.controls; }
             verify 'CL-050-05' { subject :>> controls = ui.controls; }
         }
     }
@@ -93,9 +94,8 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         doc /* The StationUI MUST explain pointer, touch and keyboard actions and give the build,
              independent port notice, GPL-3.0-only licence, sources and access to the WSJT-X
-             guide. It explains and disables band offers marked outsideRadio and actions that
-             need an ability the radio lacks. Stopping Tune or switching Auto off remains
-             possible. */
+             guide. It explains and disables actions that need an ability the radio lacks.
+             Stopping Tune or switching Auto off remains possible. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -249,6 +249,8 @@ package WsjtRustUIRequirements {
         doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
              fault and the special activity including Hound verification.
+             By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
+             Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
              While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
              requested through the agent. Halt QSO stays available. With Auto on the StationUI

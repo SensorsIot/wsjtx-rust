@@ -175,6 +175,7 @@ impl StationValue {
                 HoundVerified,
                 FoxVerificationResult,
                 MessageToSend,
+                CallsCq,
                 OtherCallsign,
                 BusyWith,
                 HoundLimitReached,

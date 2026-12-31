@@ -74,6 +74,10 @@ package WsjtRustQSO {
             doc /* An answer to a repeat waits for its transmission ('CL-010-42'). */
             @BuildStatus { build = BuildProgress::built; }
         }
+        attribute callsCQ : Boolean {
+            doc /* The QSO calls CQ ('CL-011-04'). */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute txOffsetKept : Boolean {
             doc /* The QSO keeps the Tx offset where Tx=Rx put it ('CL-010-53'). */
             @BuildStatus { build = BuildProgress::built; }
@@ -108,6 +112,7 @@ package WsjtRustQSO {
         bind haltQSOPort.messageToSend = nextMessage;
         bind haltQSOPort.otherCallsign = aPrioriContext.otherCallsign;
         bind haltQSOPort.busyWith = busyWith;
+        bind haltQSOPort.callsCQ = callsCQ;
         bind haltQSOPort.houndLimitReached = houndLimitReached;
         bind haltQSOPort.leaveCount = leaveCount;
         bind haltQSOPort.left = left;
@@ -555,15 +560,18 @@ package WsjtRustQSO {
 
     port def HaltQSOPort {
         doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
-               messageToSend, whether a Hound's limit has halted the sending, the other station,
-               whom he is busy with, how far the QSO is from being given up, the station given up
-               last and each QSO completed with the station logged last come in. The QSO uses the
-               conjugate. */
+               messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
+               sending, the other station, whom he is busy with, how far the QSO is from being
+               given up, the station given up last and each QSO completed with the station logged
+               last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }
         }
         in attribute messageToSend : String[0..1];
+        in attribute callsCQ : Boolean {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         in attribute otherCallsign : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute houndLimitReached : Boolean;

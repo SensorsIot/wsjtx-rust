@@ -214,11 +214,7 @@ impl QSO {
     /// calls CQ already.
     pub fn start_cq(&mut self, _start_cq: StartCQ) -> Option<StartRefused> {
         self.follow_station();
-        let calls_cq = self
-            .active
-            .as_ref()
-            .is_some_and(|active| active.other.is_none());
-        if calls_cq {
+        if self.calls_cq() {
             return None;
         }
         self.start_in_place(Self::begin_cq)
@@ -555,6 +551,14 @@ impl QSO {
                 .as_ref()
                 .map(|answer| answer.text.to_send.as_str()),
         }
+    }
+
+    /// QSO::callsCQ ('CL-011-04'); false from the start of the last call on, while that is still on the
+    /// air.
+    pub fn calls_cq(&self) -> bool {
+        self.active
+            .as_ref()
+            .is_some_and(|active| active.other.is_none())
     }
 
     /// QSO::endPending: the other station's period can end the QSO without another transmission,

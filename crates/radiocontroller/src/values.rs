@@ -1,8 +1,8 @@
 //! The values of RadioController and its twins, and those it is given.
 
 use wsjt_rust_settings::{
-    BandLevel, BandPower, CatPlace, OperatingMode, RadioChoice, SplitOperation, StationLetter,
-    StationRecord, WorkingFrequency,
+    Activity, BandLevel, BandPower, CatPlace, OperatingMode, RadioChoice, SplitOperation,
+    StationLetter, StationRecord, WorkingFrequency,
 };
 
 /// The attributes of SettingsPort the radio controller reads, all of one moment.
@@ -41,6 +41,7 @@ pub struct NamedAudioEndpoints {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationValues {
     pub operating_mode: OperatingMode,
+    pub activity_in_force: Activity,
     pub auto_on: bool,
     pub qso_active: bool,
 }
@@ -97,7 +98,6 @@ pub struct BandOffer {
     pub band: String,
     /// dialFrequency.
     pub dial_frequency_hz: i64,
-    pub outside_radio: bool,
     /// desired: the slice twin keeps its slice at this offer.
     pub desired: bool,
 }

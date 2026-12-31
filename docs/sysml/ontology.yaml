@@ -952,6 +952,14 @@ workingFrequencies:
   limits: "A band and mode can have several entries or none."
   source: "WSJT-X (Working Frequencies)"
 
+usual frequency:
+  group: value
+  is: "The one working frequency at which a band is offered and taken for an OperatingMode when no
+    other is named."
+  for: "The operator reaches the frequency most stations use by choosing the band alone."
+  not: [workingFrequencies]
+  source: "WSJT-X (preferred frequency)"
+
 rxOffset:
   group: value
   is: "The listening frequency within a slice's audio, measured above the dial frequency."
@@ -1024,7 +1032,8 @@ specialActivity:
 activityInForce:
   group: value
   is: "The activity of the selected contest or, outside a contest, the station's specialActivity."
-  for: "The decoder and the QSO have one interpretation of the exchange."
+  for: "The decoder and the QSO have one interpretation of the exchange, and the band offers fit
+    the activity."
   source: "ours"
 
 holdTx:
