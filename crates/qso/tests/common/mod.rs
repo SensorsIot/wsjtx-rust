@@ -30,6 +30,7 @@ use std::rc::Rc;
 
 use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
 use wsjt_rust_qso::*;
+use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::{builtin_operating_strategies, Contest, OperatingStrategy, SettingChange};
 use wsjt_rust_shacklog::ShackLog;
@@ -58,7 +59,7 @@ pub const DIAL_HZ: f64 = 14_074_000.0;
 /// One call the QSO made, in the order of all of them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Call {
-    /// messageToSend with giveUpPending and otherCallsign.
+    /// messageToSend with endPending and otherCallsign.
     Message(Option<String>, bool, Option<String>),
     OwnParity(PeriodParity),
     SetTxOffset(f64),
@@ -215,10 +216,10 @@ impl TransmitSeam for Around {
     fn message_to_send_changed(
         &mut self,
         message: Option<String>,
-        give_up_pending: bool,
+        end_pending: bool,
         other: Option<String>,
     ) {
-        self.push(Call::Message(message, give_up_pending, other));
+        self.push(Call::Message(message, end_pending, other));
     }
     fn own_parity_changed(&mut self, own_parity: PeriodParity) {
         self.push(Call::OwnParity(own_parity));
@@ -356,7 +357,7 @@ pub struct Bench {
     context: Rc<RefCell<rx::APrioriContext>>,
     context_told: Rc<Cell<bool>>,
     pub log: Rc<RefCell<ShackLog>>,
-    /// The latest messageToSend, giveUpPending and otherCallsign transmit was given.
+    /// The latest messageToSend, endPending and otherCallsign transmit was given.
     given: (Option<String>, bool, Option<String>),
     clock: SharedMs,
     passed: SharedMs,
@@ -528,8 +529,8 @@ impl Bench {
         self.handed_on += new.len();
         for call in new {
             match call {
-                Call::Message(message, give_up_pending, other) => {
-                    self.given = (message, give_up_pending, other);
+                Call::Message(message, end_pending, other) => {
+                    self.given = (message, end_pending, other);
                 }
                 Call::SetTxOffset(hz) => self.values.borrow_mut().tx_offset_hz = hz.round(),
                 Call::SetRxOffset(frequency_hz) => {
@@ -549,7 +550,7 @@ impl Bench {
         if self.context_told.replace(false) {
             self.receive.borrow_mut().a_priori_context_changed();
         }
-        let pending = self.qso.give_up_pending();
+        let pending = self.qso.end_pending();
         let now = (self.text(), pending, self.other());
         assert_eq!(self.given, now, "transmit has the QSO's message to send");
         // 'CL-111-10': a limit is reached only in an active QSO whose sending it has halted.
@@ -659,6 +660,26 @@ impl Bench {
             self.give_period_decoded(start);
             self.decoded_to = start + length;
         }
+    }
+
+    /// The RankedList of the period that starts at `period`, at its end; a late one comes now.
+    pub fn list(&mut self, period: i64, complete: bool, ranked_messages: Vec<RankedMessage>) {
+        self.to((period + self.period_ms()).max(self.now()));
+        self.end_period(period);
+        let list = RankedList {
+            period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
+                period_start_ms: T0 + period,
+                first_number: 0,
+                next_number: 0,
+                complete,
+                transmit_period: false,
+                decoded_late: false,
+            },
+            ranked_messages,
+            off_band: false,
+            tally: None,
+        };
+        self.tell(|q| q.ranked_list(&list));
     }
 
     /// The PeriodDecoded of every period that ended before now.
