@@ -4,8 +4,8 @@ mod common;
 
 use common::*;
 use wsjt_rust_qso::{
-    CallStation, LeaveReason, Message, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEnded, StartRefusal,
-    StartRefused, TransmissionCompleted,
+    CallStation, LeaveReason, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEnded, StartRefusal,
+    StartRefused,
 };
 use wsjt_rust_ranking::band_picture as rp;
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
@@ -316,52 +316,6 @@ fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_l
 
     unanswered(&mut b);
     b.assert_not_started();
-}
-
-fn finish_rrr(b: &mut Bench, period: i64) {
-    let sent_message = Message {
-        content: format!("{HIS} {OWN} RRR"),
-        frequency_hz: b.values.borrow().tx_offset_hz,
-        period_start_ms: T0 + period,
-        snr_db: None,
-    };
-    b.tell(|q| q.transmission_completed(TransmissionCompleted { sent_message }));
-}
-
-// A late finish from an interrupted RRR must not put an unfinished QSO in the log.
-// Proves: TC-010-051
-#[test]
-fn only_a_whole_rrr_of_the_running_qso_can_log_at_halt() {
-    let mut b = Bench::in_state(State::Rogers);
-    let first = b.transmit();
-    b.halt();
-    assert_eq!(ended(&b.take()), [false]);
-    b.call(to_me("R-12"));
-    finish_rrr(&mut b, first);
-    b.halt();
-    assert_eq!(ended(&b.take()), [false]);
-    assert!(b.log.borrow().records().is_empty());
-
-    b.call(to_me("R-12"));
-    let sent = b.transmit();
-    finish_rrr(&mut b, sent);
-    assert!(b.log.borrow().records().is_empty());
-    b.halt();
-    let calls = b.take();
-    assert_eq!(ended(&calls), [true]);
-    assert_eq!(completed(&calls).len(), 1);
-    assert_eq!(b.log.borrow().records().len(), 1);
-    assert!(b.qso.left().is_none());
-    b.call(to_me("R-12"));
-    assert!(!b.active());
-    assert!(b.qso.a_priori_context().qso_active);
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RRR"));
-    b.transmit();
-    b.assert_not_started();
-    let calls = b.take();
-    assert!(completed(&calls).is_empty());
-    assert!(ends(&calls).is_empty());
-    assert_eq!(b.log.borrow().records().len(), 1);
 }
 
 // Working the station logged last again must notify the controls without duplicating the record.

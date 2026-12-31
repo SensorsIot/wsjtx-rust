@@ -106,7 +106,6 @@ enum Item {
     TxOffsetByAuto(SetTxOffset),
     // To the QSO.
     TransmissionStarted(qso::TransmissionStarted),
-    TransmissionCompleted(qso::TransmissionCompleted),
     HaltQso,
     // To Auto.
     QsoEnded(QSOEnded),
@@ -195,9 +194,6 @@ impl wsjt_rust_radiocontroller::ShackSeam for Ends {
 impl wsjt_rust_transmit::QsoSeam for Ends {
     fn transmission_started(&mut self, started: qso::TransmissionStarted) {
         self.give(Item::TransmissionStarted(started));
-    }
-    fn transmission_completed(&mut self, completed: qso::TransmissionCompleted) {
-        self.give(Item::TransmissionCompleted(completed));
     }
 }
 
@@ -759,9 +755,6 @@ impl Station {
                 }
                 self.at_qso(|q| q.transmission_started(started));
             }
-            Item::TransmissionCompleted(completed) => {
-                self.at_qso(|q| q.transmission_completed(completed));
-            }
             Item::HaltQso => self.at_qso(|q| q.halt_qso(qso::HaltQSO)),
             Item::QsoEnded(ended) => self.at_auto(|auto| auto.qso_ended(ended)),
             Item::Changed(value) => self.station_value(value),
@@ -951,7 +944,7 @@ impl Station {
         let said = sent.rsplit(' ').next().unwrap_or_default();
         match said {
             "" | "73" => standard("CQ", HIS, "FN42"),
-            "RRR" | "RR73" => standard(OWN, HIS, "73"),
+            "RR73" => standard(OWN, HIS, "73"),
             _ if said.starts_with("R-") || said.starts_with("R+") => standard(OWN, HIS, "RR73"),
             _ if said.starts_with(['-', '+']) => standard(OWN, HIS, "R-09"),
             _ => standard(OWN, HIS, "-08"),

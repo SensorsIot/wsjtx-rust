@@ -51,14 +51,14 @@ package WsjtRustTransmitRequirements {
              while Auto is on.
              At AudioStarted the QSO gets one TransmissionStarted and Rx Frequency gets
              the same Message with the packed text, Tx offset, period start and no SNR.
-             After that start, AudioEnded releases the transmitter and gives the QSO one
-             TransmissionCompleted with that Message. The radio thread delivers pending
-             AudioEnded before transmit enforces the release deadline, even in a late round.
+             After that start, AudioEnded releases the transmitter. The radio thread delivers
+             pending AudioEnded before transmit enforces the release deadline, even in a late
+             round.
              The release deadline follows elapsed time from waveform handoff and stands
              even if AudioStarted is late or missing. At expiry transmit halts the audio
              and releases the transmitter.
              A TransmitterRefused stops message audio at once and gives notApproved if
-             audio has yet to start. Neither refusal nor timeout gives a completion. */
+             audio has yet to start. */
         require 'CL-009-02' { in :>> transmit = transmit; }
         require 'CL-009-10' { in :>> transmit = transmit; }
         require 'CL-009-01' { in :>> transmit = transmit; }
@@ -69,7 +69,7 @@ package WsjtRustTransmitRequirements {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* At each false transmitAllowed, even a repeated one, transmit MUST send
              HaltAudio and ReleaseTransmitter with atHalt true at once, even when idle.
-             This cancels a pending or running transmission or Tune without a QSO completion.
+             This cancels a pending or running transmission or Tune.
              No request for the transmitter goes out while permission is absent. */
         @BuildStatus { build = BuildProgress::built; }
     }

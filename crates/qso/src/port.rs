@@ -163,12 +163,6 @@ pub struct TransmissionStarted {
     pub sent_message: Message,
 }
 
-/// A transmission has gone out to its end, with the message of its TransmissionStarted.
-#[derive(Debug, Clone, PartialEq)]
-pub struct TransmissionCompleted {
-    pub sent_message: Message,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetTxOffset {
     /// frequency.

@@ -18,8 +18,8 @@ use wsjt_rust_auto::*;
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_manualselector as ms;
 use wsjt_rust_qso::{
-    CallStation, Leaving, Message, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
-    StartRefused, TransmissionCompleted,
+    CallStation, Leaving, QSOCounts, QSOEnd, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
+    StartRefused,
 };
 use wsjt_rust_ranking as rk;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -537,21 +537,6 @@ impl Bench {
     /// The transmission of this text starts in the period that starts at `start`.
     pub fn transmission_starts(&mut self, text: &str, start: i64) {
         self.shack.borrow_mut().transmit_of(text, start);
-        self.hand_on();
-    }
-
-    /// The transmission of this text has gone out to its end.
-    pub fn transmission_ends(&mut self, text: &str, start: i64) {
-        let sent_message = Message {
-            content: text.into(),
-            frequency_hz: self.around.of_shack(|v| v.tx_offset_hz),
-            period_start_ms: T0 + start,
-            snr_db: None,
-        };
-        let completed = TransmissionCompleted { sent_message };
-        let mut shack = self.shack.borrow_mut();
-        shack.tell(|q| q.transmission_completed(completed));
-        drop(shack);
         self.hand_on();
     }
 

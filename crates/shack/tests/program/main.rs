@@ -32,7 +32,6 @@ mod tc_009_029_breaks_in_the_journal;
 mod tc_010_030_courses;
 mod tc_010_031_endings;
 mod tc_010_042_late_repeat;
-mod tc_010_045_logged_after_rrr;
 mod tc_010_049_late_message;
 mod tc_010_056_courses;
 mod tc_039_062_courses;

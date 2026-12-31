@@ -120,18 +120,18 @@ fn handoff_fixes_the_message_and_an_end_waiting_before_timeout_counts_once() {
         b.take(),
         [Call::Started(sent.clone()), Call::Sent(sent.clone())]
     );
-    assert_eq!(b.journal(), [Entry::Sent(sent.clone())]);
+    assert_eq!(b.journal(), [Entry::Sent(sent)]);
     b.pass(14_000);
     b.tell(|t| t.audio_ended(AudioEnded));
     b.tell(|t| t.audio_ended(AudioEnded));
-    assert_eq!(b.take(), [RELEASE, Call::Completed(sent)]);
+    assert_eq!(b.take(), [RELEASE]);
     assert_eq!(b.journal(), [ended(ForMessage, RanToEnd)]);
     assert!(!b.transmit.on_air());
 }
 
-// While the station listens for what can end its QSO (his 73, or the answer to its last call), no
-// other station of the shack may transmit over it, and its own transmitter must stay off until it is
-// known what to send.
+// While the station listens for what can end its QSO (the Fox's RR73, or the answer to its last call),
+// no other station of the shack may transmit over it, and its own transmitter must stay off until it
+// is known what to send.
 // Proves: TC-111-024
 #[test]
 fn a_message_withdrawn_while_the_end_is_pending_keeps_the_need_and_asks_for_nothing() {
@@ -145,8 +145,9 @@ fn a_message_withdrawn_while_the_end_is_pending_keeps_the_need_and_asks_for_noth
         "what is on the air goes out to its end"
     );
     b.tell(|t| t.audio_ended(AudioEnded));
-    assert!(
-        matches!(b.take().as_slice(), [RELEASE, Call::Completed(_)]),
+    assert_eq!(
+        b.take(),
+        [RELEASE],
         "the transmission ends as every other, and the need stays"
     );
     assert_eq!(b.journal(), [ended(ForMessage, RanToEnd)]);
@@ -197,13 +198,10 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
         period_start_ms: T0,
         snr_db: None,
     };
-    assert_eq!(
-        b.take(),
-        [Call::Started(sent.clone()), Call::Sent(sent.clone())]
-    );
+    assert_eq!(b.take(), [Call::Started(sent.clone()), Call::Sent(sent)]);
     b.to(13_140);
     b.tell(|t| t.audio_ended(AudioEnded));
-    assert_eq!(b.take(), [RELEASE, Call::Completed(sent)]);
+    assert_eq!(b.take(), [RELEASE]);
     b.to(30_000);
     assert_eq!(b.take_course(), [request(HIGHEST_HZ as f64)]);
 }
@@ -346,7 +344,7 @@ fn a_halt_discards_pending_audio_and_late_callbacks() {
     );
 }
 
-// A fault must stop a playing message immediately and never let the QSO count it as complete.
+// A fault must stop a playing message immediately, and the operator must see its reason.
 // Proves: TC-111-024
 #[test]
 fn refusal_before_and_after_the_first_sample_has_distinct_consequences() {
@@ -429,10 +427,11 @@ fn late_approval_and_clock_changes_cannot_extend_either_release_deadline() {
     }
 }
 
-// A halt during playback must cut the call immediately so the QSO cannot log an unfinished reply.
+// A halt during playback must cut the message at once and count as a halt, also when the end of its
+// audio is told afterwards; the station must be able to transmit again in its next own period.
 // Proves: TC-111-024
 #[test]
-fn a_halt_during_playback_cannot_become_a_completion() {
+fn a_halt_during_playback_cuts_the_message_and_the_late_end_of_its_audio_changes_nothing() {
     let mut b = Bench::on_the_air(Ft8);
     assert!(matches!(
         b.take().as_slice(),

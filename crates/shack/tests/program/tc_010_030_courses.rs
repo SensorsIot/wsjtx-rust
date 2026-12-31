@@ -1,26 +1,36 @@
 //! TC-010-030 'After an end only the operator's double-click starts, with Auto on a repeat is
-//! answered, and a 73 in free text completes a QSO': its courses, on the assembled program with
-//! TestFakes at the OutsideThings and the test's clock. What holds in every course,
-//! `common::course` checks at each step.
+//! answered, a 73 in free text counts as his 73, and a QSO after a CQ is the same in FT8 and FT4':
+//! its courses, on the assembled program with TestFakes at the OutsideThings and the test's clock.
+//! What holds in every course, `common::course` checks at each step: a record comes only after the
+//! test has told it by `logs`, which so stands directly before what completes the QSO.
 
 use wsjt_rust_qso::{LeaveReason, StartRefusal};
 use wsjt_rust_ranking::band_picture::MessageFamily;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{LeaveMode, OperatingMode};
+use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationValue, StationValueName};
 
 use crate::common::adif::field;
 use crate::common::course::{Course, Other, OTHER_HZ, OTHER_SNR_DB};
-use crate::common::program::{period_ms, RadioSetup, Start, OTHER};
+use crate::common::program::{period_ms, RadioSetup, Start, OTHER, STEP_MS};
 use crate::common::signal::signal;
 use crate::common::TestFolder;
 use crate::tc_039_062_courses::{
     given_up, leaves_after_four_calls, leaves_who_works_another, left_for, works_four_others,
 };
 
+const RR73: &str = "W9XYZ K1ABC RR73";
+
 fn started(folder: &TestFolder) -> Course {
+    started_in(folder, OperatingMode::Ft4)
+}
+
+fn started_in(folder: &TestFolder, mode: OperatingMode) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
-    Course::start(&start, OperatingMode::Ft4)
+    let course = Course::start(&start, mode);
+    assert!(!course.program.auto_on(A), "inconclusive: Auto is off");
+    course
 }
 
 /// leaveCalls of the operating strategy selected, whose LeaveMode is calls.
@@ -132,27 +142,45 @@ fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
     course.ends();
 }
 
-// A repeated message after logging needs a bounded reply so it cannot tie up the transmitter.
-// Proves: TC-010-030
-#[test]
-fn repeats_after_the_logged_qso_are_answered_at_the_double_click_or_by_auto_and_only_so_often() {
-    let folder = TestFolder::new();
-    let mut course = started(&folder);
-    let answers = leave_calls(&course);
+/// He answers the shack's CQ, and the operator works him up to his R and signal report: RR73 comes
+/// next.
+#[track_caller]
+fn works_him_after_a_cq(course: &mut Course) {
+    course.starts_cq();
+    course.sends("CQ K1ABC FN42");
     course.hears("K1ABC W9XYZ EN37");
     course.double_clicks("K1ABC W9XYZ EN37");
     let report = course.report_for("K1ABC W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC {report}"));
     course.hears("K1ABC W9XYZ R-10");
+}
+
+/// The RR73 goes out, and as it starts the QSO is logged and the operator is free for the next
+/// caller.
+#[track_caller]
+fn completes_with_the_start_of_rr73(course: &mut Course) {
     course.logs(OTHER);
-    course.sends("W9XYZ K1ABC RR73");
+    course.begins(RR73);
+    course.run_until("the QSO logged as RR73 starts", 5 * STEP_MS, |p| {
+        course.records().len() == 1 && p.other_callsign(A).is_none()
+    });
+    course.transmission_ends();
+}
+
+/// The same QSO in either mode: after the CQ to its record, and what his repeats bring.
+fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
+    let folder = TestFolder::new();
+    let mut course = started_in(&folder, mode);
+    let answers = leave_calls(&course);
+    works_him_after_a_cq(&mut course);
+    completes_with_the_start_of_rr73(&mut course);
 
     // Auto off: nothing before the double-click, and RR73 once at it.
     course.hears("K1ABC W9XYZ R-10");
     course.sends_nothing(1);
     course.hears("K1ABC W9XYZ R-10");
     course.double_clicks("K1ABC W9XYZ R-10");
-    course.sends("W9XYZ K1ABC RR73");
+    course.sends(RR73);
     course.sends_nothing(1);
 
     // Auto on: once for each repeat; the one lost sets nothing back.
@@ -160,7 +188,7 @@ fn repeats_after_the_logged_qso_are_answered_at_the_double_click_or_by_auto_and_
     course.sends_nothing(1);
     for answer in 1..answers {
         course.hears("K1ABC W9XYZ R-10");
-        course.sends("W9XYZ K1ABC RR73");
+        course.sends(RR73);
         if answer == 1 {
             course.sends_nothing(1);
         }
@@ -181,6 +209,53 @@ fn repeats_after_the_logged_qso_are_answered_at_the_double_click_or_by_auto_and_
         _ => None,
     };
     assert_eq!(refused, Some(StartRefusal::AlreadyLogged), "{answer:?}");
+    assert_eq!(course.records().len(), 1, "logged once");
+    course.ends();
+}
+
+/// The QSO after a CQ must be in the log as soon as RR73 starts, and the operator free for the next
+/// caller. The answers to his repeats are bounded, or they would tie up the transmitter; none may
+/// give a false second QSO, which goes to LoTW.
+// Proves: TC-010-030
+#[test]
+fn in_ft8_a_qso_after_a_cq_is_logged_at_rr73_and_his_repeats_are_answered_only_so_often() {
+    is_logged_at_rr73_and_his_repeats_are_answered(OperatingMode::Ft8);
+}
+
+/// The same in FT4, with the same messages in the same order.
+// Proves: TC-010-030
+#[test]
+fn in_ft4_a_qso_after_a_cq_is_logged_at_rr73_and_his_repeats_are_answered_only_so_often() {
+    is_logged_at_rr73_and_his_repeats_are_answered(OperatingMode::Ft4);
+}
+
+/// On a slow PC his 73 is decoded only after the next own period has begun. The QSO is over by then:
+/// the relays of the radio and the amplifier must not switch for nothing, and it is logged once.
+// Proves: TC-010-030
+#[test]
+fn in_ft8_his_late_73_after_rr73_does_not_key_the_radio_and_gives_no_second_record() {
+    /// After the start of the own period and before its audio delay.
+    const LATE_MS: i64 = 100;
+    const HIS_73: &str = "K1ABC W9XYZ 73";
+
+    let folder = TestFolder::new();
+    let mut course = started_in(&folder, OperatingMode::Ft8);
+    works_him_after_a_cq(&mut course);
+    completes_with_the_start_of_rr73(&mut course);
+
+    let his_73 = signal(HIS_73, OTHER_HZ).snr(OTHER_SNR_DB);
+    let own_period = course.decoded_late(&[his_73], LATE_MS);
+    course.run_until("his 73 decoded", 5 * STEP_MS, |p| {
+        p.heard(A, HIS_73).is_some()
+    });
+    let since_ms = course.program.clock.now() - own_period;
+    assert!(
+        since_ms < start_window::FT8_AUDIO_DELAY_MS,
+        "inconclusive: his 73 counted only {since_ms} ms after the start of the own period"
+    );
+    course.sends_nothing(1);
+    course.keyed_for_the_messages_only();
+    assert_eq!(course.records().len(), 1, "logged once");
     course.ends();
 }
 
@@ -206,20 +281,19 @@ fn hears_free_text(course: &Course, text: &str, hz: f64) {
     assert_eq!(family, Some(MessageFamily::FreeText), "inconclusive");
 }
 
-/// Many operators end a QSO with a text such as `TNX BOB 73`, which names no callsign. It must
-/// complete the QSO, or it is missing in the log; a text of someone else, one that only looks like
-/// a 73, and one that comes before the reports are exchanged must log nothing.
+/// Many operators end a QSO with a text such as `TNX BOB 73`, which names no callsign. After our R
+/// and signal report it must bring him our 73 and the QSO into the log, or it is missing there; a
+/// text of someone else, one that only looks like a 73, and one that comes before his signal report
+/// must change nothing.
 // Proves: TC-010-030
 #[test]
-fn a_73_in_free_text_on_the_rx_offset_after_the_rrr_logs_the_qso_and_no_other_free_text_does() {
+fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_gets_our_73_and_no_other_text_does() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
-    let mut course = Course::start(&start, OperatingMode::Ft8);
-    assert!(!course.program.auto_on(A), "inconclusive: Auto is off");
-    course.hears("K1ABC W9XYZ EN37");
-    course.double_clicks("K1ABC W9XYZ EN37");
-    let report = format!("W9XYZ K1ABC {}", course.report_for("K1ABC W9XYZ EN37"));
-    course.sends(&report);
+    let mut course = started_in(&folder, OperatingMode::Ft8);
+    course.hears("CQ W9XYZ EN37");
+    course.double_clicks("CQ W9XYZ EN37");
+    let report = format!("W9XYZ K1ABC R{}", course.report_for("CQ W9XYZ EN37"));
+    course.sends("W9XYZ K1ABC FN42");
 
     let (rx_hz, tx_hz) = offsets(&course);
     let far_hz = 2400.0;
@@ -228,22 +302,23 @@ fn a_73_in_free_text_on_the_rx_offset_after_the_rrr_logs_the_qso_and_no_other_fr
         assert!(apart >= 100.0, "inconclusive: {one} Hz is near {other} Hz");
     }
 
-    // Before his R and signal report: the report goes on.
+    // Before his signal report: the call goes on.
     hears_free_text(&course, "TNX BOB 73", rx_hz);
-    course.sends(&report);
+    course.sends("W9XYZ K1ABC FN42");
 
-    let rrr = "W9XYZ K1ABC RRR";
-    course.hears("K1ABC W9XYZ R-10");
-    course.sends(rrr);
-    // Far from both offsets, then on the Rx offset with 73 only inside a longer word: RRR goes on.
+    course.hears("K1ABC W9XYZ -10");
+    course.sends(&report);
+    // Far from both offsets, then on the Rx offset with 73 only inside a longer word: the R and
+    // signal report goes on.
     hears_free_text(&course, "TNX BOB 73", far_hz);
-    course.sends(rrr);
+    course.sends(&report);
     hears_free_text(&course, "TNX BOB 1973", rx_hz);
-    course.sends(rrr);
+    course.sends(&report);
     assert_eq!(offsets(&course), (rx_hz, tx_hz), "the offsets stayed");
 
-    course.logs(OTHER);
     hears_free_text(&course, "TNX BOB 73", rx_hz);
+    course.logs(OTHER);
+    course.sends("W9XYZ K1ABC 73");
     course.sends_nothing(1);
     assert_eq!(course.records().len(), 1, "logged once");
     course.ends();

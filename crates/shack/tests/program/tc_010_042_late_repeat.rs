@@ -18,15 +18,14 @@ fn a_repeat_more_than_30_minutes_after_the_logged_qso_is_answered_at_the_double_
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut course = Course::start(&start, OperatingMode::Ft8);
-    // In FT8 Tx4 is RRR, and his 73 after it completes the QSO ('CL-010-12', 'CL-010-02').
-    let tx4 = "W9XYZ K1ABC RRR";
+    let rr73 = "W9XYZ K1ABC RR73";
     course.hears("K1ABC W9XYZ EN37");
     course.double_clicks("K1ABC W9XYZ EN37");
     let report = course.report_for("K1ABC W9XYZ EN37");
     course.sends(&format!("W9XYZ K1ABC {report}"));
     course.hears("K1ABC W9XYZ R-10");
-    course.sends(tx4);
     course.logs(OTHER);
+    course.sends(rr73);
     course.hears("K1ABC W9XYZ 73");
     course.sends_nothing(1);
     assert_eq!(course.records().len(), 1, "logged");
@@ -34,6 +33,6 @@ fn a_repeat_more_than_30_minutes_after_the_logged_qso_is_answered_at_the_double_
     course.run(MORE_THAN_30_MINUTES_MS);
     course.hears("K1ABC W9XYZ R-10");
     course.double_clicks("K1ABC W9XYZ R-10");
-    course.sends(tx4);
+    course.sends(rr73);
     course.ends();
 }
