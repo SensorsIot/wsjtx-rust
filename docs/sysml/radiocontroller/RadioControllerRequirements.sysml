@@ -458,7 +458,7 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-008-012'>
-    'The attenuator and the preamp follow the radio and never cost the link'
+    'The attenuator and the preamp follow the radio, and a missing answer never costs the link'
     {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-22'; }
