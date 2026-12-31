@@ -80,7 +80,8 @@ package WsjtRustAutoRequirements {
         doc /* For its own choice while idle, Auto MUST use the decoded message of the first
              RankedMessage if that row has a rank. A refusal gives no second choice from that
              list. While a WaitReason applies, Auto starts nothing by its own choice and suspends
-             the CQ wait and pause.
+             the CQ wait and pause; under offBand alone it still calls the group of 'CL-039-40',
+             when idle, during a CQ and during a QSO.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period
@@ -88,7 +89,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -137,7 +138,7 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* With a contest selected, Auto MUST report noQSOExchange if the required QSO exchange
              is missing or unusable and no earlier WaitReason applies. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
@@ -145,8 +146,9 @@ package WsjtRustAutoRequirements {
         doc /* Outside the Hound, when the QSO's station brought nothing new (QSOCounts::nothingNew)
              and the first RankedMessage is of the group of 'CL-039-40' (its resultKind is
              callsOwnCallsign), Auto MUST request CallStation for its sender, also where the
-             present station has answered, is stronger or was chosen by the operator. A WaitReason
-             holds this back. The switch does not count as giving up the station. */
+             present station has answered, is stronger or was chosen by the operator. Which
+             WaitReason holds this back stands in 'CL-039-05'. The switch does not count as giving
+             up the station. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 

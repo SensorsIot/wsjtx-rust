@@ -118,9 +118,9 @@ package WsjtRustAuto {
         enum activitySet {
             doc /* A special activity without a selected contest. */
         }
+        enum noQSOExchange;
         enum offBand {
             doc /* Ranking marked the last new complete list off band. */
         }
-        enum noQSOExchange;
     }
 }

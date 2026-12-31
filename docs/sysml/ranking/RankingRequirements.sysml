@@ -80,8 +80,9 @@ package WsjtRustRankingRequirements {
              station a message without one of these. From that period the general rules of rank
              apply again ('CL-097-02', 'CL-063-04'). This withholding has no end by time and is not
              among retryPauses.
-             Neither holds for the group of 'CL-039-40'. The controls get the running pauses and
-             their end times. */
+             Neither holds for the message a waiting caller waits with ('CL-010-55') nor, under the
+             Hound, for a message to the shack other than RR73 and 73. The controls get the running
+             pauses and their end times. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -90,8 +91,8 @@ package WsjtRustRankingRequirements {
         doc /* Ranking MUST put after the group of 'CL-039-40' the wanted stations, then other
              candidates and finally messages without a rank. Among the wanted stations, among the
              other candidates and among unranked messages with a sender, the operating strategy's
-             criteria apply in the order set, with messageNumber deciding ties. Messages without a
-             sender follow in decoding order. */
+             criteria apply in the order set, with the lower messageNumber deciding ties. Messages
+             without a sender follow in decoding order. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-039-10' { in :>> ranking = ranking; }
@@ -107,13 +108,14 @@ package WsjtRustRankingRequirements {
              operating strategy and under a contest, each once with the message he waits with,
              also where that is of an earlier period, and each with a rank and the resultKind
              callsOwnCallsign.
-             Among themselves they stand in the order of 'CL-097-03' or, under a contest, of
-             'CL-063-04', the wanted ones first ('CL-124-02'). What makes the selection leave a
-             station out (its filters with the minimum SNR, its bands, a duplicate QSO) and being
-             the station logged last leave out no caller, and that order alone gives his place.
+             Among themselves they stand in the order of 'CL-124-02' and then of 'CL-097-03' or,
+             under a contest, of 'CL-063-04'. Whatever makes the selection leave a station out,
+             such as a filter, the minimum SNR, a QSO worked before, its bands or a duplicate QSO,
+             and being the station logged last leave out no caller, and that order alone gives his
+             place.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
-             eligible messages of the period to the shack other than RR73 and 73 form this
-             group. */
+             eligible messages of the period to the shack other than RR73 and 73 form this group;
+             what is said here of a caller holds for their senders. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
