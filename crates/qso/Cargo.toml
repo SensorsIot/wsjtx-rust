@@ -23,7 +23,4 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 
 # What the code (inputs) and the tests read beside the crates this one depends on.
 [package.metadata.harness]
-test_inputs = [
-    "crates/auto/tests/with_qso/of_ranking.rs",
-    "crates/transmit/tests/common/around_receive.rs",
-]
+test_inputs = ["crates/transmit/tests/common/around_receive.rs"]
