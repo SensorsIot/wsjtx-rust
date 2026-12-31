@@ -1325,7 +1325,7 @@ package WsjtRustSettings {
             doc /* true: with either LeaveMode the QSO also gives up a station that has yet to
                    answer as soon as he begins with a station he was not working before
                    ('CL-010-45'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute moveEveryHeard : Integer {
             doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset, 0 for no move, and

@@ -103,7 +103,7 @@ package WsjtRustQSO {
         attribute nextMessage : String[0..1] {
             doc /* The message the QSO will send next, for the controls and the station status:
                    present also while giveUpPending is true, else equal to messageToSend. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         bind haltQSOPort.messageToSend = nextMessage;
         bind haltQSOPort.otherCallsign = aPrioriContext.otherCallsign;
@@ -369,7 +369,7 @@ package WsjtRustQSO {
         }
         enum worksAnother {
             doc /* He began with another station. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 

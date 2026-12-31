@@ -46,7 +46,7 @@ package WsjtRustRanking {
         attribute left : Leaving[0..1] {
             doc /* The QSO gives the station it gave up last and the reason, which decides how long
                    ranking withholds his rank ('CL-097-15'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute keptCallsigns : KeptCallsign[0..*] {
             doc /* The QSO supplies resumable stations and the station logged last ('CL-010-34',

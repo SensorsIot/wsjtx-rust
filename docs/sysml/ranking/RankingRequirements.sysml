@@ -81,7 +81,7 @@ package WsjtRustRankingRequirements {
              ended QSO, a message from its last period or earlier is no new call. During the pause
              a repeat of the last kind sent to the shack in that QSO is no call either, except
              where the count of answers decides. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-03'> 'Ordered by the operating strategy\'s criteria' {
@@ -233,7 +233,7 @@ package WsjtRustRankingRequirements {
              wantedList entry ceases to give priority to a matching callsign when the shack log
              holds a QSO with it ending at or after addedUTCMs on any band or in any
              OperatingMode, using the start if the end is missing or unreadable. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
