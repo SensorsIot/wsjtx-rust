@@ -217,8 +217,8 @@ It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the 
   where he may.
 - **Back at Auto:** who is called and why, the progress, how many QSOs are done, who was given up and why, waits and faults.
 - **Left:** one ranked receive period. A new one replaces the previous one; the last one stays through our transmission. A period
-  without a decode looks different from one in which we transmitted. Whoever called us and has no answer yet stands on top, the
-  strongest first, also from an earlier period. A click counts for the callsign he clicked, also when the
+  without a decode looks different from one in which we transmitted. Whoever called us and has no answer yet stands on top, in
+  the order of the ranking, also from an earlier period. A click counts for the callsign he clicked, also when the
   list has moved since.
 - **Right, the history:** our transmissions, what we received, the other station's messages also when they go to somebody else, and
   decodes on an Rx offset he chose. Each QSO stands apart from the next and keeps its exchange and its outcome: logged, given
@@ -244,8 +244,8 @@ looked at. A sends its report again: it now waits among the callers and gets its
 
 - **What he is after:** mostly DX and what his awards still lack. A country never worked and one worked but not confirmed are worth nearly the
   same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
-- **Order:** a station that calls us comes first, of several the strongest. Then the ranking of the selected strategy or contest decides, in manual and in Auto
-  alike, and it also says when a station is given up. One missed decode is no reason to give up while nobody else calls.
+- **Order:** a station that calls us comes first. The ranking of the selected strategy or contest decides, among those who call and
+  among all others, in manual and in Auto alike, and it also says when a station is given up. One missed decode is no reason to give up while nobody else calls.
 - **A station that falls silent** gives way to one that calls us, also after it has answered. Nobody who called is forgotten.
 - **A QSO is complete** when both have the report and one side has confirmed it. It is then logged, once only; a repeated
   message is answered again and makes no new QSO.
