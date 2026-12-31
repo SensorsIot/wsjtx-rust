@@ -33,8 +33,8 @@ use wsjt_rust_radiocontroller::{
     ExchangeTimes, FlexCommand, FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter,
     HamlibAnswer, HamlibExchange, NamedAudioEndpoints, RadioController, RadioControllerSeams,
     RadioControllerSettings, RadioLinkLine, RadioLinkLogSeam, RadioNotReady, ReceiveSeam,
-    SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation,
-    StationValues, TransmitSeam, TransmitterTwinValues,
+    SetAttenuator, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues,
+    SplitOperation, StationValues, TransmitSeam, TransmitterTwinValues,
 };
 use wsjt_rust_settings::{
     Activity, OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -842,6 +842,12 @@ impl World {
             dial_frequency_hz: dial_hz.map(|hz| hz as i64),
         };
         self.rc.choose_band(letter, choose_band);
+        self.pump();
+    }
+
+    /// The operator asks for the attenuator on or off.
+    pub fn set_attenuator(&mut self, letter: StationLetter, on: bool) {
+        self.rc.set_attenuator(letter, SetAttenuator { on });
         self.pump();
     }
 

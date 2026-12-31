@@ -23,6 +23,7 @@ mod tc_000_020_courses;
 mod tc_000_022_courses;
 mod tc_000_023_courses;
 mod tc_000_024_courses;
+mod tc_000_025_courses;
 mod tc_003_links;
 mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;

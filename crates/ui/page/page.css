@@ -640,9 +640,14 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
 }
 
 /* A state of its own, such as the red of an SWR fault on Tune, keeps its colour. */
-.controls .buttons button[aria-pressed="true"]:not([data-state]) {
+.controls > .row button[aria-pressed="true"]:not([data-state]) {
   background: var(--on);
   color: var(--on-text);
+}
+
+/* As wide on as off, so that a press moves nothing beside it. */
+.selectors button {
+  min-width: 7em;
 }
 
 .radio-sign,

@@ -8,7 +8,9 @@ use crate::port::{
 };
 use wsjt_rust_auto::DropNextStation;
 use wsjt_rust_qso::{HaltQSO, MoveToFreeSlot, MoveToRxOffset, SetTxOffset, StartCQ};
-use wsjt_rust_radiocontroller::{ChooseBand, SetAudioDrive, SetTxPower, SliceLostAnswer};
+use wsjt_rust_radiocontroller::{
+    ChooseBand, SetAttenuator, SetAudioDrive, SetTxPower, SliceLostAnswer,
+};
 use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::{
@@ -379,6 +381,12 @@ pub(super) fn station_act(
             StationAct::ChooseBand(ChooseBand {
                 band: body.must("band")?,
                 dial_frequency_hz: body.may("dial_frequency")?,
+            })
+        }
+        StationActName::SetAttenuator => {
+            let mut body = Body::of(given, &["on"])?;
+            StationAct::SetAttenuator(SetAttenuator {
+                on: body.must("on")?,
             })
         }
     })

@@ -97,6 +97,8 @@ pub enum HamlibExchange {
     ReadMeter(Meter),
     /// `rig_get_level` of RIG_LEVEL_ATT.
     ReadAttenuator,
+    /// `rig_set_level` of RIG_LEVEL_ATT, in whole dB; 0 switches it off.
+    SetAttenuator(i64),
     /// `rig_get_level` of RIG_LEVEL_PREAMP. Hamlib gives the preamp in dB; its number at the radio
     /// is the place of these dB in `preamp` of the model's `rig_caps`, from 1. Of dB that are not in
     /// that list the exchange fails with Protocol.
@@ -130,6 +132,9 @@ pub struct RigCapabilities {
     pub tx_range_lists: [Vec<FrequencyRange>; 2],
     /// Its PTT type is RIG_PTT_RIG_MICDATA: Hamlib keys the microphone and the data input.
     pub ptt_mic_and_data: bool,
+    /// The smallest value above 0 in `attenuator` of its `rig_caps`, in whole dB; none where that
+    /// list is empty.
+    pub smallest_attenuator_db: Option<i64>,
 }
 
 /// The answer of an exchange that succeeded.

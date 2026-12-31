@@ -22,7 +22,8 @@ enum Job {
     Meters,
     Check,
     Slices,
-    /// The question for a value that is only read, by its place in cat::ONLY_READ.
+    Attenuator,
+    /// The question for a value, by its place in cat::ASKED_BESIDE_POLLS.
     Question(usize),
     Poll,
 }
@@ -63,6 +64,10 @@ impl Core {
         if self.slices_to_keep() {
             return Some(Job::Slices);
         }
+        // Behind the key, so that a press at the attenuator does not delay a transmission.
+        if self.attenuator_due() {
+            return Some(Job::Attenuator);
+        }
         // Ahead of the poll: on a slow radio the next poll is due when one ends.
         if let Some(place) = self.next_question() {
             return Some(Job::Question(place));
@@ -91,7 +96,8 @@ impl Link {
                 Some(Job::Meters) => self.read_meters().await,
                 Some(Job::Check) => self.check().await,
                 Some(Job::Slices) => self.keep_slices().await,
-                Some(Job::Question(place)) => self.ask_only_read(place).await,
+                Some(Job::Attenuator) => self.switch_attenuator().await,
+                Some(Job::Question(place)) => self.ask_beside_polls(place).await,
                 Some(Job::Poll) => self.poll(By::Key).await,
             };
             if let Err(stop @ (Stop::Closing | Stop::Lost)) = end {

@@ -122,6 +122,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const shackValue = (name) => shack?.values.get(name);
   const isAuto = () => value("auto_on") === true;
   const callsCq = () => value("calls_cq") === true;
+  const isAttenuated = () => value("actual_attenuator_db") > 0;
   const presses = countPresses(document);
   ui.wsjtRustIsWaiting = asking.isWaiting;
   ui.wsjtRustDrop = asking.drop;
@@ -236,8 +237,17 @@ export function buildStationUI(place, letter, act, now, page) {
   });
   const dial = el("span", { class: "dial mono", "data-value": "actual_dial_frequency" });
   setHelp(dial, "The dial frequency the slice has.");
-  const attenuator = el("span", { class: "radio-sign", "data-value": "actual_attenuator_db", hidden: true });
-  setHelp(attenuator, "The attenuator is on at the radio: it weakens all received signals by this much.");
+  // Never disabled, also not by Auto: it changes no message and no transmission ('CL-008-23').
+  const attenuator = button(
+    document,
+    RADIO_SIGNS.ATTENUATOR,
+    "Switches the attenuator of the radio on or off; during a transmission, at its end. While it is on, the button is filled and shows by how much it weakens all received signals.",
+    { "data-act": "set_attenuator", "data-value": "actual_attenuator_db", "aria-pressed": "false", hidden: true },
+    async () => {
+      const answer = await changeValue("attenuator", "set_attenuator", { on: !isAttenuated() });
+      if (answer.taken && !answer.isHidden) asking.follow(attenuatorRefusalText);
+    },
+  );
   const preamp = el("span", { class: "radio-sign", "data-value": "actual_preamp", hidden: true });
   setHelp(preamp, "This preamp is on at the radio: it strengthens all received signals.");
   const strategySelect = select(
@@ -706,6 +716,11 @@ export function buildStationUI(place, letter, act, now, page) {
     return refusal ? words("band_refusal", refusal) : "";
   }
 
+  function attenuatorRefusalText() {
+    const refusal = value("attenuator_refusal");
+    return refusal ? words("attenuator_refusal", refusal) : "";
+  }
+
   function showBand() {
     const entries = bandEntries();
     const choices = entries.map(({ text }) => ({ value: text, text }));
@@ -914,11 +929,21 @@ export function buildStationUI(place, letter, act, now, page) {
     setMark(periodBar, "data-state", value("on_air") === true ? "red" : "green");
   }
 
-  /** A sign shows only while what it names is on: neither off nor a missing value has a mark. */
-  function showSign(sign, text, given) {
-    const isOn = Number.isFinite(given) && given > 0;
-    sign.hidden = !isOn;
-    setText(sign, isOn ? filled(text, given) : "");
+  /** The button is there only while the radio tells its attenuator. */
+  function showAttenuator() {
+    const db = value("actual_attenuator_db");
+    const isOn = isAttenuated();
+    attenuator.hidden = !Number.isFinite(db);
+    setMark(attenuator, "aria-pressed", isOn ? "true" : "false");
+    setText(attenuator, isOn ? filled(RADIO_SIGNS.ATTENUATOR_ON, db) : RADIO_SIGNS.ATTENUATOR);
+  }
+
+  /** The sign shows only while a preamp is on: neither off nor a missing value has a mark. */
+  function showPreamp() {
+    const number = value("actual_preamp");
+    const isOn = Number.isFinite(number) && number > 0;
+    preamp.hidden = !isOn;
+    setText(preamp, isOn ? filled(RADIO_SIGNS.PREAMP, number) : "");
   }
 
   function showReadiness() {
@@ -927,8 +952,8 @@ export function buildStationUI(place, letter, act, now, page) {
     if (dialHz === null) dialText = "No dial";
     else if (Number.isFinite(dialHz)) dialText = `${megahertz(dialHz)} MHz`;
     setText(dial, dialText);
-    showSign(attenuator, RADIO_SIGNS.ATTENUATOR, value("actual_attenuator_db"));
-    showSign(preamp, RADIO_SIGNS.PREAMP, value("actual_preamp"));
+    showAttenuator();
+    showPreamp();
     const live = value("slice_live");
     setText(sliceReady, live === undefined ? `Slice ${NOT_KNOWN}` : live ? "Slice live" : "Slice not live");
     setMark(sliceReady, "data-state", live === false ? "error" : null);

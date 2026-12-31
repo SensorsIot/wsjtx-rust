@@ -45,10 +45,15 @@ Frequencies you added or changed in **Settings** are there too. The DXpedition f
 "20m · 14.090 MHz", are there only while the activity is **Hound**. Within about half a minute, the stations heard
 appear under Band Activity, if the band is open.
 
-Beside the frequency the page shows "ATT 20 dB" while the attenuator of the radio is on, and "P.AMP 1" or
-"P.AMP 2" while a preamp is on. The attenuator weakens every signal you receive: if you hear few stations, look
-whether you forgot to switch it off. A preamp strengthens them. You switch both at the radio; the program only
-shows them. If nothing is shown, both are off, or your radio does not tell the program.
+Beside the frequency stands the button **ATT**, if your radio tells the program its attenuator. Press it to
+switch the attenuator on, at the smallest step your radio has: the button is then filled and shows, for example,
+"ATT 20 dB". Press it again to switch the attenuator off. The attenuator weakens every signal you receive: it helps
+when very strong stations drown the others, and if you hear few stations, look whether you forgot to switch it off.
+You can press the button at any time, also while Auto is on or during a QSO; during a transmission the program waits
+for its end. If the radio does not switch, the page says so. The button also follows what you switch at the radio.
+
+While a preamp is on, the page shows "P.AMP 1" or "P.AMP 2" there. A preamp strengthens the signals. You switch it at
+the radio; the program only shows it.
 
 If the line "Radio not ready" stays, it names the reason. At "no link to the radio", look whether another program
 uses the radio, for example WSJT-X or a log program: only one can. The PC may also lack the USB driver, which

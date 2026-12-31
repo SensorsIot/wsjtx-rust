@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::fmt::Debug;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
@@ -9,9 +10,10 @@ use std::time::Duration;
 
 use wsjt_rust_qso::{Message, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    AudioBreak, AudioCondition, AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HaltCauseSeen,
-    HaltTransmitter, HamlibSeam, RadioAbility, RadioController, RadioControllerSeams,
-    RadioControllerSettings, SerialPortsSeam, SliceAudioValues, SliceTwinValues, StationValues,
+    AttenuatorRefusal, AudioBreak, AudioCondition, AudioInputSeam, AudioOutputSeam,
+    FlexSessionSeam, HaltCauseSeen, HaltTransmitter, HamlibSeam, RadioAbility, RadioController,
+    RadioControllerSeams, RadioControllerSettings, SerialPortsSeam, SliceAudioValues,
+    SliceTwinValues, StationValues,
 };
 use wsjt_rust_receive::{AudioBlock, PackedText};
 use wsjt_rust_settings::{SaveShack, SettingsConnection, SettingsRequest, StationLetter};
@@ -126,6 +128,8 @@ struct RadioThread {
     /// The emergency halts: each HaltTransmitter taken and each HaltCauseSeen given.
     halts: u64,
     shack_ends_taken: bool,
+    /// The attenuatorRefusal of each station of which the journal has its line.
+    attenuator_refusals: [Option<AttenuatorRefusal>; STATION_LETTERS.len()],
 }
 
 impl RadioThread {
@@ -161,6 +165,7 @@ impl RadioThread {
             transmits: std::array::from_fn(|_| None),
             halts: 0,
             shack_ends_taken: false,
+            attenuator_refusals: [None; STATION_LETTERS.len()],
         }
     }
 
@@ -186,13 +191,14 @@ impl RadioThread {
                 let act = StationAct::ChooseBand(choose_band.clone());
                 self.controller.choose_band(letter, choose_band);
                 let twin = self.controller.slice_twin(letter);
-                match twin.and_then(|twin| twin.band_refusal) {
-                    Some(refusal) => {
-                        let reason = Some(journal::band_refusal(refusal));
-                        self.act_done(letter, &act, ActOutcome::Refused, reason);
-                    }
-                    None => self.act_done(letter, &act, ActOutcome::Taken, None),
-                }
+                self.act_judged(letter, &act, twin.and_then(|twin| twin.band_refusal));
+            }
+            RadioEvent::SetAttenuator(letter, set_attenuator) => {
+                self.controller.set_attenuator(letter, set_attenuator);
+                let twin = self.controller.slice_twin(letter);
+                let refusal = twin.and_then(|twin| twin.attenuator_refusal);
+                self.attenuator_refusals[index_of(letter)] = refusal;
+                self.act_judged(letter, &StationAct::SetAttenuator(set_attenuator), refusal);
             }
             RadioEvent::SliceLostAnswer(answer) => self.controller.slice_lost_answer(answer),
             RadioEvent::SetAudioDrive(set_audio_drive) => {
@@ -221,6 +227,16 @@ impl RadioThread {
             }
         }
         self.hand_on();
+    }
+
+    /// The line of an act that the slice twin has taken or refused.
+    fn act_judged(&self, letter: StationLetter, act: &StationAct, refusal: Option<impl Debug>) {
+        let reason = refusal.map(journal::slice_twin_refusal);
+        let outcome = match reason {
+            Some(_) => ActOutcome::Refused,
+            None => ActOutcome::Taken,
+        };
+        self.act_done(letter, act, outcome, reason);
     }
 
     /// The line of an act whose owner is on this thread, which alone knows what comes of it.
@@ -326,6 +342,14 @@ impl RadioThread {
     /// Publishes what has changed, and then sends the events of the calls before.
     fn publish(&mut self) {
         let values = self.radio_values();
+        for (letter, twin) in STATION_LETTERS.into_iter().zip(&values.slice_twins) {
+            let refusal = twin.as_ref().and_then(|twin| twin.attenuator_refusal);
+            let told = std::mem::replace(&mut self.attenuator_refusals[index_of(letter)], refusal);
+            if let Some(refusal) = refusal.filter(|_| told != refusal) {
+                self.shared
+                    .to_journal(Some(letter), journal::attenuator_not_switched(refusal));
+            }
+        }
         let before = self.shared.radio.read();
         let changed = before.as_ref().as_ref() != Some(&values);
         if changed {

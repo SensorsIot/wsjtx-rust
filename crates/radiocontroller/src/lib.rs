@@ -63,7 +63,7 @@ pub use limits::{
 pub use part::{RadioController, RadioControllerSeams};
 pub use port::{
     AudioBreak, AudioBreakKind, ChooseBand, HaltCause, HaltCauseSeen, HaltTransmitter,
-    SetAudioDrive, SetTxPower, SliceLostAnswer,
+    SetAttenuator, SetAudioDrive, SetTxPower, SliceLostAnswer,
 };
 pub use seams::{
     AudioJournalSeam, RadioLinkLine, RadioLinkLogSeam, ReceiveSeam, SettingsSeam, ShackSeam,
@@ -73,9 +73,10 @@ pub use serial_ports::{
     PcSerialPort, SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,
 };
 pub use values::{
-    AudioCondition, BandOffer, BandRefusal, FrequencyRange, LevelMode, LevelResult, LevelWarning,
-    MeterReadings, NamedAudioEndpoints, RadioAbility, RadioControllerSettings, RadioMode,
-    RadioNotReady, Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
+    AttenuatorRefusal, AudioCondition, BandOffer, BandRefusal, FrequencyRange, LevelMode,
+    LevelResult, LevelWarning, MeterReadings, NamedAudioEndpoints, RadioAbility,
+    RadioControllerSettings, RadioMode, RadioNotReady, Sideband, SliceTwinValues, StationValues,
+    TransmitterTwinValues,
 };
 
 // The types of the built crates that stand for definitions of WsjtRustRadioController.

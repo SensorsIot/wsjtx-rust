@@ -66,7 +66,8 @@ fn failed(w: &World, mark: usize) -> Vec<RadioLinkLine> {
 
 /// Each kind of exchange but the readings of the attenuator and the preamp, whose refusal has no line
 /// (TC-008-012), refused once in a course that has them all: the radio is found
-/// transmitting and with every kept value differing, and then sends a message in a split.
+/// transmitting and with every kept value differing, the operator switches its attenuator on, and
+/// then it sends a message in a split.
 // Proves: TC-009-020
 #[test]
 fn every_kind_of_exchange_that_fails_has_its_line() {
@@ -90,6 +91,7 @@ fn every_kind_of_exchange_that_fails_has_its_line() {
         X::ReadOutputPower,
         X::SetOutputPower,
         X::ReadMeter,
+        X::SetAttenuator,
     ];
     for refused in kinds {
         let folder = TestFolder::new();
@@ -107,6 +109,8 @@ fn every_kind_of_exchange_that_fails_has_its_line() {
         w.radio.once(refused, REFUSED);
         w.in_service();
         w.run_ms(15_000);
+        w.set_attenuator(A, true);
+        w.run_ms(1500);
         if w.ends_of(0, refused).iter().all(|(_, end)| end.is_ok()) {
             w.request_at(A, ForMessage, 2400.0);
             w.run_ms(1500);
@@ -164,6 +168,8 @@ fn the_text_of_a_line_tells_its_time_what_was_asked_and_its_end() {
         HamlibExchange::ReadMeter(Meter::Alc),
         HamlibExchange::ReadMeter(Meter::Po),
         HamlibExchange::ReadMeter(Meter::Swr),
+        HamlibExchange::SetAttenuator(20),
+        HamlibExchange::SetAttenuator(0),
     ];
     let ends = [
         ExchangeFailure::Rejected,

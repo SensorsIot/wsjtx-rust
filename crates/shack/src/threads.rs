@@ -69,8 +69,8 @@ use std::time::Duration;
 use wsjt_rust_bandpicture::{DecodesCleared, StationDecode};
 use wsjt_rust_qso::{Message, SetTxOffset, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
-    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetAudioDrive, SetTxPower,
-    SliceAudioValues, SliceLostAnswer, StationValues,
+    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetAttenuator,
+    SetAudioDrive, SetTxPower, SliceAudioValues, SliceLostAnswer, StationValues,
 };
 use wsjt_rust_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
 use wsjt_rust_settings::{
@@ -280,6 +280,7 @@ pub enum RadioEvent {
     /// A change of the out attributes of SlicePort.
     StationChanged(StationLetter, StationValues),
     ChooseBand(StationLetter, ChooseBand),
+    SetAttenuator(StationLetter, SetAttenuator),
     SliceLostAnswer(SliceLostAnswer),
     SetAudioDrive(SetAudioDrive),
     SetTxPower(SetTxPower),
