@@ -217,10 +217,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-09'> 'Rx Frequency' {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
-             station's sent messages, oldest first and only of the station's band. While that
-             band is absent, the last known one counts. The station comes to a band when it
-             differs from the last known one, and a decoded message of a period that began before
-             the station came to its band belongs to the former band.
+             station's sent messages, oldest first and only of the station's last known band. A
+             decoded message of a period that began before the station came to that band belongs
+             to the former one.
              An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a double-click
              or double tap on a received row with a RankedMessage requests a call, using the
              identity and destination of CL-037-05. If that message is unavailable the page
