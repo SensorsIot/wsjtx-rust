@@ -419,7 +419,7 @@ export function buildWaterfall(place, change) {
     return turns !== before;
   }
 
-  /** Drops the callsigns whose period has no row any more. */
+  /** Drops the callsigns of each older period without a row. */
   function forgetSignals() {
     const oldest = Math.max(...signals.keys()) - CALLSIGNS_KEPT_MS;
     const length = properties().period_ms;
