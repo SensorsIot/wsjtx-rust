@@ -1583,22 +1583,29 @@ pub struct TestPace {
     passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
     rounds: Arc<Rounds>,
-    /// The decoder runs at work, each by its decoder's thread. Nobody waits while holding it, so
-    /// that a decoder never waits for a step of the clock.
-    decoding: Mutex<HashMap<ThreadId, DecoderStep>>,
-    /// The start of the period whose decoder run waits before it gives its end.
-    run_end_held: Mutex<Option<i64>>,
-    run_end_changed: Condvar,
-    run_held: Mutex<RunHeld>,
-    run_changed: Condvar,
+    /// The decoder runs at work: each from its order until its end is given, but for the time it
+    /// waits at a hold. Those of several stations may agree in period and run, and any of them stands
+    /// for the others. Nobody waits while holding it, so that neither a station nor a decoder ever
+    /// waits for a step of the clock.
+    decoding: Mutex<Vec<DecoderStep>>,
+    /// Before a decoder run decodes ('TestPace::hold_run').
+    run_hold: RunHold,
+    /// Before a decoder run gives its end ('TestPace::hold_run_end').
+    run_end_hold: RunHold,
 }
 
-/// The decoder run held before it decodes ('TestPace::hold_run').
+/// A place at which the decoder runs of one period wait until the test lets them go.
 #[derive(Default)]
-struct RunHeld {
-    /// The start of its period.
+struct RunHold {
+    now: Mutex<RunsHeld>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct RunsHeld {
+    /// The start of the period.
     period_start_ms: Option<i64>,
-    /// The runs of that period that wait, each on its decoder's thread.
+    /// The runs that wait, each on its decoder's thread.
     waiting: Vec<(ThreadId, DecoderStep)>,
 }
 
@@ -1606,7 +1613,8 @@ struct RunHeld {
 #[derive(Default)]
 struct Rounds {
     now: Mutex<RoundsNow>,
-    /// Wakes who waits for the threads: a round, a rest, or the end of a thread or a decoder run.
+    /// Wakes who waits for the threads: a round, a rest, the end of a thread, or the end or the hold
+    /// of a decoder run.
     came: Condvar,
     /// Wakes the threads at rest: the clock has gone on, or a thread that worked may have sent them
     /// an event.
@@ -1894,8 +1902,8 @@ impl TestPace {
             if guard.is_over() {
                 return Err(waited);
             }
-            // A rest, or the end of a thread or of a decoder run, wakes it. In between it looks
-            // at `over`, and at a decoder run that ended just before the wait.
+            // A rest, the end of a thread, or the end or the hold of a decoder run wakes it. In
+            // between it looks at `over`, and at a decoder run that ended just before the wait.
             rounds = self
                 .rounds
                 .came
@@ -1926,7 +1934,7 @@ impl TestPace {
     /// The ends of decoder runs still to come, one for each decoder run at work.
     pub fn decoders_at_work(&self) -> Vec<String> {
         let decoding = lock(&self.decoding);
-        let ends = decoding.values().map(|step| {
+        let ends = decoding.iter().map(|step| {
             let run = step.ft8_decoder_run;
             let run = run.map_or("FT4".to_owned(), |run| format!("FT8 {run:?}"));
             let period = step.period_start_ms;
@@ -1938,33 +1946,65 @@ impl TestPace {
     /// The decoder run of this period gives its messages and then waits before its end, so that the
     /// list of the period does not come, until `release_run_end`. The clock goes on meanwhile.
     pub fn hold_run_end(&self, period_start_ms: i64) {
-        *lock(&self.run_end_held) = Some(period_start_ms);
+        lock(&self.run_end_hold.now).period_start_ms = Some(period_start_ms);
     }
 
+    /// The decoder run gives its end, and the next step of the clock waits for it.
     pub fn release_run_end(&self) {
-        *lock(&self.run_end_held) = None;
-        self.run_end_changed.notify_all();
+        self.let_go(&self.run_end_hold);
     }
 
     /// The decoder run of this period waits before it decodes, so that neither its messages nor the
     /// list of the period come, until `release_run`. The clock goes on meanwhile.
     pub fn hold_run(&self, period_start_ms: i64) {
-        lock(&self.run_held).period_start_ms = Some(period_start_ms);
+        lock(&self.run_hold.now).period_start_ms = Some(period_start_ms);
     }
 
     /// Waits until the decoder run has come to its hold.
     pub fn wait_run_held(&self) {
         wait_until("the decoder run held", || {
-            !lock(&self.run_held).waiting.is_empty()
+            !lock(&self.run_hold.now).waiting.is_empty()
         });
     }
 
     /// The decoder run goes on, and the next step of the clock waits for its end.
     pub fn release_run(&self) {
-        let mut held = lock(&self.run_held);
+        self.let_go(&self.run_hold);
+    }
+
+    /// The decoder run waits here, on its thread that calls, where its period is held; it is not at
+    /// work meanwhile.
+    fn wait_at(&self, hold: &RunHold, step: DecoderStep) {
+        let mut held = lock(&hold.now);
+        if held.period_start_ms != Some(step.period_start_ms) {
+            return;
+        }
+        let thread = thread::current().id();
+        held.waiting.push((thread, step));
+        self.ends_work(step);
+        while held.waiting.iter().any(|(waits, _)| *waits == thread) {
+            held = hold.changed.wait(held).unwrap_or_else(|p| p.into_inner());
+        }
+    }
+
+    /// The runs that wait here are at work again before any of them goes on.
+    fn let_go(&self, hold: &RunHold) {
+        let mut held = lock(&hold.now);
         held.period_start_ms = None;
-        lock(&self.decoding).extend(held.waiting.drain(..));
-        self.run_changed.notify_all();
+        let runs = held.waiting.drain(..).map(|(_, step)| step);
+        lock(&self.decoding).extend(runs);
+        hold.changed.notify_all();
+    }
+
+    /// The work of one decoder run of this period and kind is over, or stops at a hold.
+    fn ends_work(&self, step: DecoderStep) {
+        let run = |step: &DecoderStep| (step.period_start_ms, step.ft8_decoder_run);
+        let mut decoding = lock(&self.decoding);
+        if let Some(at) = decoding.iter().position(|one| run(one) == run(&step)) {
+            decoding.swap_remove(at);
+        }
+        drop(decoding);
+        self.rounds.came.notify_all();
     }
 
     /// The thread waits before its next events until `release`.
@@ -1996,7 +2036,7 @@ impl TestPace {
         self.changed.notify_all();
     }
 
-    /// Every thread held goes on: a test that ends, also by a failure, holds nothing.
+    /// Every thread and decoder run held goes on: a test that ends, also by a failure, holds nothing.
     pub fn release_all(&self) {
         lock(&self.held).clear();
         lock(&self.passes).clear();
@@ -2060,40 +2100,15 @@ impl ThreadPaceSeam for TestPace {
 }
 
 impl DecoderPaceSeam for TestPace {
-    /// A decoder run is at work from Begun to BeforeEnd: EndGiven does not come once Receive has
-    /// restarted or dropped the decoder.
+    /// A decoder run is at work from Ordered to EndGiven, however late its thread takes it or gives
+    /// its end. EndGiven comes also once Receive has restarted or dropped the decoder.
     fn reached(&self, step: DecoderStep) {
-        let thread = thread::current().id();
         match step.point {
-            DecoderPoint::Begun => {
-                let mut held = lock(&self.run_held);
-                let period_start_ms = Some(step.period_start_ms);
-                if held.period_start_ms != period_start_ms {
-                    drop(held);
-                    lock(&self.decoding).insert(thread, step);
-                    return;
-                }
-                // 'release_run' counts it as at work.
-                held.waiting.push((thread, step));
-                while held.period_start_ms == period_start_ms {
-                    held = self
-                        .run_changed
-                        .wait(held)
-                        .unwrap_or_else(|p| p.into_inner());
-                }
-            }
-            DecoderPoint::BeforeEnd => {
-                lock(&self.decoding).remove(&thread);
-                self.rounds.came.notify_all();
-                let mut held = lock(&self.run_end_held);
-                while *held == Some(step.period_start_ms) {
-                    held = self
-                        .run_end_changed
-                        .wait(held)
-                        .unwrap_or_else(|p| p.into_inner());
-                }
-            }
-            DecoderPoint::MessageGiven | DecoderPoint::HaltPoint | DecoderPoint::EndGiven => {}
+            DecoderPoint::Ordered => lock(&self.decoding).push(step),
+            DecoderPoint::Begun => self.wait_at(&self.run_hold, step),
+            DecoderPoint::BeforeEnd => self.wait_at(&self.run_end_hold, step),
+            DecoderPoint::EndGiven => self.ends_work(step),
+            DecoderPoint::MessageGiven | DecoderPoint::HaltPoint => {}
         }
     }
 }

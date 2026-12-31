@@ -27,6 +27,7 @@ mod tc_003_links;
 mod tc_005_004_callsign_kept;
 mod tc_005_004_start_end;
 mod tc_005_008_simulator;
+mod tc_005_018_clock;
 mod tc_009_015_emergency_halt;
 mod tc_009_029_breaks_in_the_journal;
 mod tc_010_030_courses;
