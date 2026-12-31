@@ -91,7 +91,7 @@ fn without_brackets(text: &str) -> String {
 /// Whether the first message of a start that would be Tx1 is Tx2.
 pub fn skips_tx1(activity: Activity) -> bool {
     // WSJT-X also offers Fox and Q65 pileup. This station works the Hound side only
-    // and its operating modes are FT8 and FT4, so neither has a message sequence here.
+    // and has no Q65, so neither has a message sequence here.
     match activity {
         Activity::NaVhf
         | Activity::WwDigi
@@ -300,8 +300,8 @@ pub fn with_station(own: &Own, other: &str, basis: &Basis) -> Option<Vec<Text>> 
     };
     let thanks = if basis.with_thanks { "TU; " } else { "" };
     let tx3 = format!("{thanks}{callsigns_of_exchange} {roger}{words}");
-    // WSJT-X lets the operator choose RRR or RR73 in FT8 (genStdMsgs, m_send_RR73). Here Tx4 is
-    // RR73 in both operating modes, so that the QSO is complete with it.
+    // WSJT-X lets the operator choose RRR or RR73 (genStdMsgs, m_send_RR73). Here Tx4 is always
+    // RR73, so that the QSO is complete with it.
     let tx4 = format!("{with_word} RR73");
     let tx5 = format!("{with_word} 73");
     [

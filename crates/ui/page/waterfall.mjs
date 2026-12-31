@@ -31,8 +31,6 @@ const TRANSMIT_BAND_PX = 6;
 const PERIOD_LINE_COLOUR = Object.freeze([150, 160, 175]);
 /** The level at the top of a level's range (WsjtRustReceive, 120 dB above -120 dBFS). */
 const LEVEL_MAX = 120;
-/** The width of a signal by the OperatingMode, in Hz (OperatingModeFigures): WSJT-X's bracket. */
-const SIGNAL_HZ = Object.freeze({ ft8: 50, ft4: 83.3 });
 /** The steps the operator can choose from (DisplaySettings' ranges). */
 const ZERO_DB = Object.freeze({ min: -30, max: 30, step: 1 });
 const GAIN_DB = Object.freeze({ min: 10, max: 80, step: 1 });
@@ -50,6 +48,8 @@ export const AUTO_HOLDS = "Auto is on: switch Auto off first";
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
 export function buildWaterfall(place, change) {
   const document = place.ownerDocument;
+  /** What the program says of each OperatingMode (OperatingModeProperties): { period_ms, bandwidth_hz }. */
+  const operatingModes = JSON.parse(document.body.dataset.operatingModes);
   /** The window the waterfall stands in now: a detached StationUI takes it along. */
   const here = () => place.ownerDocument.defaultView;
   const size = () => sizeOf(place.ownerDocument);
@@ -133,6 +133,8 @@ export function buildWaterfall(place, change) {
   let auto = false;
   let band;
   let mode;
+  /** The properties of the station's OperatingMode, those of FT8 until it is known. */
+  const properties = () => operatingModes[mode] ?? operatingModes.ft8;
   let wasReady = true;
   let offsets = { rx: undefined, tx: undefined };
   let lastPeriod = null;
@@ -331,7 +333,7 @@ export function buildWaterfall(place, change) {
     let period = given.period_start_ms;
     if (period === undefined && tick) {
       const now = tick.shackMs + (performance.now() - tick.atMs);
-      const length = mode === "ft4" ? 7500 : 15000;
+      const length = properties().period_ms;
       period = Math.floor((now - THIN_ROW_MS) / length) * length;
     }
     const starts = lastPeriod !== null && period !== undefined && period !== lastPeriod;
@@ -349,7 +351,8 @@ export function buildWaterfall(place, change) {
   }
 
   function showLines() {
-    const width = SIGNAL_HZ[mode] ?? SIGNAL_HZ.ft8;
+    // WSJT-X's bracket.
+    const width = properties().bandwidth_hz;
     for (const [line, offset] of [
       [rxLine, offsets.rx],
       [txLine, offsets.tx],

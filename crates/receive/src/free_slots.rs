@@ -2,8 +2,7 @@
 
 use std::ops::Range;
 
-use crate::limits::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ, PERIODS_PER_PARITY, STEP_HZ};
-use crate::limits::free_slot_range::{FT4_HIGH_HZ, FT4_LOW_HZ, FT8_HIGH_HZ, FT8_LOW_HZ};
+use crate::limits::free_slot_limits::{PERIODS_PER_PARITY, STEP_HZ};
 use crate::math::{decibels, power_ratio};
 use crate::neighbours::{OperatingMode, PeriodParity};
 use crate::port::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
@@ -175,13 +174,12 @@ impl FreeSlots {
 
     /// Builds the free slots.
     pub fn build(&self, build: &Build<'_>) -> FreeSlotStatus {
-        let (low, high, width) = match self.mode {
-            OperatingMode::Ft8 => (FT8_LOW_HZ, FT8_HIGH_HZ, FT8_SIGNAL_HZ),
-            OperatingMode::Ft4 => (FT4_LOW_HZ, FT4_HIGH_HZ, FT4_SIGNAL_HZ),
-        };
+        let mode = self.mode.properties();
+        let range = mode.lowest_slot_offset_hz..=mode.highest_slot_offset_hz;
+        let width = mode.signal_width_hz;
         let counted = self.counted(build);
         let above_floor: Vec<Vec<f64>> = counted.iter().map(|p| p.above_floor_db()).collect();
-        let grid_offsets: Vec<FreeSlotGridOffset> = (low..=high)
+        let grid_offsets: Vec<FreeSlotGridOffset> = range
             .step_by(STEP_HZ as usize)
             .map(|offset| {
                 let bins = bins_of(offset as f64..(offset + width) as f64);

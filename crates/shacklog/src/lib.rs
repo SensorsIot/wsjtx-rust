@@ -8,7 +8,6 @@ mod cabrillo;
 mod callsign_logs;
 mod dates;
 mod external_log;
-mod figures;
 mod import;
 mod import_read;
 mod import_text;

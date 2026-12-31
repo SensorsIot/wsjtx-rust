@@ -1,9 +1,6 @@
 //! The samples of the slice audio and the periods of the OperatingModes on the shack time
 //! ('CL-007-01').
 
-use crate::limits::operating_mode_figures::{
-    FT4_NOMINAL_START_MS, FT4_PERIOD_MS, FT8_NOMINAL_START_MS, FT8_PERIOD_MS,
-};
 use crate::neighbours::{ClockCorrectionMs, OperatingMode, PeriodParity};
 
 /// The samples of a millisecond.
@@ -46,18 +43,12 @@ impl SampleTime {
 
 /// The length of a period.
 pub fn period_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        OperatingMode::Ft8 => FT8_PERIOD_MS,
-        OperatingMode::Ft4 => FT4_PERIOD_MS,
-    }
+    mode.properties().period_ms
 }
 
 /// The nominal start of a transmission in its period.
 pub fn nominal_start_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        OperatingMode::Ft8 => FT8_NOMINAL_START_MS,
-        OperatingMode::Ft4 => FT4_NOMINAL_START_MS,
-    }
+    mode.properties().nominal_start_ms
 }
 
 /// The start of the period in which a shack time lies.

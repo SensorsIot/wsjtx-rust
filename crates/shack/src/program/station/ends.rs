@@ -13,8 +13,9 @@ use wsjt_rust_qso::{
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{
-    Activity, Contest, OperatingMode, OperatingStrategy, SettingsCollection, SettingsConnection,
-    SettingsRequest, StationLetter, StationRecord, UpdateEntry,
+    Activity, Contest, OperatingMode, OperatingModeProperties, OperatingStrategy,
+    SettingsCollection, SettingsConnection, SettingsRequest, StationLetter, StationRecord,
+    UpdateEntry,
 };
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_transmit::transmit::LATEST_START_PCT;
@@ -271,8 +272,8 @@ impl receive::SettingsSeam for Ends {
 }
 
 impl receive::StationSeam for Ends {
-    fn operating_mode(&self) -> receive::OperatingMode {
-        self.0.own(|own| own.operating_mode.convert())
+    fn operating_mode(&self) -> OperatingMode {
+        self.0.own(|own| own.operating_mode)
     }
 
     fn activity_in_force(&self) -> receive::Activity {
@@ -415,8 +416,8 @@ impl band_picture::StationSeam for Ends {
         self.0.own(|own| own.band.clone())
     }
 
-    fn operating_mode(&self) -> band_picture::OperatingMode {
-        self.0.own(|own| own.operating_mode.convert())
+    fn operating_mode(&self) -> OperatingMode {
+        self.0.own(|own| own.operating_mode)
     }
 
     fn station_letter(&self) -> String {
@@ -642,8 +643,8 @@ impl wsjt_rust_ranking::StationSeam for Ends {
         self.0.own(|own| own.band.clone())
     }
 
-    fn operating_mode(&self) -> ranking::OperatingMode {
-        self.0.own(|own| own.operating_mode.convert())
+    fn operating_mode(&self) -> OperatingMode {
+        self.0.own(|own| own.operating_mode)
     }
 
     fn auto_on(&self) -> bool {
@@ -756,8 +757,8 @@ impl wsjt_rust_qso::SettingsSeam for Ends {
 }
 
 impl wsjt_rust_qso::StationSeam for Ends {
-    fn operating_mode(&self) -> OperatingMode {
-        self.0.own(|own| own.operating_mode)
+    fn operating_mode(&self) -> &'static OperatingModeProperties {
+        self.0.own(|own| own.operating_mode.properties())
     }
 
     fn activity_in_force(&self) -> Activity {

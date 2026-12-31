@@ -740,7 +740,6 @@ choice!(wsjt_rust_ranking::settings::HighlightClass {
     Cq,
     NewMultiplier,
 });
-choice!(wsjt_rust_ranking::settings::OperatingMode { Ft8, Ft4 });
 choice!(wsjt_rust_ranking::settings::OperatorAlertSound {
     OldPhone,
     Bell,

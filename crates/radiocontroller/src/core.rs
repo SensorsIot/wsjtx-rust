@@ -1,7 +1,6 @@
 //! What the radio controller and its twins know, and what the operations of the part change of it.
 //! Nothing here waits: what takes time with the radio is the link's (link.rs).
 
-use wsjt_rust_receive::operating_mode_figures;
 use wsjt_rust_settings::{
     Activity, CatPlace, OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack,
     SettingChange, StationLetter,
@@ -51,13 +50,6 @@ pub(crate) fn letter_char(letter: StationLetter) -> char {
 
 pub(crate) fn letter_of(letter: char) -> Option<StationLetter> {
     LETTERS.into_iter().find(|l| letter_char(*l) == letter)
-}
-
-fn period_ms(operating_mode: OperatingMode) -> i64 {
-    match operating_mode {
-        OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
-        OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
-    }
 }
 
 /// The name under which the settings know a rig.
@@ -545,9 +537,9 @@ impl Core {
                 let attached = LETTERS.into_iter().find(|l| self.slice_of(*l).attached);
                 attached.and_then(of)
             })
-            .map_or(period_ms(OperatingMode::Ft8), |s| {
-                period_ms(s.values.operating_mode)
-            })
+            .map_or(OperatingMode::Ft8, |s| s.values.operating_mode)
+            .properties()
+            .period_ms
     }
 
     // The slices.

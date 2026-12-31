@@ -15,7 +15,6 @@ use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_settings::{UDPMessage, UDPTarget};
 
 use crate::dates;
-use crate::figures::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
 use crate::limits::protocol_values::{
     DECODE_HOLD_SHARE, FIRST_SCHEMA, INSTANCE_NAME, PULSE_SECONDS, SCHEMA_MAX,
 };
@@ -217,10 +216,7 @@ impl ExternalLog {
     /// no_decodes_to_UDP of WSJT-X (widgets/mainwindow.cpp): a message decoded late, after a band
     /// change, is of the band before, and the external log would show it on the new one.
     pub(crate) fn decode(&mut self, decode: &StationDecode, now: PassedTimeMs) {
-        let period_ms = match decode.operating_mode {
-            OperatingMode::Ft8 => FT8_PERIOD_MS,
-            OperatingMode::Ft4 => FT4_PERIOD_MS,
-        };
+        let period_ms = decode.operating_mode.properties().period_ms;
         // Rounded, since the product of a share can lie just beside the whole ms it means.
         let hold_ms = (DECODE_HOLD_SHARE * period_ms as f64).round() as i64;
         let held = self
@@ -585,10 +581,7 @@ fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
             .dial_frequency_hz
             .map(|hz| hz.round().clamp(0.0, u64::MAX as f64) as u64)
             .unwrap_or(0),
-        mode: match status.operating_mode {
-            OperatingMode::Ft8 => "FT8",
-            OperatingMode::Ft4 => "FT4",
-        },
+        mode: status.operating_mode.properties().name(),
         dx_call,
         report,
         tx_enabled: status.auto_on,

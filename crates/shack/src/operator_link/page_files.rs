@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use aws_lc_rs::digest::{Context, SHA256};
 use flate2::write::GzEncoder;
 use flate2::Compression;
-use wsjt_rust_ui::{PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
+use wsjt_rust_ui::{browser_page, PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
 
 use super::http::{Head, Response};
 use crate::limits::client_build;
@@ -20,8 +20,9 @@ pub(crate) struct PageFiles {
 
 impl PageFiles {
     pub(crate) fn new() -> io::Result<Self> {
-        let build = client_build();
-        let index = String::from_utf8_lossy(INDEX.bytes).replace(BUILD_PLACE, &build);
+        let index = browser_page();
+        let build = client_build(index.as_bytes());
+        let index = index.replace(BUILD_PLACE, &build);
         let files = PAGE_FILES.iter().map(|&file| {
             let is_manifest = file.name.ends_with(".webmanifest");
             let coded = (!is_manifest).then(|| gzip(file.bytes)).transpose()?;
@@ -78,14 +79,16 @@ impl PageFiles {
 }
 
 /// WsjtRustShack::ClientBuild. Each file counts with its name and its length, so that no two sets
-/// of files have the same bytes one after the other.
-fn client_build() -> String {
+/// of files have the same bytes one after the other. `index`: the BrowserPage before its build is
+/// filled in.
+fn client_build(index: &[u8]) -> String {
     let mut context = Context::new(&SHA256);
-    for file in [INDEX].iter().chain(PAGE_FILES) {
-        context.update(file.name.as_bytes());
+    let files = PAGE_FILES.iter().map(|file| (file.name, file.bytes));
+    for (name, bytes) in std::iter::once((INDEX.name, index)).chain(files) {
+        context.update(name.as_bytes());
         context.update(&[0]);
-        context.update(&(file.bytes.len() as u64).to_be_bytes());
-        context.update(file.bytes);
+        context.update(&(bytes.len() as u64).to_be_bytes());
+        context.update(bytes);
     }
     let digest = context.finish();
     let mut build: String = digest

@@ -1,9 +1,7 @@
 //! What stays of the QSOs that ended: the unlogged ones, which a start on a message of their station
 //! lets go on ('CL-010-34'), and the numbers of answers to repeats ('CL-010-42').
 
-use std::collections::HashMap;
-
-use wsjt_rust_settings::{Activity, OperatingMode};
+use wsjt_rust_settings::{Activity, OperatingModeProperties};
 
 use crate::active::Active;
 use crate::limits::unlogged_qso_limits;
@@ -11,11 +9,11 @@ use crate::limits::unlogged_qso_limits;
 const MS_PER_MINUTE: i64 = 60_000;
 
 /// What a start must have alike with a kept QSO for it to go on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Alike {
     pub other_callsign: String,
     pub band: String,
-    pub operating_mode: OperatingMode,
+    pub operating_mode: &'static OperatingModeProperties,
     pub activity: Activity,
     /// The selected contest's id and the moment of its selection; None: none is selected.
     pub contest: Option<(String, Option<String>)>,
@@ -82,29 +80,41 @@ impl UnloggedQSOs {
 }
 
 /// Whose repeats are counted together.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Repeating {
     pub other_callsign: String,
     pub band: String,
-    pub operating_mode: OperatingMode,
+    pub operating_mode: &'static OperatingModeProperties,
 }
 
 /// The numbers of answers to the repeats of the stations worked since the shack's start.
 #[derive(Debug, Default)]
-pub struct Answers(HashMap<Repeating, u32>);
+pub struct Answers(Vec<(Repeating, u32)>);
 
 impl Answers {
     /// A QSO with him has completed: the number begins anew.
     pub fn begin(&mut self, repeating: Repeating) {
-        self.0.insert(repeating, 0);
+        *self.number_of(repeating) = 0;
     }
 
     /// An answer has gone on the air.
     pub fn count(&mut self, repeating: Repeating) {
-        *self.0.entry(repeating).or_default() += 1;
+        *self.number_of(repeating) += 1;
     }
 
     pub fn of(&self, repeating: &Repeating) -> u32 {
-        self.0.get(repeating).copied().unwrap_or_default()
+        self.0
+            .iter()
+            .find(|(counted, _)| counted == repeating)
+            .map_or(0, |(_, number)| *number)
+    }
+
+    fn number_of(&mut self, repeating: Repeating) -> &mut u32 {
+        let place = self.0.iter().position(|(counted, _)| *counted == repeating);
+        let place = place.unwrap_or_else(|| {
+            self.0.push((repeating, 0));
+            self.0.len() - 1
+        });
+        &mut self.0[place].1
     }
 }

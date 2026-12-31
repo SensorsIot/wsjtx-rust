@@ -24,7 +24,7 @@ pub use neighbours::{
     OperatingModeRefused, SetLogFields, SetOperatingMode, SetOperatingStrategy, SetSpecialActivity,
     StrategySelectionRefused,
 };
-pub use page::{PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
+pub use page::{browser_page, PageFile, BUILD_PLACE, INDEX, PAGE_FILES};
 pub use part::{
     LinksSeam, ShackOwnersSeam, ShackUI, ShackUISeams, SourcedItem, StationLinksSeam,
     StationOwnersSeam, StationUI, StationUISeams,

@@ -3,6 +3,8 @@
 //! They are the files of `page/` as they stand there: no tool turns them into others. A new file is
 //! one row of PAGE_FILES.
 
+use wsjt_rust_settings::{Json, OperatingMode, ToJson};
+
 /// A file of the BrowserPage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PageFile {
@@ -30,12 +32,38 @@ macro_rules! page_file {
     };
 }
 
-/// The BrowserPage itself, which the link serves at `/` with the program's build in BUILD_PLACE.
+/// The BrowserPage itself, as its file stands; `browser_page` gives it as it is served.
 pub const INDEX: PageFile = page_file!("index.html", HTML);
 
 /// The text of INDEX that stands for the program's build (WsjtRustShack::ClientBuild) in data-build
 /// of its body. The build is made of the files before it is filled in.
 pub const BUILD_PLACE: &str = "{{client_build}}";
+
+/// The text of INDEX that stands for the properties of the OperatingModes, in data-operating-modes
+/// of its body.
+const OPERATING_MODES_PLACE: &str = "{{operating_modes}}";
+
+/// The BrowserPage, which the link serves at `/` with the program's build in BUILD_PLACE.
+pub fn browser_page() -> String {
+    String::from_utf8_lossy(INDEX.bytes).replace(OPERATING_MODES_PLACE, &operating_modes())
+}
+
+/// What the page needs of each OperatingMode, as a JSON object by its name on the link.
+fn operating_modes() -> String {
+    let modes = OperatingMode::ALL.into_iter().filter_map(|mode| {
+        let Json::String(name) = mode.to_json() else {
+            return None;
+        };
+        let properties = mode.properties();
+        let needed = [
+            ("period_ms", properties.period_ms.to_string()),
+            ("bandwidth_hz", properties.bandwidth_hz.to_string()),
+        ];
+        let needed = needed.map(|(key, number)| (key.to_owned(), Json::Number(number)));
+        Some((name, Json::Object(needed.into())))
+    });
+    Json::Object(modes.collect()).text()
+}
 
 /// Every other file of the BrowserPage.
 pub const PAGE_FILES: &[PageFile] = &[

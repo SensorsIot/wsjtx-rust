@@ -10,15 +10,6 @@ pub mod free_slot_limits {
     /// there. More would keep a place closed longer after its station has left.
     pub const PERIODS_PER_PARITY: usize = 2;
     pub const STEP_HZ: i64 = 10;
-    pub const FT8_SIGNAL_HZ: i64 = 50;
-    pub const FT4_SIGNAL_HZ: i64 = 90;
-}
-
-pub mod free_slot_range {
-    pub const FT8_LOW_HZ: i64 = 300;
-    pub const FT8_HIGH_HZ: i64 = 2650;
-    pub const FT4_LOW_HZ: i64 = 300;
-    pub const FT4_HIGH_HZ: i64 = 2610;
 }
 
 pub mod decoder_run_schedule {
@@ -27,6 +18,8 @@ pub mod decoder_run_schedule {
     pub const FT8_FIRST_SAMPLES: i64 = 141_696;
     pub const FT8_SECOND_SAMPLES: i64 = 162_432;
     pub const FT8_FINAL_SAMPLES: i64 = 172_800;
+    /// The samples of an FT4 period that are decoded, in its one decoder run.
+    pub const FT4_DECODE_SAMPLES: i64 = 72_576;
     // The cutoffs of lib/ft8_decode.f90 leave time for the following pass.
     // Use the same corrected clock that placed the samples in the period.
     pub const FT8_FIRST_LIMIT_MS: i64 = 13_400;
@@ -97,14 +90,6 @@ pub mod coarse_rule {
 pub mod cq_only_rule {
     /// WSJT-X's lapcqonly avoids guessing an exchange after a long idle spell.
     pub const AFTER_S: i64 = 300;
-}
-
-pub mod operating_mode_figures {
-    pub const FT8_PERIOD_MS: i64 = 15_000;
-    pub const FT4_PERIOD_MS: i64 = 7500;
-    pub const FT8_NOMINAL_START_MS: i64 = 500;
-    pub const FT4_NOMINAL_START_MS: i64 = 500;
-    pub const FT4_DECODE_SAMPLES: i64 = 72_576;
 }
 
 /// WsjtRustBandPicture::ReceptionReportLimits, of which Receive uses the moments at which a period

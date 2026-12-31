@@ -8,7 +8,7 @@ use crate::code::{decode, encode, CodeEffort, Likelihoods, CODE_BITS};
 use crate::decoder_run::{
     quality, DecoderRun, Knowledge, RunHost, RunMessage, SharedCallsigns, SignalValues, SAMPLE_RATE,
 };
-use crate::limits::operating_mode_figures;
+use crate::limits::decoder_run_schedule;
 use crate::math::decibels;
 use crate::neighbours::{Activity, DecodeDepth, OperatingMode};
 use crate::payload::Payload;
@@ -18,7 +18,7 @@ use channel::{start_s, Channels};
 use search::{Candidate, Search};
 
 /// The samples decoded.
-const DECODED_SAMPLES: usize = operating_mode_figures::FT4_DECODE_SAMPLES as usize;
+const DECODED_SAMPLES: usize = decoder_run_schedule::FT4_DECODE_SAMPLES as usize;
 const SYMBOL_SAMPLES: usize = 576;
 const TONE_SPACING_HZ: f64 = SAMPLE_RATE as f64 / SYMBOL_SAMPLES as f64;
 
@@ -236,7 +236,7 @@ impl Ft4Decoder {
     }
 }
 
-const NOMINAL_START_S: f64 = operating_mode_figures::FT4_NOMINAL_START_MS as f64 / 1000.0;
+const NOMINAL_START_S: f64 = OperatingMode::Ft4.properties().nominal_start_ms as f64 / 1000.0;
 
 /// The place and the strength of a signal.
 struct Signal {

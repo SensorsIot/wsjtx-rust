@@ -164,14 +164,6 @@ impl WorkedBeforeThingNames {
     pub const PREFIX: &str = "prefix";
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct OperatingModeNames;
-
-impl OperatingModeNames {
-    pub const FT8: &str = "FT8";
-    pub const FT4: &str = "FT4";
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OperatorAlertEntry {
     pub id: u64,

@@ -12,7 +12,7 @@ use crate::decoder_run::{
     quality, DecoderRun, Knowledge, RunHost, RunMessage, SharedCallsigns, SignalValues, SAMPLE_RATE,
 };
 use crate::fft::{Complex, RealFft};
-use crate::limits::{audio_range, decoder_run_schedule, operating_mode_figures};
+use crate::limits::{audio_range, decoder_run_schedule};
 use crate::math::{decibels, parabola_top};
 use crate::neighbours::{Activity, DecodeDepth, OperatingMode};
 use crate::port::FT8DecoderRun;
@@ -25,9 +25,10 @@ use search::{Candidate, Noise, Search};
 use sole_signal::SoleSignal;
 
 /// The samples of a period.
-const PERIOD_SAMPLES: usize = operating_mode_figures::FT8_PERIOD_MS as usize / 1000 * SAMPLE_RATE;
+const PERIOD_SAMPLES: usize =
+    OperatingMode::Ft8.properties().period_ms as usize / 1000 * SAMPLE_RATE;
 const SYMBOL_SAMPLES: usize = 1920;
-const NOMINAL_START_S: f32 = operating_mode_figures::FT8_NOMINAL_START_MS as f32 / 1000.0;
+const NOMINAL_START_S: f32 = OperatingMode::Ft8.properties().nominal_start_ms as f32 / 1000.0;
 
 /// The messages of a period that are kept (MAX_EARLY).
 const MOST_MESSAGES: usize = 200;

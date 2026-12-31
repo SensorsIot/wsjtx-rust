@@ -3,7 +3,7 @@
 //! An answer holds the request it answers (the model's `ref item`): the request goes to the shack
 //! log with the call that hands it over and comes back inside its answer.
 
-use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_settings::{OperatingMode, OperatingModeProperties};
 
 /// WsjtRustShackLog::LogFileRead: how the read of the log file at the shack's start ended
 /// ('CL-010-23').
@@ -256,7 +256,7 @@ impl StationLoggedLast {
         &self,
         callsign: &str,
         band: &str,
-        operating_mode: OperatingMode,
+        operating_mode: &OperatingModeProperties,
         grid_locator: Option<&str>,
     ) -> bool {
         let is_his_grid = match (&self.grid_locator, grid_locator) {
@@ -265,7 +265,7 @@ impl StationLoggedLast {
         };
         self.callsign.eq_ignore_ascii_case(callsign)
             && self.band.eq_ignore_ascii_case(band)
-            && self.operating_mode == operating_mode
+            && self.operating_mode.properties() == operating_mode
             && is_his_grid
     }
 }

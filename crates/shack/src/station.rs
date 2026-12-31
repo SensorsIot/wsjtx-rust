@@ -727,7 +727,7 @@ fn contest_activity(seams: &StationSeams) -> Option<Activity> {
 // one activity they can actually decode and send.
 fn activity_in_force(own: &Own, contest_activity: Option<Activity>) -> Activity {
     match contest_activity.unwrap_or(own.special_activity) {
-        Activity::Hound if own.operating_mode == OperatingMode::Ft4 => Activity::None,
+        Activity::Hound if !own.operating_mode.properties().has_hound => Activity::None,
         activity => activity,
     }
 }

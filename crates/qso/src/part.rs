@@ -4,8 +4,8 @@ use std::collections::{BTreeSet, HashMap, VecDeque};
 
 use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
-use wsjt_rust_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, AutoKeys, OperatingMode, ShackSettings};
+use wsjt_rust_receive::{APrioriContext, PeriodParity, SetRxOffset};
+use wsjt_rust_settings::{Activity, AutoKeys, ShackSettings};
 use wsjt_rust_shacklog::{ContestSerialSent, StationLoggedLast};
 
 use crate::active::{Active, OtherStation, Step};
@@ -188,8 +188,9 @@ impl QSO {
     /// houndVerified, and a changed contest serial in a message not yet sent ('CL-010-12').
     pub fn run(&mut self) {
         self.follow_station();
+        let period_ms = self.period_ms();
         for answer in self.seams.fox_verification.answers() {
-            if self.fox.take(&answer) {
+            if self.fox.take(&answer, period_ms) {
                 let minute_ms = self.now_ms().div_euclid(MINUTE_MS) * MINUTE_MS;
                 self.seams
                     .station
@@ -197,7 +198,7 @@ impl QSO {
             }
         }
         self.make_messages();
-        let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
+        let now_ms = self.now_ms();
         if let Some(active) = &mut self.active {
             if self.activity == Activity::Hound && active.is_past_hound_limit(now_ms, period_ms) {
                 active.hound_limit_reached = true;
@@ -1022,8 +1023,10 @@ impl QSO {
 
     /// The same where he is the station of `callsign`; `his_grid`: the grid locator in his message.
     fn logged_last_now(&self, callsign: &str, his_grid: Option<&str>) -> Option<StationLoggedLast> {
-        self.station_logged_last_now()
-            .filter(|last| last.holds_for(callsign, &last.band, last.operating_mode, his_grid))
+        self.station_logged_last_now().filter(|last| {
+            let operating_mode = last.operating_mode.properties();
+            last.holds_for(callsign, &last.band, operating_mode, his_grid)
+        })
     }
 
     /// Whose repeats the answers to a station count for now; None while the band is unknown.
@@ -1080,10 +1083,9 @@ impl QSO {
     /// The basis of the messages of a QSO that starts now.
     fn basis_of_start(&self, snr_db: i32, by_call_station: bool) -> Basis {
         let station = &self.seams.station;
-        let is_ft4 = station.operating_mode() == OperatingMode::Ft4;
         let now_ms = self.now_ms();
         // WSJT-X genStdMsgs checks elapsed whole seconds with strict bounds on a double
-        // click. Our FT4 Roundup start includes both exact deadlines. Tightening either
+        // click. Our Roundup start includes both exact deadlines. Tightening either
         // would drop the thanks from a reply exactly at that boundary.
         let within = |time_ms: Option<i64>, longest_s: i64| {
             time_ms.is_some_and(|time_ms| (0..=longest_s * 1000).contains(&(now_ms - time_ms)))
@@ -1094,7 +1096,7 @@ impl QSO {
             contest_serial: self.seams.shack_log.next_contest_serial(),
             report_db: within_report_range(snr_db),
             with_thanks: by_call_station
-                && is_ft4
+                && station.operating_mode().thanks_with_next_message
                 && self.activity == Activity::Rtty
                 && within(
                     station.last_transmission_start_ms(),
@@ -1116,7 +1118,7 @@ impl QSO {
 
     /// Whether a free text with 73, which names nobody, is taken as the other station's: from the
     /// shack's R and signal report on, near the Rx or the Tx offset. Never under the Hound, for
-    /// which WSJT-X runs no auto sequence in FT8.
+    /// which WSJT-X runs no auto sequence.
     fn takes_free_text_73(&self, message: &DecodedMessage) -> bool {
         let Some(active) = &self.active else {
             return false;
@@ -1558,10 +1560,7 @@ impl QSO {
     }
 
     fn period_ms(&self) -> i64 {
-        match self.seams.station.operating_mode() {
-            OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
-            OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
-        }
+        self.seams.station.operating_mode().period_ms
     }
 
     fn parity_of(&self, period_start_ms: i64) -> PeriodParity {

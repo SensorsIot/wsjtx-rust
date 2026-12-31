@@ -1,7 +1,7 @@
 //! The record of a completed QSO ('CL-085-02').
 
 use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
-use wsjt_rust_settings::{Activity, Contest, OperatingMode};
+use wsjt_rust_settings::{Activity, Contest, OperatingModeProperties};
 use wsjt_rust_shacklog::CompletedQSO;
 
 use crate::messages::{exchanges_grids, report_text};
@@ -14,7 +14,7 @@ pub struct Completion {
     pub random: [u64; 2],
     pub other_callsign: String,
     pub other_grid: Option<String>,
-    pub operating_mode: OperatingMode,
+    pub operating_mode: &'static OperatingModeProperties,
     pub activity: Activity,
     pub contest: Option<Contest>,
     pub exchange_sent: Option<QSOExchange>,
@@ -57,10 +57,6 @@ pub fn completed_qso(completion: Completion) -> CompletedQSO {
     let sent = exchange_fields(activity, completion.exchange_sent.as_ref());
     let rcvd = exchange_fields(activity, completion.exchange_rcvd.as_ref());
     let end_ms = completion.end_ms.max(completion.start_ms);
-    let (mode, submode) = match completion.operating_mode {
-        OperatingMode::Ft8 => ("FT8", None),
-        OperatingMode::Ft4 => ("MFSK", Some("FT4".to_string())),
-    };
     // WSJT-X writes CONTEST_ID for Field Day. Ranking and the shack log also need
     // to identify every selected contest, including ones with only a local id.
     let contest_id = match completion.contest {
@@ -72,8 +68,8 @@ pub fn completed_qso(completion: Completion) -> CompletedQSO {
         app_wsjtrust_contact_id: uuid(completion.random),
         call: completion.other_callsign,
         gridsquare: completion.other_grid,
-        mode: mode.to_string(),
-        submode,
+        mode: completion.operating_mode.mode_field.to_string(),
+        submode: completion.operating_mode.submode_field.map(str::to_string),
         rst_sent: sent.rst,
         rst_rcvd: rcvd.rst,
         qso_date: utc::date(completion.start_ms),

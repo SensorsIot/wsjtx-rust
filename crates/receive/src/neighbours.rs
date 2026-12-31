@@ -1,6 +1,8 @@
 //! The definitions of the radio controller, the shack time, the QSO and the settings that cross
 //! the ports of Receive.
 
+pub use wsjt_rust_settings::OperatingMode;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AudioBlock {
     /// samples: mono at 12 kHz, full scale 1; at least one.
@@ -72,12 +74,6 @@ pub enum QSOExchangeKind {
     RogerOr73,
     StateOrProvince,
     Serial,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OperatingMode {
-    Ft8,
-    Ft4,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

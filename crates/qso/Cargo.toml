@@ -10,8 +10,8 @@ workspace = true
 
 [dependencies]
 # The neighbours whose types cross the QSO's ports: DecodedMessage and QSOExchange; RankedList;
-# APrioriContext, SetRxOffset, FreeSlotStatus and PeriodParity; Contest, OperatingMode and
-# Activity; CompletedQSO; the shack time.
+# APrioriContext, SetRxOffset, FreeSlotStatus and PeriodParity; Contest,
+# OperatingModeProperties and Activity; CompletedQSO; the shack time.
 wsjt-rust-bandpicture = { path = "../bandpicture" }
 wsjt-rust-ranking = { path = "../ranking" }
 wsjt-rust-receive = { path = "../receive" }

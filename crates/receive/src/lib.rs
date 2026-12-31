@@ -40,8 +40,8 @@ mod waveform;
 
 pub use limits::{
     audio_range, coarse_rule, cq_only_rule, decoder_run_schedule, decoder_window, estimate_limits,
-    free_slot_limits, free_slot_range, level_marks, operating_mode_figures, receive_level_scale,
-    reception_report_limits, rx_offset_range, transmit_periods,
+    free_slot_limits, level_marks, receive_level_scale, reception_report_limits, rx_offset_range,
+    transmit_periods,
 };
 pub use message::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, EuVHFFields,

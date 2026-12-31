@@ -3,9 +3,8 @@
 
 use crate::decoder_run::RunKind;
 use crate::limits::decoder_run_schedule::{
-    FT8_FINAL_SAMPLES, FT8_FIRST_SAMPLES, FT8_SECOND_SAMPLES,
+    FT4_DECODE_SAMPLES, FT8_FINAL_SAMPLES, FT8_FIRST_SAMPLES, FT8_SECOND_SAMPLES,
 };
-use crate::limits::operating_mode_figures::FT4_DECODE_SAMPLES;
 use crate::neighbours::{ClockCorrectionMs, OperatingMode};
 use crate::port::FT8DecoderRun;
 use crate::shack_clock::{period_ms, SAMPLES_PER_MS};

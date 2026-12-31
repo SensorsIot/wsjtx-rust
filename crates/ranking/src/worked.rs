@@ -178,7 +178,11 @@ impl WorkedSet {
 
     /// The number of a mode on a band.
     fn mode_number(&self, band: &str, mode: OperatingMode) -> Option<usize> {
-        self.bands.get(band)?.modes.get(mode_name(mode)).copied()
+        self.bands
+            .get(band)?
+            .modes
+            .get(mode.properties().name())
+            .copied()
     }
 
     /// Whether not WorkedBefore is true for a key in a scope by a basis ('CL-042-01'); false
@@ -247,14 +251,6 @@ pub(crate) fn record_mode(record: &ShackLogRecord) -> String {
     match record.submode.as_deref().map(str::trim) {
         Some(submode) if mode == "MFSK" && !submode.is_empty() => submode.to_ascii_uppercase(),
         _ => mode,
-    }
-}
-
-/// The ADIF mode of an OperatingMode.
-pub(crate) fn mode_name(mode: OperatingMode) -> &'static str {
-    match mode {
-        OperatingMode::Ft8 => "FT8",
-        OperatingMode::Ft4 => "FT4",
     }
 }
 

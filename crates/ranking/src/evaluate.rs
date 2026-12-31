@@ -23,8 +23,8 @@ use crate::settings::{
 };
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
-    NotWorkedBeforeFlag, OperatingModeNames, QSOValueOrder, RankedMessage, RankingResultKind,
-    WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
+    NotWorkedBeforeFlag, QSOValueOrder, RankedMessage, RankingResultKind, WhyText,
+    WorkedBeforeResult, WorkedBeforeThingNames,
 };
 use crate::worked::{Key, WorkedSet};
 
@@ -1202,7 +1202,11 @@ fn candidate_why(
             why.push_str(&format!("{}{band}", WhyText::ON_TEXT));
         }
         (WorkedBeforeScope::BandOperatingMode, Some(band)) => {
-            why.push_str(&format!("{}{band} {}", WhyText::ON_TEXT, mode_name(mode)));
+            why.push_str(&format!(
+                "{}{band} {}",
+                WhyText::ON_TEXT,
+                mode.properties().name()
+            ));
         }
         _ => {}
     }
@@ -1231,14 +1235,6 @@ fn thing_name(thing: WorkedBeforeThing) -> &'static str {
         WorkedBeforeThing::ItuZone => WorkedBeforeThingNames::ITU_ZONE,
         WorkedBeforeThing::Continent => WorkedBeforeThingNames::CONTINENT,
         WorkedBeforeThing::Prefix => WorkedBeforeThingNames::PREFIX,
-    }
-}
-
-/// The name of an OperatingMode in a candidate's tip.
-fn mode_name(mode: OperatingMode) -> &'static str {
-    match mode {
-        OperatingMode::Ft8 => OperatingModeNames::FT8,
-        OperatingMode::Ft4 => OperatingModeNames::FT4,
     }
 }
 

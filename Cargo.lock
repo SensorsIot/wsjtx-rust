@@ -854,6 +854,7 @@ dependencies = [
  "rcgen",
  "rustls",
  "serde_json",
+ "wsjt-rust-settings",
 ]
 
 [[package]]
@@ -907,6 +908,9 @@ dependencies = [
 [[package]]
 name = "wsjt-rust-ranking"
 version = "0.1.0"
+dependencies = [
+ "wsjt-rust-settings",
+]
 
 [[package]]
 name = "wsjt-rust-receive"

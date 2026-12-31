@@ -7,7 +7,7 @@ use super::search::Noise;
 use super::{in_band_db, over_noise, InRun, MOST_MESSAGES, WEAKEST_DB};
 use crate::code::{distance, encode};
 use crate::decoder_run::SignalValues;
-use crate::limits::operating_mode_figures;
+use crate::neighbours::OperatingMode;
 use crate::pack::is_cq_modifier;
 use crate::payload::{grid_number, Payload};
 use crate::port::FT8DecoderRun;
@@ -49,7 +49,7 @@ impl PreviousPeriods {
     pub fn begin_run(&mut self, period_start_ms: i64, which: FT8DecoderRun) {
         let is_first = which == FT8DecoderRun::First;
         if is_first {
-            let period = period_start_ms.div_euclid(operating_mode_figures::FT8_PERIOD_MS);
+            let period = period_start_ms.div_euclid(OperatingMode::Ft8.properties().period_ms);
             self.parity = period.rem_euclid(2) as usize;
         }
         if is_first || self.period_start_ms != Some(period_start_ms) {

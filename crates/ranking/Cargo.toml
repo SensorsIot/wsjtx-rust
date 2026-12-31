@@ -9,6 +9,8 @@ publish = false
 workspace = true
 
 [dependencies]
+# The OperatingMode with its properties.
+wsjt-rust-settings = { path = "../settings" }
 
 # What the tests read beside the crates this one depends on.
 [package.metadata.harness]

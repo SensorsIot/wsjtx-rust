@@ -16,9 +16,6 @@ const CODE_DIGITS: usize = 6;
 /// set meanwhile.
 const REMEMBERED_MS: i64 = 60_000;
 
-/// Twice the period of FT8, the only OperatingMode of a Hound.
-const PERIODS_OF_BOTH_PARITIES_MS: i64 = 30_000;
-
 /// A query sent, with the message its code came in.
 #[derive(Debug)]
 struct Open {
@@ -78,8 +75,8 @@ impl FoxChecks {
         self.open.clear();
     }
 
-    /// Takes an answer. True: it says verified.
-    pub fn take(&mut self, answer: &FoxVerificationAnswer) -> bool {
+    /// Takes an answer, in periods of this length. True: it says verified.
+    pub fn take(&mut self, answer: &FoxVerificationAnswer, period_ms: i64) -> bool {
         let Some(open) = self
             .open
             .iter_mut()
@@ -107,7 +104,7 @@ impl FoxChecks {
         // WSJT-X writes a verification line to decoded text and ALL.TXT. Keep the result
         // separately so the page can associate it with the right decode without turning
         // a service response into a message heard on the band.
-        self.keep(kept);
+        self.keep(kept, period_ms);
         result == FoxCheckResult::Verified
     }
 
@@ -116,11 +113,10 @@ impl FoxChecks {
         &self.results
     }
 
-    fn keep(&mut self, result: FoxVerificationResult) {
+    fn keep(&mut self, result: FoxVerificationResult, period_ms: i64) {
         let period = result.period_start_ms;
-        let same_parity = |kept: &FoxVerificationResult| {
-            (kept.period_start_ms - period) % PERIODS_OF_BOTH_PARITIES_MS == 0
-        };
+        let same_parity =
+            |kept: &FoxVerificationResult| (kept.period_start_ms - period) % (2 * period_ms) == 0;
         if self
             .results
             .iter()

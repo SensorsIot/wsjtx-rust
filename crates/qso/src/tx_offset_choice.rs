@@ -1,7 +1,7 @@
 //! WsjtRustQSO::TxOffsetChoice ('CL-010-47'), shared by calls and moves including Free.
 
-use wsjt_rust_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
-use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_receive::{free_slot_limits, FreeSlotGridOffset, FreeSlotStatus};
+use wsjt_rust_settings::OperatingModeProperties;
 
 use crate::limits::free_slot_choice_limits;
 
@@ -26,21 +26,13 @@ pub struct TxChoice {
 /// the other station's signals, each of which the choice keeps clear of; none, no clearance.
 pub fn tx_offset_choice(
     free_slot_status: Option<&FreeSlotStatus>,
-    operating_mode: OperatingMode,
+    operating_mode: &OperatingModeProperties,
     tx_offset_hz: f64,
     other_signals_hz: &[i64],
     purpose: ChoicePurpose,
 ) -> Option<TxChoice> {
-    let (width_hz, high_hz) = match operating_mode {
-        OperatingMode::Ft8 => (
-            free_slot_limits::FT8_SIGNAL_HZ,
-            free_slot_range::FT8_HIGH_HZ,
-        ),
-        OperatingMode::Ft4 => (
-            free_slot_limits::FT4_SIGNAL_HZ,
-            free_slot_range::FT4_HIGH_HZ,
-        ),
-    };
+    let width_hz = operating_mode.signal_width_hz;
+    let high_hz = operating_mode.highest_slot_offset_hz;
     let clear_of_other = |offset_hz: f64| {
         other_signals_hz.iter().all(|&other_hz| {
             let apart_hz = (offset_hz - other_hz as f64).abs();

@@ -7,7 +7,7 @@
 use std::ops::RangeInclusive;
 
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
+use wsjt_rust_settings::{Activity, Contest, OperatingModeProperties, OperatingStrategy};
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
@@ -34,7 +34,8 @@ pub trait SettingsSeam {
 /// The attributes of QSO the station binds (WsjtRustShack, the station's binds of qso), and those
 /// of them the QSO sets. The station keeps what it is given, and the next read gives it.
 pub trait StationSeam {
-    fn operating_mode(&self) -> OperatingMode;
+    /// QSO::operatingMode, by its properties: two are the same OperatingMode when these are equal.
+    fn operating_mode(&self) -> &'static OperatingModeProperties;
     fn activity_in_force(&self) -> Activity;
     fn qso_exchange(&self) -> Option<String>;
     /// QSO::selectedStrategy, with the keys the settings hold for it at the same moment.

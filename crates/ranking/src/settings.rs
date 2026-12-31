@@ -1,5 +1,7 @@
 //! WsjtRustSettings: the definitions that cross Ranking::settingsPort.
 
+pub use wsjt_rust_settings::OperatingMode;
+
 use crate::qso::Activity;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -340,10 +342,4 @@ pub enum WaterfallRows {
     Detailed,
     Thin,
     Off,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OperatingMode {
-    Ft8,
-    Ft4,
 }

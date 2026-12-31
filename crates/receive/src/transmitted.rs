@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use crate::limits::operating_mode_figures::FT4_PERIOD_MS;
 use crate::limits::transmit_periods::KEPT_PERIODS;
 use crate::neighbours::OperatingMode;
 use crate::shack_clock::{period_ms, period_start_ms};
@@ -28,7 +27,7 @@ impl TransmitPeriods {
 
     /// Whether the period that starts at this shack time is a transmit period.
     pub fn contains(&self, start_ms: i64, mode: OperatingMode) -> bool {
-        debug_assert_eq!(start_ms % FT4_PERIOD_MS, 0);
+        debug_assert_eq!(start_ms % period_ms(OperatingMode::Ft4), 0);
         let period = start_ms..start_ms + period_ms(mode);
         self.0.range(period).next().is_some()
     }

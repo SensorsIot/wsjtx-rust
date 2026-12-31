@@ -1,5 +1,7 @@
 //! The definitions of Receive, the QSO and the settings that cross the ports of BandPicture.
 
+pub use wsjt_rust_settings::OperatingMode;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeriodDecoded {
     pub period_start_ms: i64,
@@ -40,10 +42,4 @@ pub enum QSOExchangeKind {
     RogerOr73,
     StateOrProvince,
     Serial,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OperatingMode {
-    Ft8,
-    Ft4,
 }

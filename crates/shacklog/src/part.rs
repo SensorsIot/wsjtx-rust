@@ -1495,11 +1495,10 @@ fn logged_last(
     Some(StationLoggedLast {
         callsign: last.call.clone(),
         band: record::effective_band(last.band.as_deref(), last.freq.as_deref())?,
-        operating_mode: match record::adif_mode(&last.mode, last.submode.as_deref()).as_str() {
-            "FT8" => OperatingMode::Ft8,
-            "FT4" => OperatingMode::Ft4,
-            _ => return None,
-        },
+        operating_mode: OperatingMode::named(&record::adif_mode(
+            &last.mode,
+            last.submode.as_deref(),
+        ))?,
         grid_locator,
     })
 }

@@ -128,14 +128,6 @@ enum TuneStage {
     Playing { since_ms: i64 },
 }
 
-/// The operating mode as receive's crate names it.
-fn receive_mode(operating_mode: OperatingMode) -> wsjt_rust_receive::OperatingMode {
-    match operating_mode {
-        OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
-        OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
-    }
-}
-
 /// Whether a frequency lies within txOffsetRange.
 fn within_tx_offset_range(frequency_hz: f64) -> bool {
     (tx_offset_range::MINIMUM_HZ as f64..=tx_offset_range::MAXIMUM_HZ as f64)
@@ -148,7 +140,6 @@ impl ReadyWaveform {
         packed: &PackedMessage,
         played_frequency_hz: f64,
     ) -> Self {
-        let operating_mode = receive_mode(operating_mode);
         let tones = wsjt_rust_receive::tones(operating_mode, &packed.bits);
         Self {
             packed: packed.clone(),

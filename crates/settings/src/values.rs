@@ -31,6 +31,113 @@ pub enum OperatingMode {
     Ft4,
 }
 
+impl OperatingMode {
+    /// Every OperatingMode.
+    pub const ALL: [Self; 2] = [Self::Ft8, Self::Ft4];
+
+    /// What belongs to it.
+    pub const fn properties(self) -> &'static OperatingModeProperties {
+        match self {
+            Self::Ft8 => &ft8_properties::ENTRY,
+            Self::Ft4 => &ft4_properties::ENTRY,
+        }
+    }
+
+    /// The OperatingMode of a one-word name in capitals (OperatingModeProperties::name).
+    pub fn named(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|mode| mode.properties().name() == name)
+    }
+}
+
+/// WsjtRustSettings::OperatingModeProperties: what belongs to an OperatingMode and can differ
+/// between them. A part that takes it in place of the OperatingMode works in every one alike.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OperatingModeProperties {
+    pub period_ms: i64,
+    /// From the start of the period to the start of a signal with a dt of zero.
+    pub nominal_start_ms: i64,
+    /// The width a signal has on the air, as the waterfall shows it.
+    pub bandwidth_hz: f64,
+    /// The width kept free for a signal from its offset up when a Tx offset is judged or chosen.
+    pub signal_width_hz: i64,
+    pub lowest_slot_offset_hz: i64,
+    pub highest_slot_offset_hz: i64,
+    /// The ADIF field MODE of the record of a QSO.
+    pub mode_field: &'static str,
+    /// The ADIF field SUBMODE of the record of a QSO; None for a mode without one.
+    pub submode_field: Option<&'static str>,
+    /// Whether a station can be a Hound.
+    pub has_hound: bool,
+    /// Whether in the RTTY Roundup the thanks for a QSO go out together with the next message.
+    pub thanks_with_next_message: bool,
+}
+
+impl OperatingModeProperties {
+    /// Its name in one word, as an ADIF record is read ('CL-010-04') and other programs name it:
+    /// the submode where there is one, else the mode.
+    pub const fn name(&self) -> &'static str {
+        match self.submode_field {
+            Some(submode) => submode,
+            None => self.mode_field,
+        }
+    }
+}
+
+/// WsjtRustSettings::FT8Properties.
+mod ft8_properties {
+    const PERIOD_MS: i64 = 15_000;
+    const NOMINAL_START_MS: i64 = 500;
+    const BANDWIDTH_HZ: f64 = 50.0;
+    const SIGNAL_WIDTH_HZ: i64 = 50;
+    const LOWEST_SLOT_OFFSET_HZ: i64 = 300;
+    const HIGHEST_SLOT_OFFSET_HZ: i64 = 2650;
+    const MODE_FIELD: &str = "FT8";
+    const HAS_HOUND: bool = true;
+    const THANKS_WITH_NEXT_MESSAGE: bool = false;
+
+    pub const ENTRY: super::OperatingModeProperties = super::OperatingModeProperties {
+        period_ms: PERIOD_MS,
+        nominal_start_ms: NOMINAL_START_MS,
+        bandwidth_hz: BANDWIDTH_HZ,
+        signal_width_hz: SIGNAL_WIDTH_HZ,
+        lowest_slot_offset_hz: LOWEST_SLOT_OFFSET_HZ,
+        highest_slot_offset_hz: HIGHEST_SLOT_OFFSET_HZ,
+        mode_field: MODE_FIELD,
+        submode_field: None,
+        has_hound: HAS_HOUND,
+        thanks_with_next_message: THANKS_WITH_NEXT_MESSAGE,
+    };
+}
+
+/// WsjtRustSettings::FT4Properties.
+mod ft4_properties {
+    const PERIOD_MS: i64 = 7500;
+    const NOMINAL_START_MS: i64 = 500;
+    const BANDWIDTH_HZ: f64 = 83.333333;
+    const SIGNAL_WIDTH_HZ: i64 = 90;
+    const LOWEST_SLOT_OFFSET_HZ: i64 = 300;
+    const HIGHEST_SLOT_OFFSET_HZ: i64 = 2610;
+    const MODE_FIELD: &str = "MFSK";
+    const SUBMODE_FIELD: &str = "FT4";
+    const HAS_HOUND: bool = false;
+    const THANKS_WITH_NEXT_MESSAGE: bool = true;
+
+    pub const ENTRY: super::OperatingModeProperties = super::OperatingModeProperties {
+        period_ms: PERIOD_MS,
+        nominal_start_ms: NOMINAL_START_MS,
+        bandwidth_hz: BANDWIDTH_HZ,
+        signal_width_hz: SIGNAL_WIDTH_HZ,
+        lowest_slot_offset_hz: LOWEST_SLOT_OFFSET_HZ,
+        highest_slot_offset_hz: HIGHEST_SLOT_OFFSET_HZ,
+        mode_field: MODE_FIELD,
+        submode_field: Some(SUBMODE_FIELD),
+        has_hound: HAS_HOUND,
+        thanks_with_next_message: THANKS_WITH_NEXT_MESSAGE,
+    };
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecodeDepth {
     Fast,

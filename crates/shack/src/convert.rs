@@ -85,14 +85,6 @@ macro_rules! convert_struct {
     };
 }
 
-macro_rules! convert_operating_mode {
-    ($($from:ident => $to:ident),+ $(,)?) => {
-        $(convert_enum!($from::OperatingMode => $to { Ft8, Ft4 });)+
-    };
-}
-
-convert_operating_mode!(settings => receive, settings => band_picture, settings => ranking);
-
 macro_rules! convert_activity {
     ($($from:ident => $to:ident),+ $(,)?) => {
         $(convert_enum!($from::Activity => $to {

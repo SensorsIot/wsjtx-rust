@@ -9,12 +9,11 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
-use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::FreeSlotStatus;
-use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingMode};
+use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
 use crate::limits::move_off_limits::CLEARLY_HEARD_DB;
-use crate::periods::{parity, period_ms};
+use crate::periods::parity;
 use crate::port::{
     AutoStart, AutoStartReason, DropNextStation, DropReason, NextStation, NextStationDropped,
     NextStationWaits, WaitReason,
@@ -85,8 +84,13 @@ struct Next {
 }
 
 /// WsjtRustQSO::TxOffsetChoice.
-type Choice =
-    fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
+type Choice = fn(
+    Option<&FreeSlotStatus>,
+    &OperatingModeProperties,
+    f64,
+    &[i64],
+    ChoicePurpose,
+) -> Option<TxChoice>;
 
 /// CQ timing belongs to this run of Auto. The count to the next move stays with QsoWork.
 #[derive(Debug, Default)]
@@ -272,7 +276,7 @@ impl Auto {
         if qso_ended.how_ended == QSOEnd::CqCallsMade {
             let quiet_periods = self.keys().cq_quiet_periods;
             self.memory.cq_pause_left = (quiet_periods > 0).then_some(quiet_periods);
-            let next_period = period_ms(self.seams.station.operating_mode());
+            let next_period = self.operating_mode().period_ms;
             self.memory.uncounted_to_ms = ended_ms.map(|ended_ms| ended_ms + next_period);
         }
         if qso_ended.how_ended == QSOEnd::Halted {
@@ -746,7 +750,7 @@ impl Auto {
         } else if self.is_received_parity(list) && !counts.last_list_progressed {
             // The clearance of the Tx offset choice ('CL-010-47'): lower edges less than
             // clearanceHz plus the signal's width apart.
-            let clearance_hz = (CLEARANCE_HZ + self.signal_width_hz()) as f64;
+            let clearance_hz = (CLEARANCE_HZ + self.operating_mode().signal_width_hz) as f64;
             let tx_offset_hz = self.tx_offset_hz();
             let on_him = qso
                 .signals_hz
@@ -783,7 +787,7 @@ impl Auto {
 
     /// Whether the signal of a callsign other than the QSO's overlaps the signal of the Tx offset.
     fn another_on_offset(&self, list: &RankedList, other: Option<&str>) -> bool {
-        let width_hz = self.signal_width_hz() as f64;
+        let width_hz = self.operating_mode().signal_width_hz as f64;
         let tx_offset_hz = self.tx_offset_hz();
         list.ranked_messages.iter().any(|ranked| {
             let message = &ranked.decoded_message;
@@ -792,12 +796,8 @@ impl Auto {
         })
     }
 
-    /// The width of a signal of the OperatingMode.
-    fn signal_width_hz(&self) -> i64 {
-        match self.seams.station.operating_mode() {
-            OperatingMode::Ft8 => FT8_SIGNAL_HZ,
-            OperatingMode::Ft4 => FT4_SIGNAL_HZ,
-        }
+    fn operating_mode(&self) -> &'static OperatingModeProperties {
+        self.seams.station.operating_mode().properties()
     }
 
     /// Transmit publishes asynchronously. A second decision in the same period must
@@ -823,7 +823,7 @@ impl Auto {
         let signals_hz: Vec<i64> = signals_hz.iter().map(|hz| hz.round() as i64).collect();
         let choice = (self.choice)(
             self.seams.receive.free_slot_status().as_ref(),
-            self.seams.station.operating_mode(),
+            self.operating_mode(),
             current_hz,
             &signals_hz,
             purpose,

@@ -170,10 +170,7 @@ fn receiver_set(receiver: &Receiver) -> Vec<u8> {
 }
 
 fn sender_record(record: &SenderRecord) -> Vec<u8> {
-    let mode = match record.operating_mode {
-        OperatingMode::Ft8 => "FT8",
-        OperatingMode::Ft4 => "FT4",
-    };
+    let mode = record.operating_mode.properties().name();
     let frequency_hz = record.frequency_hz.clamp(0, FREQUENCY_MAX_HZ);
     let snr_db = record.snr_db.clamp(i8::MIN.into(), i8::MAX.into()) as i8;
     let mut bytes = Vec::new();

@@ -1,6 +1,6 @@
 //! The periods of an OperatingMode and the start window in them ('CL-009-02'). All times are in ms.
 
-use wsjt_rust_receive::{operating_mode_figures, PeriodParity};
+use wsjt_rust_receive::PeriodParity;
 use wsjt_rust_settings::OperatingMode;
 
 use crate::limits::{start_window, transmit};
@@ -21,15 +21,16 @@ pub struct Timing {
 
 /// The figures of `operating_mode`.
 pub fn timing(operating_mode: OperatingMode) -> Timing {
+    let period_ms = operating_mode.properties().period_ms;
     match operating_mode {
         OperatingMode::Ft8 => Timing {
-            period_ms: operating_mode_figures::FT8_PERIOD_MS,
+            period_ms,
             audio_delay_ms: start_window::FT8_AUDIO_DELAY_MS,
             // 79 symbols of 160 ms.
             frame_ms: 12_640,
         },
         OperatingMode::Ft4 => Timing {
-            period_ms: operating_mode_figures::FT4_PERIOD_MS,
+            period_ms,
             audio_delay_ms: start_window::FT4_AUDIO_DELAY_MS,
             // 103 symbols and two ramp symbols of 48 ms.
             frame_ms: 5040,

@@ -528,10 +528,7 @@ pub(crate) fn working_frequency(row: &WorkingFrequency, prefix: &str) -> Check {
 
 /// The key of a working frequency: FT8 20m 14074000.
 pub(crate) fn frequency_key(row: &WorkingFrequency) -> String {
-    let mode = match row.operating_mode {
-        crate::values::OperatingMode::Ft8 => "FT8",
-        crate::values::OperatingMode::Ft4 => "FT4",
-    };
+    let mode = row.operating_mode.properties().name();
     format!("{mode} {} {}", row.band, row.dial_frequency_hz)
 }
 

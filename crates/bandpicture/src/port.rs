@@ -101,11 +101,7 @@ fn grid_square_of(value: &Value) -> Option<String> {
 }
 
 fn operating_mode_of(value: &Value) -> Option<OperatingMode> {
-    match value.as_str()?.to_ascii_uppercase().as_str() {
-        "FT8" => Some(OperatingMode::Ft8),
-        "FT4" => Some(OperatingMode::Ft4),
-        _ => None,
-    }
+    OperatingMode::named(&value.as_str()?.to_ascii_uppercase())
 }
 
 /// A number without a fraction, however JSON writes it (12, 12.0, 1.2e1).
