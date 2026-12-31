@@ -536,7 +536,7 @@ package WsjtRustUIRequirements {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST use a stable level scale with each row retaining its flatten
              state. Zero and Gain apply across retained rows. Speed controls the height of a
-             period, which at the same Speed is equal in every OperatingMode.
+             received period, which at the same Speed is equal in every OperatingMode.
              These changes and the waterfall height go through shared display settings. */
         @BuildStatus { build = BuildProgress::built; }
     }
