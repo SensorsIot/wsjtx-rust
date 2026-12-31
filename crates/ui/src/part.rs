@@ -207,8 +207,8 @@ impl StationUI {
     /// 1. the latest RankedList alone, marked hidden, where a change of the band or OperatingMode has
     ///    hidden its period and no later one has come;
     /// 2. the latest rows of Rx Frequency since the last change of band, decoded messages and own
-    ///    transmissions, at most rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
-    ///    RankedMessages, also those of a hidden period;
+    ///    transmissions, at most rx_frequency_rows::AT_OPENING, oldest first, each decoded message
+    ///    with its RankedMessages, also those of a hidden period;
     /// 3. the period Band Activity shows ('CL-057-03'), one the station has transmitted in since and
     ///    the one whose RankedList has not come yet, of each its RankedMessages as ranking last gave
     ///    them by themselves and after them its RankedList, which has the RankedMessages and the

@@ -95,7 +95,8 @@ impl ShownItems {
     }
 
     /// Band Activity begins empty, and every period that has come stays hidden ('CL-057-03',
-    /// 'CL-057-04'). Gives the latest RankedList shown until now, marked hidden, for the pages that are open.
+    /// 'CL-057-04'). Gives the latest RankedList shown until now, marked hidden, for the pages that
+    /// are open.
     pub(super) fn begin_empty(&mut self) -> Option<SourcedItem> {
         for period in &mut self.come {
             period.hidden = true;
