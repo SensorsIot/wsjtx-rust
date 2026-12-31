@@ -314,7 +314,7 @@ package WsjtRustNeeds {
         doc /* A setting, contest selection, CountryFile or MostWantedList MUST apply across the
              shack on acceptance, subject to the delays below and 'FR-039'. A band, OperatingMode,
              strategy or special activity choice applies to one station even without its slice.
-             Owners refuse disruptive changes.
+             Owners refuse disruptive changes. The operator can switch the radio's attenuator.
              Changing radio settings in service reconnects the radio, except when recording a
              discovery. Edits to working frequencies affect an established dial only on a later
              band choice, OperatingMode change, radio settings change or restart.
@@ -332,6 +332,8 @@ package WsjtRustNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustRadioControllerRequirements::'CL-005-15' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
+        require WsjtRustRadioControllerRequirements::'CL-008-23' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WsjtRustShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-119-09' { in :>> shack = shack; }
         require WsjtRustShackRequirements::'CL-005-19' { in :>> shack = shack; }
@@ -345,7 +347,17 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-010-40' { in :>> shackUI = shack.shackUI; }
         require WsjtRustUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-000-025'>
+    'The attenuator switched by the operator, by hand and in a QSO of Auto'
+    {
+        subject shack : WsjtRustShack::Shack;
+        objective {
+            verify WsjtRustRadioControllerRequirements::'CL-008-23' {
+                subject :>> sliceTwin = shack.radioController.sliceTwins; }
+        }
     }
 
     verification <'TC-000-018'>
