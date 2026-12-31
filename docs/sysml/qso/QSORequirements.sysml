@@ -67,7 +67,7 @@ package WsjtRustQSORequirements {
              station, a CQ being none, and at a change of band or OperatingMode. A station given up
              at the limit ('CL-010-45') or whose QSO HaltQSO ended waits, until he is called
              again, only with a message that asks for another answer than his last one to the
-             shack before that end. */
+             shack before that end, if any. */
         require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }

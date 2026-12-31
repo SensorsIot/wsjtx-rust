@@ -10,9 +10,10 @@ package WsjtRustRankingRequirements {
              callers ('CL-039-40') and the messages numbered from firstNumber up to but excluding
              nextNumber that arrived while receive was ready since the last NewSource or loss of
              readiness. The first list of a period holds the waiting callers as they are after the
-             QSO has read its messages. Ranking gives the latest period again when waitingCallers
-             changes after its list, on the changes in 'CL-010-13' or at the end of a QSO with
-             another station, without its messages if it has dropped them.
+             QSO has read its messages, and one who comes later appears with the first list of the
+             period he was heard in. Ranking gives the latest period again when a caller has left
+             waitingCallers after its list, on the changes in 'CL-010-13' or at the end of a QSO
+             with another station, without its messages if it has dropped them.
              Under either selection a message is eligible for a rank unless 'CL-042-09' leaves its
              sender out, it is the station's own or, outside the Hound, it is a DXpedition message
              or its sender has a callsign the QSO cannot call under the activity in force. The
