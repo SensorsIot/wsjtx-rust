@@ -217,42 +217,38 @@ It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the 
   where he may.
 - **Back at Auto:** who is called and why, the progress, how many QSOs are done, who was given up and why, waits and faults.
 - **Left:** one ranked receive period. A new one replaces the previous one; the last one stays through our transmission. A period
-  without a decode looks different from one in which we transmitted. A click counts for the callsign he clicked, also when the
+  without a decode looks different from one in which we transmitted. Whoever called us and has no answer yet stands on top, the
+  strongest first, also from an earlier period. A click counts for the callsign he clicked, also when the
   list has moved since.
 - **Right, the history:** our transmissions, what we received, the other station's messages also when they go to somebody else, and
   decodes on an Rx offset he chose. Each QSO stands apart from the next and keeps its exchange and its outcome: logged, given
-  up with the reason, or halted. All of it stays until Erase.
+  up with the reason, or halted. All of it stays until Erase or a change of band.
 - **Right, the other station now:** callsign, country, locator, distance, bearing, both reports, whether he hears us with time and strength,
-  the next message, the unanswered calls, our period and the seconds left. A value that is missing is shown as unknown.
+  the unanswered calls, our period and the seconds left. A value that is missing is shown as unknown.
 - **Waterfall:** always in sight. Rx, Tx and the dial are three separate things. A place that is quiet here can be occupied at the other end.
 
 ### Clicks
 
 - **A single click only looks.** It shows what is known of the station here and gives the callsign to Log4OM. It calls and logs
   nobody, and the running exchange and Auto go on. PSK Reporter opens on request, not at every click.
-- **A double-click in manual** calls any station he chooses, and it counts at once: a running QSO ends, and a later click
-  continues it. The software helps with the exchange, a free offset and who hears whom; he decides on the next contact.
-- **A double-click while Auto is on** gives one station priority over Auto's next choice. Auto stays on.
+- **A double-click chooses the station of the QSO,** in manual and with Auto on alike. It counts at once, also during a QSO,
+  and Auto stays on. The QSO that was left goes on where it stopped when its station is chosen again.
+- **What is sent** follows from the last message of that station, whoever chose it. The software helps with a free offset and with
+  who hears whom.
 
-| At the double-click | What he expects |
-|---|---|
-| Auto calls nobody | The station is called at the next possible period. |
-| Auto calls a station that has not answered | Auto switches to the chosen one at once. |
-| That station has answered | That QSO is finished, then the chosen one is called. |
-
-One station waits at most. It is shown apart from the station being worked, another double-click replaces it, and he can cancel it. After its QSO
-Auto goes on as usual. Only an answer to us on the air commits us; a spot, a CQ or an answer to somebody else does not.
 No click overrides a halt or a period.
-Example: Auto exchanges reports with A. He double-clicks B, then C, then clicks D once. A is finished, D is only looked at, C is
-called next, and B is forgotten.
+Example: Auto exchanges reports with A. He double-clicks B, then clicks D once. The next transmission goes to B, and D is only
+looked at. A sends its report again: it now waits among the callers and gets its answer after B.
 
 ### How he works stations
 
 - **What he is after:** mostly DX and what his awards still lack. A country never worked and one worked but not confirmed are worth nearly the
   same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
-- **Order:** a station that calls us comes first. Then the ranking of the selected strategy or contest decides, in manual and in Auto
-  alike, and it also says when a station is given up. One missed decode is no reason to give up.
-- **An answered QSO is finished,** in Auto always. Before an answer a better choice may take over as the strategy allows.
+- **Order:** a station that calls us comes first, of several the strongest. Then the ranking of the selected strategy or contest decides, in manual and in Auto
+  alike, and it also says when a station is given up. One missed decode is no reason to give up while nobody else calls.
+- **A station that falls silent** gives way to one that calls us, also after it has answered. Nobody who called is forgotten.
+- **A QSO is complete** when both have the report and one side has confirmed it. It is then logged, once only; a repeated
+  message is answered again and makes no new QSO.
 - **A station that works somebody else** is left to finish. He works another one meanwhile and calls when that station sends RR73, 73 or
   CQ, in its next listening period.
 - **A directed CQ** counts for those it names. Auto never answers one that is not for us.
