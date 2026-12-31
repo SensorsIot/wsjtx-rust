@@ -1,6 +1,7 @@
-//! TC-010-056 'Tx=Rx does the same by hand and with Auto': its courses, on the assembled program with
-//! TestFakes at the OutsideThings and the test's clock. Each course runs once by hand and once with
-//! Auto on. The frequency is that of the sound the radio is given, over its dial.
+//! TC-010-056 'The Rx offset follows the station, and Tx=Rx does the same by hand and with Auto': its
+//! courses, on the assembled program with TestFakes at the OutsideThings and the test's clock. Each
+//! course runs once by hand and once with Auto on. The frequency is that of the sound the radio is
+//! given, over its dial.
 
 use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::MoveToRxOffset;
@@ -299,8 +300,8 @@ fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
     course.ends();
 }
 
-/// Else the Rx sign stands where the station no longer is, and Tx=Rx sends there or on another
-/// station's signal.
+/// Else the Rx sign stands away from the station, and Tx=Rx sends there or on another station's
+/// signal.
 // Proves: TC-010-056
 #[test]
 fn by_hand_in_ft8_the_rx_offset_goes_with_the_stations_messages_to_us_and_the_tx_offset_stays() {
