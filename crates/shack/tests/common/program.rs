@@ -2005,7 +2005,7 @@ impl TestPace {
         hold.changed.notify_all();
     }
 
-    /// One decoder run of this period and kind is no longer at work.
+    /// The work of one decoder run of this period and kind is over, or stops at a hold.
     fn ends_work(&self, step: DecoderStep) {
         let run = |step: &DecoderStep| (step.period_start_ms, step.ft8_decoder_run);
         let mut decoding = lock(&self.decoding);
