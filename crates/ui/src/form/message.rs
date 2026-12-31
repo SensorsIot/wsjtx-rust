@@ -205,7 +205,7 @@ fn start_refused(reason: StartRefusal) -> (&'static str, &'static str) {
     match reason {
         StartRefusal::SliceNotLive => (
             "sliceNotLive",
-            "Nothing was started: the slice is not live. Start again once it is.",
+            "Nothing was started: the receiver is not ready. Start again once it is.",
         ),
         StartRefusal::CallsignOrGridUnusable => (
             "callsignOrGridUnusable",

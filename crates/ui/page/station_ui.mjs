@@ -32,7 +32,8 @@ import {
   MESSAGE_LINES,
   RADIO_SIGNS,
   shortMegahertz,
-  TX_LINE,
+  SLICE_NOT_SET_BACK,
+  TX_CONDITIONS,
   utc,
   words,
 } from "./words.mjs";
@@ -58,12 +59,23 @@ const PROPAGATION_MODES = Object.freeze([
   "LOS", "MS", "RPT", "RS", "SAT", "TEP", "TR",
 ]);
 
-/** The refusals of transmit that the error field lists. */
-const LISTED_REFUSALS = Object.freeze([
+/** The refusals of transmit and of the transmitter twin that are no problem of their own: the cause of
+ * the first four is told as long as it holds, and the last is an outcome ('CL-037-02'). */
+const REFUSALS_NOT_TOLD = Object.freeze([
   "shack_time_not_synchronized",
-  "pack_refused",
-  "frequency_out_of_range",
+  "not_approved",
+  "radio_not_ready",
+  "swr_fault_lasts",
+  "finding_ended",
 ]);
+
+/** The problems that are an emergency halt cause, by that cause: told once, with the halt
+ * ('CL-037-02'). */
+const TOLD_WITH_HALT = Object.freeze({
+  radio_error: ({ radioNotReady }) => ["key_not_confirmed", "link_error"].includes(radioNotReady),
+  radio_differs: ({ radioNotReady }) => radioNotReady === "value_not_set_back",
+  swr_fault: ({ levelWarning }) => levelWarning === "swr_fault",
+});
 
 /** What clears an emergency halt, by its cause ('CL-037-02'); none for operator_asked. */
 const HALT_CLEARED_BY = Object.freeze({
@@ -85,6 +97,21 @@ const CONTEST_ACTIVITY = "The contest's activity is in force";
 /** WSJT-X's online User Guides. */
 const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
 
+/** Keeps the rows of a list in place when it becomes higher while it is scrolled to its end: the browser
+ * would scroll it back, as nothing stands below its last row ('CL-113-01'). An element without content,
+ * as high as the list is at any time, begins where the list is scrolled to. So the list can stay there,
+ * and the empty room goes as it is scrolled up.
+ * @param {HTMLElement} list */
+function keepRoomBelow(list) {
+  const room = make(list.ownerDocument, "div", { class: "room-below", "aria-hidden": "true" });
+  list.append(room);
+  const follow = () => {
+    // A list that is not shown has no place.
+    if (list.clientHeight > 0) room.style.top = `${list.scrollTop}px`;
+  };
+  list.addEventListener("scroll", follow, { passive: true });
+}
+
 /** Builds a StationUI. It reads the settings from the ShackUI's values: they cross the link once.
  * @param {HTMLElement} place
  * @param {string} letter
@@ -94,6 +121,11 @@ const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
  * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} page.orders those of the page
  * @param {(text: string) => import("./asking.mjs").Said|undefined} page.say shows a text in the result
  *   line of the StationUI this station has then: it is built anew when it is detached or put back
+ * @param {() => import("./shack_ui.mjs").SharedProblem[]} page.sharedProblems the present problems of
+ *   the whole shack
+ * @param {(section: string) => void} page.showSettings opens a section of the shack's Settings
+ * @param {(text: string) => void} page.showCondition shows whether the station may transmit beside a
+ *   detached StationUI
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
  *   names: string[]): void, tick(): void, say(text: string): void, stale(stale: boolean): void}}
  *   tick shows the seconds that have passed since the last value ('CL-010-16'), say shows a text in
@@ -198,6 +230,7 @@ export function buildStationUI(place, letter, act, now, page) {
     call: choose,
     offerChoices: (callsign, event) => offerChoices(callsign, event),
   });
+  keepRoomBelow(bandPlace.querySelector(".list"));
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
   const rxFrequency = buildRxFrequency(rxPlace, choose);
   const periodBar = el("progress", { class: "period-bar", "data-value": "period_gone_pct", max: "100", value: "0" });
@@ -286,7 +319,6 @@ export function buildStationUI(place, letter, act, now, page) {
     if (known.value("special_activity")) giveActivity("qso_exchange", text === "" ? null : text);
   });
   const activityMark = el("span", { class: "activity-mark", "data-value": "special_activity", hidden: true });
-  const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
 
   const press = (label, help, attributes, pressed) => button(document, label, help, attributes, pressed);
   const cq = press(
@@ -355,8 +387,7 @@ export function buildStationUI(place, letter, act, now, page) {
     openHelp(),
   );
 
-  const txLine = el("div", { class: "tx-line", "data-text": "tx_line", role: "status" });
-  const autoLine = el("div", { class: "auto-line", "data-text": "auto" });
+  const autoLine = el("div", { class: "line", "data-text": "auto" });
   const nextText = el("span", { "data-value": "next_station" });
   const nextCancel = press(
     "Cancel",
@@ -364,34 +395,32 @@ export function buildStationUI(place, letter, act, now, page) {
     { "data-act": "drop_next_station" },
     () => give("drop_next_station", {}),
   );
-  const nextLine = el("div", { class: "next-line", "data-text": "next_station" }, nextText, nextCancel);
-  const messageLine = el("div", { class: "line mono", "data-text": "message_to_send" });
-  const busyLine = el("div", { class: "line mono", "data-text": "busy_with" });
-  const leftLine = el("div", { class: "line", "data-text": "left" });
+  const nextLine = el("div", { class: "line next-line", "data-text": "next_station", hidden: true }, nextText, nextCancel);
+  const houndLine = el("div", { class: "line", "data-text": "hound_limit" });
   const loggedLine = el("div", { class: "line", "data-text": "logged" });
   const problems = buildProblems(document);
 
   controls.append(
     el(
       "div",
-      { class: "row selectors" },
-      el("label", { class: "field" }, "Band ", bandSelect),
-      el("label", { class: "field" }, "Mode ", modeSelect),
-      dial,
-      attenuator,
-      preamp,
-      el("label", { class: "field" }, "Strategy ", strategySelect),
-      el("label", { class: "field" }, "Activity ", activitySelect),
-      exchange,
-      activityMark,
-      sliceReady,
+      { class: "selectors" },
+      el(
+        "div",
+        { class: "row" },
+        el("label", { class: "field" }, "Band ", bandSelect),
+        el("label", { class: "field" }, "Mode ", modeSelect),
+        dial,
+        attenuator,
+        preamp,
+        el("label", { class: "field" }, "Strategy ", strategySelect),
+        el("label", { class: "field" }, "Activity ", activitySelect),
+        exchange,
+        activityMark,
+      ),
+      problems.element,
     ),
     el("div", { class: "row buttons" }, cq, auto, txToRx, tune, haltQso, logAgain, erase, halt, settings, help),
-    txLine,
-    autoLine,
-    nextLine,
-    el("div", { class: "lines" }, messageLine, busyLine, leftLine, loggedLine, asking.line),
-    problems.element,
+    el("div", { class: "lines" }, autoLine, nextLine, houndLine, loggedLine, asking.line),
   );
 
   ui.append(waterfallPlace, lists, controls);
@@ -812,56 +841,18 @@ export function buildStationUI(place, letter, act, now, page) {
   /** The text for the TransmitCondition; null while it is not given. */
   function txText() {
     const condition = value("transmit_condition");
-    if (condition === undefined || !(condition in TX_LINE)) return null;
-    const cause = value("emergency_halt_cause");
-    return filled(TX_LINE[condition], cause ? words("emergency_halt_cause", cause) : NOT_KNOWN);
+    return Object.hasOwn(TX_CONDITIONS, condition ?? "") ? TX_CONDITIONS[condition] : null;
   }
 
-  function showTxLine() {
-    const base = txText();
-    if (base === null) {
-      setText(txLine, `Tx ${NOT_KNOWN}`);
-      return;
-    }
-    let text = base;
-    const refusals = [];
-    if (value("refusal")) refusals.push(words("refusal", value("refusal")));
-    if (value("transmitter_refusal")) refusals.push(words("transmitter_refusal", value("transmitter_refusal")));
-    if (refusals.length > 0) text += ` · not sent: ${refusals.join("; ")}`;
-    if (value("tune_on") === true) text += " · Tune";
-    if (value("on_air") === true) text += " · on the air";
-    setText(txLine, text);
-  }
-
-  const leaveCountText = (count) => `leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`;
-
+  /** Why Auto waits, the calls left and the CQ pause; empty while there is none of them. */
   function showAutoLine() {
-    const on = value("auto_on");
     const parts = [];
-    if (on === undefined) parts.push(`Auto ${NOT_KNOWN}`);
-    else if (on) {
-      const wait = value("wait_reason");
-      parts.push(wait ? `Auto on · waiting: ${words("wait_reason", wait)}` : "Auto on");
-    } else {
-      const reason = value("off_reason");
-      parts.push(reason ? `Auto off · ${words("off_reason", reason)}` : "Auto off");
-    }
-    // While Auto is off `left` and `leave_count` stand in their own places (showLines).
-    const left = on ? value("left") : null;
-    if (left) parts.push(`left ${left.other_callsign}: ${words("left", left.leave_reason)}`);
-    for (const pause of (on && value("retry_pauses")) || []) {
-      const where = [pause.band, words("operating_mode", pause.operating_mode)].filter(Boolean).join(" ");
-      parts.push(`no call to ${pause.other_callsign} on ${where} before ${utc(pause.end_ms)}`);
-    }
+    const wait = isAuto() ? value("wait_reason") : null;
+    if (wait) parts.push(`Auto waits: ${words("wait_reason", wait)}`);
+    const count = value("leave_count");
+    if (count) parts.push(`leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`);
     const cqLeft = value("cq_pause_left");
-    if (Number.isFinite(cqLeft)) parts.push(`CQ pause · ${cqLeft} periods left`);
-    const count = on ? value("leave_count") : null;
-    if (count) parts.push(leaveCountText(count));
-    const choice = value("tx_choice");
-    if (choice) {
-      const level = Number.isFinite(choice.level_db) ? ` at ${choice.level_db} dB` : "";
-      parts.push(`Tx offset chosen: ${choice.tx_offset_hz} Hz${level}`);
-    }
+    if (Number.isFinite(cqLeft)) parts.push(`CQ pause · ${cqLeft} ${cqLeft === 1 ? "period" : "periods"} left`);
     setText(autoLine, parts.join(" · "));
   }
 
@@ -870,21 +861,11 @@ export function buildStationUI(place, letter, act, now, page) {
     const refusal = next?.start_refusal;
     const why = refusal ? ` · not called: ${words("start_refusal", refusal)}` : "";
     setText(nextText, next ? `Next: ${next.callsign}${why}` : "");
-    nextCancel.hidden = !next;
+    nextLine.hidden = !next;
   }
 
-  function showLines() {
-    // The values of one event can come one after the other: a limit goes before the message, and
-    // the busy line needs both callsigns.
-    const isManual = value("auto_on") === false;
-    const count = isManual ? value("leave_count") : null;
-    const message = [value("message_to_send"), count && leaveCountText(count)].filter(Boolean).join(" · ");
-    setText(messageLine, value("hound_limit_reached") === true ? HOUND_LIMIT_TEXT : message);
-    const other = value("other_callsign");
-    const busyWith = value("busy_with");
-    setText(busyLine, other && busyWith ? `${other} works ${busyWith}` : "");
-    const left = isManual ? value("left") : null;
-    setText(leftLine, left ? `${left.other_callsign} left · ${words("left", left.leave_reason)}` : "");
+  function showNotices() {
+    setText(houndLine, value("hound_limit_reached") === true ? HOUND_LIMIT_TEXT : "");
     setText(loggedLine, logged.map((one) => one.text).join(" · "));
   }
 
@@ -892,10 +873,10 @@ export function buildStationUI(place, letter, act, now, page) {
   function showLogged(text) {
     const one = { text };
     logged.push(one);
-    showLines();
+    showNotices();
     const call = () => {
       logged.splice(logged.indexOf(one), 1);
-      showLines();
+      showNotices();
     };
     ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
   }
@@ -946,7 +927,7 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(preamp, isOn ? filled(RADIO_SIGNS.PREAMP, number) : "");
   }
 
-  function showReadiness() {
+  function showDial() {
     const dialHz = value("actual_dial_frequency");
     let dialText = `Dial ${NOT_KNOWN}`;
     if (dialHz === null) dialText = "No dial";
@@ -954,22 +935,33 @@ export function buildStationUI(place, letter, act, now, page) {
     setText(dial, dialText);
     showAttenuator();
     showPreamp();
-    const live = value("slice_live");
-    setText(sliceReady, live === undefined ? `Slice ${NOT_KNOWN}` : live ? "Slice live" : "Slice not live");
-    setMark(sliceReady, "data-state", live === false ? "error" : null);
   }
 
+  /** The problems of the station and of the whole shack in the one field ('CL-037-02'). */
   function showProblems() {
     const entries = [];
     const add = (name, text) => entries.push({ name, text });
+    const shared = page.sharedProblems();
     const cause = value("emergency_halt_cause");
+    const isToldWithHalt = TOLD_WITH_HALT[cause] ?? (() => false);
+    const isSliceFault = value("value_not_set_back") === true;
+    const isSliceToldWithHalt = isSliceFault && cause === "radio_differs";
     if (cause) {
-      const cleared = HALT_CLEARED_BY[cause];
-      add("emergency_halt", ["Emergency halt", words("emergency_halt_cause", cause), cleared].filter(Boolean).join(" · "));
+      const reasons = shared.filter((one) => one.radioNotReady && isToldWithHalt(one)).map((one) => words("radio_not_ready", one.radioNotReady));
+      if (isSliceToldWithHalt) reasons.push(SLICE_NOT_SET_BACK);
+      const why = reasons.length > 0 ? reasons.join("; ") : words("emergency_halt_cause", cause);
+      add("emergency_halt", ["Emergency halt", why, HALT_CLEARED_BY[cause]].filter(Boolean).join(" · "));
     }
-    if (value("slice_live") === false) add("slice_not_live", ERROR_ENTRIES.slice_not_live.text);
-    const refusal = value("refusal");
-    if (LISTED_REFUSALS.includes(refusal)) add("tx_refused", filled(ERROR_ENTRIES.tx_refused.text, words("refusal", refusal)));
+    if (value("slice_live") === false || shared.some((one) => one.radioNotReady === "link_missing")) {
+      add("receiver_not_ready", ERROR_ENTRIES.receiver_not_ready.text);
+    }
+    if (isSliceFault && !isSliceToldWithHalt) {
+      add("slice_value_not_set_back", filled(ERROR_ENTRIES.slice_value_not_set_back.text, SLICE_NOT_SET_BACK));
+    }
+    for (const name of ["refusal", "transmitter_refusal"]) {
+      const refusal = value(name);
+      if (refusal && !REFUSALS_NOT_TOLD.includes(refusal)) add("tx_refused", filled(ERROR_ENTRIES.tx_refused.text, words(name, refusal)));
+    }
     const audio = value("audio_condition");
     if (audio && audio !== "audio_running") {
       add("audio_not_ready", filled(ERROR_ENTRIES.audio_not_ready.text, words("audio_condition", audio)));
@@ -977,13 +969,18 @@ export function buildStationUI(place, letter, act, now, page) {
     for (const target of value("udp_conditions") ?? []) {
       add("external_log_failed", filled(ERROR_ENTRIES.external_log_failed.text, target.address, words("udp_conditions", target.condition)));
     }
+    for (const { name, text, section } of shared.filter((one) => !isToldWithHalt(one))) {
+      entries.push({ name, text, press: section && (() => page.showSettings(section)) });
+    }
     problems.show(withLinkEntries(ui, link, entries));
   }
 
   function showLabel() {
     const band = value("band");
     const bandText = band === undefined ? NOT_KNOWN : band ?? "no band";
-    const label = `${letter} · ${bandText} · ${txText() ?? `Tx ${NOT_KNOWN}`}`;
+    const condition = txText() ?? `Tx ${NOT_KNOWN}`;
+    page.showCondition(condition);
+    const label = `${letter} · ${bandText} · ${condition}`;
     if (label === ui.wsjtRustLabel) return;
     ui.wsjtRustLabel = label;
     ask(ui, "label", { letter, text: label });
@@ -1035,13 +1032,12 @@ export function buildStationUI(place, letter, act, now, page) {
     showStrategy();
     showActivity();
     showButtons();
-    showTxLine();
     showAutoLine();
     showNext();
-    showLines();
+    showNotices();
     showStrategyLine();
     showPeriod();
-    showReadiness();
+    showDial();
     showProblems();
     showLabel();
     setDisabled(haltQso, null);

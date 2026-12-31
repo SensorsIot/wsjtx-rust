@@ -67,8 +67,7 @@ body[data-theme="night"] {
 .dial,
 .time,
 .meters,
-.strip input,
-.tx-line {
+.strip input {
   font-family: var(--mono);
 }
 
@@ -235,33 +234,18 @@ textarea:disabled {
   box-shadow: 0 2px 8px #0008;
 }
 
-.below-bar {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 2px 10px;
-}
-
 .problems {
-  flex: 1;
-  max-height: 4.6em;
-  overflow-x: hidden;
-  overflow-y: auto;
   font-size: 13px;
 }
 
-/* The room of the block and of the result line beside it is kept. */
-:root[data-fitted] .below-bar > * {
-  flex: 1 1 0;
-  min-width: 0;
+/* While the page shows no StationUI. */
+.shack > .problems:not(:empty) {
+  padding: 4px 10px;
 }
 
-:root[data-fitted] .below-bar .problems {
-  height: 4.6em;
-}
-
-.problems[data-none] {
-  color: var(--dim);
+/* What comes and goes is left out where page.mjs finds the size. */
+:root[data-measuring] :is(.problems .entry, .lines, .result) {
+  display: none;
 }
 
 .problems .entry {
@@ -287,16 +271,34 @@ button.entry:hover {
 }
 
 .result {
-  display: block;
-  min-height: 1.3em;
   color: var(--error);
+}
+
+/* It has the room for a result of two lines beside the tabs, whether one stands there or not. */
+.tabs-row {
+  display: flex;
+  gap: 2px 10px;
+  align-items: flex-end;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+body[data-layout="wide"] .tabs-row {
+  min-height: 32px;
+}
+
+.tabs-row .result {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.2;
 }
 
 .tabs {
   display: flex;
   gap: 2px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--line);
 }
 
 .tab {
@@ -350,6 +352,10 @@ body.detached {
   min-height: 100vh;
 }
 
+.tx-condition {
+  font-weight: 600;
+}
+
 .window-head {
   padding: 4px 10px;
   background: var(--panel);
@@ -367,7 +373,10 @@ body.detached {
   padding: 4px 10px 6px;
 }
 
-.station[data-stale] .part,
+/* The problems stay as they are, since they tell that the link is lost. */
+.station[data-stale] .part:not(.controls),
+.station[data-stale] .controls > :not(.selectors),
+.station[data-stale] .selectors > :not(.problems),
 .shack[data-stale] .bar {
   opacity: 0.55;
   filter: grayscale(0.6);
@@ -458,10 +467,28 @@ body.detached {
   grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
 }
 
-/* 25 rows of one line, the head and the Tx row. */
+.band-activity .list {
+  position: relative;
+}
+
+/* It begins where the list is scrolled to (station_ui.mjs), so that the list can stay there at any
+   height. */
+.room-below {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 100%;
+  visibility: hidden;
+  overflow-anchor: none;
+}
+
+/* 25 rows of one line, the head and the Tx row, with the height left over. What comes and goes below
+   the lists takes its room here, down to 11 rows: Rx Frequency beside it is then not lower than its
+   least height. */
 :root[data-fitted] .band-activity .list {
   flex: none;
-  height: calc(27 * 1.35em + 1px + var(--spare));
+  height: max(calc(12 * 1.35em + 1px), calc(27 * 1.35em + 1px + var(--spare)));
   /* The columns, their gaps, the row's padding and a scroll bar. */
   min-width: calc(123ch + 7 * 6px + 8px + 17px);
 }
@@ -619,34 +646,47 @@ body.detached {
   gap: 4px;
 }
 
-/* Side by side the lines stand beside the block of problems, below the rest. */
-body[data-layout="wide"] .controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* The problems stand right of the special activity, in room no selector takes, so that none moves as
+   they come and go. */
+.selectors {
+  display: flex;
+  gap: 4px 10px;
+  align-items: flex-start;
 }
 
-body[data-layout="wide"] .controls > :not(.lines, .problems) {
-  grid-column: 1 / -1;
+.selectors .problems {
+  flex: 1 1 24em;
+  min-width: 24em;
 }
 
-/* The room of the lines that come and go: two for Auto's, that of the next station with its Cancel,
-   and one for each of the five below. */
-:root[data-fitted] .auto-line {
-  min-height: calc(2 * 1.35em);
+/* The lines stand one beside the other as far as they fit, so that the buttons move as seldom as can
+   be; without a text they take no room. */
+.lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin-top: -4px;
 }
 
-:root[data-fitted] .lines {
-  min-height: calc(5 * 1.35em);
+.lines > * {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-top: 4px;
+}
+
+.lines > :empty {
+  display: none;
 }
 
 /* A state of its own, such as the red of an SWR fault on Tune, keeps its colour. */
-.controls > .row button[aria-pressed="true"]:not([data-state]) {
+.controls .row button[aria-pressed="true"]:not([data-state]) {
   background: var(--on);
   color: var(--on-text);
 }
 
 /* As wide on as off, so that a press moves nothing beside it. */
-.selectors button {
+.selectors .row button {
   min-width: 7em;
 }
 
@@ -657,42 +697,8 @@ body[data-layout="wide"] .controls > :not(.lines, .problems) {
   border: 1px solid var(--line);
 }
 
-.readiness {
-  color: var(--dim);
-}
-
-.tx-line {
-  font-weight: 600;
-}
-
-.auto-line {
-  color: var(--dim);
-  min-height: 1.3em;
-}
-
-/* As high as its Cancel, on every device, whether it shows or not. */
 .next-line {
-  display: flex;
   gap: 8px;
-  align-items: center;
-  min-height: 26px;
-}
-
-.lines .line:empty {
-  display: none;
-}
-
-/* Of one height, so that no entry moves the controls. */
-.controls .problems {
-  flex: none;
-  height: 4.2em;
-  max-height: 4.2em;
-}
-
-/* As high as the room of the lines beside it. */
-:root[data-fitted] .controls .problems {
-  height: calc(5 * 1.35 * 14px);
-  max-height: none;
 }
 
 /* --- The waterfall --------------------------------------------------------------------------- */
@@ -1260,6 +1266,19 @@ body[data-layout="stacked"] .station {
 body[data-layout="stacked"] .bar {
   gap: 6px;
   padding: 4px;
+}
+
+body[data-layout="stacked"] :is(.selectors, .tabs-row, .tabs) {
+  flex-wrap: wrap;
+}
+
+body[data-layout="stacked"] .selectors .problems {
+  min-width: 0;
+  flex-basis: 100%;
+}
+
+body[data-layout="stacked"] .tabs-row .result:not(:empty) {
+  flex-basis: 100%;
 }
 
 body[data-layout="stacked"] .ticks .tick:nth-child(even) {

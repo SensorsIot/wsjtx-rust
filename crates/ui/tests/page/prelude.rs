@@ -195,21 +195,6 @@ pub fn in_words(page: &mut Page, value: &str, literal: &str) -> String {
     }
 }
 
-/// An entry's template with each `<…>` filled in by these texts in their order.
-pub fn filled(template: &str, parts: &[&str]) -> String {
-    let mut out = String::new();
-    let mut rest = template;
-    for part in parts {
-        let (before, after) = rest.split_once('<').expect("a place to fill");
-        let (_, after) = after.split_once('>').expect("its end");
-        out.push_str(before);
-        out.push_str(part);
-        rest = after;
-    }
-    out.push_str(rest);
-    out
-}
-
 /// The texts of the options of a select, in their order.
 pub fn option_texts(page: &mut Page, select: &str) -> Vec<String> {
     match page.eval(&format!(
@@ -278,14 +263,16 @@ pub mod fit {
 
     use crate::prelude::*;
     use crate::tc_010_021_frame::detached_and_kept;
-    use wsjt_rust_auto::NextStation;
+    use wsjt_rust_auto::{NextStation, WaitReason};
     use wsjt_rust_bandpicture::{HearingCondition, OtherStationHearing};
-    use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving, StartRefusal};
+    use wsjt_rust_qso::{LeaveCount, StartRefusal};
+    use wsjt_rust_radiocontroller::{AudioCondition, RadioNotReady};
     use wsjt_rust_ranking::{ContestTally, RankedMessage};
     use wsjt_rust_settings::contest_table;
-    use wsjt_rust_shacklog::{LogQSO, QSOKept, UDPCondition, UDPTargetCondition};
-    use wsjt_rust_transmit::TransmissionRefusal;
-    use wsjt_rust_ui::OffReason;
+    use wsjt_rust_shacklog::{
+        LoTWUploadCause, LoTWUploadFailure, LogQSO, LogWithoutStationLocation, QSOKept,
+        UDPCondition, UDPTargetCondition,
+    };
 
     /// A window exercised by the operating screen tests.
     #[derive(Debug, Clone, Copy, PartialEq)]
@@ -372,17 +359,17 @@ pub mod fit {
     }
 
     /// What the scripts below share: whether an element shows, its name for a failure, the controls and
-    /// the lines that show, and what cuts a box off. An entry of a block of problems and a row of a list
-    /// may lie outside the box that scrolls them; what lies in an overlay is none of the layout.
+    /// the lines and problems that show, and what cuts a box off. A row of a list may lie outside the box
+    /// that scrolls it; what lies in an overlay is none of the layout.
     const COMMON: &str = "
   const near = 0.6;
   const box = (e) => e.getBoundingClientRect();
   const shows = (e) => { const b = box(e);
     return b.width > 0 && b.height > 0 && win.getComputedStyle(e).visibility !== 'hidden'; };
   const nameOf = (e) => `${e.tagName} ${JSON.stringify({ ...e.dataset })} '${e.textContent.trim().slice(0, 30)}'`;
-  const inLayout = (e) => shows(e) && !e.closest('[data-row], [data-entry], [data-overlay]');
+  const inLayout = (e) => shows(e) && !e.closest('[data-row], [data-overlay]');
   const controls = () => [...doc.querySelectorAll('button, select, input, textarea')].filter(inLayout);
-  const lines = () => [...doc.querySelectorAll('[data-text], [data-value]')]
+  const lines = () => [...doc.querySelectorAll('[data-text], [data-value], [data-entry]:not(button)')]
     .filter((e) => inLayout(e) && (e.textContent.trim() !== '' || e.tagName === 'PROGRESS'));
   const isInside = (b, o) => b.left >= o.left - near && b.top >= o.top - near
     && b.right <= o.right + near && b.bottom <= o.bottom + near;
@@ -543,7 +530,7 @@ pub mod fit {
              const put = (name, height) => { const n = (seen.get(name) ?? 0) + 1; seen.set(name, n); \
                out.push([`${name} ${n}`, height]); }; \
              const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); \
-             for (const e of controls()) if (ui.contains(e)) { \
+             for (const e of controls()) if (ui.contains(e) && !e.closest('[data-entry]')) { \
                put(`${e.tagName} ${e.dataset.act ?? ''} ${e.dataset.control ?? ''} ${e.dataset.choice ?? ''}`, box(e).height); \
                if (e.tagName === 'BUTTON') { const range = doc.createRange(); range.selectNodeContents(e); \
                  put(`text of ${e.dataset.act ?? ''} ${e.dataset.control ?? ''} ${e.dataset.choice ?? ''}`, range.getBoundingClientRect().height); } } \
@@ -664,16 +651,203 @@ pub mod fit {
         number(&seen) as usize
     }
 
-    // --- Every line that can stand in the layout.
+    /// Band Activity is scrolled down by a few rows, as by the operator.
+    pub fn scroll_band_activity(page: &mut Page, window: Window) {
+        window.run(
+            page,
+            &format!("{BAND_LIST} list.scrollTop = 40; return null;"),
+        );
+        page.settle();
+        // A high window shows every row, and then nothing scrolls.
+        let is_down = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} return list.scrollTop > 0 || list.scrollHeight <= list.clientHeight;"
+            ),
+        );
+        assert_eq!(
+            is_down,
+            Json::Bool(true),
+            "{window:?}: Band Activity is scrolled down where it can be"
+        );
+    }
 
-    /// More external logs not reached than the controls' block of problems shows at once.
-    fn many_targets() -> StationValue {
+    /// Band Activity is scrolled to its end, as by the operator: its last row stands at the lower edge of
+    /// the list, by a pixel, with no empty room below it. A list that shows every row stays at its top.
+    #[track_caller]
+    pub fn scroll_band_activity_to_its_end(page: &mut Page, window: Window, when: &str) {
+        window.run(
+            page,
+            &format!("{BAND_LIST} list.scrollTop = list.scrollHeight; return null;"),
+        );
+        page.settle();
+        let found = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} const last = [...list.querySelectorAll('[data-row=\"received\"]')].at(-1); \
+                 return [list.scrollTop, box(list).bottom - box(last).bottom];"
+            ),
+        );
+        let Json::Array(found) = found else {
+            panic!("the end of the list: {}", found.text());
+        };
+        let (scrolled, room) = (number(&found[0]), number(&found[1]));
+        let shows_every_row = scrolled == 0.0 && room >= 0.0;
+        assert!(
+            shows_every_row || room.abs() <= 1.0,
+            "{window:?}, {when}: at the end of Band Activity its last row must stand at the lower edge \
+             of the list, or the operator looks at empty room instead of stations: {room} px below it, \
+             scrolled by {scrolled}"
+        );
+    }
+
+    /// Band Activity is scrolled up to its top, as by the operator.
+    #[track_caller]
+    pub fn scroll_band_activity_to_its_top(page: &mut Page, window: Window) {
+        window.run(
+            page,
+            &format!("{BAND_LIST} list.scrollTop = 0; return null;"),
+        );
+        page.settle();
+        assert_band_activity_at_its_top(page, window, "scrolled up");
+    }
+
+    /// Band Activity is at its top: its first row stands whole in the list.
+    #[track_caller]
+    pub fn assert_band_activity_at_its_top(page: &mut Page, window: Window, when: &str) {
+        let found = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} const first = list.querySelector('[data-row=\"received\"]'); \
+                 return list.scrollTop === 0 && isInside(box(first), box(list));"
+            ),
+        );
+        assert_eq!(
+            found,
+            Json::Bool(true),
+            "{window:?}, {when}: Band Activity is at its top, where the best stations stand"
+        );
+    }
+
+    const BAND_LIST: &str =
+        "const list = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"] \
+        [data-part=\"band_activity\"] .list');";
+
+    /// Where the rows of Band Activity stand in the window: the message of each, its left and its upper
+    /// edge.
+    pub fn row_places(page: &mut Page, window: Window) -> Vec<(String, [f64; 2])> {
+        page.settle();
+        let rows = window.run(
+            page,
+            &format!(
+                "{BAND_LIST} return [...list.querySelectorAll('[data-row=\"received\"]')] \
+                   .map((row) => [row.dataset.message, box(row).left, box(row).top]);"
+            ),
+        );
+        let Json::Array(rows) = rows else {
+            panic!("the rows: {}", rows.text());
+        };
+        assert!(rows.len() >= 40, "only {} rows", rows.len());
+        rows.iter()
+            .map(|row| match row {
+                Json::Array(three) => match three.as_slice() {
+                    [Json::String(name), left, top] => (name.clone(), [number(left), number(top)]),
+                    _ => panic!("a row: {}", row.text()),
+                },
+                _ => panic!("a row: {}", row.text()),
+            })
+            .collect()
+    }
+
+    /// No row of Band Activity has moved, by half a pixel of the window.
+    #[track_caller]
+    pub fn assert_rows_stay(
+        page: &mut Page,
+        window: Window,
+        before: &[(String, [f64; 2])],
+        when: &str,
+    ) {
+        let now = row_places(page, window);
+        assert_eq!(now.len(), before.len(), "{window:?}, {when}: the same rows");
+        let moved: Vec<_> = now
+            .iter()
+            .zip(before)
+            .filter(|((name, is), (name_before, was))| {
+                name != name_before || (0..2).any(|side| (is[side] - was[side]).abs() > 0.5)
+            })
+            .collect();
+        assert!(
+            moved.is_empty(),
+            "{window:?}, {when}: {} rows moved under the pointer, so a double-click calls another \
+             station; the first: {:?}",
+            moved.len(),
+            moved.first()
+        );
+    }
+
+    /// The height of the list of Band Activity, in pixels of the window.
+    pub fn list_height(page: &mut Page, window: Window) -> f64 {
+        number(&window.run(page, &format!("{BAND_LIST} return box(list).height;")))
+    }
+
+    // --- Every line and problem that can stand in the layout.
+
+    /// External logs that are not reached, each a problem of the station.
+    pub fn failed_logs(count: usize) -> StationValue {
         let target = |n| UDPTargetCondition {
             address: format!("192.168.1.{n}"),
             port: 2237,
             condition: UDPCondition::SendFailed,
         };
-        StationValue::UdpConditions((10..40).map(target).collect())
+        StationValue::UdpConditions((10..10 + count).map(target).collect())
+    }
+
+    /// Six problems at once: the receiver, the radio with its next attempt, the slice audio, two external
+    /// logs, and a failed LoTW upload with its longest text.
+    pub fn give_six_problems(page: &mut Page) {
+        // The longest callsign the log takes, without a station location.
+        let callsign = "PJ4/KA1AB/P";
+        page.shack(vec![
+            ShackValue::RadioNotReady(vec![RadioNotReady::LinkMissing]),
+            ShackValue::RetryAfterMs(Some(30_000)),
+            ShackValue::LogsWithoutStationLocation(vec![LogWithoutStationLocation {
+                callsign: callsign.into(),
+                not_sent: 125,
+            }]),
+            ShackValue::LotwUploadFailures(vec![LoTWUploadFailure {
+                callsign: callsign.into(),
+                cause: LoTWUploadCause::SignedFileUnreadable,
+                not_sent: 125,
+            }]),
+        ]);
+        page.station(
+            A,
+            vec![
+                StationValue::SliceLive(false),
+                StationValue::AudioCondition(AudioCondition::AudioRefused),
+                failed_logs(2),
+            ],
+        );
+        page.settle();
+    }
+
+    /// The six problems are over.
+    pub fn end_six_problems(page: &mut Page) {
+        page.shack(vec![
+            ShackValue::RadioNotReady(Vec::new()),
+            ShackValue::RetryAfterMs(None),
+            ShackValue::LogsWithoutStationLocation(Vec::new()),
+            ShackValue::LotwUploadFailures(Vec::new()),
+        ]);
+        page.station(
+            A,
+            vec![
+                StationValue::SliceLive(true),
+                StationValue::AudioCondition(AudioCondition::AudioRunning),
+                failed_logs(0),
+            ],
+        );
+        page.settle();
     }
 
     pub fn logged(call: &str) -> LogQSO {
@@ -710,30 +884,11 @@ pub mod fit {
         page.settle();
     }
 
-    /// The values of station A by which each line of the StationUI has a text of one line: a QSO with its
-    /// message, its leave count, whom the other station works and the station given up last, with Auto off
-    /// after it was on, a transmission refused, what the band picture says of the reception, and the
-    /// attenuator and a preamp on.
-    fn values_of_all_lines() -> Vec<StationValue> {
+    /// The values of station A by which each line above the lists has a text: whom it calls, what the band
+    /// picture says of the reception, and the attenuator and a preamp on.
+    fn values_of_the_heads() -> Vec<StationValue> {
         vec![
-            StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into())),
             StationValue::OtherCallsign(Some("K1ABC".into())),
-            StationValue::LeaveCount(Some(LeaveCount {
-                remaining: 3,
-                staying: false,
-            })),
-            StationValue::BusyWith(Some("DL1XYZ".into())),
-            StationValue::Left(Some(Leaving {
-                other_callsign: "DL1XYZ".into(),
-                leave_reason: LeaveReason::Repetitions,
-            })),
-            // At its longest: the reason of the most words, and a callsign of 11 characters.
-            StationValue::NextStation(Some(NextStation {
-                callsign: "PJ4/KA1AB/P".into(),
-                start_refusal: Some(StartRefusal::CallsignsNotSendable),
-            })),
-            StationValue::OffReason(Some(OffReason::OffByOperator)),
-            StationValue::Refusal(Some(TransmissionRefusal::PackRefused)),
             StationValue::HeardBy(vec!["W1AW".into(), "JA1AAA".into()]),
             StationValue::HeardByCount(Some(2)),
             StationValue::OtherStationHearing(Some(OtherStationHearing {
@@ -747,22 +902,18 @@ pub mod fit {
             StationValue::ActualPreamp(Some(2)),
             // A contest is selected, so no strategy shows; that the continent is not known does.
             StationValue::OwnContinent(None),
-            many_targets(),
         ]
     }
 
-    /// Every status line shows in this window, each with a text of one line, and each block of
-    /// problems has more entries than it shows at its greatest height. The period that starts then comes
-    /// decoded late, under a contest, with more messages than Band Activity shows at once.
-    #[track_caller]
-    pub fn give_all_lines(page: &mut Page, window: Window, start: i64) {
+    /// Every line above the lists shows its text. The period that starts then comes decoded late, under a
+    /// contest, with more messages than Band Activity shows at once.
+    pub fn give_the_heads(page: &mut Page, start: i64) {
         let contest = contest_table().into_iter().next().expect("a contest");
         page.shack(vec![
             ShackValue::SelectedContest(Box::new(Some(contest))),
             ShackValue::ContestSelectedAt(Some("2026-12-20T11:00:00Z".into())),
-            ShackValue::NotLoggedQsos((10..40).map(|n| logged(&format!("K{n}ABC"))).collect()),
         ]);
-        page.station(A, values_of_all_lines());
+        page.station(A, values_of_the_heads());
         // Their numbers are none of those of `give_many_rows`.
         let messages = many_messages(start, 101);
         let mut list = ranked_list(start, messages.clone());
@@ -778,46 +929,113 @@ pub mod fit {
             .map(|message| sourced(StationItem::RankedMessage(Box::new(message))));
         let order = sourced(StationItem::RankedList(Box::new(list)));
         page.items(A, facts.chain([order]));
-        page.item(A, logged_item("K1ABC"));
-        refuse_a_mode(page, window, "Refused: a QSO runs");
-        if window != Window::Detached {
-            page.refuse("emergency_halt_request", 409, "notNow", "Refused once");
-            page.eval(&format!(
-                "__wsjtRust.one({}).click()",
-                quoted(&shack_at(&act("emergency_halt_request")))
-            ));
-            page.wait(
-                "document.body.innerText.includes('Refused once')",
-                "the refusal shows in the ShackUI's result line",
-            );
-        }
-        page.settle();
-        assert_all_lines_shown(page, window);
     }
 
-    /// Each line has its text, in one line, and each block of problems of this window scrolls: it stands
-    /// at its greatest height.
-    #[track_caller]
-    fn assert_all_lines_shown(page: &mut Page, window: Window) {
-        let blocks = if window == Window::Detached { 1 } else { 2 };
-        let missing = window.run(
+    /// What comes and goes beside the lists: its name, and what makes it come.
+    pub type Coming = (&'static str, fn(&mut Page, Window));
+
+    /// Every line below the buttons, a result of the station and one of the shack, and the six problems.
+    pub const COMING: [Coming; 7] = [
+        ("the notice of a QSO logged", |page, _| {
+            page.item(A, logged_item("K1ABC"));
+        }),
+        // Before Auto is on, which holds the choice of the mode.
+        ("a result of the station", |page, window| {
+            refuse_a_mode(page, window, "Refused: a QSO runs");
+        }),
+        ("a result of the shack", |page, window| {
+            // It stands on the page itself, in no window of a station.
+            if window != Window::Detached {
+                page.refuse("emergency_halt_request", 409, "notNow", "Refused once");
+                halt_on_the_bar(page);
+                page.wait(
+                    "document.body.innerText.includes('Refused once')",
+                    "the refusal shows in the ShackUI's result line",
+                );
+            }
+        }),
+        (
+            "why Auto waits, the calls left and the CQ pause",
+            |page, _| {
+                page.station(
+                    A,
+                    vec![
+                        StationValue::AutoOn(true),
+                        StationValue::WaitReason(Some(WaitReason::CallsignOrGridUnusable)),
+                        StationValue::LeaveCount(Some(LeaveCount {
+                            remaining: 3,
+                            staying: true,
+                        })),
+                        StationValue::CqPauseLeft(Some(2)),
+                    ],
+                );
+            },
+        ),
+        ("the next station", |page, _| {
+            // At its longest: the reason of the most words, and a callsign of 11 characters.
+            let next = NextStation {
+                callsign: "PJ4/KA1AB/P".into(),
+                start_refusal: Some(StartRefusal::CallsignsNotSendable),
+            };
+            page.station(A, vec![StationValue::NextStation(Some(next))]);
+        }),
+        ("the limit of the Hound", |page, _| {
+            page.station(A, vec![StationValue::HoundLimitReached(true)]);
+        }),
+        ("six problems at once", |page, _| give_six_problems(page)),
+    ];
+
+    /// The Emergency halt of the bar is pressed.
+    fn halt_on_the_bar(page: &mut Page) {
+        page.eval(&format!(
+            "__wsjtRust.one({}).click()",
+            quoted(&shack_at(&act("emergency_halt_request")))
+        ));
+        page.settle();
+    }
+
+    /// All of `COMING` goes again, but for the notice of the QSO logged, which goes by its time.
+    pub fn end_what_came(page: &mut Page, window: Window) {
+        end_six_problems(page);
+        page.station(
+            A,
+            vec![
+                StationValue::AutoOn(false),
+                StationValue::WaitReason(None),
+                StationValue::LeaveCount(None),
+                StationValue::CqPauseLeft(None),
+                StationValue::NextStation(None),
+                StationValue::HoundLimitReached(false),
+            ],
+        );
+        page.settle();
+        // The next request empties a result.
+        window.run(
             page,
             &format!(
-                "const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); const missing = []; \
-                 for (const name of ['tx_line', 'auto', 'message_to_send', 'next_station', 'busy_with', 'left', 'logged', \
-                   'result', 'strategy', 'contest', 'late', 'heard']) {{ \
-                   const e = ui.querySelector(`[data-text=\"${{name}}\"]`); \
-                   if (!e || !shows(e) || e.textContent.trim() === '') missing.push(name); }} \
-                 const lost = ui.querySelector('[data-value=\"reception_report_lost\"]'); \
-                 if (!lost || !shows(lost) || lost.textContent.trim() === '') missing.push('reception_report_lost'); \
-                 const blocks = [...doc.querySelectorAll('[data-entry]')].map((e) => e.parentElement) \
-                   .filter((e, at, all) => all.indexOf(e) === at && shows(e)); \
-                 if (blocks.length !== {blocks}) missing.push(`${{blocks.length}} blocks of problems`); \
-                 for (const e of blocks) if (e.scrollHeight <= e.clientHeight) missing.push(`${{nameOf(e)}} is not full`); \
-                 return missing;"
+                "doc.querySelector({}).click(); return null;",
+                quoted(&a(&act("start_cq")))
             ),
         );
-        let missing = texts_of(missing);
+        halt_on_the_bar(page);
+    }
+
+    /// Each line has its text, and each of the six problems its entry.
+    #[track_caller]
+    pub fn assert_all_lines_shown(page: &mut Page, window: Window) {
+        let missing = texts_of(window.run(
+            page,
+            "const ui = doc.querySelector('[data-ui=\"station\"][data-station=\"A\"]'); const missing = []; \
+             for (const name of ['auto', 'next_station', 'hound_limit', 'logged', 'result', 'strategy', 'contest', 'late', 'heard']) { \
+               const e = ui.querySelector(`[data-text=\"${name}\"]`); \
+               if (!e || !shows(e) || e.textContent.trim() === '') missing.push(name); } \
+             const lost = ui.querySelector('[data-value=\"reception_report_lost\"]'); \
+             if (!lost || !shows(lost) || lost.textContent.trim() === '') missing.push('reception_report_lost'); \
+             const told = [...ui.querySelectorAll('.problems [data-entry]')].filter(shows).map((e) => e.dataset.entry).sort().join(' '); \
+             const wanted = 'audio_not_ready external_log_failed external_log_failed lotw_upload_failed radio_not_ready receiver_not_ready'; \
+             if (told !== wanted) missing.push(`the six problems: ${told}`); \
+             return missing;",
+        ));
         assert!(missing.is_empty(), "{window:?}: not shown: {missing:?}");
     }
 }

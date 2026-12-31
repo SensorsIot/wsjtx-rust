@@ -43,7 +43,7 @@ package WsjtRustShackLog {
         attribute logFileRead : LogFileRead[0..1] {
             doc /* How the read of the log files at the shack's start ended ('CL-010-23'); absent
                    until then, the same for the rest of the run. The shack log owns it; the shack
-                   reads it at its start, and the ShackUI shows noLogFile. */
+                   reads it at its start, and the ShackUI reads it. */
         }
         attribute unusableLogFile : String[0..1] {
             doc /* The path of the log file at which the start ended with readError; absent
@@ -53,7 +53,7 @@ package WsjtRustShackLog {
         attribute unreadableCallsignLogs : String[0..*] ordered {
             doc /* The path of each file of another callsign than the present one that the read at
                    the start could not use, in the order of the paths as text; the same for the
-                   rest of the run. The shack log owns it; the ShackUI shows it. */
+                   rest of the run. The shack log owns it; the ShackUI reads it. */
         }
         attribute callsignLogs : CallsignLog[0..*] {
             doc /* The log of each callsign of the shack, one for a callsign ('CL-010-37'), but for
@@ -67,7 +67,7 @@ package WsjtRustShackLog {
         }
         attribute notLoggedQSOs : LogQSO[0..*] ordered {
             doc /* Each CompletedQSO of this run whose write met a write error, in the order taken
-                   ('CL-010-04'). The shack log owns it; the ShackUI shows it. */
+                   ('CL-010-04'). The shack log owns it; the ShackUI reads it. */
         }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next, that of the present callsign log
@@ -88,17 +88,17 @@ package WsjtRustShackLog {
         }
         attribute lotwUploadFailures : LoTWUploadFailure[0..*] ordered {
             doc /* One for each callsign log whose last upload failed, in the order of the
-                   callsigns as text ('CL-010-33'). The ShackUI shows them. */
+                   callsigns as text ('CL-010-33'). The ShackUI reads them. */
         }
         attribute logsWithoutStationLocation : LogWithoutStationLocation[0..*] ordered {
             doc /* Each callsign log with records not yet sent whose callsign has no
                    LoTWStationLocation, in the order of the callsigns as text ('CL-010-33'). The
-                   shack log owns it; the ShackUI shows it. */
+                   shack log owns it; the ShackUI reads it. */
         }
         attribute lotwNotSigned : LoTWNotSigned[0..*] ordered {
             doc /* Each callsign log with records not yet sent that TQSL could not sign and a
                    LoTWStationLocation for its callsign, in the order of the callsigns as text
-                   ('CL-010-33'). The shack log owns it; the ShackUI shows it. */
+                   ('CL-010-33'). The shack log owns it; the ShackUI reads it. */
         }
         attribute lotwNotSignedQSOs : LoTWNotSignedQSO[0..*] ordered {
             doc /* Of each callsign log of lotwNotSigned, in its order, the latest of these records,

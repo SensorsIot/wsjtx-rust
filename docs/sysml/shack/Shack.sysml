@@ -202,7 +202,7 @@ package WsjtRustShack {
             to [1] radioController.sliceTwins.bandChoicePort {
             doc /* The slice twin takes a band or frequency choice and the request to switch the
                    attenuator, and reports its band, actual dial, attenuator, preamp, audio
-                   availability and any refusal. */
+                   availability, any refusal and a setting it could not restore. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
@@ -334,6 +334,11 @@ package WsjtRustShack {
             to [1] shackUI.settingsPort {
             doc /* The ShackUI reads settings, revisions and loading problems and receives answers
                    to operator changes. */
+        }
+        connection sharedProblems connect [1] shackUI.sharedProblemsPort
+            to [1..6] stations.ui.controls.sharedProblemsPort {
+            doc /* The controls of every station read the problems of the whole shack and ask for
+                   the settings that clear one. */
         }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {

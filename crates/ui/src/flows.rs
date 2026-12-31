@@ -346,6 +346,7 @@ flows! {
         actual_attenuator_db => ActualAttenuatorDb(Option<i64>),
         attenuator_refusal => AttenuatorRefusal(Option<AttenuatorRefusal>),
         actual_preamp => ActualPreamp(Option<i64>),
+        value_not_set_back => ValueNotSetBack(bool),
         band_refusal => BandRefusal(Option<BandRefusal>),
         band_offers => BandOffers(Vec<BandOffer>),
         radio_abilities => RadioAbilities(Vec<RadioAbility>),

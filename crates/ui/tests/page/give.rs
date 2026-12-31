@@ -197,6 +197,7 @@ pub fn station_base(station: StationLetter) -> Vec<StationValue> {
         StationValue::NextStation(None),
         StationValue::UdpConditions(Vec::new()),
         StationValue::ActualDialFrequency(Some(14_074_000.0)),
+        StationValue::ValueNotSetBack(false),
         StationValue::BandRefusal(None),
         StationValue::AttenuatorRefusal(None),
         StationValue::BandOffers(offers),

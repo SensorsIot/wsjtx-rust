@@ -1,56 +1,93 @@
+use crate::prelude::fit::Window;
 use crate::prelude::*;
 use wsjt_rust_radiocontroller::HaltCause;
-use wsjt_rust_transmit::TransmitterRefusal;
 use wsjt_rust_ui::{RankedMessageRef, StationAct, StationChosen, TransmitCondition};
 
 // The operator needs to know when the station is actually on the air, even during Tune.
 // Proves: TC-111-026
 #[test]
 fn the_transmission_starts_and_ends_independently_of_permission_and_tune() {
-    let mut page = open_base();
-    let status = a(&line("tx_line"));
-    let bar = a(&value("period_gone_pct"));
-    let check = |page: &mut Page, text: &str, state: &str| {
-        page.settle();
-        assert!(page.visible(&status), "the transmit line is visible");
-        assert_eq!(page.shown_text(&status), text);
-        assert_eq!(page.attr(&bar, "data-state").as_deref(), Some(state));
+    use StationValue::{OnAir, TransmitCondition as Condition, TuneOn};
+    const PERCENT_GONE: i64 = 37;
+    for window in [Window::Wide, Window::Phone, Window::Detached] {
+        let mut page = window.open();
+        page.station(A, vec![StationValue::PeriodGonePct(PERCENT_GONE)]);
+        assert_transmits(&mut page, window, "Tx on", false);
+        let halted = Condition(TransmitCondition::Halted);
+        let cause = StationValue::EmergencyHaltCause(Some(HaltCause::OperatorAsked));
+        let no_receiver = Condition(TransmitCondition::SliceNotLive);
+        for (values, may_transmit, is_on_air) in [
+            (vec![OnAir(true)], "Tx on", true),
+            (vec![OnAir(false)], "Tx on", false),
+            (vec![TuneOn(true)], "Tx on", false),
+            (vec![OnAir(true)], "Tx on", true),
+            (vec![OnAir(false), TuneOn(false)], "Tx on", false),
+            (vec![halted, cause], "Tx off · halted", false),
+            (vec![OnAir(true)], "Tx off · halted", true),
+            (vec![OnAir(false)], "Tx off · halted", false),
+            (vec![no_receiver], "Tx off · receiver not ready", false),
+            (
+                vec![Condition(TransmitCondition::OnAuto), OnAir(true)],
+                "Tx on · Auto",
+                true,
+            ),
+        ] {
+            page.station(A, values);
+            assert_transmits(&mut page, window, may_transmit, is_on_air);
+        }
+        // The period comes from the station alone, and the bar does not run on by itself.
+        page.advance(500);
+        let gone = window.run(&mut page, &format!("return {PERIOD_BAR}.value;"));
+        assert_eq!(number(&gone), PERCENT_GONE as f64, "{window:?}");
+        page.assert_no_post();
+    }
+}
+
+/// The period bar of station A in the document of its window.
+const PERIOD_BAR: &str = "doc.querySelector('[data-ui=\"station\"][data-station=\"A\"] [data-value=\"period_gone_pct\"]')";
+
+/// Whether the station may transmit stands once in the window, in its tab or, detached, beside "Back to
+/// the tabs"; and the period bar is red exactly while the station is on the air.
+#[track_caller]
+fn assert_transmits(page: &mut Page, window: Window, may_transmit: &str, is_on_air: bool) {
+    page.settle();
+    let shown = if window == Window::Detached {
+        window.run(
+            page,
+            "const condition = doc.querySelector('[data-value=\"transmit_condition\"]'); \
+             const back = box(doc.querySelector('[data-control=\"back_to_tabs\"]')); const b = box(condition); \
+             const isBeside = b.top < back.bottom && b.bottom > back.top; \
+             return shows(condition) && isBeside && !cuts(condition, b, true) ? condition.innerText.trim() : null;",
+        )
+    } else {
+        window.run(
+            page,
+            "const tab = doc.querySelector('[data-control=\"tab\"][data-station=\"A\"]'); \
+             return shows(tab) && !cuts(tab, box(tab), true) ? tab.innerText.trim().replace('A · 20m · ', '') : null;",
+        )
     };
-
-    check(&mut page, "Tx on", "green");
-    page.station(
-        A,
-        vec![StationValue::OnAir(true), StationValue::PeriodGonePct(37)],
+    assert_eq!(
+        shown,
+        string(may_transmit),
+        "{window:?}: whether the station may transmit"
     );
-    check(&mut page, "Tx on · on the air", "red");
-    page.advance(500);
-    assert_eq!(page.attr(&bar, "value").as_deref(), Some("37"));
-    page.station(A, vec![StationValue::OnAir(false)]);
-    check(&mut page, "Tx on", "green");
-    page.station(A, vec![StationValue::TuneOn(true)]);
-    check(&mut page, "Tx on · Tune", "green");
-    page.station(A, vec![StationValue::OnAir(true)]);
-    check(&mut page, "Tx on · Tune · on the air", "red");
-    page.station(
-        A,
-        vec![
-            StationValue::OnAir(false),
-            StationValue::TuneOn(false),
-            StationValue::TransmitCondition(TransmitCondition::Halted),
-            StationValue::EmergencyHaltCause(Some(HaltCause::SwrFault)),
-            StationValue::TransmitterRefusal(Some(TransmitterRefusal::SwrFaultLasts)),
-        ],
+    let times = window.run(
+        page,
+        &format!(
+            "return doc.body.innerText.split({}).length - 1;",
+            quoted(may_transmit)
+        ),
     );
-    check(&mut page, "Tx off · halted · SWR fault · not sent: the SWR fault lasts; give a Tune once the antenna is right", "green");
-    page.assert_no_post();
-    drop(page);
-
-    let mut phone = fit::Window::Phone.open();
-    phone.station(A, vec![StationValue::OnAir(true)]);
-    check(&mut phone, "Tx on · on the air", "red");
-    phone.station(A, vec![StationValue::OnAir(false)]);
-    check(&mut phone, "Tx on", "green");
-    phone.assert_no_post();
+    assert_eq!(number(&times), 1.0, "{window:?}: '{may_transmit}' once");
+    let state = window.run(
+        page,
+        &format!("return shows({PERIOD_BAR}) && {PERIOD_BAR}.dataset.state === 'red';"),
+    );
+    assert_eq!(
+        state,
+        Json::Bool(is_on_air),
+        "{window:?}, {may_transmit}: the period bar is red while the station is on the air"
+    );
 }
 
 // A reused message number must never redirect a call from an older Rx Frequency row to another station.

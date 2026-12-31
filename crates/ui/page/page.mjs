@@ -16,6 +16,8 @@
 //                                       device: the body is laid out at full size and made
 //                                       smaller as a whole, so that a computed style and an
 //                                       offsetWidth are those at full size
+//   data-measuring                      on that root while the page finds the size: what comes and goes
+//                                       is left out
 //   data-theme="dark | day | night"     on the body, also on that of a detached StationUI
 //   data-state="green | red | error"    the fixed status colours, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
@@ -23,9 +25,13 @@
 //                                       late, and header in Band Activity; heard_reason, why a row has
 //                                       its mark, there after a click or a tap on the mark;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
-//                                       data-value receive_ready) in the waterfall; tx_line, auto, message_to_send,
-//                                       busy_with, left, logged in the controls; result, the result
-//                                       line of each UI
+//                                       data-value receive_ready) in the waterfall; auto (why Auto
+//                                       waits, the calls left, the CQ pause), next_station,
+//                                       hound_limit, logged in the controls; result, the result
+//                                       line of each UI. Those of the controls take no room while
+//                                       they have no text
+//   data-value="transmit_condition"     beside "Back to the tabs" of a detached window, whether its
+//                                       station may transmit; the tab says it in its label
 // Rows
 //   data-row="received | sent | tx_period | fox_result"   a row and its kind
 //   data-source="<source>" data-message="<message_number>"   on a received row: its message; beside
@@ -38,8 +44,10 @@
 //                                       the editor, the highlight it stands on
 //   data-empty                          the line Band Activity shows in place of rows
 // Errors and overlays
-//   data-entry="<name>" data-severity="error | warn"   an entry of the error field, by its name in
-//                                       ERROR_ENTRIES
+//   data-entry="<name>" data-severity="error | warn"   an entry of the field of problems, by its name
+//                                       in ERROR_ENTRIES: in the controls of each StationUI, and in the
+//                                       ShackUI itself only while the page shows no StationUI; a button
+//                                       where a press does something about it
 //   data-overlay="<name>"               an open overlay or question: settings (the ShackUI's or the
 //                                       station's, as the UI it stands in), help, ignored, alerts,
 //                                       shack_close, slice_lost with data-station,
@@ -102,6 +110,7 @@ import {
   make,
   markKeyboardFocus,
   setMark,
+  setText,
   tell,
 } from "./dom.mjs";
 import { buildOrders } from "./asking.mjs";
@@ -154,11 +163,15 @@ const SECONDS_LOOK_MS = 200;
 /** How near the size of everything comes to the largest one at which all fits. */
 const SIZE_STEP = 1e-4;
 
+/** A height no list has: by it the lists are as low as the style sheet lets them be. */
+const NO_SPARE = -1e5;
+
 /** Keeps the layout of a document of the page. On every device but a touch device the
  * body is laid out at full size, as wide and as high as the window is at that size, and made smaller
- * as a whole: so no text breaks otherwise at another size. The style sheet keeps the room of each
- * line; what the body needs is the height it takes by itself. The height left over goes to the
- * lists.
+ * as a whole: so no text breaks otherwise at another size. The size is found without the lines, the
+ * problems and the results, which come and go: they take their room from the lists, and only where
+ * these have no more to give does everything become smaller ('CL-113-01'). The height left over goes
+ * to the lists.
  * @param {Document} doc
  * @param {Window} win
  * @param {HTMLElement} last the last element of the body that takes room
@@ -170,14 +183,16 @@ function keepLayout(doc, win, last, sized) {
   const touch = win.matchMedia("(pointer: coarse)");
   let size = 1;
   let widthShown = null;
-  /** The height the lists have beyond what they need. */
+  /** The height the lists have beyond their usual one; below 0 where they have given some up. */
   let spare = 0;
-  /** The height needed when the size was found; null where it must be found anew. */
+  /** The height taken when the size was found; null where it must be found anew. */
   let known = null;
   /** Ends the hold; null while the size is not held. */
   let release = null;
+  /** The least `spare` during the hold. */
+  let heldSpare = 0;
 
-  /** Lays the body out and gives the height it needs, all at full size. */
+  /** Lays the body out and gives the height it takes, all at full size. */
   const lay = (width, height, nextSize, nextSpare) => {
     size = nextSize;
     spare = nextSpare;
@@ -187,21 +202,21 @@ function keepLayout(doc, win, last, sized) {
     root.style.setProperty("--spare", `${spare}px`);
     // The thinnest line that shows at this size.
     root.style.setProperty("--hairline", `${Math.ceil(1 / size)}px`);
-    return needed();
+    return taken();
   };
-  const needed = () => last.getBoundingClientRect().bottom / size - spare;
+  const taken = () => last.getBoundingClientRect().bottom / size;
 
-  /** The largest size at which all fits. A smaller size gives more width at full size, and so never
-   * needs more height. */
-  function largestSize(width, height) {
-    lay("min-content", 0, 1, 0);
+  /** The largest size at which all fits with this `spare`. A smaller size gives more width at full
+   * size, and so never needs more height. */
+  function largestSize(width, height, ofSpare) {
+    lay("min-content", 0, 1, ofSpare);
     // All fits at `low`; at none above `high`.
     let low = 0;
     let high = Math.min(1, width / doc.body.getBoundingClientRect().width);
     let isHighTried = false;
     let at = high;
     for (let tries = 0; tries < 24 && high - low > SIZE_STEP; tries += 1) {
-      const roomFor = height / lay(`${width / at}px`, 0, 1, 0);
+      const roomFor = height / lay(`${width / at}px`, 0, 1, ofSpare);
       if (roomFor < at) {
         high = at;
         isHighTried = true;
@@ -233,10 +248,22 @@ function keepLayout(doc, win, last, sized) {
       known = null;
       for (const name of ["--view-width", "--view-height", "--size", "--spare", "--hairline"]) root.style.removeProperty(name);
     } else {
-      const next = release ? size : largestSize(width, height);
-      const viewHeight = height / next;
-      known = lay(`${width / next}px`, viewHeight, next, 0);
-      lay(`${width / next}px`, viewHeight, next, Math.max(0, viewHeight - known));
+      // A list laid out higher or lower on the way can lose its place.
+      const places = [...doc.querySelectorAll(".list, .scroll")].map((list) => [list, list.scrollTop]);
+      const layAll = (at) => {
+        const viewHeight = height / at;
+        const usual = lay(`${width / at}px`, viewHeight, at, 0);
+        known = lay(`${width / at}px`, viewHeight, at, viewHeight - usual);
+        return known <= viewHeight + 0.1;
+      };
+      let next = size;
+      if (!release) {
+        setMark(root, "data-measuring", true);
+        next = largestSize(width, height, 0);
+        setMark(root, "data-measuring", false);
+      }
+      if (!layAll(next) && !release) layAll(Math.min(next, largestSize(width, height, NO_SPARE)));
+      for (const [list, top] of places) if (list.scrollTop !== top) list.scrollTop = top;
     }
     doc.wsjtRustSize = size;
     const isOther = sizeBefore !== size || widthShown !== width;
@@ -247,9 +274,9 @@ function keepLayout(doc, win, last, sized) {
   /** After a change of what the document shows: finds the size anew where another height is needed. */
   function check() {
     if (touch.matches) return;
-    const now = needed();
+    const now = taken();
     if (release) {
-      spare = Math.max(0, win.innerHeight / size - now);
+      spare = Math.max(heldSpare, win.innerHeight / size - (now - spare));
       root.style.setProperty("--spare", `${spare}px`);
     } else if (known === null || Math.abs(now - known) > 0.1) fit();
   }
@@ -263,6 +290,7 @@ function keepLayout(doc, win, last, sized) {
     fit,
     hold(pointerId) {
       release?.();
+      heldSpare = Math.min(0, spare);
       const ended = (event) => {
         if (event.pointerId === pointerId) release?.();
       };
@@ -559,7 +587,18 @@ export function start(document, window, browser) {
       if (known) known.place.replaceChildren();
       const place = where;
       const say = (text) => stations.get(letter)?.ui.say(text);
-      const ui = buildStationUI(place, letter, actOf(letter), now, { orders, say });
+      const showSettings = (section) => {
+        shackUI.openSettings(section);
+        if (!windows.has(letter)) return;
+        // The browser may leave the page behind the window of the station: the window says where to look.
+        window.focus();
+        say("Settings is open on the page");
+      };
+      const showCondition = (text) => {
+        if (open) setText(open.condition, text);
+      };
+      const { sharedProblems } = shackUI;
+      const ui = buildStationUI(place, letter, actOf(letter), now, { orders, say, sharedProblems, showSettings, showCondition });
       stations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
       if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);
@@ -605,7 +644,8 @@ export function start(document, window, browser) {
       closeStationWindow(letter, false);
     });
     const body = make(doc, "div", { class: "window-place", "data-station": letter });
-    doc.body.append(make(doc, "div", { class: "window-head" }, back), body);
+    const condition = make(doc, "span", { class: "tx-condition", "data-value": "transmit_condition", role: "status" });
+    doc.body.append(make(doc, "div", { class: "window-head row" }, back, condition), body);
     answerAll(doc.body);
     prepare(doc, opened, body);
     style.addEventListener("load", layouts.get(doc).fit);
@@ -626,7 +666,7 @@ export function start(document, window, browser) {
       tell(shackPlace, "window_moved", { letter, place: now });
       kept = now;
     }, WINDOW_STILL_MS);
-    windows.set(letter, { window: opened, body, watch });
+    windows.set(letter, { window: opened, body, condition, watch });
     tell(shackPlace, "window", { letter, isOpen: true });
     placeStations();
     return true;

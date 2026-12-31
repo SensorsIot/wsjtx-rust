@@ -24,6 +24,8 @@ package WsjtRustUI {
     private import WsjtRustRadioController::BandChoicePort;
     private import WsjtRustRadioController::RadioControllerPort;
     private import WsjtRustRadioController::HaltCause;
+    private import WsjtRustRadioController::RadioNotReady;
+    private import WsjtRustRadioController::LevelWarning;
     private import WsjtRustRanking::RankingPort;
     private import WsjtRustRanking::RetryPause;
     private import WsjtRustManualSelector::ManualChoicePort;
@@ -35,6 +37,7 @@ package WsjtRustUI {
     private import WsjtRustShackLog::LogAgainPort;
     private import WsjtRustShackLog::DXCallPort;
     private import WsjtRustSettings::SettingsPort;
+    private import WsjtRustUIRequirements::ShackSettingsSection;
 
     abstract part def UI {
         @ImplementedIn {
@@ -54,12 +57,13 @@ package WsjtRustUI {
     }
 
     port def UIPort {
-        doc /* Written from the UI's side: each value it shows goes out as its owner gives it,
-               with every change; the operator's acts come in, each a request to the owner of
+        doc /* Written from the UI's side: each value goes out as its owner gives it, with every
+               change; the operator's acts come in, each a request to the owner of
                what it acts on, and the owner's answer goes out. The operator and the agent use
                the conjugate. */
         out attribute shownValue[0..*] {
-            doc /* A value the UI shows, as its owner gives it, by its name of 'CL-003-08'. */
+            doc /* A value the UI shows the operator or gives the agent alone, as its owner gives
+                   it, by its name of 'CL-003-08'. */
         }
         in item act {
             doc /* An act of the operator, by its name of 'CL-003-08', which the UI gives its owner
@@ -72,8 +76,7 @@ package WsjtRustUI {
 
     part def ShackUI :> UI {
         doc /* The shack's frame: a tab for each active station, tab A always, each StationUI
-               placed as a tab or, detached, as its own window; and the shack's own controls. It
-               places the StationUIs and has no connection to them. */
+               placed as a tab or, detached, as its own window; and the shack's own controls. */
         port haltRequestPort : HaltRequestPort;
         port shackLifePort : ShackLifePort;
         port transmitterStatusPort : ~TransmitterStatusPort;
@@ -81,6 +84,44 @@ package WsjtRustUI {
         port logFilePort : ~LogFilePort;
         port settingsPort : ~SettingsPort;
         port radioControllerPort : ~RadioControllerPort;
+        port sharedProblemsPort : SharedProblemsPort;
+    }
+
+    port def SharedProblemsPort {
+        doc /* Written from the ShackUI's side: the problems of the whole shack go out, and the
+               request for the settings that clear one comes in. The controls use the conjugate. */
+        out attribute sharedProblems : SharedProblem[0..*] ordered {
+            doc /* The current problems of the radio and its transmitter, of shack time, of the
+                   log, its files and uploads, and of loading the settings, errors first; empty
+                   while there is none. */
+        }
+        in item showSettings : ShowSettings;
+    }
+
+    attribute def SharedProblem {
+        doc /* One problem of the whole shack. */
+        attribute isError : Boolean {
+            doc /* False for a warning. */
+        }
+        attribute reason : String {
+            doc /* What its owner reports, for linkMissing with any retry delay. */
+        }
+        attribute radioNotReady : RadioNotReady[0..1] {
+            doc /* The reason of the transmitter twin that this problem tells, each reason a
+                   problem of its own; absent for any other problem. */
+        }
+        attribute levelWarning : LevelWarning[0..1] {
+            doc /* The warning of the transmitter twin that this problem tells; absent for any
+                   other problem. */
+        }
+        attribute settingsSection : ShackSettingsSection[0..1] {
+            doc /* The section of Settings that clears the problem; absent where none does. */
+        }
+    }
+
+    item def ShowSettings {
+        doc /* The operator pressed a problem that a setting clears. */
+        attribute settingsSection : ShackSettingsSection;
     }
 
     part def StationUI :> UI {
@@ -152,6 +193,7 @@ package WsjtRustUI {
         port logAgainPort : ~LogAgainPort;
         port settingsPort : ~SettingsPort;
         port bandChoicePort : ~BandChoicePort;
+        port sharedProblemsPort : ~SharedProblemsPort;
         attribute retryPauses : RetryPause[0..*];
         attribute emergencyHaltCause : HaltCause[0..1];
         attribute sliceLive : Boolean;
@@ -203,7 +245,7 @@ package WsjtRustUI {
     }
 
     enum def TransmitCondition {
-        doc /* Whether a station may transmit and why not ('CL-111-04'). */
+        doc /* Whether a station may transmit and why not. */
         enum on;
         enum onAuto;
         enum off;
