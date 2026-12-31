@@ -721,14 +721,14 @@ export function colourIndexes(levels, display) {
   });
 }
 
-/** The colours between which the others lie: dark blue, blue, cyan, yellow, white, each brighter
- * than the one before. */
+/** The colours between which the others lie: dark blue, blue, cyan, yellow, orange, red. */
 const STOPS = Object.freeze([
   [0, [2, 4, 24]],
-  [70, [0, 50, 150]],
-  [135, [0, 175, 190]],
-  [200, [250, 215, 60]],
-  [255, [255, 255, 255]],
+  [75, [0, 50, 150]],
+  [145, [0, 175, 190]],
+  [203, [250, 215, 60]],
+  [230, [255, 130, 0]],
+  [255, [255, 30, 20]],
 ]);
 
 /** The colour of a colour index: dark at 0, the strongest at 255, no two indexes alike and none
