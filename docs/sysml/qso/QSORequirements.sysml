@@ -16,7 +16,7 @@ package WsjtRustQSORequirements {
              keeps that serial for the QSO, even across a continuation.
              The station keeps the times of the last transmission start and the last RR73 counted
              or addressed to the shack in a message that started a QSO. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-016'> 'The six messages' {
@@ -68,7 +68,7 @@ package WsjtRustQSORequirements {
              For the current band and OperatingMode the entry for the station logged last gives
              ranking his grid locator where available and the number of answers even under the
              Hound. Each transmitted answer adds one. Completion resets the count to zero. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -92,7 +92,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
@@ -111,7 +111,7 @@ package WsjtRustQSORequirements {
              cqCallsMade or halted. */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-50'> 'How a QSO ended given for the journal' {
@@ -224,7 +224,7 @@ package WsjtRustQSORequirements {
              still leave one change point to come ('CL-010-45').
              After giving up, left names the station and the reason until the next accepted
              start. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
@@ -274,7 +274,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {
