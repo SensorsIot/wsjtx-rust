@@ -12,10 +12,10 @@ package WsjtRustUIRequirements {
              control or row at any supported size. On a touch device text keeps its size
              and the page scrolls where it must. On any other device the whole station stays in
              view. The tab and detached window identify the
-             station by letter, band and transmit condition.
+             station by letter and band.
              A refusal or failure must say why, even when repeated. The reason appears at the
              relevant field, list or question while open, or in that UI's result until its next
-             request, subject to CL-073-01 and the editor's rules. An outcome given as a value
+             request, subject to CL-037-02, CL-073-01 and the editor's rules. An outcome given as a value
              appears with that value.
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
              operator why it has its highlight, what of its station is not WorkedBefore and the
@@ -80,21 +80,19 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-04'> 'The transmit line' {
-        subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show at every width whether the station may transmit and whether
-             it is on the air. The period indicator follows onAir even if the transmit line
-             still reports an unknown transmitCondition. Once known, the line gives that
-             condition, any halt cause while halted, refusals from transmit or the transmitter
-             twin, Tune while tuneOn and actual transmission while onAir. */
-        @BuildStatus { build = BuildProgress::built; }
+    requirement <'CL-111-04'> 'Whether the station may transmit and is on the air' {
+        subject ui : WsjtRustUI::StationUI;
+        doc /* The StationUI MUST show at every width whether the station may transmit, in its tab
+             or, detached, in its window, and by the period indicator whether it is on the air,
+             even while transmitCondition is unknown. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-111-026'> 'Transmission distinct from permission and Tune' {
-        subject controls : WsjtRustUI::Controls;
+        subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-111-04';
-            verify 'CL-010-14';
+            verify 'CL-010-14' { subject :>> controls = ui.controls; }
         }
     }
 
@@ -202,9 +200,10 @@ package WsjtRustUIRequirements {
     requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* Band Activity MUST return to the top for a new period. Updating a row within the
-             period must preserve the operator's scroll position and keyboard focus so the intended
-             station stays under the pointer. */
-        @BuildStatus { build = BuildProgress::built; }
+             period must preserve the operator's scroll position and keyboard focus. Neither that
+             nor a line, problem or result that comes or goes elsewhere on the page moves the
+             rows under the pointer, so the operator calls the station he aims at. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-047'> 'Band Activity stays where the operator scrolled it' {
@@ -242,14 +241,25 @@ package WsjtRustUIRequirements {
         }
     }
 
-    requirement <'CL-037-02'> 'The error field' {
+    requirement <'CL-037-02'> 'The problems of the station and the shack in one field' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST identify current station problems, including the emergency halt
-             cause, a lost slice, audio trouble, actionable transmit refusals and failed external
-             logs. They explain recovery where Tune can clear a fault. In each UI link loss takes
-             precedence over the problem list and a reported new build offers a reload when
-             connected. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* The controls MUST tell in one field, also in a detached window, the problems of the
+             station and the sharedProblems, errors before warnings, each readable in full. The
+             station's are the emergency halt cause, a lost slice, audio trouble, every refusal
+             of transmit and of the transmitter twin, and failed external logs. The field
+             explains recovery where Tune can clear a fault.
+             A cause told there is not told again by a refusal or by a problem that follows from
+             it. Pressing a shared problem that a setting clears gives ShowSettings.
+             In each UI link loss takes precedence over the problems and a reported new build
+             offers a reload when connected. With none of these nothing stands in the field. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
+    }
+
+    verification <'TC-010-059'> 'The problems of the station and the shack in one field' {
+        subject ui : WsjtRustUI::StationUI;
+        objective {
+            verify 'CL-037-02' { subject :>> controls = ui.controls; }
+        }
     }
 
     requirement <'CL-037-04'> 'The buttons of the controls' {
@@ -269,22 +279,21 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-050-05'> 'What the station transmits next' {
+    requirement <'CL-050-05'> 'The limit of a call and the QSO logged' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST show the QSO's next message when present, with a Hound limit
-             taking precedence. They report progress towards leaving a station, whom the station
-             left and why, and whom the other station is working. The operator must be able to tell
-             a newly logged QSO from a QSO already in the log. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* The controls MUST show that a Hound's limit is reached and after how many more calls
+             the station called is left. The operator must be able to tell a newly logged QSO
+             from a QSO already in the log. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-31'> 'Auto in the controls' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The controls MUST let the operator switch Auto on or off, show the reported state
-             and explain waiting, stopping, retry pauses and the progress of a call. Switching Auto
-             off leaves the QSO alone. A waiting NextStation and any refusal are visible and the
-             operator can cancel the choice separately. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* The controls MUST let the operator switch Auto on or off and show its reported
+             state, why it waits, the periods left of a CQ pause and the progress of a call.
+             Switching Auto off leaves the QSO alone. A waiting NextStation and any refusal are
+             visible and the operator can cancel the choice separately. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-111-09'> 'The special activity' {
@@ -391,13 +400,14 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-31'> 'The shack\'s own controls' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST show shack time and synchronization, transmitter readings and
-             warnings, startup and shutdown state and current shared problems with their
-             owners' reasons. It offers the slice count only when the radio offers several
-             slices and lets the operator reach the settings concerned. QSOs reported unwritten
-             stay identifiable for the run while the shack supplies them.
+             startup and shutdown state. It gives every StationUI the current sharedProblems and
+             shows them itself only while a BrowserPage shows no StationUI in its frame. On
+             ShowSettings it opens the settings concerned. It offers the slice count only when
+             the radio offers several slices. QSOs reported unwritten stay identifiable for the
+             run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
              to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-32'> 'The radio chosen and a slice lost' {

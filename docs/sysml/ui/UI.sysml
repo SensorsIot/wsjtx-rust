@@ -72,8 +72,7 @@ package WsjtRustUI {
 
     part def ShackUI :> UI {
         doc /* The shack's frame: a tab for each active station, tab A always, each StationUI
-               placed as a tab or, detached, as its own window; and the shack's own controls. It
-               places the StationUIs and has no connection to them. */
+               placed as a tab or, detached, as its own window; and the shack's own controls. */
         port haltRequestPort : HaltRequestPort;
         port shackLifePort : ShackLifePort;
         port transmitterStatusPort : ~TransmitterStatusPort;
@@ -81,6 +80,39 @@ package WsjtRustUI {
         port logFilePort : ~LogFilePort;
         port settingsPort : ~SettingsPort;
         port radioControllerPort : ~RadioControllerPort;
+        port sharedProblemsPort : SharedProblemsPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+    }
+
+    port def SharedProblemsPort {
+        doc /* Written from the ShackUI's side: the problems of the whole shack go out, and the
+               request for the settings that clear one comes in. The controls use the conjugate. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out attribute sharedProblems : SharedProblem[0..*] ordered {
+            doc /* The current problems of the radio and its transmitter, of shack time, of the
+                   log, its files and uploads, and of loading the settings, errors first; empty
+                   while there is none. */
+        }
+        in item showSettings : ShowSettings;
+    }
+
+    attribute def SharedProblem {
+        doc /* One problem of the whole shack. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute isError : Boolean {
+            doc /* False for a warning. */
+        }
+        attribute reason : String {
+            doc /* What its owner reports, with any retry delay. */
+        }
+        attribute clearedBySetting : Boolean;
+    }
+
+    item def ShowSettings {
+        doc /* The operator pressed a problem that a setting clears. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute problem : SharedProblem;
     }
 
     part def StationUI :> UI {
@@ -147,6 +179,9 @@ package WsjtRustUI {
         port logAgainPort : ~LogAgainPort;
         port settingsPort : ~SettingsPort;
         port bandChoicePort : ~BandChoicePort;
+        port sharedProblemsPort : ~SharedProblemsPort {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute retryPauses : RetryPause[0..*];
         attribute emergencyHaltCause : HaltCause[0..1];
         attribute sliceLive : Boolean;

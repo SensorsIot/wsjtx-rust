@@ -335,6 +335,12 @@ package WsjtRustShack {
             doc /* The ShackUI reads settings, revisions and loading problems and receives answers
                    to operator changes. */
         }
+        connection sharedProblems connect [1] shackUI.sharedProblemsPort
+            to [1..6] stations.ui.controls.sharedProblemsPort {
+            doc /* The controls of every station read the problems of the whole shack and ask for
+                   the settings that clear one. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
             doc /* The log uses shack time for exports and upload dates. */

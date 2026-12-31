@@ -34,9 +34,9 @@ package WsjtRustNeeds {
 
     requirement <'FR-029'> 'The stations monitored' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The operator MUST see persistent problems with the radio and shack time in the
-             ShackUI and problems with reception, decoding and transmission in the affected
-             StationUI. This includes a radio mismatch, warnings, retry delays, refusal reasons
+        doc /* The operator MUST see persistent problems with the radio and shack time at
+             every station and problems with reception, decoding and transmission at the affected
+             one. This includes a radio mismatch, warnings, retry delays, refusal reasons
              and the last emergency halt cause. The operator also sees an attenuator or a preamp
              that is switched on, a setting and no problem, since it alters which stations are
              heard.
@@ -170,8 +170,7 @@ package WsjtRustNeeds {
         require WsjtRustUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-010-14' {
             in :>> controls = environment.shack.stations.ui.controls; }
-        require WsjtRustUIRequirements::'CL-111-04' {
-            in :>> controls = environment.shack.stations.ui.controls; }
+        require WsjtRustUIRequirements::'CL-111-04' { in :>> ui = environment.shack.stations.ui; }
         require WsjtRustUIRequirements::'CL-037-04' {
             in :>> controls = environment.shack.stations.ui.controls; }
         require WsjtRustUIRequirements::'CL-050-05' {
@@ -218,7 +217,7 @@ package WsjtRustNeeds {
              give up a call or CQ. Eligible calls to the shack take priority.
              After an accepted QSO start the station carries on message by message until
              completion, abandonment or halt. The existing record counts for the station logged
-             last under 'CL-010-51' and 'CL-085-02'. The ShackUI shows a QSO left unlogged by a
+             last under 'CL-010-51' and 'CL-085-02'. The operator sees a QSO left unlogged by a
              write failure.
              A new record in the current log removes a matching exact wantedList entry if the
              recorded end is at or after the entry's addition, using the start if the end is

@@ -66,7 +66,7 @@ package WsjtRustAuto {
     }
 
     port def AutoStatusPort {
-        doc /* The controls show Auto's status and can cancel the next station. */
+        doc /* The controls read Auto's status and can cancel the next station. */
         out attribute waitReason : WaitReason[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
