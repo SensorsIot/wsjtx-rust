@@ -1,13 +1,14 @@
-//! TC-010-056 'Tx=Rx does the same by hand and with Auto': its courses, on the assembled program with
-//! TestFakes at the OutsideThings and the test's clock. Each course runs once by hand and once with
-//! Auto on. The frequency is that of the sound the radio is given, over its dial.
+//! TC-010-056 'The Rx offset follows the station, and Tx=Rx does the same by hand and with Auto': its
+//! courses, on the assembled program with TestFakes at the OutsideThings and the test's clock. Each
+//! course runs once by hand and once with Auto on. The frequency is that of the sound the radio is
+//! given, over its dial.
 
 use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::MoveToRxOffset;
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, OperatingMode, SettingChange};
-use wsjt_rust_ui::{ActAnswer, StationAct, StationValueName};
+use wsjt_rust_ui::{ActAnswer, StationAct, StationValue, StationValueName};
 
 use crate::common::course::{Course, Other};
 use crate::common::program::{
@@ -82,6 +83,23 @@ fn presses_tx_equals_rx(course: &Course) {
         before,
         "Tx=Rx changes neither Auto nor the Rx offset nor the QSO"
     );
+}
+
+/// The page shows this Rx offset as soon as what was just decoded is taken.
+#[track_caller]
+fn rx_offset_is(course: &Course, hz: f64, why: &str) {
+    course.run(3 * STEP_MS);
+    let shown = course.program.station_value(A, StationValueName::RxOffset);
+    assert_eq!(shown, Some(StationValue::RxOffset(hz as i64)), "{why}");
+}
+
+/// The Tx offset the page shows.
+#[track_caller]
+fn tx_offset_hz(course: &Course) -> f64 {
+    match course.program.station_value(A, StationValueName::TxOffset) {
+        Some(StationValue::TxOffset(hz)) => hz,
+        other => panic!("the Tx offset on the page: {other:?}"),
+    }
 }
 
 /// The mean frequency of the last transmission over the dial, which went out in an odd period.
@@ -226,6 +244,75 @@ fn by_hand_tx_equals_rx_holds_to_the_end_of_the_qso_and_the_next_station_gets_a_
 #[test]
 fn with_auto_tx_equals_rx_holds_to_the_end_of_the_qso_and_auto_moves_again_at_the_next_station() {
     pressed_in_a_call_and_after_an_answer(By::Auto);
+}
+
+/// The station answers elsewhere than he called CQ, and moves again with a repeat: the Rx offset goes
+/// with his messages to the shack and with no other, and the Tx offset moves by Tx=Rx alone.
+#[track_caller]
+fn answered_on_other_frequencies(by: By, mode: OperatingMode) {
+    const HIM: Other = Other::new("W9XYZ", "EN37", 1601.0);
+    const ANSWERS: Other = Other { hz: 1121.0, ..HIM };
+    const REPEATS: Other = Other { hz: 1740.0, ..HIM };
+    const TO_ANOTHER: Other = Other { hz: 1400.0, ..HIM };
+    const CALLS_US: Other = Other::new("JA1ABC", "PM95", 800.0);
+    const TX_STAYS: &str = "the Tx offset does not follow the station";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder, mode);
+    if by == By::Auto {
+        course.sets_auto(true);
+    }
+    let cq = HIM.cq("");
+    course.hears_all(std::slice::from_ref(&cq));
+    starts_on(&mut course, by, &cq.text);
+    let answer = format!("W9XYZ K1ABC R{}", course.report_for(&cq.text));
+    course.sends("W9XYZ K1ABC FN42");
+    rx_offset_is(&course, HIM.hz, "where he was called");
+    let tx_hz = tx_offset_hz(&course);
+    assert!(
+        (tx_hz - ANSWERS.hz).abs() > 100.0,
+        "inconclusive: the Tx offset is already where he answers, {tx_hz} Hz"
+    );
+
+    course.hears_all(&[ANSWERS.says("-10")]);
+    rx_offset_is(&course, ANSWERS.hz, "the Rx offset goes where he answers");
+    assert_eq!(tx_offset_hz(&course), tx_hz, "{TX_STAYS}");
+    presses_tx_equals_rx(&course);
+    course.sends(&answer);
+    went_out_at(&course, ANSWERS.hz, "Tx=Rx sends where he answered");
+
+    // Nothing from him to us in this period, so that no message of his hides a wrong move.
+    course.hears_all(&[TO_ANOTHER.sends("N5KO W9XYZ -07"), CALLS_US.calls()]);
+    let why = "neither his message to another nor another's to us moves the Rx offset";
+    rx_offset_is(&course, ANSWERS.hz, why);
+    course.sends(&answer);
+    rx_offset_is(&course, ANSWERS.hz, why);
+
+    course.hears_all(&[REPEATS.says("-10")]);
+    rx_offset_is(&course, REPEATS.hz, "the Rx offset goes with his repeat");
+    course.sends(&answer);
+    assert_eq!(tx_offset_hz(&course), ANSWERS.hz, "{TX_STAYS}");
+    went_out_at(&course, ANSWERS.hz, TX_STAYS);
+
+    course.hears_all(&[REPEATS.says("RR73")]);
+    course.logs(HIM.callsign);
+    course.sends("W9XYZ K1ABC 73");
+    course.ends();
+}
+
+/// Else the Rx sign stands away from the station, and Tx=Rx sends there or on another station's
+/// signal.
+// Proves: TC-010-056
+#[test]
+fn by_hand_in_ft8_the_rx_offset_goes_with_the_stations_messages_to_us_and_the_tx_offset_stays() {
+    answered_on_other_frequencies(By::Hand, OperatingMode::Ft8);
+}
+
+/// The same with Auto, where nobody watches the frequencies.
+// Proves: TC-010-056
+#[test]
+fn with_auto_in_ft4_the_rx_offset_goes_with_the_stations_messages_to_us_and_the_tx_offset_stays() {
+    answered_on_other_frequencies(By::Auto, OperatingMode::Ft4);
 }
 
 /// The CQ stays where the operator put it with Tx=Rx until a station is started.
@@ -385,6 +472,11 @@ fn pressed_as_a_hound(by: By) {
     }
     let reports = FOX_REPORTS.says("-10");
     course.hears_all(std::slice::from_ref(&reports));
+    rx_offset_is(
+        &course,
+        FOX.hz,
+        "a Hound's Rx offset stays where the Fox was called, so that Tx=Rx calls there",
+    );
     let report = course.report_for(&reports.text);
     course.sends(&format!("W9XYZ K1ABC R{report}"));
     went_out_at(
