@@ -17,9 +17,9 @@ package WsjtRustRankingRequirements {
              Under either selection a message is eligible for a rank unless 'CL-042-09' or
              'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
              DXpedition message or its sender has a callsign the QSO cannot call under the
-             activity in force. Outside the group of 'CL-039-40' neither the station logged last
-             ('CL-010-51'), even with skipWorked off, nor one whose rank 'CL-097-15' withholds is
-             eligible.
+             activity in force. A station whose rank 'CL-097-15' withholds is not eligible, nor,
+             outside the group of 'CL-039-40', is the station logged last ('CL-010-51'), even with
+             skipWorked off.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
              decoded callsign or resolved hash in capitals without angle brackets, leaving
