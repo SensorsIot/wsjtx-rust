@@ -11,12 +11,12 @@ export const SCREEN_LAYOUT = Object.freeze({
 });
 
 /** Transmit conditions in words. */
-export const TX_LINE = Object.freeze({
+export const TX_CONDITIONS = Object.freeze({
   on: "Tx on",
   on_auto: "Tx on · Auto",
   off: "Tx off",
-  halted: "Tx off · halted · <cause>",
-  slice_not_live: "Tx off · slice not live",
+  halted: "Tx off · halted",
+  slice_not_live: "Tx off · receiver not ready",
 });
 
 /** The text of the attenuator's button beside the dial, and the sign there while a preamp is on. */
@@ -29,9 +29,11 @@ export const RADIO_SIGNS = Object.freeze({
 /** How long the operator has to read a log notice. */
 export const MESSAGE_LINES = Object.freeze({ LOGGED_SECONDS: 8 });
 
-/** What stands in the place of the message to send once a limit of the Hound has halted the sending
- * ('CL-050-05'). */
+/** What shows once a limit of the Hound has halted the sending ('CL-050-05'). */
 export const HOUND_LIMIT_TEXT = "Hound limit reached · not sending";
+
+/** The reason value_not_set_back of the station's own slice gives. */
+export const SLICE_NOT_SET_BACK = "a setting of this station's slice could not be set back";
 
 /** Free slot marks, in CSS pixels. */
 export const FREE_SLOT_MARKS = Object.freeze({ BAR_HEIGHT_PX: 8 });
@@ -48,8 +50,8 @@ export const EXPORT_FILES = Object.freeze({
   CABRILLO: "wsjt-rust_cabrillo.log",
 });
 
-/** The entries of the error fields, in the order
- * shown, each with its severity and its text; "<…>" stands for what the entry fills in. */
+/** The entries of the field of problems, each with its severity and its text; "<…>" stands for what the
+ * entry fills in. */
 export const ERROR_ENTRIES = Object.freeze({
   link_lost: { severity: "error", text: "No link to the server · reconnecting" },
   shack_updated: { severity: "warn", text: "Server updated · reload" },
@@ -57,8 +59,12 @@ export const ERROR_ENTRIES = Object.freeze({
     severity: "error",
     text: "Emergency halt · <cause in words> · <what clears it>",
   },
-  slice_not_live: { severity: "error", text: "Slice not live · waiting for the radio" },
-  radio_not_ready: { severity: "error", text: "Radio not ready · <reasons in words>" },
+  receiver_not_ready: { severity: "error", text: "Receiver not ready · waiting for the radio" },
+  slice_value_not_set_back: {
+    severity: "error",
+    text: "Slice differs · <reason in words>",
+  },
+  radio_not_ready: { severity: "error", text: "Radio not ready · <reason in words>" },
   tx_refused: { severity: "error", text: "Tx refused · <refusal in words>" },
   shack_time_off: { severity: "error", text: "Shack time <condition in words> · Tx blocked" },
   other_radio_found: {
@@ -137,7 +143,6 @@ const WORDS = {
     radio_error: "error of the radio link",
     swr_fault: "SWR fault",
   },
-  off_reason: { off_by_emergency_halt: "by an emergency halt", off_by_operator: "by the operator" },
   radio_not_ready: {
     link_missing: "no link to the radio",
     cannot_key: "the radio cannot be keyed over its link",
@@ -158,11 +163,11 @@ const WORDS = {
   },
   transmitter_refusal: {
     other_station_transmits: "another station transmits; wait for its end",
-    radio_not_ready: "the radio is not ready; see the shack's problems",
+    radio_not_ready: "the radio is not ready",
     swr_fault_lasts: "the SWR fault lasts; give a Tune once the antenna is right",
     not_automatic: "the level is set by hand; let the shack set it",
     band_unknown: "the band is not known; choose a band",
-    finding_ended: "the level finding has ended; start it again",
+    finding_ended: "the level finding has ended; its result stands in the shack's Settings",
   },
   band_refusal: {
     auto_on: "Auto is on. Switch Auto off to change the band.",
@@ -201,18 +206,13 @@ const WORDS = {
   /** Why the call of the next station began nothing. */
   start_refusal: {
     receive_not_ready: "the station does not receive",
-    slice_not_live: "the slice is not live",
+    slice_not_live: "the receiver is not ready",
     callsign_or_grid_unusable: "callsign or grid locator not usable",
     station_not_callable: "the message names no station that can be called",
     already_logged: "the QSO with this station is complete and in the log",
     no_qso_exchange: "no QSO exchange given",
     contest_serial_too_high: "the contest serial is higher than the messages can carry",
     callsigns_not_sendable: "the messages of this activity cannot carry these callsigns",
-  },
-  left: {
-    repetitions: "no answer to its calls",
-    tx_changes_used: "no answer after the Tx offset changes",
-    works_another: "works another station",
   },
   udp_conditions: {
     socket_unavailable: "no socket to it",

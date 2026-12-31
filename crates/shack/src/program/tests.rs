@@ -828,6 +828,7 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         }
         N::ActualAttenuatorDb => V::ActualAttenuatorDb(number(v)),
         N::ActualPreamp => V::ActualPreamp(number(v)),
+        N::ValueNotSetBack => V::ValueNotSetBack(on),
         N::AttenuatorRefusal => {
             V::AttenuatorRefusal((v > 0).then_some(AttenuatorRefusal::NotTaken))
         }

@@ -216,6 +216,7 @@ impl StationValue {
                 ActualAttenuatorDb,
                 AttenuatorRefusal,
                 ActualPreamp,
+                ValueNotSetBack,
                 BandRefusal,
                 BandOffers,
                 RadioAbilities,

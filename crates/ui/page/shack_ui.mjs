@@ -45,7 +45,7 @@ const SECTIONS = Object.freeze([
   ["display", "Display"],
 ]);
 
-/** Where a click on an entry of the shack's problems opens Settings ('CL-010-31'). */
+/** The section of Settings that clears a problem of the shack ('CL-010-31'), by the name of its entry. */
 const ENTRY_SECTIONS = Object.freeze({
   lotw_upload_failed: "files",
   lotw_qs_os_not_signed: "files",
@@ -266,8 +266,14 @@ function followEntries(listNow, isAlike, isAlikeInPlace) {
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} orders those of the page
  * @returns {{show(shown: import("./link.mjs").Shown, names: string[]): void, tick(): void,
- *   stale(stale: boolean): void, stationPlace(letter: string): HTMLElement}} tick shows the seconds
- *   that have passed since the last value ('CL-010-16') */
+ *   stale(stale: boolean): void, stationPlace(letter: string): HTMLElement,
+ *   sharedProblems(): SharedProblem[], openSettings(section: string): void}} tick shows the seconds
+ *   that have passed since the last value ('CL-010-16'); sharedProblems gives the present problems of
+ *   the whole shack, which every StationUI tells ('CL-037-02')
+ * @typedef {{name: string, text: string, radioNotReady?: string, levelWarning?: string,
+ *   section?: string}} SharedProblem `name` is that of its entry in ERROR_ENTRIES; radioNotReady is the
+ *   reason and levelWarning the warning of the transmitter twin it tells, absent for any other;
+ *   section is the one of Settings that clears it, absent where none does */
 export function buildShackUI(place, act, now, orders) {
   const document = place.ownerDocument;
   const view = document.defaultView;
@@ -446,7 +452,9 @@ export function buildShackUI(place, act, now, orders) {
   const problems = buildProblems(document);
   const tabs = el("nav", { class: "tabs", role: "tablist" });
   const panels = el("div", { class: "panels" });
-  ui.append(bar, topHalt, el("div", { class: "below-bar" }, problems.element, asking.line), tabs, panels);
+  // The result line stands in the row of the tabs, which is there anyway: above the lists a row of its
+  // own would move theirs ('CL-113-01').
+  ui.append(bar, topHalt, el("div", { class: "tabs-row" }, tabs, asking.line), problems.element, panels);
 
   // A second Emergency halt while neither that of the bar nor one of an open overlay can be pressed
   // ('CL-037-03'): it is scrolled away, wholly or in part, or lies under an overlay without one.
@@ -572,6 +580,9 @@ export function buildShackUI(place, act, now, orders) {
     showProblems();
   });
 
+  /** Whether the place of a station in the panels shows its StationUI. */
+  const isInPage = (letter) => isActive(letter) && !(isDetached(letter) && windows.has(letter));
+
   function showTabs() {
     const letters = LETTERS.filter((letter) => letter === "A" || isActive(letter));
     const kept = value("station_ui_shown");
@@ -597,13 +608,14 @@ export function buildShackUI(place, act, now, orders) {
       const open = windows.has(letter);
       station.detach.hidden = detached || !active;
       station.openWindow.hidden = !(active && detached && !open);
-      station.stationPlace.hidden = !active || (detached && open);
+      station.stationPlace.hidden = !isInPage(letter);
       let note = "";
       if (!active) note = `Station ${letter} is not active.`;
       else if (detached && open) note = `Station ${letter} shows in its own window; its tab brings it to the front.`;
       else if (detached) note = `Station ${letter} has its own window, not open on this page.`;
       setText(station.note, note);
     }
+    showProblems();
   }
 
   // --- The values -------------------------------------------------------------------------------
@@ -648,18 +660,15 @@ export function buildShackUI(place, act, now, orders) {
     newSettings?.showClosing();
   }
 
-  function showProblems() {
-    const entries = [];
-    const add = (name, text) => {
-      const section = ENTRY_SECTIONS[name];
-      entries.push({ name, text, press: section ? () => openSettings(section) : undefined });
-    };
-    const reasons = value("radio_not_ready") ?? [];
-    if (reasons.length > 0) {
-      let text = filled(ERROR_ENTRIES.radio_not_ready.text, reasons.map((one) => words("radio_not_ready", one)).join(", "));
+  /** @returns {SharedProblem[]} */
+  function sharedProblems() {
+    const found = [];
+    const add = (name, text, of = {}) => found.push({ name, text, section: ENTRY_SECTIONS[name], ...of });
+    for (const reason of value("radio_not_ready") ?? []) {
+      let text = filled(ERROR_ENTRIES.radio_not_ready.text, words("radio_not_ready", reason));
       const retry = value("retry_after_ms");
-      if (Number.isFinite(retry)) text += ` · next attempt in ${Math.ceil(retry / 1000)} s`;
-      add("radio_not_ready", text);
+      if (reason === "link_missing" && Number.isFinite(retry)) text += ` · next attempt in ${Math.ceil(retry / 1000)} s`;
+      add("radio_not_ready", text, { radioNotReady: reason });
     }
     const condition = value("time_condition");
     if (condition === "unsynchronized") add("shack_time_off", filled(ERROR_ENTRIES.shack_time_off.text, words("time_condition", condition)));
@@ -667,7 +676,9 @@ export function buildShackUI(place, act, now, orders) {
       add("other_radio_found", filled(ERROR_ENTRIES.other_radio_found.text, value("radio_found")?.model ?? NOT_KNOWN, value("radio")?.model ?? "none"));
     }
     const warnings = value("warnings") ?? [];
-    for (const name of ["alc_high", "po_low", "power_not_reached", "swr_high", "swr_fault"]) if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text);
+    for (const name of ["alc_high", "po_low", "power_not_reached", "swr_high", "swr_fault"]) {
+      if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text, { levelWarning: name });
+    }
     if (value("log_file_read") === "no_log_file") add("no_log_file", ERROR_ENTRIES.no_log_file.text);
     for (const path of value("unreadable_callsign_logs") ?? []) {
       add("callsign_log_unreadable", filled(ERROR_ENTRIES.callsign_log_unreadable.text, path));
@@ -699,7 +710,14 @@ export function buildShackUI(place, act, now, orders) {
     if (unusable.length > 0 && run && !run.missing) {
       add("saved_not_usable", filled(ERROR_ENTRIES.saved_not_usable.text, unusable.map((one) => words("unusable_saved", one)).join(", ")));
     }
-    problems.show(withLinkEntries(ui, link, entries));
+    return found;
+  }
+
+  /** The page tells the problems itself only while it shows no StationUI, which tells them else
+   * ('CL-010-31'). */
+  function showProblems() {
+    const own = () => sharedProblems().map(({ name, text, section }) => ({ name, text, press: section && (() => openSettings(section)) }));
+    problems.show(isInPage(chosen) ? [] : withLinkEntries(ui, link, own()));
   }
 
   // --- The questions ----------------------------------------------------------------------------
@@ -2623,7 +2641,6 @@ export function buildShackUI(place, act, now, orders) {
     if (isStopping()) asking.close();
     showBar();
     showTabs();
-    showProblems();
     showSlicesLost();
     showNewSettings();
     editor.goOn();
@@ -2658,5 +2675,7 @@ export function buildShackUI(place, act, now, orders) {
       showTabs();
       return station.stationPlace;
     },
+    sharedProblems,
+    openSettings,
   };
 }

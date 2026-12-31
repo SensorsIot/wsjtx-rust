@@ -1329,6 +1329,7 @@ impl StationThread {
             UiValue::ActualAttenuatorDb(twin.actual_attenuator_db),
             UiValue::AttenuatorRefusal(twin.attenuator_refusal),
             UiValue::ActualPreamp(twin.actual_preamp),
+            UiValue::ValueNotSetBack(twin.value_not_set_back),
             UiValue::BandRefusal(twin.band_refusal),
             UiValue::BandOffers(twin.band_offers.clone()),
             UiValue::RadioAbilities(radio.abilities.clone()),

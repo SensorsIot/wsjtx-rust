@@ -1,7 +1,7 @@
 // What both UIs have alike: a request given once with its answer in words, the list of problems, the
 // Emergency halt and a question.
 
-import { ask, button, make, openOverlay, setMark, setRows, setText } from "./dom.mjs";
+import { ask, button, make, openOverlay, setRows, setText } from "./dom.mjs";
 import { ERROR_ENTRIES, words } from "./words.mjs";
 
 /** What shows where a refusal would, when the link fails before the answer comes ('CL-073-01'). */
@@ -371,10 +371,14 @@ export function haltButton(document, give) {
   );
 }
 
-/** Builds the list of problems of a UI ('CL-037-02').
+/** A problem as the field of problems shows it.
+ * @typedef {{name: string, text: string, press?: () => void}} Problem `name` is that of its entry in
+ *   ERROR_ENTRIES */
+
+/** Builds the field of problems ('CL-037-02'); it is empty while there is none.
  * @param {Document} document
- * @returns {{element: HTMLElement, show(entries: {name: string, text: string,
- *   press?: () => void}[]): void}} show takes them in the order of ERROR_ENTRIES */
+ * @returns {{element: HTMLElement, show(entries: Problem[]): void}} show puts the errors before the
+ *   warnings and keeps the order else */
 export function buildProblems(document) {
   const list = make(document, "div", { class: "problems", role: "status" });
   const build = ({ name, text, press }) => {
@@ -386,22 +390,24 @@ export function buildProblems(document) {
   return {
     element: list,
     show(entries) {
-      const rows = entries.map((entry, at) => ({
-        key: `${entry.name}/${at}`,
+      const isError = ({ name }) => ERROR_ENTRIES[name].severity === "error";
+      const sorted = [...entries.filter(isError), ...entries.filter((entry) => !isError(entry))];
+      const rows = sorted.map((entry, at) => ({
+        // By its own place among those of its name: a problem that comes or goes builds no other anew.
+        key: `${entry.name}/${sorted.slice(0, at).filter(({ name }) => name === entry.name).length}`,
         content: [entry.name, entry.text],
         build: () => build(entry),
       }));
-      const none = { key: "none", content: "", build: () => make(document, "div", { text: "No problems" }) };
-      setRows(list, rows.length > 0 ? rows : [none]);
-      setMark(list, "data-none", rows.length === 0);
+      setRows(list, rows);
     },
   };
 }
 
-/** The entries of a UI with those of the link: link_lost stands alone.
+/** The problems of a UI with those of the link: link_lost stands alone.
  * @param {HTMLElement} element of the UI
  * @param {{isStale: boolean, isUpdated: boolean}} link
- * @param {object[]} entries */
+ * @param {Problem[]} entries
+ * @returns {Problem[]} */
 export function withLinkEntries(element, link, entries) {
   if (link.isStale) return [{ name: "link_lost", text: ERROR_ENTRIES.link_lost.text }];
   if (!link.isUpdated) return entries;
