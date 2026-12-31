@@ -96,7 +96,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on, by the same course in every OperatingMode' {
