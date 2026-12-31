@@ -108,7 +108,7 @@ package WsjtRustQSO {
         bind haltQSOPort.left = left;
         bind messageToSendPort.messageToSend = messageToSend;
         attribute endPending : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         bind messageToSendPort.endPending = endPending;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
@@ -380,9 +380,8 @@ package WsjtRustQSO {
         out attribute messageToSend : String[0..1];
         out attribute endPending : Boolean {
             doc /* The QSO waits for the other station's period to say whether it ends, by
-                   completion or by giving him up; messageToSend is absent meanwhile
-                   ('CL-010-03'). */
-            @BuildStatus { build = BuildProgress::planned; }
+                   completion or by giving him up ('CL-010-03'). */
+            @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];
         out attribute ownParity : PeriodParity;

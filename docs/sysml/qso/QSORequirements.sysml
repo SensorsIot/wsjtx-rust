@@ -102,7 +102,7 @@ package WsjtRustQSORequirements {
 
     verification <'TC-007-010'> 'The QSO goes on' {
         subject qso : WsjtRustQSO::QSO;
-        objective { verify 'CL-010-02'; }
+        objective { verify 'CL-010-02'; verify 'CL-010-03'; }
     }
 
     requirement <'CL-011-04'> 'The QSO ended' {
@@ -139,6 +139,7 @@ package WsjtRustQSORequirements {
             verify 'CL-010-34' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-41' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-42' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-44' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-46' { subject :>> qso = shack.stations.qso; }
             verify 'CL-111-02' { subject :>> qso = shack.stations.qso; }
             verify WsjtRustTransmitRequirements::'CL-009-03' {
@@ -199,11 +200,12 @@ package WsjtRustQSORequirements {
              the message he was called on and in periods without a call of the shack. An unresolved
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
-             Progress is a change of messageToSend text since the start or last list. The same text
-             withdrawn and given again by 'CL-010-03' is none; another text is progress, also when
-             it follows a withdrawal. Progress or a fresh call resets unanswered calls and change
-             points. A change of selection or leaving the Hound resets them too and retains whether
-             he answered. The Hound can show progress; its own limits stand in 'CL-111-10'.
+             Progress is a change of messageToSend text since the start or last list. The
+             withdrawal by 'CL-010-03' is none, nor is the return of the same text; another text
+             is progress, also when it follows a withdrawal. Progress or a fresh call resets
+             unanswered calls and change points. A change of selection or leaving the Hound resets
+             them too and retains whether he answered. The Hound can show progress; its own limits
+             stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
@@ -282,16 +284,15 @@ package WsjtRustQSORequirements {
              The QSO also withdraws messageToSend while the other station's period after its newest
              transmission to him can end the QSO without another transmission of the shack, so that
              the transmitter is not keyed for a message that is not sent. endPending is true
-             meanwhile. This holds after three transmissions alone: a Tx4 RRR at the Tx4 step
-             outside the Hound, which his message can complete ('CL-010-02'); the Hound's Tx3, not
-             its Tx1, which the Fox's RR73 can complete ('CL-024-04'); and, outside the Hound, one
-             after which the judgement of his next period can give him up ('CL-010-45'), by the
-             counts and the PSK case as they stand. Every other transmission leaves messageToSend
-             in place.
-             The QSO decides this at the start of the transmission, and whether he can be given up
-             again at each list of an earlier period taken after that start. This later decision
-             can withdraw the message or give it back, but gives nothing back after that RRR or
-             the Hound's Tx3.
+             meanwhile. This holds from the start of three transmissions alone: a Tx4 RRR at the
+             Tx4 step outside the Hound, which his message can complete ('CL-010-02'); the Hound's
+             Tx3, which the Fox's RR73 can complete ('CL-024-04'), but not its Tx1, since the Fox
+             gives his report before his RR73; and, outside the Hound, one after which the
+             judgement of his next period can give him up ('CL-010-45'). Every other transmission
+             leaves messageToSend in place.
+             The QSO decides anew, at each list of an earlier period taken after that start,
+             whether he can be given up. This can withdraw the message or give it back, but gives
+             nothing back after that RRR or the Hound's Tx3.
              The message comes back at once when a message of his changes the step, a CallStation
              continues the QSO or the Hound is entered or left. Otherwise it comes back when the
              QSO has taken the list of a period later than that of the transmission, complete or
@@ -301,7 +302,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'> 'Transmission on by a start only' {

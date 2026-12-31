@@ -164,8 +164,8 @@ package WsjtRustTransmit {
     }
 
     enum def TransmitterNeed {
-        doc /* What a station with a message to send, or with endPending true, needs the
-               transmitter for ('CL-009-17'). */
+        doc /* What a station needs the transmitter for ('CL-009-17'), by
+               Transmit::transmitterNeedGiven. */
         enum forCQ;
         enum forQSO;
     }
