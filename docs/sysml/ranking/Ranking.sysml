@@ -150,8 +150,8 @@ package WsjtRustRanking {
             doc /* Absent without a sender or while the band is unknown. */
         }
         attribute highlight : String[0..1] {
-            doc /* The optional row colour in the form of
-                   WsjtRustSettings::HighlightEntry::background. */
+            doc /* The optional colour of the row and of the callsign on the waterfall, in the form
+                   of WsjtRustSettings::HighlightEntry::background. */
         }
         attribute highlightClass : HighlightClass[0..1] {
             doc /* The class whose background the highlight is. */

@@ -1033,7 +1033,7 @@ package WsjtRustShack {
         }
         connection waterfallRanking connect [1] ranking.waterfallRankingPort
             to [1] ui.waterfall.rankingPort {
-            doc /* Ranking supplies the ranked message for each callsign on the waterfall. */
+            doc /* Ranking supplies the ranked message for each decoded message. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         connection ownTransmissions connect [1] transmit.sentMessagePort

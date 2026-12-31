@@ -402,9 +402,9 @@ package WsjtRustShackRequirements {
              station that ends takes with it all that the page showed of it, and one that comes
              later under the same letter begins empty.
              What belongs to one page alone is left out: rows of Rx Frequency older than an
-             opening supplies, what Erase took away, waterfall rows, passing notices, the
-             outcomes of the page's own requests, the tab chosen and what is being typed or
-             scrolled. */
+             opening supplies, what Erase took away, waterfall rows with their callsigns, passing
+             notices, the outcomes of the page's own requests, the tab chosen and what is being
+             typed or scrolled. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

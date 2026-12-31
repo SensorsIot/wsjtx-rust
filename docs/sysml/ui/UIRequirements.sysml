@@ -493,14 +493,12 @@ package WsjtRustUIRequirements {
     requirement <'CL-006-08'> 'The waterfall' {
         subject waterfall : WsjtRustUI::Waterfall;
         doc /* The waterfall MUST use receive's spectrum, readiness, level and free slot status.
+             It shows the senders' callsigns on the decoded signals, in the colour ranking gives
+             their messages, while waterfallCallsigns is on.
              The BrowserPage requests detailed or thin rows for the stations it shows according
              to display settings and stops requests for hidden stations or when rows are off.
-             On the signal of each decoded message with a known sender the waterfall shows the
-             sender's callsign, in the colour the message has in Band Activity, as long as its
-             period is in sight and waterfallCallsigns is on. Where more than two signals lie too
-             close together, the two strongest keep theirs.
-             Changing band, OperatingMode or row detail clears history with its callsigns, while
-             a dial change alone preserves it.
+             Changing band, OperatingMode or row detail clears history, while a dial change
+             alone preserves it.
              The operator can distinguish missing audio and transmit periods from received
              signals and see level warnings. The page shows current free slots only while rows
              are enabled. */
@@ -515,6 +513,7 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::StationUI;
         objective {
             verify 'CL-006-08' { subject :>> waterfall = ui.waterfall; }
+            verify 'CL-050-01' { subject :>> waterfall = ui.waterfall; }
         }
     }
 
