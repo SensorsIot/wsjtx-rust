@@ -20,7 +20,7 @@ package WsjtRustShackLog {
             module = "crates/shacklog/src/lib.rs; crates/shacklog/src/adif_read.rs; "
                 + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/callsign_logs.rs; "
                 + "crates/shacklog/src/dates.rs; "
-                + "crates/shacklog/src/external_log.rs; crates/shacklog/src/figures.rs; "
+                + "crates/shacklog/src/external_log.rs; "
                 + "crates/shacklog/src/import.rs; crates/shacklog/src/import_read.rs; "
                 + "crates/shacklog/src/import_text.rs; crates/shacklog/src/import_value.rs; "
                 + "crates/shacklog/src/kept.rs; "
