@@ -20,4 +20,5 @@ mod tc_010_046_newest_message;
 mod tc_010_047_scroll_stays;
 mod tc_010_048_heard_marks;
 mod tc_010_057_attenuator_and_preamp;
+mod tc_010_060_callsigns;
 mod tc_073_004_quick_changes;

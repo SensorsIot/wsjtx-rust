@@ -738,6 +738,7 @@ pub fn display_settings() -> DisplaySettings {
         alert_notification: false,
         tx_messages_to_rx_frequency: false,
         show_fox_codes: false,
+        waterfall_callsigns: true,
     }
 }
 

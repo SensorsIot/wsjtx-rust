@@ -54,6 +54,13 @@ const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
     ),
 ];
 
+/// The end of the display settings in the newest set, and as they are written now: a member no set
+/// holds needs no new form number, since it takes its first value where a file lacks it.
+const DISPLAY_SETTINGS_END: [&str; 2] = [
+    r#""show_fox_codes":true}"#,
+    r#""show_fox_codes":true,"waterfall_callsigns":true}"#,
+];
+
 /// The forms before the present one.
 const EARLIER_FORMS: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
 
@@ -1380,6 +1387,11 @@ fn newest_set_written_again_is_the_same_byte_for_byte() {
         let mut expected = frozen(FORM_NUMBER, file);
         for (member, _) in FORMER_MEMBERS {
             expected = expected.replace(member, "");
+        }
+        if file == SHACK_SETTINGS {
+            let [held, now] = DISPLAY_SETTINGS_END;
+            assert_eq!(expected.matches(held).count(), 1, "inconclusive: {held}");
+            expected = expected.replace(held, now);
         }
         assert!(
             written == expected,

@@ -655,7 +655,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
             "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
             "distance_in_miles":true,"alert_sound":true,"alert_notification":true,
-            "tx_messages_to_rx_frequency":false,"show_fox_codes":true}},
+            "tx_messages_to_rx_frequency":false,"show_fox_codes":true,
+            "waterfall_callsigns":true}},
         "radio":{{"model":"Some Radio","kind":"{kind}","slices_offered":{slices}}},
         "slice_count":3,"gui_client":"Shack PC",
         "station_ui_places":[{{"station_letter":"A","detached":true,"window_place":{any}}},
@@ -740,6 +741,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             alert_notification: true,
             tx_messages_to_rx_frequency: false,
             show_fox_codes: true,
+            // No file in forms/ holds it, and it is on where it was never kept.
+            waterfall_callsigns: true,
         },
         radio: Some(RadioChoice {
             model: "Some Radio".into(),

@@ -175,7 +175,7 @@ structs! { s, k;
     DisplaySettings {
         theme, waterfall_rows, zero_db, gain_db, speed, flatten, spectrum_line, signal_height_px,
         distance_in_miles, alert_sound, alert_notification, tx_messages_to_rx_frequency,
-        show_fox_codes,
+        show_fox_codes, waterfall_callsigns,
     }
 }
 

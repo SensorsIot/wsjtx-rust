@@ -311,6 +311,16 @@ pub fn status_message(build: &str) -> Json {
     ])
 }
 
+/// The message `station.tick` with the shack time.
+pub fn tick_message(current_time_ms: i64) -> Json {
+    object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string("station.tick")),
+        ("current_time_ms", Json::Number(current_time_ms.to_string())),
+        ("period_gone_pct", object(Vec::new())),
+    ])
+}
+
 /// The message `values` of one UI.
 pub fn values_message(station: Option<StationLetter>, values: Vec<(&str, Json)>) -> Json {
     let mut members = vec![("v", Json::Number("1".into())), ("type", string("values"))];
@@ -541,12 +551,7 @@ impl Page {
 
     /// The shack sends its time, as it does by itself while the page is connected: `station.tick`.
     pub fn tick(&mut self, current_time_ms: i64) {
-        self.push(&object(vec![
-            ("v", Json::Number("1".into())),
-            ("type", string("station.tick")),
-            ("current_time_ms", Json::Number(current_time_ms.to_string())),
-            ("period_gone_pct", object(Vec::new())),
-        ]));
+        self.push(&tick_message(current_time_ms));
         self.settle();
     }
 
@@ -558,15 +563,15 @@ impl Page {
 
     /// Deliver each socket item in order and wait for paint where the test first reads the page.
     pub fn items(&mut self, station: StationLetter, items: impl IntoIterator<Item = SourcedItem>) {
-        let messages = Json::Array(
-            items
-                .into_iter()
-                .map(|item| item_message(station, &item))
-                .collect(),
-        );
+        let messages = items.into_iter().map(|item| item_message(station, &item));
+        self.push_all(messages.collect());
+    }
+
+    /// The shack sends these messages one after the other, and the page has painted.
+    pub fn push_all(&mut self, messages: Vec<Json>) {
         self.eval(&format!(
             "for (const message of {}) __wsjtRust.push(message)",
-            messages.text()
+            Json::Array(messages).text()
         ));
         self.settle();
     }
