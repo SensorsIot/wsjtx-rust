@@ -139,10 +139,12 @@ impl Core {
     }
 
     /// The value of ONLY_READ that is to be asked for now, by its place there. None while the radio
-    /// transmits, and none after a failed reading: the poll that makes it anew goes first.
+    /// transmits, and none after a failed reading or question until a poll was answered: only a poll
+    /// finds out that the radio is gone, and unanswered questions would keep it from going out.
     pub(super) fn next_question(&self) -> Option<usize> {
         let transmits = self.transmitter.transmitting == Some(true);
-        if self.flex.linked || transmits || self.cat.failed_reading.is_some() {
+        let poll_first = self.cat.failed_reading.is_some() || self.cat.question_failed;
+        if self.flex.linked || transmits || poll_first {
             return None;
         }
         let asked = ONLY_READ.iter().zip(&self.cat.questions);
@@ -590,6 +592,7 @@ impl Link {
             match read {
                 Ok(_) => {
                     core.cat.failed_readings = 0;
+                    core.cat.question_failed = false;
                     core.cat.poll_made.push(reading);
                 }
                 Err(Fail::Unavailable) => {}
@@ -628,6 +631,7 @@ impl Link {
                 Err(Fail::Unavailable) => core.cat.unreadable.push(reading),
                 Ok(_) | Err(Fail::Refused | Fail::Mismatch | Fail::NoAnswer) => {
                     questions.failed += 1;
+                    core.cat.question_failed = true;
                 }
             }
             Ok(())

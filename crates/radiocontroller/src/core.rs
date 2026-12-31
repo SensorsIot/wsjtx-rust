@@ -181,6 +181,8 @@ pub(crate) struct Cat {
     pub(crate) read_at: Vec<(crate::link::Kept, i64)>,
     /// The questions for the values of link::cat::ONLY_READ, in their order.
     pub(crate) questions: [Questions; 2],
+    /// A question had no usable answer, and no reading of a poll was answered since.
+    pub(crate) question_failed: bool,
     pub(crate) second_vfo_mode_set: bool,
     /// When the last exchange ended.
     pub(crate) exchange_ended_ms: i64,
@@ -330,6 +332,7 @@ impl Core {
                 taken: Vec::new(),
                 read_at: Vec::new(),
                 questions: Default::default(),
+                question_failed: false,
                 second_vfo_mode_set: false,
                 exchange_ended_ms: 0,
                 failed_readings: 0,
@@ -508,6 +511,7 @@ impl Core {
         self.cat.taken.clear();
         self.cat.read_at.clear();
         self.cat.questions = Default::default();
+        self.cat.question_failed = false;
         self.cat.second_vfo_mode_set = false;
         self.cat.gone = false;
         let on_flex = !self.on_cat();
