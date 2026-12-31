@@ -502,7 +502,7 @@ impl QSO {
                 }
             }
             if signs_off {
-                // Nothing of his is open any more, and a later call of his begins at zero.
+                // Nothing of his is open now, and a later call of his begins at zero.
                 continue;
             }
             let psk_case = self.psk_case(&callsign);
@@ -708,7 +708,7 @@ impl QSO {
             return;
         };
         self.stations.sent(&other.callsign, number);
-        // The shack's report in a new QSO: what he sends after it no longer belongs to the logged one.
+        // The shack's report in a new QSO: what he sends after it belongs to the new one.
         if active.logged.is_none() && matches!(number, Number::Tx2 | Number::Tx3) {
             if let Some(alike) = self.alike_now(&other.callsign) {
                 self.logged.remove(&alike);

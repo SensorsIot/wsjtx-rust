@@ -100,7 +100,7 @@ impl LoggedQSOs {
     }
 }
 
-/// Where the shack is heard and called: at a change nobody waits any more.
+/// Where the shack is heard and called: a change ends the waiting of everybody.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
     pub own_callsign: String,
