@@ -531,7 +531,7 @@ fn the_hounds_reply_comes_back_only_with_the_list_of_the_foxs_period_and_not_bef
 }
 
 // Leaving the Hound after a timeout must not put the same reply back on the air, and a Hound at its
-// limit no longer waits: it would hold the transmitter against the other stations without end.
+// limit must not go on waiting: it would hold the transmitter against the other stations without end.
 // Proves: TC-010-052
 #[test]
 fn leaving_the_hound_keeps_a_timed_out_reply_silent() {
