@@ -1084,8 +1084,7 @@ output power:
 
 attenuator:
   group: value
-  is: "How much the radio weakens all received signals before its receiver, in dB, 0 while it is
-    off."
+  is: "How much the radio weakens all received signals before its receiver, in dB."
   for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
   not: [preamp, output power, audio drive]
   source: "amateur radio usage"
@@ -1093,7 +1092,7 @@ attenuator:
 preamp:
   group: value
   is: "Which preamp of the radio strengthens all received signals before its receiver, by its
-    number at the radio, 0 while it is off."
+    number at the radio."
   for: "The operator uses it where signals are too weak."
   not: [attenuator, audio drive]
   source: "amateur radio usage"

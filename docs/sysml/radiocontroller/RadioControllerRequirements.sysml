@@ -450,10 +450,9 @@ package WsjtRustRadioControllerRequirements {
              radio, within about five seconds while the radio receives. It only reads them: it
              never switches them and keeps no desired value for them, also not at a change of
              band.
-             A value is absent where the radio does not offer it or has not told it on this link.
-             A missing or refused answer to this question is no fault; for the link 'CL-008-06'
-             holds. A radio that has left its first three questions for a value on a link without
-             a usable answer is not asked for that value again until the next link. */
+             A value is absent where the radio does not offer it or has not told it since the
+             last link began. A missing, refused or unintelligible answer to this question is no
+             fault; for the link 'CL-008-06' holds. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -589,9 +588,10 @@ package WsjtRustRadioControllerRequirements {
              value absent, and confirming an unreadable setting relies on the radio accepting it.
              An isolated failed poll or unanswered correction read can leave the link and last
              report intact, but repeated failures can end it. An unanswered set command, a failed
-             port or a call that remains stuck can lose the link. A missing or refused answer
-             about the attenuator or the preamp does not count towards the loss of the link. The
-             first poll must finish before a new CAT slice becomes live or a key goes out. */
+             port or a call that remains stuck can lose the link. A missing, refused or
+             unintelligible answer about the attenuator or the preamp does not count towards the
+             loss of the link. The first poll must finish before a new CAT slice becomes live or
+             a key goes out. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -620,10 +620,10 @@ package WsjtRustRadioControllerRequirements {
         }
         doc /* The cat connection MUST give the radio link log in the local Logs folder the time,
              request and failure of a rejected, timed out or unintelligible exchange or a port
-             failure. Unavailable operations, exchanges cancelled by closing and missing or
-             refused answers about the attenuator or the preamp ('CL-008-22') are omitted except
-             for port failures. A line that cannot be written is lost without holding up the
-             radio. */
+             failure. Unavailable operations, exchanges cancelled by closing and missing,
+             refused or unintelligible answers about the attenuator or the preamp ('CL-008-22')
+             are omitted except for port failures. A line that cannot be written is lost without
+             holding up the radio. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
