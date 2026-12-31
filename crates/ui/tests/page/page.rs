@@ -581,14 +581,6 @@ impl Page {
         self.eval(&format!("import('/words.mjs').then(m => m.{name})"))
     }
 
-    /// A text of a constant of words.mjs: `<object>.<name>`.
-    pub fn word(&mut self, object: &str, name: &str) -> String {
-        match member(&self.words(object), name) {
-            Some(Json::String(text)) => text.clone(),
-            _ => panic!("words.mjs has the text {object}.{name}"),
-        }
-    }
-
     /// The errors nothing in the page caught, as the browser told them so far. One thrown while the
     /// page takes a message is among them: it does not reach the script that pushed the message.
     pub fn uncaught(&self) -> Vec<String> {

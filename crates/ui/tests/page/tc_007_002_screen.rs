@@ -73,10 +73,9 @@ fn shown_whole(window: Window) -> Page {
 #[test]
 fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
     let mut page = shown_whole(Window::Wide);
-    let on = page.word("TX_LINE", "on");
     assert_eq!(
         page.shown_text(&format!("{}[data-station=\"A\"]", control("tab"))),
-        format!("A · 20m · {on}")
+        "A · 20m · Tx on"
     );
     assert_eq!(page.attr("body", "data-theme").as_deref(), Some("dark"));
     assert!(!page.visible(&a(&line("not_ready"))), "receive is ready");
@@ -129,26 +128,58 @@ fn the_window_of_a_detached_station_ui_shows_everything_whole_and_smaller() {
     assert_whole_and_smaller(Window::Detached);
 }
 
-/// Every status line appears, the next station with the reason of its refused call among
-/// them: everything still stands whole and keeps its size, also once a line has gone again. Else the
-/// rows move under the pointer, and the operator clicks another station than the one he sees.
+/// Every line, result and problem comes, one after the other, and goes again: no row of Band Activity
+/// moves and everything keeps its size, the lists alone become lower. With all of them there each stands
+/// whole and each control is met by its click. Else the operator calls another station than the one he
+/// aims at, or cannot halt.
 #[track_caller]
 fn assert_all_lines_change_no_size(window: Window) {
     let mut page = window.open();
     give_many_rows(&mut page, T0);
     let before = heights(&mut page, window);
-    give_all_lines(&mut page, window, T0 + 30_000);
-    assert_all_whole(&mut page, window, "every line shown");
-    assert_same_size(
-        &heights(&mut page, window),
-        &before,
-        "with every line shown",
+    give_the_heads(&mut page, T0 + 30_000);
+    scroll_band_activity(&mut page, window);
+    let rows = row_places(&mut page, window);
+    let height = list_height(&mut page, window);
+    for (what, comes) in COMING {
+        comes(&mut page, window);
+        assert_rows_stay(&mut page, window, &rows, what);
+        let now = heights(&mut page, window);
+        assert_same_size(&now, &before, format!("{window:?}, with {what}"));
+    }
+    assert_all_lines_shown(&mut page, window);
+    assert_all_whole(&mut page, window, "every line and six problems shown");
+    let lower = list_height(&mut page, window);
+    assert!(
+        lower < height,
+        "{window:?}: the list gives the room: {lower} of {height}"
     );
-    page.advance(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") as u64 * 1000);
-    assert_same_size(
-        &heights(&mut page, window),
-        &before,
-        "with 'Logged' gone again",
+    // With Auto off every control that Auto holds can be pressed too.
+    page.station(A, vec![StationValue::AutoOn(false)]);
+    page.settle();
+    page.eval("__wsjtRust.records.posts.length = 0");
+    assert_each_control_met_by_its_click(&mut page, window);
+    page.assert_no_post();
+
+    end_what_came(&mut page, window);
+    let logged = |page: &mut Page| {
+        let line = quoted(&a(&line("logged")));
+        window.run(
+            page,
+            &format!("return doc.querySelector({line}).innerText.trim();"),
+        )
+    };
+    page.advance(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") as u64 * 1000 - 1);
+    assert_eq!(logged(&mut page), string("✓ Logged K1ABC"), "{window:?}");
+    page.advance(1);
+    assert_eq!(logged(&mut page), string(""), "{window:?}: gone again");
+    assert_rows_stay(&mut page, window, &rows, "all gone again");
+    let after = heights(&mut page, window);
+    assert_same_size(&after, &before, format!("{window:?}, all gone again"));
+    let again = list_height(&mut page, window);
+    assert!(
+        (again - height).abs() <= 0.5,
+        "{window:?}: the list has its room again: {again} of {height}"
     );
 }
 
@@ -379,7 +410,8 @@ fn a_window_larger_than_the_full_size_shows_nothing_larger() {
     assert_same_size(&larger, &full, "in a larger window");
 }
 
-// Long refusals and a burst of logged contacts must remain readable in full.
+// Long refusals, a burst of logged contacts and very many problems must remain readable in full. Only
+// where the lists have no more room to give may the page become smaller, and only as long as they stand.
 // Proves: TC-007-002
 #[test]
 fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
@@ -389,8 +421,6 @@ fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
         let before = heights(&mut page, window);
         refuse_a_mode(&mut page, window, long.trim());
         assert_all_whole(&mut page, window, "a long result line");
-        let share = share_of(&heights(&mut page, window), &before);
-        assert!(share < 1.0, "{window:?}: room is made for it: {share}");
         page.click(&a(&act("start_cq")));
         page.wait(
             &format!("__wsjtRust.text({}) === ''", quoted(&result_a())),
@@ -401,9 +431,22 @@ fn a_line_that_needs_more_room_than_is_kept_is_shown_whole_too() {
         assert_same_size(&after, &before, "with the line gone");
 
         page.items(A, (0..120).map(|n| logged_item(&format!("K{n}LOGGED"))));
-        let logged = page.shown_text(&a(&line("logged")));
-        assert!(logged.contains("K0LOGGED") && logged.contains("K119LOGGED"));
+        let notices = page.shown_text(&a(&line("logged")));
+        assert!(notices.contains("K0LOGGED") && notices.contains("K119LOGGED"));
         assert_all_whole(&mut page, window, "many QSOs logged");
+        page.advance(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") as u64 * 1000);
+
+        let not_logged = (10..40).map(|n| logged(&format!("K{n}ABC"))).collect();
+        page.shack(vec![ShackValue::NotLoggedQsos(not_logged)]);
+        page.station(A, vec![failed_logs(30)]);
+        page.settle();
+        assert_eq!(page.count(&a(".problems [data-entry]")), 60);
+        assert_all_whole(&mut page, window, "very many problems");
+        page.shack(vec![ShackValue::NotLoggedQsos(Vec::new())]);
+        page.station(A, vec![failed_logs(0)]);
+        page.settle();
+        let after = heights(&mut page, window);
+        assert_same_size(&after, &before, "with the problems gone");
     }
 }
 
@@ -512,7 +555,7 @@ fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
         "Receive not ready · no slice audio",
         "the operator sees that his station hears nothing"
     );
-    for other in ["slice_not_live", "audio_not_ready", "tx_refused"] {
+    for other in ["receiver_not_ready", "audio_not_ready", "tx_refused"] {
         assert!(
             !page.exists(&a(&entry(other))),
             "no {other} follows from it"
@@ -1344,57 +1387,44 @@ fn a_double_click_on_erase_empties_band_activity_too() {
     page.assert_no_post();
 }
 
-/// The tab of station A, and what it must show: '<letter> · <band> · <text of TX_LINE>'.
-fn tab_label(
-    condition: TransmitCondition,
-    cause: Option<HaltCause>,
-    name: &str,
-) -> (String, String) {
+/// The text of the tab of station A: '<letter> · <band> · <whether it may transmit>'.
+fn tab_label(condition: TransmitCondition, cause: Option<HaltCause>) -> String {
     let mut values = base_with(StationValue::TransmitCondition(condition));
     values = with_station(values, StationValue::EmergencyHaltCause(cause));
     let mut page = open(values);
-    let shown = page.shown_text(&format!("{}[data-station=\"A\"]", control("tab")));
-    (shown, format!("A · 20m · {}", page.word("TX_LINE", name)))
+    page.shown_text(&format!("{}[data-station=\"A\"]", control("tab")))
 }
 
 // The operator needs to see which station has Auto and transmit permission.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_on_auto() {
-    let (shown, expected) = tab_label(TransmitCondition::OnAuto, None, "on_auto");
-    assert_eq!(shown, expected);
+    let shown = tab_label(TransmitCondition::OnAuto, None);
+    assert_eq!(shown, "A · 20m · Tx on · Auto");
 }
 
 // The tab must warn the operator when a station cannot transmit.
 // Proves: TC-007-002
 #[test]
 fn the_tab_label_shows_tx_off() {
-    let (shown, expected) = tab_label(TransmitCondition::Off, None, "off");
-    assert_eq!(shown, expected);
+    let shown = tab_label(TransmitCondition::Off, None);
+    assert_eq!(shown, "A · 20m · Tx off");
 }
 
-// A halted station must tell the operator the cause even from another tab.
+// The tab must tell that the station is halted; the cause stands once, in the field of problems.
 // Proves: TC-007-002
 #[test]
-fn the_tab_label_shows_halted_with_its_cause_in_words() {
-    let (shown, template) = tab_label(
-        TransmitCondition::Halted,
-        Some(HaltCause::OperatorAsked),
-        "halted",
-    );
-    let head = template.trim_end_matches("<cause>");
-    let cause = shown
-        .strip_prefix(head)
-        .unwrap_or_else(|| panic!("{shown} begins {head}"));
-    assert!(!cause.is_empty() && !cause.contains('<') && !cause.contains("operatorAsked"));
+fn the_tab_label_shows_halted_without_its_cause() {
+    let shown = tab_label(TransmitCondition::Halted, Some(HaltCause::OperatorAsked));
+    assert_eq!(shown, "A · 20m · Tx off · halted");
 }
 
-// The tab must distinguish an unavailable slice from a station ready to transmit.
+// The tab must distinguish a station without a receiver from one ready to transmit.
 // Proves: TC-007-002
 #[test]
-fn the_tab_label_shows_slice_not_live() {
-    let (shown, expected) = tab_label(TransmitCondition::SliceNotLive, None, "slice_not_live");
-    assert_eq!(shown, expected);
+fn the_tab_label_shows_receiver_not_ready() {
+    let shown = tab_label(TransmitCondition::SliceNotLive, None);
+    assert_eq!(shown, "A · 20m · Tx off · receiver not ready");
 }
 
 fn theme_shown(theme: Theme) -> Option<String> {

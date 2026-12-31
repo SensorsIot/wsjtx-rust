@@ -1,11 +1,13 @@
-//! TC-010-021 'The frame, its tabs and its Emergency halt' (CL-010-30, CL-037-03). A detached
-//! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
+//! TC-010-021 'The frame, its tabs, its Emergency halt, and the shared problems without a station'
+//! (CL-010-30, CL-010-31, CL-037-03). A detached StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
 //! whose size stands for the window's; an act in it is a press of its element.
 
 use crate::prelude::fit::{assert_no_part_covers_another, give_many_rows, texts_of, Window};
 use crate::prelude::*;
+use crate::tc_010_059_problems::problems_seen;
 use wsjt_rust_radiocontroller::{BandRefusal, HaltCause};
 use wsjt_rust_settings::{SettingChange, StationUIPlace};
+use wsjt_rust_shacktime::ShackTimeCondition;
 use wsjt_rust_ui::{ShackAct, TransmitCondition};
 
 /// The tab of a station.
@@ -132,7 +134,7 @@ fn a_kept_tab_not_yet_active_is_chosen_once_its_station_is() {
 }
 
 /// A place of station A.
-fn place_a(detached: bool, window_place: Option<&str>) -> StationUIPlace {
+pub fn place_a(detached: bool, window_place: Option<&str>) -> StationUIPlace {
     StationUIPlace {
         station_letter: "A".into(),
         detached,
@@ -444,9 +446,7 @@ fn assert_window_title(page: &mut Page, label: &str, when: &str) {
 #[test]
 fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_the_link() {
     let mut page = detached_and_kept();
-    let on = page.word("TX_LINE", "on");
-    let off = page.word("TX_LINE", "off");
-    assert_window_title(&mut page, &format!("A · 20m · {on}"), "as it opens");
+    assert_window_title(&mut page, "A · 20m · Tx on", "as it opens");
     assert_page_title(&mut page, true, "beside its detached window");
 
     page.station(
@@ -458,12 +458,12 @@ fn the_title_of_a_detached_window_is_its_label_and_the_origin_with_and_without_t
         ],
     );
     page.settle();
-    let label = format!("A · 40m · {off}");
-    assert_window_title(&mut page, &label, "after a change");
+    let label = "A · 40m · Tx off";
+    assert_window_title(&mut page, label, "after a change");
 
     page.eval("__wsjtRust.lose()");
     page.settle();
-    assert_window_title(&mut page, &label, "without the link");
+    assert_window_title(&mut page, label, "without the link");
     assert_page_title(&mut page, false, "without the link");
 }
 
@@ -481,9 +481,8 @@ fn the_title_of_a_window_opened_without_the_link_is_that_of_one_with_it() {
     page.settle();
     page.click(&shack_at(&tab_control("open_window", "A")));
     page.settle();
-    let cause = in_words(&mut page, "emergency_halt_cause", "operator_asked");
-    let halted = filled(&page.word("TX_LINE", "halted"), &[&cause]);
-    assert_window_title(&mut page, &format!("A · 20m · {halted}"), "as it opens");
+    // The cause stands once, in the field of problems.
+    assert_window_title(&mut page, "A · 20m · Tx off · halted", "as it opens");
 }
 
 /// The page that opens with station A detached at a kept place.
@@ -552,6 +551,57 @@ fn the_station_ui_of_a_station_not_active_is_not_shown_and_its_place_stays() {
     assert!(!page.visible(&station_ui("B")));
     assert!(windows(&mut page).is_empty());
     page.assert_no_post();
+}
+
+/// The names of the problems the page itself tells, outside every StationUI.
+fn told_by_the_page(page: &mut Page) -> Vec<String> {
+    page.settle();
+    let (_, own) = problems_seen(page, Window::Wide);
+    own.into_iter().map(|problem| problem.name).collect()
+}
+
+// On a page without a station a problem of the shack or a lost connection must still be told, or it
+// looks as if nothing were wrong. Beside a station it would only stand there twice.
+// Proves: TC-010-021
+#[test]
+fn only_a_page_that_shows_no_station_tells_the_problems_of_the_shack_and_the_lost_link_itself() {
+    let clock_wrong = || {
+        vec![ShackValue::TimeCondition(
+            ShackTimeCondition::Unsynchronized,
+        )]
+    };
+    for which in ["station A in its own window", "no station active"] {
+        let mut page = if which == "no station active" {
+            let nobody = ShackValue::AttachedLetters(Vec::new());
+            let mut opening = Opening::new(with_shack(shack_base(), nobody), Vec::new());
+            opening.stations.clear();
+            Page::open(opening)
+        } else {
+            detached_and_kept()
+        };
+        assert!(!page.visible(&station_ui("A")), "{which}");
+        assert!(told_by_the_page(&mut page).is_empty(), "{which}: all well");
+        page.shack(clock_wrong());
+        assert_eq!(told_by_the_page(&mut page), ["shack_time_off"], "{which}");
+        page.eval("__wsjtRust.lose()");
+        assert_eq!(
+            told_by_the_page(&mut page),
+            ["link_lost"],
+            "{which}: the lost connection alone"
+        );
+    }
+
+    let mut page = open_base();
+    page.shack(clock_wrong());
+    assert!(
+        told_by_the_page(&mut page).is_empty(),
+        "the station shown tells the problem of the shack"
+    );
+    page.eval("__wsjtRust.lose()");
+    assert!(
+        told_by_the_page(&mut page).is_empty(),
+        "the station shown tells the lost connection"
+    );
 }
 
 // A panel covering the bar must leave Emergency halt within reach.
