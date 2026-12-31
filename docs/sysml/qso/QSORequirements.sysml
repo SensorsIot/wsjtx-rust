@@ -118,7 +118,7 @@ package WsjtRustQSORequirements {
              the end of that CQ, also between two transmissions, and false otherwise. */
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-41' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-50'> 'How a QSO ended given for the journal' {

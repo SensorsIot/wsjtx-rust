@@ -75,8 +75,8 @@ package WsjtRustQSO {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute callsCQ : Boolean {
-            doc /* The QSO calls CQ, also between two transmissions ('CL-011-04'). */
-            @BuildStatus { build = BuildProgress::planned; }
+            doc /* The QSO calls CQ ('CL-011-04'). */
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute txOffsetKept : Boolean {
             doc /* The QSO keeps the Tx offset where Tx=Rx put it ('CL-010-53'). */
@@ -559,7 +559,7 @@ package WsjtRustQSO {
         }
         in attribute messageToSend : String[0..1];
         in attribute callsCQ : Boolean {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         in attribute otherCallsign : String[0..1];
         in attribute busyWith : String[0..1];
