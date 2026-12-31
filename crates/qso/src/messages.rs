@@ -27,12 +27,6 @@ const STAND_IN_LONG_GRID_LOCATOR: &str = "AA00AA";
 const STAND_IN_FIELD_DAY_EXCHANGE: &str = "1A CT";
 const STAND_IN_STATE: &str = "CT";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tx4Form {
-    Rrr,
-    Rr73,
-}
-
 /// Tx1 to Tx6.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Number {
@@ -62,7 +56,6 @@ pub struct Basis {
     pub contest_serial: i64,
     /// The signal report the QSO sends.
     pub report_db: i32,
-    pub tx4_form: Tx4Form,
     /// Tx3 begins with the thanks to the previous station.
     pub with_thanks: bool,
 }
@@ -134,7 +127,6 @@ pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> 
         qso_exchange: qso_exchange.map(str::to_string),
         contest_serial: 1,
         report_db: 0,
-        tx4_form: Tx4Form::Rrr,
         with_thanks: false,
     };
     with_station(&own, STAND_IN_CALLSIGN, &basis).is_some()
@@ -160,7 +152,6 @@ pub fn callsign_callable(activity: Activity, own_callsign: &str, other: &str) ->
         qso_exchange: Some(qso_exchange.to_string()),
         contest_serial: 1,
         report_db: 0,
-        tx4_form: Tx4Form::Rrr,
         with_thanks: false,
     };
     allows_callsign(other) && with_station(&own, other, &basis).is_some()
@@ -309,10 +300,9 @@ pub fn with_station(own: &Own, other: &str, basis: &Basis) -> Option<Vec<Text>> 
     };
     let thanks = if basis.with_thanks { "TU; " } else { "" };
     let tx3 = format!("{thanks}{callsigns_of_exchange} {roger}{words}");
-    let tx4 = match basis.tx4_form {
-        Tx4Form::Rrr => format!("{with_word} RRR"),
-        Tx4Form::Rr73 => format!("{with_word} RR73"),
-    };
+    // WSJT-X lets the operator choose RRR or RR73 in FT8 (genStdMsgs, m_send_RR73). Here Tx4 is
+    // RR73 in both operating modes, so that the QSO is complete with it.
+    let tx4 = format!("{with_word} RR73");
     let tx5 = format!("{with_word} 73");
     [
         (Number::Tx1, tx1, None),

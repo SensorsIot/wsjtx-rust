@@ -7,7 +7,7 @@ use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::Duration;
 
-use wsjt_rust_qso::{Message, TransmissionCompleted, TransmissionStarted};
+use wsjt_rust_qso::{Message, TransmissionStarted};
 use wsjt_rust_radiocontroller::{
     AudioBreak, AudioCondition, AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HaltCauseSeen,
     HaltTransmitter, HamlibSeam, RadioAbility, RadioController, RadioControllerSeams,
@@ -496,13 +496,6 @@ impl wsjt_rust_transmit::QsoSeam for TransmitEnds {
         self.1.to_station(
             self.0,
             StationEvent::TransmissionStarted(transmission_started),
-        );
-    }
-
-    fn transmission_completed(&mut self, transmission_completed: TransmissionCompleted) {
-        self.1.to_station(
-            self.0,
-            StationEvent::TransmissionCompleted(transmission_completed),
         );
     }
 }
