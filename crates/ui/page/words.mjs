@@ -322,3 +322,11 @@ export function utc(ms, withTenth = false) {
 export function megahertz(hz) {
   return (hz / 1e6).toFixed(6);
 }
+
+/** A frequency in MHz as an entry of the band list shows it: three decimals, and more only where
+ * they say something, so that the list stays narrow.
+ * @param {number} hz
+ * @returns {string} */
+export function shortMegahertz(hz) {
+  return megahertz(hz).replace(/0{1,3}$/, "");
+}

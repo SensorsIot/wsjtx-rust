@@ -5,56 +5,83 @@ use crate::values::{
     DisplaySettings, OperatingMode, RadioChoice, RadioKind, UDPMessage, UDPTarget, WorkingFrequency,
 };
 
-/// WSJT-X's default working frequencies: every FT8 and FT4 row of default_frequency_list, of
-/// every region, in its order.
-pub(crate) fn working_frequencies() -> Vec<WorkingFrequency> {
+/// What WSJT-X's default_frequency_list says of one of its rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultFrequencyKind {
+    /// Marked preferred.
+    Preferred,
+    /// Named a DXpedition frequency, which the list does in its comments alone.
+    DXpedition,
+    Other,
+}
+
+/// Every FT8 and FT4 row of WSJT-X's default_frequency_list (models/FrequencyList.cpp), of every
+/// region, in its order: the dial frequency in Hz, the OperatingMode, the band and the kind.
+const DEFAULT_FREQUENCIES: &[(i64, OperatingMode, &str, DefaultFrequencyKind)] = {
+    use DefaultFrequencyKind::{DXpedition, Other, Preferred};
     use OperatingMode::{Ft4, Ft8};
-    const ROWS: &[(i64, OperatingMode, &str)] = &[
-        (1_840_000, Ft8, "160m"),
-        (3_567_000, Ft8, "80m"),
-        (3_573_000, Ft8, "80m"),
-        (3_575_000, Ft4, "80m"),
-        (3_568_000, Ft4, "80m"),
-        (5_357_000, Ft8, "60m"),
-        (5_357_000, Ft4, "60m"),
-        (7_056_000, Ft8, "40m"),
-        (7_074_000, Ft8, "40m"),
-        (7_047_500, Ft4, "40m"),
-        (10_131_000, Ft8, "30m"),
-        (10_136_000, Ft8, "30m"),
-        (10_140_000, Ft4, "30m"),
-        (14_074_000, Ft8, "20m"),
-        (14_090_000, Ft8, "20m"),
-        (14_080_000, Ft4, "20m"),
-        (18_095_000, Ft8, "17m"),
-        (18_100_000, Ft8, "17m"),
-        (18_104_000, Ft4, "17m"),
-        (21_074_000, Ft8, "15m"),
-        (21_091_000, Ft8, "15m"),
-        (21_140_000, Ft4, "15m"),
-        (24_911_000, Ft8, "12m"),
-        (24_915_000, Ft8, "12m"),
-        (24_919_000, Ft4, "12m"),
-        (28_074_000, Ft8, "10m"),
-        (28_091_000, Ft8, "10m"),
-        (28_180_000, Ft4, "10m"),
-        (50_313_000, Ft8, "6m"),
-        (50_318_000, Ft4, "6m"),
-        (50_323_000, Ft8, "6m"),
-        (70_154_000, Ft8, "4m"),
-        (144_170_000, Ft4, "2m"),
-        (144_174_000, Ft8, "2m"),
-        (222_174_000, Ft8, "1.25m"),
-        (432_174_000, Ft8, "70cm"),
-        (1_296_174_000, Ft8, "23cm"),
-    ];
-    ROWS.iter()
-        .map(|&(hz, mode, band)| WorkingFrequency {
+    &[
+        (1_840_000, Ft8, "160m", Preferred),
+        (3_567_000, Ft8, "80m", DXpedition),
+        (3_573_000, Ft8, "80m", Preferred),
+        (3_575_000, Ft4, "80m", Preferred),
+        (3_568_000, Ft4, "80m", Other),
+        (5_357_000, Ft8, "60m", Preferred),
+        (5_357_000, Ft4, "60m", Preferred),
+        (7_056_000, Ft8, "40m", DXpedition),
+        (7_074_000, Ft8, "40m", Preferred),
+        (7_047_500, Ft4, "40m", Preferred),
+        (10_131_000, Ft8, "30m", DXpedition),
+        (10_136_000, Ft8, "30m", Preferred),
+        (10_140_000, Ft4, "30m", Preferred),
+        (14_074_000, Ft8, "20m", Preferred),
+        (14_090_000, Ft8, "20m", DXpedition),
+        (14_080_000, Ft4, "20m", Preferred),
+        (18_095_000, Ft8, "17m", DXpedition),
+        (18_100_000, Ft8, "17m", Preferred),
+        (18_104_000, Ft4, "17m", Preferred),
+        (21_074_000, Ft8, "15m", Preferred),
+        (21_091_000, Ft8, "15m", DXpedition),
+        (21_140_000, Ft4, "15m", Preferred),
+        (24_911_000, Ft8, "12m", DXpedition),
+        (24_915_000, Ft8, "12m", Preferred),
+        (24_919_000, Ft4, "12m", Preferred),
+        (28_074_000, Ft8, "10m", Preferred),
+        (28_091_000, Ft8, "10m", DXpedition),
+        (28_180_000, Ft4, "10m", Preferred),
+        (50_313_000, Ft8, "6m", Preferred),
+        (50_318_000, Ft4, "6m", Preferred),
+        (50_323_000, Ft8, "6m", Other),
+        (70_154_000, Ft8, "4m", Preferred),
+        (144_170_000, Ft4, "2m", Preferred),
+        (144_174_000, Ft8, "2m", Preferred),
+        (222_174_000, Ft8, "1.25m", Preferred),
+        (432_174_000, Ft8, "70cm", Preferred),
+        (1_296_174_000, Ft8, "23cm", Preferred),
+    ]
+};
+
+/// WSJT-X's default working frequencies.
+pub(crate) fn working_frequencies() -> Vec<WorkingFrequency> {
+    DEFAULT_FREQUENCIES
+        .iter()
+        .map(|&(hz, mode, band, _)| WorkingFrequency {
             operating_mode: mode,
             band: band.to_owned(),
             dial_frequency_hz: hz,
         })
         .collect()
+}
+
+/// The kind of a working frequency in WSJT-X's default list, by its OperatingMode and its dial
+/// frequency together; none for one the operator added or altered.
+pub fn default_frequency_kind(frequency: &WorkingFrequency) -> Option<DefaultFrequencyKind> {
+    DEFAULT_FREQUENCIES
+        .iter()
+        .find(|(hz, mode, ..)| {
+            (*mode, *hz) == (frequency.operating_mode, frequency.dial_frequency_hz)
+        })
+        .map(|&(.., kind)| kind)
 }
 
 /// udpTargets at the first start: 127.0.0.1 at port 2237, enabled, every UDPMessage,

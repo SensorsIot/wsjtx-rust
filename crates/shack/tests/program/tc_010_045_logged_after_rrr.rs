@@ -1,10 +1,11 @@
-//! TC-010-045 'A QSO whose RRR went out is logged at its end without a 73': its courses, on the
-//! assembled program with TestFakes at the OutsideThings and the test's clock. What holds in every
-//! course, `common::course` checks at each step: a record comes only after the test has told it by
-//! `logs`, which so stands directly before what ends the QSO.
+//! TC-010-045 'A QSO whose RRR went out is logged once, by a late 73 or at its end without one': its
+//! courses, on the assembled program with TestFakes at the OutsideThings and the test's clock. What
+//! holds in every course, `common::course` checks at each step: a record comes only after the test
+//! has told it by `logs`, which so stands directly before what ends the QSO.
 
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, LeaveMode, OperatingMode};
+use wsjt_rust_transmit::start_window;
 use wsjt_rust_ui::{StationValue, StationValueName};
 
 use crate::common::adif::field;
@@ -116,6 +117,57 @@ fn a_station_silent_after_the_rrr_is_logged_once_when_the_shack_gives_up() {
     course.sends(&rrr(&FIRST));
     course.sends_nothing(1);
     external_log::has_once(&course.program, FIRST.callsign);
+    course.ends();
+}
+
+/// On a slow PC his period is decoded only after the next own one has begun. The relays of the radio
+/// and the amplifier must not switch for nothing when his 73 is in it, and when it is not, he waits
+/// for his RRR and must get it in that same period.
+// Proves: TC-010-045
+#[test]
+fn after_the_rrr_a_late_empty_period_brings_it_again_at_once_and_a_late_73_does_not_key_the_radio()
+{
+    /// After the start of the own period and before its audio delay.
+    const LATE_MS: i64 = 100;
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    works_up_to_the_rrr(&mut course, &FIRST);
+    course.sends(&rrr(&FIRST));
+
+    let own_period = course.decoded_late(&[], LATE_MS);
+    course.sends(&rrr(&FIRST));
+    course.sent_in(own_period);
+    course.keyed_for_the_messages_only();
+
+    course.logs(FIRST.callsign);
+    let own_period = course.decoded_late(&[FIRST.says("73")], LATE_MS);
+    logged_at_once(&course, 1);
+    let since_ms = course.program.clock.now() - own_period;
+    assert!(
+        since_ms < start_window::FT8_AUDIO_DELAY_MS,
+        "inconclusive: his 73 counted only {since_ms} ms after the start of the own period"
+    );
+    course.sends_nothing(1);
+    course.keyed_for_the_messages_only();
+    course.ends();
+}
+
+/// He copied only the last RRR the shack sends him before it gives him up. He must get his 73, and the
+/// QSO must not be missing in the log.
+// Proves: TC-010-045
+#[test]
+fn an_rr73_after_the_last_rrr_is_answered_with_73_and_the_qso_is_logged_once() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    works_up_to_the_rrr(&mut course, &FIRST);
+    for _ in 0..leave_calls(&course) {
+        course.sends(&rrr(&FIRST));
+    }
+    hears(&course, &FIRST, "RR73");
+    course.logs(FIRST.callsign);
+    course.sends(&format!("{} K1ABC 73", FIRST.callsign));
+    nobody_named_as_given_up(&course);
     course.ends();
 }
 

@@ -3,8 +3,8 @@
 
 use wsjt_rust_receive::operating_mode_figures;
 use wsjt_rust_settings::{
-    CatPlace, OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack, SettingChange,
-    StationLetter,
+    Activity, CatPlace, OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack,
+    SettingChange, StationLetter,
 };
 use wsjt_rust_transmit::TransmitterRefusal;
 
@@ -648,8 +648,8 @@ impl Core {
         }
     }
 
-    /// The dial frequency of the station's band as the working frequencies give it now; without
-    /// one the station keeps the one it has.
+    /// The usual frequency of the station's band as the working frequencies give it now; without
+    /// one the station keeps the dial frequency it has.
     fn dial_of_band(&mut self, letter: StationLetter) {
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
@@ -659,7 +659,7 @@ impl Core {
         let dial = station
             .band
             .as_deref()
-            .and_then(|band| bands::dial_of(frequencies, band, mode));
+            .and_then(|band| bands::usual_frequency(frequencies, band, mode));
         if let Some(dial) = dial {
             station.desired_dial_hz = Some(dial as f64);
         }
@@ -697,7 +697,7 @@ impl Core {
             Some(named) => {
                 bands::is_working(frequencies, &band, mode, named as f64).then_some(named)
             }
-            None => bands::dial_of(frequencies, &band, mode),
+            None => bands::usual_frequency(frequencies, &band, mode),
         };
         // Even between transmissions, moving the dial would take Auto or an active QSO
         // away from its caller. A pending check already depends on this band and its power.
@@ -887,6 +887,7 @@ impl Core {
             band_offers: bands::offers(
                 &self.settings.working_frequencies,
                 station.values.operating_mode,
+                station.values.activity_in_force == Activity::Hound,
                 station.band.as_deref(),
                 station.desired_dial_hz,
                 self.dial_range,

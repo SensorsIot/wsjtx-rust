@@ -2,7 +2,7 @@
 
 use crate::prelude::fit::*;
 use crate::prelude::*;
-use wsjt_rust_qso::{QSOInLogAlready, StartRefusal, StartRefused};
+use wsjt_rust_qso::{HaltQSO, QSOInLogAlready, StartCQ, StartRefusal, StartRefused};
 use wsjt_rust_radiocontroller::{BandRefusal, ChooseBand, HaltCause};
 use wsjt_rust_settings::{OperatingMode, Theme};
 use wsjt_rust_transmit::TransmitterRefusal;
@@ -543,12 +543,12 @@ fn band_selector() -> String {
 
 /// The one request the page gave: a ChooseBand of station A, as the operator link reads it.
 #[track_caller]
-fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: Option<i64>) {
+fn assert_one_choose_band(page: &mut Page, band: &str, dial_frequency_hz: i64) {
     let post = page.one_post();
     assert_eq!(post.station.as_deref(), Some("A"));
     let expected = ChooseBand {
         band: band.into(),
-        dial_frequency_hz,
+        dial_frequency_hz: Some(dial_frequency_hz),
     };
     assert_eq!(post.station_act(), StationAct::ChooseBand(expected));
 }
@@ -560,11 +560,12 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
     let mut page = open_base();
     assert_eq!(
         option_texts(&mut page, &band_selector()),
-        ["40m", "20m", "15m"]
+        [ENTRY_40M, ENTRY_20M, ENTRY_15M],
+        "a band that stands there once shows its frequency too"
     );
-    pick(&mut page, &band_selector(), "40m");
-    assert_one_choose_band(&mut page, "40m", None);
-    assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
+    pick(&mut page, &band_selector(), ENTRY_40M);
+    assert_one_choose_band(&mut page, "40m", 7_074_000);
+    assert_eq!(chosen_text(&mut page, &band_selector()), ENTRY_20M);
     let offers = vec![
         desired(offer("40m", 7_074_000)),
         offer("20m", 14_074_000),
@@ -578,7 +579,7 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
         ],
     );
     page.settle();
-    assert_eq!(chosen_text(&mut page, &band_selector()), "40m");
+    assert_eq!(chosen_text(&mut page, &band_selector()), ENTRY_40M);
     assert!(
         page.text(&result_a()).unwrap_or_default().is_empty(),
         "nothing more in the result line"
@@ -590,7 +591,7 @@ fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
 fn several_offers(desired_hz: i64) -> StationValue {
     let offers = [
         ("40m", 7_074_000),
-        ("40m", 7_056_000),
+        ("40m", 7_047_500),
         ("15m", 21_074_000),
         ("20m", 14_074_000),
         ("20m", 14_090_000),
@@ -602,12 +603,13 @@ fn several_offers(desired_hz: i64) -> StationValue {
     StationValue::BandOffers(offers.map(own).to_vec())
 }
 
+/// Three decimals at least, and a fourth where the frequency has it.
 const SEVERAL_ENTRIES: [&str; 5] = [
-    "40m · 7.074000 MHz",
-    "40m · 7.056000 MHz",
-    "15m",
-    "20m · 14.074000 MHz",
-    "20m · 14.090000 MHz",
+    ENTRY_40M,
+    "40m · 7.0475 MHz",
+    ENTRY_15M,
+    ENTRY_20M,
+    "20m · 14.090 MHz",
 ];
 
 // Choosing among frequencies on one band must request the exact dial the operator selected.
@@ -617,19 +619,16 @@ fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given(
     let mut page = open(base_with(several_offers(14_074_000)));
     assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
     let before = chosen_text(&mut page, &band_selector());
-    assert_eq!(before, "20m · 14.074000 MHz");
+    assert_eq!(before, ENTRY_20M);
     let dial = page.shown_text(&a(&value("actual_dial_frequency")));
-    assert!(dial.contains("14.074000 MHz"), "the same form: {dial}");
-    pick(&mut page, &band_selector(), "20m · 14.090000 MHz");
-    assert_one_choose_band(&mut page, "20m", Some(14_090_000));
+    assert!(dial.contains("14.074000 MHz"), "the dial to the Hz: {dial}");
+    pick(&mut page, &band_selector(), "20m · 14.090 MHz");
+    assert_one_choose_band(&mut page, "20m", 14_090_000);
     assert_eq!(chosen_text(&mut page, &band_selector()), before);
     // The offer desired decides, not the dial the slice still has.
     page.station(A, vec![several_offers(14_090_000)]);
     page.settle();
-    assert_eq!(
-        chosen_text(&mut page, &band_selector()),
-        "20m · 14.090000 MHz"
-    );
+    assert_eq!(chosen_text(&mut page, &band_selector()), "20m · 14.090 MHz");
     assert_eq!(option_texts(&mut page, &band_selector()), SEVERAL_ENTRIES);
     assert!(
         page.text(&result_a()).unwrap_or_default().is_empty(),
@@ -641,17 +640,14 @@ fn a_frequency_chosen_asks_the_slice_twin_and_shows_as_selected_only_once_given(
 // Proves: TC-007-002
 #[test]
 fn with_no_offer_desired_the_band_shows_alone_and_every_entry_can_be_chosen() {
-    let one = StationValue::BandOffers(vec![offer("40m", 7_074_000), offer("20m", 14_074_000)]);
-    let rows: [(StationValue, &[&str], &str, Option<i64>); 2] = [
-        (
-            several_offers(0),
-            &SEVERAL_ENTRIES,
-            "20m · 14.074000 MHz",
-            Some(14_074_000),
-        ),
-        (one, &["40m", "20m"], "20m", None),
+    let one = StationValue::BandOffers(vec![offer("40m", 7_047_500), offer("20m", 14_074_000)]);
+    let one_entries = ["40m · 7.0475 MHz", ENTRY_20M];
+    let several = several_offers(0);
+    let rows: [(StationValue, &[&str], &str, &str, i64); 2] = [
+        (several, &SEVERAL_ENTRIES, ENTRY_20M, "20m", 14_074_000),
+        (one, &one_entries, one_entries[0], "40m", 7_047_500),
     ];
-    for (offers, entries, chosen, dial_hz) in rows {
+    for (offers, entries, chosen, band, dial_hz) in rows {
         let mut page = open(base_with(offers));
         assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
         assert_eq!(
@@ -668,7 +664,7 @@ fn with_no_offer_desired_the_band_shows_alone_and_every_entry_can_be_chosen() {
             assert_eq!(page.disabled(&at(n)), Some(false), "entry {n}");
         }
         page.choose(&band_selector(), chosen);
-        assert_one_choose_band(&mut page, "20m", dial_hz);
+        assert_one_choose_band(&mut page, band, dial_hz);
         assert_eq!(chosen_text(&mut page, &band_selector()), "20m");
     }
 }
@@ -682,17 +678,14 @@ fn a_frequency_refused_leaves_the_entry_before_and_shows_why_in_words() {
         (BandRefusal::NoWorkingFrequency, "no_working_frequency"),
     ] {
         let mut page = open(base_with(several_offers(14_074_000)));
-        pick(&mut page, &band_selector(), "20m · 14.090000 MHz");
-        assert_one_choose_band(&mut page, "20m", Some(14_090_000));
+        pick(&mut page, &band_selector(), "20m · 14.090 MHz");
+        assert_one_choose_band(&mut page, "20m", 14_090_000);
         page.station(A, vec![StationValue::BandRefusal(Some(refusal))]);
         page.settle();
         let words = in_words(&mut page, "band_refusal", literal);
         assert_ne!(words, literal);
         assert_eq!(page.shown_text(&result_a()), words);
-        assert_eq!(
-            chosen_text(&mut page, &band_selector()),
-            "20m · 14.074000 MHz"
-        );
+        assert_eq!(chosen_text(&mut page, &band_selector()), ENTRY_20M);
     }
 }
 
@@ -722,7 +715,7 @@ fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
 #[test]
 fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     let mut page = open_base();
-    page.choose(&a(&act("choose_band")), "40m");
+    page.choose(&a(&act("choose_band")), ENTRY_40M);
     page.station(
         A,
         vec![StationValue::BandRefusal(Some(BandRefusal::QsoActive))],
@@ -735,7 +728,7 @@ fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     );
     assert_eq!(
         control_value(&mut page, &a(&act("choose_band"))).as_deref(),
-        Some("20m")
+        Some(ENTRY_20M)
     );
     page.choose(&a(&act("set_operating_mode")), "ft4");
     page.wait("__wsjtRust.records.posts.length == 2", "the next request");
@@ -745,9 +738,9 @@ fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
     );
 }
 
-/// The operator chooses this band in the StationUI of the station.
-fn choose_band(page: &mut Page, station: StationLetter, band: &str) {
-    page.choose(&at(station, &act("choose_band")), band);
+/// The operator chooses this entry of the band list in the StationUI of the station.
+fn choose_band(page: &mut Page, station: StationLetter, entry: &str) {
+    page.choose(&at(station, &act("choose_band")), entry);
 }
 
 /// The result line of a station's StationUI, empty where it shows nothing.
@@ -771,11 +764,11 @@ fn refusal_words(page: &mut Page, literal: &str) -> String {
 fn a_band_refused_again_for_the_same_reason_shows_it_again() {
     let mut page = open_base();
     let words = refusal_words(&mut page, "qso_active");
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
     assert_eq!(result_of(&mut page, A), words);
     page.eval("__wsjtRust.answer('choose_band', { hold: true })");
-    choose_band(&mut page, A, "15m");
+    choose_band(&mut page, A, ENTRY_15M);
     assert_eq!(result_of(&mut page, A), "", "the next request empties it");
     release(&mut page);
     assert_eq!(result_of(&mut page, A), words, "shown again");
@@ -787,10 +780,10 @@ fn a_band_refused_again_for_the_same_reason_shows_it_again() {
 #[test]
 fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
     let mut page = open_base();
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
     assert_ne!(result_of(&mut page, A), "");
-    choose_band(&mut page, A, "15m");
+    choose_band(&mut page, A, ENTRY_15M);
     let taken = vec![
         StationValue::BandRefusal(None),
         StationValue::Band(Some("15m".into())),
@@ -805,7 +798,7 @@ fn a_band_taken_after_a_refusal_leaves_the_result_line_empty() {
 #[test]
 fn the_result_line_follows_the_band_refusal_until_the_next_request() {
     let mut page = open_base();
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     let changes = [
         (Some(BandRefusal::QsoActive), "qso_active"),
         (Some(BandRefusal::OutsideRadio), "outside_radio"),
@@ -845,7 +838,7 @@ fn a_choose_band_the_link_refuses_shows_the_links_message_and_no_band_refusal() 
     let refusal = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
     let mut page = open(base_with(refusal));
     page.refuse("choose_band", 404, "notFound", "Look and choose again");
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     assert_eq!(result_of(&mut page, A), "Look and choose again");
     give_refusal(&mut page, A, Some(BandRefusal::OutsideRadio));
     assert_eq!(result_of(&mut page, A), "Look and choose again");
@@ -868,7 +861,7 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     let mut page = open_base();
     let words = refusal_words(&mut page, "qso_active");
     let stands = StationValue::BandRefusal(Some(BandRefusal::QsoActive));
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     page.station(A, vec![stands.clone()]);
     page.settle();
     assert_eq!(result_of(&mut page, A), words);
@@ -877,7 +870,7 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
     assert_eq!(result_of(&mut page, A), "", "though the refusal stands");
     give_refusal(&mut page, A, Some(BandRefusal::OutsideRadio));
     assert_eq!(result_of(&mut page, A), "");
-    choose_band(&mut page, A, "15m");
+    choose_band(&mut page, A, ENTRY_15M);
     let words = refusal_words(&mut page, "outside_radio");
     assert_eq!(result_of(&mut page, A), words);
 }
@@ -888,7 +881,7 @@ fn at_a_new_socket_the_line_is_empty_until_the_next_band_chosen_there() {
 fn the_band_refusal_stands_over_a_loss_until_the_whole_opening_has_come() {
     let mut page = open_base();
     let words = refusal_words(&mut page, "qso_active");
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
     assert_eq!(result_of(&mut page, A), words);
 
@@ -923,15 +916,15 @@ fn two_station_uis_on_a_page_have_each_its_own_result_line() {
     let mut page = Page::open(opening);
     let of_a = refusal_words(&mut page, "qso_active");
     let of_b = refusal_words(&mut page, "outside_radio");
-    choose_band(&mut page, A, "40m");
+    choose_band(&mut page, A, ENTRY_40M);
     give_refusal(&mut page, A, Some(BandRefusal::QsoActive));
     give_refusal(&mut page, B, Some(BandRefusal::OutsideRadio));
     assert_eq!(result_of(&mut page, A), of_a);
     assert_eq!(result_of(&mut page, B), "", "nothing was asked in B");
-    choose_band(&mut page, B, "40m");
+    choose_band(&mut page, B, ENTRY_40M);
     assert_eq!(result_of(&mut page, B), of_b);
     assert_eq!(result_of(&mut page, A), of_a, "a request in B is none of A");
-    choose_band(&mut page, B, "15m");
+    choose_band(&mut page, B, ENTRY_15M);
     give_refusal(&mut page, B, None);
     assert_eq!(result_of(&mut page, B), "");
     assert_eq!(result_of(&mut page, A), of_a);
@@ -981,7 +974,7 @@ fn a_start_refused_shows_its_reason_in_words_in_the_result_line() {
         let shown = result_of(&mut page, A);
         assert_eq!(Some(shown.as_str()), refused.message().as_deref(), "{name}");
         assert!(shown.contains(' ') && !shown.contains("noQSOExchange"));
-        choose_band(&mut page, A, "40m");
+        choose_band(&mut page, A, ENTRY_40M);
         assert_eq!(result_of(&mut page, A), "", "until the next request");
     }
 }
@@ -1054,7 +1047,20 @@ fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_sta
     for stays in ["halt_qso", "set_auto", "emergency_halt_request"] {
         assert_eq!(page.disabled(&a(&act(stays))), Some(false), "{stays} stays");
     }
-    page.click(&a(&act("start_cq")));
+    let cq = a(&act("start_cq"));
+    page.click(&cq);
+    page.assert_no_post();
+
+    report(&mut page, vec![StationValue::CallsCq(true)]);
+    assert_eq!(
+        look_of(&mut page, "start_cq").background,
+        look_of(&mut page, "set_auto").background,
+        "the CQ button is filled as Auto on while Auto calls CQ"
+    );
+    assert_eq!(page.attr(&cq, "aria-pressed").as_deref(), Some("true"));
+    assert_eq!(page.disabled(&cq), Some(true), "the filled button disabled");
+    assert_eq!(page.help(&cq).as_deref(), Some(AUTO_TITLE));
+    page.click(&cq);
     page.assert_no_post();
 }
 
@@ -1224,6 +1230,49 @@ fn auto_and_tune_are_filled_only_while_on_and_a_click_leaves_no_mark() {
             "Tune is red while the SWR fault lasts, Tune on: {tune_on}"
         );
     }
+}
+
+/// The CQ button of station A looks like this and is `pressed` to a screen reader.
+#[track_caller]
+fn assert_cq_shown(page: &mut Page, look: &Look, pressed: &str, when: &str) {
+    assert_eq!(&look_of(page, "start_cq"), look, "the CQ button {when}");
+    assert_eq!(
+        page.attr(&a(&act("start_cq")), "aria-pressed").as_deref(),
+        Some(pressed),
+        "the CQ button to a screen reader {when}"
+    );
+}
+
+// The operator must see at the CQ button that his station calls CQ, and stop the calls there, or it
+// calls without his noticing.
+// Proves: TC-007-002
+#[test]
+fn cq_is_filled_as_auto_only_while_the_station_calls_cq_and_a_press_then_ends_it() {
+    let mut page = open_base();
+    let off = look_of(&mut page, "set_auto");
+    report(&mut page, vec![StationValue::AutoOn(true)]);
+    let on = look_of(&mut page, "set_auto");
+    assert_ne!(on.background, off.background, "Auto on is filled");
+    report(&mut page, vec![StationValue::AutoOn(false)]);
+    assert_cq_shown(&mut page, &off, "false", "without a CQ");
+
+    press_cq(&mut page);
+    assert_eq!(page.one_post().station_act(), StationAct::StartCq(StartCQ));
+    assert_cq_shown(&mut page, &off, "false", "until the CQ is reported");
+    report(&mut page, vec![StationValue::CallsCq(true)]);
+    assert_cq_shown(&mut page, &on, "true", "while the station calls CQ");
+
+    press_cq(&mut page);
+    let posts = page.posts();
+    assert_eq!(posts.len(), 2, "one act for each press: {posts:?}");
+    assert_eq!(
+        posts[1].station_act(),
+        StationAct::HaltQso(HaltQSO),
+        "a press on the filled button ends the CQ"
+    );
+    assert_cq_shown(&mut page, &on, "true", "until its end is reported");
+    report(&mut page, vec![StationValue::CallsCq(false)]);
+    assert_cq_shown(&mut page, &off, "false", "after the CQ");
 }
 
 /// Station A with one row in Rx Frequency and one period in Band Activity.

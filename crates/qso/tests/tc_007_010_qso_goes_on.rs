@@ -146,7 +146,7 @@ fn the_start_of_tx4_rrr_completes_nothing() {
     let mut b = Bench::in_state(State::Rogers);
     b.transmit();
     assert_in(&mut b, State::Rogers, "RRR");
-    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RRR"));
+    assert!(b.qso.end_pending(), "it waits for his 73");
 }
 
 // Starting our final RR73 or 73 must log the QSO without waiting for another reply.
@@ -180,15 +180,21 @@ fn after(state: State, tail: &str) -> Option<State> {
 }
 
 /// The QSO in this state, in rogers after its Tx4 went on the air, hears his message alone in his
-/// period.
+/// period. After the Tx4 a message that leaves the step brings the RRR back with the list of his
+/// period ('CL-010-03').
 fn one_message(state: State, tail: &str) {
     let mut b = Bench::in_state(state);
+    let text = b.text();
     if state == State::Rogers {
         rogers_after_tx4(&mut b);
     }
-    let text = b.text();
     b.hear(to_me(tail));
     let why = format!("{state:?} {tail}");
+    if state == State::Rogers && after(state, tail) == Some(state) {
+        assert_eq!(b.text(), None, "{why}: the list of his period is not there");
+        let his_period = b.now() - b.period_ms();
+        b.list(his_period, true, Vec::new());
+    }
     match after(state, tail) {
         None => assert_completed(&mut b),
         Some(next) => {

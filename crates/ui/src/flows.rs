@@ -286,6 +286,7 @@ flows! {
         hound_verified => HoundVerified(bool),
         fox_verification_result => FoxVerificationResult(Vec<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
+        calls_cq => CallsCq(bool),
         other_callsign => OtherCallsign(Option<String>),
         busy_with => BusyWith(Option<String>),
         hound_limit_reached => HoundLimitReached(bool),

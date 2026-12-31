@@ -98,7 +98,7 @@ enum Item {
     SliceAudio(SliceAudioValues),
     TransmitAllowed(bool),
     QsoActive(bool),
-    /// messageToSend, giveUpPending and otherCallsign.
+    /// messageToSend, endPending and otherCallsign.
     MessageToSend(Option<String>, bool, Option<String>),
     OwnParity(PeriodParity),
     TxOffsetByQso(SetTxOffset),
@@ -300,10 +300,10 @@ impl qso::TransmitSeam for Ends {
     fn message_to_send_changed(
         &mut self,
         message: Option<String>,
-        give_up_pending: bool,
+        end_pending: bool,
         other: Option<String>,
     ) {
-        self.give(Item::MessageToSend(message, give_up_pending, other));
+        self.give(Item::MessageToSend(message, end_pending, other));
     }
     fn own_parity_changed(&mut self, own_parity: PeriodParity) {
         self.give(Item::OwnParity(own_parity));
@@ -582,6 +582,7 @@ impl Drop for Station {
 fn values_of(ends: &Ends) -> StationValues {
     ends.read(|v| StationValues {
         operating_mode: v.mode,
+        activity_in_force: Activity::None,
         auto_on: v.auto_on,
         qso_active: v.qso_active,
     })
@@ -743,8 +744,8 @@ impl Station {
                 self.at_transmit(|t| t.qso_active_changed(active));
                 self.w.rc.station_changed(A, values_of(&self.ends));
             }
-            Item::MessageToSend(message, give_up_pending, other) => {
-                self.at_transmit(|t| t.message_to_send_changed(message, give_up_pending, other));
+            Item::MessageToSend(message, end_pending, other) => {
+                self.at_transmit(|t| t.message_to_send_changed(message, end_pending, other));
             }
             Item::OwnParity(parity) => self.at_transmit(|t| t.own_parity_changed(parity)),
             Item::TxOffsetByQso(set) => self.at_transmit(|t| t.set_tx_offset_by_qso(set)),
