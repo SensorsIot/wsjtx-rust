@@ -51,6 +51,7 @@ package WsjtRustUIRequirements {
             verify 'CL-010-16';
             verify 'CL-037-04' { subject :>> controls = ui.controls; }
             verify 'CL-050-05' { subject :>> controls = ui.controls; }
+            verify 'CL-113-01' { subject :>> bandActivity = ui.bandActivity; }
         }
     }
 
@@ -392,9 +393,11 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
+    verification <'TC-010-021'>
+    'The frame, its tabs, its Emergency halt, and the shared problems without a station'
+    {
         subject shackUI : WsjtRustUI::ShackUI;
-        objective { verify 'CL-010-30'; verify 'CL-037-03'; }
+        objective { verify 'CL-010-30'; verify 'CL-010-31'; verify 'CL-037-03'; }
     }
 
     requirement <'CL-010-31'> 'The shack\'s own controls' {
