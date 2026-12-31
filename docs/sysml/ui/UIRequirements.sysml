@@ -6,10 +6,10 @@ package WsjtRustUIRequirements {
         subject ui : WsjtRustUI::UI;
         doc /* Each UI MUST give the values as their owners give them, distinguish missing and stale
              values and send the operator's requests to their owners. The agent also reads values
-             that the page does not show. The UI must not infer one
-             readiness from another, except that the controls tell the receiver as not ready while
-             the radio reports linkMissing ('CL-037-02'). Between updates only shack time and
-             the remaining Tune time run on, and both stop advancing on loss of the UI's link.
+             that the page does not show. The UI must not infer one readiness from another, except
+             where 'CL-037-02' says when the receiver is told as not ready. Between updates only
+             shack time and the remaining Tune time run on, and both stop advancing on loss of the
+             UI's link.
              The operator must be able to read the station's messages and hit the intended
              control or row at any supported size. On a touch device text keeps its size
              and the page scrolls where it must. On any other device the whole station stays in
@@ -200,18 +200,17 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-113-01'> 'The place of Band Activity\'s rows and the room of the lists' {
+    requirement <'CL-113-01'> 'The rows of Band Activity keep their place' {
         subject ui : WsjtRustUI::StationUI;
         doc /* The StationUI MUST return Band Activity to its top for a new period. Updating a row
              within the period must preserve the operator's scroll position and keyboard focus.
-             Neither that nor, where the parts stand side by side, a line, problem or result that
-             comes or goes elsewhere on the page moves the rows under the pointer, so the operator
-             calls the station he aims at. What comes takes its room from the height of the lists,
-             and the scale of the page stays. Only where the lists have no more height to give may
-             the page become smaller as a whole or, on a touch device, scroll, and the rows move
-             with it. No text is cut off.
-             On a small touch device, where the parts stand one below the other and the page
-             scrolls, what comes or goes elsewhere on the page may move the rows. */
+             Neither that nor a line, problem or result that comes or goes elsewhere on the page
+             moves the rows under the pointer or changes the scale of the page, so the operator
+             calls the station he aims at. No text is cut off.
+             This has two limits. Where the lists have no more height to give, the page may become
+             smaller as a whole or, on a touch device, scroll. On a small touch device, where the
+             parts stand one below the other and the page scrolls, what comes or goes elsewhere on
+             the page may move the rows. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -258,9 +257,10 @@ package WsjtRustUIRequirements {
              recovery where Tune can clear a fault.
              The receiver is told as not ready, once, while sliceLive is false or a shared problem
              has linkMissing as its radioNotReady.
-             What lasts is told from the value that lasts, never from a refusal. So the refusals
-             shackTimeNotSynchronized, notApproved, radioNotReady and swrFaultLasts are never told
-             in the field. Every other refusal is told until transmit clears it.
+             Five refusals are never told in the field. Of shackTimeNotSynchronized, notApproved,
+             radioNotReady and swrFaultLasts the cause is told by its own value as long as it
+             holds. findingEnded is an outcome and no problem ('CL-227-02'). Every other refusal is
+             told until transmit clears it.
              A problem that is the present emergency halt cause is told once, with the halt, which
              then gives it in place of the general cause: for swrFault the levelWarning swrFault,
              for radioError keyNotConfirmed and linkError, for radioDiffers valueNotSetBack of the
@@ -283,7 +283,8 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
              Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
-             fault and the special activity including Hound verification.
+             fault by a mark on the Tune button alone, and the special activity including Hound
+             verification.
              By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
@@ -390,17 +391,20 @@ package WsjtRustUIRequirements {
     requirement <'CL-227-02'> 'The station\'s settings' {
         subject controls : WsjtRustUI::Controls;
         doc /* Station settings MUST send Tx power and propagation mode together to the station in
-             SetLogFields. Set level asks transmit for FindLevel and shows its refusal. Retain
+             SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
+             findingEnded, which does not tell whether the finding succeeded, it says that the
+             finding has ended and that its result stands in the shack's Settings. Retain
              choices, display settings and operating strategies belong to the shack. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-30'> 'The shack\'s frame' {
         subject shackUI : WsjtRustUI::ShackUI;
         doc /* The ShackUI MUST provide tab A even when inactive and access to each active
              StationUI in a tab or its own window. The tab tells at every width whether its
-             station may transmit. The settings keep the selected station and
-             window places across starts, including places of inactive stations. A kept selection
+             station may transmit, by the transmitCondition that the frame reads from the
+             StationUI it places. The settings keep the selected station and window places
+             across starts, including places of inactive stations. A kept selection
              takes effect when the station becomes active unless another choice has intervened.
              Opening a detached window requires the operator's action. If the browser refuses, the
              station explains how to allow it and remains accessible in its tab. Returning or

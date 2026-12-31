@@ -1163,7 +1163,16 @@ receiver not ready:
   for: "The operator can tell that his station waits for the radio."
   limits: "It says nothing about the audio. Whether the slice also supplies audio is Receive's
     receiveReady, which can be false while the receiver is ready."
-  not: [sliceLive]
+  not: [sliceLive, SharedProblem]
+  source: "ours"
+
+SharedProblem:
+  group: value
+  is: "A problem of the whole shack, which every station shows beside its own problems."
+  for: "The operator learns of it at whichever station he works."
+  limits: "A problem of one station, such as a refused transmission, shows at that station alone."
+  not: [receiver not ready]
+  also: shared problem
   source: "ours"
 
 slice count:
