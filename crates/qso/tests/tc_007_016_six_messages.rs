@@ -26,7 +26,8 @@ fn texts_after(b: &mut Bench, messages: Vec<DecodedMessage>) -> Vec<String> {
     texts
 }
 
-// The other station needs the right reply at each step and the report from the selected signal.
+// The other station needs the right reply at each step and the report from the selected signal; an
+// RRR in place of RR73 would leave him waiting for our 73.
 // Proves: TC-007-016
 #[test]
 fn a_qso_sends_tx1_to_tx5_as_its_state_changes() {
@@ -38,7 +39,7 @@ fn a_qso_sends_tx1_to_tx5_as_its_state_changes() {
     let expected = [
         "K1ABC HB9BLA -07",
         "K1ABC HB9BLA R-07",
-        "K1ABC HB9BLA RRR",
+        "K1ABC HB9BLA RR73",
         "K1ABC HB9BLA 73",
     ];
     assert_eq!(after, expected);
@@ -81,7 +82,7 @@ fn the_report_is_the_snr_in_its_range_with_sign_and_two_digits() {
     }
 }
 
-/// Tx6, Tx2, Tx3 and Tx4 of an activity whose exchange is the grid locator.
+/// Tx6 and Tx2 to Tx5 of an activity whose exchange is the grid locator.
 fn grid_exchange(activity: Activity, cq_word: &str) {
     let mut b = Bench::under(activity);
     b.start_cq();
@@ -89,8 +90,13 @@ fn grid_exchange(activity: Activity, cq_word: &str) {
     b.call(standard(&format!("CQ {cq_word}"), HIS, "FN42"));
     assert_eq!(text(&b), "K1ABC HB9BLA JN47");
     assert_eq!(b.step(), 2, "Tx1 is skipped");
-    let after = texts_after(&mut b, ["FN42", "R FN42"].map(to_me).into());
-    assert_eq!(after, ["K1ABC HB9BLA R JN47", "K1ABC HB9BLA RRR"]);
+    let after = texts_after(&mut b, ["FN42", "R FN42", "RR73"].map(to_me).into());
+    let expected = [
+        "K1ABC HB9BLA R JN47",
+        "K1ABC HB9BLA RR73",
+        "K1ABC HB9BLA 73",
+    ];
+    assert_eq!(after, expected, "{activity:?}");
 }
 
 // NA VHF and ARRL Digi stations need the TEST call and our grid locator to score the QSO.
@@ -108,7 +114,7 @@ fn the_ww_digi_messages_carry_the_grid_locator_and_ww() {
     grid_exchange(Activity::WwDigi, "WW");
 }
 
-/// Tx6, Tx2, Tx3 and Tx4 of an activity with a written exchange; `his` makes his message with it,
+/// Tx6 and Tx2 to Tx5 of an activity with a written exchange; `his` makes his message with it,
 /// without and with R.
 fn written_exchange(
     activity: Activity,
@@ -122,9 +128,10 @@ fn written_exchange(
     assert_eq!(text(&b), cq);
     b.call(his_cq());
     assert_eq!(text(&b), format!("K1ABC HB9BLA {sent}"));
-    let after = texts_after(&mut b, vec![his(false), his(true)]);
+    let after = texts_after(&mut b, vec![his(false), his(true), to_me("RR73")]);
     let tx3 = format!("K1ABC HB9BLA R {sent}");
-    assert_eq!(after, [tx3.as_str(), "K1ABC HB9BLA RRR"]);
+    let expected = [tx3.as_str(), "K1ABC HB9BLA RR73", "K1ABC HB9BLA 73"];
+    assert_eq!(after, expected, "{activity:?}");
 }
 
 // Field Day stations need our FD call, class and section to log the exchange.
@@ -166,11 +173,13 @@ fn the_eu_vhf_messages_carry_rs_serial_and_locator_of_six() {
     b.call(standard("CQ TEST", HIS, "FN42"));
     assert_eq!(text(&b), "K1ABC HB9BLA JN47");
     let his = |ack| eu_vhf(OWN, HIS, ack, 57, 13, "FN42AX");
-    let after = texts_after(&mut b, vec![to_me("FN42"), his(false), his(true)]);
+    let his = vec![to_me("FN42"), his(false), his(true), to_me("RR73")];
+    let after = texts_after(&mut b, his);
     let expected = [
         "<K1ABC> <HB9BLA> 540001 JN47PN",
         "<K1ABC> <HB9BLA> R 540001 JN47PN",
-        "K1ABC HB9BLA RRR",
+        "K1ABC HB9BLA RR73",
+        "K1ABC HB9BLA 73",
     ];
     assert_eq!(after, expected);
 }
@@ -294,7 +303,7 @@ fn a_nonstandard_other_station_stands_in_full_in_tx4_and_tx5_and_hashed_before()
     let expected = [
         "<PJ4/K1ABC> HB9BLA -07",
         "<PJ4/K1ABC> HB9BLA R-07",
-        "PJ4/K1ABC <HB9BLA> RRR",
+        "PJ4/K1ABC <HB9BLA> RR73",
         "PJ4/K1ABC <HB9BLA> 73",
     ];
     assert_eq!(texts_after(&mut b, his), expected);
@@ -323,7 +332,7 @@ fn a_nonstandard_own_callsign_stands_in_full_in_tx1_tx4_tx5_and_tx6_without_grid
     let expected = [
         "K1ABC <PJ4/HB9BLA> -07",
         "K1ABC <PJ4/HB9BLA> R-07",
-        "<K1ABC> PJ4/HB9BLA RRR",
+        "<K1ABC> PJ4/HB9BLA RR73",
         "<K1ABC> PJ4/HB9BLA 73",
     ];
     assert_eq!(texts_after(&mut b, his.into()), expected);

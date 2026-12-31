@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use common::real::RealSettings;
 use common::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
-use wsjt_rust_qso::{CallStation, CompletedQSO, StartRefusal, TransmissionCompleted};
+use wsjt_rust_qso::{CallStation, CompletedQSO, StartRefusal};
 use wsjt_rust_ranking::RankedList;
 
 const COURSES: u64 = 2000;
@@ -36,10 +36,8 @@ const PERIODS: &str = "the shack never sends in the periods of the other station
 const ADDRESSEE: &str =
     "what is sent goes to the station that was clicked, or is the CQ that was asked for";
 const WAIT: &str =
-    "a QSO is without a message only from an RRR or a call that can be the last one \
-                    until the list of a later period";
-const RRR_WAITS: &str = "an RRR that has gone out is not ready again before the list of a later \
-                         period, a click on him or another step of the QSO";
+    "a QSO is without a message only from a call that can be the last one until the \
+                    list of a later period";
 const CLICK: &str = "each click is taken, but for one on the 73 of the station logged last";
 const ONE_ENTRY: &str = "a completed QSO gives one log entry, and nothing else gives one";
 const ENTRY: &str = "a log entry has the right callsign, band, mode and reports";
@@ -116,9 +114,8 @@ struct Period {
     middle: Option<Does>,
     /// At its end, after its messages.
     end: Option<Does>,
-    /// The shack does not transmit in it, or not to the end.
+    /// The shack does not transmit in it.
     no_start: bool,
-    cut_off: bool,
     list: List,
 }
 
@@ -200,7 +197,6 @@ fn invent(number: u64) -> Course {
         period.middle = dice.percent(busy / 3).then(|| dice.act());
         period.end = dice.percent(busy).then(|| dice.act());
         period.no_start = dice.percent(8);
-        period.cut_off = dice.percent(8);
         period
     });
     let periods = periods.collect();
@@ -249,35 +245,6 @@ fn free_text(text: &str) -> DecodedMessage {
 // ---------------------------------------------------------------------------------------------
 // A course played.
 
-/// Whether an RRR of the shack has gone to a station, and whether since the operator last began
-/// with him.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-enum Sent {
-    #[default]
-    No,
-    /// Before he began anew. Whether that QSO goes on ('CL-010-34') no rule here says.
-    Before,
-    Now,
-}
-
-impl Sent {
-    fn begun_anew(self) -> Sent {
-        match self {
-            Sent::No => Sent::No,
-            Sent::Before | Sent::Now => Sent::Before,
-        }
-    }
-
-    /// What an event makes of the QSO with a station that such an RRR completes.
-    fn completes(self, station: usize) -> Completes {
-        match self {
-            Sent::No => Completes::No,
-            Sent::Before => Completes::May(station),
-            Sent::Now => Completes::Must(station),
-        }
-    }
-}
-
 /// What the shack and one station have told each other since the last log entry or QSOInLogAlready
 /// with him.
 #[derive(Debug, Clone, Default)]
@@ -287,8 +254,6 @@ struct Told {
     rogers: bool,
     seventy_three: bool,
     our_report: Option<String>,
-    rrr_started: Sent,
-    rrr_to_its_end: Sent,
 }
 
 /// Whom the operator's last act is for.
@@ -302,14 +267,6 @@ enum For {
     Answer(usize, bool),
 }
 
-/// Whether an event completes the QSO with a station.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Completes {
-    No,
-    May(usize),
-    Must(usize),
-}
-
 /// How often there was something to judge.
 #[derive(Debug, Clone, Copy, Default)]
 struct Seen {
@@ -320,9 +277,6 @@ struct Seen {
     halted_answers: usize,
     /// Transmissions after which the QSO waited without a message.
     waits: usize,
-    /// RRRs given back by an incomplete list, and by a list after that of his period was missing.
-    rrr_after_incomplete: usize,
-    rrr_after_missing: usize,
 }
 
 struct Play {
@@ -337,10 +291,6 @@ struct Play {
     /// The period of the shack's last message to the station of the running QSO, until the list of a
     /// later period has come or the operator has clicked him again.
     unjudged: Option<i64>,
-    /// That message is an RRR, and no message of his has changed the step since.
-    rrr_unjudged: bool,
-    /// An RRR on the air of a QSO that has not ended, with its period.
-    rrr_on_air: Option<(usize, String, i64)>,
     /// The station of the last log entry.
     logged_last: Option<usize>,
     seen: Seen,
@@ -373,8 +323,6 @@ impl Play {
             ours: Default::default(),
             asked: For::Nobody,
             unjudged: None,
-            rrr_unjudged: false,
-            rrr_on_air: None,
             logged_last: None,
             seen: Seen {
                 courses: 1,
@@ -388,14 +336,6 @@ impl Play {
         self.log.push(line.into());
     }
 
-    /// The Tx4 of the mode ('CL-010-12').
-    fn tx4(&self) -> &'static str {
-        match self.ft4 {
-            true => "RR73",
-            false => "RRR",
-        }
-    }
-
     /// The message the running QSO is at: the one to send, or while it waits, the one it sent last.
     fn current_text(&self) -> Option<String> {
         self.b.text().or_else(|| match self.asked {
@@ -406,30 +346,16 @@ impl Play {
 
     // The rules.
 
-    /// What an end of the running QSO makes of it: an RRR that went out to its end completes it.
-    fn at_end(&self) -> Completes {
-        match self.asked {
-            For::Station(s) if self.current_text().is_some_and(|t| t.ends_with(" RRR")) => {
-                self.told[s].rrr_to_its_end.completes(s)
-            }
-            _ => Completes::No,
-        }
-    }
-
-    /// Judges what an event gave, the log entries and the message to send. `completes`: what the
-    /// event itself completes; `at_end`: what `at_end` gave before it.
-    fn judge(&mut self, completes: Completes, at_end: Completes) -> Holds {
-        self.judge_log(completes, at_end)?;
+    /// Judges what an event gave, the log entries and the message to send. `completes`: the station
+    /// whose QSO the event completes.
+    fn judge(&mut self, completes: Option<usize>) -> Holds {
+        self.judge_log(completes)?;
         self.judge_sending()
     }
 
-    fn judge_log(&mut self, completes: Completes, at_end: Completes) -> Holds {
+    fn judge_log(&mut self, completes: Option<usize>) -> Holds {
         let calls = self.b.take();
         let has_ended = !ends(&calls).is_empty();
-        let completes = match completes {
-            Completes::No if has_ended => at_end,
-            completes => completes,
-        };
         let entries = completed(&calls);
         let already = calls.iter().filter_map(|call| match call {
             Call::InLogAlready(item) => Some(item.other_callsign.clone()),
@@ -450,24 +376,15 @@ impl Play {
         }
 
         let given = entries.len() + already.len();
-        let s = match completes {
-            Completes::No => {
-                hold(given == 0, ONE_ENTRY, || {
-                    "logged, though no QSO is complete".into()
-                })?;
-                None
-            }
-            Completes::May(s) => {
-                hold(given <= 1, ONE_ENTRY, || format!("{given} for one QSO"))?;
-                (given == 1).then_some(s)
-            }
-            Completes::Must(s) => {
-                let what = || format!("{given} for the complete QSO with {}", CALLS[s]);
-                hold(given == 1, ONE_ENTRY, what)?;
-                Some(s)
-            }
-        };
-        if let Some(s) = s {
+        hold(
+            given == usize::from(completes.is_some()),
+            ONE_ENTRY,
+            || match completes {
+                None => "logged, though no QSO is complete".into(),
+                Some(s) => format!("{given} for the complete QSO with {}", CALLS[s]),
+            },
+        )?;
+        if let Some(s) = completes {
             let is_logged_last = self.logged_last == Some(s);
             hold(
                 entries.is_empty() == is_logged_last,
@@ -489,9 +406,8 @@ impl Play {
             }
             self.told[s] = Told::default();
         }
-        if s.is_some() || has_ended {
+        if completes.is_some() || has_ended {
             self.asked = For::Nobody;
-            self.rrr_on_air = None;
         }
         Ok(())
     }
@@ -538,12 +454,6 @@ impl Play {
         hold(!pending, WAIT, || format!("it waits with \"{text}\" ready"))?;
         let to_send = |why: &str| format!("\"{text}\" is to be sent{why}");
         let (to, said) = parts(&text);
-        if matches!(self.asked, For::Station(_)) && self.unjudged.is_some() {
-            hold(!self.rrr_unjudged || said != "RRR", RRR_WAITS, || {
-                to_send(" again at once")
-            })?;
-            self.rrr_unjudged = false;
-        }
         let own_grid = &OWN_GRID[..4];
         let (s, follows) = match self.asked {
             For::Nobody => return hold(false, ASKED_FOR, || to_send("")),
@@ -553,14 +463,14 @@ impl Play {
                 return hold(text == cq, PROTOCOL, || to_send(&format!(", not \"{cq}\"")));
             }
             For::Answer(s, to_roger_report) => {
-                let answer = if to_roger_report { self.tx4() } else { "73" };
+                let answer = if to_roger_report { "RR73" } else { "73" };
                 (s, said == answer)
             }
             For::Station(s) => {
                 let told = &self.told[s];
                 let follows = match said {
                     "73" => told.rogers || told.seventy_three,
-                    "RRR" | "RR73" => said == self.tx4() && told.roger_report,
+                    "RR73" => told.roger_report,
                     _ if is_roger_report(said) => told.his_report.is_some(),
                     _ => report_in(said).is_some() || said == own_grid,
                 };
@@ -589,24 +499,21 @@ impl Play {
 
     /// Time passes.
     fn to(&mut self, ms: i64) -> Holds {
-        let at_end = self.at_end();
         self.b.to(ms);
-        self.judge(Completes::No, at_end)
+        self.judge(None)
     }
 
     fn act(&mut self, does: Does) -> Holds {
-        let at_end = self.at_end();
         match does {
-            Does::Click(s) => self.click(s, at_end),
+            Does::Click(s) => self.click(s),
             Does::Halt => {
                 self.says("the operator halts");
                 if matches!(self.asked, For::Answer(..)) {
                     self.seen.halted_answers += 1;
                 }
                 self.b.halt();
-                self.judge_log(at_end, at_end)?;
+                self.judge_log(None)?;
                 self.asked = For::Nobody;
-                self.rrr_on_air = None;
                 let text = self.b.text();
                 hold(text.is_none(), HALTED, || {
                     format!("\"{}\" is still to be sent", text.unwrap_or_default())
@@ -615,22 +522,21 @@ impl Play {
             Does::Cq => {
                 self.says("the operator calls CQ");
                 self.b.start_cq();
-                self.judge_log(at_end, at_end)?;
+                self.judge_log(None)?;
                 self.asked = For::Cq;
-                self.rrr_on_air = None;
                 self.judge_sending()
             }
             Does::ReceiverGone => {
                 self.says("the receiver goes away and comes back");
                 self.b.set_receive_ready(false);
-                self.judge(at_end, at_end)?;
+                self.judge(None)?;
                 self.b.set_receive_ready(true);
-                self.judge(Completes::No, Completes::No)
+                self.judge(None)
             }
         }
     }
 
-    fn click(&mut self, s: usize, at_end: Completes) -> Holds {
+    fn click(&mut self, s: usize) -> Holds {
         let Some((message, period)) = self.newest[s].clone() else {
             return Ok(());
         };
@@ -653,20 +559,11 @@ impl Play {
         })?;
         if refused.is_some() {
             self.says("  -> refused: he is in the log already");
-            return self.judge(Completes::No, Completes::No);
+            return self.judge(None);
         }
         // Every start gives the message at once.
         self.unjudged = None;
-        self.rrr_unjudged = false;
-        if goes_on {
-            self.judge_log(Completes::No, Completes::No)?;
-        } else {
-            self.judge_log(at_end, at_end)?;
-            self.rrr_on_air = None;
-            let told = &mut self.told[s];
-            told.rrr_started = told.rrr_started.begun_anew();
-            told.rrr_to_its_end = told.rrr_to_its_end.begun_anew();
-        }
+        self.judge_log(None)?;
         if is_repeat {
             self.asked = For::Answer(s, is_roger_report(said));
         } else {
@@ -699,8 +596,7 @@ impl Play {
     /// The transmission of the message to send starts.
     fn transmits(&mut self, text: &str, period: i64) -> Holds {
         self.says(format!("{OWN} sends \"{text}\""));
-        let at_end = self.at_end();
-        let mut completes = Completes::No;
+        let mut completes = None;
         let said = parts(text).1;
         match self.asked {
             For::Nobody | For::Cq => {}
@@ -711,42 +607,15 @@ impl Play {
             For::Station(s) => {
                 self.ours[s] = Some(text.into());
                 self.unjudged = Some(period);
-                self.rrr_unjudged = said == "RRR";
-                let told = &mut self.told[s];
                 if let Some(report) = report_in(said) {
-                    told.our_report = Some(report.into());
+                    self.told[s].our_report = Some(report.into());
                 }
-                match said {
-                    "73" | "RR73" => completes = Completes::Must(s),
-                    "RRR" => {
-                        told.rrr_started = Sent::Now;
-                        self.rrr_on_air = Some((s, text.into(), period));
-                    }
-                    _ => {}
-                }
+                completes = matches!(said, "73" | "RR73").then_some(s);
             }
         }
         self.b.transmit_of(text, period);
         self.seen.waits += usize::from(self.b.qso.end_pending());
-        self.judge(completes, at_end)
-    }
-
-    /// An RRR has gone out to its end.
-    fn rrr_ends(&mut self) -> Holds {
-        let Some((s, content, period)) = self.rrr_on_air.take() else {
-            return Ok(());
-        };
-        let at_end = self.at_end();
-        let sent_message = wsjt_rust_qso::Message {
-            content,
-            frequency_hz: self.b.values.borrow().tx_offset_hz,
-            period_start_ms: T0 + period,
-            snr_db: None,
-        };
-        let completed = TransmissionCompleted { sent_message };
-        self.b.tell(|q| q.transmission_completed(completed));
-        self.told[s].rrr_to_its_end = Sent::Now;
-        self.judge(Completes::No, at_end)
+        self.judge(completes)
     }
 
     /// What a station that copied the shack's last message to it sends.
@@ -755,7 +624,7 @@ impl Play {
             return Says::Cq;
         };
         match parts(ours).1 {
-            "RRR" | "RR73" => Says::SeventyThree,
+            "RR73" => Says::SeventyThree,
             "73" => Says::Cq,
             said if is_roger_report(said) => Says::Rr73,
             said if report_in(said).is_some() => Says::RogerReport,
@@ -789,26 +658,20 @@ impl Play {
     /// A message of a station is decoded.
     fn decodes(&mut self, s: usize, message: DecodedMessage, period: i64) -> Holds {
         self.says(format!("{} sends \"{}\"", CALLS[s], message.content));
-        let at_end = self.at_end();
-        let mut completes = Completes::No;
         if self.asked == For::Station(s) {
             let text = self.current_text().unwrap_or_default();
             let ours = parts(&text).1;
             // A free text names nobody: it is his 73 only once the shack has his report.
-            let has_his_report = is_roger_report(ours) || matches!(ours, "RRR" | "RR73" | "73");
+            let has_his_report = is_roger_report(ours) || matches!(ours, "RR73" | "73");
             if !is_free_text(&message) || has_his_report {
                 self.tells(s, &message);
-            }
-            let says_73 = is_free_text(&message) || parts(&message.content) == (OWN, "73");
-            if says_73 && ours == "RRR" {
-                completes = self.told[s].rrr_started.completes(s);
             }
         }
         self.b.hear_now(message.clone(), period);
         if !is_free_text(&message) {
             self.newest[s] = Some((message, period));
         }
-        self.judge(completes, at_end)
+        self.judge(None)
     }
 
     fn period(&mut self, n: usize, period: &Period) -> Holds {
@@ -829,13 +692,6 @@ impl Play {
             self.to(start + length * 4 / 10)?;
             self.act(does)?;
         }
-        if sends && period.cut_off {
-            self.says(format!("the transmission of {OWN} is cut off"));
-        } else if sends {
-            self.to(start + length * 88 / 100)?;
-            self.rrr_ends()?;
-        }
-        self.rrr_on_air = None;
         // While it transmits the shack hears nothing.
         let mut heard = Vec::new();
         for (s, says, report_db) in period.says.iter().filter(|_| !sends) {
@@ -850,9 +706,8 @@ impl Play {
         for (s, message) in heard {
             self.decodes(s, message, start)?;
         }
-        let at_end = self.at_end();
         self.b.end_period(start);
-        self.judge(Completes::No, at_end)?;
+        self.judge(None)?;
         match period.list {
             List::Missing => {}
             List::Incomplete => self.ranked_list(start, sends, false)?,
@@ -880,19 +735,9 @@ impl Play {
             off_band: false,
             tally: None,
         };
-        let at_end = self.at_end();
         self.b.tell(|q| q.ranked_list(&list));
-        let judged = self.unjudged.take_if(|sent| start > *sent);
-        // `judge` finds an RRR that does not come back: its QSO is then without a message.
-        if let Some(sent) = judged.filter(|_| self.rrr_unjudged) {
-            self.rrr_unjudged = false;
-            if self.b.text().is_some_and(|text| text.ends_with(" RRR")) {
-                let is_his_period = start == sent + self.b.period_ms();
-                self.seen.rrr_after_incomplete += usize::from(!complete);
-                self.seen.rrr_after_missing += usize::from(!is_his_period);
-            }
-        }
-        self.judge(Completes::No, at_end)
+        self.unjudged = self.unjudged.filter(|sent| start <= *sent);
+        self.judge(None)
     }
 }
 
@@ -947,7 +792,6 @@ fn with_less(course: &Course, i: usize) -> Vec<Course> {
     without(&|p| p[i].middle = None);
     without(&|p| p[i].end = None);
     without(&|p| p[i].no_start = false);
-    without(&|p| p[i].cut_off = false);
     without(&|p| p[i].list = List::Missing);
     for k in 0..course.periods[i].says.len() {
         without(&|p| {
@@ -1021,8 +865,6 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
                 sum.in_log_already += seen.in_log_already;
                 sum.halted_answers += seen.halted_answers;
                 sum.waits += seen.waits;
-                sum.rrr_after_incomplete += seen.rrr_after_incomplete;
-                sum.rrr_after_missing += seen.rrr_after_missing;
                 if let Some(broken) = broken {
                     let (first, times) = all.broken.entry(broken.rule).or_insert((number, 0));
                     *first = number.min(*first);
@@ -1040,12 +882,6 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
         reports.is_empty(),
         "whatever happens, the general rules of a QSO must hold\n\n{}",
         reports.join("\n")
-    );
-    // FT4 has no RRR.
-    let in_ft8 = &seen[0];
-    assert!(
-        in_ft8.rrr_after_incomplete > 0 && in_ft8.rrr_after_missing > 0,
-        "inconclusive: no course shows the RRR given back by such lists: {in_ft8:?}"
     );
     for (mode, seen) in ["FT8", "FT4"].into_iter().zip(seen) {
         let occurred = [

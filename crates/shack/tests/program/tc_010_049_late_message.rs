@@ -18,7 +18,7 @@ const HE: Other = Other::new("W9XYZ", "EN37", 1200.0);
 const ANOTHER: Other = Other::new("N5KO", "EM12", 1700.0);
 
 const TX1: &str = "W9XYZ K1ABC FN42";
-const RRR: &str = "W9XYZ K1ABC RRR";
+const RR73: &str = "W9XYZ K1ABC RR73";
 const TX5: &str = "W9XYZ K1ABC 73";
 
 fn started(folder: &TestFolder) -> Course {
@@ -92,9 +92,16 @@ fn worked_and_logged(course: &mut Course, other: &Other) -> String {
 /// page is told once that he is in the log already.
 #[track_caller]
 fn completed_without_a_record(course: &mut Course) {
-    let mut told = course.program.in_log_already(A);
     up_to_the_rr73(course, &HE, "-15");
-    course.sends(TX5);
+    gives_no_record(course, TX5);
+}
+
+/// This message completes a QSO in a row with him: it goes out once, the log gets no record, and the
+/// page is told once that he is in the log already.
+#[track_caller]
+fn gives_no_record(course: &mut Course, last_message: &str) {
+    let mut told = course.program.in_log_already(A);
+    course.sends(last_message);
     course.sends_nothing(1);
     told.push(HE.callsign.into());
     assert_eq!(
@@ -186,13 +193,13 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     course.ends();
 }
 
-/// A station that did not copy the shack's RRR sends its R and signal report again, also after its
-/// next CQ was clicked. It gets its RRR, but however that ends, a record of it would be a false QSO
-/// in which the shack sent no signal report, and that goes to LoTW.
+/// A station that did not copy the shack's RR73 sends its R and signal report again, also after its
+/// next CQ was clicked. It gets its RR73, but a record of that would be a false QSO in which the
+/// shack sent no signal report, and that goes to LoTW. The operator is told why the log does not
+/// grow.
 // Proves: TC-010-049
 #[test]
-fn his_late_r_and_signal_report_after_his_cq_gets_its_rrr_and_is_not_logged_at_halt_qso_or_his_73()
-{
+fn his_late_r_and_signal_report_after_his_cq_gets_its_rr73_and_gives_no_record() {
     let folder = TestFolder::new();
     let mut course = started(&folder);
     course.hears_all(&[HE.calls()]);
@@ -200,25 +207,18 @@ fn his_late_r_and_signal_report_after_his_cq_gets_its_rrr_and_is_not_logged_at_h
     let report = course.report_for(&HE.calls().text);
     course.sends(&format!("W9XYZ K1ABC {report}"));
     hears(&course, "R-10");
-    course.sends(RRR);
     course.logs(HE.callsign);
-    hears(&course, "73");
+    course.sends(RR73);
     course.sends_nothing(1);
     records_are(&course, 1, "the first QSO is logged");
+    never_in_the_log_already(&course, "the first QSO is logged");
 
     called_on_the_cq(&mut course, &HE);
     hears(&course, "R-10");
-    course.sends(RRR);
-    course.halts_qso();
-    course.sends_nothing(1);
-    records_are(&course, 1, "his late report is no further QSO at Halt QSO");
-
-    called_on_the_cq(&mut course, &HE);
-    hears(&course, "R-10");
-    course.sends(RRR);
+    gives_no_record(&mut course, RR73);
     hears(&course, "73");
     course.sends_nothing(1);
-    records_are(&course, 1, "his late report is no further QSO at his 73");
+    records_are(&course, 1, "his late report is no further QSO");
     course.ends();
 }
 
@@ -380,8 +380,8 @@ fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_ot
     course.ends();
 }
 
-/// A contest counts only the QSOs made in it. A station worked just before it must count too, and
-/// after that he is the station logged last as outside a contest.
+/// A contest counts only the QSOs made in it, each with both QSO exchanges. A station worked just
+/// before it must count too, and after that he is the station logged last as outside a contest.
 // Proves: TC-010-049
 #[test]
 fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_gets_only_the_73() {
@@ -399,11 +399,20 @@ fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_g
     let rst = rst_for(&course, &cq.text);
     course.sends(&format!("W9XYZ K1ABC {rst} 0001"));
     hears(&course, "R 579 0012");
-    course.sends(RRR);
     course.logs(HE.callsign);
+    course.sends(RR73);
+    records_are(&course, 2, "his QSO in the contest is logged at RR73");
+    let records = course.records();
+    for (name, value) in [
+        ("rst_sent", rst.as_str()),
+        ("stx", "0001"),
+        ("rst_rcvd", "579"),
+        ("srx", "0012"),
+    ] {
+        assert_eq!(field(&records[1], name), Some(value), "{name}: {records:?}");
+    }
     hears(&course, "73");
     course.sends_nothing(1);
-    records_are(&course, 2, "his QSO in the contest is logged");
 
     gets_the_73_alone_at_a_double_click(&mut course, "579 0012");
     records_are(&course, 2, "his signal report after it is no further QSO");

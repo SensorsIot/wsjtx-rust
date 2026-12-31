@@ -90,11 +90,12 @@ fn a_list_given_again_at_no_end_of_a_qso_starts_nothing() {
     assert_eq!(b.asked(), [called(HIS)], "the list of the next period");
 }
 
-/// A QSO of Auto with HIS that his next 73 completes.
+/// A QSO of Auto as the Hound with the Fox HIS, whose RR73 completes it ('CL-024-04').
 fn near_completion() -> Bench {
-    let mut b = Bench::new(keys());
-    b.list(vec![to_me("R-12")]);
-    assert_eq!(b.asked(), [Asked::Call("HB9BLA K1ABC R-12".into())]);
+    let mut b = Bench::under(with_activity(Activity::Hound));
+    assert_eq!(b.auto.wait_reason(), None, "inconclusive");
+    b.list(vec![to_me("-12")]);
+    assert_eq!(b.asked(), [Asked::Call("HB9BLA K1ABC -12".into())]);
     b
 }
 
@@ -103,7 +104,7 @@ fn near_completion() -> Bench {
 #[test]
 fn after_a_completion_before_its_list_that_list_picks_the_next() {
     let mut b = near_completion();
-    b.round(vec![cq(OTHER), to_me("73")]);
+    b.round(vec![cq(OTHER), to_me("RR73")]);
     assert_eq!(b.ends(), [true]);
     assert_eq!(b.asked(), [called(OTHER)]);
 }
@@ -117,10 +118,10 @@ fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_ca
         ..AS_EVER
     };
     let mut b = near_completion();
-    b.round_as(vec![to_me("73"), cq(OTHER), cq(THIRD)], list_first);
+    b.round_as(vec![to_me("RR73"), cq(OTHER), cq(THIRD)], list_first);
     assert_eq!(b.ends(), [true]);
     assert_eq!(b.asked(), [], "the list as it was is taken no more");
-    b.list_again(vec![cq(THIRD), cq(OTHER), to_me("73").unranked()]);
+    b.list_again(vec![cq(THIRD), cq(OTHER), to_me("RR73").unranked()]);
     assert_eq!(b.asked(), [called(THIRD)]);
 }
 
