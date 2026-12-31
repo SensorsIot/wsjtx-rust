@@ -4,7 +4,6 @@
 
 use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::MoveToRxOffset;
-use wsjt_rust_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wsjt_rust_receive::SetRxOffset;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, OperatingMode, SettingChange};
@@ -15,6 +14,9 @@ use crate::common::program::{
     period_ms, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT4, DIAL_20M_FT8, STEP_MS,
 };
 use crate::common::TestFolder;
+
+const FT8_SIGNAL_HZ: i64 = OperatingMode::Ft8.properties().signal_width_hz;
+const FT4_SIGNAL_HZ: i64 = OperatingMode::Ft4.properties().signal_width_hz;
 
 /// Who starts the QSOs and the CQs of a course.
 #[derive(Debug, Clone, Copy, PartialEq)]

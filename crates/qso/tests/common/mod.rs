@@ -32,7 +32,10 @@ use wsjt_rust_bandpicture::{DecodedMessage, PeriodDecoded};
 use wsjt_rust_qso::*;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive as rx;
-use wsjt_rust_settings::{builtin_operating_strategies, Contest, OperatingStrategy, SettingChange};
+use wsjt_rust_settings::{
+    builtin_operating_strategies, Contest, OperatingModeProperties, OperatingStrategy,
+    SettingChange,
+};
 use wsjt_rust_shacklog::ShackLog;
 use wsjt_rust_shacktime as sh;
 
@@ -79,6 +82,9 @@ pub fn message_call(text: &str, to: Option<&str>) -> Call {
 #[derive(Debug, Clone)]
 pub struct Values {
     pub mode: OperatingMode,
+    /// The entry of an OperatingMode the program does not have, which the QSO is given in place of
+    /// that of `mode`. Receive cannot decode it and stays in `mode`.
+    pub invented_mode: Option<&'static OperatingModeProperties>,
     pub activity: Activity,
     pub qso_exchange: Option<String>,
     pub strategy: OperatingStrategy,
@@ -94,6 +100,13 @@ pub struct Values {
     pub free_slots: Option<rx::FreeSlotStatus>,
     /// heardBy, the stations that hear the shack; none while no PSK spots are in use.
     pub heard_by: Option<Vec<String>>,
+}
+
+impl Values {
+    /// The entry of the OperatingMode the QSO is given.
+    pub fn operating_mode(&self) -> &'static OperatingModeProperties {
+        self.invented_mode.unwrap_or_else(|| self.mode.properties())
+    }
 }
 
 /// The shack before the QSO starts.
@@ -150,8 +163,8 @@ impl SettingsSeam for Around {
 }
 
 impl StationSeam for Around {
-    fn operating_mode(&self) -> OperatingMode {
-        self.values.borrow().mode
+    fn operating_mode(&self) -> &'static OperatingModeProperties {
+        self.values.borrow().operating_mode()
     }
     fn activity_in_force(&self) -> Activity {
         self.values.borrow().activity
@@ -414,6 +427,7 @@ impl Bench {
         let mut start = Start {
             values: Values {
                 mode: Ft8,
+                invented_mode: None,
                 activity: Activity::None,
                 qso_exchange: None,
                 strategy,
@@ -789,10 +803,7 @@ impl Bench {
     }
 
     pub fn period_ms(&self) -> i64 {
-        match self.values.borrow().mode {
-            Ft8 => rx::operating_mode_figures::FT8_PERIOD_MS,
-            Ft4 => rx::operating_mode_figures::FT4_PERIOD_MS,
-        }
+        self.values.borrow().operating_mode().period_ms
     }
 
     /// The start of the first period of this parity that has not begun before now.

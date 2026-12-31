@@ -1,8 +1,10 @@
 //! A course from its number: where the QSO begins, with whom, and what goes wrong at which moment.
 
-use wsjt_rust_receive::operating_mode_figures::FT4_PERIOD_MS;
+use wsjt_rust_settings::OperatingMode;
 
 use super::outside::{Answer, Broker, Content, Service};
+
+pub const FT4_PERIOD_MS: i64 = OperatingMode::Ft4.properties().period_ms;
 
 /// Every time of a course is a multiple of it.
 pub const GRID_MS: i64 = 100;

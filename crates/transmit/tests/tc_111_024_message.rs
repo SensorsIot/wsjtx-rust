@@ -185,7 +185,7 @@ fn split_uses_the_requested_offset_and_the_next_call_uses_the_new_one() {
     b.to(500);
     assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
     let packed = wsjt_rust_receive::pack_text(TEXT, &b.table()).unwrap();
-    let tones = wsjt_rust_receive::tones(of_receive(Ft8), &packed.bits);
+    let tones = wsjt_rust_receive::tones(Ft8, &packed.bits);
     assert_same_audio(
         &b.waveforms()[0].samples,
         &samples_of(Ft8, &tones, 1900.0),

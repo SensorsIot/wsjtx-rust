@@ -27,7 +27,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use wsjt_rust_receive::decoder_run_schedule as schedule;
-use wsjt_rust_receive::operating_mode_figures as figures;
 use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
 use wsjt_rust_receive::*;
 
@@ -55,7 +54,7 @@ pub fn samples_of_ms(ms: i64) -> usize {
 pub fn last_place(mode: OperatingMode) -> usize {
     let place = match mode {
         Ft8 => schedule::FT8_FINAL_SAMPLES,
-        Ft4 => figures::FT4_DECODE_SAMPLES,
+        Ft4 => schedule::FT4_DECODE_SAMPLES,
     };
     usize::try_from(place).unwrap()
 }

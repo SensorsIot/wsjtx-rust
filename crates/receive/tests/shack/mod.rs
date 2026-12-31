@@ -284,7 +284,7 @@ impl bp::StationSeam for StationOfBandPicture {
         self.station.borrow().band.clone()
     }
     fn operating_mode(&self) -> bp::OperatingMode {
-        self.world.borrow().mode.to()
+        self.world.borrow().mode
     }
     fn station_letter(&self) -> String {
         "A".into()
@@ -497,7 +497,7 @@ impl rk::StationSeam for StationOfRanking {
         self.station.borrow().band.clone()
     }
     fn operating_mode(&self) -> rk::settings::OperatingMode {
-        self.world.borrow().mode.to()
+        self.world.borrow().mode
     }
     fn auto_on(&self) -> bool {
         false

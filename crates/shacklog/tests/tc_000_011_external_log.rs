@@ -27,10 +27,12 @@ use support::adif::*;
 use support::wire::{self, Datagram, DateTime, Message, QsoLogged};
 use wsjt_rust_bandpicture as bp;
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_receive::operating_mode_figures::{FT4_PERIOD_MS, FT8_PERIOD_MS};
-use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 use wsjt_rust_settings::{SettingChange, UDPTarget};
 use wsjt_rust_shacklog::*;
+
+const FT8_PERIOD_MS: i64 = Ft8.properties().period_ms;
+const FT4_PERIOD_MS: i64 = Ft4.properties().period_ms;
 
 const WSJTX_PORT: u16 = 2237;
 const WITHIN: Duration = Duration::from_secs(5);

@@ -1,10 +1,183 @@
-//! TC-007-010 "The QSO goes on".
+//! TC-007-010 "The QSO goes on, by the same course in every OperatingMode".
 
 mod common;
 
 use common::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
 use wsjt_rust_qso::hound_limits::CALLING_MS;
+use wsjt_rust_ranking::RankingResultKind;
+use wsjt_rust_settings::OperatingModeProperties;
+
+/// An OperatingMode the program does not have. Each value is one that neither FT8 nor FT4 has, but
+/// for the two that are only true or false.
+static INVENTED: OperatingModeProperties = OperatingModeProperties {
+    period_ms: 30_000,
+    nominal_start_ms: 1000,
+    bandwidth_hz: 15.6,
+    signal_width_hz: 20,
+    lowest_slot_offset_hz: 400,
+    highest_slot_offset_hz: 2000,
+    mode_field: "JT9",
+    submode_field: Some("JT9-1"),
+    has_hound: false,
+    thanks_with_next_message: false,
+};
+
+/// A QSO played step by step, with what the QSO gave its neighbours in each step.
+struct Course {
+    b: Bench,
+    steps: Vec<(String, Vec<Call>)>,
+}
+
+impl Course {
+    fn step(&mut self, what: String) {
+        let given = self.b.take();
+        self.steps.push((what, given));
+    }
+
+    /// The operator double-clicks his CQ.
+    fn calls_him(&mut self) {
+        self.b.call(his_cq());
+        self.step("his CQ is called".into());
+    }
+
+    fn calls_cq(&mut self) {
+        self.b.start_cq();
+        self.step("the CQ is started".into());
+    }
+
+    /// This message is the one to send, and its transmission starts.
+    #[track_caller]
+    fn sends(&mut self, text: &str) {
+        let mode = self.b.values.borrow().operating_mode().name();
+        assert_eq!(self.b.text().as_deref(), Some(text), "to be sent in {mode}");
+        self.b.transmit();
+        self.step(format!("the start of {text:?}"));
+    }
+
+    fn hears(&mut self, tail: &str) {
+        self.b.hear(to_me(tail));
+        self.step(format!("his {tail:?}"));
+    }
+
+    /// He answers the CQ and stands on top of the list of his period.
+    fn hears_his_answer(&mut self, tail: &str) {
+        let period = self.b.next_period(Even);
+        self.b.to(period + self.b.period_ms());
+        let answer = self.b.hear_now(to_me(tail), period);
+        let mut ranked = listed(&answer, T0 + period);
+        ranked.rank = Some(1);
+        ranked.result_kind = Some(RankingResultKind::CallsOwnCallsign);
+        self.b.list(period, true, vec![ranked]);
+        self.step(format!("his answer {tail:?} to the CQ"));
+    }
+}
+
+/// What was given, without what may differ between two OperatingModes: the times, the Tx offset and
+/// the frequency by it, and the mode and the submode in the log.
+fn without_what_may_differ(steps: Vec<(String, Vec<Call>)>) -> Vec<(String, Vec<Call>)> {
+    let comparable = |call| match call {
+        Call::SetTxOffset(_) => Call::SetTxOffset(0.0),
+        Call::Ended(mut end) => {
+            end.period_start_ms = end.period_start_ms.map(|_| 0);
+            Call::Ended(end)
+        }
+        Call::Completed(mut qso) => {
+            for field in [
+                &mut qso.qso_date,
+                &mut qso.time_on,
+                &mut qso.qso_date_off,
+                &mut qso.time_off,
+                &mut qso.mode,
+            ] {
+                field.clear();
+            }
+            qso.submode = None;
+            qso.freq = qso.freq.map(|_| String::new());
+            Call::Completed(qso)
+        }
+        other => other,
+    };
+    let steps = steps.into_iter();
+    steps
+        .map(|(what, given)| (what, given.into_iter().map(comparable).collect()))
+        .collect()
+}
+
+/// Plays a course, whose last step completes the QSO, with the entry of FT8, of FT4 and of the
+/// invented OperatingMode.
+#[track_caller]
+fn is_the_same_in_every_operating_mode(play: fn(&mut Course)) {
+    let mut in_ft8 = None;
+    for (mode, invented_mode, mode_field, submode_field) in [
+        (Ft8, None, "FT8", None),
+        (Ft4, None, "MFSK", Some("FT4")),
+        (Ft8, Some(&INVENTED), "JT9", Some("JT9-1")),
+    ] {
+        let mut b = Bench::with(|s| {
+            s.values.mode = mode;
+            s.values.invented_mode = invented_mode;
+        });
+        b.take();
+        let mut course = Course {
+            b,
+            steps: Vec::new(),
+        };
+        play(&mut course);
+
+        let why = format!("mode {mode_field}, submode {submode_field:?}");
+        let (last, before) = course.steps.split_last().expect("the steps of the course");
+        for (what, given) in before {
+            assert_eq!(completed(given), [], "{why}: logged too soon, at {what}");
+        }
+        let records = completed(&last.1);
+        assert_eq!(records.len(), 1, "{why}: logged once, at {}", last.0);
+        let record = &records[0];
+        assert_eq!(record.call, HIS, "{why}");
+        assert_eq!(record.mode, mode_field, "the mode in the log");
+        assert_eq!(
+            record.submode.as_deref(),
+            submode_field,
+            "the submode in the log"
+        );
+        assert_eq!(ended(&last.1), [true], "{why}");
+        course.b.assert_not_started();
+
+        let steps = without_what_may_differ(course.steps);
+        let in_ft8 = in_ft8.get_or_insert_with(|| steps.clone());
+        assert_eq!(&steps, in_ft8, "{why}: the course differs from that in FT8");
+    }
+}
+
+// A station called must be worked and logged alike whatever the OperatingMode, or a QSO would stay
+// incomplete in one mode or go to the logs and to LoTW with a wrong mode.
+// Proves: TC-007-010
+#[test]
+fn a_station_called_is_worked_by_the_same_course_in_every_operating_mode() {
+    is_the_same_in_every_operating_mode(|course| {
+        course.calls_him();
+        course.sends("K1ABC HB9BLA JN47");
+        course.hears("-12");
+        course.sends("K1ABC HB9BLA R-07");
+        course.hears("RR73");
+        course.sends("K1ABC HB9BLA 73");
+    });
+}
+
+// Who answers our CQ must be worked and logged alike whatever the OperatingMode, or his call would
+// be lost in one mode or go to the logs and to LoTW with a wrong mode.
+// Proves: TC-007-010
+#[test]
+fn who_answers_a_cq_is_worked_by_the_same_course_in_every_operating_mode() {
+    is_the_same_in_every_operating_mode(|course| {
+        course.calls_cq();
+        course.sends("CQ HB9BLA JN47");
+        course.hears_his_answer("FN42");
+        course.sends("K1ABC HB9BLA -07");
+        course.hears("R-12");
+        course.sends("K1ABC HB9BLA RR73");
+    });
+}
 
 #[track_caller]
 fn assert_completed(b: &mut Bench) {

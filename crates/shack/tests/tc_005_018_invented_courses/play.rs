@@ -15,7 +15,6 @@ use wsjt_rust_bandpicture::psk_spot_limits::HEARD_MAX;
 use wsjt_rust_bandpicture::reception_report_limits::SEND_SECONDS;
 use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, PSKSpot};
 use wsjt_rust_qso::{HaltQSO, Message};
-use wsjt_rust_receive::operating_mode_figures::FT4_PERIOD_MS;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     DecodeDepth, OperatingMode, SettingChange, UDPMessage, UDPTarget, UpdateCountryFile,
@@ -27,7 +26,7 @@ use wsjt_rust_ui::{
     ActAnswer, RankedMessageRef, ShackAct, StationAct, StationChosen, StationItem, StationValue,
 };
 
-use super::invented::{own_start, Course, Thing, Wrong, GRID_MS};
+use super::invented::{own_start, Course, Thing, Wrong, FT4_PERIOD_MS, GRID_MS};
 use super::outside::{
     Answer, Asked, Broker, Outside, Question, Service, LOG, SECOND_LOG, SHUT_LOG,
 };

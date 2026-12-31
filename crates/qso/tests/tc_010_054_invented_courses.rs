@@ -20,14 +20,9 @@ use std::sync::Mutex;
 
 use common::real::RealSettings;
 use common::*;
-use wsjt_rust_bandpicture::{
-    CallsignField, CallsignFieldKind, DecodedMessage, FreeTextFields, MessageFamily, PayloadFields,
-    QSOExchange, QSOExchangeKind,
-};
+use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
 use wsjt_rust_qso::{CallStation, CompletedQSO, LeaveReason, QSOEnd, StartRefusal};
-use wsjt_rust_ranking::{
-    band_picture as rp, qso as rq, RankedList, RankedMessage, RankingResultKind,
-};
+use wsjt_rust_ranking::{RankedList, RankingResultKind};
 
 const COURSES: u64 = 2000;
 /// The calls of a CQ: so few that a course sees the last one.
@@ -846,12 +841,14 @@ impl Play {
         callers.sort_by_key(|(_, message)| std::cmp::Reverse(message.snr_db));
         let first = callers.first().map(|(s, message)| (*s, message.clone()));
         let ranked = callers.iter().zip(1..).map(|((_, message), rank)| {
-            let mut ranked = listed(message, start);
+            let mut ranked = listed(message, T0 + start);
             ranked.rank = Some(rank);
             ranked.result_kind = Some(RankingResultKind::CallsOwnCallsign);
             ranked
         });
-        let unranked = others.iter().map(|(_, message)| listed(message, start));
+        let unranked = others
+            .iter()
+            .map(|(_, message)| listed(message, T0 + start));
         let ranked_messages = ranked.chain(unranked);
         let list = RankedList {
             period_decoded: wsjt_rust_ranking::receive::PeriodDecoded {
@@ -904,75 +901,6 @@ impl Play {
             self.called.works_fourth = to_another;
         }
         Ok(())
-    }
-}
-
-/// A callsign field in the types of ranking.
-fn callsign_of_ranking(field: &CallsignField) -> rp::CallsignField {
-    rp::CallsignField {
-        callsign_kind: match field.callsign_kind {
-            CallsignFieldKind::IsCallsign => rp::CallsignFieldKind::IsCallsign,
-            CallsignFieldKind::IsToken => rp::CallsignFieldKind::IsToken,
-            CallsignFieldKind::IsHash => panic!("no station of a course sends a hash"),
-        },
-        text: field.text.clone(),
-        hash_bits: field.hash_bits,
-        hash_value: field.hash_value,
-    }
-}
-
-/// An exchange in the types of ranking.
-fn exchange_of_ranking(exchange: &QSOExchange) -> rq::QSOExchange {
-    rq::QSOExchange {
-        exchange_kind: match exchange.exchange_kind {
-            QSOExchangeKind::Grid => rq::QSOExchangeKind::Grid,
-            QSOExchangeKind::Report => rq::QSOExchangeKind::Report,
-            QSOExchangeKind::RogerOr73 => rq::QSOExchangeKind::RogerOr73,
-            other => panic!("no station of a course sends {other:?}"),
-        },
-        text_value: exchange.text_value.clone(),
-        numeric_value: exchange.numeric_value,
-    }
-}
-
-/// A standard message of the period that starts at `start` in its RankedList, without a rank.
-fn listed(message: &DecodedMessage, start: i64) -> RankedMessage {
-    let Some(PayloadFields::Standard(fields)) = &message.fields else {
-        panic!("not a standard message: {message:?}");
-    };
-    let fields = rp::StandardFields {
-        to_callsign: callsign_of_ranking(&fields.to_callsign),
-        from_callsign: callsign_of_ranking(&fields.from_callsign),
-        ack: fields.ack,
-        exchange: exchange_of_ranking(&fields.exchange),
-    };
-    RankedMessage {
-        decoded_message: rp::DecodedMessage {
-            content: message.content.clone(),
-            frequency_hz: message.frequency_hz,
-            period_start_ms: T0 + start,
-            snr_db: message.snr_db,
-            dt_s: message.dt_s,
-            a_priori: message.a_priori,
-            low_confidence: message.low_confidence,
-            family: Some(rp::MessageFamily::Standard),
-            fields: Some(rp::PayloadFields::Standard(fields)),
-            message_number: message.message_number,
-            for_rx_frequency: message.for_rx_frequency,
-        },
-        dxpedition_addressee: None,
-        rank: None,
-        result_kind: None,
-        grey: false,
-        why: None,
-        contest_result: None,
-        dxcc_entity: None,
-        grid_distance: None,
-        grid_square: None,
-        flags: Vec::new(),
-        callsign_standing: None,
-        highlight: None,
-        highlight_class: None,
     }
 }
 

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use wsjt_rust_receive as rx;
-use wsjt_rust_settings::{Activity, OperatingMode};
+use wsjt_rust_settings::Activity;
 use wsjt_rust_shacklog as sl;
 use wsjt_rust_shacktime as sh;
 
@@ -34,10 +34,7 @@ pub fn receive(
         let values = values.borrow();
         StationNow {
             callsign: settings.values(|v| v.callsign.clone()),
-            operating_mode: match values.mode {
-                OperatingMode::Ft8 => rx::OperatingMode::Ft8,
-                OperatingMode::Ft4 => rx::OperatingMode::Ft4,
-            },
+            operating_mode: values.mode,
             activity_in_force: match values.activity {
                 Activity::None => rx::Activity::None,
                 Activity::NaVhf => rx::Activity::NaVhf,

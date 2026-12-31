@@ -57,9 +57,7 @@ use wsjt_rust_radiocontroller::{
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::RankedMessage;
-use wsjt_rust_receive::{
-    operating_mode_figures, DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace,
-};
+use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointsReading, BandLevel, CabrilloHeader,
     CountryFileDownload, CountryFileQuery, CountryFileSeam, DisplaySettings, FileStorage,
@@ -111,7 +109,7 @@ pub const DIAL_20M_FT8: f64 = 14_074_000.0;
 pub const DIAL_20M_FT4: f64 = 14_080_000.0;
 pub const DIAL_40M_FT8: f64 = 7_074_000.0;
 /// The period of FT8.
-pub const PERIOD_MS: i64 = operating_mode_figures::FT8_PERIOD_MS;
+pub const PERIOD_MS: i64 = OperatingMode::Ft8.properties().period_ms;
 /// How far the clock goes in one step of `TestProgram::run`.
 pub const STEP_MS: i64 = 100;
 /// The model under which the stand-in FlexRadio is found.
@@ -138,10 +136,7 @@ pub const LETTERS: [StationLetter; 6] = [
 
 /// The period of the OperatingMode.
 pub fn period_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
-        OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
-    }
+    mode.properties().period_ms
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -812,10 +807,6 @@ impl Band {
 
     /// The audio of a period with these signals, for `put_audio`.
     pub fn audio(mode: OperatingMode, signals: &[Signal], seed: u64) -> PeriodAudio {
-        let mode = match mode {
-            OperatingMode::Ft8 => wsjt_rust_receive::OperatingMode::Ft8,
-            OperatingMode::Ft4 => wsjt_rust_receive::OperatingMode::Ft4,
-        };
         PeriodAudio {
             samples: signal::period(mode, signals, seed),
             stream: OnceLock::new(),

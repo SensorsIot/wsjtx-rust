@@ -916,9 +916,9 @@ pub fn rst_for(course: &Course, content: &str) -> String {
 
 /// How long the signal of a message is: 79 symbols in FT8; in FT4 103 and the two ramp symbols.
 fn signal_ms(mode: OperatingMode) -> i64 {
-    let (symbols, mode) = match mode {
-        OperatingMode::Ft8 => (79, wsjt_rust_receive::OperatingMode::Ft8),
-        OperatingMode::Ft4 => (105, wsjt_rust_receive::OperatingMode::Ft4),
+    let symbols = match mode {
+        OperatingMode::Ft8 => 79,
+        OperatingMode::Ft4 => 105,
     };
     (symbols * signal::symbol_samples(mode) * 1000 / signal::RATE) as i64
 }

@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::thread;
 
-use wsjt_rust_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
+use wsjt_rust_ui::{browser_page, BUILD_PLACE, INDEX, PAGE_FILES};
 
 use crate::browser::HELPER;
 use crate::port::{accepted, listen};
@@ -27,7 +27,7 @@ pub const TEST_FAKES: &str = include_str!("test_fakes.js");
 
 /// The BrowserPage as the tests load it.
 pub fn test_index() -> String {
-    let index = std::str::from_utf8(INDEX.bytes).expect("the BrowserPage is text");
+    let index = browser_page();
     assert!(
         index.contains(MAIN),
         "the BrowserPage starts by main.mjs alone"

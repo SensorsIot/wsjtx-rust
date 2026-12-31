@@ -17,10 +17,10 @@ use wsjt_rust_radiocontroller::{
     AudioBlock, HaltCause, HaltCauseSeen, HaltTransmitter, SliceAudioValues, StationValues,
 };
 use wsjt_rust_ranking as rk;
-use wsjt_rust_receive::{operating_mode_figures, FreeSlotStatus, PeriodParity, SetRxOffset};
+use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wsjt_rust_settings::{
     builtin_operating_strategies, Activity, AutoKeys, Contest, LeaveMode, OperatingMode,
-    OperatingStrategy, StationLetter, StationRecord,
+    OperatingModeProperties, OperatingStrategy, StationLetter, StationRecord,
 };
 use wsjt_rust_shack::{
     OwnStation, ReceiveSeam, StationHalted, StationQsoSeam, StationReadersSeam, StationSeams,
@@ -64,10 +64,7 @@ fn strategy() -> OperatingStrategy {
 }
 
 pub fn period_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        OperatingMode::Ft8 => operating_mode_figures::FT8_PERIOD_MS,
-        OperatingMode::Ft4 => operating_mode_figures::FT4_PERIOD_MS,
-    }
+    mode.properties().period_ms
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -227,8 +224,8 @@ impl qso::SettingsSeam for Ends {
 }
 
 impl qso::StationSeam for Ends {
-    fn operating_mode(&self) -> OperatingMode {
-        self.read(|v| v.mode)
+    fn operating_mode(&self) -> &'static OperatingModeProperties {
+        self.read(|v| v.mode.properties())
     }
     fn activity_in_force(&self) -> Activity {
         Activity::None

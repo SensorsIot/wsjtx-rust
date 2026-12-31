@@ -1030,7 +1030,7 @@ impl RankedPicture {
                 .collect(),
             activity: activity.to(),
             uncallable: None,
-            mode: mode.to(),
+            mode,
             selected_strategy: selected_strategy.to(),
             band: picture.band.map(String::from),
         };

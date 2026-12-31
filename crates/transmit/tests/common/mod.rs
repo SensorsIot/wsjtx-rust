@@ -209,7 +209,7 @@ fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx:
     let passed = passed.clone();
     let station = move || StationNow {
         callsign: OWN.into(),
-        operating_mode: of_receive(mode),
+        operating_mode: mode,
         activity_in_force: rx::Activity::None,
         transmit_allowed: true,
         auto_on: false,
@@ -228,20 +228,9 @@ fn receive(shack_time: &ShackClock, passed: &Passed, mode: OperatingMode) -> rx:
     around_receive::receive(&shack_time.0, move || passed.now.get(), station)
 }
 
-/// The OperatingMode as receive's crate defines it.
-pub fn of_receive(mode: OperatingMode) -> rx::OperatingMode {
-    match mode {
-        Ft8 => rx::OperatingMode::Ft8,
-        Ft4 => rx::OperatingMode::Ft4,
-    }
-}
-
 /// The length of a period.
 pub fn period_ms(mode: OperatingMode) -> i64 {
-    match mode {
-        Ft8 => rx::operating_mode_figures::FT8_PERIOD_MS,
-        Ft4 => rx::operating_mode_figures::FT4_PERIOD_MS,
-    }
+    mode.properties().period_ms
 }
 
 /// The audio delay after the period start.

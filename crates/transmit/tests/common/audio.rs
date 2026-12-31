@@ -7,7 +7,7 @@ use std::path::Path;
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
-use super::{of_receive, waveform_ms};
+use super::waveform_ms;
 
 /// A file of fixtures/transmit/.
 fn fixture(name: &str) -> Vec<u8> {
@@ -52,7 +52,7 @@ pub fn vector(mode: OperatingMode, text: &str) -> Vector {
 /// The samples at 48 kHz of these tones with tone 0 at this frequency, by receive's waveform
 /// maker.
 pub fn samples_of(mode: OperatingMode, tones: &[u8], tone_zero_hz: f64) -> Vec<f32> {
-    rx::waveform(of_receive(mode), tones, tone_zero_hz, 48_000)
+    rx::waveform(mode, tones, tone_zero_hz, 48_000)
 }
 
 /// Whether two waveforms are the same transmission: the same length, and no sample farther apart

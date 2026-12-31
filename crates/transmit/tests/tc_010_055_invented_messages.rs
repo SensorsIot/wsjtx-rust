@@ -493,7 +493,7 @@ fn lost(period: &Period) -> Vec<(usize, String)> {
         return Vec::new();
     };
     let (mode, activity) = (first.message.mode, first.message.read_under());
-    let samples = period_samples(of_receive(mode));
+    let samples = period_samples(mode);
     let mut mix = Mix::noise(samples, NOISE_STEPS / STEPS, period.noise);
     let level = 0.9 / period.sent.len() as f64;
     let start = audio_delay_ms(mode) as usize * RATE / 1000;
@@ -514,7 +514,7 @@ fn lost(period: &Period) -> Vec<(usize, String)> {
     }
 
     let mut b = receiving::Bench::at_t0(|w| {
-        w.mode = of_receive(mode);
+        w.mode = mode;
         w.activity = activity;
     });
     // The reader has heard each callsign in full before.

@@ -127,7 +127,6 @@ decoding!(b, k);
 macro_rules! of_the_station {
     ($($from:ident, $to:ident;)*) => {$(
         enums! { $from, $to;
-            OperatingMode { Ft8, Ft4 }
             Activity { None, NaVhf, EuVhf, WwDigi, ArrlDigi, FieldDay, Rtty, Hound }
         }
     )*};

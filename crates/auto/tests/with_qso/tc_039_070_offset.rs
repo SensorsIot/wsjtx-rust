@@ -1,6 +1,8 @@
-use wsjt_rust_receive::free_slot_limits::FT8_SIGNAL_HZ;
+use wsjt_rust_settings::OperatingMode;
 
 use crate::bench::*;
+
+const FT8_SIGNAL_HZ: i64 = OperatingMode::Ft8.properties().signal_width_hz;
 
 // Auto must move between unanswered calls and clear an occupied offset without losing the QSO.
 // Proves: TC-039-070

@@ -3,6 +3,7 @@
 //! starts with SNR and HZ, and the Bench gives it its period.
 
 use wsjt_rust_bandpicture::*;
+use wsjt_rust_ranking::{band_picture as rp, qso as rq, RankedMessage};
 
 use super::{HIS, OWN};
 
@@ -210,4 +211,73 @@ pub fn nonstandard(text: &str) -> DecodedMessage {
             roger_word: words.get(2).copied().unwrap_or_default().into(),
         }),
     )
+}
+
+/// A callsign field in the types of ranking.
+fn callsign_of_ranking(field: &CallsignField) -> rp::CallsignField {
+    rp::CallsignField {
+        callsign_kind: match field.callsign_kind {
+            CallsignFieldKind::IsCallsign => rp::CallsignFieldKind::IsCallsign,
+            CallsignFieldKind::IsToken => rp::CallsignFieldKind::IsToken,
+            CallsignFieldKind::IsHash => panic!("no station of a course sends a hash"),
+        },
+        text: field.text.clone(),
+        hash_bits: field.hash_bits,
+        hash_value: field.hash_value,
+    }
+}
+
+/// An exchange in the types of ranking.
+fn exchange_of_ranking(exchange: &QSOExchange) -> rq::QSOExchange {
+    rq::QSOExchange {
+        exchange_kind: match exchange.exchange_kind {
+            QSOExchangeKind::Grid => rq::QSOExchangeKind::Grid,
+            QSOExchangeKind::Report => rq::QSOExchangeKind::Report,
+            QSOExchangeKind::RogerOr73 => rq::QSOExchangeKind::RogerOr73,
+            other => panic!("no station of a course sends {other:?}"),
+        },
+        text_value: exchange.text_value.clone(),
+        numeric_value: exchange.numeric_value,
+    }
+}
+
+/// A standard message of the period that starts then in its RankedList, without a rank.
+pub fn listed(message: &DecodedMessage, period_start_ms: i64) -> RankedMessage {
+    let Some(PayloadFields::Standard(fields)) = &message.fields else {
+        panic!("not a standard message: {message:?}");
+    };
+    let fields = rp::StandardFields {
+        to_callsign: callsign_of_ranking(&fields.to_callsign),
+        from_callsign: callsign_of_ranking(&fields.from_callsign),
+        ack: fields.ack,
+        exchange: exchange_of_ranking(&fields.exchange),
+    };
+    RankedMessage {
+        decoded_message: rp::DecodedMessage {
+            content: message.content.clone(),
+            frequency_hz: message.frequency_hz,
+            period_start_ms,
+            snr_db: message.snr_db,
+            dt_s: message.dt_s,
+            a_priori: message.a_priori,
+            low_confidence: message.low_confidence,
+            family: Some(rp::MessageFamily::Standard),
+            fields: Some(rp::PayloadFields::Standard(fields)),
+            message_number: message.message_number,
+            for_rx_frequency: message.for_rx_frequency,
+        },
+        dxpedition_addressee: None,
+        rank: None,
+        result_kind: None,
+        grey: false,
+        why: None,
+        contest_result: None,
+        dxcc_entity: None,
+        grid_distance: None,
+        grid_square: None,
+        flags: Vec::new(),
+        callsign_standing: None,
+        highlight: None,
+        highlight_class: None,
+    }
 }
