@@ -56,6 +56,7 @@ pub enum X {
     SetOutputPower,
     ReadMeter,
     ReadAttenuator,
+    SetAttenuator,
     ReadPreamp,
 }
 
@@ -81,6 +82,7 @@ pub fn kind(exchange: &HamlibExchange) -> X {
         HamlibExchange::SetOutputPower(_) => X::SetOutputPower,
         HamlibExchange::ReadMeter(_) => X::ReadMeter,
         HamlibExchange::ReadAttenuator => X::ReadAttenuator,
+        HamlibExchange::SetAttenuator(_) => X::SetAttenuator,
         HamlibExchange::ReadPreamp => X::ReadPreamp,
     }
 }
@@ -138,7 +140,7 @@ pub struct Radio {
     pub alc: Option<f64>,
     /// The meter of the SWR on Hamlib's scale; none: the radio refuses to give it.
     pub swr: Option<f64>,
-    /// The attenuator in dB and the number of the preamp, as switched at the radio; 0 is off.
+    /// The attenuator in dB and the number of the preamp the radio has; 0 is off.
     pub attenuator_db: i64,
     pub preamp: i64,
     /// The serial ports that cannot be opened, though the PC may list them.
@@ -205,6 +207,7 @@ pub fn capabilities() -> RigCapabilities {
         rx_range_lists: [rx, Vec::new()],
         tx_range_lists: [tx, Vec::new()],
         ptt_mic_and_data: true,
+        smallest_attenuator_db: Some(20),
     }
 }
 
@@ -393,6 +396,7 @@ impl Radio {
             HamlibExchange::Release => self.transmitting = false,
             HamlibExchange::SetVox(vox) => self.vox = *vox,
             HamlibExchange::SetOutputPower(power) => self.output_power = *power,
+            HamlibExchange::SetAttenuator(db) => self.attenuator_db = *db,
             _ => {}
         }
     }

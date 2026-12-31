@@ -53,7 +53,7 @@ use wsjt_rust_radiocontroller::{
     HamlibExchange, HamlibRig, HamlibSeam, LevelResult, LevelWarning, Meter, NativeBuffer,
     NativeFormat, PcSerialPort, RadioAbility, RadioLinkLine, RadioMode, RadioNotReady,
     RegisteredRig, RigCapabilities, RigModel, SampleEncoding, SerialPortsSeam,
-    SerialPortsUnreadable, Sideband,
+    SerialPortsUnreadable, SetAttenuator, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::RankedMessage;
@@ -371,7 +371,7 @@ pub struct Cat {
     /// The meter of the ALC, and that of the output power on Hamlib's scale.
     pub alc: Alc,
     pub po: f64,
-    /// The attenuator in dB and the number of the preamp, as switched at the radio; 0 is off.
+    /// The attenuator in dB and the number of the preamp the radio has; 0 is off.
     pub attenuator_db: i64,
     pub preamp: i64,
     /// It answers no exchange after the opening: the link is missing.
@@ -482,6 +482,7 @@ pub fn capabilities() -> RigCapabilities {
         rx_range_lists: [rx, Vec::new()],
         tx_range_lists: [tx, Vec::new()],
         ptt_mic_and_data: true,
+        smallest_attenuator_db: Some(20),
     }
 }
 
@@ -584,6 +585,7 @@ impl CatRadio {
             HamlibExchange::Release => cat.transmitting = false,
             HamlibExchange::SetVox(vox) => cat.vox = *vox,
             HamlibExchange::SetOutputPower(power) => cat.output_power = *power,
+            HamlibExchange::SetAttenuator(db) => cat.attenuator_db = *db,
             HamlibExchange::Close => cat.open = false,
             _ => {}
         }
@@ -3668,6 +3670,14 @@ impl TestProgram {
         }
     }
 
+    /// The attenuator the page shows, in dB; none where the radio does not tell it.
+    pub fn attenuator_shown(&self, letter: StationLetter) -> Option<i64> {
+        match self.station_value(letter, StationValueName::ActualAttenuatorDb) {
+            Some(StationValue::ActualAttenuatorDb(db)) => db,
+            _ => None,
+        }
+    }
+
     pub fn halt_cause(&self, letter: StationLetter) -> Option<HaltCause> {
         match self.station_value(letter, StationValueName::EmergencyHaltCause) {
             Some(StationValue::EmergencyHaltCause(cause)) => cause,
@@ -4287,6 +4297,10 @@ impl TestProgram {
             dial_frequency_hz: None,
         };
         self.station_act(letter, StationAct::ChooseBand(choose))
+    }
+
+    pub fn set_attenuator(&self, letter: StationLetter, on: bool) -> ActAnswer {
+        self.station_act(letter, StationAct::SetAttenuator(SetAttenuator { on }))
     }
 
     /// The contests the settings hold, once they are shown.

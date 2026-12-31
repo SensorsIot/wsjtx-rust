@@ -1,11 +1,12 @@
-//! TC-008-012: the attenuator and the preamp as they are switched at the radio, and a radio that does
-//! not tell them ('CL-008-22', 'CL-008-06', 'CL-008-21').
+//! TC-008-012: the attenuator and the preamp as the radio has them, a radio that does not tell them,
+//! and a request for the attenuator that is not carried out ('CL-008-22', 'CL-008-23', 'CL-008-06',
+//! 'CL-008-21').
 
 mod common;
 
 use common::radio::{Does, X};
-use common::{Event, Setup, World, A};
-use wsjt_rust_radiocontroller::{ExchangeFailure, HamlibAnswer};
+use common::{Event, Setup, World, A, DIAL_40M_FT8};
+use wsjt_rust_radiocontroller::{AttenuatorRefusal, ExchangeFailure, HamlibAnswer};
 use wsjt_rust_transmit::TransmitterUse::ForMessage;
 
 /// The longest a change at the radio takes to show.
@@ -162,6 +163,93 @@ fn a_radio_switched_off_at_such_a_question_loses_its_link() {
         let what = format!("the link missing after {question:?}");
         w.until(&what, 10_000, World::link_missing);
     }
+}
+
+/// Presses "on" at a radio that has it off and does not carry it out: the operator is told, and
+/// nothing else changes. Gives how many commands went to the radio.
+#[track_caller]
+fn not_taken(w: &mut World, what: &str) -> usize {
+    let mark = w.mark();
+    w.set_attenuator(A, true);
+    w.until(&format!("{what}: told"), 10_000, |w| {
+        w.slice(A).attenuator_refusal.is_some()
+    });
+    w.run_ms(10_000);
+    let slice = w.slice(A);
+    let refusal = Some(AttenuatorRefusal::NotTaken);
+    assert_eq!(slice.attenuator_refusal, refusal, "{what}");
+    assert_eq!(slice.actual_attenuator_db, Some(0), "{what}");
+    assert!(!slice.value_not_set_back, "{what}");
+    assert_eq!(w.count(mark, X::Close), 0, "{what}: the link stays");
+    assert_eq!(w.not_ready(), [], "{what}");
+    assert_eq!(w.halt_causes(mark), [], "{what}");
+    w.count(mark, X::SetAttenuator)
+}
+
+// A press the radio does not carry out must be told to the operator, or he takes strong signals for
+// dampened that are not; and it must not cost the link, for a comfort is not worth a QSO.
+// Proves: TC-008-012
+#[test]
+fn a_press_the_radio_does_not_carry_out_is_told_and_the_link_stays() {
+    let not_carried_out = [
+        Does::Fails(ExchangeFailure::Rejected),
+        Does::Fails(ExchangeFailure::Unavailable),
+        Does::NoAnswer,
+        Does::TakesOnly,
+    ];
+    for does in not_carried_out {
+        let mut w = World::linked(Setup::cat().direct());
+        followed(&mut w, 0, 0);
+        w.radio.once(X::SetAttenuator, does.clone());
+        let what = format!("{does:?}");
+        assert_eq!(not_taken(&mut w, &what), 1, "{what}: asked once");
+
+        w.set_attenuator(A, true);
+        w.until("on at the next press", FOLLOWS_MS, |w| {
+            values(w).0 == Some(20)
+        });
+        w.run_ms(1000);
+        assert_eq!(w.slice(A).attenuator_refusal, None, "{what}: carried out");
+    }
+
+    let mut w = World::new(Setup::cat().direct());
+    w.radio
+        .set(|r| r.capabilities.smallest_attenuator_db = None);
+    w.link();
+    followed(&mut w, 0, 0);
+    let what = "a model without an attenuator";
+    assert_eq!(not_taken(&mut w, what), 0, "{what}: nothing is sent");
+}
+
+// A press the link did not carry out must be told and forgotten: carried out on a later link, it
+// would switch the radio at a moment when nobody asked for it.
+// Proves: TC-008-012
+#[test]
+fn a_press_without_a_link_or_waiting_at_its_loss_is_told_and_never_carried_out_later() {
+    let no_link = Some(AttenuatorRefusal::NoLink);
+    let mut w = World::linked(Setup::cat().direct());
+    followed(&mut w, 0, 0);
+    w.keyed_for(A, ForMessage);
+    w.set_attenuator(A, true);
+    w.run_ms(500);
+    assert_eq!(w.slice(A).attenuator_refusal, None, "the press waits");
+    let port_failed = Does::Fails(ExchangeFailure::PortFailed);
+    w.radio.once(X::Release, port_failed);
+    w.release(A, false);
+    w.until("the link missing", 10_000, World::link_missing);
+    assert_eq!(w.slice(A).attenuator_refusal, no_link, "the link is lost");
+
+    w.set_attenuator(A, true);
+    assert_eq!(w.slice(A).attenuator_refusal, no_link, "there is no link");
+
+    w.until("the link back", 30_000, |w| !w.link_missing());
+    w.choose_band(A, "40m");
+    w.until("the change of band", 10_000, |w| {
+        w.slice(A).actual_dial_frequency_hz == Some(DIAL_40M_FT8)
+    });
+    w.run_ms(10_000);
+    assert_eq!(values(&w).0, Some(0));
+    assert_eq!(w.count(0, X::SetAttenuator), 0, "never sent");
 }
 
 // A port that fails or a call that is stuck at such a question must cost the link like at any other
