@@ -1342,7 +1342,8 @@ package WsjtRustSettings {
             doc /* 1 to 20. */
         }
         attribute retryMinutes : Integer {
-            doc /* The length of a RetryPause, 1 to 120. */
+            doc /* 1 to 120: the minutes set for a RetryPause. No rule uses them; its length stands
+                   in 'FR-064'. */
         }
         attribute cqQuietPeriods : Integer {
             doc /* 0 to 40. */

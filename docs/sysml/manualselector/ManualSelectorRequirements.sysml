@@ -49,6 +49,8 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustStationRequirements::'CL-081-01';
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
                 subject :>> ranking = station.ranking; }
         }

@@ -127,6 +127,8 @@ package WsjtRustAutoRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-03' {
                 subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-15' {
+                subject :>> ranking = station.ranking; }
             verify WsjtRustShackLogRequirements::'CL-085-03' {
                 subject :>> shackLog = (station.that as WsjtRustShack::Shack).shackLog; }
         }

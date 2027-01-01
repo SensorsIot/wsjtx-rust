@@ -12,18 +12,22 @@ package WsjtRustRankingRules {
              1 Calls CQ: it sends a CQ that we may answer.
              2 Finishing: it ends its QSO with RR73 or 73, and "Treat 73 as CQ" (treat73AsCQ) is
              on.
-             3 Wait: all others, such as those in a QSO with someone else.
+             3 Wait: we halted it or gave it up less than 10 minutes ago, and all others, such as
+             those in a QSO with someone else.
              4 Worked before: worked on this band in this OperatingMode, but not confirmed; in a
              Contest: a duplicate QSO.
              5 Confirmed: worked on this band in this OperatingMode, and confirmed.
              6 Not suitable: below "Minimum SNR (dB)" (minimumSnrDb), its CQ is meant for someone
              else, or the band does not count for the Contest.
-             7 Ignored: on the ignoreList, or we cannot call it. */
+             7 Ignored: its callsign or its DXCCEntity is on the ignoreList, or we cannot call
+             it. */
         require WsjtRustRankingRequirements::'CL-097-02' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustQSORequirements::'CL-010-55' { in :>> qso = shack.stations.qso; }
+        require WsjtRustRankingRequirements::'CL-097-15' {
+            in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-39' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
@@ -114,7 +118,8 @@ package WsjtRustRankingRules {
 
     requirement <'FR-071'> 'Criteria: what New on Band means' {
         subject shack : WsjtRustShack::Shack;
-        doc /* "New ... on Band" MUST mean: not worked on this band in the current OperatingMode. */
+        doc /* "New ... on Band" MUST mean: not worked on this band in the current OperatingMode.
+             In a Contest the OperatingMode does not count. */
         require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }

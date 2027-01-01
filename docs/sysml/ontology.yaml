@@ -433,7 +433,7 @@ Ranking:
   is: "The station's assessment of decoded messages as opportunities for a QSO."
   for: "Band Activity and Auto share one order of preference."
   limits: "The rules of the ranking say what the order is."
-  has: [RankedMessage, RankingClass]
+  has: [RankedMessage, RankingClass, RetryPause]
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"
 
@@ -848,9 +848,11 @@ RankingClass:
 
 RetryPause:
   group: value
-  is: "The interval of retryMinutes after a QSO with a station on a given band and OperatingMode."
-  for: "The value has one name in the settings and on the display."
-  limits: "No rule of the ranking or of the QSO uses it."
+  is: "The time for which an OtherStation halted or given up waits on a given band and in a given
+    OperatingMode."
+  for: "Other stations have a chance before another attempt."
+  limits: "The rules of the ranking say how long it lasts. It does not hold back a WaitingCaller,
+    which the station does not become by a mere repeat while it lasts."
   not: [WorkedBefore]
   source: "ours"
 
@@ -879,7 +881,8 @@ OperatorAlert:
 
 ignoreList:
   group: value
-  is: "One station's callsigns and patterns that the operator ignores for the current run."
+  is: "One station's callsigns, patterns and DXCCEntities that the operator ignores for the current
+    run."
   for: "The operator can leave unwanted stations out of Auto's choices."
   not: [wantedList]
   source: "ours"

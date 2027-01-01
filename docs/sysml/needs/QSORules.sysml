@@ -73,7 +73,7 @@ package WsjtRustQSORules {
     requirement <'FR-047'> 'Who is called: CQ when nobody is in the classes 0 to 2' {
         subject shack : WsjtRustShack::Shack;
         doc /* Otherwise, when 'FR-046' gives nobody to call, Auto MUST call CQ if "CQ when idle"
-             (cqWhenIdle) is on. */
+             (cqWhenIdle) is on and the band counts for the Contest. */
         require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }

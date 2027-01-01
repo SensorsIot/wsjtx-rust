@@ -45,10 +45,11 @@ package WsjtRustRanking {
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1] {
             doc /* The QSO gives the current station so ranking can recognise the end of a QSO
-                   ('CL-039-02'). */
+                   ('CL-039-02', 'CL-097-15'). */
         }
         attribute left : Leaving[0..1] {
-            doc /* The QSO gives the station it gave up last and the reason. */
+            doc /* The QSO gives the station it gave up last and the reason, which decides whether a
+                   RetryPause starts ('CL-097-15'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
@@ -64,7 +65,7 @@ package WsjtRustRanking {
             doc /* The station's entries in order of addition for this run. */
         }
         attribute retryPauses : RetryPause[0..*] {
-            doc /* The current pauses, which the controls read. */
+            doc /* The running pauses, which the controls read ('CL-097-15'). */
         }
         attribute ownContinent : Continent[0..1] {
             doc /* Absent while unknown. */
@@ -188,8 +189,8 @@ package WsjtRustRanking {
     }
 
     attribute def RetryPause {
-        doc /* The end time is in UTC milliseconds. The band is absent if unknown at the end of
-               the QSO. */
+        doc /* The wait of an OtherStation halted or given up ('CL-097-15'). The end time is in UTC
+               milliseconds. The band is absent if unknown at the end of the QSO. */
         attribute otherCallsign : String;
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
@@ -300,10 +301,12 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry fails the WantedEntry pattern rules or the ignore list is
-               full. */
+        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or the
+               ignore list is full. */
         enum autoIsOn;
-        enum invalidEntry;
+        enum invalidEntry {
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
+        }
         enum ignoreListFull;
     }
 

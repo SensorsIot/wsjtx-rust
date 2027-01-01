@@ -68,7 +68,10 @@ package WsjtRustQSORequirements {
              He leaves when his answer goes on the air, when he sends 73 or a message to another
              station, a CQ being none, and at a change of band or OperatingMode.
              Once a station is given up at the CallLimit ('CL-010-45') or HaltQSO ends his QSO, no
-             message from before that end makes him wait. One he sends from then on does. */
+             message from before that end makes him wait. During the RetryPause of 'CL-097-15'
+             neither does one that asks for no other answer than his last one to the shack before
+             that end, if any. This is over earlier when he is called again and at a change of band
+             or OperatingMode. After it only a message he sends from then on can make him wait. */
         require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

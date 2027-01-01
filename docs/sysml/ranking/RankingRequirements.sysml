@@ -40,6 +40,7 @@ package WsjtRustRankingRequirements {
         doc /* Ranking MUST find the class of each sender by 'FR-064' and 'FR-065', under an
              operating strategy and a contest alike, and give it with the reason that decided it
              (rankingClass, why).
+             A contest has no treat73AsCQ; under it ranking takes "Treat 73 as CQ" as on.
              Outside the Hound the shack cannot call the sender of a DXpedition message nor one
              whose callsign the QSO cannot call under the activity in force. The station's own
              message has no class. */
@@ -48,12 +49,27 @@ package WsjtRustRankingRequirements {
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
         require 'CL-010-13' { in :>> ranking = ranking; }
+        require 'CL-097-15' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
         subject ranking : WsjtRustRanking::Ranking;
         objective { verify 'CL-097-02'; verify 'CL-063-04'; }
+    }
+
+    requirement <'CL-097-15'> 'How long an OtherStation halted or given up waits' {
+        subject ranking : WsjtRustRanking::Ranking;
+        doc /* For class 3 of 'FR-064' ranking MUST count the time since an OtherStation was halted
+             or given up as a RetryPause, from the newest period known when HaltQSO ends its QSO or
+             the QSO gives it up at the CallLimit ('CL-010-45'), on the QSO's band and in its
+             OperatingMode. The RetryPause ends when that time is over or a new QSO with that
+             station begins. An unknown band matches only an unknown band.
+             No other end of a QSO starts one. A station left with the reason worksAnother gets
+             none: it is in class 3 only as one in a QSO with someone else, and in class 1 or 2 as
+             soon as it is free.
+             Ranking gives the running pauses with their end times in retryPauses. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-03'> 'The RankedMessages sorted by the criteria' {
@@ -193,9 +209,9 @@ package WsjtRustRankingRequirements {
     requirement <'CL-042-09'> 'An ignored station recognized' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* For class 7 of 'FR-064' ranking MUST take a sender as on the ignoreList when its
-             whole callsign matches an entry. The reason identifies the ignored callsign and, for a
-             pattern, the matching entry. */
-        @BuildStatus { build = BuildProgress::built; }
+             whole callsign matches an entry or its DXCCEntity is one. The reason names the ignored
+             callsign or DXCCEntity and, for a pattern, the matching entry. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
@@ -274,11 +290,12 @@ package WsjtRustRankingRequirements {
         }
     }
 
-    verification <'TC-097-032'> 'The waiting callers in each list' {
+    verification <'TC-097-032'> 'The waiting callers in each list, and how long a station left waits' {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
             verify 'CL-039-40';
             verify 'CL-039-02';
+            verify 'CL-097-15';
         }
     }
 
