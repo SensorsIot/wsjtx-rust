@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{has_entry_form, views, EndedQSO, Withheld};
+use crate::callsign::{has_entry_form, views};
 use crate::evaluate::{
     first_of_two, highlight, is_same_message, Entry, Evaluation, Inputs, Selection,
 };
@@ -46,7 +46,7 @@ struct Kept {
     /// The drops before the message was kept.
     drops: u64,
     /// Its RankedMessages by its latest evaluation, alone or in a RankedList, in the order given by
-    /// themselves and with the rank, which says what is worth a call.
+    /// themselves and with the contest result, by which a new Multiplier is highlighted.
     latest: Vec<RankedMessage>,
 }
 
@@ -78,9 +78,8 @@ pub struct Ranking {
     active_qso: Option<ActiveQSO>,
     /// The band known last.
     band: Option<String>,
-    /// The latest ended QSO of each station, band and OperatingMode, as long as his rank is withheld
-    /// after it.
-    ended_qsos: Vec<EndedQSO>,
+    /// Ranking::retryPauses, in the order in which they began; at most one of a station.
+    retry_pauses: Vec<RetryPause>,
     /// Of each callsign, as it was sent, the grid square of its newest message with a grid locator
     /// ('CL-055-02').
     last_grid_squares: HashMap<String, String>,
@@ -116,7 +115,7 @@ impl Ranking {
             alerted: HashMap::new(),
             active_qso: None,
             band,
-            ended_qsos: Vec::new(),
+            retry_pauses: Vec::new(),
             last_grid_squares: HashMap::new(),
             newest_period_ms: None,
             latest_period: None,
@@ -170,20 +169,10 @@ impl Ranking {
         let start_ms = period_decoded.period_start_ms;
         self.follow_periods(start_ms);
         self.latest_period = Some((period_decoded, self.drops));
-        self.end_withholding(start_ms);
+        self.retry_pauses.retain(|pause| pause.end_ms > start_ms);
         self.give_latest_period();
         self.kept
             .retain(|k| k.message.message_number >= period_decoded.first_number);
-    }
-
-    /// Drops each ended QSO whose station has his rank withheld no more, by the messages of the
-    /// latest PeriodDecoded.
-    fn end_withholding(&mut self, period_start_ms: i64) {
-        let mut ended_qsos = std::mem::take(&mut self.ended_qsos);
-        let my_call = self.my_call();
-        let period: Vec<&DecodedMessage> = self.span().map(|kept| &kept.message).collect();
-        ended_qsos.retain(|ended| !ended.is_over(period_start_ms, &period, &my_call));
-        self.ended_qsos = ended_qsos;
     }
 
     fn my_call(&self) -> String {
@@ -319,11 +308,11 @@ impl Ranking {
         let ended = self.active_qso.take();
         let has_ended = ended.is_some();
         if let Some(ended) = ended {
-            self.withhold_rank(ended);
+            self.begin_retry_pause(ended);
         }
         if let Some(other_callsign) = other {
-            self.ended_qsos
-                .retain(|ended| ended.other_callsign != other_callsign);
+            self.retry_pauses
+                .retain(|pause| pause.other_callsign != other_callsign);
             self.active_qso = Some(ActiveQSO {
                 other_callsign,
                 band: self.seams.station.band(),
@@ -335,36 +324,26 @@ impl Ranking {
         }
     }
 
-    /// Withholds the rank of the station of a QSO that has ended ('CL-097-15').
-    fn withhold_rank(&mut self, qso: ActiveQSO) {
+    /// Starts the RetryPause of the station of a QSO that HaltQSO or the CallLimit has ended
+    /// ('CL-097-15').
+    fn begin_retry_pause(&mut self, qso: ActiveQSO) {
         // Before the first period no QSO with a station can have begun.
         let Some(newest_period_ms) = self.newest_period_ms else {
             return;
         };
-        let works_another = self.seams.station.left().is_some_and(|left| {
-            left.leave_reason == LeaveReason::WorksAnother
-                && left
-                    .other_callsign
-                    .trim()
-                    .eq_ignore_ascii_case(&qso.other_callsign)
+        let is_to_wait = self.seams.station.left().is_some_and(|left| {
+            let other = left.other_callsign.trim();
+            left.leave_reason != LeaveReason::WorksAnother
+                && other.eq_ignore_ascii_case(&qso.other_callsign)
         });
-        let withheld = if works_another {
-            Withheld::UntilFree
-        } else {
-            let retry_minutes = self.selection().auto_keys().retry_minutes;
-            Withheld::UntilMs(newest_period_ms + i64::from(retry_minutes) * MS_PER_MINUTE)
-        };
-        self.ended_qsos.retain(|ended| {
-            ended.other_callsign != qso.other_callsign
-                || ended.band != qso.band
-                || ended.operating_mode != qso.mode
-        });
-        self.ended_qsos.push(EndedQSO {
+        if !is_to_wait {
+            return;
+        }
+        self.retry_pauses.push(RetryPause {
             other_callsign: qso.other_callsign,
             band: qso.band,
             operating_mode: qso.mode,
-            withheld,
-            newest_period_ms,
+            end_ms: newest_period_ms + RankingLimits::RETRY_PAUSE_MINUTES * MS_PER_MINUTE,
         });
     }
 
@@ -442,7 +421,7 @@ impl Ranking {
 
     /// Ranking::retryPauses, in the order in which they began.
     pub fn retry_pauses(&self) -> Vec<RetryPause> {
-        self.ended_qsos.iter().filter_map(EndedQSO::pause).collect()
+        self.retry_pauses.clone()
     }
 
     pub fn own_continent(&self) -> Option<Continent> {
@@ -477,8 +456,7 @@ impl Ranking {
             ignore: self.ignore_list.clone(),
             activity: station.activity_in_force(),
             waiting_callers: station.waiting_callers(),
-            station_logged_last: station.station_logged_last(),
-            ended_qsos: self.ended_qsos.clone(),
+            retry_pauses: self.retry_pauses.clone(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
@@ -563,7 +541,7 @@ impl Ranking {
         if let Some((list, _)) = self.rank_latest_period() {
             self.give_ranked_list(list);
         }
-        // Every kept message is given again here, so none for its grey or its highlight alone.
+        // Every kept message is given again here, so none for what of it has changed alone.
         self.give_facts_again();
     }
 
@@ -608,8 +586,8 @@ impl Ranking {
             .filter(move |k| in_span(period, k.drops, k.message.message_number))
     }
 
-    /// The latest PeriodDecoded evaluated: its RankedList, and the RankedMessages whose grey, the
-    /// why of it or the highlight is another than given last by themselves. None before the first
+    /// The latest PeriodDecoded evaluated: its RankedList, and the RankedMessages whose class, grey,
+    /// the why of it or the highlight is another than given last by themselves. None before the first
     /// PeriodDecoded. The callers of earlier periods stand in the list too ('CL-039-40').
     fn rank_latest_period(&mut self) -> Option<(RankedList, Vec<RankedMessage>)> {
         let (period, _) = self.latest_period?;
@@ -664,7 +642,8 @@ impl Ranking {
     }
 
     /// The kept messages of an evaluation have it as their latest. Gives those of their
-    /// RankedMessages whose grey, its why or the highlight is another than by the evaluation before.
+    /// RankedMessages whose class, grey, its why or the highlight is another than by the evaluation
+    /// before.
     fn keep_latest(&mut self, entries: &[Entry], my_call: &str) -> Vec<RankedMessage> {
         // Each source numbers its messages from 0, and a list has callers of earlier ones.
         let key = |message: &DecodedMessage| (message.period_start_ms, message.message_number);
@@ -687,6 +666,7 @@ impl Ranking {
                 let is_as_before = |ranked: &&RankedMessage| {
                     before.iter().any(|b| {
                         b.dxpedition_addressee == ranked.dxpedition_addressee
+                            && b.ranking_class == ranked.ranking_class
                             && (b.grey, why_given(b)) == (ranked.grey, why_given(ranked))
                             && b.highlight == ranked.highlight
                             && b.highlight_class == ranked.highlight_class
@@ -777,7 +757,6 @@ impl Ranking {
             }
             Some(OperatorAlertSound::OldPhone)
         } else {
-            rm.rank?;
             let kind = rm.result_kind?;
             let alerts = match (selection, kind) {
                 (Selection::Strategy(_), RankingResultKind::Candidate) => true,

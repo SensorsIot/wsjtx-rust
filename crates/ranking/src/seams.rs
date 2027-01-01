@@ -5,7 +5,7 @@ use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
     OperatingStrategy,
 };
-use crate::shack_log::{ShackLogRecord, StationLoggedLast};
+use crate::shack_log::ShackLogRecord;
 use crate::types::{RankedList, RankedMessage};
 
 /// Ranking::settingsPort (~WsjtRustSettings::SettingsPort), connection rankingSettings.
@@ -69,8 +69,6 @@ pub trait StationSeam {
     fn activity_in_force(&self) -> Activity;
     /// Ranking::waitingCallers, as they are now.
     fn waiting_callers(&self) -> Vec<WaitingCaller>;
-    /// Ranking::stationLoggedLast. Ranking reads it when it evaluates and is told of no change.
-    fn station_logged_last(&self) -> Option<StationLoggedLast>;
     /// Whether the QSO's messages can go to a station of this callsign, in capitals, under
     /// activityInForce ('CL-097-02'). The rule is the QSO's, whose crate ranking cannot name.
     fn callsign_callable(&self, other_callsign: &str) -> bool;

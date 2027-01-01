@@ -17,8 +17,8 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
     DisplayedDXCCEntity, GridDistance, NotWorkedBeforeFlag, OperatorAlertEntry, RankedList,
-    RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind, RetryPause,
-    WorkedBeforeResult,
+    RankedMessage, RankingClass, RankingRefusalReason, RankingRefused, RankingResultKind,
+    RetryPause, WorkedBeforeResult,
 };
 use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, SpectrumRow,
@@ -470,6 +470,7 @@ choice!(LeaveReason {
     Repetitions,
     TxChangesUsed,
     WorksAnother,
+    HaltQsoGiven,
 });
 item!(RetryPause {
     other_callsign,
@@ -646,6 +647,7 @@ decoded_message!(ranked, RankedExchange, RankedExchangeKind);
 item!(RankedMessage {
     decoded_message,
     dxpedition_addressee,
+    ranking_class,
     rank,
     result_kind,
     grey,
@@ -659,6 +661,12 @@ item!(RankedMessage {
     highlight,
     highlight_class,
 });
+/// By its number, as 'FR-064' counts the classes.
+impl OnLink for RankingClass {
+    fn json(&self) -> Json {
+        (*self as i64).json()
+    }
+}
 choice!(DXpeditionAddressee {
     FirstCallsign,
     SecondCallsign
@@ -775,6 +783,7 @@ pub(super) fn ranked_list(list: &RankedList, source: Option<u64>, sources: &[u64
         object!(
             message_number: ranked.decoded_message.message_number,
             dxpedition_addressee: ranked.dxpedition_addressee,
+            ranking_class: ranked.ranking_class,
             rank: ranked.rank,
             result_kind: ranked.result_kind,
             grey: ranked.grey,

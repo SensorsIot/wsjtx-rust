@@ -5,9 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::callsign::prefix_key;
 use crate::country::{CountryIndex, US_STATE_ENTITIES};
-use crate::settings::{
-    Continent, OperatingMode, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedSince,
-};
+use crate::settings::{Continent, OperatingMode, WindowKind, WorkedSince};
 use crate::shack_log::ShackLogRecord;
 use crate::types::WorkedBeforeResult;
 
@@ -28,7 +26,17 @@ impl Standing {
     }
 }
 
-/// A key of a WorkedBeforeThing.
+/// Where a QSO counts for a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyScope {
+    Ever,
+    /// On the band, in any OperatingMode.
+    Band,
+    /// On the band in the OperatingMode.
+    BandAndMode,
+}
+
+/// What of a station a QSO with him is logged for.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Key {
     Callsign(String),
@@ -187,33 +195,22 @@ impl WorkedSet {
             .copied()
     }
 
-    /// Whether not WorkedBefore is true for a key in a scope by a basis ('CL-042-01'); false
-    /// in a band scope while the band is unknown.
-    pub(crate) fn not_worked_before(
+    /// The standing of a key in a scope ('CL-042-01'); none on a band while the band is unknown.
+    pub(crate) fn standing(
         &self,
-        key: Key,
-        scope: WorkedBeforeScope,
-        basis: WorkedBeforeBasis,
+        key: &Key,
+        scope: KeyScope,
         band: Option<&str>,
         mode: OperatingMode,
-    ) -> bool {
-        let standing = match (scope, band) {
-            (WorkedBeforeScope::Ever, _) => {
-                let ever = self.keys.get(&key).map(|key| self.ever[*key]);
+    ) -> Option<Standing> {
+        Some(match scope {
+            KeyScope::Ever => {
+                let ever = self.keys.get(key).map(|key| self.ever[*key]);
                 ever.unwrap_or_default()
             }
-            (WorkedBeforeScope::ThisBand, Some(b)) => {
-                self.scoped(&key, self.bands.get(b).map(|numbers| numbers.band))
-            }
-            (WorkedBeforeScope::BandOperatingMode, Some(b)) => {
-                self.scoped(&key, self.mode_number(b, mode))
-            }
-            (_, None) => return false,
-        };
-        match basis {
-            WorkedBeforeBasis::NotWorked => !standing.worked,
-            WorkedBeforeBasis::NotConfirmed => !standing.worked || !standing.confirmed,
-        }
+            KeyScope::Band => self.scoped(key, self.bands.get(band?).map(|numbers| numbers.band)),
+            KeyScope::BandAndMode => self.scoped(key, self.mode_number(band?, mode)),
+        })
     }
 
     /// The WorkedBeforeResult of a callsign for a band and an OperatingMode.

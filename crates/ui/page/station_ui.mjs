@@ -377,7 +377,7 @@ export function buildStationUI(place, letter, act, now, page) {
   );
   const haltQso = press(
     "Halt QSO",
-    "Halts this station's QSO. For the strategy's \"Retry after minutes\" its station is called again only if it sends something else or you double-click it. A transmission on the air runs to its end.",
+    "Halts this station's QSO. For 10 minutes its station is called again only if it sends something else or you double-click it. A transmission on the air runs to its end.",
     { "data-act": "halt_qso" },
     () => give("halt_qso", {}),
   );

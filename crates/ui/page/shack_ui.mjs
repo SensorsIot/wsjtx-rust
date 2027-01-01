@@ -31,7 +31,7 @@ import { ERROR_ENTRIES, EXPORT_FILES, filled, megahertz, utc, words } from "./wo
 const LETTERS = Object.freeze(["A", "B", "C", "D", "E", "F"]);
 
 /** WsjtRustSettings::BuiltinOperatingStrategies, Default first. */
-const BUILT_INS = Object.freeze(["Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual", "POTA/SOTA"]);
+const BUILT_INS = Object.freeze(["Default", "New DXCC on Band and Mode", "POTA/SOTA"]);
 
 /** The tabs of the ShackUI's Settings, in their order (ShackSettingsSection). */
 const SECTIONS = Object.freeze([
@@ -101,23 +101,14 @@ const CABRILLO_FIELDS = Object.freeze([
 /** The keys of an operating strategy, in their order, with their labels and their kinds. A key of
  * `contest` counts for a contest too (Contest::rankingKeys). */
 const RANKING_KEYS = Object.freeze([
-  { key: "skip_worked", label: "Skip stations worked on this band and mode", kind: "check?" },
-  {
-    key: "worked_before_thing",
-    label: "Not worked before: what",
-    kind: "many",
-    choices: ["dxcc", "callsign_key", "grid_key", "cq_zone", "itu_zone", "continent", "prefix"],
-  },
-  { key: "worked_before_scope", label: "Not worked before: where", kind: "one?", choices: ["ever", "this_band", "band_operating_mode"] },
-  { key: "worked_before_basis", label: "Not worked before: by", kind: "one?", choices: ["not_worked", "not_confirmed"] },
-  { key: "region", label: "Region", kind: "one?", choices: ["all", "dx", "selected"] },
-  { key: "region_continents", label: "Region's continents", kind: "many", choices: CONTINENTS },
+  { key: "region", label: "Region", kind: "one?", choices: ["all", "dx", "selected"], contest: true },
+  { key: "region_continents", label: "Region's continents", kind: "many", choices: CONTINENTS, contest: true },
   { key: "minimum_snr_db", label: "Minimum SNR (dB)", kind: "number" },
   { key: "worked_since", label: "Worked since", kind: "since" },
   { key: "treat73_as_cq", label: "Treat 73 as CQ", kind: "check?" },
   { key: "dxcc_entities", label: "DXCC entities (JSON)", kind: "json", contest: true },
-  { key: "states", label: "States", kind: "inout", contest: true },
-  { key: "cq_directives", label: "CQ directives", kind: "inout", contest: true },
+  { key: "states", label: "States", kind: "words", contest: true },
+  { key: "cq_directives", label: "CQ directives", kind: "words", contest: true },
   { key: "order", label: "Order", kind: "list", contest: true },
 ]);
 const AUTO_KEYS = Object.freeze([
@@ -130,7 +121,6 @@ const AUTO_KEYS = Object.freeze([
   { key: "move_every_no_psk_spots", label: "Move every, no PSK spots", kind: "number" },
   { key: "cq_when_idle", label: "CQ when idle", kind: "check" },
   { key: "cq_wait_periods", label: "CQ after periods", kind: "number" },
-  { key: "retry_minutes", label: "Retry after minutes", kind: "number" },
   { key: "cq_quiet_periods", label: "CQ pause (periods)", kind: "number" },
   { key: "cq_calls", label: "CQ calls without an answer", kind: "number" },
 ]);
@@ -191,7 +181,7 @@ function entityListOf(text) {
     isObject(one) &&
     ["prefix", "dxcc_entity"].includes(one.kind) &&
     typeof one.value === "string";
-  const isList = isObject(read) && [read.included, read.excluded].every((all) => Array.isArray(all) && all.every(isEntry));
+  const isList = isObject(read) && Array.isArray(read.included) && read.included.every(isEntry);
   return isList ? read : null;
 }
 
@@ -2504,21 +2494,14 @@ export function buildShackUI(place, act, now, orders) {
         case "list":
           control = textField(line("40"), path, (all) => (all ?? []).join(" "), (text) => ({ next: wordsOf(text) }));
           break;
-        case "inout": {
-          control = el("span", { class: "inout" });
-          for (const which of ["included", "excluded"]) {
-            const field = line("20");
-            field.setAttribute("aria-label", `${spec.label} ${which}`);
-            const own = () => (given()?.[which] ?? []).join(" ");
-            shows.push(
-              keepField(field, own, (text) => {
-                change(path, { included: [], excluded: [], ...given(), [which]: wordsOf(text).map((one) => one.toUpperCase()) });
-              }),
-            );
-            control.append(el("label", {}, `${which} `, field));
-          }
+        case "words":
+          control = line("20");
+          shows.push(
+            keepField(control, () => (given()?.included ?? []).join(" "), (text) => {
+              change(path, { included: wordsOf(text).map((one) => one.toUpperCase()) });
+            }),
+          );
           break;
-        }
         case "since": {
           control = el("span", { class: "since" });
           const kind = el("select", { "aria-label": "Worked since", "data-setting": `${path}.kind` });
@@ -2537,9 +2520,9 @@ export function buildShackUI(place, act, now, orders) {
         }
         default:
           control = el("textarea", { rows: "3", cols: "40" });
-          textField(control, path, (all) => JSON.stringify(all ?? { included: [], excluded: [] }), (text) => {
+          textField(control, path, (all) => JSON.stringify(all ?? { included: [] }), (text) => {
             const next = entityListOf(text);
-            return next === null ? { fault: "This is no list of DXCC entities: { \"included\": [...], \"excluded\": [...] }" } : { next };
+            return next === null ? { fault: "This is no list of DXCC entities: { \"included\": [...] }" } : { next };
           });
       }
       control.setAttribute("data-setting", path);

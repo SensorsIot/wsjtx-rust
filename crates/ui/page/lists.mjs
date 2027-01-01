@@ -212,8 +212,8 @@ function metOf(shown, list) {
     // A DXpedition message has one row, in the place of the first of its two.
     if (!message || messages.has(message)) continue;
     const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
-    // The place and the reason are the RankedList's, also where that has none ('CL-010-09').
-    const { rank, result_kind, why, ...facts } = message.ranked_messages.find(isSame) ?? {};
+    // The place, the class and the reason are the RankedList's, also where that has none ('CL-010-09').
+    const { ranking_class, rank, result_kind, why, ...facts } = message.ranked_messages.find(isSame) ?? {};
     const { source, ...listed } = own;
     // One with its own source has all its facts in the list.
     messages.set(message, { message, ranked: source === undefined ? { ...facts, ...listed } : listed });
@@ -223,18 +223,22 @@ function metOf(shown, list) {
 
 const isCaller = ({ ranked }) => ranked.result_kind === "calls_own_callsign";
 
-/** The messages of a period with each caller who waits no more among those without a rank. */
+/** Whether Auto may call the station of a message: its class is 0 to 2 ('FR-046'). */
+const mayBeCalled = ({ ranked }) => Number.isFinite(ranked.ranking_class) && ranked.ranking_class <= 2;
+
+/** The messages of a period with each caller who waits no more behind those Auto may call; he keeps his
+ * class and its reason. */
 function withoutLeft(messages, callers) {
   const waiting = new Set(callers.map(({ message }) => message));
   const hasLeft = (met) => isCaller(met) && !waiting.has(met.message);
   if (!messages.some(hasLeft)) return messages;
   const left = messages.filter(hasLeft).map(({ message, ranked }) => {
-    const { rank, result_kind, why, ...facts } = ranked;
-    return { message, ranked: facts };
+    const { rank, result_kind, ...others } = ranked;
+    return { message, ranked: others };
   });
   const others = messages.filter((met) => !hasLeft(met));
-  const isRanked = ({ ranked }) => Number.isFinite(ranked.rank);
-  return [...others.filter(isRanked), ...left, ...others.filter((met) => !isRanked(met))];
+  others.splice(others.findLastIndex(mayBeCalled) + 1, 0, ...left);
+  return others;
 }
 
 /** The latest period erased, by which Erase hides those up to it: every one whose RankedList has

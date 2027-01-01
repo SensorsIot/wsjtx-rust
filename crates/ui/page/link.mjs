@@ -18,9 +18,9 @@
  *   "<source>/<message_number>", each with its ranked_messages: one, or two that differ in
  *   dxpedition_addressee
  * @property {object[]} ranked_lists the RankedLists, the latest last, each with its source; its
- *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
- *   and contest_result, and one of another period or source than the list all its facts and its own
- *   source; hidden is true in one of a period that a change of the band or
+ *   ranked_messages stand for those of `messages`, but carry their own ranking_class, rank,
+ *   result_kind, grey, why and contest_result, and one of another period or source than the list all its
+ *   facts and its own source; hidden is true in one of a period that a change of the band or
  *   OperatingMode has hidden, which then stands alone, else absent
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
  *   as in `messages` or a sent_message; another array from each rx_frequency_emptied on */

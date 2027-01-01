@@ -117,6 +117,8 @@ pub enum LeaveReason {
     TxChangesUsed,
     /// He began with another station.
     WorksAnother,
+    /// HaltQSO ended his QSO.
+    HaltQsoGiven,
 }
 
 /// A QSO or a CQ has ended: what ended it, and whether it was handed to the shack log.

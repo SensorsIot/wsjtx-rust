@@ -1,13 +1,13 @@
 //! What Auto alone reads of a RankedList and of its messages.
 
 use wsjt_rust_qso::ranked_list::{messages_of, sender};
-use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingClass, RankingResultKind};
 
-/// The first RankedMessage of a list, whose station Auto calls, when it has a rank ('CL-039-05').
+/// The first RankedMessage of a list, whose station Auto calls when its class lets it ('CL-039-05').
 pub(crate) fn to_call(list: &RankedList) -> Option<&RankedMessage> {
     list.ranked_messages
         .first()
-        .filter(|first| first.rank.is_some())
+        .filter(|first| first.ranking_class.is_some_and(RankingClass::may_be_called))
 }
 
 /// The same where that station waits for an answer and is another than the QSO's ('CL-039-36').

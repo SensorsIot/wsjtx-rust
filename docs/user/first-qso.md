@@ -16,21 +16,6 @@ does not follow them yet:
   that place.
 
 The [rules of the ranking](../Ranking%20rules.docx) say how the stations are ordered and which of them Auto may call.
-In these points the program does not follow them yet:
-
-- **Left out:** The settings **Region**, **DXCC entities**, **States**, **CQ directives**, **Not worked before** and
-  **Skip stations worked on this band and mode** still leave stations out. They never leave out a station that calls
-  you. With **Not worked before** empty and **Skip stations worked on this band and mode** off, Auto also
-  calls stations you have worked before, except the one logged last.
-- **Contest:** The contests come with an empty **Order**, and their stations are then ordered by new multiplier,
-  points and signal.
-- **Grey:** Only a CQ is shown in grey, whatever the reason why Auto does not call the station.
-- **After a QSO:** Auto does not call the station by itself before the time **Retry after minutes** is over, also when
-  the QSO was completed. The rules know only a wait of 10 minutes, for a station that was halted or given up. A station
-  left because it works another one waits until that contact ends.
-- **Strategies and criteria:** The program comes with "Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual"
-  and "POTA/SOTA", and their criteria are not those of the rules. The criteria CQ directives, DXCC entities, States
-  and Region do not exist yet.
 
 The program writes a QSO into the log without a question. You then see "✓ Logged" with the callsign for a few
 seconds. Where the rules give a QSO no second entry, you see, for example, "W9XYZ is in the log already".
@@ -88,6 +73,12 @@ A station whose last message to you is 73 needs no answer: a double-click on it 
 In **Strategy**, choose how the program selects stations. Then press **Auto**; the button now says **Auto on**. The
 program chooses stations and works one after the other, without you.
 
+Auto calls who calls you first, then stations that send CQ, then stations that end another contact if **Treat 73 as
+CQ** is on or a contest is selected. It calls no station that the strategy does not count as new, that sends below **Minimum SNR** or whose CQ is
+meant for others. A station whose contact is confirmed, or that Auto must not call for another of these reasons, is
+grey in **Band Activity**; one worked and not confirmed yet is not. Point at a line to see the reason. A
+double-click still calls it. With nobody to call, Auto calls CQ if **CQ when idle** is on, and else waits.
+
 While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode and strategy are switched off. Switch Auto
 off to use them.
 
@@ -108,9 +99,24 @@ contests and awards do not allow automatic contacts.
 
 ## Choose the order of the stations
 
+The program comes with three strategies:
+
+| Strategy | Its order |
+| --- | --- |
+| Default | a callsign new on this band, then the farther station, then the stronger signal |
+| New DXCC on Band and Mode | a new DXCC entity, then one new on this band, then the rarer one, then the stronger signal |
+| POTA/SOTA | a callsign new on this band, then a CQ for POTA or SOTA, then the stronger signal |
+
 Each strategy and each contest has the field **Order** on the Settings page. Type the criteria there with a space
 between them, the most important one first. Each can stand once. Where two stations are equal by the first one, the
-next one decides. A contest with an empty **Order** sorts by new multiplier, points and signal.
+next one decides, and at the end the one decoded first. With an empty **Order** the one decoded first comes first.
+
+The criteria that look for something new also say whom Auto calls: a station for which none of them finds anything new
+is not called. Without such a criterion, Auto does not call a station you have worked on this band in the present mode.
+
+A contest comes with the order of its rules: first a new multiplier, where the contest has any, such as a grid field new
+on this band, then the distance as the contest counts it for points, then the stronger signal. In a contest, Auto does
+not call a station whose contact would be a duplicate.
 
 | Type this | What comes first |
 | --- | --- |
@@ -127,20 +133,28 @@ next one decides. A contest with an empty **Order** sorts by new multiplier, poi
 | `distance` | the farther station |
 | `distance_steps3000_km`, `distance_steps500_km` | the farther station; those within the same 3000 km or 500 km are equal |
 | `snr` | the stronger signal |
-| `snr_bucket` | a signal above 0 dB, then one down to -10 dB, then a weaker one |
 | `hears_us` | a station that hears you, by a PSK Reporter spot |
-| `cq` | a CQ, before the end of another contact |
+| `cq_directives` | a CQ for one of the words in **CQ directives**, such as POTA |
+| `dxcc_entities` | a station of one of the **DXCC entities** |
+| `states` | a station in one of the **States** |
+| `region` | a station of the **Region**, such as DX |
+
+The last four take what they look for from the field of the same name. While that field is empty, they change nothing.
+They only order the stations: nobody is left out by them.
 
 "New" means never worked. Add `_band` to a name that begins with `not_worked_before`, such as
 `not_worked_before_grid_field_band`, for what is new on this band in the present mode, FT8 or FT4. In a contest the
 mode does not count, and only the contacts of this contest since you selected it count as worked. A contact that is
 not confirmed counts as worked too. What is not known of a station is not new.
 
+Strategies and contests you have changed in an earlier version keep what they did as far as these criteria allow: what
+left stations out before is now a criterion in their **Order**.
+
 ## Stop
 
 | Button | What it does |
 | --- | --- |
-| **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, or when you double-click it. |
+| **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. For 10 minutes, the halted station is called again only when it sends another message that needs an answer, or when you double-click it. The same holds for a station that the program has called in vain. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
 After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. Until

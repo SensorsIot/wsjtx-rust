@@ -230,8 +230,8 @@ impl SourcedItem {
     ///
     /// A RankedMessage carries its decoded message whole, and a RankedList its PeriodDecoded. A
     /// RankedMessage inside a RankedList is shorter: `message_number`, `dxpedition_addressee`,
-    /// `rank`, `result_kind`, `grey`, `why` and `contest_result`, since ranking gives each
-    /// RankedMessage by itself too. One of another period or source than its list, a caller who
+    /// `ranking_class`, `rank`, `result_kind`, `grey`, `why` and `contest_result`, since ranking
+    /// gives each RankedMessage by itself too. One of another period or source than its list, a caller who
     /// waits since, is whole and has its own `source`: a page may have it no more.
     pub fn json(&self) -> Features {
         let mut item = carried!(

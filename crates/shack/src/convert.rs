@@ -8,7 +8,6 @@ use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso as qso;
 use wsjt_rust_receive as receive;
 use wsjt_rust_settings as settings;
-use wsjt_rust_shacklog as shack_log;
 use wsjt_rust_shacktime as shack_time;
 
 /// The definitions of ranking's neighbours, as ranking writes them.
@@ -17,7 +16,6 @@ mod ranking {
     pub use wsjt_rust_ranking::qso::*;
     pub use wsjt_rust_ranking::receive::*;
     pub use wsjt_rust_ranking::settings::*;
-    pub use wsjt_rust_ranking::shack_log::StationLoggedLast;
 }
 
 /// Gives the value as another crate writes it.
@@ -193,10 +191,8 @@ convert_enum!(settings::DecodeDepth => receive { Fast, Normal, Deep });
 
 convert_struct!(qso::WaitingCaller => ranking { callsign, received_message });
 convert_struct!(qso::Leaving => ranking { other_callsign, leave_reason });
-convert_enum!(qso::LeaveReason => ranking { Repetitions, TxChangesUsed, WorksAnother });
-
-convert_struct!(shack_log::StationLoggedLast => ranking {
-    callsign, band, operating_mode, grid_locator,
+convert_enum!(qso::LeaveReason => ranking {
+    Repetitions, TxChangesUsed, WorksAnother, HaltQsoGiven,
 });
 
 // What ranking reads of the settings.
@@ -217,36 +213,30 @@ convert_enum!(settings::HighlightClass => ranking {
     NotWorkedBeforeCallsignBand, Cq, NewMultiplier,
 });
 convert_struct!(settings::RankingKeys => ranking {
-    skip_worked, worked_before_thing, worked_before_scope, worked_before_basis, region,
-    region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities, states,
+    region, region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities, states,
     cq_directives, order,
 });
-convert_enum!(settings::WorkedBeforeThing => ranking {
-    Dxcc, CallsignKey, GridKey, CqZone, ItuZone, Continent, Prefix,
-});
-convert_enum!(settings::WorkedBeforeScope => ranking { Ever, ThisBand, BandOperatingMode });
-convert_enum!(settings::WorkedBeforeBasis => ranking { NotWorked, NotConfirmed });
 convert_enum!(settings::RegionKind => ranking { All, Dx, Selected });
 convert_enum!(settings::WindowKind => ranking { All, Today, FromTo });
 convert_struct!(settings::WorkedSince => ranking { kind, first_date, last_date });
 convert_enum!(settings::DXCCEntityEntryKind => ranking { Prefix, DxccEntity });
 convert_struct!(settings::DXCCEntityEntry => ranking { kind, value });
-convert_struct!(settings::DXCCEntityList => ranking { included, excluded });
-convert_struct!(settings::USStateFilter => ranking { included, excluded });
-convert_struct!(settings::CQDirectiveList => ranking { included, excluded });
+convert_struct!(settings::DXCCEntityList => ranking { included });
+convert_struct!(settings::USStateList => ranking { included });
+convert_struct!(settings::CQDirectiveList => ranking { included });
 convert_enum!(settings::QSOValueCriterion => ranking {
     MostWanted, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand, NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
     NotWorkedBeforeGridField, NotWorkedBeforeGridFieldBand, NotWorkedBeforeCQZone,
     NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone, NotWorkedBeforeItuZoneBand,
     NotWorkedBeforeContinent, NotWorkedBeforeContinentBand, NotWorkedBeforePrefix,
-    NotWorkedBeforePrefixBand, NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand, SnrBucket, Snr,
-    Distance, DistanceSteps3000Km, DistanceSteps500Km, HearsUs, Cq,
+    NotWorkedBeforePrefixBand, NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand, CqDirectives,
+    DxccEntities, States, Region, Snr, Distance, DistanceSteps3000Km, DistanceSteps500Km, HearsUs,
 });
 convert_struct!(settings::AutoKeys => ranking {
     leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_psk_heard,
-    move_every_psk_not_heard, move_every_no_psk_spots, cq_when_idle, cq_wait_periods, retry_minutes,
-    cq_quiet_periods, cq_calls,
+    move_every_psk_not_heard, move_every_no_psk_spots, cq_when_idle, cq_wait_periods, cq_quiet_periods,
+    cq_calls,
 });
 convert_enum!(settings::LeaveMode => ranking { Calls, Contest });
 convert_enum!(settings::OperatorAlertSound => ranking { OldPhone, Bell, Chime, Beep });

@@ -7,7 +7,7 @@ use crate::part::SourcedItem;
 use crate::port::RankedMessageRef;
 use std::collections::{HashMap, HashSet, VecDeque};
 use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
-use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingClass, RankingResultKind};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
 /// The RankedMessages held before those that nobody can name or show are dropped: more than the two
@@ -471,8 +471,8 @@ fn has_callers_alone(list: &RankedList) -> bool {
 }
 
 /// The latest RankedList of a period; where it came with callers alone, with the other rows of the
-/// one kept before below them, and the source of these. A caller of that one who waits no more
-/// stands among those without a rank ('CL-010-09').
+/// one kept before below them in their order, and the source of these. A caller of that one who waits
+/// no more stands behind those Auto may call, who would else be taken for the first ('CL-010-09').
 fn with_rows_of(before: &SourcedItem, latest: &SourcedItem) -> SourcedItem {
     let mut kept = latest.clone();
     let (StationItem::RankedList(before_list), StationItem::RankedList(list)) =
@@ -499,22 +499,26 @@ fn with_rows_of(before: &SourcedItem, latest: &SourcedItem) -> SourcedItem {
         .zip(&list.ranked_messages)
         .map(|(source, message)| key_in(*source, message))
         .collect();
-    let rows = || {
-        let others = of_period.iter().copied();
-        others.filter(|message| !still_wait.contains(&key_in(source, message)))
+    let (left, mut rows): (Vec<RankedMessage>, Vec<RankedMessage>) = of_period
+        .into_iter()
+        .filter(|message| !still_wait.contains(&key_in(source, message)))
+        .cloned()
+        .partition(is_caller);
+    let may_be_called = |message: &RankedMessage| {
+        let class = message.ranking_class;
+        class.is_some_and(RankingClass::may_be_called)
     };
-    let ranked = rows().filter(|message| message.rank.is_some() && !is_caller(message));
-    let left = rows().filter(|message| is_caller(message));
-    let unranked = rows().filter(|message| message.rank.is_none());
-    list.ranked_messages.extend(ranked.cloned());
-    list.ranked_messages
-        .extend(left.map(|message| RankedMessage {
-            rank: None,
-            result_kind: None,
-            why: None,
-            ..message.clone()
-        }));
-    list.ranked_messages.extend(unranked.cloned());
+    let place = rows
+        .iter()
+        .rposition(may_be_called)
+        .map_or(0, |last| last + 1);
+    let left = left.into_iter().map(|message| RankedMessage {
+        rank: None,
+        result_kind: None,
+        ..message
+    });
+    rows.splice(place..place, left);
+    list.ranked_messages.extend(rows);
     kept.sources.resize(list.ranked_messages.len(), source);
     kept.source = Some(source);
     kept

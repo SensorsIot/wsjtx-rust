@@ -230,6 +230,7 @@ impl QSO {
         self.follow_station();
         self.works_callers = false;
         if self.active.is_some() {
+            self.leave(LeaveReason::HaltQsoGiven);
             self.end(QSOEndCause::HaltQsoGiven, None, None);
         }
     }
@@ -1205,8 +1206,7 @@ impl QSO {
     /// Shuts a station out for the retry pause ('CL-010-55').
     fn exclude(&mut self, callsign: &str) {
         let newest_ms = self.newest_period_ms.unwrap_or_else(|| self.now_ms());
-        let retry_minutes = self.keys().retry_minutes;
-        self.stations.exclude(callsign, newest_ms, retry_minutes);
+        self.stations.exclude(callsign, newest_ms);
     }
 
     fn know_period(&mut self, period_start_ms: i64) {
@@ -1658,15 +1658,20 @@ impl QSO {
 
     /// The QSO gives up its station at the list of a period.
     fn give_up(&mut self, leave_reason: LeaveReason, period_start_ms: i64) {
-        self.left = self.other_callsign().map(|other_callsign| Leaving {
-            other_callsign: other_callsign.to_string(),
-            leave_reason,
-        });
+        self.leave(leave_reason);
         self.end(
             QSOEndCause::GivenUp,
             Some(leave_reason),
             Some(period_start_ms),
         );
+    }
+
+    /// Names the station of the QSO that is about to end in QSO::left ('CL-010-46'); a CQ has none.
+    fn leave(&mut self, leave_reason: LeaveReason) {
+        self.left = self.other_callsign().map(|other_callsign| Leaving {
+            other_callsign: other_callsign.to_string(),
+            leave_reason,
+        });
     }
 
     /// The QSO or the CQ ends. `leave_reason`: of a station given up.

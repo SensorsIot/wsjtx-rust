@@ -33,6 +33,7 @@ pub enum LeaveReason {
     Repetitions,
     TxChangesUsed,
     WorksAnother,
+    HaltQsoGiven,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

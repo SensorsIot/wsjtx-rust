@@ -3,8 +3,7 @@
 use crate::band_picture::{CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields};
 use crate::geo::grid4;
 use crate::qso::QSOExchangeKind;
-use crate::settings::OperatingMode;
-use crate::types::{DXpeditionAddressee, RetryPause, WhyText};
+use crate::types::DXpeditionAddressee;
 
 /// Dropping these callsign parts keeps portable operation from creating a new WPX prefix.
 const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "QRP", "B", "R"];
@@ -18,67 +17,6 @@ pub(crate) enum Signoff {
     Rrr,
     Rr73,
     SeventyThree,
-}
-
-/// How long ranking withholds the rank of the station of an ended QSO ('CL-097-15').
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Withheld {
-    /// His retry pause, which ends then.
-    UntilMs(i64),
-    /// He was left as he began with another station.
-    UntilFree,
-}
-
-/// A QSO with a station that has ended, and how long his rank is withheld on its band and in its
-/// OperatingMode ('CL-097-15').
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct EndedQSO {
-    pub other_callsign: String,
-    pub band: Option<String>,
-    pub operating_mode: OperatingMode,
-    pub withheld: Withheld,
-    /// The newest period at its end.
-    pub newest_period_ms: i64,
-}
-
-impl EndedQSO {
-    /// His RetryPause; none where his rank is withheld until he is free.
-    pub(crate) fn pause(&self) -> Option<RetryPause> {
-        let Withheld::UntilMs(end_ms) = self.withheld else {
-            return None;
-        };
-        Some(RetryPause {
-            other_callsign: self.other_callsign.clone(),
-            band: self.band.clone(),
-            operating_mode: self.operating_mode,
-            end_ms,
-        })
-    }
-
-    /// Whether his rank is withheld no more in the period of `period_start_ms`, of which these
-    /// are the messages.
-    pub(crate) fn is_over(
-        &self,
-        period_start_ms: i64,
-        period: &[&DecodedMessage],
-        my_call: &str,
-    ) -> bool {
-        match self.withheld {
-            Withheld::UntilMs(end_ms) => end_ms <= period_start_ms,
-            Withheld::UntilFree => {
-                period_start_ms > self.newest_period_ms
-                    && is_free(&self.other_callsign, period, my_call)
-            }
-        }
-    }
-
-    /// The why of the rank withheld.
-    pub(crate) fn why(&self) -> &'static str {
-        match self.withheld {
-            Withheld::UntilMs(_) => WhyText::RETRY_PAUSE_TEXT,
-            Withheld::UntilFree => WhyText::WORKS_ANOTHER_TEXT,
-        }
-    }
 }
 
 /// One decoded message as one RankedMessage reads it; a DXpedition message gives two.
@@ -112,23 +50,6 @@ impl View {
             && self.first.is_some()
             && !self.to(my_call)
     }
-}
-
-/// Whether a station works no other one by his messages of a period ('CL-097-15'): he calls CQ, or
-/// he sends RR73 or 73 to another one than the shack and no other message to one. A station that
-/// works several at once ends with one while he goes on with the next.
-fn is_free(callsign: &str, period: &[&DecodedMessage], my_call: &str) -> bool {
-    let views = period.iter().flat_map(|message| views(message));
-    let his: Vec<View> = views
-        .filter(|view| view.other.as_deref() == Some(callsign))
-        .collect();
-    // By the messages not to the shack: an unresolved callsign (<...>) is another station too.
-    let to_others = his.iter().filter(|view| !view.cq && !view.to(my_call));
-    let mut to_others = to_others.peekable();
-    his.iter().any(|view| view.cq)
-        || (to_others.peek().is_some()
-            && to_others
-                .all(|view| matches!(view.signoff, Some(Signoff::Rr73 | Signoff::SeventyThree))))
 }
 
 /// The views of a decoded message: one, or two for a DXpedition message, in the order of
@@ -386,7 +307,7 @@ pub(crate) fn named_entry<'a>(
     best
 }
 
-/// Keep fragments of decoded text out of the candidates without excluding rovers.
+/// Keep fragments of decoded text out of the stations to call without excluding rovers.
 pub(crate) fn passes_guard(callsign: &str) -> bool {
     callsign.chars().count() >= 3
         && callsign.chars().any(|c| c.is_ascii_digit())

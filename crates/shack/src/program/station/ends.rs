@@ -33,7 +33,7 @@ mod ranking {
     pub use wsjt_rust_ranking::band_picture::DecodedMessage;
     pub use wsjt_rust_ranking::qso::{Activity, Leaving, WaitingCaller};
     pub use wsjt_rust_ranking::settings::*;
-    pub use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
+    pub use wsjt_rust_ranking::shack_log::ShackLogRecord;
     pub use wsjt_rust_ranking::{RankedList, RankedMessage};
 }
 
@@ -668,11 +668,6 @@ impl wsjt_rust_ranking::StationSeam for Ends {
         Context::read(&self.0.qso, QSO::waiting_callers)
             .unwrap_or_default()
             .convert()
-    }
-
-    fn station_logged_last(&self) -> Option<ranking::StationLoggedLast> {
-        let log = self.0.shared.log.read();
-        log.station_logged_last.clone().convert()
     }
 
     fn callsign_callable(&self, other_callsign: &str) -> bool {

@@ -302,10 +302,15 @@ impl Files {
     }
 
     fn read(&mut self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
-        let file = self.place(directory).join(file_name(kind));
+        let place = self.place(directory);
+        let file = place.join(file_name(kind));
+        let contest_file = || {
+            let file = place.join(file_name(KeptPartKind::ContestFile));
+            self.content(&file).ok().flatten()
+        };
         let (read, earlier_form) = match self.content(&file) {
             Ok(None) => (KeptRead::Absent, None),
-            Ok(Some(bytes)) => match kept_form::part_of(kind, bytes) {
+            Ok(Some(bytes)) => match kept_form::part_of(kind, bytes, contest_file) {
                 Some(part) => (KeptRead::Read(part.value), part.earlier_form),
                 None => (KeptRead::Unreadable, None),
             },

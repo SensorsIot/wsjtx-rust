@@ -4,21 +4,21 @@
 
 use crate::audio::{AudioDirection, NamedAudioEndpoint};
 use crate::contest::{
-    contest_highlights, Contest, ContestKeys, CountedModes, DuplicateQSORule, KeptContestKeys,
-    MultiplierRule, PointsRule,
+    contest_highlights, contest_table, order_by_rules, Contest, ContestKeys, CountedModes,
+    DuplicateQSORule, KeptContestKeys, MultiplierRule, PointsRule,
 };
 use crate::defaults;
 use crate::json::{self, Json};
 use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
+use crate::rules;
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
 use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, shipped_highlights, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
-    OperatingStrategy, OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind,
-    USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
-    WorkedSince,
+    OperatingStrategy, OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind, USStateList,
+    WindowKind, WorkedSince,
 };
 use crate::values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present FormNumber of the settings' files.
-const FORM_NUMBER: i64 = 12;
+const FORM_NUMBER: i64 = 13;
 /// The FormNumber of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -46,6 +46,8 @@ const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
 const LAST_FORM_OF_FORMER_MOVE_NAMES: i64 = 8;
 /// The last form with two criteria for a new DXCCEntity on the band.
 const LAST_FORM_OF_TWO_DXCC_ON_BAND: i64 = 10;
+/// The last form whose RankingKeys leave stations out by settings of their own, beside the order.
+const LAST_FORM_OF_FILTERS: i64 = 12;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
 /// The member that holds the FormNumber.
@@ -62,10 +64,12 @@ pub(crate) struct InForm<T> {
 /// The members of a file of the form `form` as the present form has them, `part` the kind of its
 /// part, absent for the small file; `None` where they cannot be converted, those of a newer form
 /// among them. The one place that knows what a member was once named or how it was once written.
+/// `contest_file` reads the operator's ContestFile beside the file, absent where there is none.
 fn converted(
     form: i64,
     part: Option<KeptPartKind>,
     mut members: Vec<(String, Json)>,
+    contest_file: impl FnOnce() -> Option<Vec<u8>>,
 ) -> Option<Vec<(String, Json)>> {
     if !(FIRST_FORM_NUMBER..=FORM_NUMBER).contains(&form) {
         return None;
@@ -108,7 +112,222 @@ fn converted(
             one_dxcc_on_band(value);
         }
     }
+    if form <= LAST_FORM_OF_FILTERS {
+        match part {
+            Some(KeptPartKind::OperatingStrategies) => strategies_by_criteria(&mut members)?,
+            Some(KeptPartKind::ContestFile) => contests_by_criteria(&mut members)?,
+            Some(KeptPartKind::ShackSettings) => {
+                contest_keys_by_criteria(&mut members, contest_file)?;
+            }
+            _ => {}
+        }
+    }
     Some(members)
+}
+
+/// How the name of each criterion for something not worked before begins, and how it ends where it
+/// means the band in use.
+const NEW: &str = "not_worked_before_";
+const ON_BAND: &str = "_band";
+
+/// What `worked_before_thing` could ask for in an earlier form: its name, the name of that thing in
+/// a criterion, and the things whose criteria find no station that it left out. Empty: of every
+/// thing, since whoever was never worked brings all that he brings as new.
+const FORMER_THINGS: [(&str, &str, &[&str]); 7] = [
+    ("callsign_key", "callsign", &[]),
+    ("dxcc", "dxcc_entity", &["dxcc_entity", "continent"]),
+    ("grid_key", "grid", &["grid", "grid_field"]),
+    ("cq_zone", "cq_zone", &["cq_zone"]),
+    ("itu_zone", "itu_zone", &["itu_zone"]),
+    ("continent", "continent", &["continent"]),
+    ("prefix", "prefix", &["prefix"]),
+];
+
+/// The settings that chose stations in an earlier form, each with the criterion of its name.
+const FORMER_LISTS: [(&str, QSOValueCriterion); 3] = [
+    ("dxcc_entities", QSOValueCriterion::DxccEntities),
+    ("states", QSOValueCriterion::States),
+    ("cq_directives", QSOValueCriterion::CqDirectives),
+];
+
+fn name_of(criterion: QSOValueCriterion) -> String {
+    match criterion.to_json() {
+        Json::String(name) => name,
+        _ => unreachable!("a choice is written as its name"),
+    }
+}
+
+/// Makes criteria of what left stations out in the RankingKeys of each operating strategy. A value
+/// of another kind than a list of objects is left to the reading, which refuses it, as in the two
+/// functions that follow.
+fn strategies_by_criteria(members: &mut [(String, Json)]) -> Option<()> {
+    for strategy in objects_in(members, "operating_strategies") {
+        let Some(keys) = object_in(strategy, "ranking_keys") else {
+            continue;
+        };
+        let (first, order) = new_criteria(keys)?;
+        set_order(keys, first, order);
+    }
+    Some(())
+}
+
+fn contests_by_criteria(members: &mut [(String, Json)]) -> Option<()> {
+    for contest in objects_in(members, "contests") {
+        let rule_in = |name| {
+            let found = contest.iter().find(|(member, _)| member == name);
+            found.map(|(_, value)| value.clone())
+        };
+        let points = rule_in("points_rule").and_then(|rule| PointsRule::read(rule).ok());
+        let multiplier =
+            rule_in("multiplier_rule").and_then(|rule| MultiplierRule::read(rule).ok());
+        let rules = points.zip(multiplier);
+        if let Some(keys) = object_in(contest, "ranking_keys") {
+            contest_by_criteria(keys, rules)?;
+        }
+    }
+    Some(())
+}
+
+/// As `contests_by_criteria`, for the keys kept for the contests of the ContestFile in use.
+fn contest_keys_by_criteria(
+    members: &mut [(String, Json)],
+    contest_file: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<()> {
+    let mut contests = match contest_file()
+        .and_then(|bytes| part_of(KeptPartKind::ContestFile, bytes, || None))
+        .map(|read| read.value)
+    {
+        Some(KeptPart::ContestFile(own)) if rules::contest_file(&own, "contests").is_ok() => own,
+        _ => Vec::new(),
+    };
+    // Also behind the operator's own ones: keys kept for a contest his file lacks apply again with
+    // the shipped file.
+    contests.extend(contest_table());
+    for kept in objects_in(members, "contest_keys") {
+        let id = kept.iter().find_map(|(name, value)| match value {
+            Json::String(id) if name == "contest_id" => Some(id.clone()),
+            _ => None,
+        });
+        let contest = contests.iter().find(|c| Some(&c.id) == id.as_ref());
+        let rules = contest.map(|c| (c.points_rule, c.multiplier_rule));
+        if let Some(keys) = object_in(kept, "keys").and_then(|k| object_in(k, "ranking_keys")) {
+            contest_by_criteria(keys, rules)?;
+        }
+    }
+    Some(())
+}
+
+/// Gives a contest's RankingKeys the order of its `rules` where they had none: with an empty order
+/// an earlier version sorted by these rules. Keys for a contest nobody has stay without one.
+fn contest_by_criteria(
+    keys: &mut Vec<(String, Json)>,
+    rules: Option<(PointsRule, MultiplierRule)>,
+) -> Option<()> {
+    let mut order: Vec<String> = take(keys, "order").ok()?;
+    if let Some((points, multiplier)) = rules.filter(|_| order.is_empty()) {
+        let by_rules = order_by_rules(points, multiplier);
+        order = by_rules.into_iter().map(name_of).collect();
+    }
+    set_order(keys, Vec::new(), order);
+    Some(())
+}
+
+/// What the order of an operating strategy of an earlier form begins with so that Auto goes on
+/// leaving out whom "Not worked before" and "Skip stations worked" left out, and what stays of the
+/// order. Since a criterion for something new now also says who is called, one that would bring back
+/// a station "Not worked before" left out goes.
+fn new_criteria(keys: &mut Vec<(String, Json)>) -> Option<(Vec<String>, Vec<String>)> {
+    let asked: Option<Vec<String>> = take(keys, "worked_before_thing").ok()?;
+    let asked = asked.unwrap_or_default();
+    let scope: Option<String> = take(keys, "worked_before_scope").ok()?;
+    let is_ever = scope.as_deref() == Some("ever");
+    let skip_worked: Option<bool> = take(keys, "skip_worked").ok()?;
+    let mut order: Vec<String> = take(keys, "order").ok()?;
+    if asked.is_empty() {
+        // Without it the other criteria for something new would leave out whoever they only sorted.
+        let is_sorted_by_new = order.iter().any(|name| name.starts_with(NEW));
+        let is_skipped = skip_worked.unwrap_or(true) || is_sorted_by_new;
+        let on_band = name_of(QSOValueCriterion::NotWorkedBeforeCallsignBand);
+        return Some((is_skipped.then_some(on_band).into_iter().collect(), order));
+    }
+    let asked: Vec<_> = asked
+        .iter()
+        .map(|name| FORMER_THINGS.iter().find(|(former, ..)| former == name))
+        .collect::<Option<_>>()?;
+    order.retain(|name| {
+        let Some(thing) = name.strip_prefix(NEW) else {
+            return true;
+        };
+        let (thing, is_on_band) = match thing.strip_suffix(ON_BAND) {
+            Some(thing) => (thing, true),
+            None => (thing, false),
+        };
+        let lets_stay = |found: &[&str]| found.is_empty() || found.contains(&thing);
+        !(is_ever && is_on_band) && asked.iter().any(|(_, _, found)| lets_stay(found))
+    });
+    let end = if is_ever { "" } else { ON_BAND };
+    let made = asked
+        .iter()
+        .map(|(_, thing, _)| format!("{NEW}{thing}{end}"));
+    Some((made.collect(), order))
+}
+
+/// Sets the order of RankingKeys: `first`, a criterion for each setting that chose stations, and
+/// `order` without the criteria that are gone, each once.
+fn set_order(keys: &mut Vec<(String, Json)>, first: Vec<String>, order: Vec<String>) {
+    let value_of = |name: &str| {
+        let found = keys.iter().find(|(member, _)| member == name);
+        found.map(|(_, value)| value)
+    };
+    let chooses = |name: &str| match value_of(name) {
+        Some(Json::Object(list)) => list.iter().any(|(member, value)| {
+            member == "included" && matches!(value, Json::Array(entries) if !entries.is_empty())
+        }),
+        _ => false,
+    };
+    let lists = FORMER_LISTS.iter().filter(|(name, _)| chooses(name));
+    let region = value_of("region").is_some_and(|region| *region != RegionKind::All.to_json());
+    let chosen = lists
+        .map(|(_, criterion)| *criterion)
+        .chain(region.then_some(QSOValueCriterion::Region));
+    let stays = order
+        .into_iter()
+        .filter(|name| !matches!(name.as_str(), "cq" | "snr_bucket"));
+    let mut names: Vec<String> = Vec::new();
+    for name in first.into_iter().chain(chosen.map(name_of)).chain(stays) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    keys.retain(|(name, _)| name != "order");
+    keys.push(("order".to_owned(), names.to_json()));
+}
+
+/// The objects in the list a member holds.
+fn objects_in<'a>(
+    members: &'a mut [(String, Json)],
+    name: &str,
+) -> impl Iterator<Item = &'a mut Vec<(String, Json)>> {
+    let list = members.iter_mut().find_map(|(member, value)| match value {
+        Json::Array(items) if member == name => Some(items),
+        _ => None,
+    });
+    let items = list.into_iter().flatten();
+    items.filter_map(|item| match item {
+        Json::Object(members) => Some(members),
+        _ => None,
+    })
+}
+
+/// The members of the object a member holds.
+fn object_in<'a>(
+    members: &'a mut [(String, Json)],
+    name: &str,
+) -> Option<&'a mut Vec<(String, Json)>> {
+    members.iter_mut().find_map(|(member, value)| match value {
+        Json::Object(inner) if member == name => Some(inner),
+        _ => None,
+    })
 }
 
 /// Gives the two former criteria for a new DXCCEntity on the band their one present name in the
@@ -328,15 +547,20 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
     }
 }
 
-/// The part of a kind its file's bytes hold; `None` where they are not of its form.
-pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<InForm<KeptPart>> {
+/// The part of a kind its file's bytes hold; `None` where they are not of its form. `contest_file`
+/// reads the file of the part ContestFile beside it, absent where there is none.
+pub(crate) fn part_of(
+    kind: KeptPartKind,
+    bytes: Vec<u8>,
+    contest_file: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<InForm<KeptPart>> {
     if kind == KeptPartKind::CountryFile {
         return Some(InForm {
             value: KeptPart::CountryFile(String::from_utf8(bytes).ok()?),
             earlier_form: None,
         });
     }
-    let read = members_of(Some(kind), bytes)?;
+    let read = members_of(Some(kind), bytes, contest_file)?;
     Some(InForm {
         value: part_with(kind, read.value).ok()?,
         earlier_form: read.earlier_form,
@@ -376,7 +600,12 @@ fn part_with(
 /// The members of a file's one object in the present form, `part` the kind of its part, absent for
 /// the small file; `None` where the bytes are not one, an object in it has one name twice, or its
 /// form cannot be read. A member the form does not name stays untaken, and so is passed over.
-fn members_of(part: Option<KeptPartKind>, bytes: Vec<u8>) -> Option<InForm<Vec<(String, Json)>>> {
+/// `contest_file`: as `part_of`.
+fn members_of(
+    part: Option<KeptPartKind>,
+    bytes: Vec<u8>,
+    contest_file: impl FnOnce() -> Option<Vec<u8>>,
+) -> Option<InForm<Vec<(String, Json)>>> {
     let mut members = match json::parse(&String::from_utf8(bytes).ok()?)? {
         json if !json.names_once() => return None,
         Json::Object(members) => members,
@@ -385,7 +614,7 @@ fn members_of(part: Option<KeptPartKind>, bytes: Vec<u8>) -> Option<InForm<Vec<(
     let form = take::<Option<i64>>(&mut members, FORM_NUMBER_MEMBER).ok()?;
     let form = form.unwrap_or(FIRST_FORM_NUMBER);
     Some(InForm {
-        value: converted(form, part, members)?,
+        value: converted(form, part, members, contest_file)?,
         earlier_form: (form < FORM_NUMBER).then_some(form),
     })
 }
@@ -397,7 +626,7 @@ pub(crate) fn directory_text(directory: &str) -> String {
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
 pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<InForm<String>> {
-    let mut read = members_of(None, bytes)?;
+    let mut read = members_of(None, bytes, || None)?;
     Some(InForm {
         value: take(&mut read.value, "settings_directory").ok()?,
         earlier_form: read.earlier_form,
@@ -914,8 +1143,8 @@ record!(@write OperatingStrategy {
     highlights
 });
 
-/// The RankingKeys of an operating strategy kept without minimum_snr_db or skip_worked have the
-/// shipped one; those of a contest, read as RankingKeys alone, keep none.
+/// The RankingKeys of an operating strategy kept without minimum_snr_db have the shipped one; those
+/// of a contest, read as RankingKeys alone, keep none.
 impl FromJson for OperatingStrategy {
     fn read(json: Json) -> Result<Self, FaultyField> {
         let mut members = object_of(json)?;
@@ -924,9 +1153,6 @@ impl FromJson for OperatingStrategy {
         ranking_keys
             .minimum_snr_db
             .get_or_insert(builtin_operating_strategies::MINIMUM_SNR_DB);
-        ranking_keys
-            .skip_worked
-            .get_or_insert(builtin_operating_strategies::SKIP_WORKED);
         Ok(OperatingStrategy {
             name,
             ranking_keys,
@@ -943,10 +1169,6 @@ record!(HighlightEntry {
     background
 });
 record!(RankingKeys {
-    skip_worked,
-    worked_before_thing,
-    worked_before_scope,
-    worked_before_basis,
     region,
     region_continents,
     minimum_snr_db,
@@ -967,7 +1189,6 @@ record!(AutoKeys {
     move_every_no_psk_spots,
     cq_when_idle,
     cq_wait_periods,
-    retry_minutes,
     cq_quiet_periods,
     cq_calls,
 });
@@ -977,9 +1198,9 @@ record!(WorkedSince {
     last_date
 });
 record!(DXCCEntityEntry { kind, value });
-record!(DXCCEntityList { included, excluded });
-record!(USStateFilter { included, excluded });
-record!(CQDirectiveList { included, excluded });
+record!(DXCCEntityList { included });
+record!(USStateList { included });
+record!(CQDirectiveList { included });
 
 choice!(AudioDirection { Input, Output });
 choice!(Continent {
@@ -1051,24 +1272,6 @@ choice!(CountedModes {
     DigitalNoRtty,
     Any
 });
-choice!(WorkedBeforeThing {
-    Dxcc,
-    CallsignKey,
-    GridKey,
-    CqZone,
-    ItuZone,
-    Continent,
-    Prefix,
-});
-choice!(WorkedBeforeScope {
-    Ever,
-    ThisBand,
-    BandOperatingMode
-});
-choice!(WorkedBeforeBasis {
-    NotWorked,
-    NotConfirmed
-});
 choice!(RegionKind { All, Dx, Selected });
 choice!(WindowKind { All, Today, FromTo });
 choice!(DXCCEntityEntryKind { Prefix, DxccEntity });
@@ -1092,13 +1295,15 @@ choice!(QSOValueCriterion {
     NotWorkedBeforePrefixBand,
     NotWorkedBeforeUSState,
     NotWorkedBeforeUSStateBand,
-    SnrBucket,
+    CqDirectives,
+    DxccEntities,
+    States,
+    Region,
     Snr,
     Distance,
     DistanceSteps3000Km,
     DistanceSteps500Km,
     HearsUs,
-    Cq,
 });
 choice!(LeaveMode { Calls, Contest });
 choice!(HighlightClass {

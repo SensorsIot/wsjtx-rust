@@ -9,9 +9,9 @@ use crate::audio::audio_endpoint_naming;
 use crate::contest::{Contest, ContestKeys, KeptContestKeys};
 use crate::neighbours::{audio_drive, log_limits, protocol_values, BandLevel, BandPower};
 use crate::strategy::{
-    builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
-    DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
-    OperatingStrategy, RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
+    builtin_operating_strategies, strategy_limits, AutoKeys, DXCCEntityEntryKind, DXCCEntityList,
+    HighlightClass, HighlightEntry, LeaveMode, OperatingStrategy, RankingKeys, RegionKind,
+    USStateList, WindowKind, WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, CatPlace, DisplaySettings, LoTWStationLocation, RadioChoice, RadioKind,
@@ -532,7 +532,8 @@ pub(crate) fn frequency_key(row: &WorkingFrequency) -> String {
     format!("{mode} {} {}", row.band, row.dial_frequency_hz)
 }
 
-fn dxcc_entries(entries: &[DXCCEntityEntry], prefix: &str, name: &str) -> Check {
+fn dxcc_list(list: &DXCCEntityList, prefix: &str) -> Check {
+    let (entries, name) = (&list.included, "included");
     rule(entries.len() <= strategy_limits::DXCC_ENTITIES_MAX, || {
         join(prefix, name)
     })?;
@@ -549,36 +550,11 @@ fn dxcc_entries(entries: &[DXCCEntityEntry], prefix: &str, name: &str) -> Check 
     Ok(())
 }
 
-fn dxcc_list(list: &DXCCEntityList, prefix: &str) -> Check {
-    dxcc_entries(&list.included, prefix, "included")?;
-    dxcc_entries(&list.excluded, prefix, "excluded")
-}
-
-fn states(filter: &USStateFilter, prefix: &str) -> Check {
-    for (name, list) in [
-        ("included", &filter.included),
-        ("excluded", &filter.excluded),
-    ] {
-        let mut seen = HashSet::new();
-        for (i, state) in list.iter().enumerate() {
-            let ok = US_STATES.contains(&state.as_str()) && seen.insert(state.as_str());
-            rule(ok, || member(prefix, name, i))?;
-        }
-    }
-    Ok(())
-}
-
-fn cq_directives(list: &CQDirectiveList, prefix: &str) -> Check {
-    for (name, words) in [("included", &list.included), ("excluded", &list.excluded)] {
-        rule(words.len() <= strategy_limits::CQ_DIRECTIVES_MAX, || {
-            join(prefix, name)
-        })?;
-        let mut seen = HashSet::new();
-        for (i, word) in words.iter().enumerate() {
-            rule(cq_word_ok(word) && seen.insert(word.as_str()), || {
-                member(prefix, name, i)
-            })?;
-        }
+fn states(list: &USStateList, prefix: &str) -> Check {
+    let mut seen = HashSet::new();
+    for (i, state) in list.included.iter().enumerate() {
+        let ok = US_STATES.contains(&state.as_str()) && seen.insert(state.as_str());
+        rule(ok, || member(prefix, "included", i))?;
     }
     Ok(())
 }
@@ -593,41 +569,21 @@ fn each_once<T: Eq + std::hash::Hash>(items: &[T], prefix: &str, name: &str) -> 
 
 /// RankingKeys under an operating strategy (`of_contest` false) or a contest.
 pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -> Check {
+    rule(of_contest || keys.region.is_some(), || {
+        join(prefix, "region")
+    })?;
+    let selected = keys.region == Some(RegionKind::Selected);
+    rule(keys.region_continents.is_empty() != selected, || {
+        join(prefix, "regionContinents")
+    })?;
+    each_once(&keys.region_continents, prefix, "regionContinents")?;
     if of_contest {
-        rule(keys.skip_worked.is_none(), || join(prefix, "skipWorked"))?;
-        rule(keys.worked_before_thing.is_empty(), || {
-            join(prefix, "workedBeforeThing")
-        })?;
-        rule(keys.worked_before_scope.is_none(), || {
-            join(prefix, "workedBeforeScope")
-        })?;
-        rule(keys.worked_before_basis.is_none(), || {
-            join(prefix, "workedBeforeBasis")
-        })?;
-        rule(keys.region.is_none(), || join(prefix, "region"))?;
-        rule(keys.region_continents.is_empty(), || {
-            join(prefix, "regionContinents")
-        })?;
         rule(keys.minimum_snr_db.is_none(), || {
             join(prefix, "minimumSnrDb")
         })?;
         rule(keys.worked_since.is_none(), || join(prefix, "workedSince"))?;
         rule(keys.treat73_as_cq.is_none(), || join(prefix, "treat73AsCQ"))?;
     } else {
-        rule(keys.skip_worked.is_some(), || join(prefix, "skipWorked"))?;
-        each_once(&keys.worked_before_thing, prefix, "workedBeforeThing")?;
-        rule(keys.worked_before_scope.is_some(), || {
-            join(prefix, "workedBeforeScope")
-        })?;
-        rule(keys.worked_before_basis.is_some(), || {
-            join(prefix, "workedBeforeBasis")
-        })?;
-        rule(keys.region.is_some(), || join(prefix, "region"))?;
-        let selected = keys.region == Some(RegionKind::Selected);
-        rule(keys.region_continents.is_empty() != selected, || {
-            join(prefix, "regionContinents")
-        })?;
-        each_once(&keys.region_continents, prefix, "regionContinents")?;
         let snr_ok = keys.minimum_snr_db.is_some_and(|s| (-50..=49).contains(&s));
         rule(snr_ok, || join(prefix, "minimumSnrDb"))?;
         let since = keys.worked_since.as_ref();
@@ -639,7 +595,8 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
     }
     dxcc_list(&keys.dxcc_entities, &join(prefix, "dxccEntities"))?;
     states(&keys.states, &join(prefix, "states"))?;
-    cq_directives(&keys.cq_directives, &join(prefix, "cqDirectives"))?;
+    let words = join(prefix, "cqDirectives.included");
+    cq_words(&keys.cq_directives.included, &words)?;
     each_once(&keys.order, prefix, "order")
 }
 
@@ -683,9 +640,6 @@ pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
     })?;
     rule((1..=20).contains(&keys.cq_wait_periods), || {
         join(prefix, "cqWaitPeriods")
-    })?;
-    rule((1..=120).contains(&keys.retry_minutes), || {
-        join(prefix, "retryMinutes")
     })?;
     rule((0..=40).contains(&keys.cq_quiet_periods), || {
         join(prefix, "cqQuietPeriods")

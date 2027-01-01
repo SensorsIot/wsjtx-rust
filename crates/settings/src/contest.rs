@@ -3,7 +3,7 @@
 use crate::neighbours::Activity;
 use crate::strategy::{
     highlight_entry, shipped_highlights, AutoKeys, HighlightClass, HighlightEntry,
-    OperatorAlertSound, RankingKeys,
+    OperatorAlertSound, QSOValueCriterion, RankingKeys,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -86,14 +86,37 @@ pub(crate) fn contest_highlights() -> Vec<HighlightEntry> {
     highlights
 }
 
+/// The criteria that find first what counts by the rules of a contest: a new Multiplier, then the
+/// points of the distance, then the signal. The shipped contests have them ('FR-074').
+pub(crate) fn order_by_rules(
+    points_rule: PointsRule,
+    multiplier_rule: MultiplierRule,
+) -> Vec<QSOValueCriterion> {
+    let multiplier = match multiplier_rule {
+        MultiplierRule::NoMultiplier => None,
+        MultiplierRule::FieldPerBand => Some(QSOValueCriterion::NotWorkedBeforeGridFieldBand),
+        MultiplierRule::GridPerBand => Some(QSOValueCriterion::NotWorkedBeforeGridBand),
+    };
+    let distance = match points_rule {
+        PointsRule::OnePlusPer3000Km => Some(QSOValueCriterion::DistanceSteps3000Km),
+        PointsRule::OnePlusPer500KmUp => Some(QSOValueCriterion::DistanceSteps500Km),
+        PointsRule::Kilometres => Some(QSOValueCriterion::Distance),
+        PointsRule::FieldDayPoints
+        | PointsRule::VhfJanuary
+        | PointsRule::VhfJuneSeptember
+        | PointsRule::OnePerCallsign => None,
+    };
+    let signal = Some(QSOValueCriterion::Snr);
+    [multiplier, distance, signal]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
 /// The shipped contests in offer order, before the operator's saved keys are applied.
 pub fn contest_table() -> Vec<Contest> {
-    use crate::strategy::{CQDirectiveList, DXCCEntityList, LeaveMode, USStateFilter};
+    use crate::strategy::{CQDirectiveList, DXCCEntityList, LeaveMode, USStateList};
     let ranking_keys = RankingKeys {
-        skip_worked: None,
-        worked_before_thing: Vec::new(),
-        worked_before_scope: None,
-        worked_before_basis: None,
         region: None,
         region_continents: Vec::new(),
         minimum_snr_db: None,
@@ -101,15 +124,12 @@ pub fn contest_table() -> Vec<Contest> {
         treat73_as_cq: None,
         dxcc_entities: DXCCEntityList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
-        states: USStateFilter {
+        states: USStateList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
         cq_directives: CQDirectiveList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
         order: Vec::new(),
     };
@@ -123,7 +143,6 @@ pub fn contest_table() -> Vec<Contest> {
         move_every_no_psk_spots: 2,
         cq_when_idle: true,
         cq_wait_periods: 2,
-        retry_minutes: 10,
         cq_quiet_periods: 8,
         cq_calls: 6,
     };
@@ -153,7 +172,10 @@ pub fn contest_table() -> Vec<Contest> {
             counted_modes: rules.3,
             automation_text: String::new(),
             notes: Vec::new(),
-            ranking_keys: ranking_keys.clone(),
+            ranking_keys: RankingKeys {
+                order: order_by_rules(rules.1, rules.2),
+                ..ranking_keys.clone()
+            },
             auto_keys,
             operator_alert_sound: None,
             highlights: contest_highlights(),

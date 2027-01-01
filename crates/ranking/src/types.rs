@@ -16,6 +16,7 @@ pub struct RankedList {
 pub struct RankedMessage {
     pub decoded_message: DecodedMessage,
     pub dxpedition_addressee: Option<DXpeditionAddressee>,
+    pub ranking_class: Option<RankingClass>,
     pub rank: Option<u32>,
     pub result_kind: Option<RankingResultKind>,
     pub grey: bool,
@@ -37,6 +38,31 @@ impl RankedMessage {
     pub(crate) fn set_highlight(&mut self, entry: Option<&HighlightEntry>) {
         self.highlight = entry.map(|entry| entry.background.clone());
         self.highlight_class = entry.map(|entry| entry.highlight_class);
+    }
+}
+
+/// RankedMessage::rankingClass: the classes of 'FR-064' by their numbers, which sort the messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RankingClass {
+    CallsUs = 0,
+    CallsCQ = 1,
+    Finishing = 2,
+    Wait = 3,
+    WorkedBefore = 4,
+    Confirmed = 5,
+    NotSuitable = 6,
+    Ignored = 7,
+}
+
+impl RankingClass {
+    /// Auto may call a station of this class by its own choice ('FR-046').
+    pub fn may_be_called(self) -> bool {
+        self <= RankingClass::Finishing
+    }
+
+    /// Its messages are shown in grey ('FR-067').
+    pub(crate) fn is_grey(self) -> bool {
+        self >= RankingClass::Confirmed
     }
 }
 
@@ -117,19 +143,15 @@ impl WhyText {
     pub const OWN_MESSAGE: &str = "my own message";
     pub const UNKNOWN_BAND: &str = "band unknown";
     pub const BAND_NOT_IN_CONTEST: &str = "band not in the contest";
-    pub const CALLSIGN_GUARD: &str = "callsign guard";
     pub const NOT_CQ: &str = "not a CQ";
-    pub const REGION_TEXT: &str = "region";
     pub const BELOW_MIN_SNR: &str = "below min SNR";
-    pub const NOT_NEW: &str = "not new";
-    pub const WORKED: &str = "worked on this band and in this mode";
-    pub const DXCC_ENTITY_LIST: &str = "country list";
-    pub const STATE_LIST: &str = "state list";
-    pub const CQ_DIRECTIVE: &str = "CQ target";
+    pub const WORKED_TEXT: &str = "worked before: ";
+    pub const CONFIRMED_TEXT: &str = "confirmed: ";
+    /// Behind the name of what is not known of a station.
+    pub const UNKNOWN_TEXT: &str = " unknown";
     pub const CALLS_OWN_CALLSIGN_TEXT: &str = "calls my call";
     pub const CANNOT_BE_CALLED: &str = "cannot be called";
     pub const RETRY_PAUSE_TEXT: &str = "retry pause";
-    pub const WORKS_ANOTHER_TEXT: &str = "works another station";
     pub const DUPLICATE_QSO_TEXT: &str = "dupe";
     pub const NEW_MULTIPLIER_TEXT: &str = "new multiplier";
     pub const POINTS_TEXT: &str = " points";
@@ -149,7 +171,7 @@ impl WhyText {
     pub const ON_TEXT: &str = " on ";
 }
 
-/// The names in a candidate's tip, in the order set by thing_order.
+/// The names of what can be new, worked or confirmed of a station, in a reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WorkedBeforeThingNames;
 
@@ -157,10 +179,12 @@ impl WorkedBeforeThingNames {
     pub const DXCC: &str = "DXCC";
     pub const CALLSIGN_KEY: &str = "call";
     pub const GRID_KEY: &str = "grid";
+    pub const GRID_FIELD: &str = "grid field";
     pub const CQ_ZONE: &str = "CQ zone";
     pub const ITU_ZONE: &str = "ITU zone";
     pub const CONTINENT: &str = "continent";
     pub const PREFIX: &str = "prefix";
+    pub const US_STATE: &str = "US state";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -187,14 +211,14 @@ impl RankingLimits {
     pub const OPERATOR_ALERT_HISTORY_MAX: usize = 100;
     // A shorter interval repeats alerts for a continuing CQ. A longer one can hide a return.
     pub const OPERATOR_ALERT_DEDUPE_MINUTES: i64 = 10;
+    /// How long a station halted or given up waits ('FR-064', class 3).
+    pub const RETRY_PAUSE_MINUTES: i64 = 10;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOValueOrder;
 
 impl QSOValueOrder {
-    pub const SNR_BUCKET_UPPER_DB: i32 = 0;
-    pub const SNR_BUCKET_LOWER_DB: i32 = -10;
     pub const EARTH_RADIUS_KM: u32 = 6371;
 }
 

@@ -1256,7 +1256,6 @@ canvas.rows {
 }
 
 .many,
-.inout,
 .since,
 .messages {
   display: inline-flex;

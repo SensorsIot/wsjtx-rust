@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_ranking::RankingLimits;
 use wsjt_rust_settings::{Activity, OperatingModeProperties};
 
 use crate::active::{Active, Step};
@@ -298,13 +299,13 @@ impl Stations {
     }
 
     /// He is given up at the limit or halted ('CL-010-55').
-    pub fn exclude(&mut self, callsign: &str, newest_period_ms: i64, retry_minutes: i64) {
+    pub fn exclude(&mut self, callsign: &str, newest_period_ms: i64) {
         let station = self.of(callsign);
         station.call = None;
         station.left = None;
         station.exclusion = Some(Exclusion {
             after_ms: newest_period_ms,
-            until_ms: newest_period_ms + retry_minutes * MS_PER_MINUTE,
+            until_ms: newest_period_ms + RankingLimits::RETRY_PAUSE_MINUTES * MS_PER_MINUTE,
             asked: station.to_shack.and_then(|(_, heard)| match heard {
                 Heard::Shack(answer) => answer,
                 Heard::Another | Heard::Everybody => None,

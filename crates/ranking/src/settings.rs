@@ -35,43 +35,15 @@ pub struct Contest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingKeys {
-    pub skip_worked: Option<bool>,
-    pub worked_before_thing: Vec<WorkedBeforeThing>,
-    pub worked_before_scope: Option<WorkedBeforeScope>,
-    pub worked_before_basis: Option<WorkedBeforeBasis>,
     pub region: Option<RegionKind>,
     pub region_continents: Vec<Continent>,
     pub minimum_snr_db: Option<i32>,
     pub worked_since: Option<WorkedSince>,
     pub treat73_as_cq: Option<bool>,
     pub dxcc_entities: DXCCEntityList,
-    pub states: USStateFilter,
+    pub states: USStateList,
     pub cq_directives: CQDirectiveList,
     pub order: Vec<QSOValueCriterion>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WorkedBeforeThing {
-    Dxcc,
-    CallsignKey,
-    GridKey,
-    CqZone,
-    ItuZone,
-    Continent,
-    Prefix,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WorkedBeforeScope {
-    Ever,
-    ThisBand,
-    BandOperatingMode,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WorkedBeforeBasis {
-    NotWorked,
-    NotConfirmed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,19 +82,16 @@ pub struct DXCCEntityEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DXCCEntityList {
     pub included: Vec<DXCCEntityEntry>,
-    pub excluded: Vec<DXCCEntityEntry>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct USStateFilter {
+pub struct USStateList {
     pub included: Vec<String>,
-    pub excluded: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CQDirectiveList {
     pub included: Vec<String>,
-    pub excluded: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -146,13 +115,15 @@ pub enum QSOValueCriterion {
     NotWorkedBeforePrefixBand,
     NotWorkedBeforeUSState,
     NotWorkedBeforeUSStateBand,
-    SnrBucket,
+    CqDirectives,
+    DxccEntities,
+    States,
+    Region,
     Snr,
     Distance,
     DistanceSteps3000Km,
     DistanceSteps500Km,
     HearsUs,
-    Cq,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -166,7 +137,6 @@ pub struct AutoKeys {
     pub move_every_no_psk_spots: u32,
     pub cq_when_idle: bool,
     pub cq_wait_periods: u32,
-    pub retry_minutes: u32,
     pub cq_quiet_periods: u32,
     pub cq_calls: u32,
 }

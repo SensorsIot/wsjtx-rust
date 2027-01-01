@@ -1,14 +1,12 @@
-//! One evaluation: the decoded messages of a span, or one message alone, ranked under the
-//! station's operating strategy ('CL-097-02', 'CL-097-03') or the shack's contest
-//! ('CL-063-04'), with the facts of each ('CL-055-02').
+//! One evaluation: the decoded messages of a span, or one message alone, each given its class
+//! ('CL-097-02') and then sorted by the criteria of the station's operating strategy or of the
+//! shack's contest ('CL-097-03'), with the facts of each ('CL-055-02').
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use crate::band_picture::{DecodedMessage, PayloadFields};
-use crate::callsign::{
-    is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, Signoff, View,
-};
+use crate::callsign::{is_exact, named_entry, passes_guard, prefix_key, views, Signoff, View};
 use crate::contest::{Count, ModeClass};
 use crate::country::{position, US_STATE_ENTITIES};
 use crate::geo::{
@@ -18,17 +16,16 @@ use crate::qso::{Activity, WaitingCaller};
 use crate::seams::StationSeam;
 use crate::sets::Sets;
 use crate::settings::{
-    AutoKeys, Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, HighlightClass,
+    Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, HighlightClass,
     HighlightEntry, MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion,
-    RankingKeys, RegionKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    RankingKeys, RegionKind,
 };
-use crate::shack_log::StationLoggedLast;
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
-    NotWorkedBeforeFlag, QSOValueOrder, RankedMessage, RankingResultKind, WhyText,
-    WorkedBeforeResult, WorkedBeforeThingNames,
+    NotWorkedBeforeFlag, RankedMessage, RankingClass, RankingResultKind, RetryPause, WhyText,
+    WorkedBeforeThingNames,
 };
-use crate::worked::{Key, WorkedSet};
+use crate::worked::{Key, KeyScope, Standing, WorkedSet};
 
 /// The CQ word of the ARRL RTTY Roundup, which stands at no contest of the settings.
 const RTTY_ROUNDUP_WORD: &str = "RU";
@@ -48,13 +45,6 @@ impl Selection {
         match self {
             Selection::Strategy(s) => &s.ranking_keys,
             Selection::Contest { contest, .. } => &contest.ranking_keys,
-        }
-    }
-
-    pub(crate) fn auto_keys(&self) -> &AutoKeys {
-        match self {
-            Selection::Strategy(s) => &s.auto_keys,
-            Selection::Contest { contest, .. } => &contest.auto_keys,
         }
     }
 
@@ -79,8 +69,7 @@ pub(crate) struct Inputs {
     pub ignore: Vec<String>,
     pub activity: Activity,
     pub waiting_callers: Vec<WaitingCaller>,
-    pub station_logged_last: Option<StationLoggedLast>,
-    pub ended_qsos: Vec<EndedQSO>,
+    pub retry_pauses: Vec<RetryPause>,
     pub heard_by: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
@@ -112,65 +101,58 @@ pub(crate) struct Evaluated {
     pub tally: Option<ContestTally>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Group {
-    Caller,
-    Candidate,
-}
-
-/// How the tests of a selection left a RankedMessage.
-#[derive(Debug, Clone, Default)]
-struct Outcome {
-    group: Option<Group>,
-    why: Option<String>,
-    contest: Option<ContestRankingResult>,
-}
-
-impl Outcome {
-    fn unranked(why: impl Into<String>) -> Self {
-        Self {
-            why: Some(why.into()),
-            ..Self::default()
-        }
-    }
-
-    fn ranked(group: Group, why: impl Into<String>) -> Self {
-        Self {
-            group: Some(group),
-            why: Some(why.into()),
-            ..Self::default()
-        }
-    }
-
-    fn with_contest(mut self, contest: Option<ContestRankingResult>) -> Self {
-        self.contest = contest;
-        self
-    }
-}
-
-/// What ranking knows of the other station of a view.
+/// The other station of a decoded message, with what ranking knows of him.
 struct Station<'v> {
     call: &'v str,
+    message: &'v DecodedMessage,
+    view: &'v View,
+    /// The messages of the message's period.
+    period: &'v [&'v DecodedMessage],
     entity: Option<DXCCEntity>,
     /// He waits for an answer with this decoded message ('CL-039-40').
     waits: bool,
-    is_logged_last: bool,
     /// Why he is ignored ('CL-042-09'); none where he is not.
     ignored_why: Option<String>,
-    /// The why of his rank withheld after a QSO ('CL-097-15').
-    withheld_why: Option<&'static str>,
+    /// His RetryPause runs ('CL-097-15').
+    is_paused: bool,
+}
+
+/// The kind of a Key: what a criterion or a flag finds new of a station.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KeyKind {
+    Dxcc,
+    Callsign,
+    Grid,
+    GridField,
+    CqZone,
+    ItuZone,
+    Continent,
+    Prefix,
+    USState,
+}
+
+/// What one "New ..." criterion looks for of a station ('FR-076').
+struct Sought {
+    kind: KeyKind,
+    on_band: bool,
+    /// The station has it, by what is known of him.
+    is_known: bool,
+    /// Absent where `is_known` is false, and on a band that is not known.
+    standing: Option<Standing>,
+}
+
+impl Sought {
+    fn is_new(&self) -> bool {
+        self.standing.is_some_and(|standing| !standing.worked)
+    }
 }
 
 /// One RankedMessage on its way to the list, with the keys of its order.
 struct Item {
     entry: Entry,
-    group: Option<Group>,
-    /// The decoded message names an other station.
-    names_station: bool,
     criteria: Vec<i64>,
     number: u32,
     second_of_two: bool,
-    most_wanted: Option<u32>,
 }
 
 /// An evaluation at one moment, with what it read then.
@@ -240,26 +222,12 @@ impl<'a> Evaluation<'a> {
         // period once so Auto and the operator use the same strategy even when the
         // station the operator prefers is decoded late.
         items.sort_by(compare);
-        let order = &self.inputs.selection.ranking_keys().order;
-        let is_by_most_wanted = order.contains(&QSOValueCriterion::MostWanted);
-        let mut rank = 0u32;
         let entries = items
             .into_iter()
-            .map(|mut item| {
-                if let Some(group) = item.group {
-                    item.entry.message.rank = Some(rank);
-                    rank += 1;
-                    item.entry.message.result_kind = Some(match group {
-                        Group::Caller => RankingResultKind::CallsOwnCallsign,
-                        Group::Candidate => RankingResultKind::Candidate,
-                    });
-                    if let (true, Some(mw)) = (is_by_most_wanted, item.most_wanted) {
-                        let why = item.entry.message.why.get_or_insert_with(String::new);
-                        why.push_str(&format!("{}{mw}", WhyText::MOST_WANTED_MARK));
-                    }
-                }
-                let entry = highlight(self.inputs, &item.entry.message);
-                item.entry.message.set_highlight(entry);
+            .zip(0u32..)
+            .map(|(mut item, place)| {
+                let ranked = &mut item.entry.message;
+                ranked.rank = ranked.ranking_class.map(|_| place);
                 item.entry
             })
             .collect();
@@ -295,36 +263,42 @@ impl<'a> Evaluation<'a> {
             let entity = self.sets.country().entity_of(call);
             Station {
                 call,
+                message,
+                view,
+                period,
                 waits: self.waits(view, call, message),
-                is_logged_last: self.is_logged_last(view, call),
                 ignored_why: self.ignored_why(call, entity.as_ref()),
-                withheld_why: self.withheld_why(call, message.period_start_ms, period),
+                is_paused: self.is_paused(call, message.period_start_ms),
                 entity,
             }
         });
-        let outcome = match (&station, &self.inputs.selection, self.count) {
-            (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
-            (Some(st), Selection::Strategy(s), _) => {
-                self.strategy(&s.ranking_keys, view, st, message, period)
-            }
-            (Some(st), Selection::Contest { contest, .. }, Some(count)) => {
-                let result = self.contest_result(count, view, st.call);
-                self.contest(contest, result, view, st, period)
-            }
-            // The sets renewed for these inputs hold the count of their contest.
-            (Some(_), Selection::Contest { .. }, None) => Outcome::default(),
+        let station = station.as_ref();
+        let contest_result = station.and_then(|st| self.contest_result(st));
+        let (ranking_class, mut why) = match station {
+            Some(st) => self.class_of(st, contest_result),
+            None => (None, WhyText::NO_OTHER_STATION.to_owned()),
         };
-        let entity = station.as_ref().and_then(|s| s.entity.as_ref());
-        let distance = self.distance_km(view, entity);
+        let result_kind = match ranking_class {
+            Some(RankingClass::CallsUs) => Some(RankingResultKind::CallsOwnCallsign),
+            Some(class) if class.may_be_called() => Some(RankingResultKind::Candidate),
+            _ => None,
+        };
+        let entity = station.and_then(|s| s.entity.as_ref());
+        let order = &self.inputs.selection.ranking_keys().order;
+        if result_kind.is_some() && order.contains(&QSOValueCriterion::MostWanted) {
+            if let Some(mw) = entity.and_then(|e| self.most_wanted_rank(e)) {
+                why.push_str(&format!("{}{mw}", WhyText::MOST_WANTED_MARK));
+            }
+        }
         let mut rm = RankedMessage {
             decoded_message: message.clone(),
             dxpedition_addressee: view.addressee,
+            ranking_class,
             rank: None,
-            result_kind: None,
-            // WSJT-X shows every CQ alike. Here one that Auto passes over is grey, whatever the reason.
-            grey: view.cq && outcome.group.is_none(),
-            why: outcome.why,
-            contest_result: outcome.contest,
+            result_kind,
+            grey: ranking_class.is_some_and(RankingClass::is_grey),
+            why: Some(why),
+            contest_result,
             dxcc_entity: None,
             grid_distance: None,
             grid_square: self.grid_square(view),
@@ -333,41 +307,22 @@ impl<'a> Evaluation<'a> {
             highlight: None,
             highlight_class: None,
         };
-        self.add_facts(&mut rm, view, station.as_ref());
-        // A message that names no other station is ordered by its own key, not by criteria.
-        let criteria = match (&self.inputs.selection, &station) {
-            (Selection::Contest { contest, .. }, Some(_))
-                if contest.ranking_keys.order.is_empty() =>
-            {
-                // WSJT-X's "CQ: First" gives the first reply priority. A later reply
-                // can increase the score more, so compare new multipliers and points
-                // before signal strength and decoding order.
-                let (new_multiplier, points) = rm
-                    .contest_result
-                    .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
-                vec![
-                    i64::from(!new_multiplier),
-                    -i64::from(points),
-                    -i64::from(message.snr_db),
-                ]
-            }
-            (selection, Some(st)) => {
-                let order = &selection.ranking_keys().order;
-                self.criteria(order, message, view, st, period, distance)
-            }
-            (_, None) => Vec::new(),
+        self.add_facts(&mut rm, view, station);
+        let entry = highlight(self.inputs, &rm);
+        rm.set_highlight(entry);
+        // Messages without a class follow in the order of decoding alone.
+        let criteria = match station.filter(|_| ranking_class.is_some()) {
+            Some(st) => self.criteria(order, st),
+            None => Vec::new(),
         };
         Item {
-            most_wanted: entity.and_then(|e| self.most_wanted_rank(e)),
             entry: Entry {
                 message: rm,
                 other: view.other.clone(),
                 calls_station: self.calls(view),
-                is_ignored: station.as_ref().is_some_and(|s| s.ignored_why.is_some()),
+                is_ignored: station.is_some_and(|s| s.ignored_why.is_some()),
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
-            group: outcome.group,
-            names_station: station.is_some(),
             criteria,
             number: message.message_number,
             second_of_two: view.addressee.is_some() && view.addressee != first,
@@ -406,238 +361,212 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The other station is the LoggedLast station, for the grid locator in its message
-    /// ('CL-010-51').
-    fn is_logged_last(&self, view: &View, call: &str) -> bool {
-        self.inputs
-            .station_logged_last
-            .as_ref()
-            .is_some_and(|last| {
-                let grids = last.grid_locator.as_deref().zip(view.grid.as_deref());
-                last.callsign.trim().eq_ignore_ascii_case(call)
-                    && self
-                        .band
-                        .as_deref()
-                        .is_some_and(|band| band.eq_ignore_ascii_case(last.band.trim()))
-                    && last.operating_mode == self.inputs.mode
-                    && grids.is_none_or(|(logged, his)| logged.eq_ignore_ascii_case(his))
-            })
+    /// Whether the RetryPause of a station runs in a period, on the station's band and in its
+    /// OperatingMode ('CL-097-15').
+    fn is_paused(&self, call: &str, period_start_ms: i64) -> bool {
+        self.inputs.retry_pauses.iter().any(|pause| {
+            pause.other_callsign == call
+                && pause.band == self.inputs.band
+                && pause.operating_mode == self.inputs.mode
+                && period_start_ms < pause.end_ms
+        })
     }
 
-    fn ended_with<'e>(&'e self, call: &'e str) -> impl Iterator<Item = &'e EndedQSO> {
-        self.inputs
-            .ended_qsos
-            .iter()
-            .filter(move |ended| ended.other_callsign == call)
+    /// The other station cannot be called: a fragment of text, or, outside the Hound, by its
+    /// callsign or by the DXpedition message ('CL-097-02').
+    fn cannot_be_called(&self, st: &Station<'_>) -> bool {
+        let is_for_qso = || st.view.addressee.is_none() && self.station.callsign_callable(st.call);
+        !passes_guard(st.call) || (self.inputs.activity != Activity::Hound && !is_for_qso())
     }
 
-    /// The QSO was on the station's band and in its OperatingMode.
-    fn is_here(&self, ended: &EndedQSO) -> bool {
-        ended.band == self.inputs.band && ended.operating_mode == self.inputs.mode
-    }
-
-    /// Why the rank of a station is withheld in a period after a QSO with him ('CL-097-15').
-    /// `period`: the messages of that period.
-    fn withheld_why(
+    /// The class of a station with the reason that decides it ('FR-064', 'FR-065'); no class for the
+    /// station itself. The highest number comes first, but for a caller, who gives way to 7 alone.
+    fn class_of(
         &self,
-        call: &str,
-        period_start_ms: i64,
-        period: &[&DecodedMessage],
-    ) -> Option<&'static str> {
-        self.ended_with(call)
-            .filter(|ended| self.is_here(ended))
-            .find(|ended| !ended.is_over(period_start_ms, period, &self.inputs.my_call))
-            .map(EndedQSO::why)
-    }
-
-    /// The other station cannot be called, by its callsign or by the DXpedition message
-    /// ('CL-097-02').
-    fn cannot_be_called(&self, view: &View, call: &str) -> bool {
-        self.inputs.activity != Activity::Hound
-            && (view.addressee.is_some() || !self.station.callsign_callable(call))
-    }
-
-    /// The first applicable decision supplies the strategy's tip.
-    fn strategy(
-        &self,
-        keys: &RankingKeys,
-        view: &View,
         st: &Station<'_>,
-        message: &DecodedMessage,
-        period: &[&DecodedMessage],
-    ) -> Outcome {
+        contest_result: Option<ContestRankingResult>,
+    ) -> (Option<RankingClass>, String) {
         let my_call = self.inputs.my_call.as_str();
-        let call = st.call;
-        if let Some(why) = &st.ignored_why {
-            return Outcome::unranked(why);
+        if st.call == my_call {
+            return (None, WhyText::OWN_MESSAGE.to_owned());
         }
-        if let Some(why) = self.not_for_us_why(view, st, keys, None) {
-            return Outcome::unranked(why);
-        }
-        if call == my_call {
-            return Outcome::unranked(WhyText::OWN_MESSAGE);
-        }
-        let set = self.selection_set;
-        let skipped = keys.skip_worked.unwrap_or(false)
-            && (st.is_logged_last
-                || (self.band.is_some()
-                    && set.result(call, self.band.as_deref(), self.inputs.mode)
-                        == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
-        if self.cannot_be_called(view, call) {
-            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
-        }
-        if st.waits {
-            return Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT);
-        }
-        if st.is_logged_last {
-            return Outcome::unranked(WhyText::WORKED);
-        }
-        if let Some(why) = st.withheld_why {
-            return Outcome::unranked(why);
-        }
-        if skipped {
-            return Outcome::unranked(WhyText::WORKED);
-        }
-        if !passes_guard(call) {
-            return Outcome::unranked(WhyText::CALLSIGN_GUARD);
-        }
-        let treat73 = keys.treat73_as_cq.unwrap_or(false);
-        if !view.cq && !(treat73 && view.signoff_to_other(my_call)) {
-            return Outcome::unranked(WhyText::NOT_CQ);
-        }
-        if !self.region_passes(keys, st) {
-            return Outcome::unranked(WhyText::REGION_TEXT);
-        }
-        if below_minimum(keys, message) {
-            return Outcome::unranked(WhyText::BELOW_MIN_SNR);
-        }
-        let scope = keys
-            .worked_before_scope
-            .unwrap_or(WorkedBeforeScope::ThisBand);
-        let basis = keys
-            .worked_before_basis
-            .unwrap_or(WorkedBeforeBasis::NotWorked);
-        let new_things: Vec<WorkedBeforeThing> = keys
-            .worked_before_thing
-            .iter()
-            .copied()
-            .filter(|t| self.not_worked_before(set, *t, view, st, scope, basis))
-            .collect();
-        if !keys.worked_before_thing.is_empty() && new_things.is_empty() {
-            return Outcome::unranked(WhyText::NOT_NEW);
-        }
-        if let Some(why) = self.lists_why(keys, view, st, period) {
-            return Outcome::unranked(why);
-        }
-        Outcome::ranked(
-            Group::Candidate,
-            candidate_why(&new_things, scope, self.band.as_deref(), self.inputs.mode),
-        )
-    }
-
-    /// The why of the DXCCEntity, the US-state or the CQDirective list that fails.
-    fn lists_why(
-        &self,
-        keys: &RankingKeys,
-        view: &View,
-        st: &Station<'_>,
-        period: &[&DecodedMessage],
-    ) -> Option<&'static str> {
-        if Self::dxcc_list_fails(keys, st) {
-            Some(WhyText::DXCC_ENTITY_LIST)
-        } else if self.state_list_fails(keys, st, period) {
-            Some(WhyText::STATE_LIST)
-        } else if cq_directive_fails(keys, view) {
-            Some(WhyText::CQ_DIRECTIVE)
+        let (class, why) = if let Some(why) = &st.ignored_why {
+            (RankingClass::Ignored, why.clone())
+        } else if self.cannot_be_called(st) {
+            (RankingClass::Ignored, WhyText::CANNOT_BE_CALLED.to_owned())
+        } else if st.waits {
+            // Off the contest's bands a QSO with him brings nothing.
+            let brings = contest_result.filter(|_| !self.off_band());
+            (RankingClass::CallsUs, worth_why(brings, true))
+        } else if let Some(why) = self.not_suitable_why(st) {
+            (RankingClass::NotSuitable, why)
+        } else if let Some(worked) = self.worked_class(st, contest_result) {
+            worked
+        } else if st.is_paused {
+            (RankingClass::Wait, WhyText::RETRY_PAUSE_TEXT.to_owned())
+        } else if st.view.cq {
+            (
+                RankingClass::CallsCQ,
+                self.candidate_why(st, contest_result),
+            )
+        } else if self.treats73_as_cq() && st.view.signoff_to_other(my_call) {
+            (
+                RankingClass::Finishing,
+                self.candidate_why(st, contest_result),
+            )
         } else {
-            None
+            (RankingClass::Wait, WhyText::NOT_CQ.to_owned())
+        };
+        (Some(class), why)
+    }
+
+    /// "Treat 73 as CQ"; a contest has no such setting and takes it as on.
+    fn treats73_as_cq(&self) -> bool {
+        match &self.inputs.selection {
+            Selection::Strategy(s) => s.ranking_keys.treat73_as_cq.unwrap_or(false),
+            Selection::Contest { .. } => true,
         }
     }
 
-    /// The first applicable decision supplies the contest tip and determines which facts survive.
-    fn contest(
-        &self,
-        contest: &Contest,
-        result: ContestRankingResult,
-        view: &View,
-        st: &Station<'_>,
-        period: &[&DecodedMessage],
-    ) -> Outcome {
-        let keys = &contest.ranking_keys;
-        let my_call = self.inputs.my_call.as_str();
-        let call = st.call;
-        if let Some(why) = &st.ignored_why {
-            return Outcome::unranked(why);
+    /// Why a message is of class 6; none where it is not.
+    fn not_suitable_why(&self, st: &Station<'_>) -> Option<String> {
+        if let Some(why) = self.not_for_us_why(st) {
+            return Some(why);
         }
-        if let Some(why) = self.not_for_us_why(view, st, keys, Some(contest)) {
-            return Outcome::unranked(why);
-        }
-        if call == my_call {
-            return Outcome::unranked(WhyText::OWN_MESSAGE);
-        }
-        let is_on_contest_bands = self.on_contest_bands(contest);
-        // Who calls and cannot be called has that reason on every band, since the bands hinder nobody
-        // who calls.
-        if self.calls(view) && self.cannot_be_called(view, call) {
-            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
-        }
-        if !st.waits {
-            if self.band.is_none() {
-                return Outcome::unranked(WhyText::UNKNOWN_BAND);
-            }
-            if !is_on_contest_bands {
-                return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
-            }
-        }
-        if self.cannot_be_called(view, call) {
-            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
-        }
-        if st.waits {
-            // Off the contest's bands a QSO with him counts nothing in it.
-            return if is_on_contest_bands {
-                Outcome::ranked(Group::Caller, worth_why(result, true)).with_contest(Some(result))
-            } else {
-                Outcome::ranked(Group::Caller, WhyText::CALLS_OWN_CALLSIGN_TEXT)
+        if self.off_band() {
+            let why = match self.band {
+                Some(_) => WhyText::BAND_NOT_IN_CONTEST,
+                None => WhyText::UNKNOWN_BAND,
             };
+            return Some(why.to_owned());
         }
-        if st.is_logged_last {
-            return Outcome::unranked(WhyText::WORKED).with_contest(Some(result));
-        }
-        if let Some(why) = st.withheld_why {
-            return Outcome::unranked(why).with_contest(Some(result));
-        }
-        if result.duplicate_qso {
-            return Outcome::unranked(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
-        }
-        if !passes_guard(call) {
-            return Outcome::unranked(WhyText::CALLSIGN_GUARD);
-        }
-        if !view.cq && !view.signoff_to_other(my_call) {
-            return Outcome::unranked(WhyText::NOT_CQ);
-        }
-        if let Some(why) = self.lists_why(keys, view, st, period) {
-            return Outcome::unranked(why).with_contest(Some(result));
-        }
-        Outcome::ranked(Group::Candidate, worth_why(result, false)).with_contest(Some(result))
+        let minimum = self.inputs.selection.ranking_keys().minimum_snr_db;
+        let is_below = minimum.is_some_and(|minimum| st.message.snr_db < minimum);
+        is_below.then(|| WhyText::BELOW_MIN_SNR.to_owned())
     }
 
-    /// What a QSO with the station would bring by the count, on the station's band, in
-    /// the class of modes digital, from the grid locator in its message.
-    fn contest_result(&self, count: &Count, view: &View, call: &str) -> ContestRankingResult {
+    /// Class 4 or 5 with its reason, by the station's entity ('FR-076') or the rules of the contest;
+    /// none for a station still wanted.
+    fn worked_class(
+        &self,
+        st: &Station<'_>,
+        contest_result: Option<ContestRankingResult>,
+    ) -> Option<(RankingClass, String)> {
+        if let Some(result) = contest_result {
+            let why = || WhyText::DUPLICATE_QSO_TEXT.to_owned();
+            return result
+                .duplicate_qso
+                .then(|| (RankingClass::Confirmed, why()));
+        }
+        let sought = self.sought(st);
+        if sought.iter().any(Sought::is_new) {
+            return None;
+        }
+        let (known, unknown): (Vec<_>, Vec<_>) =
+            sought.iter().partition(|part| part.standing.is_some());
+        let is_confirmed = |part: &&Sought| part.standing.is_some_and(|s| s.confirmed);
+        let (class, text) = if unknown.is_empty() && known.iter().all(is_confirmed) {
+            (RankingClass::Confirmed, WhyText::CONFIRMED_TEXT)
+        } else {
+            (RankingClass::WorkedBefore, WhyText::WORKED_TEXT)
+        };
+        let mut reasons = Vec::new();
+        if !known.is_empty() {
+            reasons.push(format!("{text}{}", self.names_of(&known)));
+        }
+        for part in unknown {
+            let reason = if part.is_known {
+                WhyText::UNKNOWN_BAND.to_owned()
+            } else {
+                format!("{}{}", kind_name(part.kind), WhyText::UNKNOWN_TEXT)
+            };
+            if !reasons.contains(&reason) {
+                reasons.push(reason);
+            }
+        }
+        Some((class, reasons.join(WhyText::JOINER)))
+    }
+
+    /// The entity of a station ('FR-076'): what the "New ..." criteria of the operating strategy look
+    /// for, else the callsign on this band in the current OperatingMode.
+    fn sought(&self, st: &Station<'_>) -> Vec<Sought> {
+        let order = &self.inputs.selection.ranking_keys().order;
+        let mut looked_for: Vec<_> = order.iter().copied().filter_map(new_of).collect();
+        if looked_for.is_empty() {
+            looked_for.push((KeyKind::Callsign, true));
+        }
+        let part = |(kind, on_band)| {
+            let key = self.key_of(self.selection_set, kind, st);
+            Sought {
+                kind,
+                on_band,
+                is_known: key.is_some(),
+                standing: key.and_then(|key| self.standing(&key, on_band)),
+            }
+        };
+        looked_for.into_iter().map(part).collect()
+    }
+
+    /// What is sought by its names, each with the band and the OperatingMode it is meant for.
+    fn names_of(&self, sought: &[&Sought]) -> String {
+        let here = format!(
+            "{}{} {}",
+            WhyText::ON_TEXT,
+            self.band.as_deref().unwrap_or_default(),
+            self.inputs.mode.properties().name()
+        );
+        let name = |part: &&Sought| {
+            let end = if part.on_band { here.as_str() } else { "" };
+            format!("{}{end}", kind_name(part.kind))
+        };
+        let names: Vec<String> = sought.iter().map(name).collect();
+        names.join(WhyText::THING_SEPARATOR)
+    }
+
+    /// What a QSO with a station worth a call brings.
+    fn candidate_why(
+        &self,
+        st: &Station<'_>,
+        contest_result: Option<ContestRankingResult>,
+    ) -> String {
+        if contest_result.is_some() {
+            return worth_why(contest_result, false);
+        }
+        let sought = self.sought(st);
+        let new: Vec<&Sought> = sought.iter().filter(|part| part.is_new()).collect();
+        // What is new at all is new on the band too.
+        let is_said = |part: &&&Sought| {
+            let is_at_all = |other: &&Sought| other.kind == part.kind && !other.on_band;
+            !part.on_band || !new.iter().any(is_at_all)
+        };
+        let said: Vec<&Sought> = new.iter().filter(is_said).copied().collect();
+        format!("{}{}", WhyText::NEW_TEXT, self.names_of(&said))
+    }
+
+    /// What a QSO with the station would bring by the count of the selected contest, on the station's
+    /// band, in the class of modes digital, from the grid locator in its message; absent without a
+    /// contest. Off the contest's bands it brings nothing.
+    fn contest_result(&self, st: &Station<'_>) -> Option<ContestRankingResult> {
+        let count = self.count?;
         let band = self.band.as_deref().unwrap_or_default();
-        let grid = view.grid.as_deref();
-        if count.duplicate(call, band, ModeClass::Digital, grid) {
-            return ContestRankingResult {
+        let grid = st.view.grid.as_deref();
+        let is_off_band = self.off_band();
+        if !is_off_band && count.duplicate(st.call, band, ModeClass::Digital, grid) {
+            return Some(ContestRankingResult {
                 duplicate_qso: true,
                 new_multiplier: false,
                 points: None,
-            };
+            });
         }
-        ContestRankingResult {
+        Some(ContestRankingResult {
             duplicate_qso: false,
-            new_multiplier: count.new_multiplier(grid, band),
-            points: count.points(&self.inputs.my_grid, grid, band, ModeClass::Digital),
-        }
+            new_multiplier: !is_off_band && count.new_multiplier(grid, band),
+            points: if is_off_band {
+                Some(0)
+            } else {
+                count.points(&self.inputs.my_grid, grid, band, ModeClass::Digital)
+            },
+        })
     }
 
     /// The why of an ignored station ('CL-042-09'): his callsign, else the pattern or the DXCCEntity
@@ -660,21 +589,16 @@ impl<'a> Evaluation<'a> {
 
     /// The why of a CQ whose directive names somebody else ('CL-039-39'); none for one for the
     /// station. WSJT-X judges DX and the continents alone.
-    fn not_for_us_why(
-        &self,
-        view: &View,
-        st: &Station<'_>,
-        keys: &RankingKeys,
-        contest: Option<&Contest>,
-    ) -> Option<String> {
-        if !view.cq {
-            return None;
-        }
-        let directive = view.cq_directive.as_deref()?;
+    fn not_for_us_why(&self, st: &Station<'_>) -> Option<String> {
+        let directive = st.view.cq_directive.as_deref().filter(|_| st.view.cq)?;
         let listed = |words: &[String]| words.iter().any(|w| w.eq_ignore_ascii_case(directive));
+        let contest_words = match &self.inputs.selection {
+            Selection::Strategy(_) => &[],
+            Selection::Contest { contest, .. } => contest.cq_words.as_slice(),
+        };
         if listed(&self.inputs.cq_words)
-            || listed(&keys.cq_directives.included)
-            || contest.is_some_and(|c| listed(&c.cq_words))
+            || listed(&self.inputs.selection.ranking_keys().cq_directives.included)
+            || listed(contest_words)
         {
             return None;
         }
@@ -719,35 +643,25 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    fn region_passes(&self, keys: &RankingKeys, st: &Station<'_>) -> bool {
+    /// Whether a station is what the setting Region selects; the same for everyone where it selects
+    /// nothing, as in the three that follow.
+    fn is_of_region(&self, st: &Station<'_>) -> bool {
+        let keys = self.inputs.selection.ranking_keys();
         let other = st.entity.as_ref().map(|e| e.continent);
-        match keys.region.unwrap_or(RegionKind::All) {
-            RegionKind::All => true,
-            RegionKind::Dx => {
+        match keys.region {
+            None | Some(RegionKind::All) => true,
+            Some(RegionKind::Dx) => {
                 let own = self.inputs.own_continent;
                 own.is_some() && other.is_some() && own != other
             }
-            RegionKind::Selected => other.is_some_and(|c| keys.region_continents.contains(&c)),
+            Some(RegionKind::Selected) => {
+                other.is_some_and(|c| keys.region_continents.contains(&c))
+            }
         }
     }
 
-    /// Whether not WorkedBefore is true for a WorkedBeforeThing of a station ('CL-042-01').
-    fn not_worked_before(
-        &self,
-        set: &WorkedSet,
-        thing: WorkedBeforeThing,
-        view: &View,
-        st: &Station<'_>,
-        scope: WorkedBeforeScope,
-        basis: WorkedBeforeBasis,
-    ) -> bool {
-        key_of(set, thing, view, st).is_some_and(|key| {
-            set.not_worked_before(key, scope, basis, self.band.as_deref(), self.inputs.mode)
-        })
-    }
-
-    fn dxcc_list_fails(keys: &RankingKeys, st: &Station<'_>) -> bool {
-        let list = &keys.dxcc_entities;
+    fn is_of_dxcc_entities(&self, st: &Station<'_>) -> bool {
+        let keys = self.inputs.selection.ranking_keys();
         let matches = |e: &DXCCEntityEntry| match e.kind {
             DXCCEntityEntryKind::Prefix => {
                 st.call.starts_with(&e.value.trim().to_ascii_uppercase())
@@ -757,38 +671,35 @@ impl<'a> Evaluation<'a> {
                 .as_ref()
                 .is_some_and(|en| en.name.eq_ignore_ascii_case(e.value.trim())),
         };
-        list.excluded.iter().any(matches)
-            || (!list.included.is_empty() && !list.included.iter().any(matches))
+        keys.dxcc_entities.included.iter().any(matches)
     }
 
-    fn state_list_fails(
-        &self,
-        keys: &RankingKeys,
-        st: &Station<'_>,
-        period: &[&DecodedMessage],
-    ) -> bool {
-        let filter = &keys.states;
-        if filter.included.is_empty() && filter.excluded.is_empty() {
-            return false;
-        }
-        let state = self.us_state(st, period);
-        let listed = |list: &[String], s: &str| list.iter().any(|x| x.eq_ignore_ascii_case(s));
-        state
-            .as_deref()
-            .is_some_and(|s| listed(&filter.excluded, s))
-            || (!filter.included.is_empty()
-                && state
-                    .as_deref()
-                    .is_none_or(|s| !listed(&filter.included, s)))
+    fn is_of_states(&self, st: &Station<'_>) -> bool {
+        let listed = &self.inputs.selection.ranking_keys().states.included;
+        // Without a list nobody's state is looked for.
+        !listed.is_empty()
+            && self
+                .us_state(st)
+                .is_some_and(|state| listed.iter().any(|s| s.eq_ignore_ascii_case(&state)))
+    }
+
+    fn is_of_cq_directives(&self, st: &Station<'_>) -> bool {
+        let keys = self.inputs.selection.ranking_keys();
+        let directive = st.view.cq_directive.as_deref().filter(|_| st.view.cq);
+        directive.is_some_and(|directive| {
+            let mut words = keys.cq_directives.included.iter();
+            words.any(|word| word.eq_ignore_ascii_case(directive))
+        })
     }
 
     /// The latest state sent in the period takes precedence over the log.
-    fn us_state(&self, st: &Station<'_>, period: &[&DecodedMessage]) -> Option<String> {
+    fn us_state(&self, st: &Station<'_>) -> Option<String> {
         let entity = st.entity.as_ref()?;
         if !US_STATE_ENTITIES.contains(&entity.name.as_str()) {
             return None;
         }
-        let sent = period
+        let sent = st
+            .period
             .iter()
             .filter(|m| matches!(m.fields, Some(PayloadFields::RttyRoundup(_))))
             .filter_map(|m| {
@@ -825,84 +736,58 @@ impl<'a> Evaluation<'a> {
         Some(distance_km(shack, target))
     }
 
-    /// Whether a key of the other station is new for the order: ever, or `on_band` by 'FR-071'. An
-    /// unknown key and an unknown band claim nothing new ('CL-042-01').
-    fn is_new(&self, key: Option<Key>, on_band: bool) -> bool {
+    /// The standing of a key among the records that count for the selection: ever, or `on_band` by
+    /// 'FR-071'; absent on a band that is not known.
+    fn standing(&self, key: &Key, on_band: bool) -> Option<Standing> {
         let scope = match (on_band, &self.inputs.selection) {
-            (false, _) => WorkedBeforeScope::Ever,
-            (true, Selection::Strategy(_)) => WorkedBeforeScope::BandOperatingMode,
-            (true, Selection::Contest { .. }) => WorkedBeforeScope::ThisBand,
+            (false, _) => KeyScope::Ever,
+            (true, Selection::Strategy(_)) => KeyScope::BandAndMode,
+            (true, Selection::Contest { .. }) => KeyScope::Band,
         };
-        // Worked and not confirmed is not new, whatever the selection's basis says.
-        let basis = WorkedBeforeBasis::NotWorked;
         let (band, mode) = (self.band.as_deref(), self.inputs.mode);
-        let set = self.selection_set;
-        key.is_some_and(|key| set.not_worked_before(key, scope, basis, band, mode))
+        self.selection_set.standing(key, scope, band, mode)
     }
 
-    /// The order keys of 'CL-097-03' from RankingKeys::order, each lower first. `period`: the
-    /// messages of the period, of which one can tell the US state of another's sender.
-    fn criteria(
-        &self,
-        order: &[QSOValueCriterion],
-        message: &DecodedMessage,
-        view: &View,
-        st: &Station<'_>,
-        period: &[&DecodedMessage],
-        distance: Option<f64>,
-    ) -> Vec<i64> {
+    /// The key of a kind of a station, by a worked set; none while it is not known.
+    fn key_of(&self, set: &WorkedSet, kind: KeyKind, st: &Station<'_>) -> Option<Key> {
+        let entity = st.entity.as_ref();
+        match kind {
+            KeyKind::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
+            KeyKind::CqZone => entity.map(|e| Key::CqZone(e.cq_zone)),
+            KeyKind::ItuZone => entity.map(|e| Key::ItuZone(e.itu_zone)),
+            KeyKind::Continent => entity.map(|e| Key::Continent(e.continent)),
+            KeyKind::Callsign => Some(Key::Callsign(st.call.to_string())),
+            KeyKind::Grid => known_grid(set, st).map(Key::Grid),
+            KeyKind::GridField => {
+                known_grid(set, st).map(|square| Key::GridField(square[..2].to_string()))
+            }
+            KeyKind::Prefix => prefix_key(st.call).map(Key::Prefix),
+            KeyKind::USState => self.us_state(st).map(Key::USState),
+        }
+    }
+
+    /// The order keys of 'CL-097-03' from RankingKeys::order, each lower first.
+    fn criteria(&self, order: &[QSOValueCriterion], st: &Station<'_>) -> Vec<i64> {
         use QSOValueCriterion as C;
-        use WorkedBeforeThing as T;
-        let not_new = |thing, on_band| {
-            let key = key_of(self.selection_set, thing, view, st);
-            i64::from(!self.is_new(key, on_band))
-        };
-        let field_not_new = |on_band| {
-            let square = known_grid(self.selection_set, view, st);
-            let key = square.map(|square| Key::GridField(square[..2].to_string()));
-            i64::from(!self.is_new(key, on_band))
-        };
-        let state_not_new = |on_band| {
-            let key = self.us_state(st, period).map(Key::USState);
-            i64::from(!self.is_new(key, on_band))
-        };
+        let distance = self.distance_km(st.view, st.entity.as_ref());
         let steps = |step_km| distance.map_or(i64::MAX, |d| -i64::from(whole_steps(d, step_km)));
-        order
-            .iter()
-            .map(|criterion| match criterion {
+        let key_for = |criterion: &QSOValueCriterion| {
+            if let Some((kind, on_band)) = new_of(*criterion) {
+                let key = self.key_of(self.selection_set, kind, st);
+                let standing = key.and_then(|key| self.standing(&key, on_band));
+                return i64::from(standing.is_none_or(|standing| standing.worked));
+            }
+            match criterion {
                 C::MostWanted => st
                     .entity
                     .as_ref()
                     .and_then(|e| self.most_wanted_rank(e))
                     .map_or(i64::MAX, i64::from),
-                C::NotWorkedBeforeDXCCEntity => not_new(T::Dxcc, false),
-                C::NotWorkedBeforeDXCCEntityBand => not_new(T::Dxcc, true),
-                C::NotWorkedBeforeCallsign => not_new(T::CallsignKey, false),
-                C::NotWorkedBeforeCallsignBand => not_new(T::CallsignKey, true),
-                C::NotWorkedBeforeGrid => not_new(T::GridKey, false),
-                C::NotWorkedBeforeGridBand => not_new(T::GridKey, true),
-                C::NotWorkedBeforeGridField => field_not_new(false),
-                C::NotWorkedBeforeGridFieldBand => field_not_new(true),
-                C::NotWorkedBeforeCQZone => not_new(T::CqZone, false),
-                C::NotWorkedBeforeCQZoneBand => not_new(T::CqZone, true),
-                C::NotWorkedBeforeItuZone => not_new(T::ItuZone, false),
-                C::NotWorkedBeforeItuZoneBand => not_new(T::ItuZone, true),
-                C::NotWorkedBeforeContinent => not_new(T::Continent, false),
-                C::NotWorkedBeforeContinentBand => not_new(T::Continent, true),
-                C::NotWorkedBeforePrefix => not_new(T::Prefix, false),
-                C::NotWorkedBeforePrefixBand => not_new(T::Prefix, true),
-                C::NotWorkedBeforeUSState => state_not_new(false),
-                C::NotWorkedBeforeUSStateBand => state_not_new(true),
-                C::SnrBucket => {
-                    if message.snr_db > QSOValueOrder::SNR_BUCKET_UPPER_DB {
-                        0
-                    } else if message.snr_db >= QSOValueOrder::SNR_BUCKET_LOWER_DB {
-                        1
-                    } else {
-                        2
-                    }
-                }
-                C::Snr => -i64::from(message.snr_db),
+                C::CqDirectives => i64::from(!self.is_of_cq_directives(st)),
+                C::DxccEntities => i64::from(!self.is_of_dxcc_entities(st)),
+                C::States => i64::from(!self.is_of_states(st)),
+                C::Region => i64::from(!self.is_of_region(st)),
+                C::Snr => -i64::from(st.message.snr_db),
                 C::Distance => distance.map_or(i64::MAX, |d| -i64::from(whole_km(d))),
                 C::DistanceSteps3000Km => steps(3000.0),
                 C::DistanceSteps500Km => steps(500.0),
@@ -915,9 +800,11 @@ impl<'a> Evaluation<'a> {
                             .any(|h| h.trim().eq_ignore_ascii_case(st.call));
                     i64::from(self.inputs.psk_spots_in_use && !heard)
                 }
-                C::Cq => i64::from(!view.cq),
-            })
-            .collect()
+                // Those for something new have their key above.
+                _ => 0,
+            }
+        };
+        order.iter().map(key_for).collect()
     }
 
     /// The facts of 'CL-055-02' but the highlight.
@@ -950,48 +837,46 @@ impl<'a> Evaluation<'a> {
         }
         if let Some(st) = station {
             let set = self.all_set;
+            use KeyKind as K;
             use NotWorkedBeforeFlag as F;
-            use WorkedBeforeThing as T;
             let pairs = [
                 (
-                    T::CallsignKey,
+                    K::Callsign,
                     F::NotWorkedBeforeCallsign,
                     F::NotWorkedBeforeCallsignBand,
                 ),
+                (K::Grid, F::NotWorkedBeforeGrid, F::NotWorkedBeforeGridBand),
                 (
-                    T::GridKey,
-                    F::NotWorkedBeforeGrid,
-                    F::NotWorkedBeforeGridBand,
-                ),
-                (
-                    T::Dxcc,
+                    K::Dxcc,
                     F::NotWorkedBeforeDXCCEntity,
                     F::NotWorkedBeforeDXCCEntityBand,
                 ),
                 (
-                    T::Continent,
+                    K::Continent,
                     F::NotWorkedBeforeContinent,
                     F::NotWorkedBeforeContinentBand,
                 ),
                 (
-                    T::CqZone,
+                    K::CqZone,
                     F::NotWorkedBeforeCQZone,
                     F::NotWorkedBeforeCQZoneBand,
                 ),
                 (
-                    T::ItuZone,
+                    K::ItuZone,
                     F::NotWorkedBeforeItuZone,
                     F::NotWorkedBeforeItuZoneBand,
                 ),
             ];
-            let basis = WorkedBeforeBasis::NotWorked;
-            for (thing, ever, band) in pairs {
-                if self.not_worked_before(set, thing, view, st, WorkedBeforeScope::Ever, basis) {
-                    rm.flags.push(ever);
-                }
-                if self.not_worked_before(set, thing, view, st, WorkedBeforeScope::ThisBand, basis)
-                {
-                    rm.flags.push(band);
+            for (kind, ever, on_band) in pairs {
+                let Some(key) = self.key_of(set, kind, st) else {
+                    continue;
+                };
+                let (band, mode) = (self.band.as_deref(), self.inputs.mode);
+                for (scope, flag) in [(KeyScope::Ever, ever), (KeyScope::Band, on_band)] {
+                    let standing = set.standing(&key, scope, band, mode);
+                    if standing.is_some_and(|standing| !standing.worked) {
+                        rm.flags.push(flag);
+                    }
                 }
             }
             if self.band.is_some() {
@@ -1002,29 +887,51 @@ impl<'a> Evaluation<'a> {
     }
 }
 
-/// The key of a WorkedBeforeThing of a station; none while it is not known.
-fn key_of(set: &WorkedSet, thing: WorkedBeforeThing, view: &View, st: &Station<'_>) -> Option<Key> {
-    let entity = st.entity.as_ref();
-    match thing {
-        WorkedBeforeThing::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
-        WorkedBeforeThing::CqZone => entity.map(|e| Key::CqZone(e.cq_zone)),
-        WorkedBeforeThing::ItuZone => entity.map(|e| Key::ItuZone(e.itu_zone)),
-        WorkedBeforeThing::Continent => entity.map(|e| Key::Continent(e.continent)),
-        WorkedBeforeThing::CallsignKey => Some(Key::Callsign(st.call.to_string())),
-        WorkedBeforeThing::GridKey => known_grid(set, view, st).map(Key::Grid),
-        WorkedBeforeThing::Prefix => prefix_key(st.call).map(Key::Prefix),
-    }
+/// What a "New ..." criterion looks for, and whether it does so on the band; none for another one.
+fn new_of(criterion: QSOValueCriterion) -> Option<(KeyKind, bool)> {
+    use KeyKind as K;
+    use QSOValueCriterion as C;
+    Some(match criterion {
+        C::NotWorkedBeforeDXCCEntity => (K::Dxcc, false),
+        C::NotWorkedBeforeDXCCEntityBand => (K::Dxcc, true),
+        C::NotWorkedBeforeCallsign => (K::Callsign, false),
+        C::NotWorkedBeforeCallsignBand => (K::Callsign, true),
+        C::NotWorkedBeforeGrid => (K::Grid, false),
+        C::NotWorkedBeforeGridBand => (K::Grid, true),
+        C::NotWorkedBeforeGridField => (K::GridField, false),
+        C::NotWorkedBeforeGridFieldBand => (K::GridField, true),
+        C::NotWorkedBeforeCQZone => (K::CqZone, false),
+        C::NotWorkedBeforeCQZoneBand => (K::CqZone, true),
+        C::NotWorkedBeforeItuZone => (K::ItuZone, false),
+        C::NotWorkedBeforeItuZoneBand => (K::ItuZone, true),
+        C::NotWorkedBeforeContinent => (K::Continent, false),
+        C::NotWorkedBeforeContinentBand => (K::Continent, true),
+        C::NotWorkedBeforePrefix => (K::Prefix, false),
+        C::NotWorkedBeforePrefixBand => (K::Prefix, true),
+        C::NotWorkedBeforeUSState => (K::USState, false),
+        C::NotWorkedBeforeUSStateBand => (K::USState, true),
+        C::MostWanted
+        | C::CqDirectives
+        | C::DxccEntities
+        | C::States
+        | C::Region
+        | C::Snr
+        | C::Distance
+        | C::DistanceSteps3000Km
+        | C::DistanceSteps500Km
+        | C::HearsUs => return None,
+    })
 }
 
 /// The grid square in the message of a station, by which a square or a field can be new; none while a
 /// record of the set with its callsign lacks a grid locator ('CL-042-01').
-fn known_grid(set: &WorkedSet, view: &View, st: &Station<'_>) -> Option<String> {
+fn known_grid(set: &WorkedSet, st: &Station<'_>) -> Option<String> {
     (!set.has_gridless(st.call))
-        .then(|| view.grid.clone())
+        .then(|| st.view.grid.clone())
         .flatten()
 }
 
-/// The entry that highlights a RankedMessage as it stands in a list, with its rank, its facts and
+/// The entry that highlights a RankedMessage as it stands in a list, with its class, its facts and
 /// its contest result ('CL-055-07'): the selection's first that is on and applies.
 pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'a HighlightEntry> {
     let my_call = inputs.my_call.as_str();
@@ -1036,7 +943,7 @@ pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'
         .any(|v| v.named.iter().any(|c| c == my_call));
     // WSJT-X colours every CQ. Here a colour means a station Auto may call, so that the operator sees
     // whom he can still work.
-    let is_worth_a_call = !to_shack && rm.rank.is_some();
+    let is_worth_a_call = !to_shack && rm.ranking_class.is_some_and(RankingClass::may_be_called);
     let applies = |class: HighlightClass| match class {
         HighlightClass::ToOwnCallsign => to_shack,
         HighlightClass::NamesOwnCallsign => !to_shack && names_shack,
@@ -1056,19 +963,21 @@ pub(crate) fn highlight<'a>(inputs: &'a Inputs, rm: &RankedMessage) -> Option<&'
 }
 
 /// The why of a station that calls the station and of a candidate under a contest ('CL-063-04').
-fn worth_why(result: ContestRankingResult, calls: bool) -> String {
+fn worth_why(result: Option<ContestRankingResult>, calls: bool) -> String {
     let mut parts: Vec<String> = Vec::new();
     if calls {
         parts.push(WhyText::CALLS_OWN_CALLSIGN_TEXT.to_string());
     }
-    if result.new_multiplier {
-        parts.push(WhyText::NEW_MULTIPLIER_TEXT.to_string());
-    }
-    if let Some(points) = result.points {
-        parts.push(format!("{points}{}", WhyText::POINTS_TEXT));
-    }
-    if result.duplicate_qso {
-        parts.push(WhyText::DUPLICATE_QSO_TEXT.to_string());
+    if let Some(result) = result {
+        if result.new_multiplier {
+            parts.push(WhyText::NEW_MULTIPLIER_TEXT.to_string());
+        }
+        if let Some(points) = result.points {
+            parts.push(format!("{points}{}", WhyText::POINTS_TEXT));
+        }
+        if result.duplicate_qso {
+            parts.push(WhyText::DUPLICATE_QSO_TEXT.to_string());
+        }
     }
     parts.join(WhyText::JOINER)
 }
@@ -1111,91 +1020,31 @@ pub(crate) fn is_same_message(a: &DecodedMessage, b: &DecodedMessage) -> bool {
         && a.content == b.content
 }
 
-/// The order of 'CL-097-03', 'CL-063-04' and 'CL-039-40': the groups, a message that names no
-/// other station after every one that names one, the criteria of the selection, then only the order
-/// of decoding (the messageNumber, and of a DXpedition message the first of its two).
+/// The order of 'CL-097-03': the classes, the criteria of the selection, then only the order of
+/// decoding (the messageNumber, and of a DXpedition message the first of its two). What has no class
+/// comes last.
 fn compare(a: &Item, b: &Item) -> Ordering {
-    let group = |i: &Item| i.group.map_or(2, |g| g as u8);
-    group(a)
-        .cmp(&group(b))
-        .then_with(|| b.names_station.cmp(&a.names_station))
+    let class = |item: &Item| item.entry.message.ranking_class;
+    class(a)
+        .is_none()
+        .cmp(&class(b).is_none())
+        .then_with(|| class(a).cmp(&class(b)))
         .then_with(|| a.criteria.cmp(&b.criteria))
         .then_with(|| a.number.cmp(&b.number))
         .then_with(|| a.second_of_two.cmp(&b.second_of_two))
 }
 
-/// The SNR is below the strategy's minimumSnrDb.
-fn below_minimum(keys: &RankingKeys, message: &DecodedMessage) -> bool {
-    keys.minimum_snr_db.is_some_and(|min| message.snr_db < min)
-}
-
-/// The CQDirective list fails.
-fn cq_directive_fails(keys: &RankingKeys, view: &View) -> bool {
-    let list = &keys.cq_directives;
-    let directive = view.cq_directive.as_deref().filter(|_| view.cq);
-    let listed = |words: &[String]| {
-        directive.is_some_and(|d| words.iter().any(|w| w.eq_ignore_ascii_case(d)))
-    };
-    listed(&list.excluded) || (!list.included.is_empty() && !listed(&list.included))
-}
-
-/// A candidate's tip names each new thing once, in a stable order across strategies.
-fn candidate_why(
-    things: &[WorkedBeforeThing],
-    scope: WorkedBeforeScope,
-    band: Option<&str>,
-    mode: OperatingMode,
-) -> String {
-    if things.is_empty() {
-        return String::new();
-    }
-    let mut ordered = things.to_vec();
-    ordered.sort_by_key(|t| thing_order(*t));
-    ordered.dedup();
-    let names: Vec<&str> = ordered.iter().map(|t| thing_name(*t)).collect();
-    let mut why = format!(
-        "{}{}",
-        WhyText::NEW_TEXT,
-        names.join(WhyText::THING_SEPARATOR)
-    );
-    match (scope, band) {
-        (WorkedBeforeScope::ThisBand, Some(band)) => {
-            why.push_str(&format!("{}{band}", WhyText::ON_TEXT));
-        }
-        (WorkedBeforeScope::BandOperatingMode, Some(band)) => {
-            why.push_str(&format!(
-                "{}{band} {}",
-                WhyText::ON_TEXT,
-                mode.properties().name()
-            ));
-        }
-        _ => {}
-    }
-    why
-}
-
-/// The place of a WorkedBeforeThing in a candidate's tip.
-fn thing_order(thing: WorkedBeforeThing) -> u8 {
-    match thing {
-        WorkedBeforeThing::Dxcc => 0,
-        WorkedBeforeThing::CallsignKey => 1,
-        WorkedBeforeThing::GridKey => 2,
-        WorkedBeforeThing::CqZone => 3,
-        WorkedBeforeThing::ItuZone => 4,
-        WorkedBeforeThing::Continent => 5,
-        WorkedBeforeThing::Prefix => 6,
-    }
-}
-
-fn thing_name(thing: WorkedBeforeThing) -> &'static str {
-    match thing {
-        WorkedBeforeThing::Dxcc => WorkedBeforeThingNames::DXCC,
-        WorkedBeforeThing::CallsignKey => WorkedBeforeThingNames::CALLSIGN_KEY,
-        WorkedBeforeThing::GridKey => WorkedBeforeThingNames::GRID_KEY,
-        WorkedBeforeThing::CqZone => WorkedBeforeThingNames::CQ_ZONE,
-        WorkedBeforeThing::ItuZone => WorkedBeforeThingNames::ITU_ZONE,
-        WorkedBeforeThing::Continent => WorkedBeforeThingNames::CONTINENT,
-        WorkedBeforeThing::Prefix => WorkedBeforeThingNames::PREFIX,
+fn kind_name(kind: KeyKind) -> &'static str {
+    match kind {
+        KeyKind::Dxcc => WorkedBeforeThingNames::DXCC,
+        KeyKind::Callsign => WorkedBeforeThingNames::CALLSIGN_KEY,
+        KeyKind::Grid => WorkedBeforeThingNames::GRID_KEY,
+        KeyKind::GridField => WorkedBeforeThingNames::GRID_FIELD,
+        KeyKind::CqZone => WorkedBeforeThingNames::CQ_ZONE,
+        KeyKind::ItuZone => WorkedBeforeThingNames::ITU_ZONE,
+        KeyKind::Continent => WorkedBeforeThingNames::CONTINENT,
+        KeyKind::Prefix => WorkedBeforeThingNames::PREFIX,
+        KeyKind::USState => WorkedBeforeThingNames::US_STATE,
     }
 }
 

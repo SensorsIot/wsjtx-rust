@@ -13,7 +13,7 @@ use crate::part::ShackSettings;
 use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
-use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
+use crate::strategy::{builtin_operating_strategies, OperatingStrategy};
 use crate::values::{CabrilloHeader, RunDirectory, SavedPart, SettingsQuestion};
 
 /// What the settings hold: the values of the port and what they are made of.
@@ -452,7 +452,9 @@ pub(crate) struct ReadStrategies {
     pub(crate) own: Vec<OperatingStrategy>,
 }
 
-/// The saved operating strategies read, or `None` where they cannot be taken.
+/// The saved operating strategies read, or `None` where they cannot be taken. Those the running
+/// program does not deliver are the operator's own, however many they are, and one under a
+/// built-in's name in another letter case is that built-in as he changed it ('CL-216-01').
 pub(crate) fn read_strategies(saved: &[OperatingStrategy]) -> Option<ReadStrategies> {
     let mut read = ReadStrategies {
         builtin_changes: Vec::new(),
@@ -460,22 +462,24 @@ pub(crate) fn read_strategies(saved: &[OperatingStrategy]) -> Option<ReadStrateg
     };
     let mut names = HashSet::new();
     for strategy in saved {
-        let builtin = rules::builtin_names().contains(&strategy.name);
-        let name_ok = |name: &str| {
-            builtin || (rules::strategy_name_ok(name) && builtin_name_of(name).is_none())
-        };
-        rules::operating_strategy(strategy, "", name_ok).ok()?;
+        let mut strategy = strategy.clone();
+        let builtin = builtin_name_of(&strategy.name);
+        rules::operating_strategy(&strategy, "", |name| {
+            builtin.is_some() || rules::strategy_name_ok(name)
+        })
+        .ok()?;
         if !names.insert(strategy.name.to_ascii_lowercase()) {
             return None;
         }
-        let kind = if builtin {
-            &mut read.builtin_changes
-        } else {
-            &mut read.own
-        };
-        kind.push(strategy.clone());
+        match builtin {
+            Some(name) => {
+                strategy.name = name.to_owned();
+                read.builtin_changes.push(strategy);
+            }
+            None => read.own.push(strategy),
+        }
     }
-    (read.own.len() <= strategy_limits::OPERATING_STRATEGIES_MAX).then_some(read)
+    Some(read)
 }
 
 /// The kept shackSettings held to the rules of its values, but for the two of a change only.
