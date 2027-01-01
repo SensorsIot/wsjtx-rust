@@ -368,10 +368,10 @@ package WsjtRustQSORequirements {
              whether he can be given up. This can withdraw the message or give it back.
              Outside the Hound no message is held back for his 73 ('CL-011-04').
              The message comes back at once when a message of his changes the step, a CallStation
-             continues the QSO or the Hound is entered or left. Otherwise it comes back when the
-             QSO has taken the list of a period later than that of the transmission, complete or
-             not, and goes on. A Hound limit and the end of the QSO make endPending false without
-             giving the message back. */
+             continues the QSO or the Hound is entered or left. Otherwise, unless a decision taken
+             anew gives it back earlier, it comes back when the QSO has taken the list of a period
+             later than that of the transmission, complete or not, and goes on. A Hound limit and
+             the end of the QSO make endPending false without giving the message back. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }

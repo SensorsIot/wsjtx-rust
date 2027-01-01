@@ -7,7 +7,9 @@ package WsjtRustAutoRequirements {
         doc /* When switched on, Auto MUST begin the CQ wait from its start, without a CQ pause
              ('CL-097-08', 'CL-097-11'), and leave any QSO or CQ in progress alone. For its moves
              by 'CL-097-05' it goes on with the UnansweredCalls already made to the QSO's station,
-             as if it had been on for all of them.
+             as if it had been on for all of them. With LeaveMode calls the moveEvery value that
+             applies when Auto is switched on holds for all of them; with LeaveMode contest the
+             change points of the QSO decide ('CL-010-45').
              It gives only CallStation and StartCQ over startPort, never HaltQSO. The QSO judges
              each RankedList before Auto acts on the QSO's state and counts. */
         require WsjtRustQSORequirements::'CL-111-02' {
