@@ -8,10 +8,6 @@ A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules
 what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In these points the program
 does not follow them yet:
 
-- **Running QSO:** With Auto on, and after your CQ, the program still leaves a station that has answered you for a
-  waiting caller, when that station sends nothing new.
-- **Station that works another:** If a station that called you begins with somebody else before your first message
-  to it, the program still answers it.
 - **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
 - **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
   can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a

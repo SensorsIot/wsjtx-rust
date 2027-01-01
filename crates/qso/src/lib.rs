@@ -48,8 +48,8 @@ pub use port::{
     CQAnswered, CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
     FoxVerificationQuery, FoxVerificationResult, HaltQSO, LeaveCount, LeaveReason, Leaving,
     LogHandover, Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd,
-    QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ, StartRefusal,
-    StartRefused, TransmissionStarted, WaitingCaller,
+    QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset, StartCQ,
+    StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,
