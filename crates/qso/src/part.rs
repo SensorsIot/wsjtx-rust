@@ -9,7 +9,7 @@ use wsjt_rust_settings::{Activity, AutoKeys, ShackSettings};
 use wsjt_rust_shacklog::ContestSerialSent;
 
 use crate::active::{Active, OtherStation, Step};
-use crate::counts::{Addressee, AtList, Counts, PskCase, StationsWorked, ToSend};
+use crate::counts::{Addressee, AtList, Counts, PskCase, StationsWorked};
 use crate::fox_code::FoxChecks;
 use crate::limits::tu_window;
 use crate::messages::{self, Basis, Number, Own};
@@ -78,7 +78,7 @@ pub struct QSO {
     seams: QSOSeams,
     /// activityInForce as the QSO has last taken it.
     activity: Activity,
-    /// The selection as the QSO has last taken it.
+    /// The SelectionInForce as the QSO has last taken it.
     selection: Selection,
     /// None in starting.
     active: Option<Active>,
@@ -123,7 +123,7 @@ struct KeptOffset {
     is_published: bool,
 }
 
-/// The contest or the operating strategy that counts ('CL-010-41'), by its id or its name.
+/// The SelectionInForce ('CL-010-41'): the contest by its id or the operating strategy by its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Selection {
     Contest(String),
@@ -552,7 +552,7 @@ impl QSO {
         let Some(active) = &mut self.active else {
             return;
         };
-        let Some(message_to_send) = active.text_or_withheld().map(ToSend::of) else {
+        let Some(message_to_send) = active.text_or_withheld().map(|text| text.number) else {
             if !is_hound {
                 self.end(QSOEndCause::HoundLimit, None, Some(start_ms));
             }
@@ -564,7 +564,7 @@ impl QSO {
             keys: &keys,
             period_ms,
             of_his_parity,
-            message_to_send: &message_to_send,
+            message_to_send,
             qso_stage: active.stage(),
             psk_case,
         };
@@ -648,7 +648,7 @@ impl QSO {
         let can_hand_over = can_hand_over && qso_stage == QSOStage::BeforeRunningQSO;
         if let (Some(counts), Some(text)) = (&active.counts, active.text_or_withheld()) {
             let can_give_up =
-                || counts.next_list_can_give_up(&keys, psk_case, &ToSend::of(text), qso_stage);
+                || counts.next_list_can_give_up(&keys, psk_case, text.number, qso_stage);
             active.end_pending =
                 active.can_be_completed() || !is_hound && (can_hand_over || can_give_up());
         }
@@ -1038,7 +1038,7 @@ impl QSO {
         let mut counts = Counts::at_call(
             message.period_start_ms,
             stations_worked,
-            active.text_or_withheld().map(ToSend::of),
+            active.text_or_withheld().map(|text| text.number),
         );
         let left = self.stations.take_counts(callsign).filter(|left| {
             !chosen_by_operator && !is_hound && left.go_on_at(step.message(), said.is_some())
@@ -1410,18 +1410,23 @@ impl QSO {
         }
     }
 
-    /// Takes a change of the Tx offset, of the place, of the selection and of activityInForce.
+    /// Takes a change of the Tx offset, of the place, of the SelectionInForce and of
+    /// activityInForce.
     fn follow_station(&mut self) {
         self.follow_tx_offset();
         let place = self.place_now();
         self.stations.follow(place);
         let selection = selection_of(&self.seams);
-        if selection != self.selection {
+        let selection_changed = selection != self.selection;
+        if selection_changed {
             self.selection = selection;
-            self.begin_counts_anew();
+            self.follow_selection();
         }
         let activity = self.seams.station.activity_in_force();
         if activity == self.activity {
+            if selection_changed {
+                self.publish();
+            }
             return;
         }
         let hound_ends = self.activity == Activity::Hound;
@@ -1458,7 +1463,33 @@ impl QSO {
         self.publish();
     }
 
-    /// Begins the counts of the QSO with a station anew ('CL-010-44').
+    /// The counts go on under the new SelectionInForce ('CL-010-44'), and whether the next message
+    /// waits is decided by it ('CL-010-03').
+    fn follow_selection(&mut self) {
+        let keys = self.keys();
+        let station = &self.seams.station;
+        let psk_spots_in_use = station.psk_spots_in_use();
+        let (heard_by, sending) = (station.heard_by(), station.sending_psk_spots());
+        let psk_case =
+            |callsign: &str| PskCase::of(callsign, psk_spots_in_use, &heard_by, &sending);
+        for (callsign, counts) in self.stations.counts_left() {
+            counts.follow_selection(&keys, psk_case(callsign));
+        }
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        if let (Some(other), Some(counts)) = (&active.other, &mut active.counts) {
+            counts.follow_selection(&keys, psk_case(&other.callsign));
+        }
+        // Once the newest call is judged, the next one is due, also past the new limit.
+        let awaits_judgement = active.awaits_judgement();
+        self.renew_leave_count();
+        if awaits_judgement {
+            self.decide_end_pending();
+        }
+    }
+
+    /// Begins the counts of every station anew as the Hound is left ('CL-010-44').
     fn begin_counts_anew(&mut self) {
         self.stations.begin_counts_anew();
         let counts = self.active.as_mut().and_then(|a| a.counts.as_mut());

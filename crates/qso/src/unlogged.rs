@@ -332,11 +332,18 @@ impl Stations {
             .collect()
     }
 
+    /// The counts of each station that has some, with its callsign.
+    pub fn counts_left(&mut self) -> impl Iterator<Item = (&str, &mut Counts)> {
+        self.by_callsign
+            .iter_mut()
+            .filter_map(|(callsign, station)| {
+                Some((callsign.as_str(), &mut station.left.as_mut()?.counts))
+            })
+    }
+
     pub fn begin_counts_anew(&mut self) {
-        for station in self.by_callsign.values_mut() {
-            if let Some(left) = &mut station.left {
-                left.counts.begin_anew();
-            }
+        for (_, counts) in self.counts_left() {
+            counts.begin_anew();
         }
     }
 
