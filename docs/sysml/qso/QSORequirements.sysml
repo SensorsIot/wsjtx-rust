@@ -222,9 +222,10 @@ package WsjtRustQSORequirements {
              withdrawal.
              The counts belong to the station. They go on when his QSO is interrupted and, while
              he only repeats, after his ValidQSO. Unanswered calls and change points begin anew
-             with something new from him ('CL-010-02'), when the operator chooses him and at the next call after he was given up. A change of selection or
-             leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress; its own limits stand in 'CL-111-10'.
+             with something new from him ('CL-010-02'), when the operator chooses him and at
+             the next call after he was given up. A change of selection or leaving the Hound resets
+             them too and retains whether he answered. The Hound can show progress; its own limits
+             stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. A start on a message to the shack or a
              decoded change of step marks the station as having answered at once, and progress
