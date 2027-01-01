@@ -1,7 +1,7 @@
 //! TC-022-025 "Invented courses of the settings keep what was entered last".
 //!
-//! The operator, a station's page, the radio controller and ranking change settings in any order,
-//! while stations work, files cannot be written and the program ends and starts again; after every
+//! The operator, a station's page and the radio controller change settings in any order, while
+//! stations work, files cannot be written and the program ends and starts again; after every
 //! step the rules must hold. A course goes from a start of the program to what the next start finds.
 //! It is made from its number, so every run plays the same ones. One that breaks a rule is cut down,
 //! with those before it over the same files, until nothing more can be left out.
@@ -21,15 +21,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
-use common::files::{
-    hold_against_renaming, COUNTRY_FILE, OPERATING_STRATEGIES, SHACK_SETTINGS, WANTED_LIST,
-};
+use common::files::{hold_against_renaming, COUNTRY_FILE, OPERATING_STRATEGIES, SHACK_SETTINGS};
 use common::*;
 use wsjt_rust_settings::*;
 
 /// The rows of courses on the FakeStorage, from row 0, and those on real files after them.
 const ROWS: u64 = 256;
-const ROWS_ON_FILES: u64 = 16;
+const ROWS_ON_FILES: u64 = 24;
 /// The courses of a row. A start takes far longer than anything else, so the one that ends a course
 /// begins the next, which then finds other settings than the first start's.
 const COURSES_IN_A_ROW: u64 = 8;
@@ -242,7 +240,6 @@ settings! {
         working_frequencies,
         most_wanted_list_in_use,
         country_file_in_use,
-        wanted_list,
         station_records,
         radio_list,
         settings_directory,
@@ -252,7 +249,6 @@ settings! {
         shack_id,
         revision,
         strategies_revision,
-        wanted_list_revision,
         unusable_saved,
         most_wanted_attribution,
         country_file_status,
@@ -261,7 +257,7 @@ settings! {
     }
 }
 
-const REVISIONS: [&str; 3] = ["revision", "strategies_revision", "wanted_list_revision"];
+const REVISIONS: [&str; 2] = ["revision", "strategies_revision"];
 
 /// A waterfall adjustment, which a station's page may make too ('CL-005-07').
 fn is_waterfall_adjustment(change: &SettingChange) -> bool {
@@ -768,9 +764,6 @@ fn builtins() -> usize {
     *COUNT.get_or_init(|| builtin_operating_strategies().len())
 }
 
-const WANTED: [&str; 4] = ["K1ABC", "W1AW", "HB9*", "DL?XY/P"];
-const NO_PATTERNS: [&str; 3] = ["k1abc", "123", ""];
-
 // ---------------------------------------------------------------------------------------------
 // A course.
 
@@ -779,7 +772,6 @@ enum Who {
     Operator,
     Page(StationLetter),
     RadioController,
-    Ranking(StationLetter),
 }
 
 impl Who {
@@ -788,7 +780,6 @@ impl Who {
             Who::Operator => op(),
             Who::Page(letter) => SettingsConnection::SettingsUI(letter),
             Who::RadioController => SettingsConnection::RadioControllerSettings,
-            Who::Ranking(letter) => SettingsConnection::RankingSettings(letter),
         }
     }
 
@@ -797,7 +788,6 @@ impl Who {
             Who::Operator => "the operator".into(),
             Who::Page(letter) => format!("the page of station {letter:?}"),
             Who::RadioController => "the radio controller".into(),
-            Who::Ranking(letter) => format!("the ranking of station {letter:?}"),
         }
     }
 }
@@ -812,9 +802,6 @@ struct Named {
 #[derive(Debug, Clone, PartialEq)]
 enum What {
     Save(Vec<Named>),
-    AddWanted(&'static str),
-    RemoveWanted(&'static str),
-    Worked(&'static str),
     Create(&'static str, usize),
     Change(&'static str, usize),
     Rename(&'static str, &'static str),
@@ -826,7 +813,6 @@ impl What {
     fn file(&self) -> &'static str {
         match self {
             What::Save(_) => SHACK_SETTINGS,
-            What::AddWanted(_) | What::RemoveWanted(_) | What::Worked(_) => WANTED_LIST,
             _ => OPERATING_STRATEGIES,
         }
     }
@@ -846,9 +832,6 @@ impl What {
                 let named: Vec<String> = named.collect();
                 format!("changes {}", named.join(" and "))
             }
-            What::AddWanted(pattern) => format!("puts {pattern:?} on the wanted list"),
-            What::RemoveWanted(pattern) => format!("takes {pattern:?} off the wanted list"),
-            What::Worked(pattern) => format!("says that the wanted {pattern:?} is worked"),
             What::Create(name, form) => format!("creates strategy {name:?} with content {form}"),
             What::Change(name, form) => format!("gives strategy {name:?} the content {form}"),
             What::Rename(name, new) => format!("renames strategy {name:?} to {new:?}"),
@@ -887,7 +870,7 @@ enum Step {
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     on_files: bool,
-    /// It begins with collections that take one more entry each.
+    /// It begins with so many strategies that one more is taken.
     nearly_full: bool,
     steps: Vec<Step>,
 }
@@ -895,8 +878,7 @@ struct Row {
 /// SplitMix64, with what it needs so that few changes come to nothing.
 struct Dice {
     state: u64,
-    /// The entries that are there if every change so far is taken.
-    wanted: Vec<&'static str>,
+    /// The operator's own strategies that are there if every change so far is taken.
     own: Vec<&'static str>,
 }
 
@@ -967,22 +949,6 @@ impl Dice {
         }
     }
 
-    fn wanted(&mut self) -> What {
-        match self.below(10) {
-            0 => What::AddWanted(self.one_of(&NO_PATTERNS)),
-            n if n < 5 || self.wanted.is_empty() => {
-                let pattern = *self.one_of(&WANTED);
-                self.wanted.push(pattern);
-                What::AddWanted(pattern)
-            }
-            _ => {
-                let pattern = self.there_or(&self.wanted.clone(), &WANTED);
-                self.wanted.retain(|there| *there != pattern);
-                What::RemoveWanted(pattern)
-            }
-        }
-    }
-
     fn strategies(&mut self) -> What {
         // Now and then one outside a strategy's rule.
         let form = if self.percent(8) {
@@ -1031,15 +997,11 @@ impl Dice {
                 }
                 what
             }
-            11..=13 => self.wanted(),
             _ => self.strategies(),
         }
     }
 
     fn act_of_a_page(&mut self) -> What {
-        if self.percent(35) {
-            return self.wanted();
-        }
         let (_, others) = kinds_of_the_operator();
         let adjustments = others.iter().filter(|k| is_waterfall_adjustment(&k.fit[0]));
         let adjustments: Vec<&Kind> = adjustments.collect();
@@ -1067,7 +1029,7 @@ impl Dice {
         let (who, what) = match self.below(20) {
             0..=11 => (Who::Operator, self.act_of_the_operator()),
             12..=14 => (Who::Page(letter), self.act_of_a_page()),
-            15..=18 => {
+            _ => {
                 let mut what = self.save(kinds_of_the_radio_controller(), 20);
                 if let What::Save(all) = &mut what {
                     // The radio controller saves a radio before it searches for its place.
@@ -1077,10 +1039,6 @@ impl Dice {
                     }
                 }
                 (Who::RadioController, what)
-            }
-            _ => {
-                let pattern = self.there_or(&self.wanted.clone(), &WANTED);
-                (Who::Ranking(letter), What::Worked(pattern))
             }
         };
         let old = self.percent(12);
@@ -1101,7 +1059,6 @@ fn invent(row: u64) -> Row {
     let on_files = row >= ROWS;
     let mut dice = Dice {
         state: (row + 1).wrapping_mul(0xD134_2543_DE82_EF95),
-        wanted: Vec::new(),
         own: Vec::new(),
     };
     let nearly_full = !on_files && dice.percent(5);
@@ -1167,7 +1124,6 @@ fn invent(row: u64) -> Row {
 fn with_open_readings(steps: Vec<Step>, row: u64) -> Vec<Step> {
     let mut dice = Dice {
         state: (row + 1).wrapping_mul(0xA076_1D64_78BD_642F),
-        wanted: Vec::new(),
         own: Vec::new(),
     };
     let mut all = Vec::new();
@@ -1196,11 +1152,10 @@ mod shown {
     pub const WAITING: &str = "a change given before the one before it was answered";
     pub const SAME_SENDER: &str = "a change given before the same sender's one was answered";
     pub const THREE: &str = "a third change given before the first was answered";
-    pub const TAKEN_BY: [&str; 4] = [
+    pub const TAKEN_BY: [&str; 3] = [
         "the operator's change taken",
         "a station page's change taken",
         "the radio controller's change taken",
-        "a worked call of ranking taken",
     ];
     pub const LEVEL_BETWEEN: &str =
         "the operator's change taken that waited behind a level, a power or a catPlace";
@@ -1267,11 +1222,8 @@ mod shown {
     }
 }
 
-/// The changes of the collections, as `Seen::lived` names them.
-const COLLECTION_CHANGES: [&str; 7] = [
-    "a wanted entry added",
-    "a wanted entry removed",
-    "a wanted entry worked",
+/// The changes of the strategies, as `Seen::lived` names them.
+const STRATEGY_CHANGES: [&str; 4] = [
     "a strategy created",
     "a strategy changed",
     "a strategy renamed",
@@ -1338,8 +1290,8 @@ struct Play {
     /// What the settings should be by the changes given and answered.
     should: SettingsValues,
     first: SettingsValues,
-    /// The revisions at the start of this run: settings, strategies, wanted list.
-    read_at_start: [i64; 3],
+    /// The revisions at the start of this run: settings, strategies.
+    read_at_start: [i64; 2],
     open: VecDeque<Open>,
     /// The reading of the AudioEndpoints the PC has not yet answered.
     reading: Option<ReadId>,
@@ -1352,7 +1304,7 @@ struct Play {
     failed_last: bool,
     /// Taken in this run.
     fresh: Vec<SettingChange>,
-    fresh_in_collections: BTreeSet<&'static str>,
+    fresh_in_strategies: BTreeSet<&'static str>,
     seen: Seen,
     /// The course in plain words.
     log: Vec<String>,
@@ -1385,29 +1337,13 @@ fn fake_files(nearly_full: bool) -> std::rc::Rc<std::cell::RefCell<StorageState>
                 strategies_revision: 20,
             },
         );
-        let entry = |n| WantedEntry {
-            pattern: format!("Q{n}A"),
-            added_utc_ms: T0 - 1000,
-        };
-        let wanted_list = (1..strategy_limits::WANTED_LIST_MAX).map(entry).collect();
-        files.put(
-            None,
-            KeptPart::WantedList {
-                wanted_list,
-                wanted_list_revision: 120,
-            },
-        );
     }
     drop(files);
     storage
 }
 
-fn revisions(values: &SettingsValues) -> [i64; 3] {
-    [
-        values.revision,
-        values.strategies_revision,
-        values.wanted_list_revision,
-    ]
+fn revisions(values: &SettingsValues) -> [i64; 2] {
+    [values.revision, values.strategies_revision]
 }
 
 impl Play {
@@ -1446,7 +1382,7 @@ impl Play {
             starts: 1,
             failed_last: false,
             fresh: Vec::new(),
-            fresh_in_collections: BTreeSet::new(),
+            fresh_in_strategies: BTreeSet::new(),
             seen: Seen::default(),
             log: Vec::new(),
         }
@@ -1471,7 +1407,6 @@ impl Play {
             own.any(|s| s.name == name)
         };
         let has_name = |name: &str| should.operating_strategies.iter().any(|s| s.name == name);
-        let is_wanted = |pattern: &str| should.wanted_list.iter().any(|w| w.pattern == pattern);
         let mut reasons = Vec::new();
         let mut applies = |reason, applies: bool| {
             if applies {
@@ -1480,9 +1415,6 @@ impl Play {
         };
         let current = match &open.what {
             What::Save(_) => should.revision,
-            What::AddWanted(_) | What::RemoveWanted(_) | What::Worked(_) => {
-                should.wanted_list_revision
-            }
             _ => should.strategies_revision,
         };
         let from = expected_revision(&open.request);
@@ -1501,17 +1433,6 @@ impl Play {
                         reasons.push((InUse, in_use(&open.ran_always)));
                     }
                 }
-            }
-            What::AddWanted(pattern) => {
-                applies(InvalidSettings, NO_PATTERNS.contains(pattern));
-                applies(EntryExists, is_wanted(pattern));
-                let is_full = should.wanted_list.len() >= strategy_limits::WANTED_LIST_MAX;
-                applies(CollectionFull, is_full);
-            }
-            What::RemoveWanted(pattern) => applies(EntryUnknown, !is_wanted(pattern)),
-            What::Worked(pattern) => {
-                applies(InvalidSettings, pattern.contains(['*', '?']));
-                applies(EntryUnknown, !is_wanted(pattern));
             }
             What::Create(name, form) => {
                 applies(InvalidSettings, *form >= FORMS);
@@ -1628,7 +1549,6 @@ impl Play {
     fn take(&mut self, open: Open) {
         self.saw_taken(&open);
         let counts = i64::from(open.is_counted());
-        let now = *self.b.clock.borrow();
         let should = &mut self.should;
         let of_name = |strategies: &[OperatingStrategy], name: &str| {
             let at = strategies.iter().position(|s| s.name == name);
@@ -1651,29 +1571,14 @@ impl Play {
                 }
                 return;
             }
-            What::AddWanted(pattern) => {
-                should.wanted_list.push(WantedEntry {
-                    pattern: pattern.into(),
-                    added_utc_ms: now,
-                });
-                COLLECTION_CHANGES[0]
-            }
-            What::RemoveWanted(pattern) => {
-                should.wanted_list.retain(|w| w.pattern != pattern);
-                COLLECTION_CHANGES[1]
-            }
-            What::Worked(pattern) => {
-                should.wanted_list.retain(|w| w.pattern != pattern);
-                COLLECTION_CHANGES[2]
-            }
             What::Create(name, form) => {
                 should.operating_strategies.push(strategy(name, form));
-                COLLECTION_CHANGES[3]
+                STRATEGY_CHANGES[0]
             }
             What::Change(name, form) => {
                 let at = of_name(&should.operating_strategies, name);
                 should.operating_strategies[at] = strategy(name, form);
-                COLLECTION_CHANGES[4]
+                STRATEGY_CHANGES[1]
             }
             What::Rename(name, new) => {
                 let at = of_name(&should.operating_strategies, name);
@@ -1684,19 +1589,16 @@ impl Play {
                 let renamed = update.operating_strategy.expect("the strategy");
                 assert_eq!(renamed.name, new);
                 should.operating_strategies[at] = renamed;
-                COLLECTION_CHANGES[5]
+                STRATEGY_CHANGES[2]
             }
             What::Delete(name) => {
                 let at = of_name(&should.operating_strategies, name);
                 should.operating_strategies.remove(at);
-                COLLECTION_CHANGES[6]
+                STRATEGY_CHANGES[3]
             }
         };
-        match COLLECTION_CHANGES[..3].contains(&kind) {
-            true => should.wanted_list_revision += counts,
-            false => should.strategies_revision += counts,
-        }
-        self.fresh_in_collections.insert(kind);
+        should.strategies_revision += counts;
+        self.fresh_in_strategies.insert(kind);
     }
 
     fn saw_taken(&mut self, open: &Open) {
@@ -1704,7 +1606,6 @@ impl Play {
             Who::Operator => shown::TAKEN_BY[0],
             Who::Page(_) => shown::TAKEN_BY[1],
             Who::RadioController => shown::TAKEN_BY[2],
-            Who::Ranking(_) => shown::TAKEN_BY[3],
         });
         let is_operators = open.who == Who::Operator && matches!(open.what, What::Save(_));
         if is_operators && open.is_counted() && open.behind_a_level {
@@ -1794,10 +1695,7 @@ impl Play {
     // What happens.
 
     fn step(&mut self, step: &Step) -> Holds {
-        // While nothing is open: what is then given is stamped with this time, whenever its turn is.
-        if self.open.is_empty() {
-            *self.b.clock.borrow_mut() += 1000;
-        }
+        *self.b.clock.borrow_mut() += 1000;
         match step {
             Step::Gives { who, what, old } => self.gives(*who, what, *old),
             Step::KeepingEnds => match self.open.is_empty() {
@@ -1862,8 +1760,7 @@ impl Play {
         let newest = revisions(&self.should);
         let of = match what.file() {
             SHACK_SETTINGS => 0,
-            OPERATING_STRATEGIES => 1,
-            _ => 2,
+            _ => 1,
         };
         let from = if old { self.read_at_start } else { newest };
         let request = self.request(who, what, from[of]);
@@ -1900,24 +1797,12 @@ impl Play {
 
     fn request(&self, who: Who, what: &What, revision: i64) -> SettingsRequest {
         let from = Some(revision);
-        let delete = |collection, key: &str| {
-            SettingsRequest::DeleteEntry(DeleteEntry {
-                collection,
-                expected_revision: from,
-                key: key.into(),
-            })
-        };
         match what {
             What::Save(all) => {
                 let changes: Vec<_> = all.iter().map(|n| n.change.clone()).collect();
                 let has_none = who != Who::Operator || changes.iter().all(is_of_the_view);
                 save(if has_none { None } else { from }, changes)
             }
-            What::AddWanted(pattern) => create_wanted(from, pattern),
-            What::RemoveWanted(pattern) => delete(SettingsCollection::WantedList, pattern),
-            What::Worked(pattern) => SettingsRequest::WantedWorked(WantedWorked {
-                pattern: s(pattern),
-            }),
             What::Create(name, form) => create_strategy(from, strategy(name, *form)),
             What::Change(name, form) => update_strategy(from, name, strategy(name, *form)),
             What::Rename(name, new) => {
@@ -1929,7 +1814,11 @@ impl Play {
                 };
                 update_strategy(from, name, renamed)
             }
-            What::Delete(name) => delete(SettingsCollection::OperatingStrategies, name),
+            What::Delete(name) => SettingsRequest::DeleteEntry(DeleteEntry {
+                collection: SettingsCollection::OperatingStrategies,
+                expected_revision: from,
+                key: s(name),
+            }),
         }
     }
 
@@ -2009,8 +1898,7 @@ impl Play {
         });
         self.held.clear();
         if let (Some(directory), false) = (directory, writable) {
-            let files = [SHACK_SETTINGS, OPERATING_STRATEGIES, WANTED_LIST];
-            for file in files {
+            for file in [SHACK_SETTINGS, OPERATING_STRATEGIES] {
                 let path = directory.join(file);
                 if path.is_file() {
                     self.says(format!("  (it has {file} open)"));
@@ -2117,7 +2005,7 @@ impl Play {
                 self.seen.lived.insert(name_of(&change));
             }
         }
-        self.seen.lived.append(&mut self.fresh_in_collections);
+        self.seen.lived.append(&mut self.fresh_in_strategies);
         Ok(())
     }
 }
@@ -2253,7 +2141,7 @@ fn report(rule: &str, number: u64, times: usize, folder: &TestFolder) -> String 
     let what = broken.map_or("not seen again".into(), |broken| broken.what);
     let files = match (row.on_files, row.nearly_full) {
         (true, _) => "on real files",
-        (_, true) => "with room for one more strategy and one more wanted entry",
+        (_, true) => "with room for one more strategy",
         _ => "from a first start",
     };
     format!(
@@ -2336,7 +2224,7 @@ fn whatever_is_changed_meanwhile_the_settings_keep_what_was_entered_last() {
             let (in_use, others) = kinds_of_the_operator();
             let kinds = in_use.iter().chain(others);
             let kinds = kinds.map(|kind| name_of(&kind.fit[0]));
-            let kinds = kinds.chain(["cat_place"]).chain(COLLECTION_CHANGES);
+            let kinds = kinds.chain(["cat_place"]).chain(STRATEGY_CHANGES);
             let missing: Vec<&str> = kinds.filter(|k| !seen.lived.contains(k)).collect();
             assert!(
                 missing.is_empty(),

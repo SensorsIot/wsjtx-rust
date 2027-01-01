@@ -170,7 +170,6 @@ structs! { s, k;
         name, shown_name, primary_prefix, continent, cq_zone, itu_zone, latitude_deg,
         longitude_deg, dxcc_number,
     }
-    WantedEntry { pattern, added_utc_ms }
     DisplaySettings {
         theme, waterfall_rows, zero_db, gain_db, speed, flatten, spectrum_line, signal_height_px,
         distance_in_miles, alert_sound, alert_notification, tx_messages_to_rx_frequency,

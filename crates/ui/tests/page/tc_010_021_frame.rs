@@ -754,7 +754,7 @@ fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stand
     page.long_press(&row);
     let menu = a(&overlay("row_choices"));
     let offered = page.texts(&format!("{menu} button"));
-    assert_eq!(offered, ["Ignore K20AA", "Wanted K20AA"]);
+    assert_eq!(offered, ["Ignore K20AA"]);
     let halts = halts_at_the_top(&mut page);
     assert_eq!(halts.len(), 1, "as the menu opens: {halts:?}");
     assert_eq!(
@@ -901,7 +901,7 @@ fn assert_the_halt_acts_beside_the_choices_of_the_lowest_row(window: Window) {
     );
     assert_eq!(
         texts_of(offered),
-        ["Ignore", "Wanted"],
+        ["Ignore"],
         "{window:?}: the choices of the row are open"
     );
     let covering = window.run(
@@ -916,7 +916,7 @@ fn assert_the_halt_acts_beside_the_choices_of_the_lowest_row(window: Window) {
     assert!(
         covering.is_empty(),
         "{window:?}: the choices of a row lie over the Emergency halt, so a click on it would \
-         ignore or want a station and the transmission would go on: {covering:?}"
+         ignore a station and the transmission would go on: {covering:?}"
     );
     let middle = window.run(
         &mut page,

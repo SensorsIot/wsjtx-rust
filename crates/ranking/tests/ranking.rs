@@ -10,7 +10,7 @@ use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving, QSOExchange, QSOExc
 use wsjt_rust_ranking::settings::{
     Continent, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, HighlightClass,
     HighlightEntry, MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key,
-    RegionKind, WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
+    RegionKind, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
 };
 use wsjt_rust_ranking::shack_log::StationLoggedLast;
 use wsjt_rust_ranking::{
@@ -34,13 +34,6 @@ fn calls(from: &str, grid: &str) -> DecodedMessage {
     std_fields(call(SHACK_CALL), call(from), exch_grid(grid))
 }
 
-fn wanted(pattern: &str) -> WantedEntry {
-    WantedEntry {
-        pattern: pattern.into(),
-        added_utc_ms: T0,
-    }
-}
-
 fn ignore(entry: &str) -> IgnoreCommand {
     IgnoreCommand {
         ignore_entry: entry.into(),
@@ -48,12 +41,12 @@ fn ignore(entry: &str) -> IgnoreCommand {
     }
 }
 
-// Who called and has no answer must stand before a wanted CQ, also when he called a period ago or is
-// weaker than the strategy allows a CQ to be; else he is forgotten. Of several the wanted one comes
-// first, whom the operator waits for, and then the strategy decides as among all others.
+// Who called and has no answer must stand before every CQ, also when he called a period ago or is
+// weaker than the strategy allows a CQ to be; else he is forgotten. Among several the strategy
+// decides as among all others.
 // Proves: TC-097-031
 #[test]
-fn caller_wanted_and_candidates_share_one_order() {
+fn callers_stand_before_candidates_and_the_strategy_orders_both() {
     const MINIMUM_SNR_DB: i32 = -20;
 
     let mut setup = Setup::default();
@@ -66,16 +59,13 @@ fn caller_wanted_and_candidates_share_one_order() {
     ];
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
     let mut b = Bench::start(setup);
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted = vec![wanted("K*"), wanted("K1ABC"), wanted("DL1XYZ")]
-    });
     b.period(vec![calls("JA1XYZ", "PM95").snr(MINIMUM_SNR_DB - 1)]);
     let list = b.period(vec![
         free_text("HB9BLA 73"),
         cq("F1ABC", Some("JN18")).snr(6),
         cq("DL1ABC", Some("JO62")).snr(2),
         cq("PY1ABC", Some("GG66")).snr(-15),
-        cq("K1ABC", None).snr(-19),
+        cq("K1ABC", Some("FN42")).snr(-19),
         calls("VE1XYZ", "FN84").snr(5),
         calls("DL1XYZ", "JO51").snr(MINIMUM_SNR_DB - 2),
         cq(SHACK_CALL, None).snr(12),
@@ -83,18 +73,18 @@ fn caller_wanted_and_candidates_share_one_order() {
     assert_eq!(
         order(&list),
         [
-            "HB9BLA DL1XYZ JO51",
             "HB9BLA JA1XYZ PM95",
             "HB9BLA VE1XYZ FN84",
-            "CQ K1ABC",
+            "HB9BLA DL1XYZ JO51",
             "CQ PY1ABC GG66",
+            "CQ K1ABC FN42",
             "CQ DL1ABC JO62",
             "CQ F1ABC JN18",
             "CQ HB9BLA",
             "HB9BLA 73"
         ],
-        "the wanted caller, though he is the nearest and weakest, then the farther one, though he \
-         called a period before and is the weaker one"
+        "the callers by distance, the farthest first though he called a period before, and the \
+         nearest and weakest still before every CQ; then the CQs by distance"
     );
     let rows = &list.ranked_messages;
     assert_eq!(
@@ -115,11 +105,10 @@ fn caller_wanted_and_candidates_share_one_order() {
         assert_eq!(caller.result_kind, Some(Kind::CallsOwnCallsign));
         assert_eq!(caller.why.as_deref(), Some("calls my call"));
     }
-    assert_eq!(rows[1].decoded_message.period_start_ms, T0);
-    assert_eq!(rows[3].result_kind, Some(Kind::Wanted));
-    assert_eq!(rows[3].why.as_deref(), Some("wanted (K1ABC)"));
+    assert_eq!(rows[0].decoded_message.period_start_ms, T0);
+    assert_eq!(rows[3].result_kind, Some(Kind::Candidate));
     assert_eq!(
-        rows[4].why.as_deref(),
+        rows[3].why.as_deref(),
         Some("new DXCC, call, grid on 20m FT8")
     );
     assert_eq!(rows[7].why.as_deref(), Some("my own message"));
@@ -220,20 +209,17 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
 // A real CQ must stay ahead of an eligible signoff when the operator gives CQs priority.
 // Proves: TC-097-031
 #[test]
-fn cq_precedes_signoffs_and_rrr_needs_wanted_priority() {
+fn cq_precedes_signoffs_and_rrr_is_no_signoff() {
     let mut setup = Setup::default();
     setup.keys.treat73_as_cq = Some(true);
     setup.keys.order = vec![Key::Cq, Key::Snr];
     let mut b = Bench::start(setup);
-    let messages = || {
-        vec![
-            std_fields(call("W1AW"), call("K1ABC"), exch_roger("RR73")).snr(4),
-            std_fields(call("W1AW"), call("K2ABC"), exch_roger("73")).snr(5),
-            std_fields(call("W1AW"), call("K3ABC"), exch_roger("RRR")),
-            cq("DL1ABC", None).snr(-21),
-        ]
-    };
-    let first = b.period(messages());
+    let first = b.period(vec![
+        std_fields(call("W1AW"), call("K1ABC"), exch_roger("RR73")).snr(4),
+        std_fields(call("W1AW"), call("K2ABC"), exch_roger("73")).snr(5),
+        std_fields(call("W1AW"), call("K3ABC"), exch_roger("RRR")),
+        cq("DL1ABC", None).snr(-21),
+    ]);
     assert_eq!(
         order(&first),
         [
@@ -244,15 +230,11 @@ fn cq_precedes_signoffs_and_rrr_needs_wanted_priority() {
         ]
     );
     assert_eq!(first.ranked_messages[2].rank, Some(2));
+    assert_eq!(first.ranked_messages[3].rank, None);
     assert_eq!(first.ranked_messages[3].why.as_deref(), Some("not a CQ"));
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("K3*"))
-    });
-    let next = b.period(messages());
-    assert_eq!(next.ranked_messages[0].why.as_deref(), Some("wanted (K3*)"));
 }
 
-// An ignored station must never displace a usable CQ or ring, even when wanted and calling us.
+// An ignored station must never displace a usable CQ or ring, even when he calls us.
 // Proves: TC-042-009
 #[test]
 fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
@@ -260,9 +242,6 @@ fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
         let mut b = Bench::start(Setup {
             contest: selection,
             ..Setup::default()
-        });
-        b.settings(SettingsAttribute::WantedList, |s| {
-            s.wanted.push(wanted("K*"))
         });
         for pattern in ["K?A*", "K*B*", "K1ABC"] {
             b.ranking.ignore_command(ignore(pattern)).unwrap();
@@ -420,49 +399,44 @@ fn retry_pause_follows_the_ended_qso_to_its_exact_boundary_and_holds_no_waiting_
 fn a_station_left_for_another_has_no_rank_while_it_works_several_at_once_and_one_when_it_is_free() {
     const RR73: &str = "W1AW K1ABC RR73";
     let to = |other: &str, exchange| std_fields(call(other), call("K1ABC"), exchange);
-    for (is_wanted, kind) in [(false, Kind::Candidate), (true, Kind::Wanted)] {
-        println!("on the wanted list: {is_wanted}");
-        let mut setup = Setup::default();
-        setup.keys.treat73_as_cq = Some(true);
-        let mut b = Bench::start(setup);
-        b.settings(SettingsAttribute::OperatingStrategies, |s| {
-            let keys = &mut s.operating_strategies[0].auto_keys;
-            keys.leave_when_working_another = true;
-            keys.retry_minutes = 1;
+    let mut setup = Setup::default();
+    setup.keys.treat73_as_cq = Some(true);
+    let mut b = Bench::start(setup);
+    b.settings(SettingsAttribute::OperatingStrategies, |s| {
+        let keys = &mut s.operating_strategies[0].auto_keys;
+        keys.leave_when_working_another = true;
+        keys.retry_minutes = 1;
+    });
+    b.station(StationAttribute::OtherCallsign, |s| {
+        s.other = Some("K1ABC".into())
+    });
+    b.period(vec![to("W1AW", exch_report(-10))]);
+    b.station(StationAttribute::OtherCallsign, |s| {
+        s.other = None;
+        s.left = Some(Leaving {
+            other_callsign: "K1ABC".into(),
+            leave_reason: LeaveReason::WorksAnother,
         });
-        if is_wanted {
-            b.settings(SettingsAttribute::WantedList, |s| {
-                s.wanted.push(wanted("K1ABC"))
-            });
-        }
-        b.station(StationAttribute::OtherCallsign, |s| {
-            s.other = Some("K1ABC".into())
-        });
-        b.period(vec![to("W1AW", exch_report(-10))]);
-        b.station(StationAttribute::OtherCallsign, |s| {
-            s.other = None;
-            s.left = Some(Leaving {
-                other_callsign: "K1ABC".into(),
-                leave_reason: LeaveReason::WorksAnother,
-            });
-        });
+    });
 
-        // Longer than the retry pause of a station given up, which is four periods.
-        for _ in 0..6 {
-            let busy = b.period(vec![
-                to("W1AW", exch_roger("RR73")),
-                to("W2AW", exch_report(-10)),
-            ]);
-            let ranks: Vec<_> = busy.ranked_messages.iter().map(|r| r.rank).collect();
-            assert_eq!(ranks, [None, None], "{busy:#?}");
-            let why = ranked(&busy, RR73).why.as_deref();
-            assert_eq!(why, Some("works another station"));
-            assert!(b.ranking.retry_pauses().is_empty(), "no time is shown");
-        }
-        let free = b.period(vec![to("W1AW", exch_roger("RR73"))]);
-        let row = ranked(&free, RR73);
-        assert_eq!((row.rank, row.result_kind), (Some(0), Some(kind)));
+    // Longer than the retry pause of a station given up, which is four periods.
+    for _ in 0..6 {
+        let busy = b.period(vec![
+            to("W1AW", exch_roger("RR73")),
+            to("W2AW", exch_report(-10)),
+        ]);
+        let ranks: Vec<_> = busy.ranked_messages.iter().map(|r| r.rank).collect();
+        assert_eq!(ranks, [None, None], "{busy:#?}");
+        let why = ranked(&busy, RR73).why.as_deref();
+        assert_eq!(why, Some("works another station"));
+        assert!(b.ranking.retry_pauses().is_empty(), "no time is shown");
     }
+    let free = b.period(vec![to("W1AW", exch_roger("RR73"))]);
+    let row = ranked(&free, RR73);
+    assert_eq!(
+        (row.rank, row.result_kind),
+        (Some(0), Some(Kind::Candidate))
+    );
 }
 
 // The LoggedLast station must not be called on its CQ, or Auto works it again and again; but one
@@ -474,9 +448,6 @@ fn who_waits_has_a_rank_though_logged_last_until_he_is_answered_and_no_other_mes
     let mut setup = Setup::default();
     setup.keys.skip_worked = Some(false);
     let mut b = Bench::start(setup);
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("K1ABC"))
-    });
     b.station.borrow_mut().logged_last = Some(logged_last("K1ABC"));
     let end = |from, word| std_fields(call(SHACK_CALL), call(from), exch_roger(word));
     let list = b.period(vec![
@@ -685,10 +656,10 @@ fn shown(b: &Bench, content: &str) -> (Option<(String, HighlightClass)>, Option<
 }
 
 // Green must mean a CQ worth a call: the operator would call stations he has worked, or answer a CQ
-// meant for others, and would miss one he wants to work again.
+// meant for others, and would miss one he may work again.
 // Proves: TC-055-013
 #[test]
-fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_worked_change() {
+fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_skip_worked_change() {
     const K1ABC: &str = "CQ K1ABC FN42";
     const W1AW: &str = "CQ W1AW FN31";
     const DL1ABC: &str = "CQ DL1ABC JO51";
@@ -747,19 +718,10 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
     assert_eq!(shown(&b, K1ABC), worked, "the QSO has ended");
     b.end_period();
 
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("DL1ABC"))
-    });
-    let next = b.period(vec![cq("K1ABC", Some("FN42")), cq("DL1ABC", Some("JO51"))]);
+    let next = b.period(vec![cq("K1ABC", Some("FN42"))]);
     assert_eq!(b.ranking.retry_pauses().len(), 1);
     assert_eq!(shown(&b, K1ABC), worked, "his next CQ, in the retry pause");
     assert_eq!(ranked(&next, K1ABC).rank, None);
-    assert_eq!(shown(&b, DL1ABC), green, "worked before he was wanted");
-    let again = ranked(&next, DL1ABC);
-    assert_eq!(
-        (again.rank, again.result_kind, again.why.as_deref()),
-        (Some(0), Some(Kind::Wanted), Some("wanted (DL1ABC)"))
-    );
 
     // The LoggedLast station is it on the band of that QSO alone.
     b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
@@ -913,8 +875,8 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
 }
 
 // A new multiplier can be worth more than a louder distant station and must stand out on the page,
-// while a duplicate, which counts nothing, must not look worth a call unless he is wanted. The
-// stations that call the shack stand in the same order, and there the duplicate gets his answer too.
+// while a duplicate, which counts nothing, must not look worth a call. The stations that call the
+// shack stand in the same order, and there the duplicate gets his answer too.
 // Proves: TC-063-015
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
@@ -976,7 +938,7 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert!(rows[7].contest_result.unwrap().duplicate_qso);
     let green = cq_green(&contest_highlights());
     let (counts, duplicate) = ("CQ JA2ABC PM96", "CQ JA1ABC PM95");
-    assert_eq!(shown(&b, counts), (Some(green.clone()), None));
+    assert_eq!(shown(&b, counts), (Some(green), None));
     assert_eq!(shown(&b, duplicate), (None, Some("dupe".into())));
     let out = b.out.borrow();
     assert_eq!(colour(&out.rx_messages[4]), new_multiplier);
@@ -989,18 +951,6 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
         .any(|a| a.callsign == "JA2ABC"));
     b.answered("JA1ABC");
 
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("JA1ABC"))
-    });
-    let list = b.period(vec![cq("W1AW", Some("FN42")), cq("JA1ABC", Some("PM95"))]);
-    let row = ranked(&list, duplicate);
-    assert_eq!((row.rank, row.result_kind), (Some(0), Some(Kind::Wanted)));
-    assert!(row.contest_result.unwrap().duplicate_qso);
-    assert_eq!(shown(&b, duplicate), (Some(green), None), "wanted");
-
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted = vec![wanted("HL1ABC")]
-    });
     let mut worked = record("113000").grid("JO51");
     worked.call = "DL3ABC".into();
     b.log(|l| l.records.push(worked));
@@ -1018,17 +968,17 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!(
         order(&list),
         [
-            "HB9BLA HL1ABC PM37",
             "HB9BLA K3ABC FN42",
             "HB9BLA JA3ABC PM95",
             "HB9BLA HL2ABC PM37",
             "HB9BLA HL3ABC PM37",
+            "HB9BLA HL1ABC PM37",
             "HB9BLA DL3ABC JO51",
             "CQ W1AW FN42",
             "CQ JA2ABC PM96"
         ],
-        "of the callers the wanted one, the new Multiplier, more points, the stronger one and last \
-         the duplicate, then the others by their worth"
+        "of the callers the new Multiplier, more points, the stronger one and last the duplicate, \
+         then the others by their worth"
     );
     let callers = &list.ranked_messages[..6];
     for (rank, caller) in (0..).zip(callers) {
@@ -1040,9 +990,9 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!(
         whys,
         [
-            "calls my call · 3 points",
             "calls my call · new multiplier · 3 points",
             "calls my call · 4 points",
+            "calls my call · 3 points",
             "calls my call · 3 points",
             "calls my call · 3 points",
             "calls my call · dupe"
@@ -1085,71 +1035,6 @@ fn contest_rover_needs_a_distinct_known_square() {
             points: 0,
             score: 0
         }
-    );
-}
-
-// A QSO already in progress when the operator adds a call must clear that exact entry on completion,
-// and once worked he must not go before the others who call.
-// Proves: TC-124-004
-#[test]
-fn wanted_priority_ends_per_call_across_bands_at_the_log_time() {
-    let mut b = Bench::new();
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted = vec![wanted("K*"), wanted("K1ABC"), wanted("K1ABC/P")]
-    });
-    let signals = || vec![cq("K1ABC", None), cq("K2ABC", None)];
-    let list = b.period(signals());
-    assert_eq!(
-        list.ranked_messages[0].why.as_deref(),
-        Some("wanted (K1ABC)")
-    );
-    let mut r = rec("K1ABC", Some("40m"), T0_DATE, "115959").ft4();
-    r.qso_date_off = Some(T0_DATE.into());
-    r.time_off = Some("120000".into());
-    b.log(|l| l.records.push(r));
-    assert_eq!(
-        b.settings
-            .borrow()
-            .worked
-            .iter()
-            .map(|e| e.pattern.as_str())
-            .collect::<Vec<_>>(),
-        ["K1ABC"]
-    );
-    let revised = b.last_list();
-    assert_eq!(order(&revised), ["CQ K2ABC", "CQ K1ABC"]);
-    assert_eq!(
-        revised.ranked_messages[0].why.as_deref(),
-        Some("wanted (K*)")
-    );
-    assert_eq!(
-        revised.ranked_messages[1].result_kind,
-        Some(Kind::Candidate)
-    );
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.retain(|e| e.pattern != "K1ABC")
-    });
-    b.log(|l| l.records.push(rec("K2ABC", Some("40m"), T0_DATE, "120000")));
-    assert!(b
-        .last_list()
-        .ranked_messages
-        .iter()
-        .all(|r| r.result_kind == Some(Kind::Candidate)));
-    assert_eq!(b.settings.borrow().worked.len(), 1);
-
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("JA1XYZ"))
-    });
-    let list = b.period(vec![calls("DL1XYZ", "JO51"), calls("JA1XYZ", "PM95")]);
-    assert_eq!(order(&list), ["HB9BLA JA1XYZ PM95", "HB9BLA DL1XYZ JO51"]);
-    b.log(|l| {
-        l.records
-            .push(rec("JA1XYZ", Some("40m"), T0_DATE, "120000"))
-    });
-    assert_eq!(
-        order(&b.last_list()),
-        ["HB9BLA DL1XYZ JO51", "HB9BLA JA1XYZ PM95"],
-        "the one decoded first, since the wanted one is worked"
     );
 }
 
@@ -1263,11 +1148,9 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
     });
     b.period(vec![report("K1ABC")]);
     assert_eq!(b.ranking.operator_alert_history().len(), 3);
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted.push(wanted("JA1ABC"))
-    });
-    for _ in 0..100 {
-        b.period(vec![cq("JA1ABC", None)]);
+    for n in 0..100 {
+        let letter = char::from(b'A' + n % 10);
+        b.period(vec![cq(&format!("JA{}{letter}BC", n / 10), None)]);
     }
     let alerts = b.ranking.operator_alert_history();
     assert_eq!(alerts.len(), 100);
@@ -1316,16 +1199,17 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
     assert_eq!(order(&ft4), ["CQ K1ABC", "CQ JA1ABC"]);
 }
 
-// A wanted contest station must still pass the band and calling restrictions before Auto can choose it.
+// A new Multiplier, the best a contest has, must still pass the band and calling restrictions before
+// Auto can choose it.
 // Proves: TC-063-015
 #[test]
-fn contest_wanted_priority_cannot_override_band_or_callability() {
+fn a_new_multiplier_cannot_override_band_or_callability() {
+    let mut japan = rec("JA2ABC", Some("20m"), T0_DATE, "113000").grid("PM95");
+    japan.contest_id = Some(CONTEST_ADIF_ID.into());
     let mut b = Bench::start(Setup {
         contest: Some(contest(&["20m"])),
+        records: vec![japan],
         ..Setup::default()
-    });
-    b.settings(SettingsAttribute::WantedList, |s| {
-        s.wanted = vec![wanted("K1ABC")]
     });
     let signals = || {
         vec![
@@ -1335,10 +1219,10 @@ fn contest_wanted_priority_cannot_override_band_or_callability() {
     };
     let first = b.period(signals());
     assert_eq!(order(&first)[0], "CQ TEST K1ABC FN42");
-    assert_eq!(first.ranked_messages[0].result_kind, Some(Kind::Wanted));
+    assert_eq!(first.ranked_messages[0].result_kind, Some(Kind::Candidate));
     assert_eq!(
         first.ranked_messages[0].why.as_deref(),
-        Some("wanted (K1ABC)")
+        Some("new multiplier · 3 points")
     );
     b.station.borrow_mut().uncallable = Some("K1ABC".into());
     let blocked = b.period(signals());

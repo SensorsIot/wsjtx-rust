@@ -147,9 +147,6 @@ impl rk::SettingsSeam for SettingsPort {
     fn country_file_in_use(&self) -> Arc<rk::settings::CountryFile> {
         self.1.clone()
     }
-    fn wanted_list(&self) -> Vec<rk::settings::WantedEntry> {
-        self.0.values(|v| v.wanted_list.clone()).to()
-    }
     fn shack_continent(&self) -> Option<rk::settings::Continent> {
         self.0.values(|v| v.shack_continent).to()
     }
@@ -158,9 +155,6 @@ impl rk::SettingsSeam for SettingsPort {
     }
     fn display_settings(&self) -> rk::settings::DisplaySettings {
         self.0.values(|v| v.display_settings).to()
-    }
-    fn wanted_worked(&mut self, worked: rk::settings::WantedWorked) {
-        panic!("the shack log has no QSO: {worked:?}");
     }
 }
 

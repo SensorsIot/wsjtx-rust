@@ -42,8 +42,7 @@ use wsjt_rust_settings::{
     AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader, Continent,
     CountryFileSource, CountryFileStatus, DecodeDepth, DisplaySettings, Json, LoTWStationLocation,
     OperatingMode, RadioChoice, RadioKind, RunDirectory, SavedPart, SelectionEnd, SettingsQuestion,
-    SplitOperation, StationLetter, StationUIPlace, UDPTarget, WantedEntry, WaterfallRows,
-    WorkingFrequency,
+    SplitOperation, StationLetter, StationUIPlace, UDPTarget, WaterfallRows, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     LoTWNotSigned, LoTWNotSignedQSO, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogQSO,
@@ -587,15 +586,6 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
         N::MostWantedListInUse => {
             V::MostWantedListInUse(text(v, "date").map(|date| MostWantedListDate { date }))
         }
-        N::WantedList => V::WantedList(
-            texts(v, "K1A")
-                .into_iter()
-                .map(|pattern| WantedEntry {
-                    pattern,
-                    added_utc_ms: T0,
-                })
-                .collect(),
-        ),
         N::ShackContinent => V::ShackContinent((v > 0).then_some(Continent::Eu)),
         N::CqWords => V::CqWords(texts(v, "word")),
         N::CabrilloHeader => V::CabrilloHeader(Box::new(CabrilloHeader {
@@ -648,7 +638,6 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
         N::ReceptionReportsSent => V::ReceptionReportsSent(on),
         N::Revision => V::Revision(i64::from(v)),
         N::StrategiesRevision => V::StrategiesRevision(i64::from(v)),
-        N::WantedListRevision => V::WantedListRevision(i64::from(v)),
         N::UnusableSaved => V::UnusableSaved(vec![SavedPart::ContestFile; usize::from(v)]),
         N::MostWantedAttribution => V::MostWantedAttribution(format!("attribution {v}")),
         N::CountryFileStatus => V::CountryFileStatus(CountryFileStatus {

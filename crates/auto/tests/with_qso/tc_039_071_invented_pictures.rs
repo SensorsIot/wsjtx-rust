@@ -47,8 +47,7 @@ const PASSED_OVER: &str = "a CQ without a word that nothing in the picture leave
 const CALLERS: &str = "whoever called the shack and waits for an answer stands on top, whatever \
                        else the picture says of him, unless he is ignored; no other message to \
                        the shack has a rank";
-const ORDER: &str = "of those who wait the wanted ones come first, and then the selection puts \
-                     them in order as it does all stations";
+const ORDER: &str = "the selection puts those who wait in order as it does all stations";
 const AUTO: &str = "Auto calls the station in the top row that has a rank, and off the bands of a \
                     contest only one that calls the shack";
 const WORD: &str = "a CQ is taken as one without a word, unless its word names somebody else or a \
@@ -346,7 +345,6 @@ struct Station {
     /// A QSO with him comes into the log after the list of the period.
     logged_after: bool,
     ignored: bool,
-    wanted: bool,
     past: Past,
 }
 
@@ -552,7 +550,6 @@ fn invent_station(dice: &mut Dice, picture: &Picture) -> Station {
         logged_after: logged.is_none() && !is_own && dice.percent(10),
         logged,
         ignored: !is_own && dice.percent(5),
-        wanted: !is_own && dice.percent(8),
         past,
     }
 }
@@ -739,9 +736,6 @@ impl Picture {
     /// contest for two different places.
     fn goes_first(&self, one: &Caller, other: &Caller) -> Option<&'static str> {
         use st::QSOValueCriterion::{Cq, Distance, MostWanted, Snr, SnrBucket};
-        if one.station.wanted != other.station.wanted {
-            return one.station.wanted.then_some("a wanted caller goes first");
-        }
         let is_stronger = one.station.snr_db > other.station.snr_db;
         let country = |caller: &Caller| &world().facts(&caller.station.callsign).country;
         let is_same_place = match (one.grid, other.grid) {
@@ -815,9 +809,6 @@ impl Picture {
         }
         if station.past == Past::LoggedLast {
             return Some("logged last");
-        }
-        if station.goes_before() {
-            return None;
         }
         let logged = station.logged.as_ref();
         let is_worked = match &contest {
@@ -999,13 +990,6 @@ impl Picture {
     }
 }
 
-impl Station {
-    /// Whether it is wanted and so goes before the candidates and their filters.
-    fn goes_before(&self) -> bool {
-        self.wanted && !matches!(self.past, Past::LoggedLast | Past::RetryPause)
-    }
-}
-
 /// Whether only the QSOs of today count as worked.
 fn is_today_alone(keys: &st::RankingKeys) -> bool {
     let since = keys.worked_since.as_ref();
@@ -1108,7 +1092,6 @@ impl RankedPicture {
             "inconclusive: a callsign that cannot be called"
         );
         let selected_strategy = strategies[strategy].clone();
-        let wanted = picture.stations.iter().filter(|s| s.wanted);
         let settings = rb::SettingsState {
             callsign: callsign.into(),
             grid_locator: grid_locator.into(),
@@ -1118,8 +1101,6 @@ impl RankedPicture {
             contests: contests.to(),
             contest_selected_at: SELECTED_AT.into(),
             country_file_in_use: rb::Shared::of(world().country_file.clone()),
-            wanted: wanted.map(wanted_entry).collect(),
-            worked: Vec::new(),
             most_wanted: None,
             continent: picture.continent.to(),
             miles: false,
@@ -1259,14 +1240,6 @@ fn contest_id(contest: &st::Contest) -> String {
     id.unwrap_or(&contest.id).clone()
 }
 
-/// Wanted since a moment after every QSO that is in the log already.
-fn wanted_entry(station: &Station) -> rk::settings::WantedEntry {
-    rk::settings::WantedEntry {
-        pattern: station.callsign.clone(),
-        added_utc_ms: T0,
-    }
-}
-
 fn message(picture: &Picture, of: &Station, says: Says, words: bool) -> bp::DecodedMessage {
     let tail = |tail| if tail == GRID { of.grid } else { tail };
     let mut message = match says {
@@ -1386,8 +1359,7 @@ impl Play<'_> {
             let passes_lists = !is_listed(&lists.excluded)
                 && (lists.included.is_empty() || is_listed(&lists.included));
             let is_for_us = is_accepted || !names_somebody_else;
-            // A word list is for the candidates; a wanted station has his place before them.
-            let passes = is_for_us && (passes_lists || station.goes_before());
+            let passes = is_for_us && passes_lists;
             let kind = match (is_accepted, names_somebody_else, passes) {
                 (true, true, _) => "a word accepted though it names somebody else",
                 (false, true, _) => "a word that names somebody else",
@@ -1697,7 +1669,6 @@ fn kinds() -> BTreeSet<String> {
         "a station Auto calls",
         "a caller off the bands, whom Auto calls",
         "nobody to call",
-        "two wait: a wanted caller goes first",
         "two wait: a new Multiplier goes first",
         "two wait: the farther goes first",
         "two wait: the stronger goes first",
@@ -1787,7 +1758,6 @@ fn with_less(picture: &Picture) -> Vec<Picture> {
         without(&|p| p.stations[at].logged = None);
         without(&|p| p.stations[at].logged_after = false);
         without(&|p| p.stations[at].ignored = false);
-        without(&|p| p.stations[at].wanted = false);
         without(&|p| p.stations[at].past = Past::Nothing);
     }
     all
@@ -1878,7 +1848,6 @@ impl fmt::Display for Picture {
             }
             for (holds, text) in [
                 (station.ignored, "; ignored"),
-                (station.wanted, "; wanted"),
                 (station.past == Past::RetryPause, "; in his retry pause"),
                 (station.past == Past::LoggedLast, "; logged last"),
                 (

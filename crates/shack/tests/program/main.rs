@@ -47,4 +47,3 @@ mod tc_039_074_courses;
 mod tc_044_033_very_low_power;
 mod tc_044_034_power_changed;
 mod tc_044_035_level_finding_at_very_low_power;
-mod tc_124_003_wanted_entry;

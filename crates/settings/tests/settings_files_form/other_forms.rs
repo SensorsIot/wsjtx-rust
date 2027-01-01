@@ -10,7 +10,9 @@
 //! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
 //! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
 //! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
-//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
+//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them. Beside
+//! them stands the list an earlier version kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part any
+//! more and stays as it is.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -27,15 +29,17 @@ use super::*;
 const NAMED_IN_THE_SETS: &str = "D:\\Shack\\settings";
 
 /// Every file of a set: the JSON ones, the small file among them, then that of countryFile.
-const JSON_FILES: [&str; 7] = [
+const JSON_FILES: [&str; 6] = [
     SHACK_SETTINGS,
     OPERATING_STRATEGIES,
-    WANTED_LIST,
     MOST_WANTED_LIST,
     CONTEST_FILE,
     AUDIO_LAST_NAMES,
     SMALL_FILE,
 ];
+
+/// The file of the callsigns the operator wanted to work, which an earlier version kept.
+const LIST_OF_AN_EARLIER_VERSION: &str = "wanted_list.json";
 
 /// The former members in the sets, each as its files write it, with the files that hold it.
 const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
@@ -133,7 +137,8 @@ impl Set {
         let set = Set::empty(form);
         fs::create_dir(&set.data).unwrap();
         fs::create_dir(&set.settings).unwrap();
-        for file in JSON_FILES.into_iter().chain([COUNTRY_FILE]) {
+        let others = [COUNTRY_FILE, LIST_OF_AN_EARLIER_VERSION];
+        for file in JSON_FILES.into_iter().chain(others) {
             set.put(form, file);
         }
         set
@@ -191,7 +196,6 @@ impl Set {
             AUDIO_LAST_NAMES => return bench.list(vec![output("out-1", &format!("Boxen {n}"))]),
             SHACK_SETTINGS => SavedPart::ShackSettings,
             OPERATING_STRATEGIES => SavedPart::OperatingStrategies,
-            WANTED_LIST => SavedPart::WantedList,
             MOST_WANTED_LIST => SavedPart::MostWantedList,
             CONTEST_FILE => SavedPart::ContestFile,
             other => panic!("no JSON file of the settings: {other}"),
@@ -212,7 +216,6 @@ impl Set {
             }
             SHACK_SETTINGS => SavedPart::ShackSettings,
             OPERATING_STRATEGIES => SavedPart::OperatingStrategies,
-            WANTED_LIST => SavedPart::WantedList,
             MOST_WANTED_LIST => SavedPart::MostWantedList,
             CONTEST_FILE => SavedPart::ContestFile,
             other => panic!("no JSON file of the settings: {other}"),
@@ -499,7 +502,6 @@ fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
     let every_part_but_the_country_file = [
         SavedPart::ShackSettings,
         SavedPart::OperatingStrategies,
-        SavedPart::WantedList,
         SavedPart::MostWantedList,
         SavedPart::ContestFile,
     ];
@@ -508,9 +510,46 @@ fn files_of_a_newer_form_cannot_be_used_and_are_left_as_they_are() {
     assert_eq!(v.callsign, ShackSettings::CALLSIGN);
     assert_eq!(v.operating_strategies, builtin_operating_strategies());
     assert_eq!(v.contests, contest_table());
-    assert!(v.wanted_list.is_empty() && v.most_wanted_list_in_use.is_none());
+    assert_eq!(v.most_wanted_list_in_use, None);
     assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
     assert_eq!(set.files(), files, "left as they are");
+}
+
+// The entries of the list stand nowhere else: the operator who goes back to the earlier version must
+// find them again, whatever he has changed meanwhile, and hear of no damaged file.
+// Proves: TC-022-014
+#[test]
+fn the_list_of_an_earlier_version_stays_byte_for_byte_whatever_is_changed_and_is_not_reported() {
+    let list = LIST_OF_AN_EARLIER_VERSION;
+    for form in EARLIER_FORMS.into_iter().chain([FORM_NUMBER]) {
+        println!("form {form}");
+        let set = Set::of_form(form);
+        let original = fs::read(set.path(list)).unwrap();
+        // Of every file by this name or kept from it.
+        let found = |directory: &Path| -> Files {
+            let files = settings_files(directory).into_iter();
+            files
+                .filter(|(name, _)| name.starts_with("wanted_list."))
+                .collect()
+        };
+        let alone = vec![(list.to_string(), original)];
+
+        let bench = set.start();
+        assert_eq!(bench.values().unusable_saved, vec![], "form {form}");
+        assert_eq!(found(&set.settings), alone, "form {form}: after the start");
+        change_every_part(bench, &set.settings, 0, lacks_of(form));
+        assert_eq!(found(&set.settings), alone, "form {form}: all changed");
+
+        let other = set.folder.join("other");
+        assert_taken(&set.start().save(vec![to_directory(&other)]));
+        assert_eq!(
+            found(&set.settings),
+            alone,
+            "form {form}: another directory"
+        );
+        assert_eq!(found(&other), vec![], "form {form}: it does not go along");
+        assert_eq!(set.start().values().unusable_saved, vec![], "form {form}");
+    }
 }
 
 // An upgrade must preserve each original beside the first edit in the current format.
@@ -525,7 +564,9 @@ fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_fo
         // the other values.
         change_every_part(set.start(), &set.settings, 0, lacks_of(form));
         let copies_of = |files: &Files| {
-            let json = files.iter().filter(|(file, _)| file != COUNTRY_FILE);
+            let json = files
+                .iter()
+                .filter(|(file, _)| JSON_FILES.contains(&file.as_str()));
             let mut copies: Files = json
                 .map(|(file, bytes)| (set.copy_name(file, 1), bytes.clone()))
                 .collect();
@@ -617,10 +658,9 @@ fn assert_changed_without_a_copy(set: &Set, bench: &mut Bench, file: &str, row: 
 }
 
 /// The member without which each file is not of its form.
-const NEEDED: [(&str, &str); 7] = [
+const NEEDED: [(&str, &str); 6] = [
     (SHACK_SETTINGS, "shack_id"),
     (OPERATING_STRATEGIES, "operating_strategies"),
-    (WANTED_LIST, "wanted_list"),
     (MOST_WANTED_LIST, "rows"),
     (CONTEST_FILE, "contests"),
     (AUDIO_LAST_NAMES, "audio_last_names"),
@@ -767,12 +807,12 @@ fn taking_a_file_of_form_1_away_leaves_its_copy() {
 fn copy_takes_the_first_free_number_and_no_others_place() {
     for (taken, free) in [(vec![1], 2), (vec![2], 1), (vec![1, 2, 4], 3)] {
         let set = Set::of_form(1);
-        let original = set.text(WANTED_LIST);
-        let copy = |n: u32| set.settings.join(set.copy_name(WANTED_LIST, n));
+        let original = set.text(OPERATING_STRATEGIES);
+        let copy = |n: u32| set.settings.join(set.copy_name(OPERATING_STRATEGIES, n));
         for n in &taken {
             fs::write(copy(*n), format!("the {n}. one")).unwrap();
         }
-        assert_taken(&set.change(&mut set.start(), WANTED_LIST, 4));
+        assert_taken(&set.change(&mut set.start(), OPERATING_STRATEGIES, 4));
         assert_eq!(fs::read_to_string(copy(free)).unwrap(), original);
         for n in taken {
             let text = fs::read_to_string(copy(n)).unwrap();
@@ -826,32 +866,32 @@ fn change_that_fails_after_a_copy_was_made_leaves_none() {
 #[test]
 fn copy_of_an_unfinished_change_goes_when_its_files_are_put_back() {
     let set = Set::of_form(1);
-    let list = set.path(WANTED_LIST);
-    let original = set.text(WANTED_LIST);
+    let strategies = set.path(OPERATING_STRATEGIES);
+    let original = set.text(OPERATING_STRATEGIES);
     let unfinished = Changed {
-        before: Some(set.settings.join(set.copy_name(WANTED_LIST, 1))),
+        before: Some(set.settings.join(set.copy_name(OPERATING_STRATEGIES, 1))),
         aside: true,
-        ..Changed::added(&list)
+        ..Changed::added(&strategies)
     };
     write_record(&set.data, std::slice::from_ref(&unfinished));
-    let after = in_present_form(r#"{"wanted_list":[],"wanted_list_revision":5}"#);
+    let after = in_present_form(r#"{"operating_strategies":[],"strategies_revision":7}"#);
     unfinished.done_with(&after);
-    assert_eq!(unfinished.after, Some(beside(&list, "after-1")));
+    assert_eq!(unfinished.after, Some(beside(&strategies, "after-1")));
 
     let mut bench = set.start();
     set.assert_taken_whole(&bench);
     assert_taken(&set.change(&mut bench, SHACK_SETTINGS, 4));
-    assert_eq!(set.text(WANTED_LIST), original, "put back");
+    assert_eq!(set.text(OPERATING_STRATEGIES), original, "put back");
     let names = |set: &Set| -> Vec<String> {
         let copies = set.copies().concat();
         copies.into_iter().map(|(name, _)| name).collect()
     };
     assert_eq!(names(&set), [set.copy_name(SHACK_SETTINGS, 1)]);
 
-    assert_taken(&set.change(&mut bench, WANTED_LIST, 4));
-    let both = [SHACK_SETTINGS, WANTED_LIST].map(|file| set.copy_name(file, 1));
+    assert_taken(&set.change(&mut bench, OPERATING_STRATEGIES, 4));
+    let both = [OPERATING_STRATEGIES, SHACK_SETTINGS].map(|file| set.copy_name(file, 1));
     assert_eq!(names(&set), both, "its own first change makes it");
-    let copy = fs::read_to_string(set.settings.join(&both[1])).unwrap();
+    let copy = fs::read_to_string(set.settings.join(&both[0])).unwrap();
     assert_eq!(copy, original);
 }
 
@@ -1379,10 +1419,6 @@ fn keep_the_values(set: &Set) {
         KeptPart::OperatingStrategies {
             strategies: strategies().1,
             strategies_revision: 6,
-        },
-        KeptPart::WantedList {
-            wanted_list: wanted_entries(),
-            wanted_list_revision: 4,
         },
         KeptPart::MostWantedList(most_wanted_list()),
         KeptPart::ContestFile(contests().1),
