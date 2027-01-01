@@ -49,7 +49,6 @@ pub enum DXpeditionAddressee {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RankingResultKind {
     CallsOwnCallsign,
-    Wanted,
     Candidate,
 }
 
@@ -131,7 +130,6 @@ impl WhyText {
     pub const WORKS_ANOTHER_TEXT: &str = "works another station";
     pub const DUPLICATE_QSO_TEXT: &str = "dupe";
     pub const NEW_MULTIPLIER_TEXT: &str = "new multiplier";
-    pub const WANTED_TEXT: &str = "wanted (";
     pub const POINTS_TEXT: &str = " points";
     pub const JOINER: &str = " · ";
     pub const MOST_WANTED_MARK: &str = " · Most Wanted #";

@@ -2,7 +2,6 @@
 //! evaluations. The records and the CountryFile themselves are shared, not copied. Each part is
 //! formed anew only when something it rests on has changed ('CL-010-13').
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::contest::Count;
@@ -10,7 +9,7 @@ use crate::country::CountryIndex;
 use crate::evaluate::{Inputs, Selection};
 use crate::settings::{Contest, CountryFile, WindowKind, WorkedSince};
 use crate::shack_log::ShackLogRecord;
-use crate::worked::{date_of_ms, record_end_ms, WorkedSet};
+use crate::worked::{date_of_ms, WorkedSet};
 
 /// The sets as they are since the latest `renew`.
 pub(crate) struct Sets {
@@ -21,8 +20,6 @@ pub(crate) struct Sets {
 /// What is formed of one state of the records.
 struct LogSets {
     records: Arc<Vec<ShackLogRecord>>,
-    /// Of each callsign in upper case, the latest end of a QSO.
-    latest_end: HashMap<String, i64>,
     /// The worked set of every record of the shack log.
     all: WorkedSet,
     window: Option<(WindowBasis, WorkedSet)>,
@@ -61,11 +58,7 @@ impl Sets {
     }
 
     /// Takes the CountryFile and the records as they are now.
-    pub(crate) fn renew_log(
-        &mut self,
-        country_file: &Arc<CountryFile>,
-        records: Arc<Vec<ShackLogRecord>>,
-    ) {
+    fn renew_log(&mut self, country_file: &Arc<CountryFile>, records: Arc<Vec<ShackLogRecord>>) {
         self.renew_country(country_file);
         if !Arc::ptr_eq(&self.log.records, &records) {
             self.log = LogSets::new(records, &self.country);
@@ -120,21 +113,11 @@ impl Sets {
     pub(crate) fn count(&self) -> Option<&Count> {
         self.log.count.as_ref().map(|(_, count)| count)
     }
-
-    /// Whether a QSO with the callsign ended at `since_ms` or later, without regard to letter case
-    /// ('CL-124-03').
-    pub(crate) fn worked_since(&self, callsign: &str, since_ms: i64) -> bool {
-        self.log
-            .latest_end
-            .get(&callsign.trim().to_ascii_uppercase())
-            .is_some_and(|end| *end >= since_ms)
-    }
 }
 
 impl LogSets {
     fn new(records: Arc<Vec<ShackLogRecord>>, country: &CountryIndex) -> Self {
         Self {
-            latest_end: latest_ends(&records),
             // Without a window the moment does not matter.
             all: WorkedSet::new(&records, country, None, 0),
             window: None,
@@ -175,17 +158,4 @@ impl LogSets {
             self.count = Some((basis, count));
         }
     }
-}
-
-fn latest_ends(records: &[ShackLogRecord]) -> HashMap<String, i64> {
-    let mut latest = HashMap::new();
-    for record in records {
-        if let Some(end) = record_end_ms(record) {
-            let of_call = latest
-                .entry(record.call.trim().to_ascii_uppercase())
-                .or_insert(end);
-            *of_call = end.max(*of_call);
-        }
-    }
-    latest
 }

@@ -154,12 +154,6 @@ pub enum AnswerCallers {
     Always,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WantedEntry {
-    pub pattern: String,
-    pub added_utc_ms: i64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DisplaySettings {
     pub theme: Theme,
@@ -320,7 +314,6 @@ pub struct WorkingFrequency {
 pub enum SavedPart {
     ShackSettings,
     OperatingStrategies,
-    WantedList,
     MostWantedList,
     ContestFile,
     CountryFile,

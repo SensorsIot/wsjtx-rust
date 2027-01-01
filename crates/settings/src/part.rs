@@ -139,7 +139,6 @@ impl ShackSettings {
     pub const RECEPTION_REPORTS_SENT: bool = false;
     pub const REVISION: i64 = 0;
     pub const STRATEGIES_REVISION: i64 = 0;
-    pub const WANTED_LIST_REVISION: i64 = 0;
     pub const MOST_WANTED_ATTRIBUTION: &str =
         "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org";
     pub const HOLD_TX: bool = false;

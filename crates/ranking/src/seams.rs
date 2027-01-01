@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::qso::{Activity, Leaving, WaitingCaller};
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
-    OperatingStrategy, WantedEntry, WantedWorked,
+    OperatingStrategy,
 };
 use crate::shack_log::{ShackLogRecord, StationLoggedLast};
 use crate::types::{RankedList, RankedMessage};
@@ -20,11 +20,9 @@ pub trait SettingsSeam {
     /// SettingsPort::countryFileInUse: the same `Arc` while the file is unchanged, another
     /// after each change. Ranking tells a change by it, and keeps what it forms of the file.
     fn country_file_in_use(&self) -> Arc<CountryFile>;
-    fn wanted_list(&self) -> Vec<WantedEntry>;
     fn shack_continent(&self) -> Option<Continent>;
     fn cq_words(&self) -> Vec<String>;
     fn display_settings(&self) -> DisplaySettings;
-    fn wanted_worked(&mut self, wanted_worked: WantedWorked);
 }
 
 /// The attributes of Ranking::settingsPort whose changes Ranking is told.
@@ -37,7 +35,6 @@ pub enum SettingsAttribute {
     ContestSelectedAt,
     MostWantedListInUse,
     CountryFileInUse,
-    WantedList,
     ShackContinent,
     CqWords,
     DisplaySettings,

@@ -1044,7 +1044,6 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
                 .most_wanted_list_in_use
                 .map(|list| MostWantedListDate { date: list.date }),
         ),
-        UiValue::WantedList(values.wanted_list),
         UiValue::ShackContinent(values.shack_continent),
         UiValue::CqWords(values.cq_words),
         UiValue::CabrilloHeader(Box::new(values.cabrillo_header)),
@@ -1068,7 +1067,6 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::ReceptionReportsSent(values.reception_reports_sent),
         UiValue::Revision(values.revision),
         UiValue::StrategiesRevision(values.strategies_revision),
-        UiValue::WantedListRevision(values.wanted_list_revision),
         UiValue::UnusableSaved(values.unusable_saved),
         UiValue::MostWantedAttribution(values.most_wanted_attribution),
         UiValue::CountryFileStatus(values.country_file_status),

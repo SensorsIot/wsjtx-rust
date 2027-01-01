@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, Withheld};
+use crate::callsign::{has_entry_form, named_entry, views, EndedQSO, Withheld};
 use crate::evaluate::{
     first_of_two, highlight, is_same_message, Entry, Evaluation, Inputs, Selection,
 };
@@ -13,9 +13,7 @@ use crate::seams::{
     StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::sets::Sets;
-use crate::settings::{
-    Continent, HighlightEntry, OperatingMode, OperatorAlertSound, WantedWorked, WorkedSince,
-};
+use crate::settings::{Continent, HighlightEntry, OperatingMode, OperatorAlertSound, WorkedSince};
 use crate::types::{
     ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry,
     RankedList, RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
@@ -215,7 +213,6 @@ impl Ranking {
                 self.update_own_continent();
                 self.sets_changed();
             }
-            SettingsAttribute::WantedList => self.report_wanted_worked(),
             SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
                 self.selection_changed()
             }
@@ -228,12 +225,9 @@ impl Ranking {
         }
     }
 
-    /// A change of WorkedBeforePort::records. The records the shack log reads at the shack's
-    /// start are no change: the caller reports none for that read, also when it ends after `new`
-    /// ('CL-124-03').
+    /// A change of WorkedBeforePort::records.
     pub fn worked_before_changed(&mut self) {
         self.sets_changed();
-        self.report_wanted_worked();
     }
 
     /// A change of an attribute of Ranking the station binds.
@@ -470,7 +464,6 @@ impl Ranking {
             waiting_callers: station.waiting_callers(),
             station_logged_last: station.station_logged_last(),
             ended_qsos: self.ended_qsos.clone(),
-            wanted: settings.wanted_list(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
@@ -773,7 +766,6 @@ impl Ranking {
             rm.rank?;
             let kind = rm.result_kind?;
             let alerts = match (selection, kind) {
-                (_, RankingResultKind::Wanted) => true,
                 (Selection::Strategy(_), RankingResultKind::Candidate) => true,
                 (Selection::Contest { .. }, RankingResultKind::Candidate) => {
                     rm.contest_result.is_some_and(|r| r.new_multiplier)
@@ -783,15 +775,13 @@ impl Ranking {
             if !alerts {
                 return None;
             }
-            if kind == RankingResultKind::Candidate {
-                let dedupe_ms = RankingLimits::OPERATOR_ALERT_DEDUPE_MINUTES * MS_PER_MINUTE;
-                let recent = self
-                    .alerted
-                    .get(&(call.clone(), band.clone()))
-                    .is_some_and(|start| message.period_start_ms - start < dedupe_ms);
-                if recent {
-                    return None;
-                }
+            let dedupe_ms = RankingLimits::OPERATOR_ALERT_DEDUPE_MINUTES * MS_PER_MINUTE;
+            let recent = self
+                .alerted
+                .get(&(call.clone(), band.clone()))
+                .is_some_and(|start| message.period_start_ms - start < dedupe_ms);
+            if recent {
+                return None;
             }
             selection_sound
         };
@@ -822,27 +812,6 @@ impl Ranking {
         if self.alert_history.len() > RankingLimits::OPERATOR_ALERT_HISTORY_MAX {
             let over = self.alert_history.len() - RankingLimits::OPERATOR_ALERT_HISTORY_MAX;
             self.alert_history.drain(..over);
-        }
-    }
-
-    /// WantedWorked for each exact entry of the wanted list worked since it was added
-    /// ('CL-124-03').
-    fn report_wanted_worked(&mut self) {
-        self.sets.renew_log(
-            &self.seams.settings.country_file_in_use(),
-            self.seams.worked_before.records(),
-        );
-        let worked: Vec<String> = self
-            .seams
-            .settings
-            .wanted_list()
-            .into_iter()
-            .filter(|entry| is_exact(&entry.pattern))
-            .filter(|entry| self.sets.worked_since(&entry.pattern, entry.added_utc_ms))
-            .map(|entry| entry.pattern)
-            .collect();
-        for pattern in worked {
-            self.seams.settings.wanted_worked(WantedWorked { pattern });
         }
     }
 }

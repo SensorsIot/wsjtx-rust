@@ -13,8 +13,7 @@ export const STOPPING = "The server is stopping";
 
 /** The revision that counts a collection of the settings; `revision` counts every other one, and every
  * value ('CL-005-07'). */
-const COLLECTION_REVISIONS = Object.freeze({ wanted_list: "wanted_list_revision", operating_strategies: "strategies_revision" });
-export const revisionNameOf = (collection) => COLLECTION_REVISIONS[collection] ?? "revision";
+export const revisionNameOf = (collection) => (collection === "operating_strategies" ? "strategies_revision" : "revision");
 
 /** A text put into a place. isShown says whether it still stands there; clear takes it away, but no
  * text that has come in its place.
@@ -68,9 +67,8 @@ export function buildKnown(shownNow) {
  * @typedef {{give(): Promise<void>|void, close?: () => void}} Place */
 
 /** Builds the orders of the requests to the settings that carry a revision, one for each revision by its
- * name, and what the page knows of these revisions. The page has them once, for all its UIs: the
- * settings refuse a request made from the revision before the last change, whichever UI gave that
- * ('CL-073-01').
+ * name, and what the page knows of these revisions: the settings refuse a request made from the revision
+ * before the last change ('CL-073-01'). The ShackUI alone gives such requests.
  * @param {(name: string) => unknown} shackValue a value of the ShackUI
  * @returns {{enter(name: string, place: Place): void, leave(place: Place): void,
  *   isFree(name: string): boolean, isWaiting(): boolean, isStopping(): boolean, close(): void,
@@ -154,7 +152,8 @@ export function buildOrders(shackValue) {
 /** Builds the result line and the way every request of a UI takes ('CL-010-16', 'CL-073-01').
  * @param {Document} document
  * @param {(name: string, features: object) => Promise<object>} act
- * @param {ReturnType<typeof buildOrders>} orders those of the page
+ * @param {ReturnType<typeof buildOrders>|null} orders those of the page; null for a UI none of whose
+ *   requests carries a revision
  * @param {() => boolean} [isClosing] whether no change without an order is given after it has waited;
  *   for one in an order `orders` says it
  * @returns {{line: HTMLElement, say(text: string): Said, follow(textNow: () => string): void,

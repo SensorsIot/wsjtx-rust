@@ -38,7 +38,7 @@ const SECTIONS = Object.freeze([
   ["shack", "Shack"],
   ["radio", "Radio"],
   ["operating", "Operating"],
-  ["wanted_and_contests", "Wanted and contests"],
+  ["most_wanted_and_contests", "Most wanted and contests"],
   ["files", "Files"],
   ["psk_reporter", "PSK Reporter"],
   ["strategies", "Operating strategies"],
@@ -1313,7 +1313,7 @@ export function buildShackUI(place, act, now, orders) {
           setting("fox_verification_url", "OTP URL", "text", { size: "40" }),
           setting("display_settings.show_fox_codes", "Show OTP messages", "check"),
         ],
-        wanted_and_contests: wantedContent,
+        most_wanted_and_contests: mostWantedContent,
         files: filesContent,
         psk_reporter: () => [
           setting("psk_spots_read", "Use PSK Reporter spots", "check"),
@@ -1569,31 +1569,7 @@ export function buildShackUI(place, act, now, orders) {
         ];
       }
 
-      function wantedContent() {
-        const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
-        newMemberFields.push(newWanted);
-        const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
-          const typed = newWanted.value;
-          const pattern = typed.trim().toUpperCase();
-          if (!pattern) return;
-          const answer = await changeMember("create_entry", "wanted_list", () => ({ wanted: { pattern, added_utc_ms: 0 } }));
-          if (answer.taken) emptyFields([newWanted], [typed]);
-        });
-        newWanted.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" && !event.repeat) addWanted.click();
-        });
-        const wantedRow = (pattern) => ({
-          element: el(
-            "li",
-            {},
-            el("span", { text: pattern }),
-            button(document, "Delete", `Deletes ${pattern} from the wanted list.`, { "data-act": "delete_entry", "data-choice": "wanted_list" }, () =>
-              changeMember("delete_entry", "wanted_list", () => ({ key: pattern })),
-            ),
-          ),
-          show() {},
-        });
-        const wantedRows = listOf(el("ul", { class: "entries mono" }), "wanted_list", "Wanted list", () => value("wanted_list"), (entry) => entry.pattern, wantedRow, newWanted, addWanted);
+      function mostWantedContent() {
         const contestFile = el("input", { type: "file", accept: ".json,application/json", "aria-label": "Contest file" });
         contestFile.addEventListener("change", async () => {
           const file = contestFile.files?.[0];
@@ -1611,10 +1587,6 @@ export function buildShackUI(place, act, now, orders) {
           else tab.refusals.refuse("The file is no contest file: JSON of its contests.", press, "contests");
         });
         return [
-          el("h4", { text: "Wanted list" }),
-          wantedRows,
-          el("div", { class: "row" }, newWanted, addWanted),
-          refusalAt("wanted_list"),
           el("h4", { text: "Most-wanted list" }),
           textOf("most_wanted_list_in_use", "Most-wanted list", (list) =>
             [`Most-wanted list ${list ? `of ${list.date}` : "none"}`, value("most_wanted_attribution")].filter(Boolean).join(" · "),

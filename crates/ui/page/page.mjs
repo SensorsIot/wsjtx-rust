@@ -427,8 +427,8 @@ export function start(document, window, browser) {
   const shackPlace = make(document, "div", { class: "shack-place" });
   document.body.append(shackPlace);
   const orders = buildOrders((name) => shackShown?.values.get(name));
-  const actOf = (letter) => orders.counting((name, features) => giveAct(fetch, letter, name, features));
-  const shackUI = buildShackUI(shackPlace, actOf(null), now, orders);
+  const actOf = (letter) => (name, features) => giveAct(fetch, letter, name, features);
+  const shackUI = buildShackUI(shackPlace, orders.counting(actOf(null)), now, orders);
   prepare(document, window, shackPlace);
   answerAll(document.body);
   showLink();
@@ -549,7 +549,6 @@ export function start(document, window, browser) {
       for (const open of windows.values()) showTheme(open.window.document);
       placeStations();
       for (const one of stations.values()) one.ui.show(link.shown(one.letter), shackShown, names);
-      // Also what waits of a StationUI that has been built anew since.
       if (orders.isStopping()) orders.close();
     } else {
       const one = stations.get(station);
@@ -587,19 +586,18 @@ export function start(document, window, browser) {
       if (known?.place === where) continue;
       if (known) known.place.replaceChildren();
       const place = where;
-      const say = (text) => stations.get(letter)?.ui.say(text);
       const showSettings = (section) => {
         shackUI.openSettings(section);
         if (!windows.has(letter)) return;
         // The browser may leave the page behind the window of the station: the window says where to look.
         window.focus();
-        say("Settings is open on the page");
+        stations.get(letter)?.ui.say("Settings is open on the page");
       };
       const showCondition = (text) => {
         if (open) setText(open.condition, text);
       };
       const { sharedProblems } = shackUI;
-      const ui = buildStationUI(place, letter, actOf(letter), now, { orders, say, sharedProblems, showSettings, showCondition });
+      const ui = buildStationUI(place, letter, actOf(letter), now, { sharedProblems, showSettings, showCondition });
       stations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
       if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);

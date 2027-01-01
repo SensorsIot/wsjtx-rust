@@ -108,20 +108,20 @@ const LEFT_JOURNAL: &str = "settings_step.left.json";
 const ENDED_JOURNAL: &str = "settings_step.ended.json";
 
 /// The kinds of SavedPart whose files make a directory one that holds settings.
-const SAVED_PARTS: [KeptPartKind; 6] = [
+const SAVED_PARTS: [KeptPartKind; 5] = [
     KeptPartKind::ShackSettings,
     KeptPartKind::OperatingStrategies,
-    KeptPartKind::WantedList,
     KeptPartKind::MostWantedList,
     KeptPartKind::ContestFile,
     KeptPartKind::CountryFile,
 ];
 
+// The "wanted_list.json" of an earlier version has no kind: it stays as it is, neither read nor
+// removed, since its entries stand nowhere else and that version finds them again ('CL-005-21').
 fn file_name(kind: KeptPartKind) -> &'static str {
     match kind {
         KeptPartKind::ShackSettings => "shack_settings.json",
         KeptPartKind::OperatingStrategies => "operating_strategies.json",
-        KeptPartKind::WantedList => "wanted_list.json",
         KeptPartKind::MostWantedList => "most_wanted_list.json",
         KeptPartKind::ContestFile => "contest_file.json",
         KeptPartKind::CountryFile => "country_file.txt",
@@ -133,7 +133,6 @@ fn kind_of(part: &KeptPart) -> KeptPartKind {
     match part {
         KeptPart::ShackSettings(_) => KeptPartKind::ShackSettings,
         KeptPart::OperatingStrategies { .. } => KeptPartKind::OperatingStrategies,
-        KeptPart::WantedList { .. } => KeptPartKind::WantedList,
         KeptPart::MostWantedList(_) => KeptPartKind::MostWantedList,
         KeptPart::ContestFile(_) => KeptPartKind::ContestFile,
         KeptPart::CountryFile(_) => KeptPartKind::CountryFile,

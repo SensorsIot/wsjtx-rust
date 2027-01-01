@@ -993,10 +993,6 @@ impl StationThread {
             ),
             (!same_country_file, ForRanking::CountryFileInUse),
             (
-                now.wanted_list != before.wanted_list,
-                ForRanking::WantedList,
-            ),
-            (
                 now.shack_continent != before.shack_continent,
                 ForRanking::ShackContinent,
             ),
@@ -1164,14 +1160,6 @@ impl StationThread {
             }
             StationAct::SaveShack(save_shack) => {
                 self.ask_settings(id, SettingsRequest::SaveShack(save_shack));
-                return None;
-            }
-            StationAct::CreateEntry(create_entry) => {
-                self.ask_settings(id, SettingsRequest::CreateEntry(create_entry));
-                return None;
-            }
-            StationAct::DeleteEntry(delete_entry) => {
-                self.ask_settings(id, SettingsRequest::DeleteEntry(delete_entry));
                 return None;
             }
             StationAct::SelectContest(select_contest) => {

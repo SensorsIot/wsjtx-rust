@@ -229,7 +229,6 @@ const WORDS = {
   unusable_saved: {
     shack_settings: "shack settings",
     operating_strategies: "operating strategies",
-    wanted_list: "wanted list",
     most_wanted_list: "most-wanted list",
     contest_file: "contest file",
     country_file: "country file",

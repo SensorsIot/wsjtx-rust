@@ -268,7 +268,6 @@ convert_struct!(settings::DXCCEntity => ranking {
     dxcc_number,
 });
 convert_enum!(settings::Continent => ranking { Af, An, As, Eu, Na, Oc, Sa });
-convert_struct!(settings::WantedEntry => ranking { pattern, added_utc_ms });
 convert_struct!(settings::DisplaySettings => ranking {
     theme, waterfall_rows, zero_db, gain_db, speed, flatten, spectrum_line, signal_height_px,
     distance_in_miles, alert_sound, alert_notification, tx_messages_to_rx_frequency,
@@ -278,7 +277,6 @@ convert_enum!(settings::Theme => ranking { Day, Dark, Night });
 convert_enum!(settings::WaterfallRows => ranking { Detailed, Thin, Off });
 
 // What ranking gives the settings and the UI.
-convert_struct!(ranking::WantedWorked => settings { pattern });
 convert_enum!(ranking::Continent => settings { Af, An, As, Eu, Na, Oc, Sa });
 
 // The shack time.

@@ -585,12 +585,6 @@ impl wsjt_rust_ranking::SettingsSeam for Ends {
             .settings(|settings| Arc::clone(&settings.country_file))
     }
 
-    fn wanted_list(&self) -> Vec<ranking::WantedEntry> {
-        self.0
-            .settings(|settings| settings.values.wanted_list.clone())
-            .convert()
-    }
-
     fn shack_continent(&self) -> Option<ranking::Continent> {
         self.0
             .settings(|settings| settings.values.shack_continent)
@@ -605,13 +599,6 @@ impl wsjt_rust_ranking::SettingsSeam for Ends {
         self.0
             .settings(|settings| settings.values.display_settings)
             .convert()
-    }
-
-    fn wanted_worked(&mut self, wanted_worked: ranking::WantedWorked) {
-        self.0.to_shack(ShackEvent::SettingsRequest(
-            SettingsConnection::RankingSettings(self.0.letter),
-            SettingsRequest::WantedWorked(wanted_worked.convert()),
-        ));
     }
 }
 
