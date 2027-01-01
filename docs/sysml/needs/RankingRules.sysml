@@ -53,9 +53,9 @@ package WsjtRustRankingRules {
 
     requirement <'FR-076'> 'Classifier: the entity of an OtherStation' {
         subject shack : WsjtRustShack::Shack;
-        doc /* The entity MUST be what the "New ..." criteria of the OperatingStrategy look for, such
-             as the DXCCEntity, the zone, the grid or the call. It is worked when none of these
-             criteria still finds it new, and confirmed when all of it is confirmed. */
+        doc /* The entity MUST be what the "New ..." criteria of the OperatingStrategy look for,
+             such as the DXCCEntity, the zone, the grid or the call. It is worked when none of
+             these criteria still finds it new, and confirmed when all of it is confirmed. */
         require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
