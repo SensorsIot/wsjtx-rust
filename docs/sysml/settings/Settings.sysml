@@ -1326,8 +1326,8 @@ package WsjtRustSettings {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute moveEveryHeard : Integer {
-            doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset, 0 for no move, and
-                   under LeaveMode::contest to a change point ('CL-010-45'). */
+            doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset ('CL-097-05'), 0 for
+                   no such move, and under LeaveMode::contest to a change point ('CL-010-45'). */
         }
         attribute moveEveryNotHeard : Integer {
             doc /* As moveEveryHeard. */

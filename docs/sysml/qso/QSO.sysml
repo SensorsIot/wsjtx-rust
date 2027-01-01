@@ -348,7 +348,7 @@ package WsjtRustQSO {
     }
 
     attribute def QSOCounts {
-        doc /* What is counted for a QSO with a station ('CL-010-44', 'CL-010-45'). */
+        doc /* What is counted and judged for a QSO with a station ('CL-010-44', 'CL-010-45'). */
         @BuildStatus { build = BuildProgress::built; }
         attribute hasProgressed : Boolean {
             doc /* The QSO has had progress since the counts began. */
@@ -363,6 +363,10 @@ package WsjtRustQSO {
         }
         attribute hasAnswered : Boolean {
             doc /* The other station has answered. */
+        }
+        attribute isRunningQSO : Boolean {
+            doc /* The QSO is a RunningQSO ('CL-010-56'). */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {
@@ -440,7 +444,7 @@ package WsjtRustQSO {
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
             doc /* The signals of the other station, as the rule that takes the choice names them,
-                   'CL-097-05' for Auto's move, 'CL-010-35' for Free; none: no clearance kept. */
+                   'CL-039-09' for Auto's move, 'CL-010-35' for Free; none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;

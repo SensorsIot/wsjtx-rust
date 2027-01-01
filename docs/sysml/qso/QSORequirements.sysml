@@ -235,6 +235,15 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
+    requirement <'CL-010-56'> 'Whether the QSO is a RunningQSO, judged and given to Auto' {
+        subject qso : WsjtRustQSO::QSO;
+        doc /* For 'FR-042' the QSO MUST judge whether its QSO is a RunningQSO and give that to
+             Auto on startPort with its counts (QSOCounts::isRunningQSO). What was exchanged
+             before an interruption counts too ('FR-049', 'CL-010-34'). */
+        require 'CL-010-34' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
     requirement <'CL-010-45'> 'When a station is given up' {
         subject qso : WsjtRustQSO::QSO;
         doc /* Outside the Hound, the QSO MUST give up its station at the CallLimit ('FR-052') of
@@ -265,7 +274,7 @@ package WsjtRustQSORequirements {
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-043'>
@@ -291,8 +300,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give the controls the other callsign and, outside the Hound, busyWith
              when his messages show whom he is working, with <...> for an unresolved hash. At
              PeriodDecoded a message of his to the shack takes precedence, and silence leaves the
-             indication unchanged. Being busy alone moves no Tx offset; when it ends the QSO stands
-             in 'CL-010-45', and what his messages count in 'CL-010-44'. */
+             indication unchanged. When being busy ends the QSO stands in 'CL-010-45', and what his
+             messages count in 'CL-010-44'. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -447,14 +456,15 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* At MoveToRxOffset the QSO MUST ask transmit to put the Tx offset on the Rx offset,
              in every activity and with Auto on or off, and keep it there for 'FR-059'
-             (txOffsetKept). The keeping ends at the next accepted CallStation, and earlier when
-             the operator chooses another Tx offset, Free included, or the Fox's report sets it
-             ('CL-024-04'). A Free refused with NoFreeSlot does not end it.
+             (txOffsetKept). The keeping ends at the next accepted CallStation that does not
+             continue the QSO, and earlier when the operator chooses another Tx offset, Free
+             included, or the Fox's report sets it ('CL-024-04'). A Free refused with NoFreeSlot
+             does not end it.
              A request that transmit does not take ('CL-009-03') starts no keeping and leaves one
              that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
              unchanged. The QSO takes each MoveToRxOffset and MoveToFreeSlot to its end before
              the next of either. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-056'>

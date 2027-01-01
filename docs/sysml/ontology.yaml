@@ -1077,7 +1077,7 @@ busyWith:
 
 unanswered call:
   group: value
-  is: "A transmission to an OtherStation that counts towards the CallLimit."
+  is: "A transmission to an OtherStation that could have answered it and did not."
   for: "The QSO and Auto can use the same measure of when to give a station up."
   not: [nothingNew, CallLimit]
   source: "ours"
@@ -1085,7 +1085,7 @@ unanswered call:
 CallLimit:
   group: value
   is: "The point at which the station gives an OtherStation up, measured in unanswered calls or in
-    changes of the Tx offset."
+    change points."
   for: "The operator decides how long a station is called."
   limits: "The rules of the QSO say what sets it and when it applies."
   not: [unanswered call]

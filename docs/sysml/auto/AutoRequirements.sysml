@@ -174,12 +174,15 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-09'> 'The Tx offset choice' {
+    requirement <'CL-039-09'> 'Auto\'s moves of the Tx offset into a FreeSlot' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Except in the Hound, Auto MUST use TxOffsetChoice ('CL-010-47') for its moves of
-             'FR-059', those for its CQ among them. It requests a change from transmit only if the
-             chosen Tx offset differs, leaving the Rx offset alone. With no candidate it retains
-             the last choice. While startPort.txOffsetKept is true Auto makes no Tx offset
+        doc /* Except in the Hound, Auto MUST make its moves of 'FR-059', those for its CQ among
+             them, by TxOffsetChoice ('CL-010-47') to an offset whose whole signal lies inside a
+             FreeSlot, as Free does ('CL-010-35'). Without one the Tx offset and the last choice
+             stay. The choice keeps clear of the other station's signals in his newest known
+             period, when working a station.
+             Auto requests a change from transmit only if the chosen Tx offset differs, leaving
+             the Rx offset alone. While startPort.txOffsetKept is true Auto makes no Tx offset
              choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
@@ -187,24 +190,25 @@ package WsjtRustAutoRequirements {
     }
 
     requirement <'CL-097-05'>
-    'When Auto seeks a Tx offset between unanswered calls and clear of its other station'
+    'When Auto seeks a new Tx offset because the OtherStation does not answer'
     {
         subject auto : WsjtRustAuto::Auto;
         doc /* For 'FR-059', before a RunningQSO alone, Auto MUST use the QSO's counts and the
-             applicable moveEvery setting to decide when to seek a new Tx offset between
-             unanswered calls, and in a receive period without progress also seek a move if the Tx
-             offset lacks clearance from the other station's signals. Both use 'CL-039-09'. */
+             applicable moveEvery setting to decide when to seek a new Tx offset under 'CL-039-09'
+             between unanswered calls. */
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-097-13'> 'When Auto seeks a Tx offset clear of a signal from outside the QSO' {
+    requirement <'CL-097-13'> 'When Auto seeks a new Tx offset because its own is in no FreeSlot' {
         subject auto : WsjtRustAuto::Auto;
         doc /* For 'FR-059', during a CQ or before a RunningQSO alone, Auto MUST seek a move under
-             'CL-039-09' for the next transmission when a signal from outside the QSO overlaps the
-             Tx offset on receive parity. Progress on that list prevents this move. A move leaves
-             a transmission on the air undisturbed. */
-        require 'CL-097-05' { in :>> auto = auto; }
+             'CL-039-09' for the next transmission when the Tx offset is not in a FreeSlot, that
+             is, when the whole signal does not lie inside one of freeSlotStatus. This holds from
+             the first transmission of the CQ or the QSO on, also where the operator chose the
+             station. While the Tx offset is in a FreeSlot, this requirement moves nothing.
+             Without a freeSlotStatus Auto cannot judge this and moves nothing for it. A move
+             leaves a transmission on the air undisturbed. */
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
