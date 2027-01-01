@@ -145,8 +145,8 @@ package WsjtRustReceiveRequirements {
              absent without ready audio or before the first build. A new source starts with no
              free offset.
              The receive parity of freeSlotStatus is opposite ownParity with an active QSO,
-             otherwise it is the current parity. Only when the receive parity of a FreeSlotStatus
-             lacks evidence may the other alone supply it.
+             otherwise it is the current parity. Only when that parity lacks evidence may the
+             other alone supply it. For Auto the other parity never supplies evidence.
              Evidence comes from recent received periods with unflattened rows, starting no
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
              before a dial is known. Transmit periods and marked rows are excluded. What Auto
