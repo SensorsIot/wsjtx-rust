@@ -364,13 +364,24 @@ package WsjtRustQSO {
         attribute hasAnswered : Boolean {
             doc /* The other station has answered. */
         }
-        attribute isRunningQSO : Boolean {
-            doc /* The QSO is a RunningQSO ('CL-010-56'). */
+        attribute qsoStage : QSOStage {
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {
             doc /* The change points counted under LeaveMode::contest. */
+        }
+    }
+
+    enum def QSOStage {
+        doc /* How far the QSO with a station is ('CL-010-56'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        enum beforeRunningQSO {
+            doc /* Neither a RunningQSO nor a ValidQSO yet. */
+        }
+        enum runningQSO;
+        enum validQSO {
+            doc /* Also while the shack's 73 is still to be sent. */
         }
     }
 
@@ -436,9 +447,9 @@ package WsjtRustQSO {
     }
 
     calc def TxOffsetChoice {
-        doc /* The Tx offset the choice takes from the free slots, by 'CL-010-47', for a call, a CQ,
-               a move, a call from a CQ or Free ('CL-010-35'); none for a move with no candidate
-               left, and none for Free with no free slot left. */
+        doc /* The Tx offset the choice takes by 'CL-010-47' for a call, a CQ, a move, a call from a
+               CQ or Free ('CL-010-35'); none with no candidate left. Auto's moves, those for its
+               CQ among them, and Free get none without a FreeSlot to move into. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;

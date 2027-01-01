@@ -121,10 +121,10 @@ package WsjtRustQSORequirements {
              after his RR73 or RRR at the start of the shack's 73, and at once at his 73. A QSO
              that ends at either 73 without being a ValidQSO ends unlogged with the cause
              signedOff. In the Hound it ends as a ValidQSO ('CL-024-04').
-             HaltQSO ('FR-055'), the calling and receive conditions of 'CL-010-41' ('FR-062') and a
-             start that takes its place without continuing it ('CL-111-02'), StartCQ included, end
-             it too, and entry into the Hound ends a CQ. The end leaves a transmission on the air
-             to finish.
+             HaltQSO ('FR-055'), the conditions of 'CL-010-41', that of 'FR-062' for a QSO with a
+             station alone, and a start that takes its place without continuing it ('CL-111-02'),
+             StartCQ included, end it too, and entry into the Hound ends a CQ. The end leaves a
+             transmission on the air to finish.
              Except at a start in its place the QSO gives QSOEnded on startPort when ready for a
              new start ('FR-050'), after any log handover. A ValidQSO gives logged. Other ends give
              givenUp, cqCallsMade or halted.
@@ -192,9 +192,10 @@ package WsjtRustQSORequirements {
              strategy, to end calling. A change of selection alone ends nothing. The CQ of 'FR-054'
              ends at the transmission start that reaches or passes cqCalls, even without a
              RankedList.
-             The receiver of 'FR-062' stops at the loss of receive readiness. When a station is
-             given up stands in 'CL-010-45'. If sending remains halted by a Hound limit outside the
-             Hound, the next complete list taken ends the QSO without giving up the station. */
+             For 'FR-062' the loss of receive readiness ends a QSO with a station, while a CQ goes
+             on. When a station is given up stands in 'CL-010-45'. If sending remains halted by a
+             Hound limit outside the Hound, the next complete list taken ends the QSO without
+             giving up the station. */
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-010-46' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::built; }
@@ -235,11 +236,11 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-56'> 'Whether the QSO is a RunningQSO, judged and given to Auto' {
+    requirement <'CL-010-56'> 'How far the QSO with a station is, judged and given to Auto' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* For 'FR-042' the QSO MUST judge whether its QSO is a RunningQSO and give that to
-             Auto on startPort with its counts (QSOCounts::isRunningQSO). What was exchanged
-             before an interruption counts too ('FR-049', 'CL-010-34'). */
+        doc /* The QSO MUST judge by 'FR-041' and 'FR-042' at which QSOStage its QSO with a station
+             is and give that to Auto on startPort with its counts (QSOCounts::qsoStage). What was
+             exchanged before an interruption counts too ('FR-049', 'CL-010-34'). */
         require 'CL-010-34' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -378,7 +379,7 @@ package WsjtRustQSORequirements {
              call the station of the first RankedMessage of a complete RankedList when it is of the
              group of 'CL-039-40' (its resultKind is callsOwnCallsign), with every effect of an
              accepted CallStation. During a QSO, also one the operator started, it does so as
-             'CL-039-36' says of Auto, never in a RunningQSO.
+             'CL-039-36' says of Auto.
              With "After a CQ" it does so from a CQ on, whoever began it: during the CQ, after the
              end of a QSO and during one. Once the CQ or a QSO has ended and the list of the
              period right after the last transmission holds nobody of that group, this is over, and
@@ -437,8 +438,11 @@ package WsjtRustQSORequirements {
              current signal. With no candidate it gives no choice.
              The choice favours offsets clear of decoded stations and normally uses the quietest
              preferred offset. A choice by nearness, including one without measured levels, gives
-             no level. Free also requires a whole signal inside a free slot ('CL-010-35'). */
-        @BuildStatus { build = BuildProgress::built; }
+             no level.
+             A Tx offset is in a FreeSlot when its whole signal lies inside one FreeSlot of
+             freeSlotStatus. Free ('CL-010-35') and Auto's moves ('CL-039-09') also require a
+             chosen offset that is in one. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
@@ -456,10 +460,11 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* At MoveToRxOffset the QSO MUST ask transmit to put the Tx offset on the Rx offset,
              in every activity and with Auto on or off, and keep it there for 'FR-059'
-             (txOffsetKept). The keeping ends at the next accepted CallStation that does not
-             continue the QSO, and earlier when the operator chooses another Tx offset, Free
-             included, or the Fox's report sets it ('CL-024-04'). A Free refused with NoFreeSlot
-             does not end it.
+             (txOffsetKept). The keeping ends at the next accepted start, StartCQ included, that
+             does not continue the QSO in progress, and earlier when the operator chooses another
+             Tx offset, Free included, or the Fox's report sets it ('CL-024-04'). A StartCQ during
+             a CQ, which has no effect ('CL-111-02'), and a Free refused with NoFreeSlot do not
+             end it.
              A request that transmit does not take ('CL-009-03') starts no keeping and leaves one
              that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
              unchanged. The QSO takes each MoveToRxOffset and MoveToFreeSlot to its end before

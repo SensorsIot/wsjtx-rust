@@ -421,6 +421,13 @@ RunningQSO:
   not: [ValidQSO]
   source: "ours"
 
+QSOStage:
+  group: value
+  is: "How far a QSO with an OtherStation is: before a RunningQSO, a RunningQSO or a ValidQSO."
+  for: "Auto and the QSO agree when the Tx offset can move and when a QSO is protected."
+  limits: "A CQ has none."
+  source: "ours"
+
 Ranking:
   group: thing
   is: "The station's assessment of decoded messages as opportunities for a QSO."
