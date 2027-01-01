@@ -109,10 +109,10 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-04'> 'QSOs kept in the shack log' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST take every CompletedQSO a station's QSO hands it, at once and
-             always, without a question to the operator, keep it as one record, and say what became
-             of it: a QSOKept to every station's controls when it is kept, an entry in
-             notLoggedQSOs when its write met a write error ('CL-010-23').
+        doc /* For 'FR-056' the shack log MUST take every CompletedQSO a station's QSO hands it,
+             without a question to the operator, keep it as one record, and say what became of it:
+             a QSOKept to every station's controls when it is kept, an entry in notLoggedQSOs
+             when its write met a write error ('CL-010-23').
              A QSO handed again that is kept already adds nothing. The shack log does not try one
              not logged again by itself; its entry stands for the rest of the run.
              The record has the fields the QSO gives, named as ADIF names them ('CL-085-02',
@@ -131,9 +131,8 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-51'> 'The station logged last' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST tell every station's QSO which station is logged last, so that no
-             station is logged twice in a row on a band and in an OperatingMode (stationLoggedLast
-             via completedQSOPort).
+        doc /* For 'FR-057' the shack log MUST tell every station's QSO which station is logged last
+             (stationLoggedLast via completedQSOPort).
              He is the other station of the last QSO in the present callsign log (CL-010-37): the
              record with the latest end ('qso_date_off' and 'time_off'), of several the last in the
              order of the shack log; of a record that lacks a field of its end the start counts
@@ -241,8 +240,7 @@ package WsjtRustShackLogRequirements {
              has a record kept in this run. */
         @DiffersFromSource {
             what = "WSJT-X's Log QSO logs the QSO in progress; Log again only gives the "
-                + "station's last record again, since a completed QSO is logged by itself at its "
-                + "completion, as 'CL-085-02' says ('CL-112-05').";
+                + "station's last record again, since logging follows 'FR-056' ('CL-112-05').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }

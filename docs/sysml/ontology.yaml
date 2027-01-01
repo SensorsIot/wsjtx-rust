@@ -66,8 +66,7 @@ OwnStation:
   limits: "The band, OperatingMode, QSO and offsets belong to that station."
   has: [Receive, Transmit, BandPicture, QSO, Ranking, Auto, ManualSelector, StationUI]
   not: [OtherStation, Shack, Slice]
-  replaces: [instance (of WSJT-X)]
-  also: station
+  replaces: [instance (of WSJT-X), "station (alone, as one of the shack)"]
   source: "ours: WSJT-X's program instance"
 
 OtherStation:
@@ -76,7 +75,7 @@ OtherStation:
   for: "The band picture, ranking and QSO can refer to the same station in different roles."
   limits: "Another slice of the same shack is outside this term."
   not: [OwnStation, Fox]
-  replaces: [partner, DX station]
+  replaces: [partner, DX station, "station (alone, as one outside the shack)"]
   source: "amateur radio usage"
 
 WaitingCaller:
@@ -395,12 +394,39 @@ Transmit:
 QSO:
   group: thing
   is: "A radio exchange between a station of the shack and one other station."
-  for: "The operator can work a station through to a completed exchange."
+  for: "The operator can work a station through to a ValidQSO."
   limits: "An invitation by CQ alone establishes no exchange."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
   source: "amateur radio usage; WSJT-X"
+
+ValidQSO:
+  group: thing
+  is: "A QSO that counts as made."
+  for: "The QSO, the log and the operator agree which QSOs are made."
+  limits: "The rules of the QSO say when a QSO is one."
+  specializes: [QSO]
+  not: [CompletedQSO, RunningQSO]
+  replaces: [complete QSO]
+  source: "ours"
+
+RunningQSO:
+  group: thing
+  is: "A QSO in which both stations take part and which is still to become a ValidQSO."
+  for: "An exchange that both stations have begun is protected."
+  limits: "The rules of the QSO say when a QSO is one. The QSO in progress also exists before the
+    OtherStation has answered."
+  specializes: [QSO]
+  not: [ValidQSO]
+  source: "ours"
+
+QSOStage:
+  group: value
+  is: "How far a QSO with an OtherStation is: before a RunningQSO, a RunningQSO or a ValidQSO."
+  for: "Auto and the QSO agree when the Tx offset can move and when a QSO is protected."
+  limits: "A CQ has none."
+  source: "ours"
 
 Ranking:
   group: thing
@@ -638,10 +664,10 @@ transmission:
 
 CompletedQSO:
   group: thing
-  is: "The record of a completed exchange offered to the shack log in ADIF terms."
+  is: "The record of a ValidQSO offered to the shack log in ADIF terms."
   for: "The log has the details of the exchange at completion."
   limits: "The offer alone is no proof of a successful write."
-  not: [QSO, ShackLogRecord]
+  not: [QSO, ValidQSO, ShackLogRecord]
   replaces: [LogRecord]
   source: "ADIF"
 
@@ -798,7 +824,7 @@ logged last:
   group: value
   is: "The other station of the latest applicable record in the current CallsignLog, on that
     record's band and OperatingMode."
-  for: "The log gets no second record of the same station in a row."
+  for: "The log, the QSO and ranking refer to the same station."
   limits: "Contest selection and the contest's grid rule can affect this identity."
   not: [WorkedBefore, duplicate QSO]
   source: "ours"
@@ -1042,12 +1068,11 @@ activityInForce:
 
 holdTx:
   group: value
-  is: "The preference for retaining the Tx offset when calling a station if the signals are clear
-    of one another."
-  for: "The operator can keep a chosen frequency without transmitting on the other station's
-    signal."
+  is: "The operator's setting Hold Tx."
+  for: "The setting has one name in the settings and on the display."
+  limits: "No rule of the QSO uses it."
   also: Hold Tx
-  source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
+  source: "WSJT-X (Hold Tx Freq)"
 
 busyWith:
   group: value
@@ -1059,9 +1084,18 @@ busyWith:
 
 unanswered call:
   group: value
-  is: "A transmission to the other station for which it had an opportunity to reply and did not."
+  is: "A transmission to an OtherStation that could have answered it and did not."
   for: "The QSO and Auto can use the same measure of when to give a station up."
-  not: [nothingNew]
+  not: [nothingNew, CallLimit]
+  source: "ours"
+
+CallLimit:
+  group: value
+  is: "The point at which the station gives an OtherStation up, measured in unanswered calls or in
+    change points."
+  for: "The operator decides how long a station is called."
+  limits: "The rules of the QSO say what sets it and when it applies."
+  not: [unanswered call]
   source: "ours"
 
 nothingNew:
@@ -1312,15 +1346,16 @@ Free:
 Tx=Rx:
   group: act
   is: "The operator's request to put the Tx offset on the Rx offset."
-  for: "The operator can transmit where he listens, whatever is switched on."
+  for: "The operator can transmit where he listens."
   not: [Free]
-  source: "WSJT-X (the button that sets the Tx frequency to the Rx frequency); ours keeps the offset
-    and works under Auto"
+  source: "WSJT-X (the button that sets the Tx frequency to the Rx frequency); ours keeps the
+    offset"
 
 reply rule:
   group: act
-  is: "The answer that the last message received from a station asks for."
+  is: "The rule that gives the message the QSO sends next to its OtherStation."
   for: "The exchange can progress without manual message selection."
+  limits: "The rules of the QSO say which message it is."
   source: "WSJT-X (Auto Seq); ours is always on"
 
 HaltQSO:

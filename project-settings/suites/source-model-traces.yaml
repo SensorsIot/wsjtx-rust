@@ -20,6 +20,8 @@
   - fixtures/
   - project-settings/
   - README.md
+  - docs/QSO rules.docx
+  - docs/Ranking rules.docx
   - Cargo.toml
   select:
   - docs/sysml/
@@ -28,5 +30,7 @@
   - fixtures/
   - project-settings/
   - README.md
+  - docs/QSO rules.docx
+  - docs/Ranking rules.docx
   - Cargo.toml
   needs: "Python 3.12, git and cargo. Windows PC; every rule a change of the code alone can break: `traces` (canonical source/model identity and binding checks and the history check of comments, test names, test strings and Markdown, TR-22, over every file it reads), then project-settings/model-tests/test_code_*.py (the list of the test hooks, the inventory of the tests at HEAD, and the inputs of shack-simulator and hamlib-simulator against what their test targets compile). cargo only reads the manifests (`cargo metadata`). No Java, model mutation suite, compilation, radio or behavior proof."

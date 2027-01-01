@@ -264,8 +264,8 @@ package WsjtRustShack {
         }
         connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
-            doc /* The QSO supplies completed contacts and serials sent, and receives the next
-                   serial and station logged last. */
+            doc /* The QSO supplies each CompletedQSO and serials sent, and receives the next serial
+                   and station logged last. */
         }
         connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
             doc /* Auto reports starts and waits with their reasons. */

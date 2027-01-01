@@ -85,7 +85,8 @@ parts:
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, docs/reference, fixtures/]
   tools: [tools/]
   workspace: [Cargo.toml, Cargo.lock, deny.toml]
-  repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/]
+  repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md, docs/user/,
+               docs/QSO rules.docx, docs/Ranking rules.docx]
 # The simulators, each with the files of its own tests. These run where a ProductChangeRequest
 # alters them, and when the coordinator asks for them (handovers.py stand-ins).
 # tools.rs holds the values the install tool asks of the program: a change there shows whether an install still passes.
@@ -123,6 +124,7 @@ gate:
     # The fixtures of harness-tests build a Cargo crate and run node.
     - {name: cargo, run: cargo --version}
     - {name: node 24 or later, run: node --version, match: '^v(2[4-9]|[3-9][0-9])\.'}
+    - {name: python 3.12 or later, run: python --version, match: '^Python 3\.(1[2-9]|[2-9][0-9])\.'}
 factory:
   # Where a HarnessChangeRequest has its issue, and where the experiments stand.
   harness: SensorsIot/harness

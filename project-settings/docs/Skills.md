@@ -170,8 +170,8 @@ empty
 - **What matters** in this product is the transmitter, the shack log, a QSO, and the general rules of the SysmlModel.
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
-  baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
-  and `ontology.yaml` the ProductOntology.
+  baseline, `needs/QSORules.sysml` the rules of the QSO, `carriers/` the ConnectionCarriers,
+  `shared/Marks.sysml` the marks, and `ontology.yaml` the ProductOntology.
 - `docs/reference/Protocol.md` describes the FT8 and FT4 protocol as WSJT-X does it, with its data
   in `fixtures/`.
 - A package is `WsjtRust` plus its folder's name (`WsjtRustShack`); the marks stand in
@@ -209,6 +209,7 @@ empty
 The user is HB9BLA, an experienced radio amateur. He wants to spend his time working stations. An answer
 starts with what he is trying to do, where he is looking and what he can still change before the next transmission.
 It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the other station has answered yet.
+The rules of the QSO stand in `docs/sysml/needs/QSORules.sysml`, and an answer on them is taken from there.
 
 ### Where he looks
 
@@ -231,29 +232,22 @@ It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the 
 
 - **A single click only looks.** It shows what is known of the station here and gives the callsign to Log4OM. It calls and logs
   nobody, and the running exchange and Auto go on. PSK Reporter opens on request, not at every click.
-- **A double-click chooses the station of the QSO,** in manual and with Auto on alike. It counts at once, also during a QSO,
-  and Auto stays on. The QSO that was left goes on where it stopped when its station is chosen again.
-- **What is sent** follows from the last message of that station, whoever chose it. The software helps with a free offset and with
-  who hears whom.
+- **After a double-click** Auto stays on.
+- **The software helps** with a free offset and with who hears whom.
 
 No click overrides a halt or a period.
-Example: Auto exchanges reports with A. He double-clicks B, then clicks D once. The next transmission goes to B, and D is only
-looked at. A sends its report again: it now waits among the callers and gets its answer after B.
 
 ### How he works stations
 
 - **What he is after:** mostly DX and what his awards still lack. A country never worked and one worked but not confirmed are worth nearly the
   same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
-- **Order:** a station that calls us comes first. The ranking of the selected strategy or contest decides, among those who call and
-  among all others, in manual and in Auto alike, and it also says when a station is given up. One missed decode is no reason to give up while nobody else calls.
-- **A running QSO is protected.** Once a station has answered, only he himself breaks it off. A station that has not answered yet gives way to one that calls us. Nobody who called is forgotten.
-- **A QSO is complete** when both have the report and one side has confirmed it. It is then logged, once only; a repeated
-  message is answered again and makes no new QSO.
-- **A station that works somebody else** is left to finish. He works another one meanwhile and calls when that station sends RR73, 73 or
-  CQ, in its next listening period.
+- **Order:** the ranking of the selected strategy or contest decides, among those who call and among all others, in manual and
+  in Auto alike. Nobody who called is forgotten.
+- **A station that works somebody else** before a RunningQSO is left to finish. He works another one meanwhile and calls when
+  that station sends RR73, 73 or CQ, in its next listening period.
 - **A directed CQ** counts for those it names. Auto never answers one that is not for us.
 - **Tx offset:** quiet and away from other callers, never on the DX's own offset. In manual he moves after two or three unanswered
-  calls. In Auto, Auto moves it, except where the operator has put it with Tx=Rx.
+  calls.
 - **A DXpedition or special activity** has its own rules; ordinary advice does not apply there unchecked.
 
 ### Before transmitting
@@ -269,7 +263,7 @@ looked at. A sends its report again: it now waits among the callers and gets its
 - **It heard us lately:** all else equal he prefers this station, also with a weaker signal here, and stays on the offset.
 - **It reports others, but not us:** another quiet offset may help.
 - **No reports, old ones, or the feed is down:** unknown. A missing spot proves nothing.
-- A spot shows reception only: no attention, no wish to answer, no complete QSO.
+- A spot shows reception only: no attention, no wish to answer, no ValidQSO.
 
 ### Contests and awards
 
