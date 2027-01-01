@@ -12,8 +12,8 @@
 //                                       what shows a value that waits for the tab's answer
 //   data-layout="wide | stacked"        on the body: the parts side by side or one below the other
 //                                       (SCREEN_LAYOUT in words.mjs)
-//   data-fitted                         on the root of a document on every device but a touch
-//                                       device: the body is laid out at full size and made
+//   data-fitted                         on the root of a document on every device but a TouchDevice:
+//                                       the body is laid out at full size and made
 //                                       smaller as a whole, so that a computed style and an
 //                                       offsetWidth are those at full size
 //   data-measuring                      on that root while the page finds the size: what comes and goes
@@ -144,7 +144,7 @@ export const RELOADED_BUILD_KEY = "wsjt-rust.reloaded_build";
  * "left=<x>,top=<y>,width=<w>,height=<h>". */
 export const WINDOW_STILL_MS = 500;
 
-/** The title of a window of the page. By it alone the shack finds its app windows on its PC and tells
+/** The title of a window of the page. By it alone the shack finds its AppWindows on its PC and tells
  * them apart ('CL-103-02'); crates/shack/src/operating_system/app_windows.rs reads it.
  * @param {string} origin the page's own
  * @param {object} of
@@ -167,7 +167,7 @@ const SIZE_STEP = 1e-4;
 /** A height no list has: by it the lists are as low as the style sheet lets them be. */
 const NO_SPARE = -1e5;
 
-/** Keeps the layout of a document of the page. On every device but a touch device the
+/** Keeps the layout of a document of the page. On every device but a TouchDevice the
  * body is laid out at full size, as wide and as high as the window is at that size, and made smaller
  * as a whole: so no text breaks otherwise at another size. The size is found without the lines, the
  * problems and the results, which come and go: they take their room from the lists, and only where

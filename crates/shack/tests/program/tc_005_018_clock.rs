@@ -11,20 +11,20 @@ use wsjt_rust_shack::ShackLife;
 use crate::common::program::{RadioSetup, Start, TestPace, TestProgram, PERIOD_MS, STEP_MS};
 use crate::common::{HangGuard, TestFolder, HANGS};
 
-/// How long a step of the clock is given to end while the decoder run is held up. A step that waits
+/// How long a step of the clock is given to end while the DecoderRun is held up. A step that waits
 /// for the run takes all of it, and a slow PC changes nothing in that.
 const STEP_GIVEN: Duration = Duration::from_millis(300);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Run {
-    /// The first decoder run of the period that starts then is to be held up; none yet.
+    /// The first DecoderRun of the period that starts then is to be held up; none yet.
     Expected(Option<i64>),
     HeldUp,
     LetGo,
     EndGiven,
 }
 
-/// Holds one decoder run up on its thread.
+/// Holds one DecoderRun up on its thread.
 struct HoldUp {
     /// Begun: before `TestPace` hears that the run has begun. BeforeEnd: after it has heard that the
     /// run is over, and before the end is given.
@@ -89,7 +89,7 @@ impl DecoderPaceSeam for HeldUpPace {
     }
 }
 
-/// A decoder run is held up at this point: a step of the clock does not end before the run is let go
+/// A DecoderRun is held up at this point: a step of the clock does not end before the run is let go
 /// and its end is given.
 #[track_caller]
 fn the_clock_waits_for_a_run_held_up(at: DecoderPoint) {

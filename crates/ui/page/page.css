@@ -1,6 +1,6 @@
 /* The look of the UIs. Each window boundary stands in words.mjs: page.mjs sets
    data-layout of the body from it, so that no size stands here a second time. It also sets, on
-   every device but a touch device, data-fitted of the root with --size, the size of everything as a
+   every device but a TouchDevice, data-fitted of the root with --size, the size of everything as a
    fraction of its full size, --view-width and --view-height, the window's at full size, --spare,
    the height left over, and --hairline, the thinnest line that shows. */
 
@@ -162,7 +162,7 @@ textarea:disabled {
   margin: 2px 0 6px;
 }
 
-/* --- Every device but a touch device: the body at full size, made smaller as a whole ---------- */
+/* --- Every device but a TouchDevice: the body at full size, made smaller as a whole ---------- */
 
 :root[data-fitted] {
   /* The window's, not that of the body at full size. */
@@ -446,7 +446,7 @@ body.detached {
 
 .list {
   /* It takes the height the rest leaves, at the least that of the head and one row, whose
-     longest text takes three lines on a touch device. */
+     longest text takes three lines on a TouchDevice. */
   flex: 1 1 0px;
   min-height: calc(4 * 1.35em + 2px);
   overflow-y: auto;
@@ -684,7 +684,7 @@ body.detached {
   display: none;
 }
 
-/* A state of its own, such as the red of an SWR fault on Tune, keeps its colour. */
+/* A state of its own, such as the red of an SWRFault on Tune, keeps its colour. */
 .controls .row button[aria-pressed="true"]:not([data-state]) {
   background: var(--on);
   color: var(--on-text);
@@ -1283,7 +1283,7 @@ canvas.rows {
   pointer-events: none;
 }
 
-/* --- A small window of a touch device: the parts stack and the page scrolls up and down. ------ */
+/* --- A small window of a TouchDevice: the parts stack and the page scrolls up and down. ------ */
 
 body[data-layout="stacked"] {
   overflow-x: hidden;

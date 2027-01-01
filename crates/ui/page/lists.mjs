@@ -339,7 +339,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx, isEarlier = fa
   return row;
 }
 
-/** Hears the clicks of a list: the second of a double click or a double tap goes with the row the
+/** Hears the clicks of a list: the second of a DoubleClick or a double tap goes with the row the
  * first met, also when that row has moved or is drawn again between the two.
  * @param {HTMLElement} list
  * @param {(met: object) => void} first
@@ -445,7 +445,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let topKey = null;
   let mode;
 
-  // WSJT-X selects a call on double-click. A single click here gives the DX call to the log
+  // WSJT-X selects a call on double-click. A single click here gives the DXCall to the log
   // so the operator can look up a station without interrupting a QSO.
   const giveSender = ({ message }) => {
     const callsign = senderOf(message);

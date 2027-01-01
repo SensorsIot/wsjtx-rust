@@ -178,7 +178,7 @@ pub fn grid_text(number: u32) -> String {
     )
 }
 
-/// A signal report as a message shows it.
+/// A SignalReport as a message shows it.
 pub fn report_text(report_db: i32) -> String {
     if report_db >= 100 {
         report_db.to_string()

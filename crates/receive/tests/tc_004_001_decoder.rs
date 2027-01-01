@@ -1,4 +1,4 @@
-//! TC-004-001: what each decoder run gives, and what ends it early (CL-007-03).
+//! TC-004-001: what each DecoderRun gives, and what ends it early (CL-007-03).
 //!
 //! The messages expected are the texts transmitted. After a withdrawal receive drops what the
 //! decoder still gives, so the tests see by the decoder's steps that it gives nothing more.
@@ -18,7 +18,7 @@ use wsjt_rust_receive::{Activity, DecodeDepth, PeriodDecoded, TimingEvidence};
 
 const P: i64 = 15_000;
 
-/// How often the decoder was at this point in the decoder runs of this kind.
+/// How often the decoder was at this point in the DecoderRuns of this kind.
 fn reached(b: &Bench, run: Option<FT8DecoderRun>, point: DecoderPoint) -> usize {
     let steps = b.pace.steps().into_iter();
     steps
@@ -177,7 +177,7 @@ fn second_run_ends_before_its_next_subtraction() {
     }
 }
 
-/// The decoder run held is withdrawn, and the decoder gives nothing more of it.
+/// The DecoderRun held is withdrawn, and the decoder gives nothing more of it.
 #[track_caller]
 fn assert_withdrawn(b: &mut Bench, run: Option<FT8DecoderRun>) {
     b.assert_held();
@@ -229,7 +229,7 @@ fn withdrawn_run_gives_nothing_after_its_next_halt_point() {
 #[test]
 fn withdrawn_final_run_gives_nothing_after_its_next_halt_point() {
     let mut b = Bench::at_t0(|_| ());
-    // So that the final decoder run has messages of its own: the first is ended by its time
+    // So that the final DecoderRun has messages of its own: the first is ended by its time
     // limit, and the second is not made.
     b.pace.hold(hold(First, Begun));
     b.pace.hold(hold(Final, MessageGiven));
@@ -263,7 +263,7 @@ fn audio_lost_while_no_run_is_in_work_ends_the_source_and_nothing_else() {
     assert_decodes_again(&mut b, Ft8);
 }
 
-/// A Bench in which one period is decoded and the first decoder run of the next is held at this
+/// A Bench in which one period is decoded and the first DecoderRun of the next is held at this
 /// point; from then on its stall time is the short one.
 fn held_in_the_second_period(point: DecoderPoint) -> Bench {
     let mut b = Bench::at_t0(|_| ());
@@ -315,7 +315,7 @@ fn restart_ends_a_withdrawn_run_that_does_not_reach_a_halt_point() {
 // Proves: TC-004-001
 #[test]
 fn withdrawn_run_past_its_last_halt_point_ends_as_usual() {
-    // Only an end as usual shortens the stall time of the next decoder run.
+    // Only an end as usual shortens the stall time of the next DecoderRun.
     for (point, stall_ms) in [
         (BeforeEnd, schedule::FT8_STALL_MS),
         (MessageGiven, schedule::FIRST_STALL_MS),
@@ -330,7 +330,7 @@ fn withdrawn_run_past_its_last_halt_point_ends_as_usual() {
     }
 }
 
-/// The first decoder run of a new start at T0 + 2 P, held as it begins, is restarted when this
+/// The first DecoderRun of a new start at T0 + 2 P, held as it begins, is restarted when this
 /// much time has passed, and not 1 ms before.
 #[track_caller]
 fn assert_next_run_stalls_after(b: &mut Bench, stall_ms: i64, case: &str) {
@@ -364,7 +364,7 @@ fn run_with_a_time_limit_and_a_withdrawal_by_one_halt_point_ends_withdrawn() {
         b.release();
         assert!(!b.receive.decoder_run_in_work());
         assert_eq!(reached(&b, Some(First), MessageGiven), 1);
-        // Only an end as usual shortens the stall time of the next decoder run.
+        // Only an end as usual shortens the stall time of the next DecoderRun.
         let case = format!("the time limit first: {limit_first}");
         assert_next_run_stalls_after(&mut b, schedule::FIRST_STALL_MS, &case);
     }

@@ -90,8 +90,7 @@ pub struct QSO {
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
     /// changes.
     last_list_ms: Option<i64>,
-    /// The newest lists given, the newest last: a CallStation finds in them the RankedMessage it was
-    /// given for, and whom its station works.
+    /// The newest lists given, the newest last: a CallStation finds in them whom its station works.
     ranked: VecDeque<RankedList>,
     fox: FoxChecks,
     /// messageToSend, endPending and otherCallsign as transmit has them.
@@ -183,7 +182,7 @@ impl QSO {
     }
 
     /// Takes the QSO on to the present: the Hound's limits, the Fox verifier's answers,
-    /// houndVerified, and a changed contest serial in a message not yet sent ('CL-010-12').
+    /// houndVerified, and a changed ContestSerial in a message not yet sent ('CL-010-12').
     pub fn run(&mut self) {
         self.follow_station();
         let period_ms = self.period_ms();
@@ -308,11 +307,11 @@ impl QSO {
             None => {}
         }
         if let Some(active) = &mut self.active {
-            // By the state, not by the text: a changed contest serial alters the text without an
+            // By the state, not by the text: a changed ContestSerial alters the text without an
             // answer.
             if Some(active.step) != step_before {
                 if let Some(counts) = &mut active.counts {
-                    counts.answered();
+                    counts.step_changed();
                 }
                 active.step_changed_at(message.period_start_ms);
             }
@@ -441,7 +440,7 @@ impl QSO {
         Step::answering(class, self.has_report_of(callsign))
     }
 
-    /// Whether the signal report or QSO exchange of a station has come, in his QSO in progress, an
+    /// Whether the SignalReport or QSO exchange of a station has come, in his QSO in progress, an
     /// interrupted or a logged one.
     fn has_report_of(&self, callsign: &str) -> bool {
         let has_in = |qso: &Active| qso.exchange_rcvd.is_some() || qso.logged.is_some();
@@ -547,7 +546,6 @@ impl QSO {
         let is_hound = self.activity == Activity::Hound;
         let (keys, period_ms) = (self.keys(), self.period_ms());
         let of_his_parity = self.parity_of(start_ms) != self.seams.station.own_parity();
-        let in_contest = matches!(self.selection, Selection::Contest(_));
         let Some(other_callsign) = self.other_callsign().map(str::to_string) else {
             return;
         };
@@ -570,7 +568,6 @@ impl QSO {
             message_to_send: &message_to_send,
             qso_stage: active.stage(),
             psk_case,
-            in_contest,
         };
         let Some(counts) = &mut active.counts else {
             return;
@@ -1006,7 +1003,7 @@ impl QSO {
                 .is_some_and(|earlier| earlier.exchange_rcvd.is_some());
         let step = Step::of_start(self.activity, said, has_his_report);
         let mut basis = self.basis_of_start(message.snr_db, true);
-        // What an earlier QSO that goes on has sent stays: its contest serial and its report.
+        // What an earlier QSO that goes on has sent stays: its ContestSerial and its report.
         if let Some(earlier) = &earlier {
             basis.contest_serial = earlier.serial_sent.unwrap_or(basis.contest_serial);
             if !is_hound && earlier.exchange_sent.is_some() {
@@ -1022,7 +1019,7 @@ impl QSO {
         // The received message counts also where the QSO has not had it as a decoded one.
         self.follow_signals(callsign, message);
         let offset_hz = message.frequency_hz.round();
-        // The Hound answers the Fox's signal report on the Fox's frequency.
+        // The Hound answers the Fox's SignalReport on the Fox's frequency.
         let answers_fox = is_hound && step == Step::RogerSignalReport;
         let mut active = Active::new(step, own, basis, texts, now_ms);
         active.other = Some(OtherStation::of(callsign, message, &reading));
@@ -1044,8 +1041,6 @@ impl QSO {
         let mut counts = Counts::at_call(
             message.period_start_ms,
             stations_worked,
-            said.is_some(),
-            self.ranked_message(message),
             active.text_or_withheld().map(ToSend::of),
         );
         let left = self.stations.take_counts(callsign).filter(|left| {
@@ -1084,16 +1079,6 @@ impl QSO {
             self.ranked.pop_front();
         }
         self.ranked.push_back(list.clone());
-    }
-
-    /// The RankedMessage of a decoded message in the lists kept.
-    fn ranked_message(&self, message: &DecodedMessage) -> Option<RankedMessage> {
-        let list = self
-            .ranked
-            .iter()
-            .find(|list| list.period_decoded.period_start_ms == message.period_start_ms)?;
-        let is_same = |ranked: &&RankedMessage| is_of(ranked, message);
-        list.ranked_messages.iter().find(is_same).cloned()
     }
 
     /// The decoded message of a RankedMessage, as the band picture gave it to the QSO.
@@ -1228,7 +1213,7 @@ impl QSO {
         self.newest_period_ms = self.newest_period_ms.max(Some(period_start_ms));
     }
 
-    /// The band of the dial frequency receive gives now.
+    /// The band of the DialFrequency receive gives now.
     fn band_now(&self) -> Option<String> {
         band(self.seams.receive.actual_dial_frequency_hz()?)
     }
@@ -1307,7 +1292,7 @@ impl QSO {
     }
 
     /// Whether a free text with 73, which names nobody, is taken as the other station's: from the
-    /// shack's R and signal report on, near the Rx or the Tx offset. Never under the Hound, for
+    /// shack's R and SignalReport on, near the Rx or the Tx offset. Never under the Hound, for
     /// which WSJT-X runs no auto sequence.
     fn takes_free_text_73(&self, message: &DecodedMessage) -> bool {
         let Some(active) = &self.active else {
@@ -1555,7 +1540,7 @@ impl QSO {
         self.end(end_cause, None, Some(period_start_ms));
     }
 
-    /// Gives a QSO that completes to the shack log, and one with the station logged last to the
+    /// Gives a QSO that completes to the shack log, and one with the LoggedLast station to the
     /// controls instead ('CL-085-02'). The one kept of the same station goes ('CL-010-34').
     fn log(&mut self, active: &Active) -> LogHandover {
         let (now_ms, period_ms) = (self.now_ms(), self.period_ms());
@@ -1718,7 +1703,7 @@ impl QSO {
         self.unlogged.keep(alike, ended, self.now_ms());
     }
 
-    /// Takes the dial frequency receive gives into the active QSO; while it gives none, the last
+    /// Takes the DialFrequency receive gives into the active QSO; while it gives none, the last
     /// one stays.
     fn follow_dial(&mut self) {
         let dial_hz = self.seams.receive.actual_dial_frequency_hz();
@@ -1846,12 +1831,12 @@ fn opposite(parity: PeriodParity) -> PeriodParity {
     }
 }
 
-/// Whether the other station sends it only after a signal report of the shack.
+/// Whether the other station sends it only after a SignalReport of the shack.
 fn follows_report(class: Class) -> bool {
     matches!(class, Class::RogerReport | Class::Rogers | Class::Signoff)
 }
 
-/// Whether a message is another Hound's R and signal report.
+/// Whether a message is another Hound's R and SignalReport.
 fn is_of_a_hound(reading: &Reading) -> bool {
     reading
         .to

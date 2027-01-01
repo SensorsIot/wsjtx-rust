@@ -5,7 +5,7 @@ pub(crate) const MS_PER_DAY: i64 = 86_400_000;
 /// The Julian day number of the day of the Unix epoch; QDate in the WSJT-X UDP protocol is a
 /// Julian day number.
 const JULIAN_DAY_OF_UNIX_EPOCH: i64 = 2_440_588;
-/// The first year a date of a log import may have: that of the data type Date of ADIF 3.1.8.
+/// The first year a date of a LogImport may have: that of the data type Date of ADIF 3.1.8.
 const FIRST_IMPORT_YEAR: i64 = 1930;
 
 /// The year, month and day of the day `days` counted from the Unix epoch.

@@ -149,7 +149,7 @@ fn halt_gone() -> Vec<StationValue> {
 }
 
 /// The course in one window: the radio off while the station transmits and on again, the clock, the
-/// halts, a fault of the slice, the refusals, a level finding that ended, the lost link, all clear.
+/// halts, a fault of the slice, the refusals, a LevelFinding that ended, the lost link, all clear.
 fn assert_course(window: Window) {
     let mut page = window.open();
     assert_told(&mut page, window, "at first", &[]);

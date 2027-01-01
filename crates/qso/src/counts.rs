@@ -7,12 +7,12 @@ use wsjt_rust_bandpicture::QSOExchangeKind;
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
 };
-use wsjt_rust_ranking::{RankedList, RankedMessage};
+use wsjt_rust_ranking::RankedList;
 use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
 use crate::messages::{Number, Text};
 use crate::port::{LeaveCount, LeaveReason, QSOCounts, QSOStage};
-use crate::ranked_list::{contest_order, messages_of, plain, sender};
+use crate::ranked_list::{messages_of, plain};
 use crate::reading::{Party, Reading};
 
 /// What stands for every unresolved callsign, which is one station of its own ('CL-010-44').
@@ -173,7 +173,7 @@ impl StationsWorked {
 pub struct ToSend {
     text: String,
     number: Number,
-    /// It gives a signal report, whose value alone brings no progress.
+    /// It gives a SignalReport, whose value alone brings no progress.
     is_report: bool,
 }
 
@@ -216,8 +216,6 @@ pub struct AtList<'a> {
     pub message_to_send: &'a ToSend,
     pub qso_stage: QSOStage,
     pub psk_case: PskCase,
-    /// A contest is selected for the shack.
-    pub in_contest: bool,
 }
 
 /// The counts of a QSO with a station.
@@ -225,44 +223,33 @@ pub struct AtList<'a> {
 pub struct Counts {
     /// The period of the message he was called on.
     called_on_ms: i64,
-    /// The RankedMessage he was called on, where a list given to the QSO has it.
-    called_on: Option<Box<RankedMessage>>,
     /// messageToSend at the last list, first at the CallStation.
     message_to_send: Option<ToSend>,
     stations_worked: StationsWorked,
-    /// For the stay in a contest alone ('CL-010-45'): true already at a call on a message to the
-    /// shack, unlike `QSOStage::RunningQSO`.
-    has_answered: bool,
     has_progressed: bool,
     last_list_progressed: bool,
     /// The newest transmission to him since the call: its period and its message.
     newest_sent: Option<(i64, Number)>,
     nothing_new: bool,
     unanswered_calls: i64,
-    /// The unanswered calls since the call or the last change point.
+    /// The UnansweredCalls since the call or the last change point.
     since_change_point: i64,
     change_points: i64,
-    staying: bool,
     /// The periods in which a transmission of the QSO started.
     transmitted_ms: VecDeque<i64>,
 }
 
 impl Counts {
-    /// Those of a CallStation that begins. `has_answered`: the message he was called on is to the
-    /// shack's callsign.
+    /// Those of a CallStation that begins.
     pub fn at_call(
         called_on_ms: i64,
         stations_worked: StationsWorked,
-        has_answered: bool,
-        called_on: Option<RankedMessage>,
         message_to_send: Option<ToSend>,
     ) -> Self {
         Self {
             called_on_ms,
-            called_on: called_on.map(Box::new),
             message_to_send,
             stations_worked,
-            has_answered,
             has_progressed: false,
             last_list_progressed: false,
             newest_sent: None,
@@ -270,7 +257,6 @@ impl Counts {
             unanswered_calls: 0,
             since_change_point: 0,
             change_points: 0,
-            staying: false,
             // Empty also where an earlier QSO with him goes on: a transmission from before the
             // CallStation is no call of this QSO, and counted he would be given up a call too early.
             transmitted_ms: VecDeque::new(),
@@ -282,7 +268,6 @@ impl Counts {
         self.unanswered_calls = earlier.unanswered_calls;
         self.since_change_point = earlier.since_change_point;
         self.change_points = earlier.change_points;
-        self.has_answered |= earlier.has_answered;
         self.has_progressed = earlier.has_progressed;
     }
 
@@ -301,8 +286,7 @@ impl Counts {
         self.nothing_new
     }
 
-    /// Begins the counts anew; whether he has answered stays, and so do the message of the last list
-    /// and the stations he works.
+    /// Begins the counts anew; the message of the last list and the stations he works stay.
     pub fn begin_anew(&mut self) {
         self.zero();
         self.has_progressed = false;
@@ -313,7 +297,6 @@ impl Counts {
         self.unanswered_calls = 0;
         self.since_change_point = 0;
         self.change_points = 0;
-        self.staying = false;
     }
 
     /// A transmission of this message of the QSO has started in this period.
@@ -328,8 +311,7 @@ impl Counts {
 
     /// A decoded message of his has altered messageToSend. All else waits for the list, which finds
     /// the progress by the text remembered here.
-    pub fn answered(&mut self) {
-        self.has_answered = true;
+    pub fn step_changed(&mut self) {
         self.nothing_new = false;
     }
 
@@ -346,7 +328,6 @@ impl Counts {
         if progress {
             self.zero();
             self.has_progressed = true;
-            self.has_answered = true;
         }
         if now.of_his_parity {
             self.last_list_progressed = progress;
@@ -375,7 +356,7 @@ impl Counts {
         let start_ms = list.period_decoded.period_start_ms;
         let keys = now.keys;
         // Before the transmission of the shack is asked for: he is also left when none has gone out
-        // to him yet, and neither the stay nor a limit reached at this list comes first.
+        // to him yet, and a limit reached at this list does not come first.
         if keys.leave_when_working_another
             && now.qso_stage == QSOStage::BeforeRunningQSO
             && start_ms > self.called_on_ms
@@ -383,10 +364,6 @@ impl Counts {
         {
             return Some(LeaveReason::WorksAnother);
         }
-        self.staying = keys.leave_mode == LeaveMode::Contest
-            && !self.has_answered
-            && now.psk_case == PskCase::Heard
-            && self.stands_first(list, now);
         let transmitted_before = self.transmitted_ms.contains(&(start_ms - now.period_ms));
         if !transmitted_before {
             return None;
@@ -394,15 +371,13 @@ impl Counts {
         if in_list.unanswered {
             self.count_unanswered(keys, now.psk_case);
         }
-        // Also where this period counts nothing: the limit may have been reached during the stay.
-        match keys.leave_mode {
-            LeaveMode::Calls => self
-                .is_limit_reached(keys)
-                .then_some(LeaveReason::Repetitions),
-            LeaveMode::Contest => {
-                (!self.staying && self.is_limit_reached(keys)).then_some(LeaveReason::TxChangesUsed)
-            }
-        }
+        // Also where this period counts nothing: the counts of a QSO that was interrupted may have
+        // reached the limit before he was called again.
+        self.is_limit_reached(keys)
+            .then_some(match keys.leave_mode {
+                LeaveMode::Calls => LeaveReason::Repetitions,
+                LeaveMode::Contest => LeaveReason::TxChangesUsed,
+            })
     }
 
     /// Counts his period after a transmission to him while no QSO with him is in progress. `to`:
@@ -431,7 +406,7 @@ impl Counts {
         self.unanswered_calls += 1;
         if keys.leave_mode == LeaveMode::Contest {
             self.since_change_point += 1;
-            // A value of 0 makes every unanswered call a change point.
+            // A value of 0 makes every UnansweredCall a change point.
             if self.since_change_point >= psk_case.move_every(keys) {
                 self.change_points += 1;
                 self.since_change_point = 0;
@@ -439,7 +414,7 @@ impl Counts {
         }
     }
 
-    /// Whether the limit of the LeaveMode is reached or passed, whatever the stay says.
+    /// Whether the limit of the LeaveMode is reached or passed.
     pub fn is_limit_reached(&self, keys: &AutoKeys) -> bool {
         match keys.leave_mode {
             LeaveMode::Calls => self.unanswered_calls >= leave_calls(keys),
@@ -473,30 +448,6 @@ impl Counts {
         }
     }
 
-    /// Whether he is decoded in a list and no RankedMessage with a rank of another station stands
-    /// before his own.
-    fn stands_first(&self, list: &RankedList, now: &AtList<'_>) -> bool {
-        let is_his = |ranked: &RankedMessage| {
-            sender(&ranked.decoded_message).as_deref() == Some(now.other_callsign)
-        };
-        let Some(his_place) = list.ranked_messages.iter().position(is_his) else {
-            return false;
-        };
-        let stand_in = self
-            .called_on
-            .as_ref()
-            .filter(|_| now.in_contest && list.ranked_messages[his_place].rank.is_none());
-        !list
-            .ranked_messages
-            .iter()
-            .enumerate()
-            .filter(|(_, ranked)| ranked.rank.is_some() && !is_his(ranked))
-            .any(|(place, ranked)| match stand_in {
-                Some(his) => contest_order(ranked, his).is_lt(),
-                None => place < his_place,
-            })
-    }
-
     /// QSO::qsoCounts.
     pub fn qso_counts(&self, qso_stage: QSOStage) -> QSOCounts {
         QSOCounts {
@@ -515,10 +466,7 @@ impl Counts {
             LeaveMode::Calls => (leave_calls(keys) - self.unanswered_calls).max(1),
             LeaveMode::Contest => (tx_changes(keys) - self.change_points).max(0),
         };
-        LeaveCount {
-            remaining,
-            staying: self.staying,
-        }
+        LeaveCount { remaining }
     }
 }
 

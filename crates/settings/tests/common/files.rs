@@ -19,12 +19,12 @@ pub const COUNTRY_FILE: &str = "country_file.txt";
 pub const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
 pub const SMALL_FILE: &str = "settings_directory.json";
 
-/// The member of every JSON file of the settings that holds its form number (SettingsFiles).
+/// The member of every JSON file of the settings that holds its FormNumber (SettingsFiles).
 pub const FORM_NUMBER_MEMBER: &str = "form_number";
 /// The form written by this version, pinned by the form-10 files.
 pub const FORM_NUMBER: i64 = 10;
 
-/// The members of a file, written without a form number, as a file of the present form.
+/// The members of a file, written without a FormNumber, as a file of the present form.
 #[track_caller]
 pub fn in_present_form(text: &str) -> String {
     let members = text.strip_prefix('{').expect("an object with members");

@@ -38,7 +38,7 @@ Shack:
   source: "ours: WSJT-X runs one station per program instance, each with its own settings and
     log"
 
-program name:
+ProgramName:
   group: value
   is: "The public name wsjt-rust, in lower case."
   for: "Operators and services can identify the same program across interfaces."
@@ -210,7 +210,7 @@ Radio:
 
 Slice:
   group: thing
-  is: "A receive path with its own dial frequency and RadioMode."
+  is: "A receive path with its own DialFrequency and RadioMode."
   for: "Each station can listen on its chosen frequency."
   not: [OwnStation, band]
   source: "amateur radio usage (a FlexRadio's slice receiver)"
@@ -223,7 +223,7 @@ GUIClient:
   not: [Slice, RadioController]
   source: "FlexRadio (SmartSDR API, GUI client)"
 
-radio link:
+RadioLink:
   group: thing
   is: "The control and audio connections between the shack and its radio."
   for: "The operator can distinguish a connection problem from a quiet band."
@@ -232,18 +232,18 @@ radio link:
   source: "ours: WSJT-X's rig control and its sound devices, which wait for the operator after a
     failure"
 
-radio link log:
+RadioLinkLog:
   group: thing
   is: "The local record of failed CAT exchanges."
-  for: "The operator can investigate a radio link failure after the event."
-  not: [ShackLog, radio link, journal]
+  for: "The operator can investigate a RadioLink failure after the event."
+  not: [ShackLog, RadioLink, journal]
   source: "ours"
 
 journal:
   group: thing
   is: "The local history of operating requests, actions, reasons and signal interruptions."
   for: "The operator can reconstruct what happened at a station."
-  not: [ShackLog, radio link log]
+  not: [ShackLog, RadioLinkLog]
   source: "ours"
 
 Transmitter:
@@ -305,7 +305,7 @@ dataDirectory:
   not: [settingsDirectory, runDirectory]
   source: "ours, as Windows wants it; WSJT-X keeps its files in the same folder of the user"
 
-form number:
+FormNumber:
   group: value
   is: "The version of the stored representation of a settings or log file."
   for: "A later program can recognize older data."
@@ -360,7 +360,7 @@ CallsignLog:
   is: "The log of QSOs worked under one callsign of the shack."
   for: "The operator can keep separate histories for different callsigns."
   limits: "A callsign with an addition has its own identity."
-  has: [ShackLogRecord, contest serial]
+  has: [ShackLogRecord, ContestSerial]
   not: [ShackLog]
   source: "ours: WSJT-X keeps one log for every callsign"
 
@@ -377,7 +377,7 @@ BandPicture:
 
 Receive:
   group: thing
-  is: "The part of a station responsible for decoding and measuring its slice audio."
+  is: "The part of a station responsible for decoding and measuring its SliceAudio."
   for: "The station can tell what it hears and where signals lie."
   not: [Transmit, hear]
   replaces: [Rx control]
@@ -396,7 +396,7 @@ QSO:
   is: "A radio exchange between a station of the shack and one other station."
   for: "The operator can work a station through to a ValidQSO."
   limits: "An invitation by CQ alone establishes no exchange."
-  has: [messageToSend, reply rule]
+  has: [messageToSend, ReplyRule]
   not: [transmission, CompletedQSO]
   replaces: [contact (as a QSO), OwnCQ]
   source: "amateur radio usage; WSJT-X"
@@ -608,26 +608,26 @@ BrowserPage:
   is: "The shack's page in a browser on the operator's device."
   for: "The operator can work the shack from a PC or phone."
   limits: "A page has a life independent of the running shack."
-  not: [UI, app window, main window]
+  not: [UI, AppWindow, MainWindow]
   source: "ours: WSJT-X's main window"
 
-app window:
+AppWindow:
   group: thing
   is: "A tabless Edge window for the shack's origin or a StationUI detached from such a page."
   for: "The operator can work the shack in dedicated desktop windows."
   not: [BrowserPage]
   source: "ours"
 
-main window:
+MainWindow:
   group: thing
-  is: "The app window containing the ShackUI on a Windows desktop of the shack's PC."
+  is: "The AppWindow containing the ShackUI on a Windows desktop of the shack's PC."
   for: "The operator has one place to return to the running shack."
   limits: "A detached StationUI is a separate window."
-  specializes: [app window]
+  specializes: [AppWindow]
   not: [BrowserPage]
   source: "WSJT-X (its main window), which ends the program when it is closed; ours does not"
 
-touch device:
+TouchDevice:
   group: thing
   is: "A device whose browser reports touch as its primary pointer."
   for: "The operator needs legible text and targets suitable for tapping."
@@ -678,11 +678,11 @@ ShackLogRecord:
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"
 
-log import:
+LogImport:
   group: act
   is: "The addition of QSOs and confirmations from another program's ADIF file."
   for: "The operator can bring existing work and confirmations into the shack log."
-  not: [Log again]
+  not: [LogAgain]
   source: "ours: WSJT-X has no import into its log"
 
 confirmation:
@@ -691,7 +691,7 @@ confirmation:
   for: "The operator can distinguish confirmed QSOs from other logged QSOs."
   source: "ADIF (LOTW_QSL_RCVD, QSL_RCVD, EQSL_QSL_RCVD)"
 
-contest serial:
+ContestSerial:
   group: value
   is: "The sequence number sent as part of a contest exchange."
   for: "Stations working under one callsign can share a single sequence."
@@ -719,13 +719,13 @@ ownParity:
   also: own period
   source: "WSJT-X (Tx even/1st)"
 
-start window:
+StartWindow:
   group: value
   is: "The portion of a period in which a transmission can still begin."
   for: "The station can tell whether there is time to answer a late decode."
   source: "WSJT-X"
 
-decoder run:
+DecoderRun:
   group: thing
   is: "One pass of the decoder over the audio available for a period."
   for: "A station can obtain messages in time to answer in the next period."
@@ -750,7 +750,7 @@ HashedCallsignTable:
   for: "A shortened representation on the air can identify a known callsign."
   source: "WSJT-X (its hash tables); ours keeps it across a decoder restart"
 
-slice audio:
+SliceAudio:
   group: value
   is: "The received audio of one slice with the PC clock times of its samples."
   for: "Receive can place the signal in its period even across a gap."
@@ -764,7 +764,7 @@ DT:
   for: "The operator can judge the timing of received signals relative to the station."
   source: "WSJT-X (DT)"
 
-signal report:
+SignalReport:
   group: value
   is: "The received signal-to-noise ratio in dB as reported to the other station."
   for: "The other station learns how well its signal was received."
@@ -772,7 +772,7 @@ signal report:
 
 QSOExchange:
   group: value
-  is: "The information the stations exchange, such as a signal report or the fields required by a
+  is: "The information the stations exchange, such as a SignalReport or the fields required by a
     contest."
   for: "Each side knows what information completes its part of a QSO."
   replaces: [exchange (alone)]
@@ -817,16 +817,16 @@ WorkedBefore:
     applicable criteria."
   for: "Ranking can distinguish new opportunities from prior work."
   limits: "Work under another callsign belongs to another history."
-  not: [logged last]
+  not: [LoggedLast]
   source: "WSJT-X (worked before)"
 
-logged last:
+LoggedLast:
   group: value
   is: "The other station of the latest applicable record in the current CallsignLog, on that
     record's band and OperatingMode."
   for: "The log, the QSO and ranking refer to the same station."
   limits: "Contest selection and the contest's grid rule can affect this identity."
-  not: [WorkedBefore, duplicate QSO]
+  not: [WorkedBefore, DuplicateQSO]
   source: "ours"
 
 RankedMessage:
@@ -897,14 +897,14 @@ Multiplier:
   for: "The operator can recognize stations that add a new multiplier."
   source: "amateur radio usage (contest rules)"
 
-duplicate QSO:
+DuplicateQSO:
   group: value
   is: "A QSO that would repeat work already counted under a contest's rules."
   for: "The operator can avoid contacts that earn no additional credit."
   also: dupe
   source: "amateur radio usage (contest rules)"
 
-CQ directive:
+CQDirective:
   group: value
   is: "The word or digits between CQ and the callsign that identify the intended audience or
     event."
@@ -959,7 +959,7 @@ band:
   not: [Slice]
   source: "amateur radio usage"
 
-dial frequency:
+DialFrequency:
   group: value
   is: "The tuning frequency of a slice."
   for: "The operator has a reference for the Rx and Tx offsets."
@@ -977,12 +977,12 @@ RadioMode:
 
 workingFrequencies:
   group: value
-  is: "The shack's set of dial frequencies for each band and OperatingMode."
+  is: "The shack's set of DialFrequencies for each band and OperatingMode."
   for: "The stations share the operator's frequency choices."
   limits: "A band and mode can have several entries or none."
   source: "WSJT-X (Working Frequencies)"
 
-usual frequency:
+UsualFrequency:
   group: value
   is: "The one working frequency at which a band is offered and taken for an OperatingMode when no
     other is named."
@@ -992,19 +992,19 @@ usual frequency:
 
 rxOffset:
   group: value
-  is: "The listening frequency within a slice's audio, measured above the dial frequency."
+  is: "The listening frequency within a slice's audio, measured above the DialFrequency."
   for: "The operator can follow the other station's signal."
   source: "WSJT-X (Rx frequency)"
 
 txOffset:
   group: value
-  is: "The frequency of the outgoing signal relative to the dial frequency."
+  is: "The frequency of the outgoing signal relative to the DialFrequency."
   for: "The operator can choose where the station transmits."
   source: "WSJT-X (Tx frequency)"
 
 FreeSlot:
   group: value
-  is: "A stretch of slice audio in which a transmission fits between the stations decoded lately."
+  is: "A stretch of SliceAudio in which a transmission fits between the stations decoded lately."
   for: "The operator and Auto can choose a place clear of the decoded stations."
   limits: "A FreeSlot describes recent reception and can hold a signal that nobody decoded."
   not: [Free]
@@ -1091,7 +1091,7 @@ busyWith:
   not: [OtherStation]
   source: "ours"
 
-unanswered call:
+UnansweredCall:
   group: value
   is: "A transmission to an OtherStation that could have answered it and did not."
   for: "The QSO and Auto can use the same measure of when to give a station up."
@@ -1100,11 +1100,11 @@ unanswered call:
 
 CallLimit:
   group: value
-  is: "The point at which the station gives an OtherStation up, measured in unanswered calls or in
+  is: "The point at which the station gives an OtherStation up, measured in UnansweredCalls or in
     change points."
   for: "The operator decides how long a station is called."
   limits: "The rules of the QSO say what sets it and when it applies."
-  not: [unanswered call]
+  not: [UnansweredCall]
   source: "ours"
 
 nothingNew:
@@ -1112,8 +1112,8 @@ nothingNew:
   is: "Whether the other station's period after the newest transmission to it brought no message to
     the shack that asks for another answer than the last one sent."
   for: "The QSO and Auto agree when the last message is repeated or a WaitingCaller is taken."
-  limits: "A period can bring nothing new without counting as an unanswered call."
-  not: [unanswered call]
+  limits: "A period can bring nothing new without counting as an UnansweredCall."
+  not: [UnansweredCall]
   source: "ours"
 
 SplitOperation:
@@ -1124,12 +1124,12 @@ SplitOperation:
   also: split
   source: "WSJT-X (Split Operation: None, Rig, Fake It)"
 
-audio drive:
+AudioDrive:
   group: value
   is: "The level of audio supplied to the radio for transmission."
   for: "The operator can avoid overdriving the transmitter."
   limits: "Full scale is 0 dB."
-  not: [output power]
+  not: [OutputPower]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
 
@@ -1140,19 +1140,19 @@ rememberTuneLevel:
   also: "Remember power settings by band, Tune"
   source: "WSJT-X (Remember power settings by band, Tune)"
 
-output power:
+OutputPower:
   group: value
   is: "The radio's transmit power setting for a band."
   for: "Stations on a band share one power setting."
   limits: "The Tx power recorded in a QSO is a separate value."
-  not: [audio drive]
+  not: [AudioDrive]
   source: "ours: WSJT-X has only its audio attenuation"
 
 attenuator:
   group: value
   is: "How much the radio weakens all received signals before its receiver, in dB."
   for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
-  not: [preamp, output power, audio drive]
+  not: [preamp, OutputPower, AudioDrive]
   source: "amateur radio usage"
 
 preamp:
@@ -1160,12 +1160,12 @@ preamp:
   is: "Which preamp of the radio strengthens all received signals before its receiver, by its
     number at the radio."
   for: "The operator uses it where signals are too weak."
-  not: [attenuator, audio drive]
+  not: [attenuator, AudioDrive]
   source: "amateur radio usage"
 
 LevelMode:
   group: value
-  is: "Whether audio drive is under manual or automatic control."
+  is: "Whether AudioDrive is under manual or automatic control."
   for: "The operator can tell who controls the level."
   source: "ours: WSJT-X's drive is always the operator's"
 
@@ -1174,10 +1174,10 @@ LevelWarning:
   is: "An indication of a transmit level problem, such as high ALC, high SWR or insufficient
     power."
   for: "The operator can recognize a problem without watching the meters."
-  limits: "A warning alone differs from an SWR fault."
+  limits: "A warning alone differs from an SWRFault."
   source: "ours"
 
-SWR fault:
+SWRFault:
   group: value
   is: "A standing wave ratio at or above the fault threshold."
   for: "The operator can distinguish a threat to the transmitter or amplifier from a warning."
@@ -1208,15 +1208,15 @@ onAir:
 
 sliceLive:
   group: value
-  is: "Whether a slice is in service for its station with the assigned radio settings."
+  is: "Whether a slice is in service for its station with the values assigned to it."
   for: "The station can distinguish a usable slice from a missing one."
-  limits: "A live slice can outlast a temporary loss of the radio link."
-  not: [receiver not ready]
+  limits: "A live slice can outlast a temporary loss of the RadioLink."
+  not: [ReceiverNotReady]
   source: "ours"
 
-receiver not ready:
+ReceiverNotReady:
   group: value
-  is: "The problem that a station has no live slice or that the radio link is missing (linkMissing)."
+  is: "The problem that a station has no live slice or that the RadioLink is missing (linkMissing)."
   for: "The operator can tell that his station waits for the radio."
   limits: "It says nothing about the audio. Whether the slice also supplies audio is Receive's
     receiveReady, which can be false while the receiver is ready."
@@ -1228,11 +1228,11 @@ SharedProblem:
   is: "A problem of the whole shack, which every station shows beside its own problems."
   for: "The operator learns of it at whichever station he works."
   limits: "A problem of one station, such as a refused transmission, shows at that station alone."
-  not: [receiver not ready]
+  not: [ReceiverNotReady]
   also: shared problem
   source: "ours"
 
-slice count:
+SliceCount:
   group: value
   is: "The requested number of radio slices for the shack."
   for: "The operator can reserve the remaining slices for other clients."
@@ -1268,7 +1268,7 @@ ShackTimeCondition:
   for: "The operator can recognize a timing problem that prevents a new message."
   source: "ours"
 
-time that has passed:
+TimeThatHasPassed:
   group: value
   is: "Elapsed time since a given moment, including time the PC spent asleep."
   for: "Durations remain meaningful across adjustments of either clock."
@@ -1297,7 +1297,7 @@ nextMessage:
   not: [messageToSend]
   source: "ours"
 
-DX call:
+DXCall:
   group: value
   is: "The callsign selected from a Band Activity row for display in an external log."
   for: "The operator can look up a station independently of a QSO."
@@ -1317,7 +1317,7 @@ TransmissionRefusal:
 
 # --- Acts ---
 
-QSO start:
+QSOStart:
   group: act
   is: "A request to call a particular station or to send CQ."
   for: "Manual operation and Auto can ask for the same kind of exchange."
@@ -1338,7 +1338,7 @@ CQ:
   limits: "A directive can narrow the intended audience."
   source: "amateur radio usage"
 
-double-click:
+DoubleClick:
   group: act
   is: "The operator's choice of a station by activating a message twice in Band Activity or Rx
     Frequency."
@@ -1360,7 +1360,7 @@ Tx=Rx:
   source: "WSJT-X (the button that sets the Tx frequency to the Rx frequency); ours keeps the
     offset"
 
-reply rule:
+ReplyRule:
   group: act
   is: "The rule that gives the message the QSO sends next to its OtherStation."
   for: "The exchange can progress without manual message selection."
@@ -1395,29 +1395,29 @@ Tune:
   not: [transmission]
   source: "WSJT-X (Tune); ours plays at the middle of the audio unless an offset is named"
 
-Tune check:
+TuneCheck:
   group: act
-  is: "The transmitter twin's readiness check for Tune or level finding."
+  is: "The transmitter twin's readiness check for Tune or LevelFinding."
   for: "The operator can establish that a radio fault has cleared."
   limits: "The check itself produces no tone."
   not: [Tune]
   source: "ours: WSJT-X's Tune keys without a check"
 
-level finding:
+LevelFinding:
   group: act
-  is: "A measurement of suitable audio drive for a band using a Tune tone and the radio's meters."
+  is: "A measurement of suitable AudioDrive for a band using a Tune tone and the radio's meters."
   for: "The operator can establish a starting level for automatic control."
   source: "ours"
 
-power target:
+PowerTarget:
   group: value
-  is: "The desired fraction of the band's output power for automatic drive control."
+  is: "The desired fraction of the band's OutputPower for automatic drive control."
   for: "The operator can aim for useful power within the ALC limit."
   source: "ours"
 
 decode:
   group: act
-  is: "The recovery of a message from received slice audio."
+  is: "The recovery of a message from received SliceAudio."
   for: "A station can identify traffic on its band."
   not: [hear]
   source: "WSJT-X (decode)"
@@ -1446,7 +1446,7 @@ closing:
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X, which ends when its main window is closed; ours does not, and asks to confirm"
 
-radio settings:
+RadioSettings:
   group: value
   is: "The choice of radio and the connection details for its control link."
   for: "The operator can identify which radio the shack should reach."
@@ -1454,9 +1454,10 @@ radio settings:
   not: [RadioController]
   source: "ours: WSJT-X reopens the rig when its settings change"
 
-Log again:
+LogAgain:
   group: act
   is: "The operator's request to resend a station's last logged QSO to an external log."
   for: "An external log that missed the original report can receive it without another local
     entry."
+  also: Log again
   source: "ours: WSJT-X's Log QSO, which here only resends"

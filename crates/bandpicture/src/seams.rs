@@ -83,7 +83,7 @@ impl CurrentTimeMs {
     }
 }
 
-/// The time that has passed, in ms from an origin of its own. It never goes back, and no change
+/// The TimeThatHasPassed, in ms from an origin of its own. It never goes back, and no change
 /// of the PC clock or of the shack time moves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MonotonicMs(pub i64);

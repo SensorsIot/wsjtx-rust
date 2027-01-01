@@ -16,10 +16,10 @@ package WsjtRustShackRequirements {
              waiting for its slice takes the halt and shows its cause until it may transmit
              again.
              A twin reports an uncorrectable difference, an unrecoverable radio error or an
-             SWR fault. A missing link, a lost slice or a corrected difference alone does not
+             SWRFault. A missing link, a lost slice or a corrected difference alone does not
              trigger a halt.
              Pending starts from before the halt are dropped but answered as taken, including
-             a station choice, CQ, Auto on, Tune on or level finding. Stops and later requests
+             a station choice, CQ, Auto on, Tune on or LevelFinding. Stops and later requests
              still reach their owners. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -67,10 +67,10 @@ package WsjtRustShackRequirements {
              close and a fresh start, including a change kept before service. Confirmation or
              session end during that close cancels the restart.
              At closing the shack signals shackClosing, orders station shutdown and
-             immediately orders the transmitter halted and the radio link closed, with release
+             immediately orders the transmitter halted and the RadioLink closed, with release
              before closing a link that can key the radio. It hands the end to the shack log
              only after station shutdown so final records and each CompletedQSO can reach their
-             owners. The shack waits for the radio link to close up to ShackEndLimits and for
+             owners. The shack waits for the RadioLink to close up to ShackEndLimits and for
              pending settings saves, log work and the upload to LoTW to finish without that
              deadline. */
         @FollowsSource {
@@ -90,7 +90,7 @@ package WsjtRustShackRequirements {
         doc /* The shack MUST prepare the Windows user's local application data folder wsjt-rust
              as dataDirectory independently of installation and working directory. It supplies
              the settings and relative TLS paths there, the shack log through the settings'
-             runDirectory, and the journal and radio link log under Logs. Failure to create
+             runDirectory, and the journal and RadioLinkLog under Logs. Failure to create
              Logs alone does not prevent startup. */
         @FollowsSource {
             reference = "Windows Known Folders: FOLDERID_LocalAppData";
@@ -134,8 +134,8 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* One shack MUST hold the PC across Windows users and callsign restarts. A second
              start while that claim holds leaves the stations, settings and shack log alone.
-             It uses the running shack's current origin to bring forward or open its main
-             window on the caller's desktop and exits, reporting an error if it cannot get the
+             It uses the running shack's current origin to bring forward or open its
+             MainWindow on the caller's desktop and exits, reporting an error if it cannot get the
              origin or open the page.
              If the claim becomes available while it waits, one waiting start can take it and
              proceed normally. Windows can refuse the foreground, and a claim file error other
@@ -177,7 +177,7 @@ package WsjtRustShackRequirements {
              An active QSO at any station blocks a callsign or radio change, and transmission
              or Tune also blocks a radio change. A selected strategy cannot be renamed or
              deleted, nor the contest file exchanged during a contest.
-             This rule leaves stops, closing, reads, exports, log import and a part's own
+             This rule leaves stops, closing, reads, exports, LogImport and a part's own
              saves available. It permits edits of strategy and contest keys, lists and working
              frequencies and the choice of a directory for the next start. */
         require WsjtRustAutoRequirements::'CL-039-35' { in :>> auto = shack.stations.auto; }
@@ -233,8 +233,8 @@ package WsjtRustShackRequirements {
              scheme, otherwise the listener's own address, in browser form. Startup refusals
              distinguish invalidRuntimeConfiguration, resourceUnavailable and endpointInUse.
              The link reports the address and origin on standard output or the refusal code on
-             standard error. At capacity the listener can drop a new connection. Before app
-             windows close it ends outstanding requests and connections, allowing open sockets
+             standard error. At capacity the listener can drop a new connection. Before
+             AppWindows close it ends outstanding requests and connections, allowing open sockets
              a bounded opportunity to report shackClosing after an orderly close. */
         @FollowsSource {
             reference = "RFC 9110; RFC 9112; RFC 8446; RFC 5246; RFC 7468; RFC 5280; RFC 5958, "
@@ -270,8 +270,8 @@ package WsjtRustShackRequirements {
              with that tab and its changes only while open, with the revision where
              applicable.
              The page gets strategyNames and contestNames, the MostWantedList date and
-             countryFileStatus. Station records, catPlace, shackId, saved audio drives, Tune
-             levels and output powers stay private. A hidden RankedList stays marked hidden, also
+             countryFileStatus. Station records, catPlace, shackId, saved AudioDrives, Tune
+             levels and OutputPowers stay private. A hidden RankedList stays marked hidden, also
              in an opening, which gives the latest one until a later RankedList comes.
              At a change of band ('CL-057-04') the event rx_frequency_emptied, which stands for
              no feature, tells an open page that the earlier rows of Rx Frequency are gone.
@@ -428,14 +428,14 @@ package WsjtRustShackRequirements {
         doc /* On a complete opening with a different ClientBuild the BrowserPage MUST reload
              automatically at most once per build per window. It waits through socket loss,
              active operation on a displayed station, confirmations, pending edits or requests
-             and a log import or its unread outcome. The operator can request an immediate
+             and a LogImport or its unread outcome. The operator can request an immediate
              reload. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-103-01'> 'An app window of its own' {
+    requirement <'CL-103-01'> 'An AppWindow of its own' {
         subject link : WsjtRustShack::OperatorLink;
-        doc /* The operator link MUST open the main window of the local BrowserPage as an Edge
+        doc /* The operator link MUST open the MainWindow of the local BrowserPage as an Edge
              app at the shack's origin, falling back to the default browser. Failure to open
              either is reported without stopping a running shack. The running user's window
              place and maximised state persist in the dataDirectory where possible, with a
@@ -452,13 +452,13 @@ package WsjtRustShackRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-103-02'> 'One main window, which closes with the program' {
+    requirement <'CL-103-02'> 'One MainWindow, which closes with the program' {
         subject link : WsjtRustShack::OperatorLink;
-        doc /* The shack and a second start MUST share one main window per desktop and origin
+        doc /* The shack and a second start MUST share one MainWindow per desktop and origin
              where possible. A connected window can survive startup, a late or unresponsive
              one can leave two and a window closed by the operator stays closed until
              requested. The window title identifies the origin and connection state.
-             After a confirmed close the shack asks its app windows on its own desktop to
+             After a confirmed close the shack asks its AppWindows on its own desktop to
              close, including detached StationUIs, allowing a bounded wait before session
              release. A late or blocked window can remain and unsent changes can be lost.
              Browser tabs and other desktops are left alone, as are windows on a refused start

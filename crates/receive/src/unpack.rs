@@ -26,7 +26,7 @@ const LONGEST_CALLSIGN_WITH_AFFIX: usize = 13;
 /// The highest power number of the WSPR messages.
 const HIGHEST_POWER_NUMBER: u32 = 18;
 
-/// The callsigns of a decoder run's knowledge that the unpacker puts in after the lookup of a
+/// The callsigns of a DecoderRun's knowledge that the unpacker puts in after the lookup of a
 /// hash. An empty one is not known.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct KnownCallsigns<'a> {

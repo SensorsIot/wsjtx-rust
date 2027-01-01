@@ -26,13 +26,13 @@ use crate::values::{
     Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
-/// The present form number of the settings' files.
+/// The present FormNumber of the settings' files.
 const FORM_NUMBER: i64 = 10;
-/// The form number of a file that carries none.
+/// The FormNumber of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
 const LAST_FORM_OF_ONE_LOCATION: i64 = 2;
-/// The last form with the former names of the kept audio drives.
+/// The last form with the former names of the kept AudioDrives.
 const LAST_FORM_OF_FORMER_DRIVE_NAMES: i64 = 3;
 /// The last form without the highlights of an operating strategy, a contest and its keys.
 const LAST_FORM_WITHOUT_HIGHLIGHTS: i64 = 4;
@@ -46,10 +46,10 @@ const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
 const LAST_FORM_OF_FORMER_MOVE_NAMES: i64 = 8;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
-/// The member that holds the form number.
+/// The member that holds the FormNumber.
 const FORM_NUMBER_MEMBER: &str = "form_number";
 
-/// What a file holds, with the form number it was written in where that is an earlier one
+/// What a file holds, with the FormNumber it was written in where that is an earlier one
 /// ('CL-005-21').
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct InForm<T> {
@@ -205,7 +205,7 @@ fn leaving_at_another_as_shipped(value: &mut Json, of_strategies: bool) {
     }
 }
 
-/// Gives the kept audio drives of an earlier form their present names.
+/// Gives the kept AudioDrives of an earlier form their present names.
 fn drives_of_former_names(members: &mut Vec<(String, Json)>) {
     for (former, present) in [
         ("kept_tx_levels", "kept_audio_drives"),
@@ -456,7 +456,7 @@ fn object(members: &[(&str, &dyn ToJson)]) -> String {
     file_text(members.collect())
 }
 
-/// The text of a file with these members and the present form number.
+/// The text of a file with these members and the present FormNumber.
 fn file_text(mut members: Vec<(String, Json)>) -> String {
     members.insert(0, (FORM_NUMBER_MEMBER.to_owned(), FORM_NUMBER.to_json()));
     Json::Object(members).text()

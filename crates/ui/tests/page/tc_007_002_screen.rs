@@ -55,7 +55,7 @@ fn assert_wide_places(page: &mut Page, window: Window) {
     );
 }
 
-/// The page in this window, no touch device, with a period of more messages than Band Activity shows
+/// The page in this window, no TouchDevice, with a period of more messages than Band Activity shows
 /// at once: everything stands whole in its place, and a click on each control meets it.
 #[track_caller]
 fn shown_whole(window: Window) -> Page {
@@ -185,7 +185,7 @@ fn assert_all_lines_change_no_size(window: Window) {
 }
 
 /// The operator has scrolled Band Activity to its end while a line or the problems stand. As they go the
-/// list becomes higher and no row moves, else his double-click calls another station. The empty room
+/// list becomes higher and no row moves, else his DoubleClick calls another station. The empty room
 /// this leaves below the last row is gone once he scrolls up and down again, and at the next period.
 #[track_caller]
 fn assert_rows_stay_at_the_end(page: &mut Page, window: Window) {
@@ -193,10 +193,7 @@ fn assert_rows_stay_at_the_end(page: &mut Page, window: Window) {
         page.station(A, vec![StationValue::LeaveCount(count)]);
         page.settle();
     };
-    let four_left = LeaveCount {
-        remaining: 4,
-        staying: false,
-    };
+    let four_left = LeaveCount { remaining: 4 };
 
     let height = list_height(page, window);
     leave_count(page, Some(four_left));
@@ -278,7 +275,7 @@ fn every_line_shown_in_a_detached_window_changes_the_size_of_nothing() {
     assert_all_lines_change_no_size(Window::Detached);
 }
 
-// On a touch device status updates must leave the intended target under the finger.
+// On a TouchDevice status updates must leave the intended target under the finger.
 // Proves: TC-007-002
 #[test]
 fn every_line_shown_on_a_touch_device_changes_the_size_of_nothing() {
@@ -661,24 +658,24 @@ fn closed_band(page: &mut Page) -> String {
     page.shown_text(&a("[data-closed=\"band\"]"))
 }
 
-/// The field of the dial frequency of station A.
+/// The field of the DialFrequency of station A.
 fn dial_field() -> String {
     a("[data-act=\"choose_band\"][data-choice=\"dial_frequency\"]")
 }
 
-/// What the field of the dial frequency shows, in MHz.
+/// What the field of the DialFrequency shows, in MHz.
 #[track_caller]
 fn dial_shown(page: &mut Page) -> String {
     let field = dial_field();
     control_value(page, &field).unwrap_or_else(|| panic!("the page shows {field}"))
 }
 
-/// The radio reports this dial frequency, and the page has taken it.
+/// The radio reports this DialFrequency, and the page has taken it.
 fn radio_goes_to(page: &mut Page, dial_hz: f64) {
     report(page, vec![StationValue::ActualDialFrequency(Some(dial_hz))]);
 }
 
-/// The operator clicks into the field of the dial frequency and types this in place of what stands
+/// The operator clicks into the field of the DialFrequency and types this in place of what stands
 /// there.
 #[track_caller]
 fn type_dial(page: &mut Page, text: &str) {
@@ -699,7 +696,7 @@ fn press_enter(page: &mut Page) {
     page.press_key("Enter", "Enter", 13);
 }
 
-/// The acts the page gave are these dial frequencies typed for station A, each without a band.
+/// The acts the page gave are these DialFrequencies typed for station A, each without a band.
 #[track_caller]
 fn assert_dials_sent(page: &mut Page, dials_hz: &[i64], when: &str) {
     page.settle();
@@ -1198,7 +1195,7 @@ fn first_row() -> String {
     ))
 }
 
-/// The page with a period of CQs; asks for a start by CQ, or by a double-click in Band Activity.
+/// The page with a period of CQs; asks for a start by CQ, or by a DoubleClick in Band Activity.
 fn start_page() -> Page {
     let cqs = three_cqs(T0, 1);
     Page::open(Opening::new(shack_base(), station_base(A)).items(period(T0, cqs)))
@@ -1366,7 +1363,7 @@ fn report(page: &mut Page, values: Vec<StationValue>) {
     page.settle();
 }
 
-// The operator must see at a glance whether Auto or a Tune tone is on and whether the SWR fault
+// The operator must see at a glance whether Auto or a Tune tone is on and whether the SWRFault
 // lasts, or a transmitter runs that he does not expect; a mark left by a click must not pass for on.
 // Proves: TC-007-002
 #[test]

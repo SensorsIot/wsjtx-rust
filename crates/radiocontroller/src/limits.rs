@@ -15,7 +15,7 @@ pub mod level_finding {
     /// A recovery tone must probe the load gently before returning to the operator's level.
     pub const START_DB: i64 = -30;
     pub const SETTLE_MS: i64 = 400;
-    /// The same trip point protects a message, a Tune and a level finding, even without ALC.
+    /// The same trip point protects a message, a Tune and a LevelFinding, even without ALC.
     pub const SWR_FAULT_X10: i64 = 30;
 }
 
@@ -30,14 +30,14 @@ pub mod level_monitor {
     /// Leave headroom below the selected power so the controller need not chase the
     /// last few percent into compression.
     pub const TARGET_PCT: i64 = 90;
-    /// Less than this share of the band's output power is much less.
+    /// Less than this share of the band's OutputPower is much less.
     pub const PO_LOW_PCT: i64 = 50;
-    /// Up to this output power of a band the meter of an IC-7300 reads it too low to be judged.
+    /// Up to this OutputPower of a band the meter of an IC-7300 reads it too low to be judged.
     pub const PO_NOT_JUDGED_PCT: i64 = 5;
     /// The ALC an IC-7300 takes off for each dB less, at the least.
     pub const ALC_PCT_PER_DB: i64 = 6;
-    /// The most the audio drive goes up from one transmission to the next. The power meter of an
-    /// IC-7300 reads far too low at a small output power: believed, it would drive the radio far
+    /// The most the AudioDrive goes up from one transmission to the next. The power meter of an
+    /// IC-7300 reads far too low at a small OutputPower: believed, it would drive the radio far
     /// into the ALC. From the ALC limit, this much more gives some 18 percent ALC.
     pub const UP_STEP_DB: i64 = 3;
     pub const SWR_HIGH_X10: i64 = 20;

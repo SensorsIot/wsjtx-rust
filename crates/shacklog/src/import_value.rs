@@ -1,4 +1,4 @@
-//! The values of a log import ('CL-010-18'): the limits for a file, the faults of a value, and the
+//! The values of a LogImport ('CL-010-18'): the limits for a file, the faults of a value, and the
 //! corrections that give a faulty value a reading.
 //!
 //! ADIF 3.1.8 knows none of these corrections. Other log programs write such values, and one of

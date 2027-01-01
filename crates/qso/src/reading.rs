@@ -31,7 +31,7 @@ pub enum Said {
     Nothing,
     /// A grid locator, with R before it or without.
     Grid { roger: bool, grid: String },
-    /// A signal report, with R before it or without.
+    /// A SignalReport, with R before it or without.
     Report { roger: bool, report_db: i32 },
     /// RRR or RR73.
     Rogers { rr73: bool },
@@ -179,7 +179,7 @@ impl Said {
         }
     }
 
-    /// What it gives as qsoExchangeRcvd: a signal report within its range, or the QSO exchange of
+    /// What it gives as qsoExchangeRcvd: a SignalReport within its range, or the QSO exchange of
     /// the activity.
     pub fn exchange(&self, activity: Activity) -> Option<QSOExchange> {
         match self {

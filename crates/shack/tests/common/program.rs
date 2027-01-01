@@ -16,7 +16,7 @@
 //!   a socket of the test (`Start::collector`); a UDP link ends at the test ('TestUdp'),
 //!   the Fox verifier never answers, and a download has no connection.
 //! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
-//!   step waits for the shack's threads to follow it and for the decoder runs at work to end. It
+//!   step waits for the shack's threads to follow it and for the DecoderRuns at work to end. It
 //!   stands while the settings' files are being written, which takes the PC's own time.
 
 use std::cell::{Cell, RefCell};
@@ -162,7 +162,7 @@ pub enum Happened {
     PcReleased,
     /// A text the operator is shown on the PC ('StartErrorSeam').
     Told(String),
-    /// A main window of this origin was opened on a TestDesktop, with what else was asked of the
+    /// A MainWindow of this origin was opened on a TestDesktop, with what else was asked of the
     /// windows there.
     AppWindow(String),
     WindowToFront(AppWindowId),
@@ -400,7 +400,7 @@ pub enum Alc {
     FollowsTheSound,
 }
 
-/// How far the ALC falls in a second, however low the new audio drive is. Measured on the IC-7300:
+/// How far the ALC falls in a second, however low the new AudioDrive is. Measured on the IC-7300:
 /// from 0.84 to 0 in 2.3 s after a change from 0 to -25 dB.
 const ALC_FALLS_PER_S: f64 = 0.36;
 
@@ -486,8 +486,8 @@ pub fn capabilities() -> RigCapabilities {
 }
 
 impl CatRadio {
-    /// Its meters move no audio drive: the ALC is within its limit, and the output power is at the
-    /// power target of a band at 100 percent.
+    /// Its meters move no AudioDrive: the ALC is within its limit, and the output power is at the
+    /// PowerTarget of a band at 100 percent.
     pub fn new(clock: TestClock, record: Record, audio: TestAudio) -> Self {
         let cat = Cat {
             dial_hz: DIAL_20M_FT8,
@@ -859,7 +859,7 @@ impl Band {
 }
 
 /// Another station's calls, as on the air: the same signals again in every second period, which
-/// keeps their parity, until it is answered. A call the decoder has lost, as where the decoder runs
+/// keeps their parity, until it is answered. A call the decoder has lost, as where the DecoderRuns
 /// of its period are cut short or not made ('CL-007-05'), so ends no test.
 pub struct Calls<'a> {
     band: &'a Band,
@@ -870,7 +870,7 @@ pub struct Calls<'a> {
 
 impl<'a> Calls<'a> {
     /// How long after the end of its period a call is taken as not heard: late enough that a call
-    /// whose decoder runs keep up with the clock is never repeated, and before the next period of
+    /// whose DecoderRuns keep up with the clock is never repeated, and before the next period of
     /// its parity.
     fn unheard_after_ms(&self) -> i64 {
         period_ms(self.mode) * 2 / 3
@@ -1574,7 +1574,7 @@ impl FlexSessionSeam for FlexStandIn {
 
 /// The pace of the shack's threads and of the decoders: a test holds a thread of the shack, and the
 /// events sent to it wait. A thread rests until an event comes or the clock goes on, and the clock
-/// goes on as soon as the threads and the decoder runs at work have done what the step before gave
+/// goes on as soon as the threads and the DecoderRuns at work have done what the step before gave
 /// them.
 #[derive(Default)]
 pub struct TestPace {
@@ -1584,18 +1584,18 @@ pub struct TestPace {
     passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
     rounds: Arc<Rounds>,
-    /// The decoder runs at work: each from its order until its end is given, but for the time it
+    /// The DecoderRuns at work: each from its order until its end is given, but for the time it
     /// waits at a hold. Those of several stations may agree in period and run, and any of them stands
     /// for the others. Nobody waits while holding it, so that neither a station nor a decoder ever
     /// waits for a step of the clock.
     decoding: Mutex<Vec<DecoderStep>>,
-    /// Before a decoder run decodes ('TestPace::hold_run').
+    /// Before a DecoderRun decodes ('TestPace::hold_run').
     run_hold: RunHold,
-    /// Before a decoder run gives its end ('TestPace::hold_run_end').
+    /// Before a DecoderRun gives its end ('TestPace::hold_run_end').
     run_end_hold: RunHold,
 }
 
-/// A place at which the decoder runs of one period wait until the test lets them go.
+/// A place at which the DecoderRuns of one period wait until the test lets them go.
 #[derive(Default)]
 struct RunHold {
     now: Mutex<RunsHeld>,
@@ -1615,7 +1615,7 @@ struct RunsHeld {
 struct Rounds {
     now: Mutex<RoundsNow>,
     /// Wakes who waits for the threads: a round, a rest, the end of a thread, or the end or the hold
-    /// of a decoder run.
+    /// of a DecoderRun.
     came: Condvar,
     /// Wakes the threads at rest: the clock has gone on, or a thread that worked may have sent them
     /// an event.
@@ -1851,7 +1851,7 @@ fn thread_name(thread: ShackThread) -> String {
 impl TestPace {
     /// Takes the step of the clock, then waits until every thread that runs and is not held has
     /// done its work after the step and rests with no event of another thread waiting for it, or
-    /// has ended, and until no decoder run is at work: the decoder works in real time, and its
+    /// has ended, and until no DecoderRun is at work: the decoder works in real time, and its
     /// stall time passes on the clock ('CL-007-05'). It waits for neither once the shack is
     /// `over`: its threads begin no more rounds then, and may wait for each other's end. With no
     /// thread to wait for the step takes at least its own length in real time.
@@ -1903,8 +1903,8 @@ impl TestPace {
             if guard.is_over() {
                 return Err(waited);
             }
-            // A rest, the end of a thread, or the end or the hold of a decoder run wakes it. In
-            // between it looks at `over`, and at a decoder run that ended just before the wait.
+            // A rest, the end of a thread, or the end or the hold of a DecoderRun wakes it. In
+            // between it looks at `over`, and at a DecoderRun that ended just before the wait.
             rounds = self
                 .rounds
                 .came
@@ -1932,7 +1932,7 @@ impl TestPace {
         }
     }
 
-    /// The ends of decoder runs still to come, one for each decoder run at work.
+    /// The ends of DecoderRuns still to come, one for each DecoderRun at work.
     pub fn decoders_at_work(&self) -> Vec<String> {
         let decoding = lock(&self.decoding);
         let ends = decoding.iter().map(|step| {
@@ -1944,36 +1944,36 @@ impl TestPace {
         ends.collect()
     }
 
-    /// The decoder run of this period gives its messages and then waits before its end, so that the
+    /// The DecoderRun of this period gives its messages and then waits before its end, so that the
     /// list of the period does not come, until `release_run_end`. The clock goes on meanwhile.
     pub fn hold_run_end(&self, period_start_ms: i64) {
         lock(&self.run_end_hold.now).period_start_ms = Some(period_start_ms);
     }
 
-    /// The decoder run gives its end, and the next step of the clock waits for it.
+    /// The DecoderRun gives its end, and the next step of the clock waits for it.
     pub fn release_run_end(&self) {
         self.let_go(&self.run_end_hold);
     }
 
-    /// The decoder run of this period waits before it decodes, so that neither its messages nor the
+    /// The DecoderRun of this period waits before it decodes, so that neither its messages nor the
     /// list of the period come, until `release_run`. The clock goes on meanwhile.
     pub fn hold_run(&self, period_start_ms: i64) {
         lock(&self.run_hold.now).period_start_ms = Some(period_start_ms);
     }
 
-    /// Waits until the decoder run has come to its hold.
+    /// Waits until the DecoderRun has come to its hold.
     pub fn wait_run_held(&self) {
         wait_until("the decoder run held", || {
             !lock(&self.run_hold.now).waiting.is_empty()
         });
     }
 
-    /// The decoder run goes on, and the next step of the clock waits for its end.
+    /// The DecoderRun goes on, and the next step of the clock waits for its end.
     pub fn release_run(&self) {
         self.let_go(&self.run_hold);
     }
 
-    /// The decoder run waits here, on its thread that calls, where its period is held; it is not at
+    /// The DecoderRun waits here, on its thread that calls, where its period is held; it is not at
     /// work meanwhile.
     fn wait_at(&self, hold: &RunHold, step: DecoderStep) {
         let mut held = lock(&hold.now);
@@ -1997,7 +1997,7 @@ impl TestPace {
         hold.changed.notify_all();
     }
 
-    /// The work of one decoder run of this period and kind is over, or stops at a hold.
+    /// The work of one DecoderRun of this period and kind is over, or stops at a hold.
     fn ends_work(&self, step: DecoderStep) {
         let run = |step: &DecoderStep| (step.period_start_ms, step.ft8_decoder_run);
         let mut decoding = lock(&self.decoding);
@@ -2037,7 +2037,7 @@ impl TestPace {
         self.changed.notify_all();
     }
 
-    /// Every thread and decoder run held goes on: a test that ends, also by a failure, holds nothing.
+    /// Every thread and DecoderRun held goes on: a test that ends, also by a failure, holds nothing.
     pub fn release_all(&self) {
         lock(&self.held).clear();
         lock(&self.passes).clear();
@@ -2101,7 +2101,7 @@ impl ThreadPaceSeam for TestPace {
 }
 
 impl DecoderPaceSeam for TestPace {
-    /// A decoder run is at work from Ordered to EndGiven, however late its thread takes it or gives
+    /// A DecoderRun is at work from Ordered to EndGiven, however late its thread takes it or gives
     /// its end. EndGiven comes also once Receive has restarted or dropped the decoder.
     fn reached(&self, step: DecoderStep) {
         match step.point {
@@ -2242,7 +2242,7 @@ impl StartErrorSeam for TestStartError {
     }
 }
 
-/// What an app window of a TestDesktop shows.
+/// What an AppWindow of a TestDesktop shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WindowKind {
     Main { connected: bool },
@@ -2259,7 +2259,7 @@ pub struct TestWindow {
     link: PageLink,
 }
 
-/// How the page of a main window that is connected goes with the link of its shack.
+/// How the page of a MainWindow that is connected goes with the link of its shack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PageLink {
     /// It shows at once that the link has ended.
@@ -2281,12 +2281,12 @@ struct Desktop {
     windows: Vec<TestWindow>,
     windows_made: isize,
     seams_made: u32,
-    /// Which seam says that a main window is asked for.
+    /// Which seam says that a MainWindow is asked for.
     asks: Option<u32>,
 }
 
 /// The desktop of one Windows user, on which the programs of the test that are given it find each
-/// other's app windows: a TestFake at AppWindowSeam. A page opened stands at once and is connected;
+/// other's AppWindows: a TestFake at AppWindowSeam. A page opened stands at once and is connected;
 /// it loses its socket when the shack has stopped listening and opens it again when that origin is
 /// served anew; and a window asked to close is gone at once, unless the test says otherwise.
 #[derive(Clone, Default)]
@@ -3130,7 +3130,7 @@ impl Start {
         self
     }
 
-    /// `with_settings`, with this kept audio drive for the band.
+    /// `with_settings`, with this kept AudioDrive for the band.
     pub fn with_audio_drive(self, band: &str, drive_db: i64) -> Start {
         let mut first = first_settings("127.0.0.1:8080".into());
         first.reception_reports_sent = false;
@@ -3449,7 +3449,7 @@ impl TestProgram {
     }
 
     /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
-    /// shack has done its work after it and no decoder run is at work ('TestPace'). Before each
+    /// shack has done its work after it and no DecoderRun is at work ('TestPace'). Before each
     /// step the clock stands until no keeping of the settings is under way
     /// ('Keepings::under_way'), as long as the shack has not ended.
     #[track_caller]
@@ -3593,7 +3593,7 @@ impl TestProgram {
         }
     }
 
-    /// The output power of the band the page shows, in percent.
+    /// The OutputPower of the band the page shows, in percent.
     pub fn tx_power(&self, band: &str) -> Option<i64> {
         match self.shack_value(ShackValueName::TxPowers) {
             Some(ShackValue::TxPowers(powers)) => {
@@ -3604,7 +3604,7 @@ impl TestProgram {
         }
     }
 
-    /// The audio drive of the band the page shows, in dB.
+    /// The AudioDrive of the band the page shows, in dB.
     pub fn audio_drive(&self, band: &str) -> Option<i64> {
         match self.shack_value(ShackValueName::AudioDrives) {
             Some(ShackValue::AudioDrives(drives)) => {
@@ -3623,12 +3623,12 @@ impl TestProgram {
         }
     }
 
-    /// Whether the page shows that an audio drive is being found.
+    /// Whether the page shows that an AudioDrive is being found.
     pub fn finding(&self) -> bool {
         self.shack_value(ShackValueName::Finding) == Some(ShackValue::Finding(true))
     }
 
-    /// How the last finding of an audio drive ended, as the page shows it.
+    /// How the last finding of an AudioDrive ended, as the page shows it.
     pub fn level_result(&self) -> Option<LevelResult> {
         match self.shack_value(ShackValueName::Result) {
             Some(ShackValue::Result(result)) => result,
@@ -3663,7 +3663,7 @@ impl TestProgram {
         }
     }
 
-    /// The dial frequency the page shows.
+    /// The DialFrequency the page shows.
     pub fn dial_shown(&self, letter: StationLetter) -> Option<f64> {
         match self.station_value(letter, StationValueName::ActualDialFrequency) {
             Some(StationValue::ActualDialFrequency(hz)) => hz,
@@ -3889,7 +3889,7 @@ impl TestProgram {
     }
 
     /// Waits until the stations of this radio are there, as many as it offers slices, and those
-    /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
+    /// of the SliceCount `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
         self.wait_stations_live_of(radio);
         self.wait_audio_drives_kept();
@@ -4536,7 +4536,7 @@ impl TestProgram {
     }
 
     /// The operator confirms the closing, and the clock goes on until the shack's life has ended;
-    /// the shack may still close its app windows then ('CL-103-02').
+    /// the shack may still close its AppWindows then ('CL-103-02').
     #[track_caller]
     pub fn closes_to_its_windows(&self) {
         let _answer = self.confirm_closing();

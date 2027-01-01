@@ -1,24 +1,24 @@
-//! The period's dial frequency, as Receive finds it for itself by the rule of 'CL-039-28'
+//! The period's DialFrequency, as Receive finds it for itself by the rule of 'CL-039-28'
 //! ('CL-007-01').
 
 use crate::limits::reception_report_limits::{DIAL_TAKEN_FT4_MS, DIAL_TAKEN_FT8_MS};
 use crate::neighbours::OperatingMode;
 use crate::seams::PassedTimeMs;
 
-/// The dial frequency of the slice and that of the period.
+/// The DialFrequency of the slice and that of the period.
 #[derive(Debug, Default)]
 pub struct Dial {
     present_hz: Option<f64>,
     /// The last one it had.
     last_hz: Option<f64>,
-    /// The period's dial frequency.
+    /// The period's DialFrequency.
     period_hz: Option<f64>,
-    /// The moments at which the period's dial frequency takes the last one.
+    /// The moments at which the period's DialFrequency takes the last one.
     takes: Vec<PassedTimeMs>,
 }
 
 impl Dial {
-    /// Takes the period's dial frequency on to `now`; called before anything else of `now`.
+    /// Takes the period's DialFrequency on to `now`; called before anything else of `now`.
     pub fn advance(&mut self, now: PassedTimeMs) {
         let waiting = self.takes.len();
         self.takes.retain(|&moment| moment > now);
@@ -27,7 +27,7 @@ impl Dial {
         }
     }
 
-    /// Takes the dial frequency of the slice; true when that is a change of it.
+    /// Takes the DialFrequency of the slice; true when that is a change of it.
     pub fn set(&mut self, dial_hz: Option<f64>, mode: OperatingMode, now: PassedTimeMs) -> bool {
         self.present_hz = dial_hz;
         if dial_hz.is_none() || dial_hz == self.last_hz {
@@ -42,7 +42,7 @@ impl Dial {
         true
     }
 
-    /// A decoder run is made: the period's dial frequency that holds for it.
+    /// A DecoderRun is made: the period's DialFrequency that holds for it.
     pub fn decoder_run_made(&mut self) -> Option<f64> {
         if self.period_hz.is_none() {
             self.period_hz = self.last_hz;
@@ -50,7 +50,7 @@ impl Dial {
         self.period_hz
     }
 
-    /// The slice has another dial frequency than that of a decoder run. An absent one is no
+    /// The slice has another DialFrequency than that of a DecoderRun. An absent one is no
     /// other.
     pub fn is_other_than(&self, run_hz: Option<f64>) -> bool {
         matches!((self.present_hz, run_hz), (Some(present), Some(run)) if present != run)

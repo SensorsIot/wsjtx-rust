@@ -50,7 +50,7 @@ pub trait ShackTimeSeam {
     fn current_time(&self) -> CurrentTimeMs;
 }
 
-/// The time that has passed, in ms from an origin of its own. It never goes back, and no change
+/// The TimeThatHasPassed, in ms from an origin of its own. It never goes back, and no change
 /// of the PC clock or of the shack time moves it. The time the PC sleeps counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
@@ -277,7 +277,7 @@ pub struct FileNotWritten {
 }
 
 /// The PC's random source, from which the shack log draws the 'app_wsjtrust_contact_id' of a
-/// record added by a log import. The SysmlModel has no port or part for it. The product fills it
+/// record added by a LogImport. The SysmlModel has no port or part for it. The product fills it
 /// with wsjt_rust_settings::OperatingSystemRandom.
 pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.

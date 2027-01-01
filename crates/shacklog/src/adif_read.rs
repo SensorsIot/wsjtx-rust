@@ -1,5 +1,5 @@
 //! The reading of the shack log's own log file by its form ('CL-010-23'): UTF-8, its lengths in
-//! characters, and none of the leniency of a log import.
+//! characters, and none of the leniency of a LogImport.
 
 use crate::import_value::is_space;
 use crate::record::FIELD_NAMES;

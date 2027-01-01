@@ -4,22 +4,22 @@ package WsjtRustRadioControllerRequirements {
     private import WstxMarks::*;
     private import WsjtRustRadioController::RadioController;
 
-    requirement <'CL-008-04'> 'The radio link and the shack\'s slices kept' {
+    requirement <'CL-008-04'> 'The RadioLink and the shack\'s slices kept' {
         subject radioController : WsjtRustRadioController::RadioController;
-        doc /* In service the radio controller MUST search at startup and when the radio settings
+        doc /* In service the radio controller MUST search at startup and when the RadioSettings
              change, except when it saves its own discovery. With a named or discovered radio it
              keeps retrying a lost link with increasing waits, subject to the session faults in
              'CL-013-01'. The controller reports the delay as retryAfterMs.
              A CAT link needs a dial answer, a FlexRadio link a successful setup. At shutdown
              the controller stops reconnecting and signals linkClosed when closing finishes.
              CAT serves station A. On a FlexRadio the controller requests up to the configured
-             slice count within the radio's capacity, attaches slices by letter and reserves a
+             SliceCount within the radio's capacity, attaches slices by letter and reserves a
              lost slice's place until the operator answers. A yes permits another opening and a
              no asks settings for one fewer slice.
              A slice becomes live at the end of the first CAT poll, at successful FlexRadio setup
              or after tuning a later slice. Loss of the link alone can leave it live, even
              through reconnection. Closing or losing the slice, a close that does not finish, or
-             a change of radio settings takes it out of service. */
+             a change of RadioSettings takes it out of service. */
         require 'CL-008-05' { in :>> radioController = radioController; }
         require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
         require 'CL-044-15' { in :>> radioController = radioController; }
@@ -110,7 +110,7 @@ package WsjtRustRadioControllerRequirements {
              and retries an unconfirmed release while the link permits. Without that ability it
              sends neither command. While the radio may be keyed, normal polling and setting wait
              for release, but meter reads and switch confirmation may proceed.
-             A halt cancels the approval and any Tune check, requests release where possible and
+             A halt cancels the approval and any TuneCheck, requests release where possible and
              blocks each existing station until its own ReleaseTransmitter with atHalt. A pending
              key is dropped if its approval ends, and a key already sent then needs release
              instead of further confirmation. A release from another station cannot cancel the
@@ -168,10 +168,10 @@ package WsjtRustRadioControllerRequirements {
              station, whereas a transmitter fault blocks all stations.
              An uncorrectable difference reports radioDiffers to the shack, and a failed switch
              or unrecoverable link error reports radioError. Ordinary link loss alone causes
-             neither. A Tune check can clear faults, a new link after a radio settings change
+             neither. A TuneCheck can clear faults, a new link after a RadioSettings change
              clears older value and link faults, and selecting a working endpoint or clearing its
              selection can clear that audio error.
-             Only the release confirmed by a Tune check clears keyNotConfirmed, even after a
+             Only the release confirmed by a TuneCheck clears keyNotConfirmed, even after a
              radio change. */
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
@@ -185,9 +185,9 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-009-09'; }
     }
 
-    requirement <'CL-009-11'> 'The Tune check' {
+    requirement <'CL-009-11'> 'The TuneCheck' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* A Tune check can bring a retry forward. Before approving Tune or level finding the
+        doc /* A TuneCheck can bring a retry forward. Before approving Tune or LevelFinding the
              transmitter twin MUST check the link, ability to key, attachment, release and kept
              values. CAT also requires the first poll to finish and both audio endpoints to open,
              with input still open at approval. A failed release during the first poll fails the
@@ -195,14 +195,14 @@ package WsjtRustRadioControllerRequirements {
              Successful checks of the link, release and settings clear their respective faults
              independently. A failed check refuses the request with radioNotReady, and a halt or
              the requesting station's release cancels the check. The check itself neither keys
-             nor clears an SWR fault. */
+             nor clears an SWRFault. */
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-022'> 'A Tune check in the first poll of a new link' {
+    verification <'TC-009-022'> 'A TuneCheck in the first poll of a new link' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-009-11'; }
     }
@@ -220,7 +220,7 @@ package WsjtRustRadioControllerRequirements {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST play only the approved station's audio after key
              confirmation, at the applicable drive and within full scale. It plays a transmission as
-             one unbroken sound at one audio drive: the drive that counts when its audio starts
+             one unbroken sound at one AudioDrive: the drive that counts when its audio starts
              holds from its first sample played to its last. This depends neither on what else the
              radio controller does meanwhile nor on the load of the PC.
              The twin gives AudioStarted when it begins writing signal frames. A tone starts at its
@@ -228,7 +228,7 @@ package WsjtRustRadioControllerRequirements {
              the key, with no start if none remain; the samples it plays stay at their time. A
              transmission that starts later than its first sample, for either reason, rises from
              nothing as softly as one that starts with it.
-             Only a Tune tone and the tone of a level finding follow a change of their level while
+             Only a Tune tone and the tone of a LevelFinding follow a change of their level while
              they sound. HaltAudio, withdrawn approval or loss or change of output discards at once
              all audio that has not sounded. */
         require 'CL-009-15' { in :>> transmitterTwin = transmitterTwin; }
@@ -276,7 +276,7 @@ package WsjtRustRadioControllerRequirements {
         doc /* The transmitter twin MUST serve one station at a time. The last station approved
              for a message retains priority while it needs the transmitter for a QSO, including
              while listening. Other stations waiting to send keep their places in order of first
-             refusal until approval or the end of their need. Tune and level finding do not join
+             refusal until approval or the end of their need. Tune and LevelFinding do not join
              that queue.
              A repeated request from the holder or the station under check has no answer. A
              competing station gets otherStationTransmits before any readiness refusal, then
@@ -296,9 +296,9 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-044-12'> 'The audio drive of the station' {
+    requirement <'CL-044-12'> 'The AudioDrive of the station' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST share drive and output power by band across stations.
+        doc /* The transmitter twin MUST share drive and OutputPower by band across stations.
              Settings keep the common and per-band drives and explicitly entered powers across
              runs. A band without a drive takes the common drive. A band without an entered power
              defaults to 100 percent.
@@ -316,7 +316,7 @@ package WsjtRustRadioControllerRequirements {
              the tone alone.
              In automatic mode the transmitter twin corrects the drive of the band once after the
              audio of each transmission, by what the meters showed in it, down or up, towards the
-             power target within the drive range. The ALC limit has priority over more power, and a
+             PowerTarget within the drive range. The ALC limit has priority over more power, and a
              raise is limited so that a power meter that reads too low cannot drive the radio far
              beyond the ALC limit. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
@@ -331,7 +331,7 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-044-034'>
-    'An output power changed during a transmission counts from the next one'
+    'An OutputPower changed during a transmission counts from the next one'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-12'; }
@@ -342,16 +342,16 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-12'; }
     }
 
-    requirement <'CL-044-23'> 'The audio drive found with the Tune tone' {
+    requirement <'CL-044-23'> 'The AudioDrive found with the Tune tone' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST find drive with a Tune tone only in automatic LevelMode
              on a known band. After the usual transmitter checks the refusals are notAutomatic
              and bandUnknown. An eligible finding starts with its check and reports interrupted
              if that check fails. When the meters end the finding, the station gets findingEnded
-             or, for an SWR fault, swrFaultLasts.
+             or, for an SWRFault, swrFaultLasts.
              The twin applies the drive it found for levelSet, backs off when ALC limits power
              (alcBeforeTarget) and uses the maximum for maxWithoutALC. At very low power the
-             finding uses ALC alone and cannot give alcBeforeTarget. Missing ALC, an SWR fault, a
+             finding uses ALC alone and cannot give alcBeforeTarget. Missing ALC, an SWRFault, a
              failed reading or interruption leaves the drive unchanged, with noALC taking
              precedence over highSWR in the result.
              The ShackUI gets the last result across bands until another finding starts or a
@@ -361,13 +361,13 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-028'> 'An audio drive found on request and set' {
+    verification <'TC-044-028'> 'An AudioDrive found on request and set' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-23'; }
     }
 
     verification <'TC-044-035'>
-        'A level finding at a very low output power ends without powerNotReached' {
+        'A LevelFinding at a very low OutputPower ends without powerNotReached' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-12'; verify 'CL-044-23'; }
     }
@@ -375,7 +375,7 @@ package WsjtRustRadioControllerRequirements {
     requirement <'CL-044-14'> 'The transmit signal watched' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST monitor transmissions and tones in both drive modes. For
-             an SWR fault it withdraws approval with swrFaultLasts, reports swrFault to the shack
+             an SWRFault it withdraws approval with swrFaultLasts, reports swrFault to the shack
              and blocks messages on every band until a clean Tune ('CL-044-21'). A delivered
              reading can reveal a fault after the message ends, and a missing SWR value neither
              sets nor clears one.
@@ -387,7 +387,7 @@ package WsjtRustRadioControllerRequirements {
     }
 
     verification <'TC-044-033'>
-    'A low reading at a very low output power: no audio drive raised at the ALC limit, no poLow'
+    'A low reading at a very low OutputPower: no AudioDrive raised at the ALC limit, no poLow'
     {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-12'; verify 'CL-044-14'; }
@@ -395,17 +395,17 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-044-21'> 'A fault of the transmitter corrected by a tune' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST allow a checked Tune under an SWR fault and clear the
+        doc /* The transmitter twin MUST allow a checked Tune under an SWRFault and clear the
              fault only on a clean SWR reading at the requested Tune level. The recovery tone
              starts no higher than the requested level and steps up only after clean SWR
-             readings. A missing SWR value cannot advance recovery and level finding cannot clear
+             readings. A missing SWR value cannot advance recovery and LevelFinding cannot clear
              the fault. Fault-level SWR stops the tone, and a failed meter read stops a recovery
              tone even though an ordinary Tune can continue. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-044-029'> 'A tune under an SWR fault' {
+    verification <'TC-044-029'> 'A tune under an SWRFault' {
         subject transmitterTwin : WsjtRustRadioController::TransmitterTwin;
         objective { verify 'CL-044-21'; }
     }
@@ -414,24 +414,24 @@ package WsjtRustRadioControllerRequirements {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin MUST give the station its band and offer the controls its
              frequencies, marking the desired offer.
-             The usual frequency of a band for the station's OperatingMode is the working
+             The UsualFrequency of a band for the station's OperatingMode is the working
              frequency WSJT-X's default list marks preferred, without it the first one the
              operator added or altered, which is one not in that list, otherwise none. It is never
              a DXpedition frequency, one that list names so.
-             Each band with a usual frequency is offered once at it. Beside these stand the
+             Each band with a UsualFrequency is offered once at it. Beside these stand the
              operator's other added or altered frequencies and, only while the station's
              activityInForce is hound, the DXpedition frequencies. Nothing outside the known
              radio ranges is offered, and all of these while no ranges are known.
              At startup it takes the recorded band or 20m, falling back to the first band with a
-             usual frequency or none. Only the band persists across starts.
-             ChooseBand, also while disconnected, selects the band's usual frequency or the dial
-             frequency it names. That is a working frequency of the station's OperatingMode, or any
+             UsualFrequency or none. Only the band persists across starts.
+             ChooseBand, also while disconnected, selects the band's UsualFrequency or the
+             DialFrequency it names. That is a working frequency of the station's OperatingMode, or any
              other for which the dial and everything the station can send there, at every Tx offset
              of Transmit's txOffsetRange in FT8 and in FT4, lie inside one amateur band, by the
-             band limits that hold for a WorkingFrequency. The band follows from the dial
-             frequency named, and a band named beside it must be that band. A choice refused with
+             band limits that hold for a WorkingFrequency. The band follows from the
+             DialFrequency named, and a band named beside it must be that band. A choice refused with
              a BandRefusal changes neither the band nor the desired dial.
-             A mode change uses the band's usual frequency if it has one, else keeps the desired
+             A mode change uses the band's UsualFrequency if it has one, else keeps the desired
              dial. A change of the offers, as on leaving the Hound, changes by itself neither the
              station's band nor its desired dial. Turning the radio dial changes neither band nor
              target. */
@@ -440,10 +440,10 @@ package WsjtRustRadioControllerRequirements {
 
     requirement <'CL-005-15'> 'The radio given the wanted dial' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
-        doc /* At startup and after a radio settings change the slice twin MUST apply the
+        doc /* At startup and after a RadioSettings change the slice twin MUST apply the
              station's desired dial before a newly attached slice becomes live, without keying. A
              desired dial that is still a working frequency of the station's band and
-             OperatingMode survives a radio change, otherwise the band's usual frequency applies
+             OperatingMode survives a radio change, otherwise the band's UsualFrequency applies
              or, if it has none, the desired dial stays. A missing target leaves the radio dial
              alone. A CAT correction fault can leave the slice live but unable to transmit, and a
              slice that stayed live through link loss need not become live again. */
@@ -511,13 +511,13 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-008-14'; }
     }
 
-    requirement <'CL-008-08'> 'The slice audio kept coming' {
+    requirement <'CL-008-08'> 'The SliceAudio kept coming' {
         subject link : WsjtRustRadioController::SliceAudioLink;
         doc /* The receiveAudio connection MUST supply the slice twin from the named CAT input or
              its FlexRadio stream. The twin reports the input condition to the station controls.
              A missing CAT input is retried automatically, and selecting another input discards
-             the old stream. A refused format raises linkError and waits for a Tune check,
-             endpoint selection or radio settings change. */
+             the old stream. A refused format raises linkError and waits for a TuneCheck,
+             endpoint selection or RadioSettings change. */
         require 'CL-008-14' { in :>> link = link; }
         require 'CL-013-06' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -550,8 +550,8 @@ package WsjtRustRadioControllerRequirements {
         subject link : WsjtRustRadioController::TransmitterAudioLink;
         doc /* While in service on CAT, transmitAudio MUST keep the selected output open and
              retry a missing output automatically. An absent or missing output prevents
-             transmission. A refused format raises linkError and waits for a Tune check, endpoint
-             selection or radio settings change. */
+             transmission. A refused format raises linkError and waits for a TuneCheck, endpoint
+             selection or RadioSettings change. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -560,7 +560,7 @@ package WsjtRustRadioControllerRequirements {
         doc /* For a FlexRadio the cat connection MUST share one control session and its DAX
              streams across the shack. Session loss permits reconnection, except that
              incompatibleAPI and protocolError raise linkError and suspend automatic attempts
-             until a Tune check or radio settings change. */
+             until a TuneCheck or RadioSettings change. */
         require 'CL-013-02' { in :>> link = link; }
         require 'CL-013-04' { in :>> link = link; }
         require 'CL-013-05' { in :>> link = link; }
@@ -630,7 +630,7 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-009-021'> 'Failed exchanges and the radio link' {
+    verification <'TC-009-021'> 'Failed exchanges and the RadioLink' {
         subject link : WsjtRustRadioController::CatLink;
         objective { verify 'CL-008-06'; }
     }
@@ -647,13 +647,13 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-008-06'; }
     }
 
-    requirement <'CL-008-21'> 'The radio link log' {
+    requirement <'CL-008-21'> 'The RadioLinkLog' {
         subject link : WsjtRustRadioController::CatLink;
         @ImplementedIn {
             module = "crates/radiocontroller/src/link/cat.rs; "
                 + "crates/shack/src/operating_system.rs";
         }
-        doc /* The cat connection MUST give the radio link log in the local Logs folder the time,
+        doc /* The cat connection MUST give the RadioLinkLog in the local Logs folder the time,
              request and failure of a rejected, timed out or unintelligible exchange or a port
              failure. Unavailable operations, exchanges cancelled by closing and missing,
              refused or unintelligible answers to a reading of the attenuator or the preamp
@@ -702,7 +702,7 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-044-15'; }
     }
 
-    requirement <'CL-008-02'> 'The slice audio' {
+    requirement <'CL-008-02'> 'The SliceAudio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin MUST give Receive timed AudioBlocks from the first channel while
              audioReady holds. The first block of a new stream marks newStart and a measured loss
@@ -712,7 +712,7 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-008-19'> 'The slice audio true to the packets' {
+    requirement <'CL-008-19'> 'The SliceAudio true to the packets' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* Conversion SHOULD preserve the level and timing of signals in Receive's passband
              and suppress frequencies that would fold into it. */
@@ -720,7 +720,7 @@ package WsjtRustRadioControllerRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
+    requirement <'CL-007-11'> 'The SliceAudio tied to the PC clock' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         doc /* The slice twin MUST give the first sample time of each block on the PC clock
              supplied by shack time, including gaps in elapsed time. It uses that clock directly
@@ -782,19 +782,19 @@ package WsjtRustRadioControllerRequirements {
         objective { verify 'CL-009-06'; verify 'CL-009-15'; }
     }
 
-    verification <'TC-008-010'> 'The band held through the Tune check and release' {
+    verification <'TC-008-010'> 'The band held through the TuneCheck and release' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-11'; }
     }
 
     verification <'TC-008-013'>
-    'The exact limit of a dial frequency chosen at the ends of a band'
+    'The exact limit of a DialFrequency chosen at the ends of a band'
     {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-11'; }
     }
 
-    verification <'TC-008-011'> 'A gap and a new start in the timed slice audio' {
+    verification <'TC-008-011'> 'A gap and a new start in the timed SliceAudio' {
         subject sliceTwin : WsjtRustRadioController::SliceTwin;
         objective { verify 'CL-008-02'; verify 'CL-007-11'; }
     }

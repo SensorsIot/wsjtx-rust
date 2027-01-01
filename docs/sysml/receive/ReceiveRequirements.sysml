@@ -11,7 +11,7 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-003-11'> 'Live receive' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* While the station is active, Receive MUST decode its slice audio as far as it
+        doc /* While the station is active, Receive MUST decode its SliceAudio as far as it
              keeps up, deliver the messages and period results to the band picture, supply the
              waterfall and give timing evidence to the shack time. */
         require 'CL-007-01' { in :>> receive = receive; }
@@ -61,9 +61,9 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-05'> 'Decoder run schedule' {
+    requirement <'CL-007-05'> 'DecoderRun schedule' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST schedule the WSJT-X decoder runs for the selected mode, one at a
+        doc /* Receive MUST schedule the WSJT-X DecoderRuns for the selected mode, one at a
              time, and signal decoderRunInWork until the run ends. A run whose place has passed
              at the first sample or that falls due while the decoder is busy is skipped. A
              fresh audio start skips a period already run at that time while its start is
@@ -83,7 +83,7 @@ package WsjtRustReceiveRequirements {
              transmission start or Receive takes an audio block while onAir during that period,
              including Tune. Block receipt uses the current shack time, independent of sample
              timestamps. Old marks expire from the bounded history and a setback clears them.
-             Audio continues but no further decoder run starts for a marked period. A run
+             Audio continues but no further DecoderRun starts for a marked period. A run
              already in progress may still deliver messages and earlier messages stay written.
              A PeriodDecoded for a marked period has transmitPeriod true and an empty span.
              A row is marked if its middle sample falls in a marked period or the station is on
@@ -171,7 +171,7 @@ package WsjtRustReceiveRequirements {
     requirement <'CL-010-26'> 'The a-priori knowledge given' {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST use the settings, station values and QSO context at the start of each
-             decoder run. These include the shack callsign, APrioriContext, Rx and Tx offsets,
+             DecoderRun. These include the shack callsign, APrioriContext, Rx and Tx offsets,
              Enable AP, decode depth and activity in force. The QSO supplies step zero without
              a QSO and can retain step five after logging.
              Without recent transmit permission or time on air, the decoder limits its ordinary
@@ -202,7 +202,7 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-03'> 'Decoded messages of a decoder run' {
+    requirement <'CL-007-03'> 'Decoded messages of a DecoderRun' {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST deliver the messages of the standard WSJT-X decoder in its order for
              the same audio and knowledge. A candidate must pass parity, CRC, decoder checks
@@ -348,10 +348,10 @@ package WsjtRustReceiveRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-007-08'> 'The same decoded messages for the same decoder runs' {
+    requirement <'CL-007-08'> 'The same decoded messages for the same DecoderRuns' {
         subject receive : WsjtRustReceive::Receive;
         doc /* Receive MUST reproduce the decoded messages and their order from the same initial
-             state, audio and decoder runs. The 77 bits and SNR must agree and the reported DT
+             state, audio and DecoderRuns. The 77 bits and SNR must agree and the reported DT
              and frequency must agree within the replay tolerances. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::built; }

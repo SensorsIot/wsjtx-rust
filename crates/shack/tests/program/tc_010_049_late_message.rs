@@ -58,7 +58,7 @@ fn called_on_the_cq(course: &mut Course, other: &Other) {
     course.sends(&to(other, "FN42"));
 }
 
-/// The QSO goes on after Tx1 with both signal reports. The one the shack sent.
+/// The QSO goes on after Tx1 with both SignalReports. The one the shack sent.
 #[track_caller]
 fn both_reports(course: &mut Course, other: &Other, his_report: &str) -> String {
     let report = course.report_for(&other.cq("").text);
@@ -67,7 +67,7 @@ fn both_reports(course: &mut Course, other: &Other, his_report: &str) -> String 
     report
 }
 
-/// The rest of a QSO after Tx1, logged as his RR73 is heard. The signal report the shack sent.
+/// The rest of a QSO after Tx1, logged as his RR73 is heard. The SignalReport the shack sent.
 #[track_caller]
 fn completed_and_logged(course: &mut Course, other: &Other) -> String {
     let report = both_reports(course, other, "-10");
@@ -78,7 +78,7 @@ fn completed_and_logged(course: &mut Course, other: &Other) -> String {
     report
 }
 
-/// A whole QSO at a double-click on the station's CQ, logged.
+/// A whole QSO at a DoubleClick on the station's CQ, logged.
 #[track_caller]
 fn worked_and_logged(course: &mut Course, other: &Other) -> String {
     called_on_the_cq(course, other);
@@ -149,7 +149,7 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     let report = worked_and_logged(&mut course, &HE);
     records_are(&course, 1, "the first QSO is logged");
 
-    // The double-click comes when the start window of the shack's next period has closed, so that
+    // The DoubleClick comes when the StartWindow of the shack's next period has closed, so that
     // his RR73 is there before Tx1 goes out.
     let cq = HE.cq("");
     course.hears_all(std::slice::from_ref(&cq));
@@ -191,10 +191,10 @@ fn his_late_rr73_and_a_second_qso_in_a_row_give_no_record_and_after_another_stat
     course.ends();
 }
 
-/// A station that did not copy the shack's RR73 sends its R and signal report again, also after its
+/// A station that did not copy the shack's RR73 sends its R and SignalReport again, also after its
 /// next CQ was clicked, and also when somebody else was logged in between, so that the rule against
 /// two in a row does not catch it. It gets its RR73, but a record of that would be a false QSO in
-/// which the shack sent no signal report, and that goes to LoTW.
+/// which the shack sent no SignalReport, and that goes to LoTW.
 // Proves: TC-010-049
 #[test]
 fn his_late_r_and_report_after_his_cq_gets_rr73_and_gives_no_record_also_after_another_was_logged()
@@ -225,7 +225,7 @@ fn his_late_r_and_report_after_his_cq_gets_rr73_and_gives_no_record_also_after_a
     course.ends();
 }
 
-/// A station that did not copy the shack's 73 goes back to its signal report. It gets its answer,
+/// A station that did not copy the shack's 73 goes back to its SignalReport. It gets its answer,
 /// but Auto must not answer it without end nor log him twice. When he then says RR73, the operator is
 /// told why the log does not grow.
 // Proves: TC-010-049
@@ -338,7 +338,7 @@ fn auto_passes_over_the_wanted_station_logged_last_and_a_double_click_works_him_
 }
 
 /// The same station on another band, or in the other mode, is a QSO of its own that counts for
-/// awards: none may be missing in the log because he is also the station logged last.
+/// awards: none may be missing in the log because he is also the LoggedLast station.
 // Proves: TC-010-049
 #[test]
 fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_other_mode() {
@@ -372,7 +372,7 @@ fn directly_after_a_qso_with_him_he_is_logged_on_another_band_and_then_in_the_ot
 }
 
 /// A contest counts only the QSOs made in it, each with both QSO exchanges. A station worked just
-/// before it must count too, and after that he is the station logged last as outside a contest.
+/// before it must count too, and after that he is the LoggedLast station as outside a contest.
 // Proves: TC-010-049
 #[test]
 fn in_a_contest_the_station_logged_last_before_it_is_logged_once_more_and_then_not_again() {

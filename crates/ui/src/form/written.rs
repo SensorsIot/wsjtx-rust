@@ -479,7 +479,7 @@ item!(RetryPause {
     operating_mode,
     end_ms
 });
-item!(LeaveCount { remaining, staying });
+item!(LeaveCount { remaining });
 item!(TxChoice {
     tx_offset_hz,
     level_db

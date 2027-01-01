@@ -56,7 +56,7 @@ enum Standing {
 /// WsjtRustShackLog::CallsignLog, but for its callsign.
 #[derive(Debug)]
 pub(crate) struct CallsignLog {
-    /// What its file holds, with the selections and the contest serial a write error kept out of
+    /// What its file holds, with the selections and the ContestSerial a write error kept out of
     /// it.
     kept: Kept,
     not_sent: usize,

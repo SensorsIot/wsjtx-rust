@@ -89,7 +89,7 @@ pub fn report(db: i32) -> QSOExchange {
     exchange(QSOExchangeKind::Report, None, Some(db))
 }
 
-/// A standard message: `tail` is empty, a grid locator, a signal report, each also after R
+/// A standard message: `tail` is empty, a grid locator, a SignalReport, each also after R
 /// ("R FN42", "R-12"), or RRR, RR73 or 73.
 pub fn standard(to: &str, from: &str, tail: &str) -> DecodedMessage {
     use QSOExchangeKind::*;

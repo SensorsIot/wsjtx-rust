@@ -1,9 +1,9 @@
 //! TC-022-014 'Kept settings of another version read and changed', verifying CL-005-21.
 //!
-//! crates/settings/tests/forms/ holds one set of files for each form number, never changed: form-1
-//! as the program wrote them before the form numbers (commit 15ba0585d), form-2 with the one
+//! crates/settings/tests/forms/ holds one set of files for each FormNumber, never changed: form-1
+//! as the program wrote them before the FormNumbers (commit 15ba0585d), form-2 with the one
 //! station location of the shack, form-3 with the list of station locations and the former names of
-//! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
+//! the kept AudioDrives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
 //! every" settings, form-9 without "Answer callers", form-10 the present form. All hold the values of
@@ -641,7 +641,7 @@ fn file_of_form_1_that_could_not_be_read_at_the_start_gets_no_copy_once_it_can()
     }
 }
 
-/// Gives a file of a set this form number.
+/// Gives a file of a set this FormNumber.
 fn number(set: &Set, file: &str, number: &str) {
     let mut json = Json::read(&set.text(file));
     let member = FORM_NUMBER_MEMBER.to_string();
@@ -858,7 +858,7 @@ impl Renamed {
     }
 }
 
-/// The two kept audio drives and the station location.
+/// The two kept AudioDrives and the station location.
 fn renamed_settings() -> [Renamed; 3] {
     let (lowest, above) = (audio_drive::LEVEL_MIN_DB, audio_drive::LEVEL_MAX_DB + 1);
     let list = |drive_db: &str| format!(r#"[{{"band":"40m","drive_db":{drive_db}}}]"#);

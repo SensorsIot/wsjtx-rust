@@ -1,4 +1,4 @@
-//! TC-009-020: one line of the radio link log for each CAT exchange that failed, the file in its
+//! TC-009-020: one line of the RadioLinkLog for each CAT exchange that failed, the file in its
 //! folder and its rotation (ROTATE_BYTES). The radio controller of the radio thread writes them
 //! with the shack's own filler of RadioLinkLogSeam; the radio is the TestFake of its tests.
 
@@ -23,7 +23,7 @@ use wsjt_rust_transmit::TransmitterUse::ForMessage;
 const OLDER: &str = "radio-link.1.log";
 const REFUSED: Does = Does::Fails(ExchangeFailure::Rejected);
 
-/// The radio thread before the shack is in service, with its radio link log in the folder.
+/// The radio thread before the shack is in service, with its RadioLinkLog in the folder.
 fn logging_to(folder: &TestFolder, setup: Setup) -> World {
     World::filled(setup, |seams| {
         seams.radio_link_log = Box::new(RadioLinkLogFolder::new(folder.path().into()));

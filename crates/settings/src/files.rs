@@ -227,7 +227,7 @@ struct PutBack {
 struct Files {
     /// The dataDirectory.
     data: PathBuf,
-    /// The files read that can be used and are of an earlier form, each with its form number, until
+    /// The files read that can be used and are of an earlier form, each with its FormNumber, until
     /// they are changed: those a copy is owed for.
     earlier: Vec<(PathBuf, i64)>,
     /// The files of an unfinished change that could not be read when their part was, until they are
@@ -700,7 +700,7 @@ fn lies_in(file: &Path, directory: Option<&Path>) -> bool {
 
 /// Names the change of each file a step wants changed, and writes its new text where it waits.
 /// Each text is written before the next name is chosen, so that two paths that lead to one file
-/// get two names. A file that `earlier` names with its form number gets the name of its copy.
+/// get two names. A file that `earlier` names with its FormNumber gets the name of its copy.
 fn prepare(
     all: Vec<Wanted>,
     earlier: &[(PathBuf, i64)],

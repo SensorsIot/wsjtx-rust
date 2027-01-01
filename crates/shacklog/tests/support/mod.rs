@@ -130,7 +130,7 @@ impl ShackTimeSeam for ShackClock {
     }
 }
 
-/// The time that has passed: a TestFake of the TwinPart of the clock, which the test steps.
+/// The TimeThatHasPassed: a TestFake of the TwinPart of the clock, which the test steps.
 #[derive(Clone)]
 struct Passed(Rc<Cell<i64>>);
 
