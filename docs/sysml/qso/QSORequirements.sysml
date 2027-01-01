@@ -392,20 +392,24 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-54'> 'The waiting callers called without Auto' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* While autoOn is false, the QSO MUST, as 'FR-045' and the setting of 'FR-063' allow,
-             call the station of the first RankedMessage of a complete RankedList when it is of
-             class 0 ('FR-064'), with every effect of an accepted CallStation. During a
-             QSO, also one the operator started, it does so as 'CL-039-36' says of Auto.
+        doc /* Outside the Hound, while autoOn is false, the QSO MUST, as 'FR-045' and the setting
+             of 'FR-063' allow, call the station of the first RankedMessage of a complete
+             RankedList when it is of class 0 ('FR-064'), with every effect of an accepted
+             CallStation. During a QSO, also one the operator started, it does so as 'CL-039-36'
+             says of Auto.
              With "After a CQ" it does so from a CQ on, whoever began it: during the CQ, after the
              end of a QSO and during one. Once the CQ or a QSO has ended and the list of the
              period right after the last transmission holds nobody of that class, this is over, and
              no new CQ begins. HaltQSO, loss of receive readiness or entry into the Hound ends it
              at once.
+             With "Always" it does so at each complete RankedList, without a CQ, also after HaltQSO.
+             With either value the QSO calls nobody by this requirement while emergencyHaltCause
+             is present ('CL-008-20').
              The call is refused as a CallStation is ('CL-111-02'), but a refusal gives no
              StartRefused and leaves what runs as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
@@ -413,7 +417,22 @@ package WsjtRustQSORequirements {
         require 'CL-010-56' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-063'>
+    'With Auto off and "Always" each WaitingCaller is answered and nobody else, and after an emergency halt nobody until the operator acts'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustQSORules::'FR-063';
+            verify WsjtRustQSORules::'FR-045';
+            verify 'CL-010-54' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-111-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-55' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustShackRequirements::'CL-008-20';
+        }
     }
 
     verification <'TC-010-058'>

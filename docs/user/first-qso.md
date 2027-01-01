@@ -8,7 +8,6 @@ A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules
 what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In these points the program
 does not follow them yet:
 
-- **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
 - **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
   can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a
   signal too close to its own, and the new place need not be a free one.
@@ -61,14 +60,25 @@ nothing more is sent by itself: press **CQ** again.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
 button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
-button is no longer filled; **Halt QSO** then still stops the program from answering who calls you. While Auto is
-on, the button only shows the CQ.
+button is no longer filled; **Halt QSO** then still stops the program from answering who calls you, unless **Answer
+callers** is set to "Always". While Auto is on, the button only shows the CQ.
 
 ## Stations that call you
 
 Who calls you stands on top in **Band Activity**. He stays there until he gets an answer, also when you do not hear him
 in later periods: a line at the left edge then marks his row. He leaves the top when he sends 73, when he turns to
 another station, and when you change the band or the mode.
+
+**Answer callers**, on the Settings page under **Operating**, says when the program answers them by itself while Auto
+is off:
+
+- **After a CQ:** only after you have called CQ, until nobody waits for an answer any more. It is set so at first.
+- **Always:** also without a CQ. The program answers who calls you, one after the other, but calls nobody else and
+  sends no CQ by itself. A running QSO is finished first. **Halt QSO** ends only the QSO: the next station that waits
+  is then answered. To stop the answering, choose "After a CQ" and press **Halt QSO**, or press **Emergency halt**.
+
+"Always" also holds after the program starts again: a station that calls you is then answered without a click of
+yours.
 
 A station that did not hear your last message and repeats its own is answered also when the QSO is in the log already.
 A station whose last message to you is 73 needs no answer: a double-click on it starts nothing, and the page says so.
@@ -98,9 +108,9 @@ contests and awards do not allow automatic contacts.
 | **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, or when you double-click it. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
-After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the
-program has stopped by itself, for example because of the SWR, the page shows "Emergency halt" with the reason,
-and what clears it: a Tune.
+After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. Until
+then, callers are not answered either, also with **Answer callers** set to "Always". If the program has stopped by
+itself, for example because of the SWR, the page shows "Emergency halt" with the reason, and what clears it: a Tune.
 
 To end the day, press **Stop server**: closing the window [does not stop the
 program](installing.md#close-the-window-or-stop-the-program).

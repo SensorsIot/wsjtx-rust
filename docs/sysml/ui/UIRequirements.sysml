@@ -386,7 +386,7 @@ package WsjtRustUIRequirements {
                  finding and result. */
         }
         enum operating {
-            doc /* Given with it: holdTx, enableAP, decodeDepth, superFoxTolerance,
+            doc /* Given with it: holdTx, answerCallers, enableAP, decodeDepth, superFoxTolerance,
                  foxVerificationURL. */
         }
         enum wantedAndContests {

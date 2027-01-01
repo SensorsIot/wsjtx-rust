@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 use wsjt_rust_auto::{AutoStart, AutoStartReason, WaitReason};
 use wsjt_rust_qso::{CQAnswered, LogHandover, Message, QSOEndCause, QSOFinished};
 use wsjt_rust_radiocontroller::{AttenuatorRefusal, AudioBreakKind};
-use wsjt_rust_settings::StationLetter;
+use wsjt_rust_settings::{AnswerCallers, StationLetter};
 use wsjt_rust_shacktime::CurrentTimeMs;
 use wsjt_rust_transmit::{TransmitEndCause, TransmitEnded, TransmitStarted, TransmitterUse};
 use wsjt_rust_ui::{ActAnswer, AnswerItem, StationAct};
@@ -327,14 +327,19 @@ pub(crate) fn auto_start(auto_start: &AutoStart) -> String {
     }
 }
 
-pub(crate) fn cq_answered(cq_answered: &CQAnswered) -> String {
+pub(crate) fn cq_answered(cq_answered: &CQAnswered, answer_callers: AnswerCallers) -> String {
     let callsign = &cq_answered.other_callsign;
+    let why = match answer_callers {
+        AnswerCallers::AfterCq => "he answers the CQ",
+        // There may have been no CQ.
+        AnswerCallers::Always => "he calls the station",
+    };
     match cq_answered.start_refusal {
         Some(refusal) => {
             let refusal = words(refusal);
-            format!("{callsign} not called: he answers the CQ - refused, {refusal}")
+            format!("{callsign} not called: {why} - refused, {refusal}")
         }
-        None => format!("the program calls {callsign}: he answers the CQ"),
+        None => format!("the program calls {callsign}: {why}"),
     }
 }
 
@@ -354,7 +359,10 @@ pub(crate) fn qso_finished(finished: &QSOFinished) -> String {
     let cause = match finished.end_cause {
         QSOEndCause::HaltQsoGiven => "halted".to_owned(),
         QSOEndCause::NewStart => "another start took its place".to_owned(),
-        QSOEndCause::CqAnswered => "a station answers the CQ".to_owned(),
+        QSOEndCause::CqAnswered if finished.other_callsign.is_none() => {
+            "a station answers the CQ".to_owned()
+        }
+        QSOEndCause::CqAnswered => "a station that calls is answered".to_owned(),
         QSOEndCause::SignedOff => "ended with 73".to_owned(),
         cause => words(cause),
     };

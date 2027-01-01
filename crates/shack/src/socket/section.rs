@@ -91,6 +91,7 @@ impl SettingsSection {
             | Name::Finding
             | Name::Result => SettingsSection::Radio,
             Name::HoldTx
+            | Name::AnswerCallers
             | Name::EnableAp
             | Name::DecodeDepth
             | Name::SuperFoxTolerance
