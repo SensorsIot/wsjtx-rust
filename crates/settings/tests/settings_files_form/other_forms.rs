@@ -7,11 +7,12 @@
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
 //! every" settings, form-9 without "Answer callers", form-10 with two criteria for a new DXCCEntity on
-//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 the present form. All hold the values of
-//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
-//! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
-//! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
-//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
+//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 the
+//! present form. All hold the values of `json_files(0)`, a value for each a file of its form can hold;
+//! forms 1 and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time
+//! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`,
+//! `BAND_LISTS`), which every form passes over, but for a `psk_spots_used` that is false: it turns
+//! `psk_spots_read` off, which is off in all of them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -70,7 +71,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const EARLIER_FORMS: [i64; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 /// The forms without the setting to leave a station that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
