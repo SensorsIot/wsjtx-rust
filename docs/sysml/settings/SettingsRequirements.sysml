@@ -67,7 +67,9 @@ package WsjtRustSettingsRequirements {
                original beside it as part of that change or fail. Recovery may give the copy back
                its original name but must preserve it if another file now occupies that path.
                Files unreadable at startup, invalid or newer forms and files first encountered at
-               the destination of a move do not qualify. */
+               the destination of a move do not qualify.
+               An earlier version's file of a part that SettingsFiles does not name stays as it
+               is, neither read nor reported. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
