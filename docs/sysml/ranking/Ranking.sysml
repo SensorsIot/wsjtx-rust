@@ -64,9 +64,15 @@ package WsjtRustRanking {
 
         attribute ignoreList : String[0..*] ordered {
             doc /* The station's entries in order of addition: each a callsign, a pattern of
-                   callsigns by the rules of WantedEntry or a DXCCEntity by its shownName. Ranking
-                   owns the list and changes it by 'CL-042-02'; the station keeps it in its
-                   StationRecord ('CL-045-01'). */
+                   callsigns by the rules of WantedEntry or a DXCCEntity. Ranking owns the list and
+                   changes it by 'CL-042-02'; the station keeps it in its StationRecord
+                   ('CL-045-01').
+                   For this list alone, DXCCEntities of the CountryFile with the same dxccNumber
+                   are one DXCCEntity; one without a number stands for itself. It stands on the
+                   list once, under the shortest shownName among them, of equally short ones the
+                   first in the CountryFile: "Turkey" for "Turkey" and "AS Turkey". An addition or
+                   a removal may name it by any of these shownNames, in small letters or capitals.
+                   A text that is such a shownName means the DXCCEntity, not a callsign. */
         }
         attribute retryPauses : RetryPause[0..*] {
             doc /* The running pauses, which the controls read ('CL-097-15'). */
@@ -241,6 +247,12 @@ package WsjtRustRanking {
     attribute def DisplayedDXCCEntity {
         doc /* A station's DXCCEntity as Band Activity shows it, with the distance to it. */
         attribute shownName : String;
+        attribute ignoreEntry : String {
+            doc /* The name under which this DXCCEntity stands on Ranking::ignoreList, whether it
+                   is on it or not. Band Activity looks for it in the list and sends it in the
+                   IgnoreCommand. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute continent : Continent;
         attribute cqZone : Integer;
         attribute ituZone : Integer;

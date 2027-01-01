@@ -178,7 +178,7 @@ package WsjtRustStationRequirements {
     }
 
     verification <'TC-042-010'>
-    'A country and a callsign on the ignoreList stay out until the operator takes them off'
+    'A DXCCEntity and a callsign on the ignoreList stay out until the operator takes them off'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -186,6 +186,8 @@ package WsjtRustStationRequirements {
             verify WsjtRustRankingRequirements::'CL-042-02' {
                 subject :>> ranking = shack.stations.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-09' {
+                subject :>> ranking = shack.stations.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-04' {
                 subject :>> ranking = shack.stations.ranking; }
             verify 'CL-045-01' { subject :>> station = shack.stations; }
         }

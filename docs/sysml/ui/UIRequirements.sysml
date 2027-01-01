@@ -202,9 +202,9 @@ package WsjtRustUIRequirements {
              The other button, or a long press the browser reports as a menu request, offers to add
              or remove that exact callsign in the wanted list. With Auto off it also offers to add
              or remove in the ignoreList that exact callsign and, on its own, the DXCCEntity of
-             the sender where known. A match by a pattern does not count as an exact entry, and the
-             menu removes no pattern. The offered action stays fixed while open, and switching Auto
-             on closes a menu opened with it off. */
+             the sender where known, by its ignoreEntry: to remove where that entry is on the list,
+             else to add. A match by a pattern does not count as an exact entry. The offered action
+             stays fixed while open, and switching Auto on closes a menu opened with it off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
