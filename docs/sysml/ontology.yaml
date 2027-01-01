@@ -941,7 +941,15 @@ gridSquare:
   group: value
   is: "The square identified by the first four characters of a Maidenhead locator, such as JN37."
   for: "Stations and PSKSpot receivers can be compared at the same geographic resolution."
-  not: [gridLocator, surroundings]
+  not: [gridLocator, gridField, surroundings]
+  source: "amateur radio usage"
+
+gridField:
+  group: value
+  is: "The area identified by the first two characters of a Maidenhead locator, such as JN."
+  for: "The operator can rank by a larger area than a gridSquare."
+  limits: "The field of a message that holds a grid locator is something else."
+  not: [gridLocator, gridSquare]
   source: "amateur radio usage"
 
 surroundings:

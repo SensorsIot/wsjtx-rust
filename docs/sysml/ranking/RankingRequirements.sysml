@@ -333,6 +333,8 @@ package WsjtRustRankingRequirements {
             verify 'CL-039-40';
             verify 'CL-063-09';
             verify 'CL-055-07';
+            verify 'CL-097-03';
+            verify 'CL-042-01';
         }
     }
 
