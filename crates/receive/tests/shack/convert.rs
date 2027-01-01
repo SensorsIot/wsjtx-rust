@@ -187,10 +187,13 @@ enums! { s, k;
     DXCCEntityEntryKind { Prefix, DxccEntity }
     QSOValueCriterion {
         MostWanted, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand,
-        NotWorkedBeforeDXCCEntityBandOperatingMode, NotWorkedBeforeCallsign,
-        NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
-        NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
-        NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
+        NotWorkedBeforeCallsign, NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid,
+        NotWorkedBeforeGridBand, NotWorkedBeforeGridField, NotWorkedBeforeGridFieldBand,
+        NotWorkedBeforeCQZone, NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone,
+        NotWorkedBeforeItuZoneBand, NotWorkedBeforeContinent, NotWorkedBeforeContinentBand,
+        NotWorkedBeforePrefix, NotWorkedBeforePrefixBand, NotWorkedBeforeUSState,
+        NotWorkedBeforeUSStateBand, SnrBucket, Snr, Distance, DistanceSteps3000Km,
+        DistanceSteps500Km, HearsUs, Cq,
     }
     LeaveMode { Calls, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }

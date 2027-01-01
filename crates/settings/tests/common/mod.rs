@@ -976,6 +976,57 @@ pub fn model_file(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
+/// Every criterion of an order, as a file writes it and the operator types it.
+pub const CRITERIA: [(&str, QSOValueCriterion); 26] = {
+    use QSOValueCriterion::*;
+    [
+        ("most_wanted", MostWanted),
+        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
+        (
+            "not_worked_before_dxcc_entity_band",
+            NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
+        (
+            "not_worked_before_callsign_band",
+            NotWorkedBeforeCallsignBand,
+        ),
+        ("not_worked_before_grid", NotWorkedBeforeGrid),
+        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
+        ("not_worked_before_grid_field", NotWorkedBeforeGridField),
+        (
+            "not_worked_before_grid_field_band",
+            NotWorkedBeforeGridFieldBand,
+        ),
+        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
+        ("not_worked_before_cq_zone_band", NotWorkedBeforeCQZoneBand),
+        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
+        (
+            "not_worked_before_itu_zone_band",
+            NotWorkedBeforeItuZoneBand,
+        ),
+        ("not_worked_before_continent", NotWorkedBeforeContinent),
+        (
+            "not_worked_before_continent_band",
+            NotWorkedBeforeContinentBand,
+        ),
+        ("not_worked_before_prefix", NotWorkedBeforePrefix),
+        ("not_worked_before_prefix_band", NotWorkedBeforePrefixBand),
+        ("not_worked_before_us_state", NotWorkedBeforeUSState),
+        (
+            "not_worked_before_us_state_band",
+            NotWorkedBeforeUSStateBand,
+        ),
+        ("snr_bucket", SnrBucket),
+        ("snr", Snr),
+        ("distance", Distance),
+        ("distance_steps3000_km", DistanceSteps3000Km),
+        ("distance_steps500_km", DistanceSteps500Km),
+        ("hears_us", HearsUs),
+        ("cq", Cq),
+    ]
+};
+
 /// The base strategy that supplies the shipped highlights.
 pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
 
