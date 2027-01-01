@@ -193,8 +193,12 @@ fn contest_keys_by_criteria(
     members: &mut [(String, Json)],
     contest_file: impl FnOnce() -> Option<Vec<u8>>,
 ) -> Option<()> {
+    // No closure: each call would make a new type of it here, and the compiler would not end.
+    fn no_contest_file() -> Option<Vec<u8>> {
+        None
+    }
     let mut contests = match contest_file()
-        .and_then(|bytes| part_of(KeptPartKind::ContestFile, bytes, || None))
+        .and_then(|bytes| part_of(KeptPartKind::ContestFile, bytes, no_contest_file))
         .map(|read| read.value)
     {
         Some(KeptPart::ContestFile(own)) if rules::contest_file(&own, "contests").is_ok() => own,
