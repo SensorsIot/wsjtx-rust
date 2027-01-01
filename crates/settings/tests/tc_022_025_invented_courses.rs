@@ -689,15 +689,11 @@ const FORMS: usize = 4;
 /// A strategy of the operator's own with one of its contents.
 fn strategy(name: &str, form: usize) -> OperatingStrategy {
     let mut strategy = own_strategy(name);
-    let bands = |bands: &[&str]| OperatingStrategyBands {
-        bands: bands.iter().map(|band| s(band)).collect(),
-    };
     let (ranking, auto) = (&mut strategy.ranking_keys, &mut strategy.auto_keys);
     match form {
         0 => {}
         1 => {
             strategy.operator_alert_sound = Some(OperatorAlertSound::Bell);
-            ranking.bands = Some(bands(&["20m", "40m"]));
             ranking.skip_worked = Some(false);
             ranking.worked_before_thing = vec![WorkedBeforeThing::GridKey, WorkedBeforeThing::Dxcc];
             ranking.worked_before_scope = Some(WorkedBeforeScope::Ever);
@@ -717,12 +713,10 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
             ranking.dxcc_entities.included = vec![DXCCEntityEntry {
                 kind: DXCCEntityEntryKind::Prefix,
                 value: s("HB"),
-                bands: Some(bands(&["20m"])),
             }];
             ranking.dxcc_entities.excluded = vec![DXCCEntityEntry {
                 kind: DXCCEntityEntryKind::DxccEntity,
                 value: s("Sicily"),
-                bands: None,
             }];
             ranking.states.included = vec![s("CA")];
             ranking.states.excluded = vec![s("NY")];

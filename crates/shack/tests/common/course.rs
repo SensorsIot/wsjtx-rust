@@ -572,13 +572,19 @@ impl Course {
         assert!(self.told.is_empty(), "each message checked in its own mode");
         let answer = self.program.set_mode(A, mode);
         assert!(taken(&answer), "the OperatingMode: {answer:?}");
+        self.mode = mode;
+        self.goes_to(band);
+    }
+
+    /// The operator goes to another band in the same OperatingMode.
+    #[track_caller]
+    pub fn goes_to(&self, band: &str) {
         let answer = self.program.choose_band(A, band);
         assert!(taken(&answer), "the band: {answer:?}");
-        self.mode = mode;
         self.run_until("the band and the OperatingMode", PERIOD_MS, |p| {
             let dial = p.cat.get(|c| c.dial_hz);
             p.band_of(A).as_deref() == Some(band)
-                && p.operating_mode(A) == Some(mode)
+                && p.operating_mode(A) == Some(self.mode)
                 && p.dial_shown(A) == Some(dial)
         });
     }
