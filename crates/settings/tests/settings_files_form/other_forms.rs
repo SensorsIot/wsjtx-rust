@@ -13,7 +13,7 @@
 //! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`,
 //! `BAND_LISTS`), which every form passes over, but for a `psk_spots_used` that is false: it turns
 //! `psk_spots_read` off, which is off in all of them. Beside them stands the list an earlier version
-//! kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part any more and stays as it is.
+//! kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part of the settings and stays as it is.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
