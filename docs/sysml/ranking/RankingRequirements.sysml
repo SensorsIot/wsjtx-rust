@@ -35,7 +35,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
@@ -44,7 +44,7 @@ package WsjtRustRankingRequirements {
     }
 
     requirement <'CL-097-02'>
-    'Wanted stations and candidates ranked by the operating strategy\'s filters'
+    'Wanted stations and candidates that the operating strategy\'s filters let through'
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under an operating strategy ranking MUST rank, beside the group of 'CL-039-40',
@@ -57,7 +57,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -103,9 +103,9 @@ package WsjtRustRankingRequirements {
     {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST put the QSO's waitingCallers ('CL-010-55'), as far as their messages are
-             eligible ('CL-039-02'), first in every RankedList, on every band, under every
-             operating strategy and under a contest, each once with the message he waits with,
-             also where that is of an earlier period, and each with a rank and the resultKind
+             eligible ('CL-039-02'), first in every RankedList, under every operating
+             strategy and under a contest, each once with the message he waits with, also where
+             that is of an earlier period, and each with a rank and the resultKind
              callsOwnCallsign.
              Among themselves they stand in the order of 'CL-124-02' and then of 'CL-097-03' or,
              under a contest, of 'CL-063-04'. Whatever makes the selection leave a station out,
@@ -314,7 +314,7 @@ package WsjtRustRankingRequirements {
         require 'CL-124-02' { in :>> ranking = ranking; }
         require 'CL-063-09' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {

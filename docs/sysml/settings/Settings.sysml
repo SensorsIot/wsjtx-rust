@@ -1101,7 +1101,7 @@ package WsjtRustSettings {
             doc /* The contest's own CQ words, each once as in CQDirectiveList. */
         }
         attribute bands : String[1..*] {
-            doc /* ADIF 3.1.8 band names in lower case, each once. */
+            doc /* ADIF band names in lower case, each once. */
             @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
         }
         attribute duplicateQSORule : DuplicateQSORule;
