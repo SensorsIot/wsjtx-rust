@@ -150,6 +150,10 @@ const FORMER_LISTS: [(&str, QSOValueCriterion); 3] = [
     ("cq_directives", QSOValueCriterion::CqDirectives),
 ];
 
+/// The order Default was delivered with in an earlier form. Whoever has it has not chosen it, so the
+/// present one takes its place.
+const FORMER_DEFAULT_ORDER: [&str; 3] = ["cq", "distance", "snr"];
+
 fn name_of(criterion: QSOValueCriterion) -> String {
     match criterion.to_json() {
         Json::String(name) => name,
@@ -162,10 +166,30 @@ fn name_of(criterion: QSOValueCriterion) -> String {
 /// functions that follow.
 fn strategies_by_criteria(members: &mut [(String, Json)]) -> Option<()> {
     for strategy in objects_in(members, "operating_strategies") {
+        let default_name = Json::String(builtin_operating_strategies::DEFAULT_NAME.to_owned());
+        let is_default = strategy
+            .iter()
+            .any(|(name, value)| name == "name" && *value == default_name);
         let Some(keys) = object_in(strategy, "ranking_keys") else {
             continue;
         };
-        let (first, order) = new_criteria(keys)?;
+        let mut order: Vec<String> = take(keys, "order").ok()?;
+        let is_as_delivered = is_default && order == FORMER_DEFAULT_ORDER;
+        if is_as_delivered {
+            let delivered = builtin_operating_strategies().swap_remove(0);
+            order = delivered
+                .ranking_keys
+                .order
+                .into_iter()
+                .map(name_of)
+                .collect();
+        }
+        let (made, order) = new_criteria(keys, order)?;
+        // The delivered order says itself which of its criteria for something new comes first.
+        let (mut first, order): (Vec<_>, Vec<_>) = order
+            .into_iter()
+            .partition(|name| is_as_delivered && name.starts_with(NEW));
+        first.extend(made);
         set_order(keys, first, order);
     }
     Some(())
@@ -240,13 +264,15 @@ fn contest_by_criteria(
 /// leaving out whom "Not worked before" and "Skip stations worked" left out, and what stays of the
 /// order. Since a criterion for something new now also says who is called, one that would bring back
 /// a station "Not worked before" left out goes.
-fn new_criteria(keys: &mut Vec<(String, Json)>) -> Option<(Vec<String>, Vec<String>)> {
+fn new_criteria(
+    keys: &mut Vec<(String, Json)>,
+    mut order: Vec<String>,
+) -> Option<(Vec<String>, Vec<String>)> {
     let asked: Option<Vec<String>> = take(keys, "worked_before_thing").ok()?;
     let asked = asked.unwrap_or_default();
     let scope: Option<String> = take(keys, "worked_before_scope").ok()?;
     let is_ever = scope.as_deref() == Some("ever");
     let skip_worked: Option<bool> = take(keys, "skip_worked").ok()?;
-    let mut order: Vec<String> = take(keys, "order").ok()?;
     if asked.is_empty() {
         // Without it the other criteria for something new would leave out whoever they only sorted.
         let is_sorted_by_new = order.iter().any(|name| name.starts_with(NEW));

@@ -261,6 +261,8 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
     let mut default = base(
         builtin_operating_strategies::DEFAULT_NAME,
         &[
+            QSOValueCriterion::NotWorkedBeforeDXCCEntity,
+            QSOValueCriterion::NotWorkedBeforeDXCCEntityBand,
             QSOValueCriterion::NotWorkedBeforeCallsignBand,
             QSOValueCriterion::Distance,
             QSOValueCriterion::Snr,

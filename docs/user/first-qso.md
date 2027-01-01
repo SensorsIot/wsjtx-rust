@@ -103,7 +103,7 @@ The program comes with three strategies:
 
 | Strategy | Its order |
 | --- | --- |
-| Default | a callsign new on this band, then the farther station, then the stronger signal |
+| Default | a new DXCC entity, then one new on this band, then a callsign new on this band, then the farther station, then the stronger signal |
 | New DXCC on Band and Mode | a new DXCC entity, then one new on this band, then the rarer one, then the stronger signal |
 | POTA/SOTA | a callsign new on this band, then a CQ for POTA or SOTA, then the stronger signal |
 
@@ -148,7 +148,8 @@ mode does not count, and only the contacts of this contest since you selected it
 not confirmed counts as worked too. What is not known of a station is not new.
 
 Strategies and contests you have changed in an earlier version keep what they did as far as these criteria allow: what
-left stations out before is now a criterion in their **Order**.
+left stations out before is now a criterion in their **Order**. Only Default, where you had left its **Order** as it
+came, puts a new DXCC entity first, as in the table above.
 
 ## Stop
 
