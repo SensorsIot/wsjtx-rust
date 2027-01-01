@@ -439,8 +439,7 @@ package WsjtRustQSO {
 
     calc def TxOffsetChoice {
         doc /* The Tx offset the choice takes by 'CL-010-47' for Free ('CL-010-35') and for Auto's
-               moves ('CL-039-09'), those for its CQ among them; none without a FreeSlot to move
-               into. */
+               moves ('CL-039-09'). */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
@@ -448,7 +447,6 @@ package WsjtRustQSO {
             doc /* The signals of the other station, as the rule that takes the choice names them,
                    'CL-039-09' for Auto's move, 'CL-010-35' for Free; none: no clearance kept. */
         }
-        in limits : FreeSlotChoiceLimits;
         return : TxChoice[0..1];
     }
 
@@ -456,11 +454,6 @@ package WsjtRustQSO {
         doc /* A Tx offset chosen and the measured level of its offset. */
         attribute txOffsetHz : Integer;
         attribute levelDb : Integer;
-    }
-
-    attribute def FreeSlotChoiceLimits {
-        doc /* The clearance between the edges of two signals ('CL-010-47'). */
-        attribute clearanceHz : Integer = 50;
     }
 
     port def CompletedQSOPort {

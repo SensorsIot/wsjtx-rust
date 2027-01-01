@@ -180,12 +180,10 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-09'> 'Auto\'s moves of the Tx offset into a FreeSlot' {
         subject auto : WsjtRustAuto::Auto;
         doc /* Except in the Hound, Auto MUST make its moves of 'FR-059', those for its CQ among
-             them, by TxOffsetChoice into a FreeSlot ('CL-010-47'). Without a choice the Tx offset
-             and the last choice stay. The choice keeps clear of the other station's signals in
-             his newest known period, when working a station.
-             Auto requests a change from transmit only if the chosen Tx offset differs, leaving
-             the Rx offset alone. While startPort.txOffsetKept is true Auto makes no Tx offset
-             choice. */
+             them, by TxOffsetChoice ('CL-010-47') and leave the Rx offset alone. Without a choice
+             the Tx offset and the last choice stay. When working a station, Auto supplies to the
+             choice the other station's signals in his newest known period. While
+             startPort.txOffsetKept is true Auto makes no Tx offset choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::built; }
@@ -220,7 +218,7 @@ package WsjtRustAutoRequirements {
     }
 
     verification <'TC-039-070'>
-    'Before a RunningQSO Auto moves between calls and off a Tx offset in no FreeSlot, and later not at all'
+    'Without a FreeSlot to move into Auto leaves the Tx offset, also when a move is due'
     {
         subject auto : WsjtRustAuto::Auto;
         objective {

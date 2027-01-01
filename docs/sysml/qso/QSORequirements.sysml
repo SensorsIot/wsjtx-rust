@@ -464,15 +464,12 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* TxOffsetChoice MUST leave the clearance in FreeSlotChoiceLimits between the chosen
-             signal and each supplied signal. Each signal extends from its offset up by the signal
-             width of the OperatingMode (signalWidthHz). A move must also avoid overlap with the
-             current signal. With no candidate it gives no choice.
-             The choice favours offsets clear of decoded stations and uses the quietest preferred
-             offset.
-             A Tx offset is in a FreeSlot when its whole signal lies inside one FreeSlot of
-             freeSlotStatus. Free ('CL-010-35') and Auto's moves ('CL-039-09') also require a
-             chosen offset that is in one. */
+        doc /* TxOffsetChoice MUST take a Tx offset that is in a FreeSlot, keeps a clearance between
+             its signal and each supplied signal and does not overlap the current signal, normally
+             the quietest such offset. When it finds none, there is no choice.
+             Each signal extends from its offset up by the signal width of the OperatingMode
+             (signalWidthHz). A Tx offset is in a FreeSlot when its whole signal lies inside one
+             FreeSlot of freeSlotStatus. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

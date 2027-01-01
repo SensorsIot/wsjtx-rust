@@ -52,9 +52,9 @@ package WsjtRustAuto {
             doc /* Lists left in the CQ pause, absent outside it. */
         }
         attribute txChoice : TxChoice[0..1] {
-            doc /* The last choice, including an unchanged offset. Absent at switch-on,
-                   from the start of a QSO with a station and from the time
-                   startPort.txOffsetKept is true, until Auto makes another choice. */
+            doc /* The last choice. Absent at switch-on, from the start of a QSO with a station and
+                   from the time startPort.txOffsetKept is true, until Auto makes another
+                   choice. */
         }
         bind autoStatusPort.waitReason = waitReason;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;

@@ -222,7 +222,7 @@ package WsjtRustReceive {
     }
 
     attribute def FreeSlotLimits {
-        doc /* The offset grid shared with the QSO and Auto. */
+        doc /* The step of the offset grid on which receive judges the free slots ('CL-065-01'). */
         attribute stepHz : Integer = 10;
     }
 
