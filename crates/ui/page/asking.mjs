@@ -152,8 +152,7 @@ export function buildOrders(shackValue) {
 /** Builds the result line and the way every request of a UI takes ('CL-010-16', 'CL-073-01').
  * @param {Document} document
  * @param {(name: string, features: object) => Promise<object>} act
- * @param {ReturnType<typeof buildOrders>|null} orders those of the page; null for a UI none of whose
- *   requests carries a revision
+ * @param {ReturnType<typeof buildOrders>} orders those of the page
  * @param {() => boolean} [isClosing] whether no change without an order is given after it has waited;
  *   for one in an order `orders` says it
  * @returns {{line: HTMLElement, say(text: string): Said, follow(textNow: () => string): void,

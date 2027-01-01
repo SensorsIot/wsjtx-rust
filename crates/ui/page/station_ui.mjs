@@ -119,6 +119,7 @@ function keepRoomBelow(list) {
  * @param {(name: string, features: object) => Promise<object>} act
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @param {object} page
+ * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} page.orders those of the page
  * @param {() => import("./shack_ui.mjs").SharedProblem[]} page.sharedProblems the present problems of
  *   the whole shack
  * @param {(section: string) => void} page.showSettings opens a section of the shack's Settings
@@ -131,7 +132,7 @@ function keepRoomBelow(list) {
 export function buildStationUI(place, letter, act, now, page) {
   const document = place.ownerDocument;
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
-  const asking = buildAsking(document, act, null);
+  const asking = buildAsking(document, act, page.orders);
   const give = asking.give;
 
   const ui = el("section", { class: "station", "data-ui": "station", "data-station": letter });
