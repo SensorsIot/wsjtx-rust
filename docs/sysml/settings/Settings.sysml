@@ -1418,6 +1418,7 @@ package WsjtRustSettings {
                AutoKeys::leaveWhenWorkingAnother ships true in Default and false in every other
                built-in and every contest. The shared highlight defaults also apply to a strategy
                read without highlights. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
         attribute defaultName : String = "Default";
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();

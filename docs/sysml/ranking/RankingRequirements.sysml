@@ -338,6 +338,6 @@ package WsjtRustRankingRequirements {
 
     verification <'TC-124-004'> 'A wanted entry ends for the callsign worked' {
         subject ranking : WsjtRustRanking::Ranking;
-        objective { verify 'CL-124-03'; }
+        objective { verify 'CL-124-03'; verify 'CL-042-04'; }
     }
 }

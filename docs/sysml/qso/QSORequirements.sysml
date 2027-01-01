@@ -297,12 +297,17 @@ package WsjtRustQSORequirements {
              ranking gives that period's list. This ends no QSO, his record stays, and neither
              left nor QSOFinished gives anything for it.
              Under a selected contest alone, where his present message is of none of the classes 0
-             to 2, the message he was called on takes its place in the comparison with the other
-             stations, where available.
+             to 2, the message he was called on takes its place, where available, and is compared
+             with the other stations by the criteria of 'FR-066'.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
         require 'CL-010-56' { in :>> qso = qso; }
+        @NotStated {
+            what = "What ranking gives the QSO to compare a message of an earlier list by the "
+                + "criteria of 'FR-066' is open; the result must agree with the order of the "
+                + "RankedList.";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
