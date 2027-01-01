@@ -309,8 +309,8 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
-             what remains by the count of 'CL-010-44', in calls or, with contest, in the change
-             points left up to txChanges. There 0 can still leave one change point to come
+             what remains by the count of 'CL-010-44', in calls or, with LeaveMode contest, in the
+             change points left up to txChanges. There 0 can still leave one change point to come
              ('CL-010-45'). leaveCount follows a change of the SelectionInForce at once.
              After giving up, left names the station and the reason until the next accepted
              start. */
