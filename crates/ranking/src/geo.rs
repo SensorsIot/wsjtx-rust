@@ -74,6 +74,12 @@ pub(crate) fn distance_km(a: Point, b: Point) -> f64 {
     angle_deg(a, b).to_radians() * f64::from(QSOValueOrder::EARTH_RADIUS_KM)
 }
 
+/// The whole steps of `step_km` within a distance in kilometres before rounding.
+pub(crate) fn whole_steps(km: f64, step_km: f64) -> u32 {
+    // The values are parts of a great circle's length: from 0 to well below u32::MAX.
+    (km / step_km).floor().clamp(0.0, f64::from(u32::MAX)) as u32
+}
+
 /// The initial bearing from a to b, clockwise from true north, in whole degrees 0 to 359.
 pub(crate) fn azimuth_deg(a: Point, b: Point) -> u32 {
     let (p1, p2) = (a.lat_deg.to_radians(), b.lat_deg.to_radians());

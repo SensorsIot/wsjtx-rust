@@ -235,11 +235,13 @@ convert_struct!(settings::DXCCEntityList => ranking { included, excluded });
 convert_struct!(settings::USStateFilter => ranking { included, excluded });
 convert_struct!(settings::CQDirectiveList => ranking { included, excluded });
 convert_enum!(settings::QSOValueCriterion => ranking {
-    MostWanted, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand,
-    NotWorkedBeforeDXCCEntityBandOperatingMode, NotWorkedBeforeCallsign,
+    MostWanted, NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand, NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
-    NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
-    NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
+    NotWorkedBeforeGridField, NotWorkedBeforeGridFieldBand, NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone, NotWorkedBeforeItuZoneBand,
+    NotWorkedBeforeContinent, NotWorkedBeforeContinentBand, NotWorkedBeforePrefix,
+    NotWorkedBeforePrefixBand, NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand, SnrBucket, Snr,
+    Distance, DistanceSteps3000Km, DistanceSteps500Km, HearsUs, Cq,
 });
 convert_struct!(settings::AutoKeys => ranking {
     leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_psk_heard,

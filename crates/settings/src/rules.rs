@@ -654,15 +654,7 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
     dxcc_list(&keys.dxcc_entities, &join(prefix, "dxccEntities"))?;
     states(&keys.states, &join(prefix, "states"))?;
     cq_directives(&keys.cq_directives, &join(prefix, "cqDirectives"))?;
-    if of_contest {
-        rule(keys.order.is_empty(), || join(prefix, "order"))?;
-    } else {
-        rule(keys.order.len() <= strategy_limits::ORDER_MAX, || {
-            join(prefix, "order")
-        })?;
-        each_once(&keys.order, prefix, "order")?;
-    }
-    Ok(())
+    each_once(&keys.order, prefix, "order")
 }
 
 /// WorkedSince: firstDate and lastDate present exactly with fromTo, then days from 1930 to 2099,
