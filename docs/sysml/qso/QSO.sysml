@@ -89,7 +89,8 @@ package WsjtRustQSO {
                    without one and under hound. The QSO owns it. */
         }
         attribute left : Leaving[0..1] {
-            doc /* The station given up last and the reason ('CL-010-46'). */
+            doc /* The station given up or halted last and the reason ('CL-010-46'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         bind startPort.qsoActive = qsoInProgress;
         bind startPort.txOffsetKept = txOffsetKept;
@@ -383,13 +384,13 @@ package WsjtRustQSO {
     }
 
     attribute def Leaving {
-        doc /* A station that was given up, with the reason. */
+        doc /* The station given up or halted last, with the reason. */
         attribute otherCallsign : String;
         attribute leaveReason : LeaveReason;
     }
 
     enum def LeaveReason {
-        doc /* Why a station was given up ('CL-010-45'). */
+        doc /* Why a station was given up or halted ('CL-010-45', 'CL-010-46'). */
         enum repetitions {
             doc /* His unanswered calls. */
         }
@@ -399,6 +400,10 @@ package WsjtRustQSO {
         enum worksAnother {
             doc /* He began with another station. */
             @BuildStatus { build = BuildProgress::built; }
+        }
+        enum haltQSOGiven {
+            doc /* HaltQSO ended his QSO. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 
@@ -573,8 +578,8 @@ package WsjtRustQSO {
         doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
                messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
                sending, the other station, whom he is busy with, how far the QSO is from being
-               given up, the station given up last and each ValidQSO with the station logged last
-               come in. The QSO uses the conjugate. */
+               given up, the station given up or halted last and each ValidQSO with the station
+               logged last come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }

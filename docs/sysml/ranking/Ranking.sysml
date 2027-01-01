@@ -48,16 +48,17 @@ package WsjtRustRanking {
                    ('CL-039-02', 'CL-097-15'). */
         }
         attribute left : Leaving[0..1] {
-            doc /* The QSO gives the station it gave up last and the reason, which decides whether a
-                   RetryPause starts ('CL-097-15'). */
-            @BuildStatus { build = BuildProgress::built; }
+            doc /* The QSO gives the station given up or halted last and the reason, which decides
+                   whether a RetryPause starts ('CL-097-15'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
             doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The shack log's value, as the QSO receives it ('CL-010-51'). */
+            doc /* The shack log's value, as the QSO receives it ('CL-010-51'). No rule of the
+                   ranking uses it. */
             @BuildStatus { build = BuildProgress::built; }
         }
 
@@ -182,10 +183,14 @@ package WsjtRustRanking {
 
     enum def RankingResultKind {
         enum callsOwnCallsign {
-            doc /* Of a caller by 'CL-039-40'. */
+            doc /* Of a caller of class 0 by 'CL-039-40', even when wanted. */
         }
-        enum wanted;
-        enum candidate;
+        enum wanted {
+            doc /* Of a sender for whom a wantedList entry counts ('CL-042-04'). */
+        }
+        enum candidate {
+            doc /* Of every other message Auto may call ('FR-046'). */
+        }
     }
 
     attribute def RetryPause {

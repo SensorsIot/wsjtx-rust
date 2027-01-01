@@ -39,7 +39,7 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST find the class of each sender by 'FR-064' and 'FR-065', under an
              operating strategy and a contest alike, and give it with the reason that decided it
-             (rankingClass, why).
+             (rankingClass, why). The reason may be empty for a candidate alone.
              A contest has no treat73AsCQ; under it ranking takes "Treat 73 as CQ" as on.
              Outside the Hound the shack cannot call the sender of a DXpedition message nor one
              whose callsign the QSO cannot call under the activity in force. The station's own
@@ -62,13 +62,12 @@ package WsjtRustRankingRequirements {
     requirement <'CL-097-15'> 'How long an OtherStation halted or given up waits' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* For class 3 of 'FR-064' ranking MUST count the time since an OtherStation was halted
-             or given up as a RetryPause, from the newest period known when HaltQSO ends its QSO or
-             the QSO gives it up at the CallLimit ('CL-010-45'), on the QSO's band and in its
-             OperatingMode. The RetryPause ends when that time is over or a new QSO with that
-             station begins. An unknown band matches only an unknown band.
+             or given up as a RetryPause, from the newest period known when HaltQSO or the giving
+             up at the CallLimit ('CL-010-45') ends a QSO with it, as left says ('CL-010-46'), on
+             the QSO's band and in its OperatingMode. The RetryPause ends when that time is over or
+             a new QSO with that station begins. An unknown band matches only an unknown band.
              No other end of a QSO starts one. A station left with the reason worksAnother gets
-             none: it is in class 3 only as one in a QSO with someone else, and in class 1 or 2 as
-             soon as it is free.
+             none.
              Ranking gives the running pauses with their end times in retryPauses. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -88,9 +87,9 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* For class 0 of 'FR-064' ranking MUST take the QSO's waitingCallers ('CL-010-55') into
              every RankedList, on every band, each once with the message he waits with, also where
-             that is of an earlier period, and with the resultKind callsOwnCallsign. Under the
-             Hound nobody waits, and the senders of the period's calls by 'FR-075' take their
-             place. */
+             that is of an earlier period. One of class 0 has the resultKind callsOwnCallsign, one
+             of class 7 has none. Under the Hound nobody waits, and the senders of the period's
+             calls by 'FR-075' take their place. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -107,7 +106,7 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
+    verification <'TC-042-001'> 'Each key found new, worked or confirmed' {
         subject ranking : WsjtRustRanking::Ranking;
         objective { verify 'CL-042-01'; }
     }
@@ -246,11 +245,12 @@ package WsjtRustRankingRequirements {
              ('CL-010-02') or, under the Hound, for a call by 'FR-075', whatever its class, except
              from an ignored station or the other station of the QSO. A waiting caller listed again
              does not ring again. Of the other messages of a class Auto may call ('FR-046') ranking
-             also records an OperatorAlert for each whose sender matches a wantedList entry not yet
-             worked ('CL-124-03') and for the rest, the candidates, restricting contest candidates
-             to new Multipliers and suppressing repeated candidate alerts for the same callsign and
-             band. With the selection's sound off it still records the alerts and gives rings
-             their own sound.
+             also records an OperatorAlert for each whose sender matches a wantedList entry and for
+             the rest, the candidates, restricting contest candidates to new Multipliers and
+             suppressing repeated candidate alerts for the same callsign and band. With the
+             selection's sound off it still records the alerts and gives rings their own sound.
+             A wantedList entry, a pattern too, does not count for a callsign with which the shack
+             log holds a QSO ended since the entry was added, judged as in 'CL-124-03'.
              Ranking judges each message once for alerts, using the first addressee in ranking's
              individual messages for a DXpedition. Band Activity receives the latest entries of
              this run, oldest first, losing the oldest when full. Clearing the history preserves

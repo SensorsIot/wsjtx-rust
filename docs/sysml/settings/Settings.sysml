@@ -1150,8 +1150,8 @@ package WsjtRustSettings {
         doc /* What an operating strategy or a contest sets for the rules of the ranking
                (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
                workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
-               No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
-               workedBeforeBasis: what is worked stands in 'FR-076'. */
+               No rule of the ranking uses bands, skipWorked, workedBeforeThing, workedBeforeScope
+               or workedBeforeBasis; what is worked stands in 'FR-076'. */
         attribute bands : OperatingStrategyBands[0..1] {
             doc /* Absent: every band. */
         }
@@ -1287,7 +1287,9 @@ package WsjtRustSettings {
 
     enum def QSOValueCriterion {
         doc /* The criteria of 'FR-069' under their names in the settings. Class is none of them,
-               since no selection sets its place. No rule of the ranking has snrBucket or cq. */
+               since no selection sets its place. No rule of the ranking has snrBucket, cq or
+               notWorkedBeforeDXCCEntityBand: "New DXCC on Band" ('FR-069', 'FR-071') is
+               notWorkedBeforeDXCCEntityBandOperatingMode. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;

@@ -68,10 +68,12 @@ package WsjtRustQSORequirements {
              He leaves when his answer goes on the air, when he sends 73 or a message to another
              station, a CQ being none, and at a change of band or OperatingMode.
              Once a station is given up at the CallLimit ('CL-010-45') or HaltQSO ends his QSO, no
-             message from before that end makes him wait. During the RetryPause of 'CL-097-15'
-             neither does one that asks for no other answer than his last one to the shack before
-             that end, if any. This is over earlier when he is called again and at a change of band
-             or OperatingMode. After it only a message he sends from then on can make him wait. */
+             message from before then makes him wait. For the minutes of class 3 ('FR-064') after
+             that, counted as the RetryPause of 'CL-097-15' is and also where the giving up ends no
+             QSO, neither does one that asks for no other answer than his last one to the shack
+             before then, if any. This is over earlier when he is called again and at a change of
+             band or OperatingMode. After it only a message he sends from then on can make him
+             wait. */
         require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -294,8 +296,9 @@ package WsjtRustQSORequirements {
              repeats after his ValidQSO. He is given up at it in the period that reaches it, before
              ranking gives that period's list. This ends no QSO, his record stays, and neither
              left nor QSOFinished gives anything for it.
-             Where his present message is of another class than these, the message he was called on
-             takes its place in the comparison with the other stations, where available.
+             Under a selected contest alone, where his present message is of none of the classes 0
+             to 2, the message he was called on takes its place in the comparison with the other
+             stations, where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
@@ -310,15 +313,17 @@ package WsjtRustQSORequirements {
         objective { verify 'CL-010-45'; }
     }
 
-    requirement <'CL-010-46'> 'How far a station is from being given up, and who was' {
+    requirement <'CL-010-46'>
+    'How far a station is from being given up, and who was given up or halted last'
+    {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
              what remains by the count of 'CL-010-44', in calls or, with contest, in the change
              points left up to txChanges, with staying for the contest exception. There 0 can
              still leave one change point to come ('CL-010-45').
-             After giving up, left names the station and the reason until the next accepted
-             start. */
-        @BuildStatus { build = BuildProgress::built; }
+             After giving up, and after HaltQSO has ended a QSO with a station, left names the
+             station and the reason until the next accepted start. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {

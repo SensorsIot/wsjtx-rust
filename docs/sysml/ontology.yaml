@@ -851,8 +851,7 @@ RetryPause:
   is: "The time for which an OtherStation halted or given up waits on a given band and in a given
     OperatingMode."
   for: "Other stations have a chance before another attempt."
-  limits: "The rules of the ranking say how long it lasts. It does not hold back a WaitingCaller,
-    which the station does not become by a mere repeat while it lasts."
+  limits: "The rules of the ranking say how long it lasts."
   not: [WorkedBefore]
   source: "ours"
 

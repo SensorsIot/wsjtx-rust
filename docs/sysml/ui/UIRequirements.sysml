@@ -196,7 +196,7 @@ package WsjtRustUIRequirements {
              sender's callsign as DX call with the station letter, even under Auto, without
              changing a QSO or transmission. Without a resolved sender it gives no DX call or menu.
              A double-click or double tap also sends one StationChosen for the first row hit, even
-             after a redraw or for a grey row. Its source, message number and
+             after a redraw or for a row of any class or none. Its source, message number and
              applicable DXpedition addressee identify the RankedMessage for the manual selector or,
              with Auto on, for Auto.
              The other button, or a long press the browser reports as a menu request, offers to add
@@ -318,8 +318,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-050-05'> 'The calls left, the Hound\'s limit and the QSO logged' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST show that a Hound's limit is reached and after how many more calls
-             the station called is left. The operator must be able to tell a newly logged QSO
-             from a QSO already in the log. */
+             the station called is left. Of left they name a station given up with its reason, and
+             not one that HaltQSO halted. The operator must be able to tell a newly logged QSO from
+             a QSO already in the log. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
