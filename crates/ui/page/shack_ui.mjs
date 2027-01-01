@@ -118,7 +118,7 @@ const RANKING_KEYS = Object.freeze([
   { key: "dxcc_entities", label: "DXCC entities (JSON)", kind: "json", contest: true },
   { key: "states", label: "States", kind: "inout", contest: true },
   { key: "cq_directives", label: "CQ directives", kind: "inout", contest: true },
-  { key: "order", label: "Order", kind: "list" },
+  { key: "order", label: "Order", kind: "list", contest: true },
 ]);
 const AUTO_KEYS = Object.freeze([
   { key: "leave_mode", label: "Leave", kind: "one", choices: ["calls", "contest"] },

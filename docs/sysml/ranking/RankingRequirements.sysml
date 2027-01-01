@@ -97,8 +97,8 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST judge what is new by 'FR-070' and 'FR-071' among the records that count
              ('CL-010-13'). Without the key or, on Band, without the band it claims nothing new. It
-             claims no new grid square while one of these records of that callsign lacks a grid
-             locator.
+             claims no new gridSquare or gridField while one of these records of that callsign lacks
+             a grid locator.
              It also finds for 'FR-076' whether the entity is worked and whether it is confirmed.
              What of the entity is unknown is not new and not confirmed: it allows class 4 and
              never class 5, and the reason says what is unknown, not that it was worked. */
@@ -339,6 +339,8 @@ package WsjtRustRankingRequirements {
             verify 'CL-039-40';
             verify 'CL-063-09';
             verify 'CL-055-07';
+            verify 'CL-097-03';
+            verify 'CL-042-01';
         }
     }
 

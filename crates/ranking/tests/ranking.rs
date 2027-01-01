@@ -10,13 +10,13 @@ use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving, QSOExchange, QSOExc
 use wsjt_rust_ranking::settings::{
     Continent, CountryFile, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule,
     HighlightClass, HighlightEntry, MostWantedList, MostWantedRow, OperatingMode,
-    QSOValueCriterion as Key, RegionKind, WantedEntry, WindowKind, WorkedBeforeScope,
-    WorkedBeforeThing,
+    QSOValueCriterion as Key, RegionKind, WantedEntry, WindowKind, WorkedBeforeBasis,
+    WorkedBeforeScope, WorkedBeforeThing,
 };
 use wsjt_rust_ranking::shack_log::StationLoggedLast;
 use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand, RankedList, RankedMessage,
-    RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute, StationAttribute,
+    RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute, StationAttribute, WhyText,
 };
 
 fn order(list: &RankedList) -> Vec<&str> {
@@ -1417,7 +1417,6 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
     setup.keys.order = vec![
         Key::NotWorkedBeforeDXCCEntity,
         Key::NotWorkedBeforeDXCCEntityBand,
-        Key::NotWorkedBeforeDXCCEntityBandOperatingMode,
         Key::Snr,
     ];
     let mut b = Bench::start(setup);
@@ -1447,6 +1446,318 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
     });
     let ft4 = b.period(vec![cq("JA1ABC", None).snr(2), cq("K1ABC", None).snr(-9)]);
     assert_eq!(order(&ft4), ["CQ K1ABC", "CQ JA1ABC"]);
+}
+
+/// What a criterion compares of a station: its callsign, grid locator and US state.
+type Brings = (&'static str, &'static str, Option<&'static str>);
+
+// Each criterion must prefer the station that brings what it names, or Auto calls the wrong one. What
+// was worked in FT8 alone is still needed in FT4, and what was worked counts also before it is
+// confirmed: else the operator misses a station he needs, or calls one he has worked.
+// Proves: TC-097-031
+#[test]
+fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_mode() {
+    use Key::*;
+    // Of each criterion and its "on Band": a worked station, two that differ in what it compares,
+    // of which the first brings what was worked, and a station that brings what the second does.
+    let rows: [([Key; 2], [Brings; 4]); 9] = [
+        (
+            [NotWorkedBeforeDXCCEntity, NotWorkedBeforeDXCCEntityBand],
+            [
+                ("DL1AAA", "JN47", None),
+                ("DL1BBB", "JN47", None),
+                ("HB9XYZ", "JN47", None),
+                ("HB9AAA", "JN47", None),
+            ],
+        ),
+        (
+            [NotWorkedBeforeContinent, NotWorkedBeforeContinentBand],
+            [
+                ("JA1AAA", "JN47", None),
+                ("JA1BBB", "JN47", None),
+                ("K1BBB", "JN47", None),
+                ("K1AAA", "JN47", None),
+            ],
+        ),
+        // Japan and Ogasawara: the same continent and ITU zone.
+        (
+            [NotWorkedBeforeCQZone, NotWorkedBeforeCQZoneBand],
+            [
+                ("JA1AAA", "JN47", None),
+                ("JA1BBB", "JN47", None),
+                ("JD1BBB", "JN47", None),
+                ("JD1AAA", "JN47", None),
+            ],
+        ),
+        // Japan and Korea: the same continent and CQ zone.
+        (
+            [NotWorkedBeforeItuZone, NotWorkedBeforeItuZoneBand],
+            [
+                ("JA1AAA", "JN47", None),
+                ("JA1BBB", "JN47", None),
+                ("HL1BBB", "JN47", None),
+                ("HL1AAA", "JN47", None),
+            ],
+        ),
+        (
+            [NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand],
+            [
+                ("K1AAA", "JN47", Some("MA")),
+                ("K1BBB", "JN47", Some("MA")),
+                ("K1CCC", "JN47", Some("CT")),
+                ("K1DDD", "JN47", Some("CT")),
+            ],
+        ),
+        // The first brings a new square in the worked field.
+        (
+            [NotWorkedBeforeGridField, NotWorkedBeforeGridFieldBand],
+            [
+                ("DL1AAA", "JN47", None),
+                ("DL1BBB", "JN48", None),
+                ("DL1CCC", "JO48", None),
+                ("DL1DDD", "JO47", None),
+            ],
+        ),
+        // Both in the worked field.
+        (
+            [NotWorkedBeforeGrid, NotWorkedBeforeGridBand],
+            [
+                ("DL1AAA", "JN47", None),
+                ("DL1BBB", "JN47", None),
+                ("DL1CCC", "JN48", None),
+                ("DL1DDD", "JN48", None),
+            ],
+        ),
+        (
+            [NotWorkedBeforePrefix, NotWorkedBeforePrefixBand],
+            [
+                ("DL1AAA", "JN47", None),
+                ("DL1BBB", "JN47", None),
+                ("DL2BBB", "JN47", None),
+                ("DL2AAA", "JN47", None),
+            ],
+        ),
+        (
+            [NotWorkedBeforeCallsign, NotWorkedBeforeCallsignBand],
+            [
+                ("DL1AAA", "JN47", None),
+                ("DL1AAA", "JN47", None),
+                ("DL1BBB", "JN47", None),
+                ("DL1BBB", "JN47", None),
+            ],
+        ),
+    ];
+    let worked = |(callsign, grid, state): Brings, band| {
+        let mut record = rec(callsign, Some(band), "20261213", "120000").grid(grid);
+        record.state = state.map(String::from);
+        record
+    };
+    let signals = |stations: [Brings; 2]| {
+        let mut messages = Vec::new();
+        for (callsign, grid, state) in stations {
+            messages.push(cq(callsign, Some(grid)));
+            messages.extend(state.map(|state| state_sent(callsign, state)));
+        }
+        messages
+    };
+    for ([ever, on_band], [worked_one, same, other, like_other]) in rows {
+        let [same_cq, other_cq] =
+            [same, other].map(|(callsign, grid, _)| format!("CQ {callsign} {grid}"));
+        for (order, prefers_ever, prefers_on_band) in [
+            (vec![], false, false),
+            (vec![ever], true, false),
+            (vec![on_band], true, true),
+        ] {
+            let mut setup = Setup::default();
+            setup.keys.skip_worked = Some(false);
+            // No QSO is confirmed: the filter lets everybody pass, and worked is worked.
+            setup.keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc];
+            setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
+            setup.keys.worked_before_basis = Some(WorkedBeforeBasis::NotConfirmed);
+            setup.keys.order = order.clone();
+            setup.records = vec![worked(worked_one, "20m")];
+            let mut b = Bench::start(setup);
+            let first_is = |is_other| match is_other {
+                true => [other_cq.as_str(), same_cq.as_str()],
+                false => [same_cq.as_str(), other_cq.as_str()],
+            };
+
+            let list = b.period(signals([same, other]));
+            let why = format!("{order:?}, one of them is worked on this band in this mode");
+            assert_eq!(cqs(&list), first_is(prefers_ever), "{why}");
+
+            b.log(|l| {
+                let on_40m = worked(like_other, "40m");
+                let in_ft4 = worked(like_other, "20m").ft4();
+                l.records.extend([on_40m, in_ft4]);
+            });
+            let why = format!("{order:?}, the other on another band and in FT4");
+            assert_eq!(cqs(&b.last_list()), first_is(prefers_on_band), "{why}");
+
+            b.station(StationAttribute::OperatingMode, |s| {
+                s.mode = OperatingMode::Ft4
+            });
+            let list = b.period(signals([other, same]));
+            let why = format!("{order:?}, in FT4, where the other one is worked");
+            assert_eq!(cqs(&list), first_is(!prefers_on_band), "{why}");
+        }
+    }
+}
+
+// A little more distance must not go before a good signal where the operator ranks by steps, and a
+// whole step must: else the criterion below it never counts, or the DX is missed.
+// Proves: TC-097-031
+#[test]
+fn stations_within_a_step_of_distance_are_equal_and_the_farther_step_comes_first() {
+    // Due south of JN47, a degree of latitude is 111.2 km.
+    let [km_111, km_445, km_556, km_2891, km_3002] = ["JN46", "JN43", "JN42", "JL41", "JL40"];
+    for (criterion, near, far, is_same_step) in [
+        (Key::DistanceSteps500Km, km_111, km_445, true),
+        (Key::DistanceSteps500Km, km_445, km_556, false),
+        (Key::DistanceSteps3000Km, km_556, km_2891, true),
+        (Key::DistanceSteps3000Km, km_2891, km_3002, false),
+    ] {
+        let mut setup = Setup::default();
+        setup.keys.order = vec![criterion, Key::Snr];
+        let mut b = Bench::start(setup);
+        // The farther one is the weaker and decoded later.
+        let list = b.period(vec![
+            cq("DL1AAA", Some(near)).snr(-5),
+            cq("DL1BBB", Some(far)).snr(-15),
+        ]);
+        let (near, far) = (format!("CQ DL1AAA {near}"), format!("CQ DL1BBB {far}"));
+        let expected = match is_same_step {
+            true => [near, far],
+            false => [far, near],
+        };
+        assert_eq!(order(&list), expected, "{criterion:?}");
+    }
+}
+
+// In a contest the operator calls for what the contest still lacks: a QSO in the other mode counts as
+// worked, one before the contest, without its Contest ID or on another band does not. Otherwise he
+// calls for what earns nothing, or passes over what does.
+// Proves: TC-063-015
+#[test]
+fn a_contest_with_an_order_sorts_by_it_and_counts_its_own_qsos_on_the_band_in_either_mode() {
+    use Key::*;
+    let in_contest = |(callsign, grid): (&str, &str), band, time| {
+        let mut record = rec(callsign, Some(band), T0_DATE, time).grid(grid);
+        record.contest_id = Some(CONTEST_ADIF_ID.into());
+        record
+    };
+    // A worked station, two callers of which the first brings what was worked, and a station that
+    // brings what the second does.
+    for (criterion, [worked_one, same, other, like_other]) in [
+        (
+            NotWorkedBeforeDXCCEntityBand,
+            [
+                ("DL1AAA", "JN47"),
+                ("DL1BBB", "JN47"),
+                ("F1BBB", "JN47"),
+                ("F1AAA", "JN47"),
+            ],
+        ),
+        (
+            NotWorkedBeforeGridBand,
+            [
+                ("DL1AAA", "JN47"),
+                ("DL1BBB", "JN47"),
+                ("DL1CCC", "JN48"),
+                ("DL1DDD", "JN48"),
+            ],
+        ),
+        (
+            NotWorkedBeforeGridFieldBand,
+            [
+                ("DL1AAA", "JN47"),
+                ("DL1BBB", "JN48"),
+                ("DL1CCC", "JO48"),
+                ("DL1DDD", "JO47"),
+            ],
+        ),
+        (
+            NotWorkedBeforeCallsignBand,
+            [
+                ("DL1AAA", "JN47"),
+                ("DL1AAA", "JN47"),
+                ("DL1BBB", "JN47"),
+                ("DL1BBB", "JN47"),
+            ],
+        ),
+    ] {
+        let mut selected = contest(&["20m", "40m"]);
+        // A callsign worked on 40m is then a duplicate on 20m too, where it is new.
+        selected.duplicate_qso_rule = DuplicateQSORule::PerCallsign;
+        selected.ranking_keys.order = vec![criterion];
+        let mut without_id = in_contest(like_other, "20m", "113000");
+        without_id.contest_id = None;
+        let mut b = Bench::start(Setup {
+            contest: Some(selected),
+            records: vec![
+                in_contest(worked_one, "20m", "113000"),
+                in_contest(like_other, "20m", "105959"),
+                without_id,
+            ],
+            ..Setup::default()
+        });
+        b.station(StationAttribute::OperatingMode, |s| {
+            s.mode = OperatingMode::Ft4
+        });
+        let [same_row, other_row] =
+            [same, other].map(|(callsign, grid)| format!("HB9BLA {callsign} {grid}"));
+        let signals = |snr_of_other| {
+            vec![
+                calls(same.0, same.1).snr(-10),
+                calls(other.0, other.1).snr(snr_of_other),
+            ]
+        };
+
+        let list = b.period(signals(-20));
+        let why = format!("{criterion:?}: worked before the contest or outside it is new");
+        assert_eq!(order(&list), [&other_row, &same_row], "{why}");
+
+        b.log(|l| l.records.push(in_contest(like_other, "40m", "113100")));
+        let why = format!("{criterion:?}: worked on another band is new on this one");
+        assert_eq!(order(&b.last_list()), [&other_row, &same_row], "{why}");
+
+        b.log(|l| l.records.push(in_contest(like_other, "20m", "113200")));
+        let list = b.period(signals(0));
+        let why = format!(
+            "{criterion:?}: both are worked in FT8, so neither is new in FT4, and the one decoded \
+             first stays first though he is weaker"
+        );
+        assert_eq!(order(&list), [&same_row, &other_row], "{why}");
+    }
+
+    let mut by_most_wanted = contest(&["20m"]);
+    by_most_wanted.ranking_keys.order = vec![MostWanted];
+    let mut b = Bench::start(Setup {
+        contest: Some(by_most_wanted),
+        ..Setup::default()
+    });
+    let row = |most_wanted_rank, adif_number| MostWantedRow {
+        most_wanted_rank,
+        adif_number,
+    };
+    b.settings(SettingsAttribute::MostWantedListInUse, |s| {
+        s.most_wanted = Some(MostWantedList {
+            date: T0_DATE.into(),
+            rows: vec![row(8, 339), row(2, 291)],
+        })
+    });
+    let list = b.period(vec![
+        cq("JA1ABC", Some("PM95")).snr(0),
+        cq("K1ABC", Some("FN42")),
+    ]);
+    assert_eq!(order(&list), ["CQ K1ABC FN42", "CQ JA1ABC PM95"]);
+    for (r, rank) in list.ranked_messages.iter().zip([2, 8]) {
+        let why = r.why.as_deref().unwrap_or_default();
+        assert!(
+            why.ends_with(&format!("{}{rank}", WhyText::MOST_WANTED_MARK)),
+            "the reason names what put him there: {why}"
+        );
+    }
 }
 
 // A wanted contest station must still pass the band and calling restrictions before Auto can choose it.

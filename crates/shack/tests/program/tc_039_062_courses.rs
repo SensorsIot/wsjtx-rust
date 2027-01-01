@@ -474,6 +474,68 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
     course.ends();
 }
 
+/// Else the transmitter calls a silent station longer than the operator has set, only because he has
+/// switched something on the page meanwhile.
+// Proves: TC-039-062
+#[test]
+fn a_silent_station_gets_the_calls_of_the_strategy_selected_last_whatever_is_switched_meanwhile() {
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    const CALL: &str = "JA1ABC K1ABC FN42";
+    const TEN_CALLS: &str = "DXCC all";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_selected(A, TEN_CALLS);
+    course.program.strategy_changed(A, |strategy| {
+        strategy.auto_keys.leave_mode = LeaveMode::Calls;
+        strategy.auto_keys.leave_calls = Some(10);
+    });
+    course.program.strategy_selected(A, "Default");
+    leaves_after_four_calls(&course);
+
+    let cq = [SILENT.cq("")];
+    course.hears_ranked(&SILENT);
+    course.double_clicks(&cq[0].text);
+    for left in [4, 3, 2] {
+        course.begins(CALL);
+        calls_left(&course, left);
+        course.transmission_ends();
+        course.hears_all(&cq);
+    }
+
+    // Three calls are unanswered, and the next one is on the air: the first of the seven left.
+    course.begins(CALL);
+    calls_left(&course, 1);
+    course.program.strategy_selected(A, TEN_CALLS);
+    // At once: a few steps of the clock, long before the list of his next period.
+    course.run(500);
+    calls_left(&course, 7);
+    course.sets_auto(true);
+    calls_left(&course, 7);
+    course.transmission_ends();
+    for (left, auto) in [
+        (6, Some(false)),
+        (5, Some(true)),
+        (4, None),
+        (3, None),
+        (2, None),
+        (1, None),
+    ] {
+        course.hears_all(&cq);
+        course.begins(CALL);
+        calls_left(&course, left);
+        if let Some(on) = auto {
+            course.sets_auto(on);
+            calls_left(&course, left);
+        }
+        course.transmission_ends();
+    }
+    course.hears_all(&cq);
+    course.sends_nothing(1);
+    given_up(&course, &SILENT);
+    course.ends();
+}
+
 /// The station called works W6ABC instead of answering.
 const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
 

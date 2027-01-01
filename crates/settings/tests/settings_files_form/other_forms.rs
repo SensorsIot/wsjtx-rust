@@ -6,9 +6,10 @@
 //! the kept AudioDrives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
-//! every" settings, form-9 without "Answer callers", form-10 without the ignoreList, form-11 the present
-//! form. All hold the values of `json_files(0)`, a value for each a file of its form can hold; forms 1
-//! and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
+//! every" settings, form-9 without "Answer callers", form-10 with two criteria for a new DXCCEntity on
+//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 the present form. All hold the values of
+//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
+//! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
 //! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
 //! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
@@ -89,16 +90,24 @@ const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 5;
 /// The first form that says when a waiting caller is answered with Auto off.
 const FIRST_FORM_WITH_ANSWER_CALLERS: i64 = 10;
 
+/// The first form with one name for a new DXCCEntity on the band and with every present criterion.
+const FIRST_FORM_WITH_EVERY_CRITERION: i64 = 11;
+
 /// The first form that keeps the ignoreList of a station.
-const FIRST_FORM_WITH_IGNORE_LIST: i64 = 11;
+const FIRST_FORM_WITH_IGNORE_LIST: i64 = 12;
 
 /// What the set of this form lacks.
 fn lacks_of(form: i64) -> Lacks {
-    match form {
-        ..FIRST_FORM_WITH_HIGHLIGHTS => Lacks::HighlightsToo,
-        FIRST_FORM_WITH_HIGHLIGHTS..FIRST_FORM_WITH_ANSWER_CALLERS => Lacks::AnswerCallersToo,
-        FIRST_FORM_WITH_ANSWER_CALLERS..FIRST_FORM_WITH_IGNORE_LIST => Lacks::IgnoreList,
-        FIRST_FORM_WITH_IGNORE_LIST.. => Lacks::Nothing,
+    if form < FIRST_FORM_WITH_HIGHLIGHTS {
+        Lacks::Highlights
+    } else if form < FIRST_FORM_WITH_ANSWER_CALLERS {
+        Lacks::AnswerCallers
+    } else if form < FIRST_FORM_WITH_EVERY_CRITERION {
+        Lacks::Criteria
+    } else if form < FIRST_FORM_WITH_IGNORE_LIST {
+        Lacks::IgnoreList
+    } else {
+        Lacks::Nothing
     }
 }
 
@@ -452,6 +461,62 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_with
             contests.eq(expected),
             "form {form}: the contests as he saved them"
         );
+    }
+}
+
+// The operator who ranked by a new DXCCEntity on the band must find it at its place after the update:
+// with an order that cannot be read he would lose every strategy of his own.
+// Proves: TC-022-014
+#[test]
+fn a_new_dxcc_entity_on_the_band_has_one_name_at_its_first_place_and_the_original_file_is_kept() {
+    const FORMER: &str = "not_worked_before_dxcc_entity_band_operating_mode";
+    const PRESENT: &str = "not_worked_before_dxcc_entity_band";
+    let json = |order: &[&str]| Json::Array(order.iter().map(|name| Json::text(name)).collect());
+    for form in [1, FIRST_FORM_WITH_EVERY_CRITERION - 1] {
+        for (kept, expected) in [
+            (
+                &["distance", FORMER, "snr"][..],
+                ["distance", PRESENT, "snr"],
+            ),
+            (
+                &[FORMER, "distance", PRESENT, "snr"],
+                [PRESENT, "distance", "snr"],
+            ),
+            (
+                &[PRESENT, "distance", FORMER, "snr"],
+                [PRESENT, "distance", "snr"],
+            ),
+        ] {
+            let row = format!("form {form}, order {kept:?}");
+            let set = Set::of_form(form);
+            // The operator's own "Mine 1".
+            let order = |entry: &mut Json| *entry.at(&["ranking_keys", "order"]) = json(kept);
+            with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, order);
+            let original = fs::read(set.path(OPERATING_STRATEGIES)).unwrap();
+
+            let mut bench = set.start();
+            let mut v = bench.values();
+            let mut strategies = v.operating_strategies.iter_mut();
+            let own = strategies.find(|s| s.name == "Mine 1");
+            let own = own.unwrap_or_else(|| panic!("{row}: his strategy is lost"));
+            let earlier = EARLIER_ORDER.map(criterion).to_vec();
+            let taken = std::mem::replace(&mut own.ranking_keys.order, earlier);
+            assert_eq!(taken, expected.map(criterion), "{row}");
+            // With the order of the set put back, every value is as the files hold it.
+            assert_files_taken(&v, 0, lacks_of(form));
+            let now = fs::read(set.path(OPERATING_STRATEGIES)).unwrap();
+            assert_eq!(now, original, "{row}: reading writes nothing");
+
+            assert_taken(&set.change(&mut bench, OPERATING_STRATEGIES, 4));
+            let copy = set.settings.join(set.copy_name(OPERATING_STRATEGIES, 1));
+            assert_eq!(fs::read(copy).unwrap(), original, "{row}: the original");
+            let mut written = read_json(&set.settings, OPERATING_STRATEGIES);
+            let Json::Array(strategies) = written.at(&["operating_strategies"]) else {
+                panic!("an array")
+            };
+            let order = strategies[1].at(&["ranking_keys", "order"]);
+            assert_eq!(*order, json(&expected), "{row}: as it is written");
+        }
     }
 }
 
