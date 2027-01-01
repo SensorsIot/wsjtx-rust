@@ -30,7 +30,7 @@ use wsjt_rust_settings::{
 };
 use wsjt_rust_shack::ShackLife;
 use wsjt_rust_transmit::{start_window, FindLevel};
-use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, StationAct};
+use wsjt_rust_ui::{ActAnswer, AnswerItem, ShackAct, StationAct, StationValue, StationValueName};
 
 use super::adif::{adif_records, field, AdifRecord};
 use super::program::{
@@ -576,17 +576,32 @@ impl Course {
         self.goes_to(band);
     }
 
-    /// The operator goes to another band in the same OperatingMode.
+    /// The operator goes to another band in the same OperatingMode. A refusal fails the test with its
+    /// reason.
     #[track_caller]
     pub fn goes_to(&self, band: &str) {
         let answer = self.program.choose_band(A, band);
         assert!(taken(&answer), "the band: {answer:?}");
-        self.run_until("the band and the OperatingMode", PERIOD_MS, |p| {
+        let is_there = |p: &TestProgram| {
             let dial = p.cat.get(|c| c.dial_hz);
             p.band_of(A).as_deref() == Some(band)
                 && p.operating_mode(A) == Some(self.mode)
                 && p.dial_shown(A) == Some(dial)
+        };
+        let refusal = |p: &TestProgram| match p.station_value(A, StationValueName::BandRefusal) {
+            Some(StationValue::BandRefusal(refusal)) => refusal,
+            _ => None,
+        };
+        // Until then the page may still show the refusal of an earlier choice.
+        let judged_ms = self.now() + 5 * STEP_MS;
+        self.run_until("the band and the OperatingMode", PERIOD_MS, |p| {
+            is_there(p) || (p.clock.now() >= judged_ms && refusal(p).is_some())
         });
+        let refused = refusal(&self.program);
+        assert!(
+            is_there(&self.program),
+            "the change to {band} is refused: {refused:?}"
+        );
     }
 
     /// The operator gives the band this output power, and the page shows it at once.

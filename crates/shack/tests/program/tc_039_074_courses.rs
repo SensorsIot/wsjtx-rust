@@ -9,7 +9,7 @@ use wsjt_rust_shack::UiChange;
 use wsjt_rust_ui::StationItem;
 
 use crate::common::course::{Course, Other};
-use crate::common::program::{period_ms, TestProgram};
+use crate::common::program::{period_ms, TestProgram, STEP_MS};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
 
@@ -135,4 +135,6 @@ fn auto_answers(course: &mut Course, caller: &Other) {
     course.sends(&format!("{} K1ABC {report}", caller.callsign));
     course.sets_auto(false);
     course.halts_qso();
+    // The radio controller takes the release of the transmitter within a step; before, a band is refused.
+    course.run(STEP_MS);
 }
