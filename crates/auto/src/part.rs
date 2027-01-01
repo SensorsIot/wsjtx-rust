@@ -11,7 +11,7 @@ use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive::PeriodParity;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
-use crate::periods::{opposite, parity};
+use crate::periods::parity;
 use crate::port::{AutoStart, AutoStartReason, WaitReason};
 use crate::ranked::{another_caller, is_caller, signals_of, to_call};
 use crate::seams::{
@@ -620,6 +620,14 @@ impl Mover<'_> {
         });
         self.transmit.set_tx_offset(SetTxOffset { frequency_hz });
         true
+    }
+}
+
+/// The other parity.
+fn opposite(parity: PeriodParity) -> PeriodParity {
+    match parity {
+        PeriodParity::Even => PeriodParity::Odd,
+        PeriodParity::Odd => PeriodParity::Even,
     }
 }
 
