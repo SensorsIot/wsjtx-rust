@@ -6,7 +6,7 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* When switched on, Auto MUST begin the CQ wait from its start, without a CQ pause
              ('CL-097-08', 'CL-097-11'), and leave any QSO or CQ in progress alone. For its moves
-             by 'CL-097-05' it goes on with the unanswered calls already made to the QSO's station,
+             by 'CL-097-05' it goes on with the UnansweredCalls already made to the QSO's station,
              as if it had been on for all of them.
              It gives only CallStation and StartCQ over startPort, never HaltQSO. The QSO judges
              each RankedList before Auto acts on the QSO's state and counts. */
