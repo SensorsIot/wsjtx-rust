@@ -30,7 +30,7 @@ use wsjt_rust_settings::LeaveMode;
 const COURSES: u64 = 2000;
 /// The calls of a CQ: so few that a course sees the last one.
 const CQ_CALLS: i64 = 3;
-/// The unanswered calls after which a station is given up.
+/// The UnansweredCalls after which a station is given up.
 const LEAVE_CALLS: i64 = 3;
 /// Longer than a course: who was halted or given up stays shut out to its end.
 const RETRY_MINUTES: i64 = 60;
@@ -133,7 +133,7 @@ enum Does {
 enum List {
     #[default]
     Missing,
-    /// It counts no unanswered call.
+    /// It counts no UnansweredCall.
     Incomplete,
     Complete,
 }
@@ -257,7 +257,7 @@ fn parts(text: &str) -> (&str, &str) {
     (to, words.nth(1).unwrap_or_default())
 }
 
-/// The signal report in what a message says, with or without its R.
+/// The SignalReport in what a message says, with or without its R.
 fn report_in(said: &str) -> Option<&str> {
     let report = said.strip_prefix('R').unwrap_or(said);
     report.starts_with(['+', '-']).then_some(report)
@@ -1158,7 +1158,7 @@ impl Play {
         period.end.map_or(Ok(()), |does| self.act(does))
     }
 
-    /// The RankedList of a period comes, by which the QSO counts its unanswered calls, sees that
+    /// The RankedList of a period comes, by which the QSO counts its UnansweredCalls, sees that
     /// he begins with another station and calls who waits after a CQ.
     fn ranked_list(
         &mut self,

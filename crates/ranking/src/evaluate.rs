@@ -397,7 +397,7 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    /// The other station is the station logged last, for the grid locator in its message
+    /// The other station is the LoggedLast station, for the grid locator in its message
     /// ('CL-010-51').
     fn is_logged_last(&self, view: &View, call: &str) -> bool {
         self.inputs
@@ -530,7 +530,7 @@ impl<'a> Evaluation<'a> {
         )
     }
 
-    /// The why of the DXCCEntity, the US-state or the CQ directive list that fails.
+    /// The why of the DXCCEntity, the US-state or the CQDirective list that fails.
     fn lists_why(
         &self,
         keys: &RankingKeys,
@@ -715,7 +715,7 @@ impl<'a> Evaluation<'a> {
     /// ('CL-124-02'). The strategy and contest check the band. A message to the shack counts by the
     /// waiting of its station alone ('CL-039-40').
     fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
-        // A QSO with the station logged last would give no entry.
+        // A QSO with the LoggedLast station would give no entry.
         if st.is_logged_last || st.withheld_why.is_some() {
             return None;
         }
@@ -1111,7 +1111,7 @@ fn below_minimum(keys: &RankingKeys, message: &DecodedMessage) -> bool {
     keys.minimum_snr_db.is_some_and(|min| message.snr_db < min)
 }
 
-/// The CQ directive list fails.
+/// The CQDirective list fails.
 fn cq_directive_fails(keys: &RankingKeys, view: &View) -> bool {
     let list = &keys.cq_directives;
     let directive = view.cq_directive.as_deref().filter(|_| view.cq);

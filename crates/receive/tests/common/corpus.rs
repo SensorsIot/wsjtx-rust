@@ -46,7 +46,7 @@ pub fn as_jt9(w: &mut World) {
     };
 }
 
-/// A recording as the slice audio of its period; what it lacks is silence.
+/// A recording as the SliceAudio of its period; what it lacks is silence.
 pub fn recording_audio(mode: OperatingMode, name: &str) -> Vec<f32> {
     let mut audio = wav_audio(&reference::recording(name));
     audio.resize(period_samples(mode), 0.0);

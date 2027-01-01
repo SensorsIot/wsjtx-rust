@@ -222,7 +222,7 @@ fn directory_change_is_taken_whatever_runs() {
     ))]));
 }
 
-/// What runs at a station and refuses a radio setting, in the order of WhatRuns.
+/// What runs at a station and refuses a change of the RadioSettings, in the order of WhatRuns.
 const WHAT_RUNS: [WhatRuns; 4] = [
     WhatRuns::Auto,
     WhatRuns::Qso,
@@ -249,7 +249,7 @@ fn runs_at(bench: &mut Bench, what: WhatRuns, stations: Vec<bool>) {
     }
 }
 
-/// A change of each radio setting to a value it does not have at the first start, and to the one
+/// A change of each of the RadioSettings to a value it does not have at the first start, and to the one
 /// it has.
 fn radio_settings() -> Vec<SettingChange> {
     vec![
@@ -391,7 +391,7 @@ fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
     ]));
 }
 
-// A saved slice count above the current offer must not block an unrelated correction.
+// A saved SliceCount above the current offer must not block an unrelated correction.
 // Proves: TC-022-001
 #[test]
 fn value_the_change_does_not_name_is_not_checked() {

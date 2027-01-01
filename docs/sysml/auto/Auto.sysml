@@ -16,7 +16,7 @@ package WsjtRustAuto {
     private import WsjtRustRanking::RankedListPort;
 
     part def Auto {
-        doc /* The station's optional source of QSO starts ('FR-032'). */
+        doc /* The station's optional source of QSOStarts ('FR-032'). */
         @ImplementedIn {
             module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
                 + "crates/auto/src/part.rs; crates/auto/src/periods.rs; "
@@ -92,7 +92,7 @@ package WsjtRustAuto {
         doc /* Why Auto calls a station or CQ. */
         @BuildStatus { build = BuildProgress::built; }
         enum chosenByOperator {
-            doc /* A double-click. */
+            doc /* A DoubleClick. */
         }
         enum callsStation {
             doc /* A waiting caller in place of the QSO's station ('CL-039-36'). */

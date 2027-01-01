@@ -223,7 +223,7 @@ impl FakeRadio {
             vox: false,
             output_power: 1.0,
             transmitting: false,
-            // Below the ALC limit, and the output power at the power target of a band at 100 %: a
+            // Below the ALC limit, and the output power at the PowerTarget of a band at 100 %: a
             // transmission moves no level.
             alc: Some(0.01),
             swr: Some(1.1),

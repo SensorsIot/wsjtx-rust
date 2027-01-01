@@ -24,11 +24,11 @@ package WsjtRustShackLogRequirements {
              it took them, from one run of the shack to the next, in the file of its callsign log
              in the settings' runDirectory (LogFile), and give its readers the records as they
              are. Every station of the shack logs to this one shack log.
-             A record kept is never changed and never removed; only a log import adds a
+             A record kept is never changed and never removed; only a LogImport adds a
              confirmation to it ('CL-010-18'), and an upload to LoTW marks it sent ('CL-010-33').
              A change of a file is made whole or not at all. A write error ends only the change it
              meets; the shack goes on, and the next change is written as ever. A contest selection
-             or contest serial that meets one holds for the run all the same, and is kept with the
+             or ContestSerial that meets one holds for the run all the same, and is kept with the
              next change written to the present callsign log.
              At the shack's start the shack log reads its files before it takes anything else; what
              comes meanwhile is taken after the read. logFileRead says how the read ended. At a
@@ -39,8 +39,8 @@ package WsjtRustShackLogRequirements {
              it is.
              An export (ExportLog via logFilePort) gives every record of the present callsign log
              as the text of an ADIF file in UTF-8, each length counting characters (ADIFFile). A
-             log import of it into an empty log of that callsign gives the same records in the same
-             order, but for records that a log import takes for one QSO ('CL-010-18'). */
+             LogImport of it into an empty log of that callsign gives the same records in the same
+             order, but for records that a LogImport takes for one QSO ('CL-010-18'). */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @DiffersFromSource {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
@@ -58,14 +58,14 @@ package WsjtRustShackLogRequirements {
              Two callsigns are the same only when all their characters are, without regard to
              letter case: HB9BLA and HB9BLA/P have two logs.
              The present callsign log gives ranking the records (workedBeforePort) and the
-             stations' QSOs the contest serial and the station logged last (completedQSOPort,
+             stations' QSOs the ContestSerial and the LoggedLast station (completedQSOPort,
              CL-010-51), and answers the exports. A run that starts with an empty callsign has none:
              no record is given, nextContestSerial is 1, an ExportLog gives a file without a record,
              and an ExportCabrillo is refused.
              A contest is selected in the present callsign log only. The contest the settings take
              up at the shack's start ('CL-063-10') counts as selected anew only where this log does
              not know that selection, so a change of the callsign and the change back go on with
-             the Cabrillo file and the contest serial of the first callsign. */
+             the Cabrillo file and the ContestSerial of the first callsign. */
         @DiffersFromSource {
             what = "WSJT-X keeps one wsjtx_log.adi for every callsign of its operator; the shack "
                 + "log keeps one for each, since LoTW takes a QSO only signed for the callsign it "
@@ -129,23 +129,23 @@ package WsjtRustShackLogRequirements {
         objective { verify 'CL-010-04'; }
     }
 
-    requirement <'CL-010-51'> 'The station logged last' {
+    requirement <'CL-010-51'> 'The LoggedLast station' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* For 'FR-057' the shack log MUST tell every station's QSO which station is logged last
-             (stationLoggedLast via completedQSOPort).
+        doc /* For 'FR-057' the shack log MUST tell every station's QSO which is the LoggedLast
+             station (stationLoggedLast via completedQSOPort).
              He is the other station of the last QSO in the present callsign log (CL-010-37): the
              record with the latest end ('qso_date_off' and 'time_off'), of several the last in the
              order of the shack log; of a record that lacks a field of its end the start counts
              ('qso_date' and 'time_on'). It counts whichever station of the shack logged the QSO,
-             also one of a log import; a QSO not logged (CL-010-04) does not count.
+             also one of a LogImport; a QSO not logged (CL-010-04) does not count.
              He is it on the effective band of that record and in the OperatingMode of its ADIF mode
              (CL-010-04), however long ago the QSO was, and until another record is the last. There
              is none while the log is empty, and none where that band is unknown or that mode is
              none of the OperatingModes.
              While a contest is selected (settingsPort.selectedContest) he is it only when the
              record was logged under the contest since its selection, by the 'contest_id' and the
-             start as 'CL-063-09' says, also where the contest's count leaves it out as a duplicate
-             QSO; under perBandGrid only for the grid locator of the record (gridLocator), and for
+             start as 'CL-063-09' says, also where the contest's count leaves it out as a
+             DuplicateQSO; under perBandGrid only for the grid locator of the record (gridLocator), and for
              every one where the record has none.
              stationLoggedLast holds for a station when it has his callsign and the band and the
              OperatingMode asked for, and, where it has a gridLocator and the message or the QSO
@@ -159,14 +159,14 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-18'> 'The shack log updated from a file' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* At a log import of another log program's ADIF file (LogImport via logFilePort) the
+        doc /* At a LogImport of another log program's ADIF file (via logFilePort) the
              shack log MUST take each QSO of the file once into the callsign log its
              'station_callsign' names, or the present one where it names none that can be read, and
              answer with what was corrected or left out (ImportResult), or refuse the file whole,
              but for the callsign logs written before a write error (ImportRefused).
              A QSO its callsign log has already adds nothing but a confirmation that log lacks; no
              confirmation is taken away.
-             A log import that comes after ShackEnds is refused (shackClosing). */
+             A LogImport that comes after ShackEnds is refused (shackClosing). */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -214,9 +214,9 @@ package WsjtRustShackLogRequirements {
         }
     }
 
-    requirement <'CL-085-03'> 'The contest serial' {
+    requirement <'CL-085-03'> 'The ContestSerial' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* The shack log MUST keep the contest serial the shack transmits next, one in each
+        doc /* The shack log MUST keep the ContestSerial the shack transmits next, one in each
              callsign log for all stations of the shack, from one run to the next, and give that of
              the present one to every station's QSO (nextContestSerial via completedQSOPort).
              At a ContestSerialSent it becomes one higher than the serial sent, unless it is higher
@@ -230,16 +230,16 @@ package WsjtRustShackLogRequirements {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
              once, when it is kept; give it again the last record of a station when the operator
-             asks with Log again in that station's controls; and give it each DX call a click in
+             asks with LogAgain in that station's controls; and give it each DXCall a click in
              Band Activity gives (externalLogPort).
              Each record goes as QSO Logged and then Logged ADIF over the externalLogMessages
              connection to each open UDPTarget that selects them.
-             No record of a log import and no QSO not logged is given.
-             Log again (LogAgain via logAgainPort) is for an external log that missed the QSO and
+             No record of a LogImport and no QSO not logged is given.
+             LogAgain (via logAgainPort) is for an external log that missed the QSO and
              adds nothing to the shack log. Its answer (LogAgainAnswer) says whether the station
              has a record kept in this run. */
         @DiffersFromSource {
-            what = "WSJT-X's Log QSO logs the QSO in progress; Log again only gives the "
+            what = "WSJT-X's Log QSO logs the QSO in progress; LogAgain only gives the "
                 + "station's last record again, since logging follows 'FR-056' ('CL-112-05').";
         }
         @BuildStatus { build = BuildProgress::built; }
@@ -297,8 +297,8 @@ package WsjtRustShackLogRequirements {
         subject shackLog : WsjtRustShackLog::ShackLog;
         doc /* The shack log MUST send each decoded message a station's band picture gives it
              (stationDecode via stationReportsPort) once, as Decode, over the externalLogMessages
-             connection to each open UDPTarget that selects Decode, and never again: not at Log
-             again and not to a link that opens later.
+             connection to each open UDPTarget that selects Decode, and never again: not at
+             LogAgain and not to a link that opens later.
              A message that comes so soon after the station's DecodesCleared that it can be of the
              band before is not sent. */
         @BuildStatus { build = BuildProgress::built; }

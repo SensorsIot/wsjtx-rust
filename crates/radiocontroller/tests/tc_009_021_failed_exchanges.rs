@@ -1,4 +1,4 @@
-//! TC-009-021: which failed exchanges leave the radio link and which end it ('CL-008-06', 'CL-008-17').
+//! TC-009-021: which failed exchanges leave the RadioLink and which end it ('CL-008-06', 'CL-008-17').
 
 mod common;
 

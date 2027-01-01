@@ -192,7 +192,7 @@ fn in_an_answered_qso_the_station_double_clicked_last_is_called_next_and_the_one
 }
 
 /// A 73 says that he is done with us. A call would only disturb him, and the QSO that runs must not
-/// be lost by the wrong double-click; the operator is told why nothing happens.
+/// be lost by the wrong DoubleClick; the operator is told why nothing happens.
 // Proves: TC-039-063
 #[test]
 fn a_double_click_on_a_station_that_said_73_is_refused_with_the_reason_and_the_running_qso_goes_on()
@@ -241,7 +241,7 @@ fn a_station_chosen_that_never_answers_is_left_by_the_leave_mode_and_then_the_to
 }
 
 /// A station that hears nothing must not transmit. The operator is told at once, and no call goes out
-/// by itself long after his double-click.
+/// by itself long after his DoubleClick.
 // Proves: TC-039-063
 #[test]
 fn a_double_click_while_receive_is_not_ready_is_refused_and_not_made_up_for_once_it_is_ready() {

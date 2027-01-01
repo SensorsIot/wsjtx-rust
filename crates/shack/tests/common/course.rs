@@ -7,7 +7,7 @@
 //! - A tone that a halt or a fault ends (`cut_now`, `cut_within`) ends at once, and nothing is sent
 //!   after an emergency halt until the operator starts it.
 //! - A Tune tone sounds only where the test has the operator tune (`tunes_until`), from the key on
-//!   until he switches it off, or where he has the audio drive found (`finds_level`), until the
+//!   until he switches it off, or where he has the AudioDrive found (`finds_level`), until the
 //!   finding ends.
 //! - A radio that gives no answer when the tone ends stays keyed; the next link releases it
 //!   ('CL-008-09').
@@ -113,7 +113,7 @@ impl Span {
 /// and one attempt ('CL-008-04').
 const LINKED_WITHIN_MS: i64 = link_times::MAX_RETRY_SECONDS * 1000 + link_times::CONNECT_MAX_MS;
 
-/// Longer than a finding takes that goes up by every step of the audio drive.
+/// Longer than a finding takes that goes up by every step of the AudioDrive.
 const FOUND_WITHIN_MS: i64 = 4 * PERIOD_MS;
 
 pub struct Course {
@@ -125,7 +125,7 @@ pub struct Course {
     ahead_ms: i64,
     /// Each time the operator had the Tune on.
     tunes: Vec<Span>,
-    /// Each time the operator had the audio drive found.
+    /// Each time the operator had the AudioDrive found.
     findings: Vec<Span>,
     /// Each time the radio gave no answer over CAT.
     silences: Vec<Span>,
@@ -336,7 +336,7 @@ impl Course {
         self.halted = false;
     }
 
-    /// The answer to a double-click that may be refused.
+    /// The answer to a DoubleClick that may be refused.
     #[track_caller]
     pub fn double_click_answer(&self, content: &str) -> ActAnswer {
         let ranked = self.program.ranked(A, content);
@@ -344,7 +344,7 @@ impl Course {
         self.program.double_click(A, ranked)
     }
 
-    /// The double-click on the last message of this content is refused, and the page is told why.
+    /// The DoubleClick on the last message of this content is refused, and the page is told why.
     #[track_caller]
     pub fn double_click_refused(&self, content: &str, reason: StartRefusal) {
         let answer = self.double_click_answer(content);
@@ -544,7 +544,7 @@ impl Course {
         });
     }
 
-    /// The operator has the audio drive of the band found ("Set level"), and the clock goes on until
+    /// The operator has the AudioDrive of the band found ("Set level"), and the clock goes on until
     /// the finding has ended by itself, its tone with it; how it ended, as the page shows it.
     #[track_caller]
     pub fn finds_level(&mut self) -> Option<LevelResult> {
@@ -604,7 +604,7 @@ impl Course {
         );
     }
 
-    /// The operator gives the band this output power, and the page shows it at once.
+    /// The operator gives the band this OutputPower, and the page shows it at once.
     #[track_caller]
     pub fn sets_power(&self, band: &str, power_pct: i64) {
         let set = SetTxPower {
@@ -618,7 +618,7 @@ impl Course {
         });
     }
 
-    /// The radio has this output power, on Hamlib's scale, within this many ms.
+    /// The radio has this OutputPower, on Hamlib's scale, within this many ms.
     #[track_caller]
     pub fn power_at_the_radio(&self, power: f64, within_ms: i64) {
         self.run_until("the output power at the radio", within_ms, |p| {
@@ -912,7 +912,7 @@ impl Drop for Course {
     }
 }
 
-/// A contest with a contest serial and Multipliers, which no shipped one has.
+/// A contest with a ContestSerial and Multipliers, which no shipped one has.
 pub fn contest_with_serial() -> Contest {
     let shipped = contest_table().swap_remove(0);
     let mut contest = Contest {

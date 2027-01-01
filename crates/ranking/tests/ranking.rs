@@ -465,7 +465,7 @@ fn a_station_left_for_another_has_no_rank_while_it_works_several_at_once_and_one
     }
 }
 
-// The station logged last must not be called on its CQ, or Auto works it again and again; but one
+// The LoggedLast station must not be called on its CQ, or Auto works it again and again; but one
 // who waits for an answer gets it, and leaves the top as soon as he has it.
 // Proves: TC-097-032
 #[test]
@@ -518,7 +518,7 @@ fn who_waits_has_a_rank_though_logged_last_until_he_is_answered_and_no_other_mes
     assert_eq!(hound.ranked_messages[2].rank, None);
 }
 
-/// This station as the one logged last, on the band and in the mode the bench starts in.
+/// This station as the LoggedLast one, on the band and in the mode the bench starts in.
 fn logged_last(callsign: &str) -> StationLoggedLast {
     StationLoggedLast {
         callsign: callsign.into(),
@@ -761,7 +761,7 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_wanted_list_and_skip_wo
         (Some(0), Some(Kind::Wanted), Some("wanted (DL1ABC)"))
     );
 
-    // The station logged last is it on the band of that QSO alone.
+    // The LoggedLast station is it on the band of that QSO alone.
     b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     b.period(vec![cq("K1ABC", Some("FN42"))]);
     assert_eq!(shown(&b, K1ABC), green, "not worked on 40m");

@@ -1,4 +1,4 @@
-//! The samples of the slice audio and the periods of the OperatingModes on the shack time
+//! The samples of the SliceAudio and the periods of the OperatingModes on the shack time
 //! ('CL-007-01').
 
 use crate::neighbours::{ClockCorrectionMs, OperatingMode, PeriodParity};
@@ -11,7 +11,7 @@ pub const SAMPLES_PER_MS: i64 = 12;
 pub struct SampleTime(pub i64);
 
 impl SampleTime {
-    /// The shack time of a sample the slice audio gives at a time of the PC clock.
+    /// The shack time of a sample the SliceAudio gives at a time of the PC clock.
     pub fn new(pc_time_ms: f64, correction: ClockCorrectionMs) -> Self {
         // A time of this size is told to 0.003 samples, so that a sum of them may lie as much
         // below the sample it means.

@@ -546,7 +546,7 @@ fn in_rogers_under(activity: Activity, exchange: Option<&str>, his: DecodedMessa
     b
 }
 
-// Our RR73 after a grid exchange must log the QSO even though no signal report was due.
+// Our RR73 after a grid exchange must log the QSO even though no SignalReport was due.
 // Proves: TC-007-010
 #[test]
 fn the_tx4_completes_a_qso_whose_exchange_is_the_grid_locator() {

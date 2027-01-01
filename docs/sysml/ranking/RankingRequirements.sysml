@@ -18,7 +18,7 @@ package WsjtRustRankingRequirements {
              'CL-039-39' gives it none, it is the station's own or, outside the Hound, it is a
              DXpedition message or its sender has a callsign the QSO cannot call under the
              activity in force. A station whose rank 'CL-097-15' withholds is not eligible, nor,
-             except as 'CL-039-40' says, is the station logged last ('CL-010-51'), even with
+             except as 'CL-039-40' says, is the LoggedLast station ('CL-010-51'), even with
              skipWorked off.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
@@ -110,7 +110,7 @@ package WsjtRustRankingRequirements {
              Among themselves they stand in the order of 'CL-124-02' and then of 'CL-097-03' or,
              under a contest, of 'CL-063-04'. Whatever makes the selection leave a station out,
              such as a filter, the minimum SNR, that he was worked before, the bands of a contest
-             or a duplicate QSO, and being the station logged last leave out no caller, and that
+             or a DuplicateQSO, and being the LoggedLast station leave out no caller, and that
              order alone gives his place.
              Any other message to the shack has no rank. Under the Hound nobody waits, and the
              eligible messages of the period to the shack other than RR73 and 73 form this group;
@@ -134,7 +134,7 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-039-39'> 'A CQ is for the station unless it names somebody else' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST take a CQ as for the station unless its CQ directive names somebody
+        doc /* Ranking MUST take a CQ as for the station unless its CQDirective names somebody
              else, and give a CQ that is not for the station no rank.
              Somebody else is another continent or country than the shack's own; DX, unless both
              continents are known and differ; the participants of a contest that is not selected;
@@ -250,8 +250,8 @@ package WsjtRustRankingRequirements {
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* On a change of records or of the wanted list, ranking MUST report each exact entry
-             worked as in 'CL-124-02' to settings by WantedWorked, including QSOs from a log
-             import. It reports no pattern and the initial read of the log is no change. */
+             worked as in 'CL-124-02' to settings by WantedWorked, including QSOs from a
+             LogImport. It reports no pattern and the initial read of the log is no change. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -292,7 +292,7 @@ package WsjtRustRankingRequirements {
         doc /* Under a contest ranking MUST give the ContestTally from the shared shack log for the
              selected Contest ID and QSOs starting at or after contestSelectedAt, counting none
              without a usable selection time. It counts qualifying bands and modes by the
-             contest's duplicate QSO, Multiplier and points rules. Records with an unknown band or
+             contest's DuplicateQSO, Multiplier and points rules. Records with an unknown band or
              unreadable start do not count, and points that require an unknown distance contribute
              zero. */
         @BuildStatus { build = BuildProgress::built; }
@@ -301,10 +301,10 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'A contest\'s stations ranked by what they are worth' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under a contest ranking MUST rank, beside the group of 'CL-039-40', eligible
-             ('CL-039-02') messages only on the contest's bands: wanted ones even for a duplicate
-             QSO, other candidates only when they pass the contest's filters and are no duplicate.
-             The reason gives the exclusion or the grounds for the rank, and only the grounds can
-             be empty.
+             ('CL-039-02') messages only on the contest's bands: wanted ones even for a
+             DuplicateQSO, other candidates only when they pass the contest's filters and are no
+             duplicate. The reason gives the exclusion or the grounds for the rank, and only the
+             grounds can be empty.
              Among the wanted stations and among the other candidates a new Multiplier comes
              first, then more points, stronger SNR and lower messageNumber, as the QSO also
              compares them. Missing contest facts count as no new Multiplier and missing points as
@@ -330,7 +330,7 @@ package WsjtRustRankingRequirements {
         }
     }
 
-    verification <'TC-097-032'> 'A waiting caller, the retry pause and the station logged last' {
+    verification <'TC-097-032'> 'A waiting caller, the retry pause and the LoggedLast station' {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
             verify 'CL-039-40';
@@ -361,7 +361,7 @@ package WsjtRustRankingRequirements {
     }
 
     verification <'TC-063-015'>
-    'The order, score, grey and colour of a contest including duplicate QSOs'
+    'The order, score, grey and colour of a contest including DuplicateQSOs'
     {
         subject ranking : WsjtRustRanking::Ranking;
         objective {

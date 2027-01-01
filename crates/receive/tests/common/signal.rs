@@ -741,7 +741,7 @@ pub fn read_wav(path: &Path) -> Vec<i16> {
     }
 }
 
-/// The samples of a WAV file as the slice audio gives them.
+/// The samples of a WAV file as the SliceAudio gives them.
 pub fn wav_audio(path: &Path) -> Vec<f32> {
     read_wav(path)
         .into_iter()

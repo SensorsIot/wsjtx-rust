@@ -157,7 +157,7 @@ fn uuid([high, low]: [u64; 2]) -> String {
     )
 }
 
-/// The band of ADIF's enumeration Band that holds a dial frequency.
+/// The band of ADIF's enumeration Band that holds a DialFrequency.
 pub fn band(dial_hz: f64) -> Option<String> {
     BANDS
         .iter()

@@ -1,4 +1,4 @@
-//! TC-039-072 "Invented courses of double-clicks call the station chosen last or say why not".
+//! TC-039-072 "Invented courses of DoubleClicks call the station chosen last or say why not".
 //!
 //! Three stations do anything in any order, and an operator double-clicks them in both lists,
 //! switches Auto, halts, calls CQ and changes the band. After every step the rules must hold. A
@@ -7,12 +7,12 @@
 //!
 //! What the rules expect comes from the operator's acts and the messages on the air. It is held
 //! against what the parts give: the message to send, the QSO's other station and its end, and the
-//! refusal of a double-click.
+//! refusal of a DoubleClick.
 //!
 //! A list is made as ranking makes it: the callers who wait in the QSO first, here in the order in
 //! which they were decoded, then the CQs the course gives a rank. A change of band shows only as a
 //! list off the bands of the contest, without the rows of before: the QSO of this Bench stays on its
-//! dial frequency. A course with such a change runs under a contest, every other one under a strategy,
+//! DialFrequency. A course with such a change runs under a contest, every other one under a strategy,
 //! which holds on every band.
 
 use std::cell::RefCell;
@@ -38,7 +38,7 @@ const CALLS: [&str; 3] = [HIS, OTHER, "DL1AA"];
 const GRIDS: [&str; 3] = ["FN42", "EN61", "JO62"];
 /// To whom a message goes that goes to a fourth station.
 const ANOTHER: &str = "JA1XX";
-/// The unanswered calls after which `keys` lets a station be given up.
+/// The UnansweredCalls after which `keys` lets a station be given up.
 const LEAVE_CALLS: usize = 3;
 
 // The rules, as a failure prints them.
@@ -385,7 +385,7 @@ enum To {
 enum After {
     /// Something that is no choice of the operator.
     AnyEvent,
-    /// A double-click that was taken, Halt QSO or the operator's CQ.
+    /// A DoubleClick that was taken, Halt QSO or the operator's CQ.
     NewChoice,
 }
 
@@ -1190,7 +1190,7 @@ fn report(rule: &str, number: u64, times: usize) -> String {
     )
 }
 
-// The operator relies on a double-click: the shack must call nobody else in its place, and must not
+// The operator relies on a DoubleClick: the shack must call nobody else in its place, and must not
 // drop it without a word. Whatever the stations do and whether Auto is on, the station he chose last
 // is called at once, or he is told that this station has nothing left to answer.
 // Proves: TC-039-072

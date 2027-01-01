@@ -13,7 +13,7 @@
 //!   `WSJT_RUST_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at
 //!   9600); USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a
 //!   dummy load or an antenna with an SWR near 1 on it;
-//! - its USB MOD input taken from USB in the data mode, for the level finding;
+//! - its USB MOD input taken from USB in the data mode, for the LevelFinding;
 //! - no simulator: the tests that need one skip with a line `SKIPPED`.
 //!
 //! The tests of the product's Windows sound run there alone, in the suite hamlib-ic7300. The

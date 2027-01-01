@@ -1,4 +1,4 @@
-//! TC-044-034 'An output power changed during a transmission counts from the next one', on the
+//! TC-044-034 'An OutputPower changed during a transmission counts from the next one', on the
 //! assembled program with TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_settings::OperatingMode;
@@ -9,11 +9,11 @@ use crate::common::TestFolder;
 
 const CQ: &str = "CQ K1ABC FN42";
 const BAND: &str = "20m";
-/// The highest audio drive in dB at which the radio shows no ALC ('alc_of'), and the one above it.
+/// The highest AudioDrive in dB at which the radio shows no ALC ('alc_of'), and the one above it.
 const GOOD_DB: i64 = -17;
 const CEILING_DB: i64 = -16;
 
-/// The operator raises the output power while he transmits, and the radio gets it only afterwards. A
+/// The operator raises the OutputPower while he transmits, and the radio gets it only afterwards. A
 /// transmission judged by a power the radio does not have yet is driven into the ALC, and a ceiling
 /// found at the old power keeps the station weak at the new one.
 // Proves: TC-044-034
@@ -24,7 +24,7 @@ fn a_power_raised_on_the_air_is_judged_from_the_next_transmission_and_ends_the_c
     let mut course = Course::start(&start, OperatingMode::Ft4);
     course.sets_power(BAND, 10);
     course.power_at_the_radio(0.1, 5 * STEP_MS);
-    // A little less than the power target of 10 percent.
+    // A little less than the PowerTarget of 10 percent.
     course.program.cat.set(|c| {
         c.alc = Alc::FollowsTheSound;
         c.po = 0.07;

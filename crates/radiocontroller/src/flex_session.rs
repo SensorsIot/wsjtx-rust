@@ -9,7 +9,7 @@
 //! The controller needs the current client and slice reports before it decides which
 //! slices and streams to request. The production session reports RadioNotFound.
 //!
-//! The seam carries no VOX, output power, split or meters, and no audio of the transmitter: how a
+//! The seam carries no VOX, OutputPower, split or meters, and no audio of the transmitter: how a
 //! transmission reaches a FlexRadio is not stated ('CL-013-09').
 
 use wsjt_rust_settings::RadioChoice;
@@ -48,7 +48,7 @@ pub enum FlexCommand {
     /// Open receive streams for each slice of the shack without a stream. `AudioStream`
     /// comes for each before the command's end.
     OpenAudioStreams,
-    /// The dial frequency and the RadioMode of the slice, asked now. Both come as reports before
+    /// The DialFrequency and the RadioMode of the slice, asked now. Both come as reports before
     /// the command's end.
     ReadSlice(char),
     /// CatSlicePort::dialFrequencySet and radioModeSet. The part gives it only where `ReadSlice`
@@ -57,7 +57,7 @@ pub enum FlexCommand {
     TuneSlice {
         /// The slice.
         letter: char,
-        /// The dial frequency, in Hz; none leaves it as it is.
+        /// The DialFrequency, in Hz; none leaves it as it is.
         dial_frequency_hz: Option<f64>,
         /// The RadioMode.
         radio_mode: RadioMode,
@@ -129,7 +129,7 @@ pub enum FlexReport {
     DialFrequency {
         /// The slice.
         letter: char,
-        /// The dial frequency, in Hz.
+        /// The DialFrequency, in Hz.
         dial_frequency_hz: f64,
     },
     /// CatSlicePort::radioModeReported.

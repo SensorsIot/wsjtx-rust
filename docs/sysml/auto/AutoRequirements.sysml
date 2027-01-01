@@ -16,10 +16,10 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* While Auto is on, the owners MUST refuse changes to that station's band,
              OperatingMode, strategy selection, special activity, log fields and ignore list. The
-             operator and agent cannot clear its alerts, start Tune or request level finding. Auto
-             at any station blocks contest selection or end, radio settings changes and callsign
+             operator and agent cannot clear its alerts, start Tune or request LevelFinding. Auto
+             at any station blocks contest selection or end, RadioSettings changes and callsign
              changes across the shack.
-             Double-clicks go to Auto. StationUI holds back CQ and each request for an offset from
+             DoubleClicks go to Auto. StationUI holds back CQ and each request for an offset from
              the waterfall but those of 'FR-059', and receive ignores waterfall offset requests
              without a refusal item. Tx=Rx, Free, Shift-click, row selection, Halt QSO, emergency
              halt, Tune off, Auto off and the other permitted acts of 'CL-119-09' remain
@@ -39,7 +39,7 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-37'> 'The operator\'s choice passed on by Auto' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* For a double-click ('FR-044') Auto MUST give the QSO a CallStation, whatever runs,
+        doc /* For a DoubleClick ('FR-044') Auto MUST give the QSO a CallStation, whatever runs,
              while a WaitReason applies too and whether or not the station has a rank. It gives a
              refusal back to the sender as StartRefused at once and does not try the choice
              again. */
@@ -197,7 +197,7 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* For 'FR-059', only while the QSO's qsoStage is beforeRunningQSO ('CL-010-56'), Auto
              MUST use the QSO's counts and the applicable moveEvery setting to decide when to seek
-             a new Tx offset under 'CL-039-09' between unanswered calls. */
+             a new Tx offset under 'CL-039-09' between UnansweredCalls. */
         require 'CL-039-09' { in :>> auto = auto; }
         require WsjtRustQSORequirements::'CL-010-56' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }

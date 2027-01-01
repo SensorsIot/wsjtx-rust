@@ -27,7 +27,7 @@ enum Asked {
     NotHere,
     /// The serial port cannot be opened or failed.
     PortFails,
-    /// Hamlib cannot read the model's dial frequency: it is found nowhere.
+    /// Hamlib cannot read the model's DialFrequency: it is found nowhere.
     Nowhere,
 }
 
@@ -96,7 +96,7 @@ impl Core {
         !self.flex.linked && unreadable.contains(&HamlibExchange::ReadTransmitting)
     }
 
-    /// Gives the radio link log its line ('CL-008-21'). A cancelled exchange, one in work when the
+    /// Gives the RadioLinkLog its line ('CL-008-21'). A cancelled exchange, one in work when the
     /// closing began, has one only where the serial port failed. So has a reading of
     /// ASKED_BESIDE_POLLS: a radio that does not know the value would fill the log.
     fn log_failure(&mut self, asked: &HamlibExchange, ended: ExchangeFailure, cancelled: bool) {
@@ -123,7 +123,7 @@ impl Core {
     }
 
     /// The next reading of the poll in work: the one that failed last, then whether the radio
-    /// transmits, the dial frequency and the RadioMode, and the others where they are kept, once in
+    /// transmits, the DialFrequency and the RadioMode, and the others where they are kept, once in
     /// a period.
     fn next_poll_reading(&self) -> Option<HamlibExchange> {
         let cat = &self.cat;
@@ -440,7 +440,7 @@ impl Link {
     }
 
     /// Searches for the radio the settings name on the serial ports, in the order of PortSearch,
-    /// and gives its dial frequency. `kept_asked`: the kept place was just asked with the model's own
+    /// and gives its DialFrequency. `kept_asked`: the kept place was just asked with the model's own
     /// time. The port where the radio answers stays open for the link of an attempt.
     pub(super) async fn search_ports(&self, for_link: bool, kept_asked: bool) -> Option<f64> {
         self.with(|core| core.cat.found = None);
@@ -763,7 +763,7 @@ impl Link {
         }
     }
 
-    /// Reads for a check the dial frequency and the RadioMode, and the others where they are kept.
+    /// Reads for a check the DialFrequency and the RadioMode, and the others where they are kept.
     pub(super) async fn read_values(&self, by: By) -> Result<(), Stop> {
         for kept in READ_IN_POLLS {
             let is_read = self.with(|core| {
@@ -841,7 +841,7 @@ impl Link {
         }
     }
 
-    /// Sets the RadioMode and then the dial frequency of the slice. When one of them was set, both
+    /// Sets the RadioMode and then the DialFrequency of the slice. When one of them was set, both
     /// are read once more at the end.
     pub(super) async fn set_slice(&self, letter: StationLetter, by: By) -> Result<(), Stop> {
         let values: Vec<(Kept, Value)> = self.with(|core| {
@@ -962,7 +962,7 @@ impl Link {
     }
 }
 
-/// A setting that is unavailable counts as rejected for the dial frequency, split on and the shift
+/// A setting that is unavailable counts as rejected for the DialFrequency, split on and the shift
 /// before a key; any other is then not kept.
 fn must_be_set(kept: Kept, desired: Value) -> bool {
     match kept {

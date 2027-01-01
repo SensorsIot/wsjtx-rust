@@ -1,6 +1,6 @@
 //! A log file of the shack log in its runDirectory ('CL-010-23'): its records in the form an
 //! export writes them, in UTF-8 for the reason record.rs gives, after a header that holds what it
-//! keeps with them: the contest selections ('CL-010-21'), the contest serial ('CL-085-03'), the
+//! keeps with them: the contest selections ('CL-010-21'), the ContestSerial ('CL-085-03'), the
 //! records TQSL could not sign and why the last upload to LoTW failed ('CL-010-33').
 //!
 //! Every change writes the whole file anew, in one step (StoreSeam), in the present form. A file of
@@ -18,14 +18,14 @@ use crate::record::{self, field, ADIF_VERSION, PROGRAM_ID};
 /// The first line of the kept file.
 const FIRST_LINE: &str = "wsjt-rust shack log\n";
 
-/// The present form number of LogFile. A form that differs from the one before it gets its
+/// The present FormNumber of LogFile. A form that differs from the one before it gets its
 /// conversion in `parse`.
 ///
 /// Form 3 is form 4 without the records TQSL could not sign, and its upload can also have failed
 /// by EARLIER_CAUSE. Form 2 is form 3 in one file for every callsign. Form 1 is form 2 without the
-/// form number.
+/// FormNumber.
 const FORM_NUMBER: i64 = 4;
-/// The form of a file without a form number.
+/// The form of a file without a FormNumber.
 const FIRST_FORM_NUMBER: i64 = 1;
 
 const FORM: &str = "app_wsjtrust_form_number";
@@ -60,7 +60,7 @@ pub(crate) struct UploadFailure {
 pub(crate) struct Kept {
     pub(crate) records: Vec<ShackLogRecord>,
     pub(crate) selections: Vec<ContestSelection>,
-    /// The contest serial next under this callsign; absent in a file that keeps none.
+    /// The ContestSerial next under this callsign; absent in a file that keeps none.
     pub(crate) next_contest_serial: Option<i64>,
     /// The mark not signed: the 'app_wsjtrust_contact_id' of each record that TQSL left out when it
     /// was last to sign it. It is no field of a record, so that no export and no external log gets
@@ -135,7 +135,7 @@ pub(crate) fn render(kept: &Kept) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct KeptInForm {
     pub(crate) kept: Kept,
-    /// Its form number where that is an earlier one than the present.
+    /// Its FormNumber where that is an earlier one than the present.
     pub(crate) earlier_form: Option<i64>,
 }
 
@@ -170,7 +170,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<KeptInForm> {
     })
 }
 
-/// The form number a header says; absent where it says none this version knows.
+/// The FormNumber a header says; absent where it says none this version knows.
 fn form_number(header: &[(String, String)]) -> Option<i64> {
     let mut numbers = header.iter().filter(|(name, _)| name == FORM);
     let form = match numbers.next() {

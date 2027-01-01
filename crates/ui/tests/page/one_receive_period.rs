@@ -72,7 +72,7 @@ fn assert_all_shown(page: &mut Page, messages: &[&str], transmitted: usize) {
     );
 }
 
-/// The messages whose stations the double-clicks so far asked to call.
+/// The messages whose stations the DoubleClicks so far asked to call.
 fn called(page: &mut Page) -> Vec<u32> {
     let posts = page.posts();
     let chosen = posts.iter().filter(|post| post.name == "station_chosen");
@@ -292,7 +292,7 @@ fn the_last_caller_who_leaves_the_period_shown_stands_among_those_without_a_rank
     assert_eq!(shown[0], all[1], "the row with a rank stands above his");
 }
 
-// After receive began anew two rows can have the same message number: the double-click must call the
+// After receive began anew two rows can have the same message number: the DoubleClick must call the
 // station of the row clicked, not the other one.
 // Proves: TC-010-044
 #[test]

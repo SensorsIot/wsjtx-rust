@@ -158,7 +158,7 @@ pub fn record_of(q: &CompletedQSO) -> ShackLogRecord {
     }
 }
 
-/// A record with only the fields a log import needs and the id given.
+/// A record with only the fields a LogImport needs and the id given.
 pub fn bare_record(call: &str, date: &str, time: &str, id: &str) -> ShackLogRecord {
     ShackLogRecord {
         call: call.into(),
@@ -443,7 +443,7 @@ pub const OTHER_FIELDS: [(&str, &str); 36] = [
     ),
 ];
 
-/// The present form number of the shack log's files, the highest of tests/forms/.
+/// The present FormNumber of the shack log's files, the highest of tests/forms/.
 pub const PRESENT_FORM: i64 = 4;
 
 /// The text of a log file of the present form as the files of tests/forms/ have it, with these

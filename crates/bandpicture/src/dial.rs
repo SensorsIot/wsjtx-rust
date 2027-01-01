@@ -1,4 +1,4 @@
-//! BandPicture::periodDialFrequency, and whether the station's dial frequency holds for a decoded
+//! BandPicture::periodDialFrequency, and whether the station's DialFrequency holds for a decoded
 //! message ('CL-039-28').
 
 use crate::limits::reception_report_limits::{
@@ -10,21 +10,21 @@ use crate::seams::{MonotonicMs, ShackTimeReading};
 #[derive(Default)]
 pub(crate) struct Dial {
     present_hz: Option<f64>,
-    /// The last dial frequency of the station.
+    /// The last DialFrequency of the station.
     last_hz: Option<f64>,
     /// The shack time of its last change.
     changed_seconds: i64,
     period_dial_frequency_hz: Option<f64>,
-    /// The moments at which the period's dial frequency takes the last one.
+    /// The moments at which the period's DialFrequency takes the last one.
     takes: Vec<MonotonicMs>,
-    /// The period's dial frequency when the last decoder run was made.
+    /// The period's DialFrequency when the last DecoderRun was made.
     run_hz: Option<f64>,
-    /// The dial frequency was that one at each decoded message of the run.
+    /// The DialFrequency was that one at each decoded message of the run.
     run_held: bool,
 }
 
 impl Dial {
-    /// Takes the period's dial frequency on to `now`; called before anything else of `now`.
+    /// Takes the period's DialFrequency on to `now`; called before anything else of `now`.
     pub(crate) fn advance(&mut self, now: MonotonicMs) {
         let waiting = self.takes.len();
         self.takes.retain(|&moment| moment > now);
@@ -60,8 +60,8 @@ impl Dial {
         self.run_held = true;
     }
 
-    /// The dial frequency that holds for the decoded message that comes now; called for every
-    /// decoded message, as one that finds another dial frequency ends it for the whole run.
+    /// The DialFrequency that holds for the decoded message that comes now; called for every
+    /// decoded message, as one that finds another DialFrequency ends it for the whole run.
     pub(crate) fn holds_for_message(
         &mut self,
         operating_mode: OperatingMode,

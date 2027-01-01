@@ -74,7 +74,7 @@ const NEVER_HELD = "[data-act=emergency_halt_request], [data-control=section], [
 /** The values of Settings' tab files that one request gives whole ('CL-073-01'). */
 const WHOLE_VALUES = Object.freeze(["cabrillo_header", "udp_targets", "lotw_station_locations"]);
 
-/** The entries of a log import that are laid out together, and about how high one of them is. */
+/** The entries of a LogImport that are laid out together, and about how high one of them is. */
 const FAULTS_IN_A_BLOCK = 500;
 const FAULT_LINE_PX = 18;
 

@@ -1,5 +1,5 @@
-//! The app windows of Edge on the desktop of the user who runs the program, and the file with the
-//! place of the main window ('CL-103-01', 'CL-103-02').
+//! The AppWindows of Edge on the desktop of the user who runs the program, and the file with the
+//! place of the MainWindow ('CL-103-01', 'CL-103-02').
 //!
 //! A window is known by its title alone, which the BrowserPage gives it (crates/ui/page/page.mjs,
 //! `windowTitle`). Edge shows that title as it is only in a window without tabs: in one with tabs
@@ -44,9 +44,9 @@ use crate::operator_link::{
 /// where that does not start, and by the windows of the desktop on which the program runs.
 pub struct OperatingSystemAppWindow {
     start_program: Box<dyn StartProgramSeam>,
-    /// Open while a main window is asked for: the event exists as long as a process has it open.
+    /// Open while a MainWindow is asked for: the event exists as long as a process has it open.
     asking: Option<OwnedHandle>,
-    /// The main windows at the last look: one that loads its page again is one all the while.
+    /// The MainWindows at the last look: one that loads its page again is one all the while.
     mains: Vec<AppWindowId>,
 }
 
@@ -229,7 +229,7 @@ fn arranged_place(window: AppWindowId) -> Option<RECT> {
     }
 }
 
-/// The name of the event by which the starts of one user's desktop know that a main window is asked
+/// The name of the event by which the starts of one user's desktop know that a MainWindow is asked
 /// for: `Local\` is the session of the user alone.
 fn asking_name(origin: &str) -> Vec<u16> {
     let name = format!(r"Local\wsjt-rust-main-window-asked-for {origin}");
@@ -256,7 +256,7 @@ enum Kind {
     Unloaded,
 }
 
-/// What a window of this title is to the shack of the origin; none, where it is no app window of it.
+/// What a window of this title is to the shack of the origin; none, where it is no AppWindow of it.
 fn kind_of(title: &str, origin: &str) -> Option<Kind> {
     let connected = format!("wsjt-rust \u{b7} {origin}");
     let not_connected = format!("wsjt-rust \u{b7} No link \u{b7} {origin}");
@@ -275,7 +275,7 @@ fn kind_of(title: &str, origin: &str) -> Option<Kind> {
     }
 }
 
-/// Whether it is what Edge writes over an app window before its page is there (`<host>_/`) or where
+/// Whether it is what Edge writes over an AppWindow before its page is there (`<host>_/`) or where
 /// it cannot be had (`<host>`), or the title of index.html before its scripts run.
 fn is_unloaded(title: &str, origin: &str) -> bool {
     let authority = origin.split_once("://").map_or(origin, |(_, rest)| rest);
@@ -339,7 +339,7 @@ fn is_of_edge(window: AppWindowId) -> bool {
             .is_some_and(|name| name.eq_ignore_ascii_case("msedge.exe"))
 }
 
-/// The file with the place of the main window in the dataDirectory: `left top right bottom` and
+/// The file with the place of the MainWindow in the dataDirectory: `left top right bottom` and
 /// `normal` or `maximised` on one line. It is written on a thread of its own, so that no slow disk
 /// holds the shack.
 pub(crate) struct PlaceFile {

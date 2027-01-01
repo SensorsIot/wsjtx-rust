@@ -42,7 +42,7 @@ pub struct SliceAudioValues {
 /// The ends of SliceTwin::sliceAudioPort at the receive of the station `letter`.
 pub trait ReceiveSeam {
     /// A change of the attributes of SliceAudioPort. It comes in order with the audio blocks, so
-    /// that a block is of the dial frequency given before it.
+    /// that a block is of the DialFrequency given before it.
     fn slice_audio_changed(&mut self, letter: StationLetter, values: SliceAudioValues);
     fn audio_block(&mut self, letter: StationLetter, audio_block: AudioBlock);
 }
@@ -64,7 +64,7 @@ pub trait SettingsSeam {
     fn save_shack(&mut self, save_shack: SaveShack);
 }
 
-/// One line of the radio link log: a CAT exchange that failed ('CL-008-21').
+/// One line of the RadioLinkLog: a CAT exchange that failed ('CL-008-21').
 #[derive(Debug, Clone, PartialEq)]
 pub struct RadioLinkLine {
     /// SliceTwinTimePort::timeOfDayMs when it had failed.
