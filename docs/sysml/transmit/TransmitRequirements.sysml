@@ -61,7 +61,7 @@ package WsjtRustTransmitRequirements {
         require 'CL-009-02' { in :>> transmit = transmit; }
         require 'CL-009-10' { in :>> transmit = transmit; }
         require 'CL-009-01' { in :>> transmit = transmit; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {

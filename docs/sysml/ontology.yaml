@@ -1066,14 +1066,6 @@ activityInForce:
     the activity."
   source: "ours"
 
-holdTx:
-  group: value
-  is: "The operator's setting Hold Tx."
-  for: "The setting has one name in the settings and on the display."
-  limits: "No rule of the QSO uses it."
-  also: Hold Tx
-  source: "WSJT-X (Hold Tx Freq)"
-
 busyWith:
   group: value
   is: "The callsign of the station the other party is working in a different QSO."

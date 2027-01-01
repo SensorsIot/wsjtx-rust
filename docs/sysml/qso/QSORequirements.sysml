@@ -96,8 +96,8 @@ package WsjtRustQSORequirements {
              on, a free text of two or more words including 73 or RR73 near the Rx or Tx offset
              can count as his 73.
              For receive, aPrioriContext.step runs from 1 for Tx1 through 5 for Tx5 and is 0 for
-             CQ and outside a QSO. The QSO gives startPort the latest received signal report or
-             QSO exchange and the band picture the last one sent.
+             CQ and outside a QSO. The QSO gives the band picture the last signal report or QSO
+             exchange sent.
              The course of a QSO is the same in every OperatingMode, which differ only in their
              OperatingModeProperties. */
         require 'CL-085-02' { in :>> qso = qso; }
@@ -459,7 +459,7 @@ package WsjtRustQSORequirements {
              which moves neither offset. The Hound uses odd parity, and its Tx offset stands in
              'CL-024-04'. */
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-47'> 'The Tx offset choice among the free places' {
@@ -468,13 +468,12 @@ package WsjtRustQSORequirements {
              signal and each supplied signal. Each signal extends from its offset up by the signal
              width of the OperatingMode (signalWidthHz). A move must also avoid overlap with the
              current signal. With no candidate it gives no choice.
-             The choice favours offsets clear of decoded stations and normally uses the quietest
-             preferred offset. A choice by nearness, including one without measured levels, gives
-             no level.
+             The choice favours offsets clear of decoded stations and uses the quietest preferred
+             offset.
              A Tx offset is in a FreeSlot when its whole signal lies inside one FreeSlot of
              freeSlotStatus. Free ('CL-010-35') and Auto's moves ('CL-039-09') also require a
              chosen offset that is in one. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-35'> 'The Tx offset moved to the quietest free slot' {
@@ -501,11 +500,11 @@ package WsjtRustQSORequirements {
              that lasts as it is. MoveToRxOffset leaves the Rx offset, parity, QSO and Auto
              unchanged. The QSO takes each MoveToRxOffset and MoveToFreeSlot to its end before
              the next of either. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-056'>
-    'The Rx offset follows the station, and Tx=Rx does the same by hand and with Auto'
+    'The Rx offset follows the station, and the Tx offset moves only as the rules say, by hand and with Auto'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
@@ -513,7 +512,11 @@ package WsjtRustQSORequirements {
             verify 'CL-010-53' { subject :>> qso = station.qso; }
             verify 'CL-010-11' { subject :>> qso = station.qso; }
             verify 'CL-024-04' { subject :>> qso = station.qso; }
+            verify 'CL-010-35' { subject :>> qso = station.qso; }
             verify WsjtRustAutoRequirements::'CL-039-09' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-097-05' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-097-13' { subject :>> auto = station.auto; }
+            verify WsjtRustAutoRequirements::'CL-039-35' { subject :>> auto = station.auto; }
             verify WsjtRustTransmitRequirements::'CL-009-03' {
                 subject :>> transmit = station.transmit; }
         }

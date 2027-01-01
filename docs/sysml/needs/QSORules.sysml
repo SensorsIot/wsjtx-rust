@@ -200,7 +200,7 @@ package WsjtRustQSORules {
             in :>> waterfall = shack.stations.ui.waterfall; }
         require WsjtRustTransmitRequirements::'CL-009-03' {
             in :>> transmit = shack.stations.transmit; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-060'> 'Special cases: the contest' {

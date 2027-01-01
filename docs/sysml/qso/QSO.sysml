@@ -94,12 +94,10 @@ package WsjtRustQSO {
         bind startPort.qsoActive = qsoInProgress;
         bind startPort.txOffsetKept = txOffsetKept;
         bind startPort.otherCallsign = aPrioriContext.otherCallsign;
-        bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
         bind startPort.qsoCounts = qsoCounts;
 
         ref part otherStation : OtherStation[0..1];
         attribute qsoExchangeSent : QSOExchange[0..1];
-        attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
         attribute nextMessage : String[0..1] {
             doc /* The message the QSO will send next, for the controls and the station status:
@@ -188,8 +186,8 @@ package WsjtRustQSO {
     port def StartPort {
         doc /* Written from the side of a part that gives the QSO its starts: the start goes out;
                whether the QSO is active, whether the operator's Tx offset is kept, its other
-               station, his QSO exchange, the counts of the QSO, the refusal of a start and the
-               QSO's end come back. The QSO uses the conjugate. */
+               station, the counts of the QSO, the refusal of a start and the QSO's end come back.
+               The QSO uses the conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
@@ -199,7 +197,6 @@ package WsjtRustQSO {
             @BuildStatus { build = BuildProgress::built; }
         }
         in attribute otherCallsign : String[0..1];
-        in attribute qsoExchangeRcvd : QSOExchange[0..1];
         in attribute qsoCounts : QSOCounts[0..1];
         in item startRefused : StartRefused {
             doc /* The start just given began nothing. */
@@ -353,9 +350,6 @@ package WsjtRustQSO {
         attribute hasProgressed : Boolean {
             doc /* The QSO has had progress since the counts began. */
         }
-        attribute lastListProgressed : Boolean {
-            doc /* The last list taken of the other station's parity brought progress. */
-        }
         attribute nothingNew : Boolean {
             doc /* His period after the newest transmission to him brought nothing new
                    ('CL-010-02'); false before that transmission. */
@@ -444,9 +438,9 @@ package WsjtRustQSO {
     }
 
     calc def TxOffsetChoice {
-        doc /* The Tx offset the choice takes by 'CL-010-47' for a call, a CQ, a move, a call from a
-               CQ or Free ('CL-010-35'); none with no candidate left. Auto's moves, those for its
-               CQ among them, and Free get none without a FreeSlot to move into. */
+        doc /* The Tx offset the choice takes by 'CL-010-47' for Free ('CL-010-35') and for Auto's
+               moves ('CL-039-09'), those for its CQ among them; none without a FreeSlot to move
+               into. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
@@ -454,28 +448,14 @@ package WsjtRustQSO {
             doc /* The signals of the other station, as the rule that takes the choice names them,
                    'CL-039-09' for Auto's move, 'CL-010-35' for Free; none: no clearance kept. */
         }
-        in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
         return : TxChoice[0..1];
     }
 
-    enum def ChoicePurpose {
-        doc /* What a Tx offset is chosen for. */
-        enum forCall;
-        enum forCQ;
-        enum forMove;
-        enum forCallFromCQ;
-        enum forFreeSlot {
-            doc /* The move at Free ('CL-010-35'). */
-            @BuildStatus { build = BuildProgress::built; }
-        }
-    }
-
     attribute def TxChoice {
-        doc /* A Tx offset chosen and the level of its offset; the level absent for a choice by
-               nearness. */
+        doc /* A Tx offset chosen and the measured level of its offset. */
         attribute txOffsetHz : Integer;
-        attribute levelDb : Integer[0..1];
+        attribute levelDb : Integer;
     }
 
     attribute def FreeSlotChoiceLimits {

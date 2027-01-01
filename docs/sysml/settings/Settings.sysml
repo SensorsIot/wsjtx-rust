@@ -242,7 +242,6 @@ package WsjtRustSettings {
                    ResetFrequencies ('CL-039-01'): every FT8 and every FT4 row, of every region,
                    the DXpedition rows among them. */
         }
-        attribute holdTx : Boolean default false;
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
             doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
                    WSJT-X's OTP URL. An absolute URL beginning with "http://" or "https://" and a
@@ -419,7 +418,6 @@ package WsjtRustSettings {
         bind settingsPort.contestSelectedAt = contestSelectedAt;
         bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
-        bind settingsPort.holdTx = holdTx;
         bind settingsPort.foxVerificationURL = foxVerificationURL;
         bind settingsPort.enableAP = enableAP;
         bind settingsPort.decodeDepth = decodeDepth;
@@ -486,7 +484,6 @@ package WsjtRustSettings {
         out attribute contestSelectedAt : String[0..1];
         out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
-        out attribute holdTx : Boolean;
         out attribute foxVerificationURL : String;
         out attribute enableAP : Boolean;
         out attribute decodeDepth : DecodeDepth;
@@ -601,7 +598,7 @@ package WsjtRustSettings {
                operatorCallsign, qsoComment, retainQSOComment, retainTxPower,
                retainPropagationMode, radio, sliceCount, guiClient, stationUIPlaces,
                stationUIShown, settingsDirectory, pskSpotsRead, pskSpotsBroker,
-               receptionReportsSent, shackContinent, cqWords, cabrilloHeader, holdTx,
+               receptionReportsSent, shackContinent, cqWords, cabrilloHeader,
                foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
                rememberTuneLevel, keptAudioDrives, keptTuneLevels, keptTxPowers,
                keptCommonAudioDrive, inputAudioEndpoint, outputAudioEndpoint, catPlace,

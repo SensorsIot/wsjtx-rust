@@ -24,7 +24,7 @@ package WsjtRustAutoRequirements {
              without a refusal item. Tx=Rx, Free, Shift-click, row selection, Halt QSO, emergency
              halt, Tune off, Auto off and the other permitted acts of 'CL-119-09' remain
              available. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
@@ -188,7 +188,7 @@ package WsjtRustAutoRequirements {
              choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-05'>
@@ -201,7 +201,7 @@ package WsjtRustAutoRequirements {
         require 'CL-039-09' { in :>> auto = auto; }
         require WsjtRustQSORequirements::'CL-010-56' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-13'> 'When Auto seeks a new Tx offset because its own is in no FreeSlot' {
@@ -216,10 +216,12 @@ package WsjtRustAutoRequirements {
         require 'CL-039-09' { in :>> auto = auto; }
         require WsjtRustQSORequirements::'CL-010-56' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-039-070'> 'Auto moves between calls and off an occupied Tx offset' {
+    verification <'TC-039-070'>
+    'Before a RunningQSO Auto moves between calls and off a Tx offset in no FreeSlot, and later not at all'
+    {
         subject auto : WsjtRustAuto::Auto;
         objective {
             verify 'CL-039-09';
