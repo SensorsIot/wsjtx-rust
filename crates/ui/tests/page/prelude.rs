@@ -962,10 +962,7 @@ pub mod fit {
                     vec![
                         StationValue::AutoOn(true),
                         StationValue::WaitReason(Some(WaitReason::CallsignOrGridUnusable)),
-                        StationValue::LeaveCount(Some(LeaveCount {
-                            remaining: 3,
-                            staying: true,
-                        })),
+                        StationValue::LeaveCount(Some(LeaveCount { remaining: 3 })),
                         StationValue::CqPauseLeft(Some(2)),
                     ],
                 );

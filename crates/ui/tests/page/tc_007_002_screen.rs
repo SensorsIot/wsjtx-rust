@@ -193,10 +193,7 @@ fn assert_rows_stay_at_the_end(page: &mut Page, window: Window) {
         page.station(A, vec![StationValue::LeaveCount(count)]);
         page.settle();
     };
-    let four_left = LeaveCount {
-        remaining: 4,
-        staying: false,
-    };
+    let four_left = LeaveCount { remaining: 4 };
 
     let height = list_height(page, window);
     leave_count(page, Some(four_left));

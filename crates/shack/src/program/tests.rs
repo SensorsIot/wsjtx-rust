@@ -808,7 +808,6 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         ),
         N::LeaveCount => V::LeaveCount((v > 0).then_some(LeaveCount {
             remaining: i64::from(v),
-            staying: false,
         })),
         N::CqPauseLeft => V::CqPauseLeft(number(v)),
         N::TxChoice => V::TxChoice(number(v).map(|tx_offset_hz| TxChoice {
