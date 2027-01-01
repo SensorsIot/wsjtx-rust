@@ -51,9 +51,9 @@ impl PskCase {
     /// The moveEvery value of the case.
     pub fn move_every(self, keys: &AutoKeys) -> i64 {
         match self {
-            Self::Heard => keys.move_every_heard,
-            Self::NotHeard => keys.move_every_not_heard,
-            Self::NoPskSpots => keys.move_every_no_reports,
+            Self::Heard => keys.move_every_psk_heard,
+            Self::NotHeard => keys.move_every_psk_not_heard,
+            Self::NoPskSpots => keys.move_every_no_psk_spots,
         }
     }
 }

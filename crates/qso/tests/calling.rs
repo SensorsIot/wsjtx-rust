@@ -159,7 +159,7 @@ fn a_station_that_hears_us_is_called_beyond_the_contest_limit_until_a_better_one
         s.values.heard_by = Some(vec![HIS.into()]);
         let keys = &mut s.values.strategy.auto_keys;
         keys.leave_mode = LeaveMode::Contest;
-        keys.move_every_heard = 1;
+        keys.move_every_psk_heard = 1;
         keys.tx_changes = Some(1);
     });
     let (he, another) = ((HIS, "FN42"), (OTHER, "EN37"));
@@ -191,7 +191,7 @@ fn the_point_after_the_last_change_ends_the_call() {
     let mut b = Bench::with(|s| {
         let keys = &mut s.values.strategy.auto_keys;
         keys.leave_mode = LeaveMode::Contest;
-        keys.move_every_no_reports = 2;
+        keys.move_every_no_psk_spots = 2;
         keys.tx_changes = Some(1);
     });
     b.call(his_cq());
@@ -248,7 +248,7 @@ fn the_next_call_stays_ready_after_every_unanswered_call_but_the_last() {
             keys.leave_mode = leave_mode;
             keys.leave_calls = Some(3);
             // The second change point ends the calls, one for every two of them.
-            keys.move_every_no_reports = 2;
+            keys.move_every_no_psk_spots = 2;
             keys.tx_changes = Some(1);
         });
         b.call(his_cq());

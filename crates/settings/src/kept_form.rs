@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 8;
+const FORM_NUMBER: i64 = 9;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -42,6 +42,8 @@ const LAST_FORM_OF_WHOLE_STRATEGIES: i64 = 5;
 const LAST_FORM_OF_GIVING_UP_BY_TIME: i64 = 6;
 /// The last form whose AutoKeys do not say whether a station that works another one is left.
 const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
+/// The last form with the former names of the "Move every" settings of AutoKeys.
+const LAST_FORM_OF_FORMER_MOVE_NAMES: i64 = 8;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
 /// The member that holds the form number.
@@ -94,7 +96,37 @@ fn converted(
             leaving_at_another_as_shipped(value, of_strategies);
         }
     }
+    if form <= LAST_FORM_OF_FORMER_MOVE_NAMES {
+        for (_, value) in &mut members {
+            moves_of_former_names(value);
+        }
+    }
     Some(members)
+}
+
+/// Gives the "Move every" settings of every AutoKeys in the value their present names, whether they
+/// are of an operating strategy, a contest or the keys kept for one.
+fn moves_of_former_names(value: &mut Json) {
+    match value {
+        Json::Object(members) => {
+            for (former, present) in [
+                ("move_every_heard", "move_every_psk_heard"),
+                ("move_every_not_heard", "move_every_psk_not_heard"),
+                ("move_every_no_reports", "move_every_no_psk_spots"),
+            ] {
+                // No member of these forms.
+                let _ = take_json(members, present);
+                if let Some(json) = take_json(members, former) {
+                    members.push((present.to_owned(), json));
+                }
+            }
+            for (_, value) in members {
+                moves_of_former_names(value);
+            }
+        }
+        Json::Array(values) => values.iter_mut().for_each(moves_of_former_names),
+        _ => {}
+    }
 }
 
 /// Takes `highlights`, no member of these forms, out of every object in the value; reading gives
@@ -907,9 +939,9 @@ record!(AutoKeys {
     leave_calls,
     tx_changes,
     leave_when_working_another,
-    move_every_heard,
-    move_every_not_heard,
-    move_every_no_reports,
+    move_every_psk_heard,
+    move_every_psk_not_heard,
+    move_every_no_psk_spots,
     cq_when_idle,
     cq_wait_periods,
     retry_minutes,

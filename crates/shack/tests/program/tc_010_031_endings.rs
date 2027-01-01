@@ -252,9 +252,9 @@ fn a_station_that_repeats_without_end_is_left_by_contest() {
             keys.leave_mode = LeaveMode::Contest;
             keys.leave_calls = None;
             keys.tx_changes = Some(1);
-            keys.move_every_heard = 2;
-            keys.move_every_not_heard = 2;
-            keys.move_every_no_reports = 2;
+            keys.move_every_psk_heard = 2;
+            keys.move_every_psk_not_heard = 2;
+            keys.move_every_no_psk_spots = 2;
         },
     );
 }

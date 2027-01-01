@@ -694,14 +694,14 @@ pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
     rule(present(keys.tx_changes, contest, 1, 20), || {
         join(prefix, "txChanges")
     })?;
-    rule((0..=20).contains(&keys.move_every_heard), || {
-        join(prefix, "moveEveryHeard")
+    rule((0..=20).contains(&keys.move_every_psk_heard), || {
+        join(prefix, "moveEveryPSKHeard")
     })?;
-    rule((0..=20).contains(&keys.move_every_not_heard), || {
-        join(prefix, "moveEveryNotHeard")
+    rule((0..=20).contains(&keys.move_every_psk_not_heard), || {
+        join(prefix, "moveEveryPSKNotHeard")
     })?;
-    rule((0..=20).contains(&keys.move_every_no_reports), || {
-        join(prefix, "moveEveryNoReports")
+    rule((0..=20).contains(&keys.move_every_no_psk_spots), || {
+        join(prefix, "moveEveryNoPSKSpots")
     })?;
     rule((1..=20).contains(&keys.cq_wait_periods), || {
         join(prefix, "cqWaitPeriods")

@@ -9,7 +9,7 @@ const FT8_SIGNAL_HZ: i64 = OperatingMode::Ft8.properties().signal_width_hz;
 #[test]
 fn a_move_for_an_unanswered_call_then_interference_after_progress() {
     let mut strategy = keys();
-    strategy.move_every_no_reports = 1;
+    strategy.move_every_no_psk_spots = 1;
     let mut b = Bench::new(strategy);
     b.list(vec![cq(HIS)]);
     assert_eq!(b.asked(), [called(HIS)]);

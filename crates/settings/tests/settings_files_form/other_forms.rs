@@ -5,12 +5,12 @@
 //! station location of the shack, form-3 with the list of station locations and the former names of
 //! the kept audio drives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
-//! setting to leave a station that works another one, form-8 the present form. All hold the values of
-//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station
-//! location of the callsign they keep, and forms 1 to 6 give up by time where the present form has a
-//! limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every
-//! form passes over, but for a `psk_spots_used` that is false: it turns `psk_spots_read` off, which is
-//! off in all of them.
+//! setting to leave a station that works another one, form-8 with the former names of the three "Move
+//! every" settings, form-9 the present form. All hold the values of `json_files(0)`, a value for each
+//! a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
+//! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
+//! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
+//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -68,15 +68,11 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
     ),
 ];
 
-/// The end of the display settings in the newest set, and as they are written now: a member no set
-/// holds needs no new form number, since it takes its first value where a file lacks it.
-const DISPLAY_SETTINGS_END: [&str; 2] = [
-    r#""show_fox_codes":true}"#,
-    r#""show_fox_codes":true,"waterfall_callsigns":true}"#,
-];
-
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
+const EARLIER_FORMS: [i64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+
+/// The forms without the setting to leave a station that works another one.
+const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
 
 /// The forms whose StationRecords hold a whole operating strategy.
 const FORMS_WITH_COPIES: [i64; 5] = [1, 2, 3, 4, LAST_FORM_WITH_COPIES];
@@ -360,11 +356,11 @@ fn with_entry(set: &Set, file: &str, array: &str, at: usize, change: impl FnOnce
 // one is lost under his DXCC strategies and in his contests; what he saves from then on must stay.
 // Proves: TC-022-014
 #[test]
-fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_earlier_form_and_then_as_saved(
+fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_without_it_and_then_as_saved(
 ) {
     let default = builtin_operating_strategies::DEFAULT_NAME;
     let is_on = |keys: &AutoKeys| keys.leave_when_working_another;
-    for form in EARLIER_FORMS {
+    for form in FORMS_WITHOUT_LEAVING_AT_ANOTHER {
         println!("form {form}");
         let set = Set::of_form(form);
         let mut expected = set.start().values();
@@ -419,31 +415,36 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_earlier_f
         assert_eq!(*kept, Json::Bool(false), "form {form}: a contest's keys");
     }
 
-    // In the present form the member counts: on in one of his own and a contest, off in Default.
-    let set = Set::of_form(FORM_NUMBER);
-    let on = |entry: &mut Json| {
-        *entry.at(&["auto_keys", LEAVE_WHEN_WORKING_ANOTHER]) = Json::Bool(true);
-    };
-    with_entry(
-        &set,
-        OPERATING_STRATEGIES,
-        "operating_strategies",
-        0,
-        |entry| *entry.at(&["name"]) = Json::text(default),
-    );
-    with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, on);
-    with_entry(&set, CONTEST_FILE, "contests", 0, on);
-    let v = set.start().values();
-    assert_eq!(v.unusable_saved, vec![]);
-    let strategies = v.operating_strategies.iter();
-    let on_in: Vec<&str> = strategies
-        .filter(|s| is_on(&s.auto_keys))
-        .map(|s| s.name.as_str())
-        .collect();
-    assert_eq!(on_in, ["Mine 1"], "as he saved it");
-    let contests = v.contests.iter().map(|c| is_on(&c.auto_keys));
-    let expected = (0..v.contests.len()).map(|at| at == 0);
-    assert!(contests.eq(expected), "the contests as he saved them");
+    // In the forms with the member it counts: on in one of his own and a contest, off in Default.
+    for form in [8, FORM_NUMBER] {
+        let set = Set::of_form(form);
+        let on = |entry: &mut Json| {
+            *entry.at(&["auto_keys", LEAVE_WHEN_WORKING_ANOTHER]) = Json::Bool(true);
+        };
+        with_entry(
+            &set,
+            OPERATING_STRATEGIES,
+            "operating_strategies",
+            0,
+            |entry| *entry.at(&["name"]) = Json::text(default),
+        );
+        with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, on);
+        with_entry(&set, CONTEST_FILE, "contests", 0, on);
+        let v = set.start().values();
+        assert_eq!(v.unusable_saved, vec![], "form {form}");
+        let strategies = v.operating_strategies.iter();
+        let on_in: Vec<&str> = strategies
+            .filter(|s| is_on(&s.auto_keys))
+            .map(|s| s.name.as_str())
+            .collect();
+        assert_eq!(on_in, ["Mine 1"], "form {form}: as he saved it");
+        let contests = v.contests.iter().map(|c| is_on(&c.auto_keys));
+        let expected = (0..v.contests.len()).map(|at| at == 0);
+        assert!(
+            contests.eq(expected),
+            "form {form}: the contests as he saved them"
+        );
+    }
 }
 
 /// A set of this form whose file of shackSettings has these members too, or in place of its own;
@@ -1414,11 +1415,6 @@ fn newest_set_written_again_is_the_same_byte_for_byte() {
         let mut expected = frozen(FORM_NUMBER, file);
         for (member, _) in FORMER_MEMBERS.into_iter().chain(BAND_LISTS) {
             expected = expected.replace(member, "");
-        }
-        if file == SHACK_SETTINGS {
-            let [held, now] = DISPLAY_SETTINGS_END;
-            assert_eq!(expected.matches(held).count(), 1, "inconclusive: {held}");
-            expected = expected.replace(held, now);
         }
         assert!(
             written == expected,

@@ -392,9 +392,9 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         "states":{{"included":["NY"],"excluded":["CA","TX"]}},
         "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
         "order":{order}}},
-        "auto_keys":{{{leave},"leave_when_working_another":false,"move_every_heard":1,
-        "move_every_not_heard":2,"move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
-        "cq_quiet_periods":6,"cq_calls":7}},
+        "auto_keys":{{{leave},"leave_when_working_another":false,"move_every_psk_heard":1,
+        "move_every_psk_not_heard":2,"move_every_no_psk_spots":3,"cq_when_idle":true,
+        "cq_wait_periods":4,"retry_minutes":5,"cq_quiet_periods":6,"cq_calls":7}},
         "operator_alert_sound":"{sound}","highlights":{highlights_text}}}"#,
         name = quoted(name),
         things = array(&THINGS),
@@ -438,9 +438,9 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             leave_calls: calls,
             tx_changes: changes,
             leave_when_working_another: false,
-            move_every_heard: 1,
-            move_every_not_heard: 2,
-            move_every_no_reports: 3,
+            move_every_psk_heard: 1,
+            move_every_psk_not_heard: 2,
+            move_every_no_psk_spots: 3,
             cq_when_idle: true,
             cq_wait_periods: 4,
             retry_minutes: 5,
@@ -460,8 +460,8 @@ fn contest_keys() -> (String, ContestKeys) {
         "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
         "order":[]},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"leave_when_working_another":false,
-        "move_every_heard":0,"move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
-        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
+        "move_every_psk_heard":0,"move_every_psk_not_heard":2,"move_every_no_psk_spots":20,
+        "cq_when_idle":true,"cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES, 5);
     let none = texts(&[]);
     let keys = ContestKeys {
@@ -494,9 +494,9 @@ fn contest_keys() -> (String, ContestKeys) {
             leave_calls: None,
             tx_changes: Some(3),
             leave_when_working_another: false,
-            move_every_heard: 0,
-            move_every_not_heard: 2,
-            move_every_no_reports: 20,
+            move_every_psk_heard: 0,
+            move_every_psk_not_heard: 2,
+            move_every_no_psk_spots: 20,
             cq_when_idle: true,
             cq_wait_periods: 2,
             retry_minutes: 120,
@@ -723,7 +723,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             alert_notification: true,
             tx_messages_to_rx_frequency: false,
             show_fox_codes: true,
-            // No file in forms/ holds it, and it is on where it was never kept.
+            // The sets up to form 8 lack it, and it is on where it was never kept.
             waterfall_callsigns: true,
         },
         radio: Some(RadioChoice {

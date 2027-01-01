@@ -156,9 +156,9 @@ structs! { s, k;
     USStateFilter { included, excluded }
     CQDirectiveList { included, excluded }
     AutoKeys {
-        leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_heard,
-        move_every_not_heard, move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes,
-        cq_quiet_periods, cq_calls,
+        leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_psk_heard,
+        move_every_psk_not_heard, move_every_no_psk_spots, cq_when_idle, cq_wait_periods,
+        retry_minutes, cq_quiet_periods, cq_calls,
     }
     MostWantedList { date, rows }
     MostWantedRow { most_wanted_rank, adif_number }
