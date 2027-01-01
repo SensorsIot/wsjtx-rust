@@ -209,10 +209,9 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-41'> 'A station given up and a CQ ended' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST use the selected contest's keys, otherwise the station's operating
-             strategy, to end calling. A change of selection alone ends nothing. The CQ of 'FR-054'
-             ends at the transmission start that reaches or passes cqCalls, even without a
-             RankedList.
+        doc /* The QSO MUST end calling by the keys of the SelectionInForce. A change of it alone
+             ends nothing. The CQ of 'FR-054' ends at the transmission start that reaches or passes
+             cqCalls, even without a RankedList.
              For 'FR-062' the loss of receive readiness ends a QSO with a station, while a CQ goes
              on. When a station is given up stands in 'CL-010-45'. If sending remains halted by a
              Hound limit outside the Hound, the next complete list taken ends the QSO without
@@ -240,15 +239,16 @@ package WsjtRustQSORequirements {
              the message he was called on and in periods without a call of the shack. An unresolved
              callsign (<...>) is one station of its own. A CQ alone leaves none, and silence, a
              message to the shack or a free text does not alter which stations he works.
-             Progress is a change of messageToSend text since the start or last list. The
-             withdrawal by 'CL-010-03' is none, nor is the return of the same text or another
-             report value for the same step; any other text is progress, also when it follows a
-             withdrawal.
+             Progress is a change of the step ('CL-010-02') of messageToSend since the start or the
+             last list. The withdrawal by 'CL-010-03' is none.
              The counts belong to the station. They go on when his QSO is interrupted for another
-             station and, while he only repeats, after his ValidQSO. UnansweredCalls and change
-             points begin anew with something new from him ('CL-010-02'), when the operator
-             chooses him and at the next call after he was given up. A change of selection or
-             leaving the Hound resets them too. The Hound can show progress; its own limits stand in
+             station and, while he only repeats, after his ValidQSO. For every station they also
+             go on at a change of the SelectionInForce: the UnansweredCalls stay, and the change
+             points become those that these calls give by the moveEvery value of the new
+             SelectionInForce for the PSK case at that moment ('CL-010-45'). Both begin anew with
+             something new from him ('CL-010-02'), when the operator chooses him and at the next
+             call after he was given up. Leaving the Hound, also by a change of the
+             SelectionInForce, resets them. The Hound can show progress; its own limits stand in
              'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. */
@@ -270,23 +270,25 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-45'> 'When a station is given up' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* Outside the Hound, the QSO MUST give up its station at the list of the other
-             station's period at which the CallLimit ('FR-052') of the selected LeaveMode is
-             reached, even if he hears the shack.
-             With calls the CallLimit is reached at leaveCalls UnansweredCalls.
-             With contest each moveEvery interval of UnansweredCalls gives a change point, and
-             with zero every UnansweredCall gives one. The CallLimit is reached at the first
-             change point after txChanges, even if the Tx offset did not move.
+        doc /* Outside the Hound, the QSO MUST give up its station at the CallLimit ('FR-052'), even
+             if he hears the shack.
+             With LeaveMode calls the CallLimit is reached at leaveCalls UnansweredCalls.
+             With LeaveMode contest each moveEvery interval of UnansweredCalls gives a change
+             point, and with zero every UnansweredCall gives one. The CallLimit is reached at the
+             first change point after txChanges, even if the Tx offset did not move.
+             At the complete list of each period of his that directly follows a transmission of the
+             shack to him, he is given up where, with that period counted ('CL-010-44'), the counts
+             stand at or past the CallLimit of the SelectionInForce at that list, even if that
+             period counts nothing.
              With leaveWhenWorkingAnother the QSO also gives him up within 'FR-053', with the
              reason worksAnother, at the list of the first period of his, after that of the
              message he was called on, in which he begins with a station he was not working before
              ('CL-010-44'). This needs no transmission of the shack before it. Where the
              CallLimit is reached at the same list, the reason is worksAnother. The CallLimit holds
              beside it unchanged.
-             The CallLimit holds by the same counts for a station that repeats after his ValidQSO.
-             He is given up at it in the period that reaches it, before ranking gives that period's
-             list. This ends no QSO, his record stays, and neither left nor QSOFinished gives
-             anything for it.
+             The CallLimit holds in the same way for a station that repeats after his ValidQSO. He
+             is given up when his period is judged, before ranking gives its list. This ends no QSO,
+             his record stays, and neither left nor QSOFinished gives anything for it.
              The PSK case chooses the moveEvery setting. It is heard when spots are in use and
              heardBy names him, otherwise notHeard if spots are in use and sendingPSKSpots names
              him, otherwise noPSKSpots. */
@@ -307,9 +309,9 @@ package WsjtRustQSORequirements {
     {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
-             what remains by the count of 'CL-010-44', in calls or, with contest, in the change
-             points left up to txChanges. There 0 leaves one change point to come
-             ('CL-010-45').
+             what remains by the count of 'CL-010-44', in calls or, with LeaveMode contest, in the
+             change points left up to txChanges. There 0 can still leave one change point to come
+             ('CL-010-45'). leaveCount follows a change of the SelectionInForce at once.
              After giving up, and after HaltQSO has ended a QSO with a station, left names the
              station and the reason until the next accepted start. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -361,14 +363,15 @@ package WsjtRustQSORequirements {
              leaveWhenWorkingAnother every one before a RunningQSO; without it, or in a
              RunningQSO, only one after which the CallLimit is reached if it stays unanswered, by
              the counts and the PSK case as they stand.
-             There the QSO decides anew, at each list of an earlier period taken after that start,
+             There the QSO decides anew, at each list of an earlier period taken after that start
+             and at each change of the SelectionInForce until that transmission is judged,
              whether he can be given up. This can withdraw the message or give it back.
              Outside the Hound no message is held back for his 73 ('CL-011-04').
              The message comes back at once when a message of his changes the step, a CallStation
-             continues the QSO or the Hound is entered or left. Otherwise it comes back when the
-             QSO has taken the list of a period later than that of the transmission, complete or
-             not, and goes on. A Hound limit and the end of the QSO make endPending false without
-             giving the message back. */
+             continues the QSO or the Hound is entered or left. Otherwise, unless a decision taken
+             anew gives it back earlier, it comes back when the QSO has taken the list of a period
+             later than that of the transmission, complete or not, and goes on. A Hound limit and
+             the end of the QSO make endPending false without giving the message back. */
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
