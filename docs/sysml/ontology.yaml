@@ -66,8 +66,7 @@ OwnStation:
   limits: "The band, OperatingMode, QSO and offsets belong to that station."
   has: [Receive, Transmit, BandPicture, QSO, Ranking, Auto, ManualSelector, StationUI]
   not: [OtherStation, Shack, Slice]
-  replaces: [instance (of WSJT-X)]
-  also: station
+  replaces: [instance (of WSJT-X), "station (alone, as one of the shack)"]
   source: "ours: WSJT-X's program instance"
 
 OtherStation:
@@ -76,7 +75,7 @@ OtherStation:
   for: "The band picture, ranking and QSO can refer to the same station in different roles."
   limits: "Another slice of the same shack is outside this term."
   not: [OwnStation, Fox]
-  replaces: [partner, DX station]
+  replaces: [partner, DX station, "station (alone, as one outside the shack)"]
   source: "amateur radio usage"
 
 WaitingCaller:
