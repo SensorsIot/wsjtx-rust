@@ -307,9 +307,9 @@ package WsjtRustRankingRequirements {
              contest's filters and are no duplicate. The reason gives the exclusion or the grounds
              for the rank, and only the grounds can be empty.
              Among the wanted stations and among the other candidates a new Multiplier comes
-             first, then more points, stronger SNR and lower messageNumber, as the QSO also
-             compares them. Missing contest facts count as no new Multiplier and missing points as
-             zero. Unranked messages follow in that order with messages without a sender last. */
+             first, then more points, stronger SNR and lower messageNumber. Missing contest facts
+             count as no new Multiplier and missing points as zero. Unranked messages follow in
+             that order with messages without a sender last. */
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
