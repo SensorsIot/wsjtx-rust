@@ -391,6 +391,7 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         contest_result: None,
         dxcc_entity: Some(DisplayedDXCCEntity {
             shown_name: "United States".into(),
+            ignore_entry: "United States".into(),
             continent: RankingContinent::Na,
             cq_zone: 5,
             itu_zone: 8,

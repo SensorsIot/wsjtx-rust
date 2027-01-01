@@ -257,7 +257,8 @@ fn ranking_refused(reason: RankingRefusalReason) -> (&'static str, &'static str)
         ),
         RankingRefusalReason::InvalidEntry => (
             "invalidEntry",
-            "An entry is 1 to 13 of A to Z, 0 to 9, /, * and ?, with a letter. Correct it.",
+            "An entry is a country by its name in Band Activity, such as Italy, or 1 to 13 of A to Z, \
+             0 to 9, /, * and ?, with a letter. Correct it.",
         ),
         RankingRefusalReason::IgnoreListFull => (
             "ignoreListFull",

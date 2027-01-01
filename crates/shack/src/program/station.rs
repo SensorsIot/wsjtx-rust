@@ -401,12 +401,14 @@ impl StationThread {
             noted: RefCell::default(),
             shared,
         });
+        let ends = Ends::of(&ctx);
         let own = OwnStation::new(
             letter,
             StationSeams {
                 receive: Ends::of(&ctx),
                 transmit: Ends::of(&ctx),
                 qso: Ends::of(&ctx),
+                ignore_list: Box::new(move || ends.ignore_list()),
                 settings: Ends::of(&ctx),
                 readers: Ends::of(&ctx),
             },
@@ -464,6 +466,7 @@ impl StationThread {
             band_activity: Ends::of(&ctx),
             rx_frequency: Ends::of(&ctx),
         });
+        let ranking = ranking.with_ignore_list(Ends::of(&ctx).ignore_list());
         ctx.ranking.replace(Some(ranking));
         let ui_ends = Rc::new(UiEnds::default());
         let shown_at = ctx.shared.clock.passed_time().read();
@@ -726,6 +729,16 @@ impl StationThread {
         let given = Context::call(&self.ctx.ranking, call);
         self.hand_on();
         given
+    }
+
+    /// A change of the ignoreList, which the station then sends with its record.
+    fn change_ignore_list(
+        &mut self,
+        change: impl FnOnce(&mut Ranking) -> Result<(), RankingRefused>,
+    ) -> Option<AnswerItem> {
+        let answer = self.at_ranking(change);
+        self.at_own(OwnStation::run);
+        ranking_refused(answer)
     }
 
     /// None while Auto is off.
@@ -1075,10 +1088,10 @@ impl StationThread {
         let halts = self.ctx.halts.get();
         let refused = match act {
             StationAct::IgnoreCommand(ignore_command) => {
-                ranking_refused(self.at_ranking(|ranking| ranking.ignore_command(ignore_command)))
+                self.change_ignore_list(|ranking| ranking.ignore_command(ignore_command))
             }
             StationAct::ClearIgnoreList(clear) => {
-                ranking_refused(self.at_ranking(|ranking| ranking.clear_ignore_list(clear)))
+                self.change_ignore_list(|ranking| ranking.clear_ignore_list(clear))
             }
             StationAct::ClearOperatorAlerts(clear) => {
                 ranking_refused(self.at_ranking(|ranking| ranking.clear_operator_alerts(clear)))

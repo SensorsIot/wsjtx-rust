@@ -200,12 +200,18 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-042-02'> 'The ignore list' {
+    requirement <'CL-042-02'> 'The ignoreList' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST keep the station's ignore list in order of addition across bands for
-             this run and accept additions, removals and clearing from Band Activity. It refuses
-             changes while Auto is on and otherwise refuses an invalid addition or a new entry
-             when full. A refusal returns the request and reason and leaves the list intact. */
+        doc /* Ranking MUST keep the station's ignoreList in order of addition and accept additions,
+             removals and clearing from Band Activity. An entry holds over bands,
+             OperatingStrategies, contests and runs until the operator takes it off. Ranking refuses
+             changes while Auto is on and otherwise refuses an invalid addition or a new entry when
+             full. A refusal returns the request and reason and leaves the list intact.
+             For this list alone, DXCCEntities of the CountryFile with the same dxccNumber are one
+             DXCCEntity; one without a number stands for itself. It stands on the list once, under
+             the one of its shownNames that DisplayedDXCCEntity::ignoreEntry gives. An addition or a
+             removal may name it by any of its shownNames, in small letters or capitals. A text that
+             is such a shownName means the DXCCEntity, not a callsign. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -214,7 +220,7 @@ package WsjtRustRankingRequirements {
         doc /* For class 7 of 'FR-064' ranking MUST take a sender as on the ignoreList when its
              whole callsign matches an entry or its DXCCEntity is one. The reason names the ignored
              callsign or DXCCEntity and, for a pattern, the matching entry. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-042-04'>

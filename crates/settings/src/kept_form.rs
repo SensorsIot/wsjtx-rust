@@ -27,7 +27,7 @@ use crate::values::{
 };
 
 /// The present FormNumber of the settings' files.
-const FORM_NUMBER: i64 = 11;
+const FORM_NUMBER: i64 = 12;
 /// The FormNumber of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -443,9 +443,9 @@ pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
     /// DisplaySettings or KeptShackSettings without a member has its value of the first start,
-    /// a StationRecord without selected_strategy_name has the name of Default, and an
-    /// OperatingStrategy, a Contest or ContestKeys without highlights has those its kind ships
-    /// with.
+    /// a StationRecord without selected_strategy_name has the name of Default, one without
+    /// ignore_list an empty one, and an OperatingStrategy, a Contest or ContestKeys without
+    /// highlights has those its kind ships with.
     fn from_json(json: Json) -> Result<Self, FaultyField> {
         match json.name_twice() {
             Some(twice) => Err(twice),
@@ -809,6 +809,7 @@ record!(StationRecord {
     tx_offset_hz as "tx_offset",
     tx_power,
     propagation_mode,
+    ignore_list or Vec::new(),
 });
 record!(DisplaySettings {
     theme,

@@ -235,6 +235,7 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
+    IgnoreList,
     Criteria,
     AnswerCallers,
     Highlights,
@@ -266,6 +267,11 @@ impl Lacks {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
+        if self >= Lacks::IgnoreList {
+            for record in &mut shack.station_records {
+                record.ignore_list = Vec::new();
+            }
+        }
         if self >= Lacks::AnswerCallers {
             // "After a CQ": no update may make the station answer unasked.
             shack.answer_callers = AnswerCallers::AfterCq;
@@ -282,6 +288,14 @@ impl Lacks {
     fn json_files(self, i: usize) -> [(&'static str, Json); 5] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
+            if self >= Lacks::IgnoreList && file == SHACK_SETTINGS {
+                let Json::Array(records) = json.at(&["station_records"]) else {
+                    panic!("an array")
+                };
+                for record in records {
+                    *record.at(&["ignore_list"]) = Json::Array(Vec::new());
+                }
+            }
             if self >= Lacks::Criteria && file == OPERATING_STRATEGIES {
                 let Json::Array(strategies) = json.at(&["operating_strategies"]) else {
                     panic!("an array")
@@ -651,9 +665,9 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             {{"station_letter":"B","band":"20m","operating_mode":"ft4",
               "{STRATEGY_NAME}":"{SELECTED}","special_activity":"hound",
               "qso_exchange":"","rx_offset":1500,"tx_offset":0,"tx_power":{any},
-              "propagation_mode":"EME"}},
+              "propagation_mode":"EME","ignore_list":["Q5ABC","Italy","Q6*"]}},
             {{"station_letter":"A","operating_mode":"ft8","{STRATEGY_NAME}":"{SELECTED}",
-              "special_activity":"none"}}],
+              "special_activity":"none","ignore_list":[]}}],
         "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
             "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
             "distance_in_miles":true,"alert_sound":true,"alert_notification":true,
@@ -715,6 +729,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 tx_offset_hz: Some(0),
                 tx_power: some(ANY_TEXT),
                 propagation_mode: some("EME"),
+                ignore_list: texts(&["Q5ABC", "Italy", "Q6*"]),
             },
             StationRecord {
                 station_letter: "A".into(),
@@ -727,6 +742,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 tx_offset_hz: None,
                 tx_power: None,
                 propagation_mode: None,
+                ignore_list: Vec::new(),
             },
         ],
         display_settings: DisplaySettings {

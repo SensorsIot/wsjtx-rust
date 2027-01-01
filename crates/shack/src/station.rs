@@ -23,6 +23,8 @@ pub struct StationSeams {
     pub transmit: Box<dyn TransmitSeam>,
     /// What the station reads of and orders OwnStation::qso.
     pub qso: Box<dyn StationQsoSeam>,
+    /// Ranking::ignoreList; before ranking is there, the one of the station's record.
+    pub ignore_list: Box<dyn Fn() -> Vec<String>>,
     /// OwnStation::settingsPort.
     pub settings: Box<dyn StationSettingsSeam>,
     /// The readers of what the station owns.
@@ -260,8 +262,9 @@ impl OwnStation {
         station
     }
 
-    /// Takes the changes of receive, transmit and the QSO that move its life and its record. To be
-    /// called after each call of one of them, and at each change of the values of transmit.
+    /// Takes the changes of receive, transmit, ranking and the QSO that move its life and its
+    /// record. To be called after each call of one of them, and at each change of the values of
+    /// transmit.
     pub fn run(&mut self) {
         loop {
             let slice_live = self.seams.receive.slice_live();
@@ -582,6 +585,7 @@ impl OwnStation {
             tx_offset_hz: Some(whole_hz(self.seams.transmit.tx_offset_hz())),
             tx_power: self.own.tx_power.clone(),
             propagation_mode: self.own.propagation_mode.clone(),
+            ignore_list: (self.seams.ignore_list)(),
         }
     }
 
@@ -711,6 +715,7 @@ fn first_record(letter: StationLetter, strategies: &[OperatingStrategy]) -> Stat
         tx_offset_hz: Some(FIRST_OFFSET_HZ),
         tx_power: None,
         propagation_mode: None,
+        ignore_list: Vec::new(),
     }
 }
 

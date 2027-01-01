@@ -201,7 +201,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const ignoredButton = button(
     document,
     "Ignored",
-    "Opens the ignore list: the callsigns and patterns Band Activity leaves out.",
+    "Opens the ignore list: the callsigns, patterns and countries Auto does not call.",
     { "data-control": "ignored" },
     () => openIgnored(),
   );
@@ -227,7 +227,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const bandActivity = buildBandActivity(bandPlace, {
     giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
     call: choose,
-    offerChoices: (callsign, event) => offerChoices(callsign, event),
+    offerChoices: (callsign, country, event) => offerChoices(callsign, country, event),
   });
   keepRoomBelow(bandPlace.querySelector(".list"));
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
@@ -462,19 +462,20 @@ export function buildStationUI(place, letter, act, now, page) {
 
   /** The choices on a row while they are open. With Auto on there are none ('CL-037-05'). */
   let rowChoices = null;
-  function offerChoices(callsign, event) {
+  function offerChoices(callsign, country, event) {
     if (isAuto()) return;
-    const ignore = button(
-      document,
-      `Ignore ${callsign}`,
-      `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
-      { "data-act": "ignore_command" },
-      () => {
+    const ignored = value("ignore_list") ?? [];
+    const changeIgnored = (entry, whom) => {
+      const ignore = !ignored.includes(entry);
+      const help = ignore ? `Puts ${entry} on the ignore list: Auto does not call ${whom}.` : `Takes ${entry} off the ignore list.`;
+      return button(document, `${ignore ? "Ignore" : "Do not ignore"} ${entry}`, help, { "data-act": "ignore_command" }, () => {
         rowChoices.close();
-        give("ignore_command", { ignore_entry: callsign, ignore: true });
-      },
-    );
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, [ignore]);
+        give("ignore_command", { ignore_entry: entry, ignore });
+      });
+    };
+    const choices = [changeIgnored(callsign, "it")];
+    if (country) choices.push(changeIgnored(country, "its stations"));
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, choices);
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
@@ -524,8 +525,8 @@ export function buildStationUI(place, letter, act, now, page) {
   function openIgnored() {
     if (ignored?.isOpen()) return;
     const entries = el("ul", { class: "entries mono" });
-    const field = el("input", { type: "text", size: "14", "aria-label": "Callsign or pattern" });
-    setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters.");
+    const field = el("input", { type: "text", size: "14", "aria-label": "Callsign, pattern or country" });
+    setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters, or a country by its name in Band Activity, such as Italy.");
     const reason = el("div", { class: "refusal", "data-refusal": "ignore_entry" });
     const box = el("div", {});
     const refusals = buildRefusals(asking.say, presses, box, () => overlay.isOpen());

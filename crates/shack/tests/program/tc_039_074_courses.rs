@@ -29,11 +29,11 @@ fn lists(program: &TestProgram, skipped: usize) -> Vec<RankedList> {
 }
 
 /// A row of a list: its message, its rank and the reason the page gives.
-type Row = (String, Option<u32>, Option<String>);
+pub type Row = (String, Option<u32>, Option<String>);
 
 /// The other stations send these in one period; the rows of its first list, from the top.
 #[track_caller]
-fn ranking_of(course: &Course, signals: &[Signal]) -> Vec<Row> {
+pub fn ranking_of(course: &Course, signals: &[Signal]) -> Vec<Row> {
     let before = lists(&course.program, 0).len();
     course.hears_all(signals);
     let first = signals.first().expect("a signal");

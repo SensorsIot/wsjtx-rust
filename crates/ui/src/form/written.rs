@@ -694,6 +694,7 @@ choice!(NotWorkedBeforeFlag {
 });
 item!(DisplayedDXCCEntity {
     shown_name,
+    ignore_entry,
     continent,
     cq_zone,
     itu_zone,

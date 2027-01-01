@@ -63,7 +63,9 @@ package WsjtRustRanking {
         }
 
         attribute ignoreList : String[0..*] ordered {
-            doc /* The station's entries in order of addition for this run. */
+            doc /* The station's entries, each as IgnoreCommand::ignoreEntry allows. Ranking owns
+                   the list and changes it by 'CL-042-02'; the station keeps it in its StationRecord
+                   ('CL-045-01'). */
         }
         attribute retryPauses : RetryPause[0..*] {
             doc /* The running pauses, which the controls read ('CL-097-15'). */
@@ -235,6 +237,11 @@ package WsjtRustRanking {
     attribute def DisplayedDXCCEntity {
         doc /* A station's DXCCEntity as Band Activity shows it, with the distance to it. */
         attribute shownName : String;
+        attribute ignoreEntry : String {
+            doc /* The name under which this DXCCEntity stands on Ranking::ignoreList, whether it
+                   is on it or not. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute continent : Continent;
         attribute cqZone : Integer;
         attribute ituZone : Integer;
@@ -282,17 +289,18 @@ package WsjtRustRanking {
     }
 
     item def IgnoreCommand :> RankingRequest {
-        doc /* Put an entry on the ignore list, or with ignore false take it off. */
+        doc /* Put an entry on the ignoreList, or with ignore false take it off. */
         attribute ignoreEntry : String {
-            doc /* A DXCCEntity, a callsign, or a pattern with "*" for any run of characters and "?"
-                   for one. A callsign or pattern has 1 to 13 characters of A to Z, 0 to 9, "/", "*"
-                   and "?" with at least one letter. */
+            doc /* A DXCCEntity by any of its shownNames ('CL-042-02'), a callsign, or a pattern
+                   with "*" for any run of characters and "?" for one. A callsign or pattern has
+                   1 to 13 characters of A to Z, 0 to 9, "/", "*" and "?" with at least one
+                   letter. */
         }
         attribute ignore : Boolean;
     }
 
     item def ClearIgnoreList :> RankingRequest {
-        doc /* Take every entry off the ignore list. */
+        doc /* Take every entry off the ignoreList. */
     }
 
     item def ClearOperatorAlerts :> RankingRequest {
@@ -306,11 +314,11 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry is none that IgnoreCommand::ignoreEntry allows, or the ignore
-               list is full. */
+        doc /* Auto is on, the entry is none that IgnoreCommand::ignoreEntry allows, or the
+               ignoreList is full. */
         enum autoIsOn;
         enum invalidEntry {
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         enum ignoreListFull;
     }

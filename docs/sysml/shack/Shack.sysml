@@ -800,6 +800,7 @@ package WsjtRustShack {
         bind record.txOffset = transmit.txOffset;
         bind record.txPower = txPower;
         bind record.propagationMode = propagationMode;
+        bind record.ignoreList = ranking.ignoreList;
         port operatingModePort : OperatingModePort;
         port slicePort : SlicePort;
         port settingsPort : ~SettingsPort;

@@ -128,6 +128,40 @@ impl CountryIndex {
         }))
     }
 
+    /// The DXCCEntities of the file that are one with this one on the ignoreList ('CL-042-02').
+    fn same_on_ignore_list<'a>(
+        &'a self,
+        entity: &'a DXCCEntity,
+    ) -> impl Iterator<Item = &'a DXCCEntity> {
+        let entities = self.file.dxcc_entities.iter();
+        entities.filter(move |other| match entity.dxcc_number {
+            Some(_) => other.dxcc_number == entity.dxcc_number,
+            None => other.name == entity.name,
+        })
+    }
+
+    /// DisplayedDXCCEntity::ignoreEntry: the shortest of the shown names, so that Turkey stands on the
+    /// list and not AS Turkey.
+    pub(crate) fn ignore_entry<'a>(&'a self, entity: &'a DXCCEntity) -> &'a str {
+        self.same_on_ignore_list(entity)
+            .map(|same| same.shown_name.as_str())
+            .min_by_key(|name| name.len())
+            .unwrap_or(&entity.shown_name)
+    }
+
+    /// The DXCCEntity an entry of the ignoreList names by one of its shown names, in small letters or
+    /// capitals; none for a callsign or a pattern.
+    pub(crate) fn named_by_entry(&self, entry: &str) -> Option<&DXCCEntity> {
+        let mut entities = self.file.dxcc_entities.iter();
+        entities.find(|entity| entity.shown_name.eq_ignore_ascii_case(entry))
+    }
+
+    /// Whether an entry of the ignoreList names this DXCCEntity.
+    pub(crate) fn is_named_by(&self, entity: &DXCCEntity, entry: &str) -> bool {
+        self.same_on_ignore_list(entity)
+            .any(|same| same.shown_name.eq_ignore_ascii_case(entry))
+    }
+
     /// NearestDXCCEntity: of two equally near, the first in the file.
     pub(crate) fn nearest(&self, point: Point) -> Option<&DXCCEntity> {
         let mut best: Option<(&DXCCEntity, f64)> = None;

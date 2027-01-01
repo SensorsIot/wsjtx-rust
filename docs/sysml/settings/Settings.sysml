@@ -1701,9 +1701,9 @@ package WsjtRustSettings {
         doc /* What the settings keep for one station under its letter from one run to the next:
                its whole state but what would transmit by itself ('CL-045-04'): its band, its
                OperatingMode, the name of its operating strategy, its special activity and QSO
-               exchange, its Rx offset, its Tx offset, its Tx power and its propagation mode. The
-               station and its slice twin own these values while the shack runs; the record is no
-               copy. */
+               exchange, its Rx offset, its Tx offset, its Tx power, its propagation mode and its
+               ignoreList. The station and its slice twin own these values while the shack runs; the
+               record is no copy. */
         attribute stationLetter : String {
             doc /* A to F; the key of the record. */
         }
@@ -1732,6 +1732,9 @@ package WsjtRustSettings {
         }
         attribute propagationMode : String[0..1] {
             doc /* Any text. */
+        }
+        attribute ignoreList : String[0..*] ordered {
+            doc /* Any texts, as the station gives them; ranking owns what an entry is. */
         }
     }
 

@@ -94,6 +94,8 @@ pub enum NotWorkedBeforeFlag {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DisplayedDXCCEntity {
     pub shown_name: String,
+    /// The name under which it stands on Ranking::ignore_list, whether it is on it or not.
+    pub ignore_entry: String,
     pub continent: Continent,
     pub cq_zone: u32,
     pub itu_zone: u32,
@@ -181,7 +183,7 @@ pub struct RankingLimits;
 
 impl RankingLimits {
     // Dropping an old entry to make room would let Auto call a station the operator excluded.
-    pub const IGNORE_LIST_MAX: usize = 20;
+    pub const IGNORE_LIST_MAX: usize = 400;
     pub const OPERATOR_ALERT_HISTORY_MAX: usize = 100;
     // A shorter interval repeats alerts for a continuing CQ. A longer one can hide a return.
     pub const OPERATOR_ALERT_DEDUPE_MINUTES: i64 = 10;
@@ -205,6 +207,7 @@ pub enum RankingRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IgnoreCommand {
+    /// A callsign, a pattern, or a DXCCEntity by any of its shown names.
     pub ignore_entry: String,
     pub ignore: bool,
 }

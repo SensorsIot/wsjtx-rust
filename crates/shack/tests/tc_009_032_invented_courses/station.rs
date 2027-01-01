@@ -539,6 +539,7 @@ impl StationSettingsSeam for Ends {
             tx_offset_hz: Some(TX_HZ),
             tx_power: None,
             propagation_mode: None,
+            ignore_list: Vec::new(),
         })
     }
     fn retain_tx_power(&self) -> bool {
@@ -663,6 +664,7 @@ impl Station {
                 receive: seam(),
                 transmit: seam(),
                 qso: seam(),
+                ignore_list: Box::new(Vec::new),
                 settings: seam(),
                 readers: seam(),
             },

@@ -220,6 +220,7 @@
       ["receive.transmitAllowed", "transmitAllowed"],
       ["receive.txOffset", "transmit.txOffset"],
       ["record.band", "band"],
+      ["record.ignoreList", "ranking.ignoreList"],
       ["record.operatingMode", "operatingMode"],
       ["record.propagationMode", "propagationMode"],
       ["record.qsoExchange", "qsoExchange"],

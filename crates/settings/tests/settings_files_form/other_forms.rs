@@ -7,13 +7,13 @@
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
 //! every" settings, form-9 without "Answer callers", form-10 with two criteria for a new DXCCEntity on
-//! the band and without those that came with form 11, form-11 the present form. All hold the values of
-//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
-//! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
-//! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
-//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them. Beside
-//! them stands the list an earlier version kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part any
-//! more and stays as it is.
+//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 the
+//! present form. All hold the values of `json_files(0)`, a value for each a file of its form can hold;
+//! forms 1 and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time
+//! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`,
+//! `BAND_LISTS`), which every form passes over, but for a `psk_spots_used` that is false: it turns
+//! `psk_spots_read` off, which is off in all of them. Beside them stands the list an earlier version
+//! kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part of the settings and stays as it is.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -75,7 +75,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const EARLIER_FORMS: [i64; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
 /// The forms without the setting to leave a station that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
@@ -98,6 +98,9 @@ const FIRST_FORM_WITH_ANSWER_CALLERS: i64 = 10;
 /// The first form with one name for a new DXCCEntity on the band and with every present criterion.
 const FIRST_FORM_WITH_EVERY_CRITERION: i64 = 11;
 
+/// The first form that keeps the ignoreList of a station.
+const FIRST_FORM_WITH_IGNORE_LIST: i64 = 12;
+
 /// What the set of this form lacks.
 fn lacks_of(form: i64) -> Lacks {
     if form < FIRST_FORM_WITH_HIGHLIGHTS {
@@ -106,6 +109,8 @@ fn lacks_of(form: i64) -> Lacks {
         Lacks::AnswerCallers
     } else if form < FIRST_FORM_WITH_EVERY_CRITERION {
         Lacks::Criteria
+    } else if form < FIRST_FORM_WITH_IGNORE_LIST {
+        Lacks::IgnoreList
     } else {
         Lacks::Nothing
     }

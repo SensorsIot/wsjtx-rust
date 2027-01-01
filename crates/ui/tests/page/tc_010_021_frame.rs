@@ -754,7 +754,11 @@ fn with_the_menu_of_a_row_open_and_the_bar_scrolled_away_an_emergency_halt_stand
     page.long_press(&row);
     let menu = a(&overlay("row_choices"));
     let offered = page.texts(&format!("{menu} button"));
-    assert_eq!(offered, ["Ignore K20AA"]);
+    assert_eq!(
+        offered,
+        ["Ignore K20AA", "Ignore United States"],
+        "the menu with every choice it can have"
+    );
     let halts = halts_at_the_top(&mut page);
     assert_eq!(halts.len(), 1, "as the menu opens: {halts:?}");
     assert_eq!(
@@ -901,8 +905,8 @@ fn assert_the_halt_acts_beside_the_choices_of_the_lowest_row(window: Window) {
     );
     assert_eq!(
         texts_of(offered),
-        ["Ignore"],
-        "{window:?}: the choices of the row are open"
+        ["Ignore", "Ignore"],
+        "{window:?}: the choices of the row are open, its callsign and its country to ignore"
     );
     let covering = window.run(
         &mut page,

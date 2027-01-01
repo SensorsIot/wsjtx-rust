@@ -57,6 +57,17 @@ impl Ends {
         })
     }
 
+    /// Before ranking is made the kept one, or the start would write an empty list over it.
+    pub fn ignore_list(&self) -> Vec<String> {
+        let kept = || {
+            self.0
+                .settings(|settings| Some(settings.record(self.0.letter)?.ignore_list.clone()))
+                .unwrap_or_default()
+        };
+        Context::read(&self.0.ranking, |ranking| ranking.ignore_list().to_vec())
+            .unwrap_or_else(kept)
+    }
+
     fn heard_by(&self) -> Vec<String> {
         sorted(Context::read(&self.0.band_picture, BandPicture::heard_by))
     }

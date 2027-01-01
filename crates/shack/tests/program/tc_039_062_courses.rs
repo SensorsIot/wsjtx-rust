@@ -249,14 +249,20 @@ pub fn left_for(course: &Course, other: &Other, leave_reason: LeaveReason) {
 /// The operator has put this station on the ignore list to have no QSO with it.
 #[track_caller]
 pub fn ignores(course: &Course, other: &Other) {
-    let ignore = IgnoreCommand {
-        ignore_entry: other.callsign.into(),
-        ignore: true,
+    changes_ignore_list(course, other.callsign, true);
+}
+
+/// The operator puts this entry on the ignore list, or takes it off.
+#[track_caller]
+pub fn changes_ignore_list(course: &Course, entry: &str, ignore: bool) {
+    let command = IgnoreCommand {
+        ignore_entry: entry.into(),
+        ignore,
     };
     let answer = course
         .program
-        .station_act(A, StationAct::IgnoreCommand(ignore));
-    assert!(taken(&answer), "the ignore list: {answer:?}");
+        .station_act(A, StationAct::IgnoreCommand(command));
+    assert!(taken(&answer), "{entry} on the ignore list: {answer:?}");
 }
 
 /// Else a station the operator wants no QSO with gets one as soon as nobody else is there.
@@ -287,7 +293,7 @@ fn an_ignored_caller_is_never_called_though_the_station_called_is_silent_and_nob
 
 /// A contest that counts on this band alone, without a special activity, so that its QSOs are as any
 /// other.
-fn contest_on(band: &str) -> Contest {
+pub fn contest_on(band: &str) -> Contest {
     let mut table = contest_table().into_iter();
     let mut contest = table.find(|c| c.id == "ft8_activity").expect("shipped");
     assert_eq!(contest.contest_special_activity, Activity::None);
