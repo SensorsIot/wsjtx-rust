@@ -95,9 +95,8 @@ contests and awards do not allow automatic contacts.
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
 After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. Until
-then, callers are not answered either, also with **Answer callers** set to "Always". If the
-program has stopped by itself, for example because of the SWR, the page shows "Emergency halt" with the reason,
-and what clears it: a Tune.
+then, callers are not answered either, also with **Answer callers** set to "Always". If the program has stopped by
+itself, for example because of the SWR, the page shows "Emergency halt" with the reason, and what clears it: a Tune.
 
 To end the day, press **Stop server**: closing the window [does not stop the
 program](installing.md#close-the-window-or-stop-the-program).
