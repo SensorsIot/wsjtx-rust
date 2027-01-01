@@ -23,7 +23,8 @@ package WsjtRustQSORules {
 
     requirement <'FR-043'> 'Running QSO: a RunningQSO is protected' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A RunningQSO MUST be protected: only the operator can interrupt it. */
+        doc /* A RunningQSO MUST be protected: no other OtherStation can take its place, and only
+             the operator can interrupt it. */
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
@@ -62,21 +63,21 @@ package WsjtRustQSORules {
 
     requirement <'FR-046'> 'Who is called: the top-ranked OtherStation' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is no QSO and no WaitingCaller, Auto MUST call the top-ranked
-             OtherStation. */
+        doc /* When there is no QSO, Auto MUST call the top-ranked OtherStation in the classes 0
+             to 2 ('FR-064'). */
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'FR-047'> 'Who is called: CQ when there is nobody to call' {
+    requirement <'FR-047'> 'Who is called: CQ when nobody is in the classes 0 to 2' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is nobody to call, Auto MUST call CQ if "CQ when idle" (cqWhenIdle) is
-             on. */
+        doc /* Otherwise, when 'FR-046' gives nobody to call, Auto MUST call CQ if "CQ when idle"
+             (cqWhenIdle) is on and the band counts for the Contest. */
         require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'FR-048'> 'What is sent: the answer to the last message' {
@@ -122,7 +123,7 @@ package WsjtRustQSORules {
     requirement <'FR-052'> 'When it ends: the CallLimit' {
         subject shack : WsjtRustShack::Shack;
         doc /* The CallLimit MUST be set by "Leave" (leaveMode) and also apply before a RunningQSO.
-             A call counts if the OtherStation could have answered but did not. */
+             A call counts if the OtherStation could have answered but sent nothing new. */
         require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-46' { in :>> qso = shack.stations.qso; }
@@ -151,20 +152,13 @@ package WsjtRustQSORules {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'FR-056'> 'Logging: a ValidQSO logged' {
+    requirement <'FR-056'> 'Logging: when a ValidQSO is logged' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A ValidQSO MUST be logged at once, and only once. */
+        doc /* A ValidQSO MUST be logged at once and only once, unless the last logged QSO was with
+             the same OtherStation on the same band and OperatingMode. */
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    requirement <'FR-057'> 'Logging: the same OtherStation in a row' {
-        subject shack : WsjtRustShack::Shack;
-        doc /* The same OtherStation MUST NOT be logged twice in a row on the same band and
-             OperatingMode. */
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 

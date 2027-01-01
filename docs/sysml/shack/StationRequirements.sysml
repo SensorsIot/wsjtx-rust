@@ -33,15 +33,14 @@ package WsjtRustStationRequirements {
     requirement <'CL-081-03'> 'Only what Auto may call shown as worth a call' {
         subject station : WsjtRustShack::OwnStation;
         doc /* Of the messages that neither go to the shack nor name it, the station MUST show as
-             worth a call only those Auto may call by its own choice: those that ranking gives a
-             rank. */
+             worth a call only those Auto may call by its own choice ('FR-046'). */
         require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = station.ranking; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
         require WsjtRustUIRequirements::'CL-010-09' {
             in :>> bandActivity = station.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = station.ui.rxFrequency; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-071'> 'Invented pictures of the band keep the two rules for a CQ' {

@@ -122,7 +122,7 @@ impl Sets {
     }
 
     /// Whether a QSO with the callsign ended at `since_ms` or later, without regard to letter case
-    /// ('CL-124-02').
+    /// ('CL-124-03').
     pub(crate) fn worked_since(&self, callsign: &str, since_ms: i64) -> bool {
         self.log
             .latest_end

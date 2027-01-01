@@ -183,10 +183,10 @@ package WsjtRustSettingsRequirements {
     requirement <'CL-055-03'> 'The CountryFile in use' {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* Settings MUST give readers the last usable saved CountryFile or the bundled file,
-               with source, optional version, entity count and names. DXCCEntityOf gives the
-               matching entity with the entry's zone, continent and position overrides, or none.
-               NearestDXCCEntity uses the nearest entity position by great-circle distance, taking
-               the first in file order on a tie.
+               with source, optional version, DXCCEntity count and names. DXCCEntityOf gives the
+               matching DXCCEntity with the entry's zone, continent and position overrides, or
+               none. NearestDXCCEntity uses the nearest DXCCEntity position by great-circle
+               distance, taking the first in file order on a tie.
                Readers share these callsign rules.
                1. Trim the callsign and use capitals.
                2. Reject empty and non-ASCII callsigns and those ending in /MM or /AM.
@@ -195,8 +195,8 @@ package WsjtRustSettingsRequirements {
                shorter, the left on a tie, otherwise the whole remainder.
                An exact whole-call entry takes precedence over the longest matching prefix, and an
                exact entry cannot match a shorter prefix. For a matching KG4 callsign of length
-               other than three or five, use the first K entity if present, retaining the entry
-               overrides. */
+               other than three or five, use the first K DXCCEntity if present, retaining the
+               entry overrides. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
