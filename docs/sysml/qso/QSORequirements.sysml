@@ -416,6 +416,7 @@ package WsjtRustQSORequirements {
              period right after the last transmission holds nobody of that group, this is over, and
              no new CQ begins. HaltQSO, loss of receive readiness or entry into the Hound ends it
              at once.
+             With "Always" it does so at each complete RankedList, without a CQ, also after HaltQSO.
              With either value the QSO calls nobody by this requirement while emergencyHaltCause
              is present ('CL-008-20').
              The call is refused as a CallStation is ('CL-111-02'), but a refusal gives no
