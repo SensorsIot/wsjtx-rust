@@ -43,7 +43,7 @@ package WsjtRustNeeds {
              Unsynchronized shack time prevents new messages from starting on the air but lets one
              in progress finish. Reception continues where possible.
              A radio fault the twins cannot clear triggers an emergency halt across the shack. An
-             unconfirmed release requires a Tune check and an SWR fault requires a clean Tune
+             unconfirmed release requires a TuneCheck and an SWRFault requires a clean Tune
              before another message can go out. */
         require WsjtRustShackRequirements::'CL-008-20' { in :>> shack = shack; }
         require WsjtRustUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
@@ -67,7 +67,7 @@ package WsjtRustNeeds {
     }
 
     verification <'TC-000-017'>
-    'An SWR fault and a PC clock far off shown, and nothing sent meanwhile'
+    'An SWRFault and a PC clock far off shown, and nothing sent meanwhile'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -83,7 +83,7 @@ package WsjtRustNeeds {
     }
 
     verification <'TC-000-023'>
-    'The audio drive brought in order from one transmission to the next, each at one level'
+    'The AudioDrive brought in order from one transmission to the next, each at one level'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -214,7 +214,7 @@ package WsjtRustNeeds {
              unranked station by double-clicking in either list, also with Auto on.
              The contest or, outside a contest, the station's strategy governs ranking and when to
              give up a call or CQ. Nobody who called the shack is forgotten.
-             After an accepted QSO start the station carries on message by message until
+             After an accepted QSOStart the station carries on message by message until
              completion, abandonment or halt. The operator sees a QSO left unlogged by a write
              failure.
              A new record in the current log removes a matching exact wantedList entry if the
@@ -312,11 +312,11 @@ package WsjtRustNeeds {
              shack on acceptance, subject to the delays below and 'FR-039'. A band, OperatingMode,
              strategy or special activity choice applies to one station even without its slice.
              Owners refuse disruptive changes. The operator can switch the radio's attenuator.
-             Changing radio settings in service reconnects the radio, except when recording a
+             Changing RadioSettings in service reconnects the radio, except when recording a
              discovery. Edits to working frequencies affect an established dial only on a later
-             band choice, OperatingMode change, radio settings change or restart.
+             band choice, OperatingMode change, RadioSettings change or restart.
              Startup restores saved settings, contest, station selections and offsets with a
-             suitable dial frequency where available. If the directory is available but holds no
+             suitable DialFrequency where available. If the directory is available but holds no
              settings, the operator can look elsewhere before creating new ones. */
         require WsjtRustSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WsjtRustSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }

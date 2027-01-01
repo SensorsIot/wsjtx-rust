@@ -16,10 +16,10 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* While Auto is on, the owners MUST refuse changes to that station's band,
              OperatingMode, strategy selection, special activity, log fields and ignore list. The
-             operator and agent cannot clear its alerts, start Tune or request level finding. Auto
-             at any station blocks contest selection or end, radio settings changes and callsign
+             operator and agent cannot clear its alerts, start Tune or request LevelFinding. Auto
+             at any station blocks contest selection or end, RadioSettings changes and callsign
              changes across the shack.
-             Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
+             DoubleClicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
              ignore waterfall offset requests without a refusal item. Tx=Rx, row selection, Halt
              QSO, emergency halt, Tune off, Auto off and the other permitted acts of 'CL-119-09'
              remain available. */
@@ -184,11 +184,11 @@ package WsjtRustAutoRequirements {
     }
 
     requirement <'CL-097-05'>
-    'Auto moves its Tx offset between unanswered calls and off its other station'
+    'Auto moves its Tx offset between UnansweredCalls and off its other station'
     {
         subject auto : WsjtRustAuto::Auto;
         doc /* Before the first progress, Auto MUST use the QSO's counts and the applicable
-             moveEvery setting to decide when to seek a new Tx offset between unanswered calls. In
+             moveEvery setting to decide when to seek a new Tx offset between UnansweredCalls. In
              a receive period without progress it also seeks a move if the Tx offset lacks
              clearance from the other station's signals, even after earlier progress. Both use
              'CL-039-09'. */

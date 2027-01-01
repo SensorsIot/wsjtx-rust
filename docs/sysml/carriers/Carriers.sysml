@@ -32,7 +32,7 @@ package WsjtRustCarriers {
 
     connection def SoundDevice :> AudioCarrier {
         doc /* A CAT radio uses shared AudioEndpoints on the shack's PC, identified by id. The
-               input carries slice audio and the output carries transmit audio. Samples fill their
+               input carries SliceAudio and the output carries transmit audio. Samples fill their
                containers in little-endian float32, pcm16, pcm24 or pcm32 format. */
         @FollowsSource {
             reference = "Windows Core Audio: MMDevice API and WASAPI, shared mode, event driven, "

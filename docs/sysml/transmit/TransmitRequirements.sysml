@@ -5,7 +5,7 @@ package WsjtRustTransmitRequirements {
     requirement <'CL-009-02'> 'The start of a transmission in its period' {
         subject transmit : WsjtRustTransmit::Transmit;
         doc /* Transmit MUST plan each transmission for the next own period of the
-             OperatingMode on the shack time, inside its start window (latestStartPct) and
+             OperatingMode on the shack time, inside its StartWindow (latestStartPct) and
              while samples remain.
              A period overlapping the last one spent by a start, refusal or late approval
              is ineligible. A late start skips elapsed samples to keep the end in place.
@@ -81,13 +81,13 @@ package WsjtRustTransmitRequirements {
 
     requirement <'CL-111-06'> 'The Tune tone' {
         subject transmit : WsjtRustTransmit::Transmit;
-        doc /* Transmit MUST take a Tune or level finding only on a live slice, with Auto
+        doc /* Transmit MUST take a Tune or LevelFinding only on a live slice, with Auto
              off, no active QSO, no use under way, no message waiting with permission
              to transmit and an offset within txOffsetRange.
              A missing slice leaves refusal unchanged. A message due during a tune is
              refused with busy.
              An accepted tune waits for transmitAllowed and the transmitter twin's approval.
-             A Tune without an offset and a level finding use the centre frequency.
+             A Tune without an offset and a LevelFinding use the centre frequency.
              The tone keeps its frequency even if the station's Tx offset changes.
              Switching off or a halt cancels even a waiting tune. A refusal of its request,
              withdrawal of approval or the fixed time limit from AudioStarted also ends the
@@ -166,7 +166,7 @@ package WsjtRustTransmitRequirements {
         }
     }
 
-    verification <'TC-111-025'> 'A Tune or level finding taken, refused or stopped' {
+    verification <'TC-111-025'> 'A Tune or LevelFinding taken, refused or stopped' {
         subject transmit : WsjtRustTransmit::Transmit;
         objective {
             verify 'CL-111-01';

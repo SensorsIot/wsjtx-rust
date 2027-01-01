@@ -59,7 +59,7 @@ package WsjtRustStationRequirements {
 
     requirement <'CL-081-04'> 'The station double-clicked last is the next one called' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* Each double-click on a station in either list, with Auto off or on, MUST make the
+        doc /* Each DoubleClick on a station in either list, with Auto off or on, MUST make the
              next transmission go to that station, or the operator is given the reason why not. A
              later act of the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
@@ -72,7 +72,7 @@ package WsjtRustStationRequirements {
     }
 
     verification <'TC-039-072'>
-    'Invented courses of double-clicks call the station chosen last or say why not'
+    'Invented courses of DoubleClicks call the station chosen last or say why not'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;

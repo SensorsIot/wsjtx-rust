@@ -177,7 +177,7 @@ package WsjtRustRadioController {
                  the radio is still transmitting. */
         }
         attribute transmitterRequested : Boolean {
-            doc /* This station has a pending Tune check or an approval. */
+            doc /* This station has a pending TuneCheck or an approval. */
         }
         attribute inputAudioEndpoint : String[0..1];
         attribute audioCondition : AudioCondition;
@@ -403,13 +403,13 @@ package WsjtRustRadioController {
     }
 
     attribute def BandLevel {
-        doc /* The audio drive, or the level of a Tune tone, of one band. */
+        doc /* The AudioDrive, or the level of a Tune tone, of one band. */
         attribute band : String;
         attribute driveDb : Integer;
     }
 
     attribute def BandPower {
-        doc /* The output power of one band. */
+        doc /* The OutputPower of one band. */
         attribute band : String;
         attribute powerPct : Integer;
         assert constraint powerRange { powerPct >= 1 and powerPct <= 100 }
@@ -466,7 +466,7 @@ package WsjtRustRadioController {
 
     port def BandChoicePort {
         doc /* The station controls offer working frequencies, send the operator's choice of a band
-             or a dial frequency or his request to switch the attenuator, and report the outcome
+             or a DialFrequency or his request to switch the attenuator, and report the outcome
              and the slice's condition. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
@@ -509,13 +509,13 @@ package WsjtRustRadioController {
     }
 
     item def ChooseBand {
-        doc /* The operator's choice of a band, of a dial frequency or of both together, for the
+        doc /* The operator's choice of a band, of a DialFrequency or of both together, for the
                station ('CL-008-11'). */
         attribute band : String[0..1] {
             doc /* As ADIF writes it in lower case; absent, it follows from dialFrequency. */
         }
         attribute dialFrequency : FrequencyValue[0..1] {
-            doc /* In whole Hz; absent, the choice is of the band's usual frequency. */
+            doc /* In whole Hz; absent, the choice is of the band's UsualFrequency. */
         }
         assert constraint somethingChosen { size(band) + size(dialFrequency) >= 1 }
     }
@@ -544,7 +544,7 @@ package WsjtRustRadioController {
             doc /* The transmitter is requested or may be keyed for this station. */
         }
         enum noWorkingFrequency {
-            doc /* No dialFrequency is named and the band has no usual frequency. */
+            doc /* No dialFrequency is named and the band has no UsualFrequency. */
         }
         enum outsideBand {
             doc /* The dialFrequency named is none that 'CL-008-11' takes on an amateur band, or not
@@ -574,7 +574,7 @@ package WsjtRustRadioController {
             doc /* Control or initial release confirmation is missing. */
         }
         enum cannotKey {
-            doc /* The radio link is there, and the radio cannot be keyed over it. */
+            doc /* The RadioLink is there, and the radio cannot be keyed over it. */
         }
         enum audioInputMissing {
             doc /* On CAT the input is missing, opening or unselected. */
@@ -589,7 +589,7 @@ package WsjtRustRadioController {
             doc /* A transmitter setting could not be restored. */
         }
         enum linkError {
-            doc /* An error of the radio link that trying again cannot cure. */
+            doc /* An error of the RadioLink that trying again cannot cure. */
         }
     }
 

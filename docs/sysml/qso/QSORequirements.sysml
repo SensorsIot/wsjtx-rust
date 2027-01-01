@@ -13,7 +13,7 @@ package WsjtRustQSORequirements {
              six-character grid locator. A change of activity or QSO exchange updates the active
              messages where they can be made and leaves the prepared texts otherwise. A new grid
              locator applies at the next start.
-             For a QSO that uses the shack log's contest serial, the number follows the log until
+             For a QSO that uses the shack log's ContestSerial, the number follows the log until
              its first transmission carrying that serial. It then sends ContestSerialSent once and
              keeps that serial for the QSO.
              The station keeps the times of the last transmission start and the last RR73 counted
@@ -53,7 +53,7 @@ package WsjtRustQSORequirements {
              activity and contest selection. A recent unlogged QSO goes on with them at the next
              start with him or message of his to the shack.
              Those of a logged QSO, with the fact that it is logged, are kept in this run until
-             the shack has sent him a signal report or QSO exchange in a new QSO with him. Until
+             the shack has sent him a SignalReport or QSO exchange in a new QSO with him. Until
              then his R and report, RR73, RRR and 73 belong to the logged QSO, also after the
              shack or he has called anew: they complete no new QSO and give no record. Nothing
              else of it enters the new QSO. */
@@ -81,10 +81,10 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-02'> 'The last message of a station decides the answer' {
         subject qso : WsjtRustQSO::QSO;
         doc /* Outside the Hound the QSO MUST take the answer to a station from his last message to
-             the shack by the reply rule, whether his QSO is in progress, interrupted or in the
-             log: a call gets the signal report, a report gets R and report, R and report gets
+             the shack by the ReplyRule, whether his QSO is in progress, interrupted or in the
+             log: a call gets the SignalReport, a report gets R and report, R and report gets
              RR73, RR73 or RRR gets 73, and 73 gets nothing. RR73 or RRR from a station whose
-             report was never received gets the signal report again. When an answer is sent stands
+             report was never received gets the SignalReport again. When an answer is sent stands
              in 'CL-111-02' and 'CL-010-54'.
              Something new is a message to the shack that asks for another answer than the last
              one sent to him: another step of the exchange, never only another text. Silence, a
@@ -95,11 +95,11 @@ package WsjtRustQSORequirements {
              The messages of the station being worked count in the opposite parity alone, those of
              every other station in either, and of several in one period the furthest. A grid
              locator under naVHF, wwDigi or arrlDigi and a matching contest QSO exchange count as
-             a signal report, and other contest families do not count. From the R and report step
+             a SignalReport, and other contest families do not count. From the R and report step
              on, a free text of two or more words including 73 or RR73 near the Rx or Tx offset
              can count as his 73.
              For receive, aPrioriContext.step runs from 1 for Tx1 through 5 for Tx5 and is 0 for
-             CQ and outside a QSO. The QSO gives startPort the latest received signal report or
+             CQ and outside a QSO. The QSO gives startPort the latest received SignalReport or
              QSO exchange and the band picture the last one sent.
              The course of a QSO is the same in every OperatingMode, which differ only in their
              OperatingModeProperties. */
@@ -201,9 +201,9 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-010-44'> 'The unanswered calls of a QSO counted' {
+    requirement <'CL-010-44'> 'The UnansweredCalls of a QSO counted' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST count as unanswered calls, only outside the Hound, how often the other
+        doc /* The QSO MUST count as UnansweredCalls, only outside the Hound, how often the other
              station could have answered the shack and did not. This holds for every station and
              QSO alike, in manual, in Auto, under every operating strategy and in a contest, which
              say only what follows from the count.
@@ -226,7 +226,7 @@ package WsjtRustQSORequirements {
              report value for the same step; any other text is progress, also when it follows a
              withdrawal.
              The counts belong to the station. They go on when another station interrupts his QSO
-             and, while he only repeats, after his QSO is complete. Unanswered calls and change
+             and, while he only repeats, after his QSO is complete. UnansweredCalls and change
              points begin anew with something new from him ('CL-010-02'), when the operator
              chooses him and at the next call after he was given up. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
@@ -241,10 +241,10 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-45'> 'When a station is given up' {
         subject qso : WsjtRustQSO::QSO;
         doc /* Outside the Hound, the QSO MUST give up its station by the selected LeaveMode in the
-             other station's period. With calls it leaves at leaveCalls unanswered calls even if
+             other station's period. With calls it leaves at leaveCalls UnansweredCalls even if
              he hears the shack.
-             With contest each moveEvery interval of unanswered calls gives a change point, and
-             with zero every unanswered call gives one. The limit is reached at the first change
+             With contest each moveEvery interval of UnansweredCalls gives a change point, and
+             with zero every UnansweredCall gives one. The limit is reached at the first change
              point after txChanges, even if the Tx offset did not move, also when it falls into
              the stay.
              Only the giving up at the limit waits while he stays: he is decoded in the period
@@ -272,7 +272,7 @@ package WsjtRustQSORequirements {
     }
 
     verification <'TC-010-043'>
-    'A station that hears the shack given up after leaveCalls unanswered calls'
+    'A station that hears the shack given up after leaveCalls UnansweredCalls'
     {
         subject qso : WsjtRustQSO::QSO;
         objective { verify 'CL-010-45'; }
@@ -301,7 +301,7 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-085-02'> 'A QSO complete and handed to the log once' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* A QSO is complete when both sides have the signal report or QSO exchange of the other
+        doc /* A QSO is complete when both sides have the SignalReport or QSO exchange of the other
              and one has confirmed with RR73, RRR or 73; the Hound's by 'CL-024-04'. The QSO MUST
              then give the shack log one CompletedQSO: at the start of the shack's RR73 or at the
              reception of his RR73, RRR or 73, also while another station or none is the QSO's.
@@ -352,7 +352,7 @@ package WsjtRustQSORequirements {
     'Sending begins only by a start or by a call to a waiting caller after a CQ'
     {
         subject qso : WsjtRustQSO::QSO;
-        doc /* The QSO MUST wait for a QSO start, either StartCQ or CallStation, before it begins
+        doc /* The QSO MUST wait for a QSOStart, either StartCQ or CallStation, before it begins
              sending, except when it calls a waiting caller by 'CL-010-54'. An accepted
              start takes the place of what runs, except that StartCQ during a CQ has no effect and
              gives no refusal. A refused start gives its sender one StartRefused at once, leaves
@@ -479,7 +479,7 @@ package WsjtRustQSORequirements {
     requirement <'CL-024-04'> 'The Hound' {
         subject qso : WsjtRustQSO::QSO;
         doc /* The Hound MUST send only Tx1 or Tx3 in odd periods and end a running CQ on entry.
-             It refuses a start on an odd period or another Hound's R and signal report.
+             It refuses a start on an odd period or another Hound's R and SignalReport.
              For Tx1 below the calling range the QSO asks transmit for a higher offset unless
              txOffsetKept is true. His report to the shack calls for Tx3 from its SNR and a Tx
              offset at his frequency or displaced on a repeat.
@@ -513,7 +513,7 @@ package WsjtRustQSORequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    verification <'TC-010-050'> 'The last CQ and the last unanswered call' {
+    verification <'TC-010-050'> 'The last CQ and the last UnansweredCall' {
         subject qso : WsjtRustQSO::QSO;
         objective {
             verify 'CL-111-02';
