@@ -167,10 +167,6 @@ package WsjtRustStationRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-02' {
                 subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-097-15' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-042-01' {
-                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-02' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-09' {
