@@ -1276,8 +1276,9 @@ package WsjtRustSettings {
 
     enum def QSOValueCriterion {
         doc /* The criteria of 'FR-069' under their names in the settings. Class is none of them,
-               since no selection sets its place. An ending Band is "on Band" by 'FR-071'. No rule
-               of the ranking has snrBucket or cq. */
+               since no selection sets its place. An ending Band is "on Band" by 'FR-071'. Grid
+               stands for the gridSquare, GridField for the gridField. No rule of the ranking has
+               snrBucket or cq. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;
