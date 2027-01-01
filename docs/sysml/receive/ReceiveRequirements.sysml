@@ -140,15 +140,17 @@ package WsjtRustReceiveRequirements {
 
     requirement <'CL-065-01'> 'The FreeSlots' {
         subject receive : WsjtRustReceive::Receive;
-        doc /* Receive MUST give Auto, the QSO and the waterfall one freeSlotStatus, absent
-             without ready audio or before the first build. A new source starts with no free
-             offset.
-             With an active QSO the receive parity is opposite ownParity, otherwise it is the
-             current parity. Only when that parity lacks evidence may the other alone supply
-             it.
+        doc /* Receive MUST give the QSO and the waterfall one FreeSlotStatus (freeSlotStatus) and
+             Auto one for each receive parity (freeSlotStatusEven, freeSlotStatusOdd), each
+             absent without ready audio or before the first build. A new source starts with no
+             free offset.
+             The receive parity of freeSlotStatus is opposite ownParity with an active QSO,
+             otherwise it is the current parity. Only when the receive parity of a FreeSlotStatus
+             lacks evidence may the other alone supply it.
              Evidence comes from recent received periods with unflattened rows, starting no
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
-             before a dial is known. Transmit periods and marked rows are excluded.
+             before a dial is known. Transmit periods and marked rows are excluded. What Auto
+             reads includes every such period whose decoding has ended by then.
              Each grid offset in the range of the OperatingMode gives as levelDb the highest
              measured level above the local floor and as decoded whether its signal overlaps a
              station decoded in these periods ('CL-007-13'). Missing level means no evidence and

@@ -183,7 +183,10 @@ package WsjtRustAutoRequirements {
              them, by TxOffsetChoice ('CL-010-47') and leave the Rx offset alone. Without a choice
              the Tx offset and the last choice stay. When working a station, Auto supplies to the
              choice the other station's signals in his newest known period. While
-             startPort.txOffsetKept is true Auto makes no Tx offset choice. */
+             startPort.txOffsetKept is true Auto makes no Tx offset choice.
+             Auto judges and chooses by the FreeSlotStatus of the receive parity opposite the own
+             parity of the QSO or CQ the transmission belongs to ('CL-065-01'), at a start already
+             by the own parity which that start gives ('CL-010-11'). */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::built; }
@@ -209,8 +212,8 @@ package WsjtRustAutoRequirements {
              the Tx offset is not in a FreeSlot ('CL-010-47'). This holds from the first
              transmission of the CQ or the QSO on, also where the operator chose the station.
              While the Tx offset is in a FreeSlot, this requirement moves nothing.
-             Without a freeSlotStatus Auto cannot judge this and moves nothing for it. A move
-             leaves a transmission on the air undisturbed. */
+             Without the FreeSlotStatus of 'CL-039-09' Auto cannot judge this and moves nothing
+             for it. A move leaves a transmission on the air undisturbed. */
         require 'CL-039-09' { in :>> auto = auto; }
         require WsjtRustQSORequirements::'CL-010-56' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }

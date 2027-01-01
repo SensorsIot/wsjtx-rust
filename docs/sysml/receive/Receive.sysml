@@ -76,6 +76,8 @@ package WsjtRustReceive {
         attribute receiveLevelDb : Integer[0..1];
         attribute levelMark : LevelMark[0..1];
         attribute freeSlotStatus : FreeSlotStatus[0..1];
+        attribute freeSlotStatusEven : FreeSlotStatus[0..1];
+        attribute freeSlotStatusOdd : FreeSlotStatus[0..1];
         attribute hashedCallsignTable : HashedCallsignTable;
         bind qsoReceivePort.rxOffset = rxOffset;
         bind qsoReceivePort.actualDialFrequency = sliceAudioPort.actualDialFrequency;
@@ -86,7 +88,8 @@ package WsjtRustReceive {
         bind receiveWaterfallPort.receiveLevelDb = receiveLevelDb;
         bind receiveWaterfallPort.levelMark = levelMark;
         bind receiveWaterfallPort.freeSlotStatus = freeSlotStatus;
-        bind freeSlotsPort.freeSlotStatus = freeSlotStatus;
+        bind freeSlotsPort.freeSlotStatusEven = freeSlotStatusEven;
+        bind freeSlotsPort.freeSlotStatusOdd = freeSlotStatusOdd;
         bind freeSlotsPort.receiveReady = receiveReady;
         bind qsoReceivePort.freeSlotStatus = freeSlotStatus;
         bind hashedCallsignsPort.hashedCallsignTable = hashedCallsignTable;
@@ -199,7 +202,9 @@ package WsjtRustReceive {
     }
 
     port def FreeSlotsPort {
-        out attribute freeSlotStatus : FreeSlotStatus[0..1];
+        doc /* Auto reads the free slots of each receive parity ('CL-065-01'). */
+        out attribute freeSlotStatusEven : FreeSlotStatus[0..1];
+        out attribute freeSlotStatusOdd : FreeSlotStatus[0..1];
         out attribute receiveReady : Boolean;
     }
 

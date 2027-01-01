@@ -469,7 +469,7 @@ package WsjtRustQSORequirements {
              the quietest such offset. When it finds none, there is no choice.
              Each signal extends from its offset up by the signal width of the OperatingMode
              (signalWidthHz). A Tx offset is in a FreeSlot when its whole signal lies inside one
-             FreeSlot of freeSlotStatus. */
+             FreeSlot of the supplied FreeSlotStatus. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
