@@ -341,15 +341,9 @@ fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_
     assert_eq!(set.files(), files, "reading writes nothing");
 
     // contestKeys is no value of settingsPort: the next change writes them.
-<<<<<<< HEAD
     assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
-    let [(_, mut expected), ..] = Highlights::Held.json_files(0);
-    *expected.at(&["enable_ap"]) = Json::Bool(false);
-=======
-    assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
     let [(_, mut expected), ..] = lacks_of(set.form).json_files(0);
-    *expected.at(&["hold_tx"]) = Json::Bool(false);
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
+    *expected.at(&["enable_ap"]) = Json::Bool(false);
     *expected.at(&["revision"]) = Json::Number("42".into());
     let Json::Array(kept) = expected.at(&["contest_keys"]) else {
         panic!("an array")
@@ -1191,13 +1185,8 @@ fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_th
             );
             assert_eq!(set.files(), files, "{row}: reading writes nothing");
 
-<<<<<<< HEAD
             assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
-            let [(file, mut expected), ..] = highlights_of(form).json_files(0);
-=======
-            assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
             let [(file, mut expected), ..] = lacks_of(form).json_files(0);
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
             assert_eq!(file, SHACK_SETTINGS);
             *expected.at(&["psk_spots_read"]) = Json::Bool(is_on);
             *expected.at(&["enable_ap"]) = Json::Bool(false);

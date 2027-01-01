@@ -153,15 +153,9 @@ impl SettingsSeam for Around {
     fn qso_comment(&self) -> Option<String> {
         self.settings.values(|v| v.qso_comment.clone())
     }
-<<<<<<< HEAD
-=======
-    fn hold_tx(&self) -> bool {
-        self.settings.values(|v| v.hold_tx)
-    }
     fn answer_callers(&self) -> AnswerCallers {
         self.values.borrow().answer_callers
     }
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fn fox_verification_url(&self) -> String {
         self.settings.values(|v| v.fox_verification_url.clone())
     }

@@ -7,13 +7,8 @@ use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-<<<<<<< HEAD
-    Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode,
-    OperatingStrategyBands,
-=======
     contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
-    OperatingMode, SettingChange,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
+    OperatingMode,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 

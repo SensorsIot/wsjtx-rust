@@ -141,11 +141,7 @@ impl ShackSettings {
     pub const STRATEGIES_REVISION: i64 = 0;
     pub const MOST_WANTED_ATTRIBUTION: &str =
         "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org";
-<<<<<<< HEAD
-=======
-    pub const HOLD_TX: bool = false;
     pub const ANSWER_CALLERS: AnswerCallers = AnswerCallers::AfterCq;
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     pub const FOX_VERIFICATION_URL: &str = "https://www.9dx.cc";
     pub const ENABLE_AP: bool = false;
     pub const DECODE_DEPTH: DecodeDepth = DecodeDepth::Deep;

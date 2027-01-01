@@ -49,11 +49,7 @@ pub struct SettingsValues {
     pub contest_selected_at: Option<String>,
     pub selection_end: Option<SelectionEnd>,
     pub working_frequencies: Vec<WorkingFrequency>,
-<<<<<<< HEAD
-=======
-    pub hold_tx: bool,
     pub answer_callers: AnswerCallers,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     pub fox_verification_url: String,
     pub enable_ap: bool,
     pub decode_depth: DecodeDepth,
@@ -169,11 +165,7 @@ pub enum SettingChange {
     ShackContinent(Option<Continent>),
     CqWords(Vec<String>),
     CabrilloHeader(Box<CabrilloHeader>),
-<<<<<<< HEAD
-=======
-    HoldTx(bool),
     AnswerCallers(AnswerCallers),
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     FoxVerificationUrl(String),
     EnableAp(bool),
     DecodeDepth(DecodeDepth),

@@ -5,19 +5,7 @@
 Windows settings.
 
 A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules.docx) say whom the program calls,
-what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In one point the program
-does not follow them yet:
-
-<<<<<<< HEAD
-- **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
-=======
-- **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
-  can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a
-  signal too close to its own, and the new place need not be a free one.
-- **Free and Shift-click:** They do not work while Auto is on.
-- **Tx=Rx:** A double-click on the same station ends its hold. A CQ after the QSO does not end it, so Auto calls CQ at
-  that place.
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
+what it sends, when a QSO ends, what is logged and when your transmit frequency moves.
 
 The [rules of the ranking](../Ranking%20rules.docx) say how the stations are ordered and which of them Auto may call.
 In these points the program does not follow them yet:

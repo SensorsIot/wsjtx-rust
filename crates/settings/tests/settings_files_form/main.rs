@@ -671,10 +671,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "cabrillo_header":{{{cabrillo}}},
         "working_frequencies":[{{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}},
             {{"operating_mode":"ft4","band":"40m","dial_frequency":7047500}}],
-<<<<<<< HEAD
-=======
-        "hold_tx":true,"{ANSWER_CALLERS}":"always",
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
+        "{ANSWER_CALLERS}":"always",
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
         "remember_tune_level":true,
@@ -803,11 +800,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             frequency(OperatingMode::Ft8, "20m", 14_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
-<<<<<<< HEAD
-=======
-        hold_tx: true,
         answer_callers: AnswerCallers::Always,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         fox_verification_url: "https://fox.example/otp".into(),
         enable_ap: true,
         decode_depth,

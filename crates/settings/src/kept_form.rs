@@ -773,11 +773,7 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
-<<<<<<< HEAD
-=======
-    hold_tx,
     answer_callers,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fox_verification_url,
     enable_ap,
     decode_depth,

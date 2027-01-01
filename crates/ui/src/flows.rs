@@ -229,11 +229,7 @@ flows! {
         contest_selected_at => ContestSelectedAt(Option<String>),
         selection_end => SelectionEnd(Option<SelectionEnd>),
         working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
-<<<<<<< HEAD
-=======
-        hold_tx => HoldTx(bool),
         answer_callers => AnswerCallers(AnswerCallers),
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         fox_verification_url => FoxVerificationUrl(String),
         enable_ap => EnableAp(bool),
         decode_depth => DecodeDepth(DecodeDepth),

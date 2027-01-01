@@ -75,11 +75,7 @@ pub struct KeptShackSettings {
     pub cq_words: Vec<String>,
     pub cabrillo_header: CabrilloHeader,
     pub working_frequencies: Vec<WorkingFrequency>,
-<<<<<<< HEAD
-=======
-    pub hold_tx: bool,
     pub answer_callers: AnswerCallers,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     pub fox_verification_url: String,
     pub enable_ap: bool,
     pub decode_depth: DecodeDepth,

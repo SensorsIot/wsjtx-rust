@@ -1031,11 +1031,7 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::ContestSelectedAt(values.contest_selected_at),
         UiValue::SelectionEnd(values.selection_end),
         UiValue::WorkingFrequencies(values.working_frequencies),
-<<<<<<< HEAD
-=======
-        UiValue::HoldTx(values.hold_tx),
         UiValue::AnswerCallers(values.answer_callers),
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         UiValue::FoxVerificationUrl(values.fox_verification_url),
         UiValue::EnableAp(values.enable_ap),
         UiValue::DecodeDepth(values.decode_depth),

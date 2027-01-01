@@ -211,15 +211,9 @@ impl qso::SettingsSeam for Ends {
     fn qso_comment(&self) -> Option<String> {
         None
     }
-<<<<<<< HEAD
-=======
-    fn hold_tx(&self) -> bool {
-        true
-    }
     fn answer_callers(&self) -> AnswerCallers {
         ShackSettings::ANSWER_CALLERS
     }
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fn fox_verification_url(&self) -> String {
         String::new()
     }

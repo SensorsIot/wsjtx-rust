@@ -1305,11 +1305,7 @@ export function buildShackUI(place, act, now, orders) {
         ],
         radio: radioContent,
         operating: () => [
-<<<<<<< HEAD
-=======
           setting("answer_callers", "Answer callers", "select", { choices: () => [{ value: "after_cq", text: "After a CQ" }, { value: "always", text: "Always" }] }),
-          setting("hold_tx", "Hold Tx Freq", "check"),
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
           setting("enable_ap", "Enable AP", "check"),
           setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
           setting("super_fox_tolerance", "F Tol", "number"),

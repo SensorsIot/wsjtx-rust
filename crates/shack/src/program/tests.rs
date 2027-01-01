@@ -563,15 +563,11 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
             band,
             dial_frequency_hz: 14_074_000,
         })),
-<<<<<<< HEAD
-=======
-        N::HoldTx => V::HoldTx(on),
         N::AnswerCallers => V::AnswerCallers(if on {
             AnswerCallers::Always
         } else {
             AnswerCallers::AfterCq
         }),
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         N::FoxVerificationUrl => V::FoxVerificationUrl(format!("url {v}")),
         N::EnableAp => V::EnableAp(on),
         N::DecodeDepth => V::DecodeDepth(if on {

@@ -736,17 +736,10 @@ impl wsjt_rust_qso::SettingsSeam for Ends {
             .settings(|settings| settings.values.qso_comment.clone())
     }
 
-<<<<<<< HEAD
-=======
-    fn hold_tx(&self) -> bool {
-        self.0.settings(|settings| settings.values.hold_tx)
-    }
-
     fn answer_callers(&self) -> AnswerCallers {
         self.0.settings(|settings| settings.values.answer_callers)
     }
 
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fn fox_verification_url(&self) -> String {
         self.0
             .settings(|settings| settings.values.fox_verification_url.clone())
