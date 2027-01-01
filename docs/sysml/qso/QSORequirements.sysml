@@ -172,8 +172,6 @@ package WsjtRustQSORequirements {
         objective {
             verify WsjtRustShackLogRequirements::'CL-010-51' {
                 subject :>> shackLog = shack.shackLog; }
-            verify WsjtRustRankingRequirements::'CL-039-02' {
-                subject :>> ranking = shack.stations.ranking; }
             verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }

@@ -1117,9 +1117,8 @@ package WsjtRustSettings {
         }
         attribute rankingKeys : RankingKeys {
             doc /* A contest has no bands here (Contest::bands holds them), skipWorked,
-                   workedBeforeThing, workedBeforeScope, workedBeforeBasis, region,
-                   regionContinents, minimumSnrDb, workedSince or treat73AsCQ: they are absent or
-                   empty. */
+                   workedBeforeThing, workedBeforeScope, workedBeforeBasis, minimumSnrDb,
+                   workedSince or treat73AsCQ: they are absent or empty. */
             @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute autoKeys : AutoKeys;

@@ -126,7 +126,7 @@ package WsjtRustRankingRules {
              Contest from its start. */
         require WsjtRustRankingRequirements::'CL-010-13' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'FR-073'> 'OperatingStrategies: those delivered' {

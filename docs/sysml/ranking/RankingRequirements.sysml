@@ -87,7 +87,7 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    verification <'TC-042-001'> 'Each key WorkedBefore or not' {
+    verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
         subject ranking : WsjtRustRanking::Ranking;
         objective { verify 'CL-042-01'; }
     }
@@ -169,7 +169,7 @@ package WsjtRustRankingRequirements {
              period, and a contest starts at contestSelectedAt ('CL-063-09'). Ranking
              refreshes the latest period on notification of changed records or CountryFile and on
              a selection change that changes the window, contest or time of selection. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-10'> 'The Most Wanted rank of a DXCCEntity' {
@@ -229,8 +229,8 @@ package WsjtRustRankingRequirements {
              also records an OperatorAlert for each whose sender matches a wantedList entry not yet
              worked ('CL-124-03') and for the rest, the candidates, restricting contest candidates
              to new Multipliers and suppressing repeated candidate alerts for the same callsign and
-             band. With the selection's sound off it still records the
-             alerts and gives rings their own sound.
+             band. With the selection's sound off it still records the alerts and gives rings
+             their own sound.
              Ranking judges each message once for alerts, using the first addressee in ranking's
              individual messages for a DXpedition. Band Activity receives the latest entries of
              this run, oldest first, losing the oldest when full. Clearing the history preserves
