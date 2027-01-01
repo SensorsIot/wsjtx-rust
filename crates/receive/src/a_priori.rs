@@ -45,7 +45,7 @@ pub struct Expected {
 }
 
 impl Expected {
-    /// What an FT8 decoder run expects (lib/ft8/ft8apset.f90). The table learns the callsigns.
+    /// What an FT8 DecoderRun expects (lib/ft8/ft8apset.f90). The table learns the callsigns.
     pub fn ft8(knowledge: &Knowledge, callsigns: &SharedCallsigns) -> Self {
         let Some(own) = knowledge.own() else {
             return Self::default();
@@ -68,7 +68,7 @@ impl Expected {
         }
     }
 
-    /// What an FT4 decoder run expects (lib/ft4_decode.f90). The table learns the callsigns.
+    /// What an FT4 DecoderRun expects (lib/ft4_decode.f90). The table learns the callsigns.
     pub fn ft4(knowledge: &Knowledge, callsigns: &SharedCallsigns) -> Self {
         let Some(own) = knowledge.own() else {
             return Self::default();

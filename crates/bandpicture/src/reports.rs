@@ -275,7 +275,7 @@ fn sender_of(message: &DecodedMessage) -> Option<(&str, Option<&str>)> {
     (!callsign.is_empty() && (grid.is_some() || is_cq(fields))).then_some((callsign, grid))
 }
 
-/// The message goes to CQ, with or without a CQ directive.
+/// The message goes to CQ, with or without a CQDirective.
 fn is_cq(fields: &StandardFields) -> bool {
     fields.to_callsign.callsign_kind == CallsignFieldKind::IsToken
         && fields

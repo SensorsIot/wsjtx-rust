@@ -1,4 +1,4 @@
-//! What a decoder run is made with, and what it gives.
+//! What a DecoderRun is made with, and what it gives.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -23,7 +23,7 @@ const RMS_SAMPLES: f64 = 180_000.0;
 /// cannot be reported to PSK Reporter as a reliable reception.
 const DOUBTFUL_QUALITY: f64 = 0.17;
 
-/// The a-priori knowledge of a decoder run ('CL-010-26').
+/// The a-priori knowledge of a DecoderRun ('CL-010-26').
 #[derive(Debug, Clone, PartialEq)]
 pub struct Knowledge {
     /// The shack's callsign; empty without one.
@@ -71,14 +71,14 @@ fn usable(callsign: &str) -> Option<&str> {
     (callsign.len() >= SHORTEST_CALLSIGN).then_some(callsign)
 }
 
-/// One decoder run ('CL-007-01').
+/// One DecoderRun ('CL-007-01').
 #[derive(Debug, Clone)]
 pub struct DecoderRun {
     /// The period start on the shack time.
     pub period_start_ms: i64,
     /// Counts the sources: another one has another audio.
     pub source: u64,
-    /// The OperatingMode, and in FT8 which of its decoder runs it is.
+    /// The OperatingMode, and in FT8 which of its DecoderRuns it is.
     pub kind: RunKind,
     /// The samples from the period start on, full scale 32768; after them there is silence.
     pub samples: Vec<i16>,
@@ -86,7 +86,7 @@ pub struct DecoderRun {
     pub knowledge: Knowledge,
 }
 
-/// The kinds of decoder runs.
+/// The kinds of DecoderRuns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunKind {
     /// Of FT8.
@@ -104,7 +104,7 @@ impl RunKind {
         }
     }
 
-    /// Which FT8 decoder run it is.
+    /// Which FT8 DecoderRun it is.
     pub fn ft8_decoder_run(self) -> Option<FT8DecoderRun> {
         match self {
             Self::Ft8(run) => Some(run),
@@ -121,7 +121,7 @@ impl DecoderRun {
     }
 }
 
-/// A message a decoder run gives.
+/// A message a DecoderRun gives.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunMessage {
     /// The text.
@@ -178,11 +178,11 @@ pub fn quality(hard_errors: u32, distance: f32) -> f64 {
     1.0 - (f64::from(hard_errors) + f64::from(distance)) / 60.0
 }
 
-/// Whom a decoder run gives its messages, and who ends it before its end.
+/// Whom a DecoderRun gives its messages, and who ends it before its end.
 pub trait RunHost {
     /// Takes a message.
     fn give(&mut self, message: RunMessage);
-    /// The decoder run is at a halt point; true ends it there.
+    /// The DecoderRun is at a halt point; true ends it there.
     fn halts(&mut self) -> bool;
 }
 
@@ -193,7 +193,7 @@ pub struct SharedCallsigns(Arc<Mutex<Callsigns>>);
 #[derive(Debug, Clone, Default)]
 struct Callsigns {
     table: CallsignTable,
-    /// A decoder run has learned the shack's callsign by itself ('CL-024-01').
+    /// A DecoderRun has learned the shack's callsign by itself ('CL-024-01').
     own_learned: bool,
 }
 
@@ -228,7 +228,7 @@ impl SharedCallsigns {
         learn_packed(text, &mut self.lock().table, own_callsign)
     }
 
-    /// The message of 77 bits a decoder run has received; learns its callsigns.
+    /// The message of 77 bits a DecoderRun has received; learns its callsigns.
     pub fn unpack(&self, payload: Payload, knowledge: &Knowledge) -> Option<Unpacked> {
         let mut callsigns = self.lock();
         callsigns.learn_own(knowledge);

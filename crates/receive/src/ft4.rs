@@ -26,7 +26,7 @@ const TONE_SPACING_HZ: f64 = SAMPLE_RATE as f64 / SYMBOL_SAMPLES as f64;
 pub const SCRAMBLING: Payload =
     Payload(0b01001010010111101000100110110100101100001000101001111001010101011011111000101);
 
-/// The FT4 decoder and what it holds from one decoder run to the next.
+/// The FT4 decoder and what it holds from one DecoderRun to the next.
 pub struct Ft4Decoder {
     keying: Keying,
     subtractor: Subtractor,
@@ -45,7 +45,7 @@ enum Outcome {
     Decoded(Box<RunMessage>),
 }
 
-/// What stays the same in one decoder run.
+/// What stays the same in one DecoderRun.
 struct InRun<'a> {
     knowledge: &'a Knowledge,
     expected: Expected,
@@ -64,7 +64,7 @@ impl Ft4Decoder {
         }
     }
 
-    /// Decodes one decoder run.
+    /// Decodes one DecoderRun.
     pub fn run(&mut self, run: &DecoderRun, callsigns: &SharedCallsigns, host: &mut dyn RunHost) {
         let knowledge = &run.knowledge;
         let in_run = InRun {

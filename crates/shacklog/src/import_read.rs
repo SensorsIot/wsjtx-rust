@@ -1,4 +1,4 @@
-//! The reading of another log program's ADIF file for a log import ('CL-010-18'): its headers, its
+//! The reading of another log program's ADIF file for a LogImport ('CL-010-18'): its headers, its
 //! records with the values taken, and the values corrected and left out, or why it is refused.
 
 use std::collections::BTreeMap;
@@ -64,7 +64,7 @@ struct Segment {
     end: Option<usize>,
 }
 
-/// Reads the file of a log import, or gives the first reason of notADIF, cutOff and qsoUnreadable
+/// Reads the file of a LogImport, or gives the first reason of notADIF, cutOff and qsoUnreadable
 /// that refuses it.
 pub(crate) fn read(bytes: &[u8]) -> Result<ImportFile, ImportRefusalReason> {
     let text = FileText::new(bytes);

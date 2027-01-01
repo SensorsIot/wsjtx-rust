@@ -33,7 +33,7 @@ fn bands_of(frequencies: &[WorkingFrequency], operating_mode: OperatingMode) -> 
     bands
 }
 
-/// Whether a dial frequency in Hz is a working frequency of an OperatingMode on a band.
+/// Whether a DialFrequency in Hz is a working frequency of an OperatingMode on a band.
 pub(crate) fn is_working(
     frequencies: &[WorkingFrequency],
     band: &str,
@@ -43,7 +43,7 @@ pub(crate) fn is_working(
     rows_of(frequencies, band, operating_mode).any(|f| f.dial_frequency_hz as f64 == dial_hz)
 }
 
-/// The usual frequency of a band for an OperatingMode, as its dial frequency in Hz: the working
+/// The UsualFrequency of a band for an OperatingMode, as its DialFrequency in Hz: the working
 /// frequency WSJT-X's default list marks preferred, else the first one the operator added or altered.
 pub(crate) fn usual_frequency(
     frequencies: &[WorkingFrequency],
@@ -57,14 +57,14 @@ pub(crate) fn usual_frequency(
         .map(|f| f.dial_frequency_hz)
 }
 
-/// How far above its dial frequency the station can send, in Hz: at the highest Tx offset, in the
+/// How far above its DialFrequency the station can send, in Hz: at the highest Tx offset, in the
 /// OperatingMode with the widest signal.
 fn highest_sent_hz() -> f64 {
     let widths = OperatingMode::ALL.map(|mode| mode.properties().bandwidth_hz);
     tx_offset_range::MAXIMUM_HZ as f64 + widths.into_iter().fold(0.0, f64::max)
 }
 
-/// The amateur band of a dial frequency in Hz that can be chosen: a working frequency of the
+/// The amateur band of a DialFrequency in Hz that can be chosen: a working frequency of the
 /// OperatingMode, or one from which all the station can send stays inside the band.
 fn band_of_dial(
     frequencies: &[WorkingFrequency],
@@ -76,7 +76,7 @@ fn band_of_dial(
     (is_inside || is_working(frequencies, band, operating_mode, dial_hz as f64)).then_some(band)
 }
 
-/// The band and the dial frequency in Hz that a ChooseBand selects for an OperatingMode.
+/// The band and the DialFrequency in Hz that a ChooseBand selects for an OperatingMode.
 pub(crate) fn chosen(
     frequencies: &[WorkingFrequency],
     operating_mode: OperatingMode,
@@ -100,7 +100,7 @@ pub(crate) fn chosen(
         .ok_or(BandRefusal::NoWorkingFrequency)
 }
 
-/// Whether a dial frequency lies outside what the radio can be set to or transmit on.
+/// Whether a DialFrequency lies outside what the radio can be set to or transmit on.
 pub(crate) fn outside_radio(
     dial_hz: i64,
     dial_range: Option<FrequencyRange>,
@@ -111,7 +111,7 @@ pub(crate) fn outside_radio(
         || (!tx_ranges.is_empty() && !tx_ranges.iter().any(within))
 }
 
-/// The dial frequencies in Hz at which a band is offered: its usual frequency first, then the
+/// The DialFrequencies in Hz at which a band is offered: its UsualFrequency first, then the
 /// operator's others and, for a Hound, those of the DXpeditions, in their order.
 fn dials_offered(
     frequencies: &[WorkingFrequency],
@@ -131,7 +131,7 @@ fn dials_offered(
     usual.into_iter().chain(beside).collect()
 }
 
-/// bandOffers for an OperatingMode, of a station with this band and desired dial frequency.
+/// bandOffers for an OperatingMode, of a station with this band and desired DialFrequency.
 pub(crate) fn offers(
     frequencies: &[WorkingFrequency],
     operating_mode: OperatingMode,
@@ -157,7 +157,7 @@ pub(crate) fn offers(
     offers
 }
 
-/// The band taken up with its usual frequency: the band kept, else 20m; where that has none, the
+/// The band taken up with its UsualFrequency: the band kept, else 20m; where that has none, the
 /// first band that has one.
 pub(crate) fn taken_up(
     frequencies: &[WorkingFrequency],

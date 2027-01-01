@@ -39,7 +39,7 @@ fn until_closed(w: &mut World) {
     w.until("the link closed", 10_000, |w| w.rc.link_closed());
 }
 
-/// The exchanges begun since the mark up to the first Close: at a change of the radio settings the
+/// The exchanges begun since the mark up to the first Close: at a change of the RadioSettings the
 /// search follows the close at once ('CL-008-04'), and its exchanges come after it.
 #[track_caller]
 fn to_the_close(w: &World, mark: usize) -> Vec<X> {
@@ -162,7 +162,7 @@ fn a_halt_takes_the_approval_back_and_releases_at_once() {
     no_fault(&w, mark);
 }
 
-// Changing radio settings must release the old radio before losing control of it.
+// Changing RadioSettings must release the old radio before losing control of it.
 // Proves: TC-009-007
 #[test]
 fn a_change_of_the_radio_settings_releases_a_radio_that_may_be_keyed_and_then_closes() {
@@ -518,7 +518,7 @@ fn an_owed_release_that_fails_ends_the_tune_check_that_waits() {
     }
 }
 
-// A halt must cancel a pending Tune check so the tone cannot start afterwards.
+// A halt must cancel a pending TuneCheck so the tone cannot start afterwards.
 // Proves: TC-009-007
 #[test]
 fn a_halt_ends_a_tune_check() {

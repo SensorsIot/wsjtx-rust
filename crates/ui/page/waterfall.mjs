@@ -18,9 +18,9 @@ import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs
 const SCALE_HZ = 3000;
 /** The distance of the ruler's ticks with a number, in Hz. */
 const TICK_HZ = 200;
-/** The samples of the slice audio in a second (WsjtRustRadioController::CaptureStream::rateHz). */
+/** The samples of the SliceAudio in a second (WsjtRustRadioController::CaptureStream::rateHz). */
 const SAMPLES_PER_SECOND = 12000;
-/** The slice audio of a detailed row and of a spectrum row, in ms (CL-006-02). */
+/** The SliceAudio of a detailed row and of a spectrum row, in ms (CL-006-02). */
 const DETAILED_ROW_MS = 200;
 const THIN_ROW_MS = 1000;
 /** The operator link gives a spectrum row once in this time (SocketProtocol::thinRowMs), in ms: a
@@ -31,7 +31,7 @@ const PERIOD_PX = 60;
 const DEFAULT_HEIGHT_PX = 120;
 /** The height of the band of a run of transmit rows. */
 const TRANSMIT_BAND_PX = 6;
-/** The slice audio a detailed row is formed from, in ms: so long after its first sample it comes. */
+/** The SliceAudio a detailed row is formed from, in ms: so long after its first sample it comes. */
 const DETAILED_AUDIO_MS = 341;
 /** How far the time of a spectrum row by the rows before it may be from that by the clock, in ms. */
 const THIN_CLOCK_MS = 500;
@@ -197,7 +197,7 @@ export function buildWaterfall(place, change) {
   const height = () =>
     draggedHeight ?? (settings?.signal_height_px > 0 ? settings.signal_height_px : DEFAULT_HEIGHT_PX);
   const speed = () => settings?.speed ?? 1;
-  /** The height of so much received slice audio, in ms, at the present mode and Speed. */
+  /** The height of so much received SliceAudio, in ms, at the present mode and Speed. */
   const heightOf = (ms) => rowHeight(ms, properties().period_ms, speed());
   const isOff = () => settings?.waterfall_rows === "off";
 
@@ -1054,7 +1054,7 @@ export function xToHz(x, width) {
   return (x / width) * SCALE_HZ;
 }
 
-/** The height on the canvas of the slice audio of `ms`: 1000 for a spectrum row, 200 for a detailed
+/** The height on the canvas of the SliceAudio of `ms`: 1000 for a spectrum row, 200 for a detailed
  * one. A whole period is equally high in every OperatingMode ('CL-054-02').
  * @param {number} ms
  * @param {number} periodMs the length of a period of the OperatingMode

@@ -802,7 +802,7 @@ pub mod fit {
         StationValue::UdpConditions((10..10 + count).map(target).collect())
     }
 
-    /// Six problems at once: the receiver, the radio with its next attempt, the slice audio, two external
+    /// Six problems at once: the receiver, the radio with its next attempt, the SliceAudio, two external
     /// logs, and a failed LoTW upload with its longest text.
     pub fn give_six_problems(page: &mut Page) {
         // The longest callsign the log takes, without a station location.

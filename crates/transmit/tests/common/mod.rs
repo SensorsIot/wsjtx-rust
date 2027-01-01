@@ -241,7 +241,7 @@ pub fn audio_delay_ms(mode: OperatingMode) -> i64 {
     }
 }
 
-/// How long after the period start its start window closes.
+/// How long after the period start its StartWindow closes.
 pub fn window_end_ms(mode: OperatingMode) -> i64 {
     period_ms(mode) * transmit::LATEST_START_PCT / 100
 }

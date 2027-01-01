@@ -251,7 +251,7 @@ impl Post {
 pub struct Opening {
     pub width: u32,
     pub height: u32,
-    /// Whether the page is shown on a touch device.
+    /// Whether the page is shown on a TouchDevice.
     pub is_touch: bool,
     /// The build station.status names.
     pub build: String,
@@ -260,7 +260,7 @@ pub struct Opening {
 }
 
 impl Opening {
-    /// A window of the least wide size on no touch device, the page's own build, and these
+    /// A window of the least wide size on no TouchDevice, the page's own build, and these
     /// values.
     pub fn new(shack: Vec<ShackValue>, station: Vec<StationValue>) -> Self {
         Opening {
@@ -286,7 +286,7 @@ impl Opening {
         self
     }
 
-    /// On a touch device, which it is before the page starts.
+    /// On a TouchDevice, which it is before the page starts.
     pub fn touch(mut self) -> Self {
         self.is_touch = true;
         self
@@ -349,7 +349,7 @@ pub struct Page {
     pub browser: ManuallyDrop<Browser>,
 }
 
-/// Whether the browser shows the page on a touch device.
+/// Whether the browser shows the page on a TouchDevice.
 const IS_TOUCH: &str = "matchMedia('(pointer: coarse)').matches";
 
 /// The address of the server of all pages, which runs as long as the test process.
@@ -892,7 +892,7 @@ impl Page {
         );
     }
 
-    /// The tab is one of a touch device from now on, and the page has followed it: its parts may stand
+    /// The tab is one of a TouchDevice from now on, and the page has followed it: its parts may stand
     /// at other places than before.
     fn take_touches(&mut self) {
         self.browser.page(
@@ -903,7 +903,7 @@ impl Page {
         self.settle();
     }
 
-    /// A finger comes down at a place of the window of a touch device (`Opening::touch`); `touch_end`
+    /// A finger comes down at a place of the window of a TouchDevice (`Opening::touch`); `touch_end`
     /// completes the tap. The browser takes a finger held for about half a second for a long press, so
     /// `touch_end` follows at once: what shall happen while the finger is down, the page is told
     /// before.
@@ -943,7 +943,7 @@ impl Page {
     /// `selectstart` it gives while the finger is still down, so no time of the PC decides. It asks
     /// for the menu when the finger goes up, with a `contextmenu` of its own whose pointer is the
     /// touch and which names no button; it does so for a touch it makes of the mouse, and for none of
-    /// `Input.dispatchTouchEvent`. The tab stays one of a touch device, and the page as it is there.
+    /// `Input.dispatchTouchEvent`. The tab stays one of a TouchDevice, and the page as it is there.
     pub fn long_press(&mut self, selector: &str) {
         self.take_touches();
         let (x, y) = self.centre(selector);

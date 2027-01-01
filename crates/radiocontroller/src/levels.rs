@@ -1,4 +1,4 @@
-//! The audio drive and the output power of the bands, and what the meters' readings make of them
+//! The AudioDrive and the OutputPower of the bands, and what the meters' readings make of them
 //! ('CL-044-12', 'CL-044-14', 'CL-044-21', 'CL-044-23').
 
 use wsjt_rust_settings::{BandLevel, BandPower, SettingChange};
@@ -16,9 +16,9 @@ pub(crate) struct Levels {
     /// from.
     pub(crate) common_audio_drive: i64,
     pub(crate) tune_levels: Vec<BandLevel>,
-    /// The output powers the operator entered.
+    /// The OutputPowers the operator entered.
     entered_powers: Vec<BandPower>,
-    /// The band the radio was last keyed on, with the output power it had then.
+    /// The band the radio was last keyed on, with the OutputPower it had then.
     keyed: Option<BandPower>,
     pub(crate) finding: bool,
     pub(crate) result: Option<LevelResult>,
@@ -52,7 +52,7 @@ struct ToneLevel {
     of_finding: bool,
     band: Option<String>,
     level_db: i64,
-    /// Under an SWR fault: the level the tone goes up to, at which a clean reading ends the fault.
+    /// Under an SWRFault: the level the tone goes up to, at which a clean reading ends the fault.
     up_to_db: Option<i64>,
 }
 
@@ -60,7 +60,7 @@ struct ToneLevel {
 struct Transmission {
     number: u64,
     band: Option<String>,
-    /// The audio drive it plays at, from its first sample to its last.
+    /// The AudioDrive it plays at, from its first sample to its last.
     level_db: i64,
     last_good: Option<MeterReadings>,
 }
@@ -69,7 +69,7 @@ struct Transmission {
 struct Ceiling {
     band: String,
     drive_db: i64,
-    /// The output power by which the reading that made it was judged.
+    /// The OutputPower by which the reading that made it was judged.
     power_pct: i64,
 }
 
@@ -83,7 +83,7 @@ pub(crate) enum AudioGoes {
     OnSettling,
     /// It ends: the approval is taken back with this reason.
     Ends(TransmitterRefusal),
-    /// An SWR fault: the transmitter is halted.
+    /// An SWRFault: the transmitter is halted.
     SwrFault,
 }
 
@@ -102,7 +102,7 @@ fn put(levels: &mut Vec<BandLevel>, band: &str, drive_db: i64) {
     }
 }
 
-/// An output power is below the power target of a band with this output power ('CL-044-12').
+/// An output power is below the PowerTarget of a band with this OutputPower ('CL-044-12').
 fn below_target(po_pct: i64, band_power: i64) -> bool {
     po_pct * 100 < level_monitor::TARGET_PCT * band_power
 }
@@ -120,7 +120,7 @@ fn below_alc_limit(reading: MeterReadings) -> bool {
 }
 
 /// How far the level goes down by a reading of a transmission; 0 where nothing is too high. `power`
-/// is the output power of the band, none where the power meter is not judged.
+/// is the OutputPower of the band, none where the power meter is not judged.
 fn down_db(reading: MeterReadings, power: Option<i64>) -> i64 {
     let above = reading.alc.unwrap_or(0) - level_monitor::ALC_LIMIT_PCT;
     if above > 0 {
@@ -131,7 +131,7 @@ fn down_db(reading: MeterReadings, power: Option<i64>) -> i64 {
 }
 
 /// How far the level goes up by a reading of a transmission, before the ALC and the range of the
-/// audio drive limit it; 0 where the power target is reached. `power` as for `down_db`: without it
+/// AudioDrive limit it; 0 where the PowerTarget is reached. `power` as for `down_db`: without it
 /// the ALC alone says when to stop, so the level goes one step at a time.
 fn up_db(reading: MeterReadings, power: Option<i64>) -> i64 {
     let Some(power) = power else { return STEP_DB };
@@ -233,12 +233,12 @@ impl Levels {
     }
 
     /// Always kept by band; in WSJT-X that is an option, off at its first start.
-    /// The output power of the band: the one entered, else the radio's maximum.
+    /// The OutputPower of the band: the one entered, else the radio's maximum.
     pub(crate) fn power_pct(&self, band: &str) -> i64 {
         self.entered_power(band).unwrap_or(100)
     }
 
-    /// txPowers: an entry for each of these bands, and for each with an entered output power.
+    /// txPowers: an entry for each of these bands, and for each with an entered OutputPower.
     pub(crate) fn tx_powers<'a>(&'a self, bands: impl Iterator<Item = &'a str>) -> Vec<BandPower> {
         let entered = self.entered_powers.iter().map(|e| e.band.as_str());
         let mut powers: Vec<BandPower> = Vec::new();
@@ -253,7 +253,7 @@ impl Levels {
         powers
     }
 
-    /// The radio is being keyed for a station on the band: it has the band's output power as it is
+    /// The radio is being keyed for a station on the band: it has the band's OutputPower as it is
     /// now, and gets a change only after the release.
     pub(crate) fn radio_keyed(&mut self, band: Option<&str>) {
         // A new target on the page can precede the actual power change by a whole
@@ -268,7 +268,7 @@ impl Levels {
         }
     }
 
-    /// The output power by which the readings made on the band are judged.
+    /// The OutputPower by which the readings made on the band are judged.
     fn judged_power(&self, band: Option<&str>) -> Option<i64> {
         let band = band?;
         let keyed = self.keyed.as_ref().filter(|k| k.band == band);
@@ -465,8 +465,8 @@ impl Levels {
     /// there is none: a jump of the level disturbs others beside the signal.
     fn correct(&mut self, band: &str, level: i64, reading: MeterReadings) {
         let raised = self.raised.take_if(|r| r.band == band);
-        // In manual the audio drive is the operator's, and a level set meanwhile stays. An SWR
-        // fault is one of the antenna: what the meters show in it is no measure of the drive.
+        // In manual the AudioDrive is the operator's, and a level set meanwhile stays. An SWRFault
+        // is one of the antenna: what the meters show in it is no measure of the drive.
         let is_as_played = level == self.counting_db(Some(band));
         if self.level_mode() == LevelMode::Manual || !is_as_played || is_swr_fault(reading) {
             return;
@@ -506,8 +506,8 @@ impl Levels {
         }
     }
 
-    /// How far a correction may raise the level of the band after this reading; 0 where the audio
-    /// drive cannot go up.
+    /// How far a correction may raise the level of the band after this reading; 0 where the AudioDrive
+    /// cannot go up.
     fn room_up(&self, band: &str, level: i64, reading: MeterReadings) -> i64 {
         if self.level_mode() == LevelMode::Manual || !below_alc_limit(reading) {
             return 0;
@@ -519,7 +519,7 @@ impl Levels {
     }
 
     /// A reading of the transmission with this number. It is a good one while the audio of that
-    /// transmission plays; after it, only an SWR fault counts.
+    /// transmission plays; after it, only an SWRFault counts.
     pub(crate) fn transmission_read(&mut self, reading: MeterReadings, number: u64) -> AudioGoes {
         let fault = self.take_meters(reading);
         let Some(transmission) = self.transmission.as_mut().filter(|t| t.number == number) else {
@@ -539,7 +539,7 @@ impl Levels {
         }
     }
 
-    /// Much less than the output power of the band goes out, and the audio drive cannot go up.
+    /// Much less than the OutputPower of the band goes out, and the AudioDrive cannot go up.
     fn is_po_low(&self, band: &str, level: i64, reading: MeterReadings) -> bool {
         let judged = self
             .judged_power(Some(band))
@@ -645,7 +645,7 @@ impl Levels {
         }
     }
 
-    /// The tone goes up to its level under an SWR fault.
+    /// The tone goes up to its level under an SWRFault.
     pub(crate) fn tone_steps_up(&self) -> bool {
         self.tone
             .as_ref()

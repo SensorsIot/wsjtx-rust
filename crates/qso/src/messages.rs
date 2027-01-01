@@ -52,9 +52,9 @@ pub struct Basis {
     pub activity: Activity,
     /// The station's qsoExchange.
     pub qso_exchange: Option<String>,
-    /// The contest serial of the QSO.
+    /// The ContestSerial of the QSO.
     pub contest_serial: i64,
-    /// The signal report the QSO sends.
+    /// The SignalReport the QSO sends.
     pub report_db: i32,
     /// Tx3 begins with the thanks to the previous station.
     pub with_thanks: bool,
@@ -70,7 +70,7 @@ pub struct Text {
     pub on_air: String,
     /// The QSO exchange of Tx2 and Tx3, without the R.
     pub exchange: Option<QSOExchange>,
-    /// It carries the contest serial of the QSO.
+    /// It carries the ContestSerial of the QSO.
     pub carries_contest_serial: bool,
 }
 
@@ -112,7 +112,7 @@ pub fn exchanges_grids(activity: Activity) -> bool {
 
 /// Whether the messages of a QSO under `activity` can carry the station's qsoExchange
 /// ('CL-010-12'). Under fieldDay and rtty it must be present and one the messages can send;
-/// under every other activity it plays no part. A contest serial it stands for (DX or #) is taken
+/// under every other activity it plays no part. A ContestSerial it stands for (DX or #) is taken
 /// as one the messages can send.
 pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> bool {
     if !matches!(activity, Activity::FieldDay | Activity::Rtty) {
@@ -191,12 +191,12 @@ fn written_exchange(basis: &Basis) -> Option<String> {
     (!words.is_empty()).then(|| words.join(" "))
 }
 
-/// Whether a qsoExchange under rtty stands for the contest serial.
+/// Whether a qsoExchange under rtty stands for the ContestSerial.
 fn is_serial_word(written: &str) -> bool {
     matches!(written, "DX" | "#")
 }
 
-/// A signal report as a message writes it.
+/// A SignalReport as a message writes it.
 pub fn report_text(report_db: i32) -> String {
     format!("{report_db:+03}")
 }

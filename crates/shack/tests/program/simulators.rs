@@ -790,11 +790,11 @@ pub enum Told {
 /// our first R+report to him goes out as silence, so that he does not copy it.
 pub struct ChosenOnSimulators {
     pub run: RunOnSimulators,
-    /// From the double-click on him to the end.
+    /// From the DoubleClick on him to the end.
     pub told: Vec<Told>,
 }
 
-/// What came of a double-click on a station's CQ.
+/// What came of a DoubleClick on a station's CQ.
 enum Answer {
     /// He gave us his report.
     ToUs,
@@ -817,7 +817,7 @@ fn plain_cq(content: &str) -> Option<&str> {
 
 /// The run of `ChosenOnSimulators`. Auto by itself calls nobody in it: the operating strategy
 /// includes one DXCCEntity alone, which is not on the band. On the simulated band a caller of its own
-/// comes before us, so the operator leaves a station that answers another at once: by a double-click
+/// comes before us, so the operator leaves a station that answers another at once: by a DoubleClick
 /// on a CQ of the same list, or, where it has none, by Halt QSO, after which both the even and the odd
 /// periods are heard. A station left can be chosen again at a later CQ.
 pub fn station_chosen_on_the_simulators() -> ChosenOnSimulators {
@@ -999,7 +999,7 @@ impl OnSimulators {
     }
 
     /// The operator double-clicks `cq_to_choose` as soon as there is one. The station's callsign, and
-    /// the place in what was shown before the double-click.
+    /// the place in what was shown before the DoubleClick.
     #[track_caller]
     fn chooses_a_cq(&self, tried: &[String], lists_from: usize) -> (String, usize) {
         let mut found = None;

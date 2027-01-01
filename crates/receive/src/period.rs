@@ -1,4 +1,4 @@
-//! A source of Receive and its periods ('CL-007-01'), and the places of their decoder runs
+//! A source of Receive and its periods ('CL-007-01'), and the places of their DecoderRuns
 //! ('CL-007-05').
 
 use crate::decoder_run::RunKind;
@@ -9,7 +9,7 @@ use crate::neighbours::{ClockCorrectionMs, OperatingMode};
 use crate::port::FT8DecoderRun;
 use crate::shack_clock::{period_ms, SAMPLES_PER_MS};
 
-/// The decoder runs of a period of an OperatingMode at their places, in their order.
+/// The DecoderRuns of a period of an OperatingMode at their places, in their order.
 pub fn decoder_runs(mode: OperatingMode) -> &'static [(i64, RunKind)] {
     const FT8: [(i64, RunKind); 3] = [
         (FT8_FIRST_SAMPLES, RunKind::Ft8(FT8DecoderRun::First)),
@@ -23,7 +23,7 @@ pub fn decoder_runs(mode: OperatingMode) -> &'static [(i64, RunKind)] {
     }
 }
 
-/// A source: the slice audio from a new start, a change of the OperatingMode or a set back of
+/// A source: the SliceAudio from a new start, a change of the OperatingMode or a set back of
 /// the shack time on.
 #[derive(Debug)]
 pub struct Source {
@@ -35,7 +35,7 @@ pub struct Source {
     pub next_number: u32,
     /// The period in work.
     pub current: Option<Period>,
-    /// The periods that have ended and wait for the end of their decoder run in work.
+    /// The periods that have ended and wait for the end of their DecoderRun in work.
     pub ended: Vec<Period>,
     /// The start of the latest period whose PeriodDecoded was given.
     pub latest_given_ms: Option<i64>,
@@ -74,19 +74,19 @@ pub struct Period {
     pub next_place: i64,
     /// The samples at their places, full scale 32768; 0 at a place without one.
     pub samples: Vec<i16>,
-    /// Its next decoder run that has not come due.
+    /// Its next DecoderRun that has not come due.
     pub next_run: usize,
-    /// A decoder run of it came due.
+    /// A DecoderRun of it came due.
     pub due: bool,
-    /// A decoder run of it is in work.
+    /// A DecoderRun of it is in work.
     pub in_work: bool,
-    /// Its last decoder run was made.
+    /// Its last DecoderRun was made.
     pub last_run_made: bool,
-    /// The end of its last decoder run was withdrawn.
+    /// The end of its last DecoderRun was withdrawn.
     pub end_withdrawn: bool,
     /// Its audio has a gap of known length.
     pub gap: bool,
-    /// The context of a decoder run of it changed.
+    /// The context of a DecoderRun of it changed.
     pub context_changed: bool,
     /// Its decoded messages are cut short.
     pub cut_short: bool,

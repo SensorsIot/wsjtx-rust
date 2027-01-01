@@ -1,4 +1,4 @@
-//! TC-008-013: the exact limit of a dial frequency chosen at the ends of a band ('CL-008-11').
+//! TC-008-013: the exact limit of a DialFrequency chosen at the ends of a band ('CL-008-11').
 
 mod common;
 

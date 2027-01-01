@@ -1,4 +1,4 @@
-//! TC-000-023 'The audio drive brought in order from one transmission to the next, each at one
+//! TC-000-023 'The AudioDrive brought in order from one transmission to the next, each at one
 //! level': its courses, on the assembled program with TestFakes at the OutsideThings and the test's
 //! clock. What holds in every course, `common::course` checks at each step: a message goes out to its
 //! end as one sound without a gap.
@@ -15,7 +15,7 @@ use crate::common::TestFolder;
 
 const CQ: &str = "CQ K1ABC FN42";
 const BAND: &str = "20m";
-/// The highest audio drive in dB that keeps the ALC limit at the simulated radio ('alc_of').
+/// The highest AudioDrive in dB that keeps the ALC limit at the simulated radio ('alc_of').
 const GOOD_DB: i64 = -17;
 /// The ALC limit in percent.
 const ALC_LIMIT_PCT: f64 = 2.0;
@@ -122,7 +122,7 @@ fn power_missing_raises_the_drive_by_3_db_for_the_next_message_and_warns_only_at
     course.ends();
 }
 
-/// At a small output power the radio's meter reads far too low though the drive is right. Believed, it
+/// At a small OutputPower the radio's meter reads far too low though the drive is right. Believed, it
 /// drives the radio far into the ALC, and the signal is broad for a whole message, again and again.
 // Proves: TC-000-023
 #[test]

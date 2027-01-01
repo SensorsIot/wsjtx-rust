@@ -44,8 +44,8 @@ pub struct PreviousPeriods {
 }
 
 impl PreviousPeriods {
-    /// A decoder run begins: in a new period, what was current becomes previous. Only the first
-    /// decoder run of a period sets the parity.
+    /// A DecoderRun begins: in a new period, what was current becomes previous. Only the first
+    /// DecoderRun of a period sets the parity.
     pub fn begin_run(&mut self, period_start_ms: i64, which: FT8DecoderRun) {
         let is_first = which == FT8DecoderRun::First;
         if is_first {

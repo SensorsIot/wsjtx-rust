@@ -166,7 +166,7 @@ package WsjtRustRanking {
 
     enum def DXpeditionAddressee {
         doc /* The callsign of a DXpedition message a RankedMessage goes to: the first, with RR73;
-               the second, with the signal report. */
+               the second, with the SignalReport. */
         enum firstCallsign;
         enum secondCallsign;
     }
@@ -189,7 +189,7 @@ package WsjtRustRanking {
     }
 
     attribute def ContestRankingResult {
-        doc /* Whether a QSO would be a duplicate QSO, whether it brings a new Multiplier, and its
+        doc /* Whether a QSO would be a DuplicateQSO, whether it brings a new Multiplier, and its
                points, absent while unknown. */
         attribute duplicateQSO : Boolean;
         attribute newMultiplier : Boolean;

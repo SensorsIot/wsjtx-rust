@@ -75,7 +75,7 @@ pub enum QSOEnd {
     Halted,
 }
 
-/// WsjtRustQSO::QSOInLogAlready: a QSO completed with the station logged last, which gave no
+/// WsjtRustQSO::QSOInLogAlready: a QSO completed with the LoggedLast station, which gave no
 /// CompletedQSO ('CL-085-02').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct QSOInLogAlready {
@@ -163,7 +163,7 @@ pub struct CQAnswered {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LogHandover {
     HandedOver,
-    /// It was complete and gave no record: a QSO with the station logged last, of which the controls
+    /// It was complete and gave no record: a QSO with the LoggedLast station, of which the controls
     /// get `QSOInLogAlready`, or a further answer in a logged QSO.
     LoggedAlready,
     NotCompleted,

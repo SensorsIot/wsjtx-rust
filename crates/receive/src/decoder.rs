@@ -1,4 +1,4 @@
-//! Receive's decoder: the thread on which the decoder runs go, and Receive's hold on it
+//! Receive's decoder: the thread on which the DecoderRuns go, and Receive's hold on it
 //! ('CL-007-03', 'CL-007-05').
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,9 +16,9 @@ use crate::seams::{DecoderPaceSeam, DecoderPoint, DecoderStep};
 /// What the decoder gives, in its order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Given {
-    /// A message of the decoder run in work.
+    /// A message of the DecoderRun in work.
     Message(Box<RunMessage>),
-    /// The end of the decoder run in work.
+    /// The end of the DecoderRun in work.
     End {
         /// The withdrawal ended it.
         withdrawn: bool,
@@ -36,11 +36,11 @@ pub struct Decoder {
 struct Worker {
     runs: Sender<(DecoderRun, Arc<Ending>)>,
     given: Receiver<Given>,
-    /// Of the decoder run made last.
+    /// Of the DecoderRun made last.
     ending: Arc<Ending>,
 }
 
-/// What ends a decoder run at its next halt point.
+/// What ends a DecoderRun at its next halt point.
 #[derive(Debug, Default)]
 struct Ending {
     time_limit: AtomicBool,
@@ -59,12 +59,12 @@ impl Decoder {
         }
     }
 
-    /// Makes a decoder run. The one before has ended.
+    /// Makes a DecoderRun. The one before has ended.
     pub fn make(&mut self, run: DecoderRun) {
         self.worker.ending = Arc::default();
         // Before the thread can take it, so that none of its other points comes first.
         self.pace.reached(step_of(&run, DecoderPoint::Ordered));
-        // Without a thread to take it the decoder run shows no progress, and its stall time
+        // Without a thread to take it the DecoderRun shows no progress, and its stall time
         // restarts the decoder.
         let _ = self
             .worker
@@ -77,12 +77,12 @@ impl Decoder {
         self.worker.given.try_recv().ok()
     }
 
-    /// The time limit of the decoder run in work is reached.
+    /// The time limit of the DecoderRun in work is reached.
     pub fn end_at_time_limit(&mut self) {
         self.worker.ending.time_limit.store(true, Ordering::SeqCst);
     }
 
-    /// Withdraws the decoder run in work.
+    /// Withdraws the DecoderRun in work.
     pub fn withdraw(&mut self) {
         self.worker.ending.withdrawn.store(true, Ordering::SeqCst);
     }
@@ -111,7 +111,7 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        // The thread ends at the next halt point, as nobody gives it a further decoder run.
+        // The thread ends at the next halt point, as nobody gives it a further DecoderRun.
         self.withdraw();
     }
 }
@@ -121,7 +121,7 @@ impl Worker {
         let (runs, runs_made) = channel::<(DecoderRun, Arc<Ending>)>();
         let (giving, given) = channel();
         let thread = thread::Builder::new().name("decoder".to_owned());
-        // Where the PC gives no thread, the stall time of the first decoder run tries again.
+        // Where the PC gives no thread, the stall time of the first DecoderRun tries again.
         let _ = thread.spawn(move || {
             let mut decoders = Decoders::new(callsigns);
             for (run, ending) in runs_made {
@@ -153,7 +153,7 @@ impl Worker {
     }
 }
 
-/// This decoder run at this point.
+/// This DecoderRun at this point.
 fn step_of(run: &DecoderRun, point: DecoderPoint) -> DecoderStep {
     DecoderStep {
         period_start_ms: run.period_start_ms,
@@ -162,7 +162,7 @@ fn step_of(run: &DecoderRun, point: DecoderPoint) -> DecoderStep {
     }
 }
 
-/// Whom a decoder run on the thread gives its messages.
+/// Whom a DecoderRun on the thread gives its messages.
 struct Host<'a> {
     run: &'a DecoderRun,
     pace: &'a dyn DecoderPaceSeam,
@@ -198,7 +198,7 @@ struct Decoders {
     ft8: Ft8Decoder,
     ft4: Ft4Decoder,
     callsigns: SharedCallsigns,
-    /// The source, the OperatingMode and the period start of the last decoder run.
+    /// The source, the OperatingMode and the period start of the last DecoderRun.
     last: Option<(u64, OperatingMode, i64)>,
 }
 

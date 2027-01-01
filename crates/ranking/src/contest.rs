@@ -135,7 +135,7 @@ impl Count {
         count
     }
 
-    /// A QSO with the callsign would be a duplicate QSO of one counted.
+    /// A QSO with the callsign would be a DuplicateQSO of one counted.
     pub(crate) fn duplicate(
         &self,
         call: &str,

@@ -94,7 +94,7 @@ impl LoggedQSOs {
         self.0.contains(alike)
     }
 
-    /// The shack has sent him a signal report or QSO exchange in a new QSO.
+    /// The shack has sent him a SignalReport or QSO exchange in a new QSO.
     pub fn remove(&mut self, alike: &Alike) {
         self.0.retain(|logged| logged != alike);
     }
