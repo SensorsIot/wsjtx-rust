@@ -424,7 +424,8 @@ function buildReason(place) {
  * @param {object} with_
  * @param {(callsign: string) => void} with_.giveDxCall
  * @param {(met: object) => void} with_.call
- * @param {(callsign: string, event: MouseEvent) => void} with_.offerChoices
+ * @param {(callsign: string, country: string|undefined, event: MouseEvent) => void} with_.offerChoices
+ *   country: the ignore_entry of the station's DXCC entity, where that is known
  * @returns {{show(shown: object, shack: object): void, showTime(shack: object): void, erase(): void}}
  *   showTime shows the ages of the marks anew at a tick of the shack time */
 export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
@@ -471,7 +472,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
     event.preventDefault();
     const met = event.target.closest("[data-row=received]")?.wsjtRustMessage;
     const callsign = met && senderOf(met.message);
-    if (callsign) offerChoices(callsign, event);
+    if (callsign) offerChoices(callsign, met.ranked?.dxcc_entity?.ignore_entry, event);
   });
 
   /** A row for each decoded message; `period`: the one shown. */

@@ -91,6 +91,8 @@ pub(crate) struct Entry {
     pub other: Option<String>,
     /// Its message rings where it is newly decoded ('CL-042-04').
     pub calls_station: bool,
+    /// The other station is on the ignoreList ('CL-042-09').
+    pub is_ignored: bool,
     pub dxcc_name: Option<String>,
 }
 
@@ -146,6 +148,8 @@ struct Station<'v> {
     /// He waits for an answer with this decoded message ('CL-039-40').
     waits: bool,
     is_logged_last: bool,
+    /// Why he is ignored ('CL-042-09'); none where he is not.
+    ignored_why: Option<String>,
     /// The why of his rank withheld after a QSO ('CL-097-15').
     withheld_why: Option<&'static str>,
 }
@@ -286,12 +290,16 @@ impl<'a> Evaluation<'a> {
         period: &[&DecodedMessage],
         first: Option<DXpeditionAddressee>,
     ) -> Item {
-        let station = view.other.as_deref().map(|call| Station {
-            call,
-            entity: self.sets.country().entity_of(call),
-            waits: self.waits(view, call, message),
-            is_logged_last: self.is_logged_last(view, call),
-            withheld_why: self.withheld_why(call, message.period_start_ms, period),
+        let station = view.other.as_deref().map(|call| {
+            let entity = self.sets.country().entity_of(call);
+            Station {
+                call,
+                waits: self.waits(view, call, message),
+                is_logged_last: self.is_logged_last(view, call),
+                ignored_why: self.ignored_why(call, entity.as_ref()),
+                withheld_why: self.withheld_why(call, message.period_start_ms, period),
+                entity,
+            }
         });
         let outcome = match (&station, &self.inputs.selection, self.count) {
             (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
@@ -355,6 +363,7 @@ impl<'a> Evaluation<'a> {
                 message: rm,
                 other: view.other.clone(),
                 calls_station: self.calls(view),
+                is_ignored: station.as_ref().is_some_and(|s| s.ignored_why.is_some()),
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
             group: outcome.group,
@@ -459,7 +468,7 @@ impl<'a> Evaluation<'a> {
     ) -> Outcome {
         let my_call = self.inputs.my_call.as_str();
         let call = st.call;
-        if let Some(why) = self.ignored_why(call) {
+        if let Some(why) = &st.ignored_why {
             return Outcome::unranked(why);
         }
         if let Some(why) = self.not_for_us_why(view, st, keys, None) {
@@ -561,7 +570,7 @@ impl<'a> Evaluation<'a> {
         let keys = &contest.ranking_keys;
         let my_call = self.inputs.my_call.as_str();
         let call = st.call;
-        if let Some(why) = self.ignored_why(call) {
+        if let Some(why) = &st.ignored_why {
             return Outcome::unranked(why);
         }
         if let Some(why) = self.not_for_us_why(view, st, keys, Some(contest)) {
@@ -640,14 +649,22 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// The why of an ignored station ('CL-042-09').
-    fn ignored_why(&self, call: &str) -> Option<String> {
-        let entry = named_entry(self.inputs.ignore.iter().map(String::as_str), call)?;
-        Some(if is_exact(entry) {
-            format!("{call}{}", WhyText::IGNORED_TEXT)
-        } else {
-            format!("{call}{}{entry}{}", WhyText::IGNORED_BY, WhyText::CLOSE)
-        })
+    /// The why of an ignored station ('CL-042-09'): his callsign, else the pattern or the DXCCEntity
+    /// by which he is.
+    fn ignored_why(&self, call: &str, entity: Option<&DXCCEntity>) -> Option<String> {
+        let entries = || self.inputs.ignore.iter().map(String::as_str);
+        let of_country = || {
+            let entity = entity?;
+            entries().find(|entry| self.sets.country().is_named_by(entity, entry))
+        };
+        let by = match named_entry(entries(), call) {
+            Some(entry) if is_exact(entry) => {
+                return Some(format!("{call}{}", WhyText::IGNORED_TEXT));
+            }
+            pattern => pattern.or_else(of_country)?,
+        };
+        let (ignored_by, close) = (WhyText::IGNORED_BY, WhyText::CLOSE);
+        Some(format!("{call}{ignored_by}{by}{close}"))
     }
 
     /// The why of a CQ whose directive names somebody else ('CL-039-39'); none for one for the
@@ -934,6 +951,7 @@ impl<'a> Evaluation<'a> {
                 .map(|shack| distance_km(shack, position(entity)));
             rm.dxcc_entity = Some(DisplayedDXCCEntity {
                 shown_name: entity.shown_name.clone(),
+                ignore_entry: self.sets.country().ignore_entry(entity).to_owned(),
                 continent: entity.continent,
                 cq_zone: entity.cq_zone,
                 itu_zone: entity.itu_zone,

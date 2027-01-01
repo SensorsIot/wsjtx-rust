@@ -203,7 +203,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const ignoredButton = button(
     document,
     "Ignored",
-    "Opens the ignore list: the callsigns and patterns Band Activity leaves out.",
+    "Opens the ignore list: the callsigns, patterns and countries Auto does not call.",
     { "data-control": "ignored" },
     () => openIgnored(),
   );
@@ -229,7 +229,7 @@ export function buildStationUI(place, letter, act, now, page) {
   const bandActivity = buildBandActivity(bandPlace, {
     giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
     call: choose,
-    offerChoices: (callsign, event) => offerChoices(callsign, event),
+    offerChoices: (callsign, country, event) => offerChoices(callsign, country, event),
   });
   keepRoomBelow(bandPlace.querySelector(".list"));
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
@@ -465,28 +465,32 @@ export function buildStationUI(place, letter, act, now, page) {
   /** The choices on a row while they are open; they stay as they were opened, and only those opened
    * while Auto was off close when it goes on ('CL-037-05'). */
   let rowChoices = null;
-  function offerChoices(callsign, event) {
+  function offerChoices(callsign, country, event) {
     const choice = (label, help, name, press) =>
-      button(document, `${label} ${callsign}`, help, { "data-act": name }, () => {
+      button(document, label, help, { "data-act": name }, () => {
         rowChoices.close();
         press(name);
       });
     const changeWanted = (features) => (name) => asking.changeMember(name, "wanted_list", () => features, { refused: page.say });
     const isEntry = (shackValue("wanted_list") ?? []).some((entry) => entry.pattern === callsign);
-    const ignore = choice(
-      "Ignore",
-      `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
-      "ignore_command",
-      (name) => give(name, { ignore_entry: callsign, ignore: true }),
-    );
+    const ignored = value("ignore_list") ?? [];
+    const changeIgnored = (entry, whom) => {
+      const ignore = !ignored.includes(entry);
+      const help = ignore ? `Puts ${entry} on the ignore list: Auto does not call ${whom}.` : `Takes ${entry} off the ignore list.`;
+      return choice(`${ignore ? "Ignore" : "Do not ignore"} ${entry}`, help, "ignore_command", (name) =>
+        give(name, { ignore_entry: entry, ignore }),
+      );
+    };
+    const ignores = [changeIgnored(callsign, "it")];
+    if (country) ignores.push(changeIgnored(country, "its stations"));
     const wanted = isEntry
-      ? choice("Not wanted", `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", changeWanted({ key: callsign }))
-      : choice("Wanted", `Puts ${callsign} on the shack's wanted list.`, "create_entry", changeWanted({
+      ? choice(`Not wanted ${callsign}`, `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", changeWanted({ key: callsign }))
+      : choice(`Wanted ${callsign}`, `Puts ${callsign} on the shack's wanted list.`, "create_entry", changeWanted({
           // The settings set the moment it was added.
           wanted: { pattern: callsign, added_utc_ms: 0 },
         }));
     const isUnderAuto = isAuto();
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, isUnderAuto ? [wanted] : [ignore, wanted]);
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, isUnderAuto ? [wanted] : [...ignores, wanted]);
     rowChoices.isUnderAuto = isUnderAuto;
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
@@ -537,8 +541,8 @@ export function buildStationUI(place, letter, act, now, page) {
   function openIgnored() {
     if (ignored?.isOpen()) return;
     const entries = el("ul", { class: "entries mono" });
-    const field = el("input", { type: "text", size: "14", "aria-label": "Callsign or pattern" });
-    setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters.");
+    const field = el("input", { type: "text", size: "14", "aria-label": "Callsign, pattern or country" });
+    setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters, or a country by its name in Band Activity, such as Italy.");
     const reason = el("div", { class: "refusal", "data-refusal": "ignore_entry" });
     const box = el("div", {});
     const refusals = buildRefusals(asking.say, presses, box, () => overlay.isOpen());

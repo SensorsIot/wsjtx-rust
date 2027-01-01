@@ -156,6 +156,22 @@ impl crate::station::StationQsoSeam for Ends {
     }
 }
 
+impl crate::station::RankingSeam for Ends {
+    /// Before ranking is made the kept one, or the start would write an empty list over it.
+    fn ignore_list(&self) -> Vec<String> {
+        Context::read(&self.0.ranking, |ranking| ranking.ignore_list().to_vec()).unwrap_or_else(
+            || {
+                self.0
+                    .settings(|settings| {
+                        let record = settings.record(self.0.letter);
+                        record.map(|record| record.ignore_list.clone())
+                    })
+                    .unwrap_or_default()
+            },
+        )
+    }
+}
+
 impl crate::station::StationSettingsSeam for Ends {
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         self.0

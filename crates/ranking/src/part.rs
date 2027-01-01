@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
-use crate::callsign::{has_entry_form, is_exact, named_entry, views, EndedQSO, Withheld};
+use crate::callsign::{has_entry_form, is_exact, views, EndedQSO, Withheld};
 use crate::evaluate::{
     first_of_two, highlight, is_same_message, Entry, Evaluation, Inputs, Selection,
 };
@@ -104,7 +104,7 @@ pub struct Ranking {
 }
 
 impl Ranking {
-    /// WsjtRustRanking::Ranking, at the shack's start.
+    /// WsjtRustRanking::Ranking, at the shack's start, with an empty ignoreList.
     pub fn new(seams: RankingSeams) -> Self {
         let sets = Sets::new(&seams.settings.country_file_in_use());
         let band = seams.station.band();
@@ -136,6 +136,12 @@ impl Ranking {
         ranking.sets_basis = ranking.current_sets_basis();
         ranking.update_own_continent();
         ranking
+    }
+
+    /// Ranking::ignoreList as the record of its station kept it ('CL-045-01').
+    pub fn with_ignore_list(mut self, ignore_list: Vec<String>) -> Self {
+        self.ignore_list = ignore_list;
+        self
     }
 
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
@@ -370,16 +376,25 @@ impl Ranking {
 
     /// Ranking::rankingPort.ignoreCommand; the error is RankingPort::rankingRefused.
     pub fn ignore_command(&mut self, ignore_command: IgnoreCommand) -> Result<(), RankingRefused> {
-        let entry = ignore_command.ignore_entry.clone();
-        let listed = self.ignore_list.contains(&entry);
+        let country = self.sets.country();
+        let given = &ignore_command.ignore_entry;
+        // First a country: in capitals ITALY has the form of a callsign too.
+        let entity = country.named_by_entry(given);
+        let is_it = |listed: &String| match entity {
+            Some(entity) => country.is_named_by(entity, listed),
+            None => listed == given,
+        };
+        let others: Vec<String> = self
+            .ignore_list
+            .iter()
+            .filter(|listed| !is_it(listed))
+            .cloned()
+            .collect();
         let reason = if self.seams.station.auto_on() {
             Some(RankingRefusalReason::AutoIsOn)
-        } else if ignore_command.ignore && !has_entry_form(&entry) {
+        } else if ignore_command.ignore && entity.is_none() && !has_entry_form(given) {
             Some(RankingRefusalReason::InvalidEntry)
-        } else if ignore_command.ignore
-            && !listed
-            && self.ignore_list.len() >= RankingLimits::IGNORE_LIST_MAX
-        {
+        } else if ignore_command.ignore && others.len() >= RankingLimits::IGNORE_LIST_MAX {
             Some(RankingRefusalReason::IgnoreListFull)
         } else {
             None
@@ -390,10 +405,10 @@ impl Ranking {
                 refusal_reason,
             });
         }
-        self.ignore_list.retain(|e| *e != entry);
-        if ignore_command.ignore {
-            self.ignore_list.push(entry);
-        }
+        let entry = entity.map_or(given.as_str(), |entity| country.ignore_entry(entity));
+        let added = ignore_command.ignore.then(|| entry.to_owned());
+        self.ignore_list = others;
+        self.ignore_list.extend(added);
         Ok(())
     }
 
@@ -764,8 +779,7 @@ impl Ranking {
                 .station
                 .other_callsign()
                 .is_some_and(|other| other.trim().eq_ignore_ascii_case(&call));
-            let ignored = named_entry(inputs.ignore.iter().map(String::as_str), &call).is_some();
-            if in_qso || ignored {
+            if in_qso || entry.is_ignored {
                 return None;
             }
             Some(OperatorAlertSound::OldPhone)

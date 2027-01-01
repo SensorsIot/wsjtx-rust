@@ -28,7 +28,6 @@ In these points the program does not follow them yet:
 - **After a QSO:** Auto does not call the station by itself before the time **Retry after minutes** is over, also when
   the QSO was completed. The rules know only a wait of 10 minutes, for a station that was halted or given up. A station
   left because it works another one waits until that contact ends.
-- **Ignore list:** It takes callsigns and patterns of callsigns, but no DXCC entity.
 - **Strategies and criteria:** The program comes with "Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual"
   and "POTA/SOTA", and their criteria are not those of the rules. Some criteria of the rules do not exist yet.
 
@@ -92,6 +91,11 @@ While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode a
 off to use them.
 
 After a double-click on a station, Auto goes on by itself.
+
+Auto does not call a station on the ignore list, also when that station calls you. Each station letter has its own
+list, which stays until you change it. While Auto is off, right-click a line in **Band Activity** to ignore its
+callsign or its country, or to take it off the list again. The button **Ignored** opens the list; there you can
+also type a callsign, a pattern such as `K1*`, or a country by its name in Band Activity.
 
 A strategy holds on every band. On a band that does not count for the contest, Auto answers only who calls you. It
 calls nobody else there and sends no CQ, and the page says so.

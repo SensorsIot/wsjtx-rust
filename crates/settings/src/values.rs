@@ -254,6 +254,8 @@ pub struct StationRecord {
     pub tx_offset_hz: Option<i64>,
     pub tx_power: Option<String>,
     pub propagation_mode: Option<String>,
+    /// Any texts, as the station gives them; ranking owns what an entry is.
+    pub ignore_list: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -51,9 +51,9 @@ pub use shack::{
 };
 pub use socket::{ClientMessage, ClientRequest, ServerMessage, SettingsSection, SpectrumDetail};
 pub use station::{
-    ActDone, ActOutcome, OwnStation, ReceiveSeam, StationHalt, StationHalted, StationLife,
-    StationQsoSeam, StationReadersSeam, StationSeams, StationSettingsSeam, StationValue,
-    TransmitSeam,
+    ActDone, ActOutcome, OwnStation, RankingSeam, ReceiveSeam, StationHalt, StationHalted,
+    StationLife, StationQsoSeam, StationReadersSeam, StationSeams, StationSettingsSeam,
+    StationValue, TransmitSeam,
 };
 pub use threads::{
     LogEvent, OperatingSystemThreadPace, Published, RadioEvent, Rest, ShackEvent, ShackThread,
