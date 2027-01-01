@@ -1045,12 +1045,15 @@ export function buildStationUI(place, letter, act, now, page) {
   function showAll(names) {
     if (!shown || !shack) return;
     const shackShown = shack;
-    // The ticks of the shack time and of the period touch the bar, the waterfall's clock and the ages in
-    // Band Activity alone.
+    // The ticks of the shack time and of the period touch the bar, the waterfall's clock and the ages of
+    // the reports in both lists alone.
     if (names.length > 0 && names.every((name) => name === "period_gone_pct" || name === "current_time_ms")) {
       waterfall.show(shown, shackShown, names);
       showPeriod();
-      if (names.includes("current_time_ms")) bandActivity.showTime(shackShown);
+      if (names.includes("current_time_ms")) {
+        bandActivity.showTime(shackShown);
+        rxFrequency.showTime(shackShown);
+      }
       return;
     }
     if (isAuto() && !rowChoices?.isUnderAuto) rowChoices?.close();
