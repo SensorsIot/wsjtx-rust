@@ -1018,7 +1018,7 @@ impl Picture {
 }
 
 impl Station {
-    /// Whether it is wanted and so goes before the candidates and their filters ('CL-124-02').
+    /// Whether it is wanted and so goes before the candidates and their filters.
     fn goes_before(&self) -> bool {
         self.wanted && !matches!(self.past, Past::LoggedLast | Past::RetryPause)
     }

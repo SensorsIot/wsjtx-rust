@@ -2,8 +2,8 @@
 //! OutsideThings and the test's clock.
 //!
 //! The entry is added while the QSO runs: after the start of its first report, which starts the
-//! QSO, and before the second in which it ends. It is judged by the end of the QSO ('CL-124-02',
-//! 'CL-124-03').
+//! QSO, and before the second in which it ends. It is judged by the end of the QSO
+//! ('CL-124-03').
 
 use wsjt_rust_settings::StationLetter::A;
 

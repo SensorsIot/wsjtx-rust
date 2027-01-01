@@ -40,8 +40,8 @@ pub fn messages_of<'a>(
 }
 
 /// The order of two ranked results under a contest ('CL-063-04'). That a wanted caller comes before
-/// the other callers ('CL-124-02') is left out: one of the two is always the station of a QSO that has
-/// not answered, and a station called on a message to the shack counts as having answered.
+/// the other callers is left out: one of the two is always the station of a QSO that has not
+/// answered, and a station called on a message to the shack counts as having answered.
 pub(crate) fn contest_order(a: &RankedMessage, b: &RankedMessage) -> Ordering {
     let worth = |ranked: &RankedMessage| {
         let group = match ranked.result_kind {

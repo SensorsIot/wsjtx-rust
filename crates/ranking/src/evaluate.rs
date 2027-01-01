@@ -363,7 +363,7 @@ impl<'a> Evaluation<'a> {
             (_, None) => Vec::new(),
         };
         if let (Some(Group::Caller), Some(st)) = (outcome.group, &station) {
-            // A wanted caller stays among the callers, before the others ('CL-124-02').
+            // A wanted caller stays among the callers, before the others.
             criteria.insert(0, i64::from(self.wanted_entry(st.call).is_none()));
         }
         Item {
@@ -746,9 +746,9 @@ impl<'a> Evaluation<'a> {
         }
     }
 
-    /// The why of a wanted station that has its priority and whose decoded message can be called
-    /// ('CL-124-02'). The strategy and contest check the band. A message to the shack counts by the
-    /// waiting of its station alone ('CL-039-40').
+    /// The why of a wanted station that has its priority and whose decoded message can be called.
+    /// The strategy and contest check the band. A message to the shack counts by the waiting of its
+    /// station alone ('CL-039-40').
     fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
         // A QSO with the LoggedLast station would give no entry.
         if st.is_logged_last || st.withheld_why.is_some() {
@@ -765,7 +765,8 @@ impl<'a> Evaluation<'a> {
         Some(format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE))
     }
 
-    /// The entry of the wanted list that gives a callsign its priority ('CL-124-02').
+    /// The entry of the wanted list that gives a callsign its priority: none that was added before a
+    /// QSO with the callsign ended ('CL-042-04').
     fn wanted_entry(&self, call: &str) -> Option<&str> {
         let wanted = self.inputs.wanted.iter().filter(|entry| {
             entry_matches(&entry.pattern, call) && !self.sets.worked_since(call, entry.added_utc_ms)
