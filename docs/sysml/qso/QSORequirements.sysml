@@ -409,8 +409,8 @@ package WsjtRustQSORequirements {
         doc /* Outside the Hound, while autoOn is false, the QSO MUST, as 'FR-045' and the setting
              of 'FR-063' allow, call the station of the first RankedMessage of a complete
              RankedList when it is of the group of 'CL-039-40' (its resultKind is
-             callsOwnCallsign), with every effect of an accepted CallStation. During a QSO, also one the operator started, it does so as
-             'CL-039-36' says of Auto.
+             callsOwnCallsign), with every effect of an accepted CallStation. During a QSO, also
+             one the operator started, it does so as 'CL-039-36' says of Auto.
              With "After a CQ" it does so from a CQ on, whoever began it: during the CQ, after the
              end of a QSO and during one. Once the CQ or a QSO has ended and the list of the
              period right after the last transmission holds nobody of that group, this is over, and
