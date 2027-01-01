@@ -21,7 +21,8 @@ In these points the program does not follow them yet:
 
 - **Left out:** The settings **Bands**, **Region**, **DXCC entities**, **States**, **CQ directives**, **Not worked
   before** and **Skip stations worked on this band and mode** still leave stations out. They never leave out a station
-  that calls you.
+  that calls you. With **Not worked before** empty and **Skip stations worked on this band and mode** off, Auto also
+  calls stations you have worked before, except the one logged last.
 - **Wanted list:** Stations on it come before the others that call you, and before the others that do not.
 - **Contest:** Its stations are ordered by new multiplier, points and signal.
 - **Grey:** Only a CQ is shown in grey, whatever the reason why Auto does not call the station.
