@@ -1149,13 +1149,14 @@ package WsjtRustSettings {
     attribute def RankingKeys {
         doc /* What an operating strategy or a contest sets for the rules of the ranking
                (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
-               workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present. */
+               workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
+               No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
+               workedBeforeBasis: what is worked follows from the criteria in order ('FR-076'). */
         attribute bands : OperatingStrategyBands[0..1] {
             doc /* Absent: every band. */
         }
         attribute skipWorked : Boolean[0..1] {
-            doc /* The operator's setting for stations worked before. No rule of the ranking uses
-                   it. */
+            doc /* The operator's setting for stations worked before. */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
             doc /* Each once. */

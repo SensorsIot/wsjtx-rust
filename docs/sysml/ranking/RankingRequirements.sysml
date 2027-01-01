@@ -49,6 +49,7 @@ package WsjtRustRankingRequirements {
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
         require 'CL-010-13' { in :>> ranking = ranking; }
+        require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -93,12 +94,18 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-042-01'> 'What of an OtherStation is new' {
+    requirement <'CL-042-01'> 'What of an OtherStation is new, worked or confirmed' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST judge what is new by 'FR-070' and 'FR-071' among the records that count
              ('CL-010-13'). Without the key or, on Band, without the band it claims nothing new. It
              claims no new grid square while one of these records of that callsign lacks a grid
-             locator. */
+             locator.
+             It also finds for 'FR-076' whether the entity is worked and whether it is confirmed,
+             each criterion in its own scope: on Band only a record of this band and OperatingMode
+             confirms. Without a "New ..." criterion there is no entity, and the classes 4 and 5 do
+             not apply. What a criterion looks for and is unknown is not new and not confirmed: it
+             allows class 4 and never class 5, and the reason says what is unknown, not that it was
+             worked. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -270,10 +277,10 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-063-04'> 'What a contest says of each message' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Under a contest ranking MUST judge for 'FR-064' whether a QSO would be a duplicate
-             QSO by the contest's duplicateQSORule and whether the band counts by Contest::bands, an
-             unknown band counting as none of them. It gives the contest facts of each message with
-             a sender (ContestRankingResult). */
+        doc /* Under a contest ranking MUST judge for class 5 of 'FR-064' whether a QSO would be a
+             duplicate QSO by the contest's duplicateQSORule. It also judges whether the band counts
+             by Contest::bands, an unknown band counting as none of them, and gives the contest
+             facts of each message with a sender (ContestRankingResult). */
         require 'CL-063-09' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

@@ -797,7 +797,7 @@ Fox:
 MostWantedList:
   group: value
   is: "Club Log's ranking of DXCCEntities by demand."
-  for: "The operator can give priority to rare entities."
+  for: "The operator can give priority to rare DXCCEntities."
   source: "amateur radio usage (Club Log)"
 
 CountryFile:
@@ -809,13 +809,13 @@ CountryFile:
 DXCCEntity:
   group: value
   is: "A country or territory counted separately for the DXCC award."
-  for: "The operator can tell whether an entity is new or wanted."
+  for: "The operator can tell whether a country or territory is new or wanted."
   source: "amateur radio usage (the DXCC award)"
 
 WorkedBefore:
   group: value
-  is: "Whether the current callsign's history includes a station, entity, grid or zone under the
-    applicable criteria."
+  is: "Whether the current callsign's history includes a station, DXCCEntity, grid or zone under
+    the applicable criteria."
   for: "Ranking can distinguish new opportunities from prior work."
   limits: "Work under another callsign belongs to another history."
   not: [logged last]

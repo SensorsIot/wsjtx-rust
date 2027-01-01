@@ -14,9 +14,10 @@ package WsjtRustRankingRules {
              on.
              3 Wait: we halted it or gave it up less than 10 minutes ago, and all others, such as
              those in a QSO with someone else.
-             4 Worked before: worked on this band in this OperatingMode, but not confirmed; in a
-             Contest: a duplicate QSO.
-             5 Confirmed: worked on this band in this OperatingMode, and confirmed.
+             4 Worked before: its entity ('FR-076') is worked, but not confirmed; not used in a
+             Contest.
+             5 Confirmed: its entity ('FR-076') is confirmed; in a Contest instead: a duplicate
+             QSO.
              6 Not suitable: below "Minimum SNR (dB)" (minimumSnrDb), its CQ is meant for someone
              else, or the band does not count for the Contest.
              7 Ignored: its callsign or its DXCCEntity is on the ignoreList, or we cannot call
@@ -29,6 +30,8 @@ package WsjtRustRankingRules {
         require WsjtRustRankingRequirements::'CL-097-15' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-039-39' {
+            in :>> ranking = shack.stations.ranking; }
+        require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
             in :>> ranking = shack.stations.ranking; }
@@ -48,7 +51,19 @@ package WsjtRustRankingRules {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    requirement <'FR-066'> 'Ranking: the order of the OtherStations' {
+    requirement <'FR-076'> 'Classifier: the entity of an OtherStation' {
+        subject shack : WsjtRustShack::Shack;
+        doc /* The entity MUST be what the "New ..." criteria of the OperatingStrategy look for, such
+             as the DXCCEntity, the zone, the grid or the call. It is worked when none of these
+             criteria still finds it new, and confirmed when all of it is confirmed. */
+        require WsjtRustRankingRequirements::'CL-042-01' {
+            in :>> ranking = shack.stations.ranking; }
+        require WsjtRustRankingRequirements::'CL-010-13' {
+            in :>> ranking = shack.stations.ranking; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    requirement <'FR-066'>'Ranking: the order of the OtherStations' {
         subject shack : WsjtRustShack::Shack;
         doc /* The OtherStations MUST be sorted by the criteria of the selected OperatingStrategy or
              Contest, from top to bottom. */
@@ -61,7 +76,7 @@ package WsjtRustRankingRules {
 
     requirement <'FR-067'> 'Ranking: the order and the grey in BandActivity' {
         subject shack : WsjtRustShack::Shack;
-        doc /* BandActivity MUST show the OtherStations in this order ('FR-066'), the classes 4 to 7
+        doc /* BandActivity MUST show the OtherStations in this order ('FR-066'), the classes 5 to 7
              in grey. */
         require WsjtRustUIRequirements::'CL-010-09' {
             in :>> bandActivity = shack.stations.ui.bandActivity; }
@@ -138,10 +153,10 @@ package WsjtRustRankingRules {
         subject shack : WsjtRustShack::Shack;
         doc /* The program MUST be delivered with these OperatingStrategies, each with its criteria
              from top to bottom:
-             Default: Distance, Signal.
+             Default: New Call on Band, Distance, Signal.
              New DXCC on Band and Mode: New DXCC, New DXCC on Band, Most wanted DXCC entity,
              Signal.
-             POTA/SOTA: CQ directives (POTA, SOTA), Signal. */
+             POTA/SOTA: New Call on Band, CQ directives (POTA, SOTA), Signal. */
         require WsjtRustSettingsRequirements::'CL-216-01' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
