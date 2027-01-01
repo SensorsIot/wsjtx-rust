@@ -1,8 +1,8 @@
-//! TC-010-030 'Without a CQ by hand only a double-click starts, a free-text 73 counts, FT8 and FT4
-//! are alike': its courses, on the assembled program with TestFakes at the OutsideThings and the
-//! test's clock. What holds in every course, `common::course` checks at each step: a record comes
-//! only after the test has told it by `logs`, which so stands directly before what completes the
-//! QSO.
+//! TC-010-030 'With "After a CQ" and no CQ by hand only a double-click starts, a free-text 73 counts,
+//! FT8 and FT4 are alike': its courses, on the assembled program with TestFakes at the OutsideThings
+//! and the test's clock. "Answer callers" has its value at first, "After a CQ". What holds in every
+//! course, `common::course` checks at each step: a record comes only after the test has told it by
+//! `logs`, which so stands directly before what completes the QSO.
 
 use wsjt_rust_qso::{LeaveReason, StartRefusal};
 use wsjt_rust_ranking::band_picture::MessageFamily;
