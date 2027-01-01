@@ -310,7 +310,7 @@ package WsjtRustQSO {
         doc /* What ended a QSO or a CQ ('CL-011-04', 'CL-010-41'). */
         @BuildStatus { build = BuildProgress::built; }
         enum completed {
-            doc /* A message sent or received completed it. */
+            doc /* A message sent or received made it a ValidQSO. */
         }
         enum givenUp;
         enum cqCallsMade;
@@ -330,8 +330,8 @@ package WsjtRustQSO {
             doc /* A call by 'CL-010-54' took its place. */
         }
         enum signedOff {
-            doc /* The QSO ended at his 73, or at the shack's after his RR73 or RRR, without being
-                   complete. */
+            doc /* The QSO ended at his 73, or at the shack's after his RR73 or RRR, without being a
+                   ValidQSO. */
             @BuildStatus { build = BuildProgress::built; }
         }
     }
@@ -341,8 +341,8 @@ package WsjtRustQSO {
         @BuildStatus { build = BuildProgress::built; }
         enum handedOver;
         enum loggedAlready {
-            doc /* It was complete and gave no CompletedQSO: a QSO with the station logged last, or
-                   a further answer in a logged QSO. */
+            doc /* It was a ValidQSO and gave no CompletedQSO: a QSO with the station logged last,
+                   or a further answer in a logged QSO. */
         }
         enum notCompleted;
     }
@@ -440,8 +440,7 @@ package WsjtRustQSO {
         in txOffset : FrequencyValue;
         in otherSignalsHz : Integer[0..*] {
             doc /* The signals of the other station, as the rule that takes the choice names them,
-                   'CL-010-11' for a start with a station, 'CL-010-35' for Free; none: no clearance
-                   kept. */
+                   'CL-097-05' for Auto's move, 'CL-010-35' for Free; none: no clearance kept. */
         }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
@@ -473,7 +472,7 @@ package WsjtRustQSO {
     }
 
     port def CompletedQSOPort {
-        doc /* Written from the QSO's side: the completed QSO, the letter of its station and each
+        doc /* Written from the QSO's side: the CompletedQSO, the letter of its station and each
                contest serial as it goes on the air go out, the contest serial next and the station
                logged last come in. The shack log uses the conjugate. */
         out item completedQSO : CompletedQSO;
@@ -562,8 +561,8 @@ package WsjtRustQSO {
         doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
                messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
                sending, the other station, whom he is busy with, how far the QSO is from being
-               given up, the station given up last and each QSO completed with the station logged
-               last come in. The QSO uses the conjugate. */
+               given up, the station given up last and each ValidQSO with the station logged last
+               come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }
@@ -585,8 +584,8 @@ package WsjtRustQSO {
     item def HaltQSO;
 
     item def QSOInLogAlready {
-        doc /* A QSO completed with the station logged last, which gave the shack log no
-               CompletedQSO ('CL-085-02'). */
+        doc /* A ValidQSO with the station logged last, which gave the shack log no CompletedQSO
+               ('CL-085-02'). */
         @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String;
     }

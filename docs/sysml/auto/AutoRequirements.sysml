@@ -19,11 +19,12 @@ package WsjtRustAutoRequirements {
              operator and agent cannot clear its alerts, start Tune or request level finding. Auto
              at any station blocks contest selection or end, radio settings changes and callsign
              changes across the shack.
-             Double-clicks go to Auto. StationUI holds back CQ and Free, and receive and transmit
-             ignore waterfall offset requests without a refusal item. Tx=Rx, row selection, Halt
-             QSO, emergency halt, Tune off, Auto off and the other permitted acts of 'CL-119-09'
-             remain available. */
-        @BuildStatus { build = BuildProgress::built; }
+             Double-clicks go to Auto. StationUI holds back CQ and each request for an offset from
+             the waterfall but those of 'FR-059', and receive ignores waterfall offset requests
+             without a refusal item. Tx=Rx, Free, Shift-click, row selection, Halt QSO, emergency
+             halt, Tune off, Auto off and the other permitted acts of 'CL-119-09' remain
+             available. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-34'> 'Auto\'s status given' {
@@ -36,12 +37,12 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-37'> 'The station the operator chooses is called at once' {
+    requirement <'CL-039-37'> 'The operator\'s choice passed on by Auto' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Auto MUST give the QSO at once a CallStation for the station the operator
-             double-clicks in either list, whatever runs, while a WaitReason applies too and
-             whether or not he has a rank. It gives a refusal back to the sender as StartRefused
-             at once and does not try the choice again. */
+        doc /* For a double-click ('FR-044') Auto MUST give the QSO a CallStation, whatever runs,
+             while a WaitReason applies too and whether or not the station has a rank. It gives a
+             refusal back to the sender as StartRefused at once and does not try the choice
+             again. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -75,13 +76,14 @@ package WsjtRustAutoRequirements {
         }
     }
 
-    requirement <'CL-039-05'> 'Auto calls the station in the top line of the list' {
+    requirement <'CL-039-05'> 'What Auto takes from the RankedList by its own choice' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* For its own choice while idle, Auto MUST use the decoded message of the first
-             RankedMessage if that row has a rank. A refusal gives no second choice from that
-             list. While a WaitReason applies, Auto starts nothing by its own choice and suspends
-             the CQ wait and pause; under offBand alone it still calls the group of 'CL-039-40',
-             when idle, during a CQ and during a QSO.
+        doc /* For its own choice while idle ('FR-045', 'FR-046'), Auto MUST use the decoded
+             message of the first RankedMessage if that row has a rank. A refusal gives no second
+             choice from that list. While a WaitReason applies, Auto starts nothing by its own
+             choice and suspends the CQ wait and pause; under offBand alone it still calls the
+             group of 'CL-039-40', when idle, during a CQ and, as 'CL-039-36' allows, during a
+             QSO.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period
@@ -89,7 +91,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -141,22 +143,22 @@ package WsjtRustAutoRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-039-36'> 'A station that sends nothing new left for a waiting caller' {
+    requirement <'CL-039-36'> 'Auto\'s change from the QSO\'s station to a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Outside the Hound, when the QSO's station brought nothing new (QSOCounts::nothingNew)
-             and the first RankedMessage is of the group of 'CL-039-40' (its resultKind is
-             callsOwnCallsign), Auto MUST request CallStation for its sender, also where the
-             present station has answered, is stronger or was chosen by the operator. Which
-             WaitReason holds this back stands in 'CL-039-05'. The switch does not count as giving
-             up the station. */
-        @BuildStatus { build = BuildProgress::built; }
+        doc /* Outside the Hound, when the QSO is no RunningQSO ('FR-043'), its station brought
+             nothing new (QSOCounts::nothingNew) and the first RankedMessage is of the group of
+             'CL-039-40' (its resultKind is callsOwnCallsign), Auto MUST request CallStation for
+             its sender ('FR-045'), also where the present station is stronger or was chosen by
+             the operator. Which WaitReason holds this back stands in 'CL-039-05'. The switch does
+             not count as giving up the station. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-097-08'> 'Auto transmits CQ when idle' {
+    requirement <'CL-097-08'> 'The wait before Auto\'s CQ and the calls during it' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* With cqWhenIdle on, Auto MUST request StartCQ after cqWaitPeriods idle lists with
-             nothing to call, subject to the CQ pause. If the QSO refuses, Auto tries again on the
-             next eligible list with nothing to call. During CQ, Auto calls from the list as when
+        doc /* For 'FR-047' Auto MUST request StartCQ after cqWaitPeriods idle lists with nothing to
+             call, subject to the CQ pause. If the QSO refuses, Auto tries again on the next
+             eligible list with nothing to call. During CQ, Auto calls from the list as when
              idle but only on receive parity. */
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-05' { in :>> auto = auto; }
@@ -174,38 +176,37 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-09'> 'The Tx offset choice' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Except in the Hound, Auto MUST use TxOffsetChoice ('CL-010-47') for its CQ and moves
-             even with Hold Tx on. It requests a change from transmit only if the chosen Tx offset
-             differs, leaving the Rx offset alone. With no candidate it retains the last choice.
-             While startPort.txOffsetKept is true Auto makes no Tx offset choice. */
+        doc /* Except in the Hound, Auto MUST use TxOffsetChoice ('CL-010-47') for its moves of
+             'FR-059', those for its CQ among them. It requests a change from transmit only if the
+             chosen Tx offset differs, leaving the Rx offset alone. With no candidate it retains
+             the last choice. While startPort.txOffsetKept is true Auto makes no Tx offset
+             choice. */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-097-05'>
-    'Auto moves its Tx offset between unanswered calls and off its other station'
+    'When Auto seeks a Tx offset between unanswered calls and clear of its other station'
     {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Before the first progress, Auto MUST use the QSO's counts and the applicable
-             moveEvery setting to decide when to seek a new Tx offset between unanswered calls. In
-             a receive period without progress it also seeks a move if the Tx offset lacks
-             clearance from the other station's signals, even after earlier progress. Both use
-             'CL-039-09'. */
+        doc /* For 'FR-059', before a RunningQSO alone, Auto MUST use the QSO's counts and the
+             applicable moveEvery setting to decide when to seek a new Tx offset between
+             unanswered calls, and in a receive period without progress also seek a move if the Tx
+             offset lacks clearance from the other station's signals. Both use 'CL-039-09'. */
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-097-13'> 'Auto moves off another station on its Tx offset' {
+    requirement <'CL-097-13'> 'When Auto seeks a Tx offset clear of a signal from outside the QSO' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* During CQ or a QSO, Auto MUST seek a move under 'CL-039-09' for the next
-             transmission when a signal from outside the QSO overlaps the Tx offset on receive
-             parity. Progress on that list or a report from the other station that it hears the
-             shack clearly prevents this move. A move leaves a transmission on the air undisturbed.
-             */
+        doc /* For 'FR-059', during a CQ or before a RunningQSO alone, Auto MUST seek a move under
+             'CL-039-09' for the next transmission when a signal from outside the QSO overlaps the
+             Tx offset on receive parity. Progress on that list prevents this move. A move leaves
+             a transmission on the air undisturbed. */
         require 'CL-097-05' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-070'> 'Auto moves between calls and off an occupied Tx offset' {

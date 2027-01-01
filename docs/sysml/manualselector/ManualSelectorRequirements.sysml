@@ -5,9 +5,9 @@ package WsjtRustManualSelectorRequirements {
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* With Auto off, the manual selector MUST pass each choice it receives straight to the
-             QSO, using the decoded message of the chosen row from either list regardless of rank,
-             or StartCQ from the controls. It returns any StartRefused at once over the port that
-             received the choice. */
+             QSO: for a double-click ('FR-044') the decoded message of the chosen row regardless of
+             rank, or StartCQ from the controls. It returns any StartRefused at once over the port
+             that received the choice. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
