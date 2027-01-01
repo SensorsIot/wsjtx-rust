@@ -398,7 +398,6 @@ fn a_station_not_heard_again_after_auto_went_off_is_given_up_the_call_before_the
     course.sends(&report);
     let one_counted = StationValue::LeaveCount(Some(LeaveCount {
         remaining: leave_calls - 1,
-        staying: false,
     }));
     let within = 2 * period_ms(OperatingMode::Ft4);
     course.run_until("the call counted as unanswered", within, |p| {
