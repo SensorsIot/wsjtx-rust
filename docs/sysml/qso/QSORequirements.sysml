@@ -85,7 +85,8 @@ package WsjtRustQSORequirements {
              Something new is a message to the shack that asks for another answer than the last
              one sent to him: another step of the exchange, never only another text. Silence, a
              repeat and a message to another station are nothing new, and the last message is
-             repeated until he is given up ('CL-010-45'). After a ValidQSO nothing is repeated by
+             repeated until he is given up ('CL-010-45') or, before a RunningQSO, a waiting caller
+             takes his place ('CL-039-36', 'CL-010-54'). After a ValidQSO nothing is repeated by
              itself. The QSO tells by nothingNew whether his period after its newest
              transmission to him brought nothing new, and judges nothing before that transmission.
              The messages of the station being worked count in the opposite parity alone, those of
@@ -168,6 +169,27 @@ package WsjtRustQSORequirements {
         }
     }
 
+    verification <'TC-010-062'>
+    'A RunningQSO is protected, and before it the OtherStation gives way to a WaitingCaller'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustAutoRequirements::'CL-039-36' {
+                subject :>> auto = shack.stations.auto; }
+            verify 'CL-010-54' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-45' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-55' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-03' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-56' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-05' {
+                subject :>> auto = shack.stations.auto; }
+            verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
+        }
+    }
+
     verification <'TC-010-049'>
     'A whole second QSO in a row gives no second record, and a late repeat none'
     {
@@ -223,16 +245,14 @@ package WsjtRustQSORequirements {
              withdrawal by 'CL-010-03' is none, nor is the return of the same text or another
              report value for the same step; any other text is progress, also when it follows a
              withdrawal.
-             The counts belong to the station. They go on when another station interrupts his QSO
-             and, while he only repeats, after his ValidQSO. Unanswered calls and change
+             The counts belong to the station. They go on when his QSO is interrupted for another
+             station and, while he only repeats, after his ValidQSO. Unanswered calls and change
              points begin anew with something new from him ('CL-010-02'), when the operator
              chooses him and at the next call after he was given up. A change of selection or
-             leaving the Hound resets them too and retains whether he answered. The Hound can show
-             progress; its own limits stand in 'CL-111-10'.
+             leaving the Hound resets them too. The Hound can show progress; its own limits stand in
+             'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
-             another list for the last period taken. A start on a message to the shack or a
-             decoded change of step marks the station as having answered at once, and progress
-             also marks him as having answered. */
+             another list for the last period taken. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -240,9 +260,13 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST judge by 'FR-041' and 'FR-042' at which QSOStage its QSO with a station
              is and give that to Auto on startPort with its counts (QSOCounts::qsoStage). What was
-             exchanged before an interruption counts too ('FR-049', 'CL-010-34'). */
+             exchanged earlier in a QSO that goes on ('FR-049', 'CL-010-34') counts too, whether it
+             was interrupted or he was given up.
+             While the shack answers a message of his that belongs to a logged QSO ('CL-010-34'),
+             also after a new call, the stage is that of the logged QSO, validQSO. No new QSO
+             becomes a ValidQSO by it. */
         require 'CL-010-34' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {
@@ -257,17 +281,19 @@ package WsjtRustQSORequirements {
              With leaveWhenWorkingAnother the QSO also gives him up within 'FR-053', with the
              reason worksAnother, at the list of the first period of his, after that of the
              message he was called on, in which he begins with a station he was not working before
-             ('CL-010-44'). This needs no transmission of the shack before it, and the CallLimit
-             does not delay it. Where the CallLimit is reached at the same list, the reason is
-             worksAnother. The CallLimit holds beside it unchanged.
+             ('CL-010-44'). This needs no transmission of the shack before it. Where the
+             CallLimit is reached at the same list, the reason is worksAnother. The CallLimit holds
+             beside it unchanged.
              The CallLimit holds by the same counts for a station that repeats after his ValidQSO.
              He is given up at it in the period that reaches it, before ranking gives that period's
              list. This ends no QSO, his record stays, and neither left nor QSOFinished gives
              anything for it.
-             The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
-             if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
+             The PSK case chooses the moveEvery setting. It is heard when spots are in use and
+             heardBy names him, otherwise notHeard if spots are in use and sendingPSKSpots names
+             him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        require 'CL-010-56' { in :>> qso = qso; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'>
@@ -281,7 +307,7 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
              what remains by the count of 'CL-010-44', in calls or, with contest, in the change
-             points left up to txChanges. There 0 can still leave one change point to come
+             points left up to txChanges. There 0 leaves one change point to come
              ('CL-010-45').
              After giving up, left names the station and the reason until the next accepted
              start. */
@@ -323,10 +349,11 @@ package WsjtRustQSORequirements {
              limit or an end without a new start. Outside an active QSO or CQ it is absent. A change
              of activity alone cannot restart halted sending.
              The QSO also withdraws messageToSend while the other station's period after its newest
-             transmission to him can end the QSO or hand it to a waiting caller without another
-             transmission of the shack to him, so that the transmitter is not keyed for a message
-             that is not sent. endPending is true meanwhile. In the Hound this holds from the start
-             of its Tx3 alone, which the Fox's RR73 can complete ('CL-024-04').
+             transmission to him can give him up, put a waiting caller in his place or, in the
+             Hound, make it a ValidQSO, without another transmission of the shack to him, so that
+             the transmitter is not keyed for a message that is not sent. endPending is true
+             meanwhile. In the Hound this holds from the start of its Tx3 alone, which the Fox's
+             RR73 can complete ('CL-024-04').
              Outside the Hound it holds, before a RunningQSO, after every transmission while Auto
              is on ('CL-039-36') or callers are called without Auto ('CL-010-54'). Otherwise it
              holds only after one whose judgement can give him up ('CL-010-45'): with
@@ -335,6 +362,7 @@ package WsjtRustQSORequirements {
              the counts and the PSK case as they stand.
              There the QSO decides anew, at each list of an earlier period taken after that start,
              whether he can be given up. This can withdraw the message or give it back.
+             Outside the Hound no message is held back for his 73 ('CL-011-04').
              The message comes back at once when a message of his changes the step, a CallStation
              continues the QSO or the Hound is entered or left. Otherwise it comes back when the
              QSO has taken the list of a period later than that of the transmission, complete or
@@ -343,8 +371,9 @@ package WsjtRustQSORequirements {
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
+        require 'CL-010-56' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'>
@@ -381,6 +410,7 @@ package WsjtRustQSORequirements {
              StartRefused and leaves what runs as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-55' { in :>> qso = qso; }
+        require 'CL-010-56' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -578,6 +608,8 @@ package WsjtRustQSORequirements {
             verify 'CL-010-55';
             verify 'CL-010-12';
             verify 'CL-010-34';
+            verify 'CL-010-56';
+            verify 'CL-010-45';
         }
     }
 }

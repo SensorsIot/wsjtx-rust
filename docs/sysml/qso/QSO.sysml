@@ -361,11 +361,8 @@ package WsjtRustQSO {
                    ('CL-010-02'); false before that transmission. */
             @BuildStatus { build = BuildProgress::built; }
         }
-        attribute hasAnswered : Boolean {
-            doc /* The other station has answered. */
-        }
         attribute qsoStage : QSOStage {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {
@@ -375,7 +372,7 @@ package WsjtRustQSO {
 
     enum def QSOStage {
         doc /* How far the QSO with a station is ('CL-010-56'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum beforeRunningQSO {
             doc /* Neither a RunningQSO nor a ValidQSO yet. */
         }
@@ -417,8 +414,8 @@ package WsjtRustQSO {
                otherCallsign reach transmit as one change. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute endPending : Boolean {
-            doc /* The QSO waits for the other station's period to say whether it ends or goes to
-                   a waiting caller; messageToSend is absent meanwhile ('CL-010-03'). */
+            doc /* The QSO waits for what the other station's period decides by 'CL-010-03';
+                   messageToSend is absent meanwhile. */
             @BuildStatus { build = BuildProgress::built; }
         }
         out attribute otherCallsign : String[0..1];
