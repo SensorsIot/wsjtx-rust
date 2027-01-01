@@ -1328,15 +1328,15 @@ package WsjtRustSettings {
                    LeaveMode ('FR-053', 'CL-010-45'). */
             @BuildStatus { build = BuildProgress::built; }
         }
-        attribute moveEveryHeard : Integer {
+        attribute moveEveryPSKHeard : Integer {
             doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset ('CL-097-05'), 0 for
                    no such move, and under LeaveMode::contest to a change point ('CL-010-45'). */
         }
-        attribute moveEveryNotHeard : Integer {
-            doc /* As moveEveryHeard. */
+        attribute moveEveryPSKNotHeard : Integer {
+            doc /* As moveEveryPSKHeard. */
         }
-        attribute moveEveryNoReports : Integer {
-            doc /* As moveEveryHeard. */
+        attribute moveEveryNoPSKSpots : Integer {
+            doc /* As moveEveryPSKHeard. */
         }
         attribute cqWhenIdle : Boolean;
         attribute cqWaitPeriods : Integer {

@@ -734,9 +734,9 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
             auto.leave_mode = LeaveMode::Contest;
             auto.leave_calls = None;
             auto.tx_changes = Some(3);
-            auto.move_every_heard = 20;
-            auto.move_every_not_heard = 0;
-            auto.move_every_no_reports = 7;
+            auto.move_every_psk_heard = 20;
+            auto.move_every_psk_not_heard = 0;
+            auto.move_every_no_psk_spots = 7;
             auto.cq_when_idle = true;
             auto.cq_wait_periods = 20;
             auto.retry_minutes = 120;
