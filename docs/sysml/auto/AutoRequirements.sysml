@@ -91,7 +91,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -154,7 +154,7 @@ package WsjtRustAutoRequirements {
              station. */
         require WsjtRustQSORequirements::'CL-010-56' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-08'> 'The wait before Auto\'s CQ and the calls during it' {

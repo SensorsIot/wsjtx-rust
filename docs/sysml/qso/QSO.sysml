@@ -362,7 +362,7 @@ package WsjtRustQSO {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute qsoStage : QSOStage {
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {
@@ -372,7 +372,7 @@ package WsjtRustQSO {
 
     enum def QSOStage {
         doc /* How far the QSO with a station is ('CL-010-56'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
         enum beforeRunningQSO {
             doc /* Neither a RunningQSO nor a ValidQSO yet. */
         }

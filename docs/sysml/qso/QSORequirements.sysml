@@ -85,7 +85,8 @@ package WsjtRustQSORequirements {
              Something new is a message to the shack that asks for another answer than the last
              one sent to him: another step of the exchange, never only another text. Silence, a
              repeat and a message to another station are nothing new, and the last message is
-             repeated until he is given up ('CL-010-45'). After a ValidQSO nothing is repeated by
+             repeated until he is given up ('CL-010-45') or, before a RunningQSO, a waiting caller
+             takes his place ('CL-039-36', 'CL-010-54'). After a ValidQSO nothing is repeated by
              itself. The QSO tells by nothingNew whether his period after its newest
              transmission to him brought nothing new, and judges nothing before that transmission.
              The messages of the station being worked count in the opposite parity alone, those of
@@ -183,6 +184,9 @@ package WsjtRustQSORequirements {
             verify 'CL-010-03' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-56' { subject :>> qso = shack.stations.qso; }
             verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustAutoRequirements::'CL-039-05' {
+                subject :>> auto = shack.stations.auto; }
+            verify 'CL-085-02' { subject :>> qso = shack.stations.qso; }
         }
     }
 
@@ -258,9 +262,13 @@ package WsjtRustQSORequirements {
         subject qso : WsjtRustQSO::QSO;
         doc /* The QSO MUST judge by 'FR-041' and 'FR-042' at which QSOStage its QSO with a station
              is and give that to Auto on startPort with its counts (QSOCounts::qsoStage). What was
-             exchanged before an interruption counts too ('FR-049', 'CL-010-34'). */
+             exchanged earlier in a QSO that goes on ('FR-049', 'CL-010-34') counts too, whether it
+             was interrupted or he was given up.
+             While the shack answers a message of his that belongs to a logged QSO ('CL-010-34'),
+             also after a new call, the stage is that of the logged QSO, validQSO. No new QSO
+             becomes a ValidQSO by it. */
         require 'CL-010-34' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-45'> 'When a station is given up' {
@@ -272,8 +280,9 @@ package WsjtRustQSORequirements {
              with zero every unanswered call gives one. The CallLimit is reached at the first
              change point after txChanges, even if the Tx offset did not move, also when it falls
              into the stay.
-             Only the giving up at the CallLimit waits while he stays: he is decoded in the period
-             judged, hears the shack, has yet to answer, and no other ranked station precedes him.
+             With contest alone a station can stay, and only the giving up at the CallLimit waits
+             for it. He stays while he is decoded in the period judged, hears the shack, has yet to
+             answer, and no other ranked station precedes him.
              When the CallLimit was reached during the stay, he is given up at the first list at
              which his stay is over and which follows a transmission of the shack in the preceding
              period, even if that period counts nothing, unless the counts have begun anew
@@ -294,7 +303,7 @@ package WsjtRustQSORequirements {
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
         require 'CL-010-56' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'>
@@ -374,7 +383,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-010-56' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'>
@@ -610,6 +619,7 @@ package WsjtRustQSORequirements {
             verify 'CL-010-12';
             verify 'CL-010-34';
             verify 'CL-010-56';
+            verify 'CL-010-45';
         }
     }
 }
