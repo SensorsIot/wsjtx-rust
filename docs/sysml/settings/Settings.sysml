@@ -1306,12 +1306,12 @@ package WsjtRustSettings {
     }
 
     attribute def AutoKeys {
-        doc /* When a station is given up, when a CQ ends and what Auto does under an operating
-               strategy or a contest. leaveMode with its values, leaveWhenWorkingAnother, the
-               moveEvery values for the change points and cqCalls are the QSO's ('CL-010-41',
-               'CL-010-45'); retryMinutes is ranking's ('CL-097-15') and the QSO's ('CL-010-55');
-               the others are Auto's, which also moves the Tx offset by the moveEvery values
-               ('CL-097-05').
+        doc /* What an operating strategy or a contest sets for the rules of the QSO
+               (WsjtRustQSORules) and for Auto. leaveMode with its values ('FR-052'),
+               leaveWhenWorkingAnother ('FR-053'), the moveEvery values for the change points and
+               cqCalls ('FR-054') are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
+               ranking's ('CL-097-15') and the QSO's ('CL-010-55'); the others are Auto's, which
+               also uses the moveEvery values ('FR-059', 'CL-097-05').
                Of leaveCalls and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
@@ -1321,14 +1321,13 @@ package WsjtRustSettings {
             doc /* With contest: 1 to 20. */
         }
         attribute leaveWhenWorkingAnother : Boolean {
-            doc /* true: with either LeaveMode the QSO also gives up a station that has yet to
-                   answer as soon as he begins with a station he was not working before
-                   ('CL-010-45'). */
+            doc /* Whether the QSO also gives up a station that begins with another, with either
+                   LeaveMode ('FR-053', 'CL-010-45'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute moveEveryHeard : Integer {
-            doc /* 0 to 20: the UnansweredCalls to a move of Auto's Tx offset, 0 for no move, and
-                   under LeaveMode::contest to a change point ('CL-010-45'). */
+            doc /* 0 to 20: the UnansweredCalls to a move of Auto's Tx offset ('CL-097-05'), 0 for
+                   no such move, and under LeaveMode::contest to a change point ('CL-010-45'). */
         }
         attribute moveEveryNotHeard : Integer {
             doc /* As moveEveryHeard. */
@@ -1352,8 +1351,8 @@ package WsjtRustSettings {
     }
 
     enum def LeaveMode {
-        doc /* How the QSO gives up a station with whom it makes no progress ('CL-010-45'): after a
-               number of UnansweredCalls or after a number of change points. */
+        doc /* The measure of the CallLimit ('FR-052', 'CL-010-45'): a number of UnansweredCalls or
+               of change points. */
         enum calls;
         enum contest;
     }

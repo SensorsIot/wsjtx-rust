@@ -4,13 +4,24 @@
 "synchronized": FT8 needs a right clock. If it does not, set the clock of the PC by the internet in the
 Windows settings.
 
-A contact, a QSO, can begin in three ways. Once it has begun, the program sends the right message after each
-answer and writes the finished QSO into the log at once, without a question. You then see "✓ Logged" with the
-callsign for a few seconds.
+A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules.docx) say whom the program calls,
+what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In these points the program
+does not follow them yet:
 
-The log never gets the same station twice in a row on the same band and in the same mode. If you call the
-station logged last again, the QSO is made, but there is no second entry: you then see, for example, "W9XYZ is in
-the log already".
+- **Running QSO:** With Auto on, and after your CQ, the program still leaves a station that has answered you for a
+  waiting caller, when that station sends nothing new.
+- **Station that works another:** If a station that called you begins with somebody else before your first message
+  to it, the program still answers it.
+- **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
+- **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
+  can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a
+  signal too close to its own, and the new place need not be a free one.
+- **Free and Shift-click:** They do not work while Auto is on.
+- **Tx=Rx:** A double-click on the same station ends its hold. A CQ after the QSO does not end it, so Auto calls CQ at
+  that place.
+
+The program writes a QSO into the log without a question. You then see "✓ Logged" with the callsign for a few
+seconds. Where the rules give a QSO no second entry, you see, for example, "W9XYZ is in the log already".
 
 ## By hand: answer a station
 
@@ -20,28 +31,25 @@ the log already".
 3. **Double-click** the station's line. The program calls it as soon as it is your turn. A QSO that was running
    ends.
 
-A single click transmits nothing: it only takes the callsign as the DX call. If the station does not answer, the
-program calls it several times and then gives up. With the strategy "Default" it also gives up as soon as the
-station begins a contact with somebody else; **Leave when working another station** in the strategies and
-contests on the Settings page switches this on or off. You can double-click another one at any time.
+A single click transmits nothing: it only takes the callsign as the DX call.
+
+You switch **Leave when working another station** on or off in the strategies and contests on the Settings page. In
+the strategy "Default" it is on.
 
 The button **Tx=Rx**, between **Auto** and **Tune**, puts your transmit frequency where you listen (the Rx
-offset). A transmission on the air stays where it is; the next one goes out at the new place. Your transmit
-frequency stays there until the next station is called or you choose another place. As a Hound, you still answer
-where the Fox tells you to. The button works at every time, also while Auto is on.
+offset). A transmission on the air stays where it is; the next one goes out at the new place. As a Hound, you still
+answer where the Fox tells you to.
 
 ## Call CQ
 
 Press **CQ**. The program calls; if a QSO is running, that QSO ends. **When a station answers, the program works
-it by itself,** also when the answer comes right after the last call. If several stations answer, it works them
-one after the other, in the order of the strategy or the contest, until nobody waits any more. If you double-click
-a station, that one comes first. After that nothing more is sent by itself: press **CQ** again. If nobody answers,
-the program stops after a number of calls.
+it by itself,** also when the answer comes right after the last call. Once nobody waits for an answer any more,
+nothing more is sent by itself: press **CQ** again.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
 button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
 button is no longer filled; **Halt QSO** then still stops the program from answering who calls you. While Auto is
-on, the button only shows the CQ; **Halt QSO** ends it.
+on, the button only shows the CQ.
 
 ## Stations that call you
 
@@ -50,13 +58,10 @@ it does with all stations, and those on your wanted list come first. What a stra
 weak stations, stations worked before or a band, never leaves out a station that calls you; only your ignore list
 does. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
 edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when you change the
-band or the mode. Who calls you while no CQ runs waits for your double-click, unless [Auto](#let-auto-work) is on.
+band or the mode.
 
-The last message of a station decides what it gets. If it did not hear your RR73 and repeats its report, it gets
-RR73 again, also while the QSO is in the log already; that makes no second entry. If a station you are working sends
-nothing new and somebody else waits, Auto calls the one who waits, and so does the program after your **CQ**. The first
-one is answered as soon as it is heard again and its turn comes. A station whose last message to you is 73 needs no
-answer: a double-click on it starts nothing, and the page says so.
+A station that did not hear your last message and repeats its own is answered also when the QSO is in the log already.
+A station whose last message to you is 73 needs no answer: a double-click on it starts nothing, and the page says so.
 
 ## Let Auto work
 
@@ -64,10 +69,9 @@ In **Strategy**, choose how the program selects stations. Then press **Auto**; t
 program chooses stations and works one after the other, without you.
 
 While Auto is on, **CQ**, **Tune**, **Set level** and the choice of band, mode and strategy are switched off. Switch Auto
-off to use them. Auto also chooses where to transmit, and only **Tx=Rx** lets you put it elsewhere.
+off to use them.
 
-If you double-click a station while Auto is on, that station is called at once, also when a QSO is running. Auto then
-goes on by itself.
+After a double-click on a station, Auto goes on by itself.
 
 On a band that the strategy or the contest does not name, Auto answers only who calls you. It calls nobody else
 there and sends no CQ, and the page says so.
@@ -81,7 +85,7 @@ contests and awards do not allow automatic contacts.
 
 | Button | What it does |
 | --- | --- |
-| **Halt QSO** | Ends the QSO of this station. A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, when you double-click it, or when it calls after the time **Retry after minutes** of the strategy or contest. The same holds for a station the program gave up. |
+| **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, when you double-click it, or when it calls after the time **Retry after minutes** of the strategy or contest. The same holds for a station the program gave up. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
 After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the

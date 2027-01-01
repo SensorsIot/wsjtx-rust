@@ -69,7 +69,7 @@ package WsjtRustShackRequirements {
              At closing the shack signals shackClosing, orders station shutdown and
              immediately orders the transmitter halted and the RadioLink closed, with release
              before closing a link that can key the radio. It hands the end to the shack log
-             only after station shutdown so final records and completed QSOs can reach their
+             only after station shutdown so final records and each CompletedQSO can reach their
              owners. The shack waits for the RadioLink to close up to ShackEndLimits and for
              pending settings saves, log work and the upload to LoTW to finish without that
              deadline. */
@@ -188,7 +188,7 @@ package WsjtRustShackRequirements {
         subject shack : WsjtRustShack::Shack;
         doc /* The shack MUST NOT let a fault of PSK Reporter, Club Log, country-files.com, the Fox
              verifier or an external log, or a burst of requests from a page or an agent, alone
-             or together, cost, delay or change a message of a running QSO or end the QSO.
+             or together, cost, delay or change a message of the QSO in progress or end that QSO.
              This does not cover the radio, its sound and the PC clock, and an act of the
              operator or an agent still takes effect.
              What these outside things deliver or fail to deliver counts as another rule says,

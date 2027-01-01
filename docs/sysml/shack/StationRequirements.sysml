@@ -57,11 +57,11 @@ package WsjtRustStationRequirements {
         }
     }
 
-    requirement <'CL-081-04'> 'The station double-clicked last is the next one called' {
+    requirement <'CL-081-04'> 'The operator\'s DoubleClick carried out or the reason given' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* Each DoubleClick on a station in either list, with Auto off or on, MUST make the
-             next transmission go to that station, or the operator is given the reason why not. A
-             later act of the operator or a loss of reception can end the choice. */
+        doc /* With Auto off or on, the station MUST carry out the last DoubleClick ('FR-044')
+             with its next transmission, or give the operator the reason why not. A later act of
+             the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = station.manualSelector; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
