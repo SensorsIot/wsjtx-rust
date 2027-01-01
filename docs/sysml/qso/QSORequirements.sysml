@@ -220,8 +220,7 @@ package WsjtRustQSORequirements {
              withdrawal by 'CL-010-03' is none, nor is the return of the same text or another
              report value for the same step; any other text is progress, also when it follows a
              withdrawal.
-             The counts belong to the station. They go on when another station interrupts his QSO
-             and, while he only repeats, after his ValidQSO. Unanswered calls and change
+             The counts belong to the station. They go on when his QSO is interrupted and, while he only repeats, after his ValidQSO. Unanswered calls and change
              points begin anew with something new from him ('CL-010-02'), when the operator
              chooses him and at the next call after he was given up. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
@@ -313,7 +312,7 @@ package WsjtRustQSORequirements {
              R and report, RR73, RRR and 73 never begin a new QSO; how long they belong to the
              logged one stands in 'CL-010-34'. After the log entry a new QSO begins with his call,
              his plain report or the shack's call.
-             If stationLoggedLast applies to a new ValidQSO ('FR-057', 'CL-010-51'), the controls
+             If stationLoggedLast applies to a new ValidQSO ('FR-056', 'CL-010-51'), the controls
              get QSOInLogAlready in place of the record, also under the Hound. A further answer in
              a logged QSO gives neither.
              The record carries the QSO's times, station details and available reports and QSO

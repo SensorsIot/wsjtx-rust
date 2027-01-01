@@ -100,12 +100,9 @@ package WsjtRustRankingRequirements {
              ('CL-010-13'). Without the key or, on Band, without the band it claims nothing new. It
              claims no new grid square while one of these records of that callsign lacks a grid
              locator.
-             It also finds for 'FR-076' whether the entity is worked and whether it is confirmed,
-             each criterion in its own scope: on Band only a record of this band and OperatingMode
-             confirms. Without a "New ..." criterion there is no entity, and the classes 4 and 5 do
-             not apply. What a criterion looks for and is unknown is not new and not confirmed: it
-             allows class 4 and never class 5, and the reason says what is unknown, not that it was
-             worked. */
+             It also finds for 'FR-076' whether the entity is worked and whether it is confirmed.
+             What of the entity is unknown is not new and not confirmed: it allows class 4 and
+             never class 5, and the reason says what is unknown, not that it was worked. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

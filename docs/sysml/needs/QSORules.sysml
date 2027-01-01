@@ -23,7 +23,8 @@ package WsjtRustQSORules {
 
     requirement <'FR-043'> 'Running QSO: a RunningQSO is protected' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A RunningQSO MUST be protected: only the operator can interrupt it. */
+        doc /* A RunningQSO MUST be protected: no other OtherStation can take its place, and only
+             the operator can interrupt it. */
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
@@ -122,7 +123,7 @@ package WsjtRustQSORules {
     requirement <'FR-052'> 'When it ends: the CallLimit' {
         subject shack : WsjtRustShack::Shack;
         doc /* The CallLimit MUST be set by "Leave" (leaveMode) and also apply before a RunningQSO.
-             A call counts if the OtherStation could have answered but did not. */
+             A call counts if the OtherStation could have answered but sent nothing new. */
         require WsjtRustQSORequirements::'CL-010-44' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-46' { in :>> qso = shack.stations.qso; }
@@ -151,20 +152,13 @@ package WsjtRustQSORules {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'FR-056'> 'Logging: a ValidQSO logged' {
+    requirement <'FR-056'> 'Logging: when a ValidQSO is logged' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A ValidQSO MUST be logged at once, and only once. */
+        doc /* A ValidQSO MUST be logged at once and only once, unless the last logged QSO was with
+             the same OtherStation on the same band and OperatingMode. */
         require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    requirement <'FR-057'> 'Logging: the same OtherStation in a row' {
-        subject shack : WsjtRustShack::Shack;
-        doc /* The same OtherStation MUST NOT be logged twice in a row on the same band and
-             OperatingMode. */
         require WsjtRustShackLogRequirements::'CL-010-51' { in :>> shackLog = shack.shackLog; }
-        require WsjtRustQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
         @BuildStatus { build = BuildProgress::built; }
     }
 

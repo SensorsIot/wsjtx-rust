@@ -54,8 +54,11 @@ package WsjtRustRankingRules {
     requirement <'FR-076'> 'Classifier: the entity of an OtherStation' {
         subject shack : WsjtRustShack::Shack;
         doc /* The entity MUST be what the "New ..." criteria of the OperatingStrategy look for,
-             such as the DXCCEntity, the zone, the grid or the call. It is worked when none of
-             these criteria still finds it new, and confirmed when all of it is confirmed. */
+             such as the DXCCEntity, the zone, the grid or the call. Without a "New ..." criterion
+             it is the call on this band in the current OperatingMode. It is worked when none of
+             these criteria still finds it new, and confirmed when all of it is confirmed.
+             Confirmed is judged like new: for a criterion "on Band" only on this band in the
+             current OperatingMode. */
         require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {

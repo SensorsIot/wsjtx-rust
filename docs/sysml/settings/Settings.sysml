@@ -1151,7 +1151,7 @@ package WsjtRustSettings {
                (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
                workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
                No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
-               workedBeforeBasis: what is worked follows from the criteria in order ('FR-076'). */
+               workedBeforeBasis: what is worked stands in 'FR-076'. */
         attribute bands : OperatingStrategyBands[0..1] {
             doc /* Absent: every band. */
         }

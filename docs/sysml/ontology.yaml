@@ -1094,7 +1094,7 @@ busyWith:
 
 unanswered call:
   group: value
-  is: "A transmission to an OtherStation that could have answered it and did not."
+  is: "A transmission to an OtherStation that could have answered it but sent nothing new."
   for: "The QSO and Auto can use the same measure of when to give a station up."
   not: [nothingNew, CallLimit]
   source: "ours"
