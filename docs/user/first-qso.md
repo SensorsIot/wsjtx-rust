@@ -19,9 +19,9 @@ does not follow them yet:
 The [rules of the ranking](../Ranking%20rules.docx) say how the stations are ordered and which of them Auto may call.
 In these points the program does not follow them yet:
 
-- **Left out:** The settings **Bands**, **Region**, **DXCC entities**, **States**, **CQ directives**, **Not worked
-  before** and **Skip stations worked on this band and mode** still leave stations out. They never leave out a station
-  that calls you. With **Not worked before** empty and **Skip stations worked on this band and mode** off, Auto also
+- **Left out:** The settings **Region**, **DXCC entities**, **States**, **CQ directives**, **Not worked before** and
+  **Skip stations worked on this band and mode** still leave stations out. They never leave out a station that calls
+  you. With **Not worked before** empty and **Skip stations worked on this band and mode** off, Auto also
   calls stations you have worked before, except the one logged last.
 - **Wanted list:** Stations on it come before the others that call you, and before the others that do not.
 - **Contest:** Its stations are ordered by new multiplier, points and signal.
@@ -83,8 +83,8 @@ off to use them.
 
 After a double-click on a station, Auto goes on by itself.
 
-On a band that the strategy or the contest does not name, Auto answers only who calls you. It calls nobody else
-there and sends no CQ, and the page says so.
+A strategy holds on every band. On a band that does not count for the contest, Auto answers only who calls you. It
+calls nobody else there and sends no CQ, and the page says so.
 
 Press **Auto on** to switch it off. That does not break off the QSO that is running.
 

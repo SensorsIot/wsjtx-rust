@@ -109,9 +109,8 @@ package WsjtRustRanking {
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
-            doc /* True if the band does not count for the selected contest ('CL-063-04'); false
-                   without a contest. */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            doc /* True exactly under a contest whose bands do not hold the station's band, an
+                   unknown band included ('CL-063-04'). */
         }
         attribute tally : ContestTally[0..1] {
             doc /* The selected contest's count, absent without a contest. */

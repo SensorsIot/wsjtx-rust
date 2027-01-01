@@ -10,8 +10,10 @@
 //! refusal of a DoubleClick.
 //!
 //! A list is made as ranking makes it: the callers who wait in the QSO first, here in the order in
-//! which they were decoded, then the CQs the course gives a rank. A change of band shows only as a list off the
-//! band of the strategy, without the rows of before: the QSO of this Bench stays on its DialFrequency.
+//! which they were decoded, then the CQs the course gives a rank. A change of band shows only as a
+//! list off the bands of the contest, without the rows of before: the QSO of this Bench stays on its
+//! DialFrequency. A course with such a change runs under a contest, every other one under a strategy,
+//! which holds on every band.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -26,7 +28,8 @@ use wsjt_rust_settings::OperatingMode;
 
 use crate::bench::shack::real::RealSettings;
 use crate::bench::{
-    self, cq_keys, heard, keys, standard, Bench, Heard, How, Odd, AS_EVER, HIS, OTHER, OWN,
+    self, contest, cq_keys, heard, keys, standard, Bench, Heard, How, Odd, AS_EVER, CONTEST, HIS,
+    OTHER, OWN,
 };
 
 const COURSES: u64 = 2000;
@@ -55,7 +58,7 @@ const CALLER: &str =
 const LIMIT: &str = "a station the operator chose is called until he sends something new, signs \
                      off or is given up at the limit";
 const BY_HAND: &str = "with Auto off and no CQ by hand nobody is called but by a double-click";
-const WAITS: &str = "off the bands of the strategy, and only there, Auto calls nobody by itself \
+const WAITS: &str = "off the bands of the contest, and only there, Auto calls nobody by itself \
                      but who waits for an answer, and gives the reason";
 
 /// A rule that does not hold, and what was seen.
@@ -172,6 +175,14 @@ struct Course {
     /// The stations that send in the odd periods.
     odd: [bool; 3],
     periods: Vec<Period>,
+}
+
+impl Course {
+    /// Only a contest has bands that do not count.
+    fn is_contest(&self) -> bool {
+        let mut acts = self.periods.iter().flat_map(|period| &period.does);
+        acts.any(|(_, does)| *does == Does::Band)
+    }
 }
 
 /// SplitMix64.
@@ -442,7 +453,10 @@ impl<'a> Play<'a> {
                 s.values.mode = OperatingMode::Ft4;
             }
         };
-        let mut b = Bench::on(Some(running), keys, set_mode, |_| {}, |_| {});
+        let select = |v: &mut bench::Values| {
+            v.contest = course.is_contest().then(|| contest(CONTEST, keys));
+        };
+        let mut b = Bench::on(Some(running), keys, set_mode, select, |_| {});
         // Without a Hound and a Fox nothing comes from the passing of time alone.
         b.shack.borrow_mut().longest_step_ms = i64::MAX;
         if !course.auto_on {
@@ -633,7 +647,7 @@ impl<'a> Play<'a> {
         let is_true =
             wait_reason.is_none_or(|reason| reason == WaitReason::OffBand && self.off_band);
         hold(is_true, WAITS, || {
-            format!("the wait reason is {wait_reason:?}, and the band is one of the strategy")
+            format!("the wait reason is {wait_reason:?}, and the band counts for the contest")
         })?;
         self.saw_if(wait_reason.is_some(), "Auto waits off the bands");
 
@@ -767,11 +781,11 @@ impl<'a> Play<'a> {
                 self.off_band = !self.off_band;
                 let which = if self.off_band { "not " } else { "" };
                 self.says(format!(
-                    "the operator changes to a band that is {which}one of the strategy"
+                    "the operator changes to a band that is {which}one of the contest"
                 ));
                 self.saw(match self.off_band {
-                    true => "a change to a band that is not one of the strategy",
-                    false => "a change to a band of the strategy",
+                    true => "a change to a band that is not one of the contest",
+                    false => "a change to a band of the contest",
                 });
                 self.band_changed = true;
                 self.late = None;
@@ -1084,8 +1098,8 @@ const KINDS: [&str; 40] = [
     "a waiting caller takes the place of a station that sends nothing new",
     "a waiting caller takes the place of a station the operator chose",
     "a caller waits while a station that has answered sends nothing new",
-    "a change to a band that is not one of the strategy",
-    "a change to a band of the strategy",
+    "a change to a band that is not one of the contest",
+    "a change to a band of the contest",
     "the station double-clicked last is called",
     "a 73 from a station chosen before he is called",
     "Auto waits off the bands",

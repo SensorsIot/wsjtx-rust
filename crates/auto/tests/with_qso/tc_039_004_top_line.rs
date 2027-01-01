@@ -252,7 +252,7 @@ fn nobody_is_called_under_an_activity_without_a_contest() {
     calls_again(&mut b);
 }
 
-/// The list comes on a band the selection does not name.
+/// The list comes on a band that does not count for the contest.
 const OFF_BAND: How = How {
     off_band: true,
     ..AS_EVER
@@ -268,20 +268,21 @@ fn answered() -> Asked {
     Asked::Call(caller().message.content)
 }
 
-// The bands say where Auto looks for stations: elsewhere it must call nobody by itself, but who
+// The bands of a contest say where a QSO counts: elsewhere Auto must call nobody by itself, but who
 // answers its CQ must not wait in vain.
 // Proves: TC-039-004
 #[test]
 fn off_the_bands_nobody_is_called_but_who_calls_during_a_cq_and_on_them_the_top_line_again() {
-    let mut b = Bench::new(AutoKeys {
+    let calls_cq = AutoKeys {
         cq_wait_periods: 1,
         ..cq_keys()
-    });
+    };
+    let mut b = Bench::under(contest(CONTEST, calls_cq));
     let start = b.next_start();
     b.list_of(start, vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.asked(), [], "neither a call nor a CQ");
     b.list(vec![]);
-    assert_eq!(b.asked(), [Asked::StartCq], "on a band of the selection");
+    assert_eq!(b.asked(), [Asked::StartCq], "on a band of the contest");
     b.round_as(vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
     assert_eq!(b.asked(), [], "during the CQ");
@@ -289,7 +290,7 @@ fn off_the_bands_nobody_is_called_but_who_calls_during_a_cq_and_on_them_the_top_
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
     assert_eq!(b.asked(), [answered()], "who answers the CQ");
 
-    let mut b = Bench::new(keys());
+    let mut b = Bench::under(contest(CONTEST, keys()));
     let start = b.next_start();
     b.list_of(start, vec![cq(HIS)], OFF_BAND);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
@@ -321,8 +322,7 @@ fn of_two_reasons_the_first_is_named() {
     b.settings(SettingsAttribute::GridLocator, |v| {
         v.grid_locator = shack::OWN_GRID.into();
     });
-    let start = b.next_start();
-    b.list_of(start, vec![cq(HIS)], OFF_BAND);
+    b.list(vec![cq(HIS)]);
     assert_eq!(b.auto.wait_reason(), Some(WaitReason::ActivitySet));
     // Under a contest of Field Day noQSOExchange and offBand are left.
     let mut b = Bench::under(contest("arrl_field_day", keys()));

@@ -49,9 +49,8 @@ const CALLERS: &str = "whoever called the shack and waits for an answer stands o
                        the shack has a rank";
 const ORDER: &str = "of those who wait the wanted ones come first, and then the selection puts \
                      them in order as it does all stations";
-const AUTO: &str =
-    "Auto calls the station in the top row that has a rank, and off the bands of the \
-                    selection only one that calls the shack";
+const AUTO: &str = "Auto calls the station in the top row that has a rank, and off the bands of a \
+                    contest only one that calls the shack";
 const WORD: &str = "a CQ is taken as one without a word, unless its word names somebody else or a \
                     word list of the selection leaves it out";
 
@@ -365,7 +364,6 @@ enum Filter {
     MinimumSnr(i64),
     SkipWorkedOff,
     SignoffIsNoCq,
-    OnlyBand(&'static str),
     OnlyCountry(String),
     NotPrefix(String),
     OnlyState(&'static str),
@@ -578,12 +576,6 @@ fn invent_filters(dice: &mut Dice, picture: &mut Picture) {
             filters.push(Filter::SignoffIsNoCq);
         }
     }
-    if dice.percent(6) {
-        filters.push(Filter::OnlyBand(match picture.band {
-            Some(band) if dice.percent(50) => band,
-            _ => "17m",
-        }));
-    }
     match dice.below(100) {
         0..5 => filters.push(Filter::OnlyCountry(world().facts(&someone).country.clone())),
         5..12 => filters.push(Filter::NotPrefix(someone[..2].into())),
@@ -649,7 +641,6 @@ impl Picture {
         let entry = |kind, value: &str| st::DXCCEntityEntry {
             kind,
             value: value.into(),
-            bands: None,
         };
         for filter in &self.filters {
             match filter {
@@ -661,10 +652,6 @@ impl Picture {
                 Filter::MinimumSnr(db) => keys.minimum_snr_db = Some(*db),
                 Filter::SkipWorkedOff => keys.skip_worked = Some(false),
                 Filter::SignoffIsNoCq => keys.treat73_as_cq = Some(false),
-                Filter::OnlyBand(band) => {
-                    let bands = vec![(*band).into()];
-                    keys.bands = Some(st::OperatingStrategyBands { bands });
-                }
                 Filter::OnlyCountry(name) => {
                     let entry = entry(st::DXCCEntityEntryKind::DxccEntity, name);
                     keys.dxcc_entities.included.push(entry);
@@ -799,16 +786,11 @@ impl Picture {
         }
     }
 
-    /// Off which bands of the selection the shack is.
+    /// Whether the shack is off the bands of its contest; a strategy holds on every band.
     fn off_the_bands(&self) -> Option<&'static str> {
-        let (keys, _) = self.keys_and_colours(true);
-        let is_off = |bands: &[String]| self.band.is_none_or(|band| !has(bands, band));
-        if keys.bands.as_ref().is_some_and(|b| is_off(&b.bands)) {
-            return Some("off the bands of the filter");
-        }
-        let contest = self.contest();
-        let is_off_contest = contest.is_some_and(|c| is_off(&c.bands));
-        is_off_contest.then_some("off the bands of the contest")
+        let contest = self.contest()?;
+        let is_off = self.band.is_none_or(|band| !has(&contest.bands, band));
+        is_off.then_some("off the bands of the contest")
     }
 
     /// What the picture leaves the CQ of a station out for, beside its word.
@@ -1608,7 +1590,6 @@ impl Filter {
             Filter::MinimumSnr(_) => "a filter: a minimum SNR",
             Filter::SkipWorkedOff => "a filter: worked stations not skipped",
             Filter::SignoffIsNoCq => "a filter: a sign-off is no CQ",
-            Filter::OnlyBand(_) => "a filter: only a band",
             Filter::OnlyCountry(_) => "a filter: only a country",
             Filter::NotPrefix(_) => "a filter: not a prefix",
             Filter::OnlyState(_) => "a filter: only a US state",
@@ -1696,7 +1677,6 @@ fn kinds() -> BTreeSet<String> {
         Filter::MinimumSnr(0),
         Filter::SkipWorkedOff,
         Filter::SignoffIsNoCq,
-        Filter::OnlyBand(""),
         Filter::OnlyCountry(String::new()),
         Filter::NotPrefix(String::new()),
         Filter::OnlyState(""),
@@ -1734,7 +1714,6 @@ fn kinds() -> BTreeSet<String> {
     kinds.extend(others.map(String::from));
     let left_out = [
         "ignored",
-        "off the bands of the filter",
         "off the bands of the contest",
         "too weak",
         "in his retry pause",
@@ -1835,7 +1814,6 @@ impl fmt::Display for Filter {
             Filter::MinimumSnr(db) => write!(f, "a minimum SNR of {db} dB"),
             Filter::SkipWorkedOff => write!(f, "worked stations are not skipped"),
             Filter::SignoffIsNoCq => write!(f, "an RR73 or 73 is no CQ"),
-            Filter::OnlyBand(band) => write!(f, "only on {band}"),
             Filter::OnlyCountry(name) => write!(f, "only {name}"),
             Filter::NotPrefix(prefix) => write!(f, "not {prefix}*"),
             Filter::OnlyState(state) => write!(f, "only the US state {state}"),

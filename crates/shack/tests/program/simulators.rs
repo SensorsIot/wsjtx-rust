@@ -915,7 +915,6 @@ impl OnSimulators {
         strategy.ranking_keys.dxcc_entities.included = vec![DXCCEntityEntry {
             kind: DXCCEntityEntryKind::DxccEntity,
             value: "Bouvet".into(),
-            bands: None,
         }];
         strategy.auto_keys.cq_when_idle = false;
         let expected_revision = match self

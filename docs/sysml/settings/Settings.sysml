@@ -1101,7 +1101,8 @@ package WsjtRustSettings {
             doc /* The contest's own CQ words, each once as in CQDirectiveList. */
         }
         attribute bands : String[1..*] {
-            doc /* ADIF band names as in OperatingStrategyBands, each once. */
+            doc /* ADIF band names in lower case, each once. */
+            @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
         }
         attribute duplicateQSORule : DuplicateQSORule;
         attribute pointsRule : PointsRule;
@@ -1116,9 +1117,9 @@ package WsjtRustSettings {
                    text, the empty one among them. */
         }
         attribute rankingKeys : RankingKeys {
-            doc /* A contest has no bands here (Contest::bands holds them), skipWorked,
-                   workedBeforeThing, workedBeforeScope, workedBeforeBasis, minimumSnrDb,
-                   workedSince or treat73AsCQ: they are absent or empty. */
+            doc /* A contest has no skipWorked, workedBeforeThing, workedBeforeScope,
+                   workedBeforeBasis, minimumSnrDb, workedSince or treat73AsCQ: they are absent or
+                   empty. */
             @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute autoKeys : AutoKeys;
@@ -1150,11 +1151,8 @@ package WsjtRustSettings {
         doc /* What an operating strategy or a contest sets for the rules of the ranking
                (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
                workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
-               No rule of the ranking uses bands, skipWorked, workedBeforeThing, workedBeforeScope
-               or workedBeforeBasis; what is worked stands in 'FR-076'. */
-        attribute bands : OperatingStrategyBands[0..1] {
-            doc /* Absent: every band. */
-        }
+               No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
+               workedBeforeBasis; what is worked stands in 'FR-076'. */
         attribute skipWorked : Boolean[0..1] {
             doc /* The operator's setting for stations worked before. */
         }
@@ -1240,12 +1238,6 @@ package WsjtRustSettings {
         }
     }
 
-    attribute def OperatingStrategyBands {
-        doc /* ADIF 3.1.8 band names in lower case, each once. */
-        @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
-        attribute bands : String[1..*];
-    }
-
     enum def DXCCEntityEntryKind {
         doc /* The entry is the beginning of a callsign, or the name of a DXCCEntity as the
                CountryFile writes it. */
@@ -1258,9 +1250,6 @@ package WsjtRustSettings {
         attribute value : String {
             doc /* A prefix of 1 to 13 characters of A to Z, 0 to 9 and "/", or a name of 1 to 64
                    characters. */
-        }
-        attribute bands : OperatingStrategyBands[0..1] {
-            doc /* The bands on which the entry counts; absent for every band. */
         }
     }
 

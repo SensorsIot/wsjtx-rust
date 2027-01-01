@@ -202,7 +202,7 @@ const WORDS = {
     no_receive: "no slice audio",
     callsign_or_grid_unusable: "callsign or grid locator not usable",
     activity_set: "a special activity is set",
-    off_band: "the band is not one of the selection; only who calls you is answered",
+    off_band: "the band does not count for the contest; only who calls you is answered",
     no_qso_exchange: "no QSO exchange given",
   },
   udp_conditions: {

@@ -8,12 +8,12 @@ package WsjtRustRankingRequirements {
              RankedList in the same order ('FR-066'), using the selected contest or, without one,
              the station's operating strategy and its current settings. The list covers the
              WaitingCallers of 'CL-039-40' and the messages numbered from firstNumber up to but
-             excluding nextNumber that arrived while receive was ready since the last NewSource or
-             loss of readiness. Every list holds the waiting callers as they are when it is given,
-             the first of a period after the QSO has read that period's messages. Ranking gives
-             the latest period again when a caller has left waitingCallers after its list, on the
-             changes in 'CL-010-13' or at the end of a QSO with another station, without its
-             messages if it has dropped them.
+             excluding nextNumber that arrived while receive was ready since the last NewSource,
+             loss of readiness or change to another band. Every list holds the waiting callers as
+             they are when it is given, the first of a period after the QSO has read that period's
+             messages. Ranking gives the latest period again when a caller has left waitingCallers
+             after its list, on the changes in 'CL-010-13' or at the end of a QSO with another
+             station, without its messages if it has dropped them.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
              decoded callsign or resolved hash in capitals without angle brackets. For the two
@@ -86,10 +86,10 @@ package WsjtRustRankingRequirements {
     requirement <'CL-039-40'> 'The WaitingCallers taken into every RankedList' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* For class 0 of 'FR-064' ranking MUST take the QSO's waitingCallers ('CL-010-55') into
-             every RankedList, on every band, each once with the message he waits with, also where
-             that is of an earlier period. One of class 0 has the resultKind callsOwnCallsign, one
-             of class 7 has none. Under the Hound nobody waits, and the senders of the period's
-             calls by 'FR-075' take their place. */
+             every RankedList, each once with the message he waits with, also where that is of an
+             earlier period. One of class 0 has the resultKind callsOwnCallsign, one of class 7
+             has none. Under the Hound nobody waits, and the senders of the period's calls by
+             'FR-075' take their place. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -141,8 +141,8 @@ package WsjtRustRankingRequirements {
              class they have in a list and carry it with the display facts, grey and highlight, but
              no rank, kind or contest result, and a reason only when grey. The flags and callsign
              standing use the full shack log regardless of the strategy's window.
-             After a worked set or band change, ranking refreshes the messages it still holds
-             from the latest period and those received since. On receipt of a PeriodDecoded or
+             After a worked set change, ranking refreshes the messages it still holds from the
+             latest period and those received since. On receipt of a PeriodDecoded or
              at the end of a QSO with another station, changes to the class, grey, its reason, the
              highlight or its HighlightClass reach all three before the list. On a change of the
              selection's highlights alone all three get the kept messages again, and Band

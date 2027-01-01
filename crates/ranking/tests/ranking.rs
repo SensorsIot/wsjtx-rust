@@ -1163,7 +1163,6 @@ fn filters_explain_region_signal_country_state_and_cq_target() {
     setup.keys.dxcc_entities.excluded.push(DXCCEntityEntry {
         kind: DXCCEntityEntryKind::Prefix,
         value: "JA".into(),
-        bands: None,
     });
     setup.keys.states.included.push("MA".into());
     setup.keys.cq_directives.included.push("TEST".into());
@@ -1321,12 +1320,8 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
 // Proves: TC-063-015
 #[test]
 fn contest_wanted_priority_cannot_override_band_or_callability() {
-    let mut c = contest(&["20m", "40m"]);
-    c.ranking_keys.bands = Some(wsjt_rust_ranking::settings::OperatingStrategyBands {
-        bands: vec!["20m".into()],
-    });
     let mut b = Bench::start(Setup {
-        contest: Some(c),
+        contest: Some(contest(&["20m"])),
         ..Setup::default()
     });
     b.settings(SettingsAttribute::WantedList, |s| {
@@ -1358,9 +1353,9 @@ fn contest_wanted_priority_cannot_override_band_or_callability() {
     assert!(off
         .ranked_messages
         .iter()
-        .all(|r| r.rank.is_none() && r.contest_result.is_some()));
+        .all(|r| r.rank.is_none() && r.contest_result.is_none()));
     assert_eq!(
         ranked(&off, "CQ TEST K1ABC FN42").why.as_deref(),
-        Some("band not in the strategy")
+        Some("band not in the contest")
     );
 }

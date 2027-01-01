@@ -42,13 +42,6 @@ pub(crate) enum Selection {
 }
 
 impl Selection {
-    pub(crate) fn keys(&self) -> &RankingKeys {
-        match self {
-            Selection::Strategy(s) => &s.ranking_keys,
-            Selection::Contest { contest, .. } => &contest.ranking_keys,
-        }
-    }
-
     pub(crate) fn auto_keys(&self) -> &AutoKeys {
         match self {
             Selection::Strategy(s) => &s.auto_keys,
@@ -273,27 +266,17 @@ impl<'a> Evaluation<'a> {
     }
 
     fn off_band(&self) -> bool {
-        let selection = &self.inputs.selection;
-        let off_keys = self.off_bands(selection.keys());
-        match selection {
-            Selection::Strategy(_) => off_keys,
-            Selection::Contest { contest, .. } => off_keys || !self.on_contest_bands(contest),
-        }
-    }
-
-    /// The rankingKeys have bands and the station's band is unknown or none of them.
-    fn off_bands(&self, keys: &RankingKeys) -> bool {
-        match (&keys.bands, &self.band) {
-            (None, _) => false,
-            (Some(_), None) => true,
-            (Some(bands), Some(band)) => !has_band(&bands.bands, band),
+        match &self.inputs.selection {
+            Selection::Strategy(_) => false,
+            Selection::Contest { contest, .. } => !self.on_contest_bands(contest),
         }
     }
 
     fn on_contest_bands(&self, contest: &Contest) -> bool {
-        self.band
-            .as_deref()
-            .is_some_and(|band| has_band(&contest.bands, band))
+        self.band.as_deref().is_some_and(|band| {
+            let mut bands = contest.bands.iter();
+            bands.any(|b| b.trim().eq_ignore_ascii_case(band))
+        })
     }
 
     fn item(
@@ -465,12 +448,6 @@ impl<'a> Evaluation<'a> {
             && (view.addressee.is_some() || !self.station.callsign_callable(call))
     }
 
-    /// The station calls and cannot be called: that is the reason on every band, since the bands
-    /// hinder nobody who calls.
-    fn is_caller_out_of_reach(&self, view: &View, call: &str) -> bool {
-        self.calls(view) && self.cannot_be_called(view, call)
-    }
-
     /// The first applicable decision supplies the strategy's tip.
     fn strategy(
         &self,
@@ -498,16 +475,6 @@ impl<'a> Evaluation<'a> {
                 || (self.band.is_some()
                     && set.result(call, self.band.as_deref(), self.inputs.mode)
                         == WorkedBeforeResult::WorkedThisBandAndOperatingMode));
-        if self.is_caller_out_of_reach(view, call) {
-            return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
-        }
-        // Who calls the station is worked on every band: the bands say whom to look for.
-        if !st.waits && self.off_bands(keys) {
-            return Outcome::unranked(match self.band {
-                None => WhyText::UNKNOWN_BAND,
-                Some(_) => WhyText::BAND_NOT_IN_OPERATING_STRATEGY,
-            });
-        }
         if self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
         }
@@ -571,7 +538,7 @@ impl<'a> Evaluation<'a> {
         st: &Station<'_>,
         period: &[&DecodedMessage],
     ) -> Option<&'static str> {
-        if self.dxcc_list_fails(keys, st) {
+        if Self::dxcc_list_fails(keys, st) {
             Some(WhyText::DXCC_ENTITY_LIST)
         } else if self.state_list_fails(keys, st, period) {
             Some(WhyText::STATE_LIST)
@@ -606,7 +573,9 @@ impl<'a> Evaluation<'a> {
         // A contest has no minimum SNR.
         let wanted_why = self.wanted_why(view, st, true);
         let is_on_contest_bands = self.on_contest_bands(contest);
-        if self.is_caller_out_of_reach(view, call) {
+        // Who calls and cannot be called has that reason on every band, since the bands hinder nobody
+        // who calls.
+        if self.calls(view) && self.cannot_be_called(view, call) {
             return Outcome::unranked(WhyText::CANNOT_BE_CALLED);
         }
         if !st.waits {
@@ -615,10 +584,6 @@ impl<'a> Evaluation<'a> {
             }
             if !is_on_contest_bands {
                 return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
-            }
-            if self.off_bands(keys) {
-                return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-                    .with_contest(Some(result));
             }
         }
         if self.cannot_be_called(view, call) {
@@ -817,24 +782,16 @@ impl<'a> Evaluation<'a> {
         })
     }
 
-    fn dxcc_list_fails(&self, keys: &RankingKeys, st: &Station<'_>) -> bool {
+    fn dxcc_list_fails(keys: &RankingKeys, st: &Station<'_>) -> bool {
         let list = &keys.dxcc_entities;
-        let matches = |e: &DXCCEntityEntry| {
-            let on_band = e.bands.as_ref().is_none_or(|b| {
-                self.band
-                    .as_deref()
-                    .is_some_and(|band| has_band(&b.bands, band))
-            });
-            on_band
-                && match e.kind {
-                    DXCCEntityEntryKind::Prefix => {
-                        st.call.starts_with(&e.value.trim().to_ascii_uppercase())
-                    }
-                    DXCCEntityEntryKind::DxccEntity => st
-                        .entity
-                        .as_ref()
-                        .is_some_and(|en| en.name.eq_ignore_ascii_case(e.value.trim())),
-                }
+        let matches = |e: &DXCCEntityEntry| match e.kind {
+            DXCCEntityEntryKind::Prefix => {
+                st.call.starts_with(&e.value.trim().to_ascii_uppercase())
+            }
+            DXCCEntityEntryKind::DxccEntity => st
+                .entity
+                .as_ref()
+                .is_some_and(|en| en.name.eq_ignore_ascii_case(e.value.trim())),
         };
         list.excluded.iter().any(matches)
             || (!list.included.is_empty() && !list.included.iter().any(matches))
@@ -1247,8 +1204,4 @@ fn continent_named(word: &str) -> Option<Continent> {
     [Af, An, As, Eu, Na, Oc, Sa]
         .into_iter()
         .find(|continent| continent_code(*continent) == word)
-}
-
-fn has_band(bands: &[String], band: &str) -> bool {
-    bands.iter().any(|b| b.trim().eq_ignore_ascii_case(band))
 }
