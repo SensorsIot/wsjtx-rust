@@ -283,11 +283,10 @@ package WsjtRustQSORequirements {
              With contest alone a station can stay, and only the giving up at the CallLimit waits
              for it. He stays while he is decoded in the period judged, hears the shack, has yet to
              answer, and no other ranked station precedes him.
-             Where the counts reached the CallLimit during the stay, or have reached or passed it
-             at a change of the selection in force, he is given up at the next list that follows a
-             transmission of the shack to him in the preceding period and at which he does not
-             stay, even if that period counts nothing, unless the counts have begun anew
-             ('CL-010-44').
+             Where the counts already stand at or past the CallLimit of the selection in force,
+             after a stay or a change of that selection, he is given up at the next list that
+             follows a transmission of the shack to him in the preceding period and at which he
+             does not stay, even if that period counts nothing.
              With leaveWhenWorkingAnother the QSO also gives him up within 'FR-053', with the
              reason worksAnother, at the list of the first period of his, after that of the
              message he was called on, in which he begins with a station he was not working before
@@ -317,8 +316,8 @@ package WsjtRustQSORequirements {
         doc /* The QSO MUST give the controls leaveCount while working a station outside the Hound:
              what remains by the count of 'CL-010-44', in calls or, with contest, in the change
              points left up to txChanges, with staying for the contest exception. There 0 can
-             still leave one change point to come ('CL-010-45'). leaveCount is by the selection in
-             force and follows a change of it at once.
+             still leave one change point to come ('CL-010-45'). leaveCount follows a change of
+             the selection in force at once.
              After giving up, left names the station and the reason until the next accepted
              start. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }

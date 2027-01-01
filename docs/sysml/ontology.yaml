@@ -1066,6 +1066,14 @@ activityInForce:
     the activity."
   source: "ours"
 
+selection in force:
+  group: value
+  is: "The selected contest or, outside a contest, the station's selected operating strategy."
+  for: "The operator knows whose limits end the calls to a station."
+  limits: "Changing the values of the selected one is no change of the selection in force."
+  not: [selectedContest, selectedStrategy, activityInForce]
+  source: "ours"
+
 holdTx:
   group: value
   is: "The operator's setting Hold Tx."
