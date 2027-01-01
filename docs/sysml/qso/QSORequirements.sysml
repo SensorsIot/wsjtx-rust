@@ -169,7 +169,7 @@ package WsjtRustQSORequirements {
     }
 
     verification <'TC-010-062'>
-    'A running QSO is protected, and a station that has not answered gives way to a caller'
+    'A RunningQSO is protected, and before it the OtherStation gives way to a WaitingCaller'
     {
         subject shack : WsjtRustShack::Shack;
         @ForRegressionTests;
@@ -181,6 +181,8 @@ package WsjtRustQSORequirements {
             verify 'CL-010-02' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-55' { subject :>> qso = shack.stations.qso; }
             verify 'CL-010-03' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-56' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-011-04' { subject :>> qso = shack.stations.qso; }
         }
     }
 
@@ -239,16 +241,16 @@ package WsjtRustQSORequirements {
              withdrawal by 'CL-010-03' is none, nor is the return of the same text or another
              report value for the same step; any other text is progress, also when it follows a
              withdrawal.
-             The counts belong to the station. They go on when another station interrupts his QSO
-             and, while he only repeats, after his ValidQSO. Unanswered calls and change
+             The counts belong to the station. They go on when his QSO is interrupted for another
+             station and, while he only repeats, after his ValidQSO. Unanswered calls and change
              points begin anew with something new from him ('CL-010-02'), when the operator
              chooses him and at the next call after he was given up. A change of selection or
              leaving the Hound resets them too and retains whether he answered. The Hound can show
              progress; its own limits stand in 'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
-             another list for the last period taken. A start on a message to the shack or a
-             decoded change of step marks the station as having answered at once, and progress
-             also marks him as having answered. */
+             another list for the last period taken. For the stay of 'CL-010-45' alone, a start on
+             a message to the shack or a decoded change of step marks the station as having
+             answered at once, and progress also marks him as having answered. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -291,6 +293,7 @@ package WsjtRustQSORequirements {
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
+        require 'CL-010-56' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -369,6 +372,7 @@ package WsjtRustQSORequirements {
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-45' { in :>> qso = qso; }
+        require 'CL-010-56' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -407,6 +411,7 @@ package WsjtRustQSORequirements {
              StartRefused and leaves what runs as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-55' { in :>> qso = qso; }
+        require 'CL-010-56' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
@@ -604,6 +609,7 @@ package WsjtRustQSORequirements {
             verify 'CL-010-55';
             verify 'CL-010-12';
             verify 'CL-010-34';
+            verify 'CL-010-56';
         }
     }
 }

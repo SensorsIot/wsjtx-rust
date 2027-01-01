@@ -145,12 +145,15 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-36'> 'Auto\'s change from the QSO\'s station to a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* Outside the Hound, when the QSO is no RunningQSO ('FR-043'), its station brought
-             nothing new (QSOCounts::nothingNew) and the first RankedMessage is of the group of
-             'CL-039-40' (its resultKind is callsOwnCallsign), Auto MUST request CallStation for
-             its sender ('FR-045'), also where the present station is stronger or was chosen by
-             the operator. Which WaitReason holds this back stands in 'CL-039-05'. The switch does
-             not count as giving up the station. */
+        doc /* Outside the Hound, only while QSOCounts::qsoStage is beforeRunningQSO ('CL-010-56',
+             'FR-043'), when the QSO's station brought nothing new (QSOCounts::nothingNew) and the
+             first RankedMessage is of the group of 'CL-039-40' (its resultKind is
+             callsOwnCallsign), Auto MUST request CallStation for its sender ('FR-045'), also
+             where the present station is stronger or was chosen by the operator. Which WaitReason
+             holds this back stands in 'CL-039-05'. The switch does not count as giving up the
+             station. */
+        require WsjtRustQSORequirements::'CL-010-56' {
+            in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -196,6 +199,8 @@ package WsjtRustAutoRequirements {
              MUST use the QSO's counts and the applicable moveEvery setting to decide when to seek
              a new Tx offset under 'CL-039-09' between unanswered calls. */
         require 'CL-039-09' { in :>> auto = auto; }
+        require WsjtRustQSORequirements::'CL-010-56' {
+            in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -209,6 +214,8 @@ package WsjtRustAutoRequirements {
              Without a freeSlotStatus Auto cannot judge this and moves nothing for it. A move
              leaves a transmission on the air undisturbed. */
         require 'CL-039-09' { in :>> auto = auto; }
+        require WsjtRustQSORequirements::'CL-010-56' {
+            in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
