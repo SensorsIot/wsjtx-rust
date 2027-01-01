@@ -66,8 +66,8 @@ fn is_logged_as_it_is_heard(course: &Course, records: usize) {
     });
 }
 
-/// The course of 2026-12-31, when stations that called were forgotten: the first one falls silent
-/// after his report and is stronger than the second, and the second misses our RR73.
+/// The course of 2026-12-31, when stations that called were forgotten: the first one never answers
+/// and is stronger than the second, and the second misses our RR73.
 fn the_course_of_2026_12_31(mode: OperatingMode) {
     const FIRST: Other = with_snr(Other::new("W9XYZ", "EN37", 1200.0), -2.0);
     const SECOND: Other = with_snr(Other::new("N5KO", "EM12", 1700.0), -7.0);
@@ -79,13 +79,10 @@ fn the_course_of_2026_12_31(mode: OperatingMode) {
     let folder = TestFolder::new();
     let mut course = started(&folder, mode, |_| ());
     course.hears_all(&[FIRST.cq("")]);
-    let to_the_first = course.report_for(&FIRST.cq("").text);
     course.sends(&to(&FIRST, "FN42"));
-    course.hears_all(&[FIRST.says("-10")]);
-    course.sends(&to(&FIRST, &format!("R{to_the_first}")));
 
     course.hears_all(&[SECOND.calls()]);
-    is_weaker(&course, &SECOND.calls(), &FIRST.says("-10"));
+    is_weaker(&course, &SECOND.calls(), &FIRST.cq(""));
     works_caller(&mut course, &SECOND, &[]);
 
     course.hears_all(&[THIRD.calls()]);
@@ -167,7 +164,15 @@ fn in_ft4_three_who_call_once_in_one_period_are_all_worked_in_the_order_of_the_r
 const HIM: Other = Other::new("W9XYZ", "EN37", 1200.0);
 const CALLER: Other = Other::new("N5KO", "EM12", 1700.0);
 
-/// HIM is left for CALLER once both have the report, and says RR73 while CALLER is worked.
+/// The operator double-clicks CALLER, who calls while the QSO with another one runs; only he can
+/// interrupt it.
+#[track_caller]
+fn the_operator_takes_the_caller(course: &mut Course) {
+    course.double_clicks(&CALLER.calls().text);
+}
+
+/// The operator leaves HIM for CALLER once both have the report, and HIM says RR73 while CALLER is
+/// worked.
 fn his_rr73_comes_while_another_is_worked(mode: OperatingMode) {
     let folder = TestFolder::new();
     let mut course = started(&folder, mode, |_| ());
@@ -178,6 +183,7 @@ fn his_rr73_comes_while_another_is_worked(mode: OperatingMode) {
     course.sends(&to(&HIM, &format!("R{to_him}")));
 
     course.hears_all(&[CALLER.calls()]);
+    the_operator_takes_the_caller(&mut course);
     let to_the_caller = course.report_for(&CALLER.calls().text);
     course.sends(&to(&CALLER, &to_the_caller));
     course.logs(HIM.callsign);
@@ -214,6 +220,7 @@ fn his_rr73_comes_without_his_report(mode: OperatingMode) {
     course.sends(&our_report);
 
     course.hears_all(&[CALLER.calls()]);
+    the_operator_takes_the_caller(&mut course);
     let to_the_caller = course.report_for(&CALLER.calls().text);
     course.sends(&to(&CALLER, &to_the_caller));
     course.hears_all(&[HIM.says("RR73"), CALLER.says("R-10")]);
@@ -247,7 +254,8 @@ fn in_ft4_an_rr73_without_his_report_logs_nothing_and_he_gets_our_report_until_h
 /// On the band all the time, and called when nobody waits.
 const TOP: Other = Other::new("K6ABC", "CM87", 700.0);
 
-/// HIM calls in every period, each time with another SNR. Another caller is worked in between.
+/// HIM calls in every period, each time with another SNR. In between the operator has another caller
+/// worked.
 fn he_calls_without_end(mode: OperatingMode) {
     let him = |number: usize| {
         let snr_db = [-2.0, -11.0, -5.0, -8.0][number % 4];
@@ -263,6 +271,7 @@ fn he_calls_without_end(mode: OperatingMode) {
 
     course.hears_all(&[him(1), CALLER.calls(), TOP.cq("")]);
     assert_ne!(snr(&course, &him(1)), first_snr, "inconclusive: his SNR");
+    the_operator_takes_the_caller(&mut course);
     works_caller(&mut course, &CALLER, &[him(2), TOP.cq("")]);
 
     for number in 3..LIMIT + 2 {

@@ -295,7 +295,8 @@ fn contest_on(band: &str) -> Contest {
 }
 
 /// The bands of a contest say where a QSO counts. Else Auto transmits by itself where nothing is won
-/// by it, or lets somebody wait there who calls the operator.
+/// by it, or lets somebody wait there who calls the operator, for a station that never answered; or it
+/// breaks off a QSO there for the next caller.
 // Proves: TC-039-062
 #[test]
 fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sends_nothing_else() {
@@ -304,8 +305,9 @@ fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sen
     const CQ_WAIT: i64 = 2;
     const CALLS_CQ: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const FIRST: Other = Other::new("W9XYZ", "EN37", 1200.0);
-    const FALLS_SILENT: Other = Other::new("K6ABC", "CM87", 700.0);
+    const MISSED_ONCE: Other = Other::new("K6ABC", "CM87", 700.0);
     const CALLS_MEANWHILE: Other = Other::new("N5KO", "EM12", 2300.0);
+    const CALLS_LATER: Other = Other::new("W3ABC", "FM19", 2000.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
@@ -338,11 +340,21 @@ fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sen
 
     course.hears_all(&with(FIRST.calls(), &cq));
     works_caller(&mut course, &FIRST, &cq);
-    course.hears_all(&with(FALLS_SILENT.calls(), &cq));
-    let report = course.report_for(&FALLS_SILENT.calls().text);
+    course.hears_all(&with(MISSED_ONCE.calls(), &cq));
+    let report = course.report_for(&MISSED_ONCE.calls().text);
     course.sends(&format!("K6ABC K1ABC {report}"));
     course.hears_all(&with(CALLS_MEANWHILE.calls(), &cq));
+    works_caller(&mut course, &MISSED_ONCE, &cq);
+    course.hears_all(&cq);
     works_caller(&mut course, &CALLS_MEANWHILE, &cq);
+    nobody_is_called(&course);
+
+    // The operator chooses a station himself, and it does not answer.
+    course.hears_all(&cq);
+    course.double_clicks(&cq[0].text);
+    course.sends("JA1ABC K1ABC FN42");
+    course.hears_all(&with(CALLS_LATER.calls(), &cq));
+    works_caller(&mut course, &CALLS_LATER, &cq);
     nobody_is_called(&course);
     course.ends();
 }

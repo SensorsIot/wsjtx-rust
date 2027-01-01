@@ -16,7 +16,7 @@ use crate::messages::{self, Basis, Number, Own};
 use crate::port::{
     CQAnswered, CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, LeaveCount,
     LeaveReason, Leaving, LogHandover, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts,
-    QSOEnd, QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, SetTxOffset, StartCQ,
+    QSOEnd, QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset, StartCQ,
     StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
 };
 use crate::ranked_list::sender;
@@ -335,6 +335,10 @@ impl QSO {
         // He may still answer us before the operator's calling limit.
         active.follow_busy(message, reading);
         if let Some(said) = reading.said_to(&active.own.callsign) {
+            if from_other_parity {
+                // Also one that `count` leaves out.
+                active.hears_from_him();
+            }
             // WSJT-X moves Rx only where it reacts to a message. Here a repeat moves it too, so
             // that Tx=Rx sends where the station is now.
             if self.activity != Activity::Hound {
@@ -563,6 +567,7 @@ impl QSO {
             period_ms,
             of_his_parity,
             message_to_send: &message_to_send,
+            qso_stage: active.stage(),
             psk_case,
             in_contest,
         };
@@ -603,8 +608,9 @@ impl QSO {
             self.works_callers = false;
         }
         let is_free = self.active.as_ref().is_none_or(|active| {
-            let counts = active.counts.as_ref();
-            counts.is_none_or(Counts::nothing_new)
+            active.counts.as_ref().is_none_or(|counts| {
+                active.stage() == QSOStage::BeforeRunningQSO && counts.nothing_new()
+            })
         });
         if !self.calls_callers() || !is_free || self.activity == Activity::Hound {
             return;
@@ -641,11 +647,13 @@ impl QSO {
         let Some(active) = &mut self.active else {
             return;
         };
+        let qso_stage = active.stage();
+        let can_hand_over = can_hand_over && qso_stage == QSOStage::BeforeRunningQSO;
         if let (Some(counts), Some(text)) = (&active.counts, active.text_or_withheld()) {
-            active.end_pending = active.can_be_completed()
-                || !is_hound
-                    && (can_hand_over
-                        || counts.next_list_can_give_up(&keys, psk_case, &ToSend::of(text)));
+            let can_give_up =
+                || counts.next_list_can_give_up(&keys, psk_case, &ToSend::of(text), qso_stage);
+            active.end_pending =
+                active.can_be_completed() || !is_hound && (can_hand_over || can_give_up());
         }
     }
 
@@ -817,11 +825,8 @@ impl QSO {
 
     /// QSO::qsoCounts, StartPort::qsoCounts.
     pub fn qso_counts(&self) -> Option<QSOCounts> {
-        self.active
-            .as_ref()?
-            .counts
-            .as_ref()
-            .map(Counts::qso_counts)
+        let active = self.active.as_ref()?;
+        Some(active.counts.as_ref()?.qso_counts(active.stage()))
     }
 
     pub fn leave_count(&self) -> Option<LeaveCount> {
