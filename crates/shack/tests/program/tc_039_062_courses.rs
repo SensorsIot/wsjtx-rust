@@ -7,8 +7,8 @@ use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
 use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-    Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode,
-    OperatingStrategyBands, SettingChange,
+    contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
+    OperatingMode, SettingChange,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
@@ -180,7 +180,6 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
         let germany = DXCCEntityEntry {
             kind: DXCCEntityEntryKind::DxccEntity,
             value: "Fed. Rep. of Germany".into(),
-            bands: None,
         };
         strategy.ranking_keys.dxcc_entities.excluded.push(germany);
     });
@@ -285,14 +284,24 @@ fn an_ignored_caller_is_never_called_though_the_station_called_is_silent_and_nob
     course.ends();
 }
 
-/// The bands of a strategy say where Auto looks for stations. Else it transmits by itself on a band
-/// the operator has left out, or lets somebody wait there who calls him, for a station that never
-/// answered; or it breaks off a QSO there for the next caller.
+/// A contest that counts on this band alone, without a special activity, so that its QSOs are as any
+/// other.
+fn contest_on(band: &str) -> Contest {
+    let mut table = contest_table().into_iter();
+    let mut contest = table.find(|c| c.id == "ft8_activity").expect("shipped");
+    assert_eq!(contest.contest_special_activity, Activity::None);
+    contest.bands = vec![band.into()];
+    contest
+}
+
+/// The bands of a contest say where a QSO counts. Else Auto transmits by itself where nothing is won
+/// by it, or lets somebody wait there who calls the operator, for a station that never answered; or it
+/// breaks off a QSO there for the next caller.
 // Proves: TC-039-062
 #[test]
-fn off_the_bands_of_the_strategy_auto_works_who_calls_one_after_the_other_and_sends_nothing_else() {
+fn off_the_bands_of_the_contest_auto_works_who_calls_one_after_the_other_and_sends_nothing_else() {
     const ELSEWHERE: &str = "40m";
-    /// Periods without a call, before Auto calls CQ on a band of the strategy.
+    /// Periods without a call, before Auto calls CQ on a band of the contest.
     const CQ_WAIT: i64 = 2;
     const CALLS_CQ: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const FIRST: Other = Other::new("W9XYZ", "EN37", 1200.0);
@@ -307,13 +316,10 @@ fn off_the_bands_of_the_strategy_auto_works_who_calls_one_after_the_other_and_se
         band.is_some_and(|band| band != ELSEWHERE),
         "inconclusive: the band"
     );
-    course.program.strategy_changed(A, |strategy| {
-        strategy.ranking_keys.bands = Some(OperatingStrategyBands {
-            bands: vec![ELSEWHERE.into()],
-        });
-        strategy.auto_keys.cq_when_idle = true;
-        strategy.auto_keys.cq_wait_periods = CQ_WAIT;
-    });
+    let mut contest = contest_on(ELSEWHERE);
+    contest.auto_keys.cq_when_idle = true;
+    contest.auto_keys.cq_wait_periods = CQ_WAIT;
+    course.program.contest_selected(A, contest);
     course.sets_auto(true);
 
     let cq = [CALLS_CQ.cq("")];
@@ -491,10 +497,7 @@ pub fn leaves_who_works_another(course: &Course) {
 /// The page shows this many calls left before the station called is given up.
 #[track_caller]
 fn calls_left(course: &Course, remaining: i64) {
-    let left = LeaveCount {
-        remaining,
-        staying: false,
-    };
+    let left = LeaveCount { remaining };
     assert_eq!(
         course
             .program

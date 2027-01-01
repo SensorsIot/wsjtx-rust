@@ -51,10 +51,10 @@ on, the button only shows the CQ.
 
 Who calls you stands on top in **Band Activity**. If several call, the strategy or the contest puts them in order, as
 it does with all stations, and those on your wanted list come first. What a strategy or contest leaves out, such as
-weak stations, stations worked before or a band, never leaves out a station that calls you; only your ignore list
-does. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
-edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when you change the
-band or the mode.
+weak stations or stations worked before, and the bands of a contest never leave out a station that calls you; only
+your ignore list does. He stays there until he gets an answer, also when you do not hear him in later periods: a line
+at the left edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when
+you change the band or the mode.
 
 A station that did not hear your last message and repeats its own is answered also when the QSO is in the log already.
 A station whose last message to you is 73 needs no answer: a double-click on it starts nothing, and the page says so.
@@ -69,8 +69,8 @@ off to use them.
 
 After a double-click on a station, Auto goes on by itself.
 
-On a band that the strategy or the contest does not name, Auto answers only who calls you. It calls nobody else
-there and sends no CQ, and the page says so.
+A strategy holds on every band. On a band that does not count for the contest, Auto answers only who calls you. It
+calls nobody else there and sends no CQ, and the page says so.
 
 Press **Auto on** to switch it off. That does not break off the QSO that is running.
 

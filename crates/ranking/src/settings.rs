@@ -35,7 +35,6 @@ pub struct Contest {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingKeys {
-    pub bands: Option<OperatingStrategyBands>,
     pub skip_worked: Option<bool>,
     pub worked_before_thing: Vec<WorkedBeforeThing>,
     pub worked_before_scope: Option<WorkedBeforeScope>,
@@ -96,11 +95,6 @@ pub struct WorkedSince {
     pub last_date: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct OperatingStrategyBands {
-    pub bands: Vec<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DXCCEntityEntryKind {
     Prefix,
@@ -111,7 +105,6 @@ pub enum DXCCEntityEntryKind {
 pub struct DXCCEntityEntry {
     pub kind: DXCCEntityEntryKind,
     pub value: String,
-    pub bands: Option<OperatingStrategyBands>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

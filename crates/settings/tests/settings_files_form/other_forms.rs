@@ -9,8 +9,8 @@
 //! every" settings, form-9 the present form. All hold the values of `json_files(0)`, a value for each
 //! a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
 //! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
-//! former members too (`FORMER_MEMBERS`), which every form passes over, but for a `psk_spots_used`
-//! that is false: it turns `psk_spots_read` off, which is off in all of them.
+//! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
+//! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -51,6 +51,20 @@ const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
     (
         r#","leave_for_calling_stations":false"#,
         &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
+];
+
+/// The lists of bands, which the sets of every form hold: that of an operating strategy, of its entry
+/// of a country, and of the ranking keys of a contest.
+const BAND_LISTS: [(&str, &[&str]); 3] = [
+    (
+        r#""bands":{"bands":["20m","1.25m"]},"#,
+        &[OPERATING_STRATEGIES],
+    ),
+    (r#","bands":{"bands":["20m"]}"#, &[OPERATING_STRATEGIES]),
+    (
+        r#""bands":{"bands":["40m"]},"#,
+        &[SHACK_SETTINGS, CONTEST_FILE],
     ),
 ];
 
@@ -225,29 +239,42 @@ fn select_none_for(bench: &mut Bench, file: &str) {
     }
 }
 
+/// The set holds these former members in the files named for each.
+#[track_caller]
+fn assert_held(set: &Set, members: &[(&str, &[&str])]) {
+    for (member, holders) in members {
+        for file in *holders {
+            let is_held = set.text(file).contains(member);
+            let form = set.form;
+            assert!(
+                is_held,
+                "inconclusive: form {form}: {file} without {member}"
+            );
+        }
+    }
+}
+
 // Obsolete fields in a current file must not cost the operator any recognized setting.
 // Proves: TC-022-014
 #[test]
 fn files_of_the_present_form_are_taken_with_each_value_they_hold() {
     let set = Set::of_form(FORM_NUMBER);
-    for (member, holders) in FORMER_MEMBERS {
-        for file in holders {
-            let is_held = set.text(file).contains(member);
-            assert!(is_held, "inconclusive: {file} without {member}");
-        }
-    }
+    assert_held(&set, &FORMER_MEMBERS);
+    assert_held(&set, &BAND_LISTS);
     let files = set.files();
     set.assert_taken_whole(&set.start());
     assert_eq!(set.files(), files, "reading writes nothing");
 }
 
-// Opening an earlier setup must recover its values without changing the original files.
+// Opening an earlier setup must recover its values without changing the original files. The operator
+// who had chosen bands for a strategy, a country or a contest must lose nothing else by it.
 // Proves: TC-022-014
 #[test]
 fn files_of_each_earlier_form_are_taken_with_each_value_they_hold_and_stay_as_they_are() {
     for form in EARLIER_FORMS {
         println!("form {form}");
         let set = Set::of_form(form);
+        assert_held(&set, &BAND_LISTS);
         let files = set.files();
         // The one station location of forms 1 and 2 is that of the callsign they keep.
         set.assert_taken_whole(&set.start());
@@ -1386,7 +1413,7 @@ fn newest_set_written_again_is_the_same_byte_for_byte() {
         let written = set.text(file);
         let written = written.replace(&quoted(&text_of(&set.settings)), &quoted(NAMED_IN_THE_SETS));
         let mut expected = frozen(FORM_NUMBER, file);
-        for (member, _) in FORMER_MEMBERS {
+        for (member, _) in FORMER_MEMBERS.into_iter().chain(BAND_LISTS) {
             expected = expected.replace(member, "");
         }
         assert!(

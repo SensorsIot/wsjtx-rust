@@ -146,13 +146,12 @@ structs! { s, k;
     }
     HighlightEntry { highlight_class, on, background }
     RankingKeys {
-        bands, worked_before_thing, worked_before_scope, worked_before_basis, region,
+        worked_before_thing, worked_before_scope, worked_before_basis, region,
         region_continents, minimum_snr_db, skip_worked, worked_since, treat73_as_cq,
         dxcc_entities, states, cq_directives, order,
     }
     WorkedSince { kind, first_date, last_date }
-    OperatingStrategyBands { bands }
-    DXCCEntityEntry { kind, value, bands }
+    DXCCEntityEntry { kind, value }
     DXCCEntityList { included, excluded }
     USStateFilter { included, excluded }
     CQDirectiveList { included, excluded }

@@ -24,7 +24,6 @@ pub fn started_without_germany(folder: &TestFolder) -> Course {
         let germany = DXCCEntityEntry {
             kind: DXCCEntityEntryKind::DxccEntity,
             value: "Fed. Rep. of Germany".into(),
-            bands: None,
         };
         strategy.ranking_keys.dxcc_entities.excluded.push(germany);
     });

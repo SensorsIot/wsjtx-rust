@@ -8,9 +8,7 @@ use wsjt_rust_qso::{
     CallStation, LeaveReason, LogHandover, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEndCause,
     QSOEnded, QSOFinished, QSOStage, StartRefusal, StartRefused,
 };
-use wsjt_rust_ranking::band_picture as rp;
-use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
-use wsjt_rust_ranking::{RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::RankingResultKind;
 use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
 use wsjt_rust_settings::LeaveMode;
 
@@ -58,59 +56,14 @@ fn list(b: &mut Bench, period: i64, complete: bool) {
     b.list(period, complete, Vec::new());
 }
 
-/// The CQ of a station as ranking gives it.
-fn cq_of_ranking(callsign: &str, grid: &str, period: i64) -> rp::DecodedMessage {
-    let field = |callsign_kind, text: &str| rp::CallsignField {
-        callsign_kind,
-        text: Some(text.into()),
-        hash_bits: None,
-        hash_value: None,
-    };
-    rp::DecodedMessage {
-        content: format!("CQ {callsign} {grid}"),
-        frequency_hz: HZ,
-        period_start_ms: T0 + period,
-        snr_db: SNR,
-        dt_s: 0.1,
-        a_priori: None,
-        low_confidence: false,
-        family: Some(rp::MessageFamily::Standard),
-        fields: Some(rp::PayloadFields::Standard(rp::StandardFields {
-            to_callsign: field(rp::CallsignFieldKind::IsToken, "CQ"),
-            from_callsign: field(rp::CallsignFieldKind::IsCallsign, callsign),
-            ack: false,
-            exchange: QSOExchange {
-                exchange_kind: QSOExchangeKind::Grid,
-                text_value: Some(grid.into()),
-                numeric_value: None,
-            },
-        })),
-        message_number: 0,
-        for_rx_frequency: false,
-    }
-}
-
-/// The list of a period with the CQs of these stations (callsign, grid locator), each with a rank,
-/// the first the best.
-fn list_of(b: &mut Bench, period: i64, complete: bool, cqs: Vec<(&str, &str)>) {
-    let ranked = |(rank, (callsign, grid)): (u32, (&str, &str))| RankedMessage {
-        decoded_message: cq_of_ranking(callsign, grid, period),
-        dxpedition_addressee: None,
-        rank: Some(rank),
-        result_kind: Some(RankingResultKind::Candidate),
-        grey: false,
-        why: None,
-        contest_result: None,
-        dxcc_entity: None,
-        grid_distance: None,
-        grid_square: None,
-        flags: Vec::new(),
-        callsign_standing: None,
-        highlight: None,
-        highlight_class: None,
-    };
-    let ranked_messages = (1..).zip(cqs).map(ranked).collect();
-    b.list(period, complete, ranked_messages);
+/// HIS CQ is decoded again in this period and stands first in its complete list.
+fn he_calls_cq_and_stands_first(b: &mut Bench, period: i64) {
+    b.to(period + b.period_ms());
+    let cq = b.hear_now(his_cq(), period);
+    let mut ranked = listed(&cq, T0 + period);
+    ranked.rank = Some(1);
+    ranked.result_kind = Some(RankingResultKind::Candidate);
+    b.list(period, true, vec![ranked]);
 }
 
 fn unanswered(b: &mut Bench) {
@@ -153,39 +106,40 @@ fn calls_count_once_and_progress_resets_the_limit() {
     assert!(b.log.borrow().records().is_empty());
 }
 
-// In a contest the most valuable station that hears us must not be left for its silence, and it must
-// not hold the shack once a better one is there.
+// A station that hears us but never answers must not hold the shack in a contest: without the limit the
+// transmitter calls it without end.
 // Proves: TC-010-050
 #[test]
-fn a_station_that_hears_us_is_called_beyond_the_contest_limit_until_a_better_one_stands_before_him()
-{
+fn a_silent_station_that_hears_us_and_stands_first_is_given_up_at_the_contest_limit() {
     let mut b = Bench::with(|s| {
         s.values.heard_by = Some(vec![HIS.into()]);
         let keys = &mut s.values.strategy.auto_keys;
         keys.leave_mode = LeaveMode::Contest;
-        keys.move_every_psk_heard = 1;
+        // Each setting would end the calls at another one: the sixth, the fourth, the eighth.
+        keys.move_every_psk_heard = 3;
+        keys.move_every_psk_not_heard = 2;
+        keys.move_every_no_psk_spots = 4;
         keys.tx_changes = Some(1);
     });
-    let (he, another) = ((HIS, "FN42"), (OTHER, "EN37"));
     b.call(his_cq());
-    // The second UnansweredCall is the first change point after the one allowed.
-    for call in 1..=4 {
+    // The one change allowed comes after three calls, the change point that ends them after six.
+    for call in 1..=5 {
         let his_period = b.transmit() + b.period_ms();
-        list_of(&mut b, his_period, true, vec![he, another]);
-        assert!(b.active(), "he stands first and hears us: call {call}");
-        assert!(b.qso.leave_count().unwrap().staying, "call {call}");
+        he_calls_cq_and_stands_first(&mut b, his_period);
+        next_call_is_ready(&b, &format!("call {call} of 6 is not the last"));
+        assert_eq!(b.qso.left(), None, "call {call} of 6");
     }
-    assert_eq!(b.qso.leave_count().unwrap().remaining, 0, "the limit used");
-    assert!(b.qso.left().is_none());
-
+    b.take();
     let his_period = b.transmit() + b.period_ms();
-    list_of(&mut b, his_period, true, vec![another, he]);
+    he_calls_cq_and_stands_first(&mut b, his_period);
     b.assert_not_started();
-    assert_eq!(
-        b.qso.left().unwrap().leave_reason,
-        LeaveReason::TxChangesUsed,
-        "given up at the list in which a better station stands before him"
-    );
+    let left = b.qso.left().expect("given up after the sixth call");
+    assert_eq!(left.leave_reason, LeaveReason::TxChangesUsed);
+    assert_eq!(ends(&b.take())[0].how_ended, QSOEnd::GivenUp);
+
+    let his_next_period = b.next_period(Even);
+    he_calls_cq_and_stands_first(&mut b, his_next_period);
+    b.assert_not_started();
 }
 
 // A contest must stop calling after the allowed change points even if the offset stays put.
