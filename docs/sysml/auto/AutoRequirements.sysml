@@ -4,12 +4,16 @@ package WsjtRustAutoRequirements {
 
     requirement <'CL-039-22'> 'Auto switched on' {
         subject auto : WsjtRustAuto::Auto;
-        doc /* When switched on, Auto MUST start with no counts and leave any QSO or CQ in progress
-             alone. It gives only CallStation and StartCQ over startPort, never HaltQSO. The QSO
-             judges each RankedList before Auto acts on the QSO's state and counts. */
+        doc /* When switched on, Auto MUST start with no CQ wait and no CQ pause and leave any QSO
+             or CQ in progress alone. For its moves by 'CL-097-05' it goes on with the unanswered
+             calls already made to the QSO's station, as if it had been on for all of them: with
+             moveEvery 3 and two calls made by hand, the next unanswered call gives the move; with
+             four made, the sixth does.
+             It gives only CallStation and StartCQ over startPort, never HaltQSO. The QSO judges
+             each RankedList before Auto acts on the QSO's state and counts. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-039-35'> 'What the operator cannot do while Auto is on' {
@@ -223,6 +227,7 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         objective {
             verify 'CL-039-09';
+            verify 'CL-039-22';
             verify 'CL-097-05';
             verify 'CL-097-13';
         }
