@@ -917,6 +917,7 @@ package WsjtRustShack {
             doc /* The controls show the cause until the station may transmit again. */
         }
         bind ui.controls.emergencyHaltCause = emergencyHaltCause;
+        bind qso.emergencyHaltCause = emergencyHaltCause;
         bind auto.pskSpotsInUse = bandPicture.pskSpotsInUse;
         bind auto.heardBy = bandPicture.heardBy;
         bind auto.sendingPSKSpots = bandPicture.sendingPSKSpots;

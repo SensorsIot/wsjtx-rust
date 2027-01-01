@@ -17,6 +17,7 @@ package WsjtRustQSO {
     private import WsjtRustReceive::APrioriContext;
     private import WsjtRustReceive::FreeSlotStatus;
     private import WsjtRustTransmit::SetTxOffset;
+    private import WsjtRustRadioController::HaltCause;
     private import WsjtRustShackTime::ShackTimePort;
     private import WsjtRustShackLog::StationLoggedLast;
     private import ISQ::FrequencyValue;
@@ -52,6 +53,10 @@ package WsjtRustQSO {
         attribute selectedStrategy : OperatingStrategy;
         attribute receiveReady : Boolean;
         attribute autoOn : Boolean {
+            @BuildStatus { build = BuildProgress::built; }
+        }
+        attribute emergencyHaltCause : HaltCause[0..1] {
+            doc /* The station owns it; the QSO reads it for 'CL-010-54'. */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute pskSpotsInUse : Boolean;

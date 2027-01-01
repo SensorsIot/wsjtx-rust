@@ -401,7 +401,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-54'> 'The waiting callers called without Auto' {
@@ -416,6 +416,8 @@ package WsjtRustQSORequirements {
              period right after the last transmission holds nobody of that group, this is over, and
              no new CQ begins. HaltQSO, loss of receive readiness or entry into the Hound ends it
              at once.
+             With either value the QSO calls nobody by this requirement while emergencyHaltCause
+             is present ('CL-008-20').
              The call is refused as a CallStation is ('CL-111-02'), but a refusal gives no
              StartRefused and leaves what runs as it is. */
         require 'CL-010-01' { in :>> qso = qso; }
@@ -423,7 +425,22 @@ package WsjtRustQSORequirements {
         require 'CL-010-56' { in :>> qso = qso; }
         require WsjtRustRankingRequirements::'CL-039-40' {
             in :>> ranking = (qso.that as WsjtRustShack::OwnStation).ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-010-063'>
+    'With Auto off and "Always" each WaitingCaller is answered and nobody else, and after an emergency halt nobody until the operator acts'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustQSORules::'FR-063';
+            verify WsjtRustQSORules::'FR-045';
+            verify 'CL-010-54' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-111-02' { subject :>> qso = shack.stations.qso; }
+            verify 'CL-010-55' { subject :>> qso = shack.stations.qso; }
+            verify WsjtRustShackRequirements::'CL-008-20';
+        }
     }
 
     verification <'TC-010-058'>
