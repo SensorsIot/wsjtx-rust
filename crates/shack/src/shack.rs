@@ -29,7 +29,7 @@ pub struct ShackSeams {
     pub shack_log: Box<dyn ShackLogSeam>,
     /// What the shack has of the PC.
     pub pc: PcSeams,
-    /// The time that has passed; in the product OperatingSystemPassedTime.
+    /// The TimeThatHasPassed; in the product OperatingSystemPassedTime.
     pub passed_time: Box<dyn PassedTimeSeam>,
 }
 
@@ -42,7 +42,7 @@ pub struct PcSeams {
     pub pc_session: Box<dyn PcSessionSeam>,
     /// Where the operator is told what failed at the start.
     pub start_error: Box<dyn StartErrorSeam>,
-    /// The app windows on the PC.
+    /// The AppWindows on the PC.
     pub windows: ShackWindows,
 }
 
@@ -123,7 +123,7 @@ pub trait StartErrorSeam {
     fn tell(&mut self, text: &str);
 }
 
-/// The time that has passed, in ms from an origin of its own. It never goes back.
+/// The TimeThatHasPassed, in ms from an origin of its own. It never goes back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
 
@@ -184,7 +184,7 @@ pub struct Shack {
     /// callsignAtStart, once the settings are read.
     callsign_at_start: Option<String>,
     starts_again: bool,
-    /// Its life has ended after a confirmed closing, and its app windows are still to be closed.
+    /// Its life has ended after a confirmed closing, and its AppWindows are still to be closed.
     windows_to_close: bool,
     /// shackInService.
     in_service: bool,
@@ -217,7 +217,7 @@ impl Shack {
         }
     }
 
-    /// The first call of the shack ('CL-005-22'): it claims the PC, or shows the main window of the
+    /// The first call of the shack ('CL-005-22'): it claims the PC, or shows the MainWindow of the
     /// shack that holds it and ends. True: it can do neither yet, and is to be called again, at most
     /// 100 ms later. Until it gives false nothing else of the program starts.
     // WSJT-X --rig-name permits separate instances with their own settings and logs.
@@ -229,7 +229,7 @@ impl Shack {
         }
         let now = self.seams.passed_time.read();
         let pc = &mut self.seams.pc;
-        // One that has asked for a main window has done its work, whatever becomes of that shack.
+        // One that has asked for a MainWindow has done its work, whatever becomes of that shack.
         if !pc.windows.has_asked() {
             self.holds_pc = pc.other_shack.claim();
             if self.holds_pc {
@@ -323,7 +323,7 @@ impl Shack {
     }
 
     /// The operator link listens: every start of the program finds the origin from now on, and the
-    /// shack goes by the main windows where `program_starts` says so: at the program's start, not at
+    /// shack goes by the MainWindows where `program_starts` says so: at the program's start, not at
     /// a new start after a change of the callsign ('CL-103-02').
     pub fn listens(&mut self, origin: &str, program_starts: bool) {
         self.seams.pc.other_shack.give_origin(Some(origin));
@@ -337,7 +337,7 @@ impl Shack {
         self.seams.pc.other_shack.give_origin(None);
     }
 
-    /// Once its life has ended and the operator link listens no more: closes the app windows as
+    /// Once its life has ended and the operator link listens no more: closes the AppWindows as
     /// 'CL-103-02' says, and then lets the PC's session end. True: they are not closed yet, and it is
     /// to be called again, at most 100 ms later, before the program ends.
     pub fn closes_windows(&mut self) -> bool {
@@ -519,23 +519,23 @@ impl Shack {
     }
 }
 
-/// The app windows on the desktop of the user who runs the program: the main window from its asking to
+/// The AppWindows on the desktop of the user who runs the program: the MainWindow from its asking to
 /// its place, and their closing ('CL-103-01', 'CL-103-02').
 pub struct ShackWindows {
     seam: Box<dyn AppWindowSeam>,
     /// That of the shack whose windows they are; none until it listens.
     origin: Option<String>,
     start: WindowsAtStart,
-    /// The main window this program has asked for and that is still awaited.
+    /// The MainWindow this program has asked for and that is still awaited.
     asked: Option<Asked>,
-    /// This program, a second start, has asked for a main window, whatever has become of that.
+    /// This program, a second start, has asked for a MainWindow, whatever has become of that.
     has_asked: bool,
     /// The passed time at which another program was first seen to ask for one that is still awaited.
     others_ask_since: Option<PassedTimeMs>,
-    /// The unloaded app windows of the last look at which nobody asked for a main window: none of
+    /// The unloaded AppWindows of the last look at which nobody asked for a MainWindow: none of
     /// them is the one asked for.
     unloaded_before: Vec<AppWindowId>,
-    /// The main windows of the last look; none before the first of a shack that listens.
+    /// The MainWindows of the last look; none before the first of a shack that listens.
     known: Option<Vec<AppWindowId>>,
     followed: Option<Followed>,
     place_file: PlaceFile,
@@ -544,7 +544,7 @@ pub struct ShackWindows {
     closing: Option<Closing>,
 }
 
-/// How far the shack is with the main windows it finds at its start.
+/// How far the shack is with the MainWindows it finds at its start.
 enum WindowsAtStart {
     /// From here on it opens none by itself.
     Over,
@@ -566,13 +566,13 @@ enum WindowsAtStart {
 
 struct Asked {
     since: PassedTimeMs,
-    /// The main windows that stood already.
+    /// The MainWindows that stood already.
     beside: Vec<AppWindowId>,
     /// It has come, with its page not loaded yet.
     came: Option<AppWindowId>,
 }
 
-/// The main window whose place is kept.
+/// The MainWindow whose place is kept.
 struct Followed {
     id: AppWindowId,
     /// Where the shack has just put it, and until when it may still stand elsewhere.
@@ -583,14 +583,14 @@ struct Followed {
 
 struct Closing {
     since: PassedTimeMs,
-    /// A main window is asked for that has not come yet.
+    /// A MainWindow is asked for that has not come yet.
     awaits: bool,
     /// The windows that stood at the first look of the closing.
     at_first: Option<Vec<AppWindowId>>,
     asked_to_close: Vec<AppWindowId>,
 }
 
-/// What became of the main window a second start is to show.
+/// What became of the MainWindow a second start is to show.
 enum Shown {
     NotYet,
     Main,
@@ -598,7 +598,7 @@ enum Shown {
 }
 
 enum Opened {
-    /// Another program asks for a main window, or one has just come.
+    /// Another program asks for a MainWindow, or one has just come.
     ByAnother,
     Yes,
     No,
@@ -607,14 +607,14 @@ enum Opened {
 /// How long a window the shack has put to its place may take to stand there.
 const PUT_MS: i64 = 1000;
 
-/// How long a main window is given to show that its page has lost the link before it is asked to close
+/// How long a MainWindow is given to show that its page has lost the link before it is asked to close
 /// all the same. The page then knows shackClosing too, which came before, and the browser asks nothing
 /// about a typed change ('CL-227-01').
 const PAGE_SEES_END_MS: i64 = 1000;
 
 impl ShackWindows {
-    /// The windows by the seam, in the product OperatingSystemAppWindow, and the place of the main
-    /// window in a file of the dataDirectory. Nothing is opened, read or written yet.
+    /// The windows by the seam, in the product OperatingSystemAppWindow, and the place of the MainWindow
+    /// in a file of the dataDirectory. Nothing is opened, read or written yet.
     pub fn new(seam: Box<dyn AppWindowSeam>, data_directory: &Path) -> Self {
         Self {
             seam,
@@ -657,7 +657,7 @@ impl ShackWindows {
         self.run_start(&there, now)
     }
 
-    /// Looks, and ends the asking for a main window that has come or whose time is over.
+    /// Looks, and ends the asking for a MainWindow that has come or whose time is over.
     fn look(&mut self, now: PassedTimeMs) -> Option<AppWindowsThere> {
         let there = self.seam.look(self.origin.as_deref()?);
         if !there.asked_for {
@@ -682,7 +682,7 @@ impl ShackWindows {
         Some(there)
     }
 
-    /// Whether a main window that does not stand yet counts as standing.
+    /// Whether a MainWindow that does not stand yet counts as standing.
     fn is_awaited(&self, now: PassedTimeMs) -> bool {
         let of_others = self
             .others_ask_since
@@ -690,7 +690,7 @@ impl ShackWindows {
         self.asked.is_some() || of_others
     }
 
-    /// Asks for a main window beside those that are there.
+    /// Asks for a MainWindow beside those that are there.
     fn open(&mut self, there: &AppWindowsThere, now: PassedTimeMs) -> Opened {
         let Some(origin) = self.origin.clone() else {
             return Opened::ByAnother;
@@ -722,7 +722,7 @@ impl ShackWindows {
         }
     }
 
-    /// A second start: brings the main window to the front or opens one ('CL-005-22'). To be called
+    /// A second start: brings the MainWindow to the front or opens one ('CL-005-22'). To be called
     /// again at NotYet.
     fn show(&mut self, now: PassedTimeMs) -> Shown {
         let Some(there) = self.look(now) else {
@@ -753,7 +753,7 @@ impl ShackWindows {
         }
     }
 
-    /// The main windows at the shack's start ('CL-103-02'); false: none could be opened.
+    /// The MainWindows at the shack's start ('CL-103-02'); false: none could be opened.
     fn run_start(&mut self, there: &AppWindowsThere, now: PassedTimeMs) -> bool {
         let connected = there.main.iter().find(|window| window.connected);
         let connected = connected.map(|window| window.id);
@@ -834,7 +834,7 @@ impl ShackWindows {
         }
     }
 
-    /// Puts a main window that has come to the place kept, and keeps the place of the one there is.
+    /// Puts a MainWindow that has come to the place kept, and keeps the place of the one there is.
     fn follow_place(&mut self, there: &AppWindowsThere, now: PassedTimeMs) {
         let ids: Vec<AppWindowId> = there.main.iter().map(|window| window.id).collect();
         // Those of an earlier run stay where they are.
@@ -882,7 +882,7 @@ impl ShackWindows {
         self.followed = Some(followed);
     }
 
-    /// Ends the following of the main window, and keeps where it stood at the last look.
+    /// Ends the following of the MainWindow, and keeps where it stood at the last look.
     fn keep_last_place(&mut self) {
         let followed = self.followed.take().filter(|one| one.put.is_none());
         self.keep_place(followed.and_then(|one| one.seen));
@@ -895,7 +895,7 @@ impl ShackWindows {
         }
     }
 
-    /// Closes every app window and the main window that is asked for; true: one still stands or is
+    /// Closes every AppWindow and the MainWindow that is asked for; true: one still stands or is
     /// awaited, and there is time left for it.
     fn close_all(&mut self, now: PassedTimeMs) -> bool {
         let looked = self.look(now);

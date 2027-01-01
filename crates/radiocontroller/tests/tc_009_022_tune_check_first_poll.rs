@@ -1,4 +1,4 @@
-//! TC-009-022: a Tune check waits for the end of the first poll of a new link ('CL-009-11').
+//! TC-009-022: a TuneCheck waits for the end of the first poll of a new link ('CL-009-11').
 
 mod common;
 

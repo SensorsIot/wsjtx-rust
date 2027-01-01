@@ -32,6 +32,6 @@ undocumented_unsafe_blocks = "deny"
 [profile.dev.package.wsjt-rust-receive]
 opt-level = 3
 
-# The resampling of the slice audio keeps the pace of the audio in an unoptimized build too.
+# The resampling of the SliceAudio keeps the pace of the audio in an unoptimized build too.
 [profile.dev.package.wsjt-rust-radiocontroller]
 opt-level = 3

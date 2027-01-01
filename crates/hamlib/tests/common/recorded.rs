@@ -19,7 +19,7 @@ const BUFFER_HNS: i64 = 10_000_000;
 /// the tone's amplitude: Windows' own limiter bends a tone near full scale by less. A pause, a lost
 /// frame or a repeated period lies off by far more.
 const OFF_ITS_COURSE: f64 = 0.05;
-/// How far the level may move, half of the least step of the audio drive.
+/// How far the level may move, half of the least step of the AudioDrive.
 const ONE_LEVEL_DB: f64 = 0.5;
 /// The part of a tone over which one level is measured: many periods.
 const LEVEL_MS: usize = 50;

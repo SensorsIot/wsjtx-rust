@@ -1,4 +1,4 @@
-//! TC-000-017 'An SWR fault and a PC clock far off shown, and nothing sent meanwhile': its courses,
+//! TC-000-017 'An SWRFault and a PC clock far off shown, and nothing sent meanwhile': its courses,
 //! on the assembled program with TestFakes at the OutsideThings and the test's clock. What holds in
 //! every course, `common::course` checks at each step.
 
@@ -23,7 +23,7 @@ fn swr_fault_shown(program: &TestProgram) -> bool {
     }
 }
 
-/// An SWR fault late in a transmission halts the transmitter too, and nothing is sent until a Tune
+/// An SWRFault late in a transmission halts the transmitter too, and nothing is sent until a Tune
 /// has run clean: else the radio's final stage works into a broken antenna.
 // Proves: TC-000-017
 #[test]

@@ -70,11 +70,11 @@ package WsjtRustShackLog {
                    ('CL-010-04'). The shack log owns it; the ShackUI reads it. */
         }
         attribute nextContestSerial : Integer {
-            doc /* The contest serial the shack transmits next, that of the present callsign log
+            doc /* The ContestSerial the shack transmits next, that of the present callsign log
                    ('CL-085-03'). Each station's QSO reads it. */
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The station logged last ('CL-010-51'). The shack log owns it; each station's QSO
+            doc /* The LoggedLast station ('CL-010-51'). The shack log owns it; each station's QSO
                    and ranking read it. */
             @BuildStatus { build = BuildProgress::built; }
         }
@@ -174,7 +174,7 @@ package WsjtRustShackLog {
         @DiffersFromSource {
             what = "WSJT-X writes no QSL field and no field of its own; the record adds "
                 + "'lotw_qsl_sent' and 'lotw_qslsdate', which say what LoTW took ('CL-010-33'), "
-                + "'lotw_qsl_rcvd' to 'eqsl_qslrdate', which a log import brings, and "
+                + "'lotw_qsl_rcvd' to 'eqsl_qslrdate', which a LogImport brings, and "
                 + "'app_wsjtrust_contact_id', the QSO's identity.";
         }
         attribute call : String;
@@ -209,7 +209,7 @@ package WsjtRustShackLog {
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
             doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once LoTW has taken
-                   the record in an upload, or where the log import that adds the record brings
+                   the record in an upload, or where the LogImport that adds the record brings
                    it so. */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
@@ -340,7 +340,7 @@ package WsjtRustShackLog {
     }
 
     port def ExternalLogPort {
-        doc /* Written from the shack log's side: each CompletedQSO kept, each DX call, each decoded
+        doc /* Written from the shack log's side: each CompletedQSO kept, each DXCall, each decoded
                message of a station, each clearing of a station's decoded messages and the status
                of each station go out, the header schema of what arrives from the external log
                comes in. The external log uses the conjugate. */
@@ -356,7 +356,7 @@ package WsjtRustShackLog {
     }
 
     port def DXCallPort {
-        doc /* Written from Band Activity's side: the DX call of a click goes out. The shack log
+        doc /* Written from Band Activity's side: the DXCall of a click goes out. The shack log
                uses the conjugate. */
         out item dxCallGiven : DXCallGiven;
     }
@@ -369,7 +369,7 @@ package WsjtRustShackLog {
     }
 
     port def LogAgainPort {
-        doc /* Written from the shack log's side: Log again comes in; the answer to it, each record
+        doc /* Written from the shack log's side: LogAgain comes in; the answer to it, each record
                kept and the troubles of the UDPTargets go out. The answer names, by its ref item,
                the request it answers. The controls use the conjugate. */
         in item logAgain : LogAgain;
@@ -396,7 +396,7 @@ package WsjtRustShackLog {
     }
 
     connection def ExternalLogLink :> UDP {
-        doc /* The stations' QSOs, status, DX calls, decoded messages and their clearing from the
+        doc /* The stations' QSOs, status, DXCalls, decoded messages and their clearing from the
                shack log to the external log, each station as one instance of the WSJT-X UDP
                protocol, carried by UDP to each UDPTarget in the messages of that protocol; the
                header schema of what arrives from it comes back. */
@@ -408,7 +408,7 @@ package WsjtRustShackLog {
     attribute def ProtocolValues {
         doc /* The values of the links to the external logs that others rely on. */
         attribute instanceName : String = "wsjt-rust" {
-            doc /* The program name. */
+            doc /* The ProgramName. */
         }
         attribute udpTargetsMax : Integer = 16 {
             doc /* The most UDPTargets the settings hold. */
@@ -437,12 +437,12 @@ package WsjtRustShackLog {
     }
 
     item def LogAgain {
-        doc /* The operator's Log again in a station's controls. */
+        doc /* The operator's LogAgain in a station's controls. */
         attribute stationLetter : String;
     }
 
     item def LogAgainAnswer {
-        doc /* The answer to a Log again: given is true when the station has a record kept in this
+        doc /* The answer to a LogAgain: given is true when the station has a record kept in this
                run, else false ('CL-112-05'). */
         ref item logAgain : LogAgain;
         attribute given : Boolean;
@@ -450,7 +450,7 @@ package WsjtRustShackLog {
 
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
-               and a log import, come in; the file, the result or a refusal goes out, and so do how
+               and a LogImport, come in; the file, the result or a refusal goes out, and so do how
                the read of the log files at the shack's start ended, the files of other callsigns
                it could not use, the QSOs not logged, why the last upload of each callsign log to
                LoTW failed, the callsign logs without a LoTWStationLocation and the QSOs TQSL cannot
@@ -538,7 +538,7 @@ package WsjtRustShackLog {
     }
 
     attribute def CallsignLogCount {
-        doc /* What a log import did in one callsign log. */
+        doc /* What a LogImport did in one callsign log. */
         attribute callsign : String;
         attribute added : Integer {
             doc /* The records added to it. */
@@ -583,7 +583,7 @@ package WsjtRustShackLog {
     }
 
     enum def ADIFaultKind {
-        doc /* The kind of a fault of a file of a log import. */
+        doc /* The kind of a fault of a file of a LogImport. */
         enum malformed { doc /* The value's tag names its field but is no field's tag. */ }
         enum lengthMismatch { doc /* The length in the value's tag does not fit the value. */ }
         enum unsupportedCharacter { doc /* The value has a control character. */ }
@@ -598,7 +598,7 @@ package WsjtRustShackLog {
     }
 
     attribute def ADIFault {
-        doc /* A fault of a file of a log import: one it corrected, one for which it left out a
+        doc /* A fault of a file of a LogImport: one it corrected, one for which it left out a
                value, or the one for which it was refused. */
         attribute code : ADIFaultKind;
         attribute recordIndex : Integer {

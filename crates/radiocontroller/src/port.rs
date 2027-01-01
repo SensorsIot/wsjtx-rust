@@ -44,13 +44,13 @@ pub struct SliceLostAnswer {
     pub open_new: bool,
 }
 
-/// The operator's choice of a band, of a dial frequency or of both; at least one is there
+/// The operator's choice of a band, of a DialFrequency or of both; at least one is there
 /// ('CL-008-11').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ChooseBand {
-    /// band: absent, it follows from the dial frequency.
+    /// band: absent, it follows from the DialFrequency.
     pub band: Option<String>,
-    /// dialFrequency: absent, the band's usual frequency is chosen.
+    /// dialFrequency: absent, the band's UsualFrequency is chosen.
     pub dial_frequency_hz: Option<i64>,
 }
 

@@ -156,8 +156,8 @@ package WsjtRustShack {
         bind stations.operatingStrategies = settings.operatingStrategies;
         connection sliceAudio connect [1] radioController.sliceTwins.sliceAudioPort
             to [1] stations.receive.sliceAudioPort {
-            doc /* Each slice twin supplies its own station with audio, readiness and actual dial
-                   frequency. */
+            doc /* Each slice twin supplies its own station with audio, readiness and actual
+                   DialFrequency. */
         }
         connection transmissionAudio connect [1..6] stations.transmit.transmissionAudioPort
             to [1] radioController.transmitterTwin.transmissionAudioPort {
@@ -230,7 +230,7 @@ package WsjtRustShack {
         connection radioControllerSettings connect [1] settings.settingsPort
             to [1] radioController.settingsPort {
             doc /* The controller reads radio, audio, frequency and slice settings and reports the
-                   discovered radio, CAT place, slice count and transmitter settings to keep. */
+                   discovered radio, CAT place, SliceCount and transmitter settings to keep. */
         }
         connection qsoSettings connect [1] settings.settingsPort
             to [1..6] stations.qso.settingsPort {
@@ -265,7 +265,7 @@ package WsjtRustShack {
         connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
             doc /* The QSO supplies each CompletedQSO and serials sent, and receives the next serial
-                   and station logged last. */
+                   and the LoggedLast station. */
         }
         connection autoJournal connect [0..6] stations.auto.journalPort to [1] autoJournalPort {
             doc /* Auto reports starts and waits with their reasons. */
@@ -301,7 +301,7 @@ package WsjtRustShack {
         }
         connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {
-            doc /* A click supplies the DX call and station letter for the external log. */
+            doc /* A click supplies the DXCall and station letter for the external log. */
         }
         connection stationReports connect [1..6] stations.bandPicture.stationReportsPort
             to [1] shackLog.stationReportsPort {
@@ -474,8 +474,8 @@ package WsjtRustShack {
     }
 
     attribute def ShackEndLimits {
-        doc /* How long the shack waits at its end for the radio link closed, of the time that
-               has passed. */
+        doc /* How long the shack waits at its end for the RadioLink closed, of the
+               TimeThatHasPassed. */
         attribute closeWaitMs : Integer = 2000;
     }
 
@@ -693,7 +693,7 @@ package WsjtRustShack {
         attribute path : String = "/mcp";
         attribute bodyBytesMax : Integer = 65536;
         attribute serverName : String = "wsjt-rust" {
-            doc /* The program name. */
+            doc /* The ProgramName. */
         }
         attribute ttlMs : Integer = 0;
         attribute cacheScope : String = "private";
@@ -1078,7 +1078,7 @@ package WsjtRustShack {
             @BuildStatus { build = BuildProgress::built; }
         }
         connection tune connect [1] ui.controls.tunePort to [1] transmit.tunePort {
-            doc /* Controls request Tune or level finding and receive progress and refusals. */
+            doc /* Controls request Tune or LevelFinding and receive progress and refusals. */
         }
         connection qsoTransmit connect [1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {

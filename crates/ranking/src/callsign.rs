@@ -274,7 +274,7 @@ pub(crate) fn field_call(field: &CallsignField) -> Option<String> {
     }
 }
 
-/// Whether a field is a CQ token, and the CQ directive of the CQ.
+/// Whether a field is a CQ token, and the CQDirective of the CQ.
 fn cq_of(field: &CallsignField, content: &str, other: Option<&str>) -> (bool, Option<String>) {
     if field.callsign_kind != CallsignFieldKind::IsToken {
         return (false, None);

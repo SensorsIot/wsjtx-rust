@@ -244,14 +244,14 @@ pub enum StationEvent {
     SettingsChanged,
     /// The settings answer a request of the station.
     SettingsAnswer(SettingsConnection, SettingsAnswer),
-    /// The records of the shack log, its next contest serial or its udpConditions have been
+    /// The records of the shack log, its next ContestSerial or its udpConditions have been
     /// published.
     LogChanged(ShackLogValue),
     /// The shack log answers an act of the StationUI.
     LogAnswer(ActId, AnswerItem),
     QsoKept(QSOKept),
     /// A change of the attributes of SliceAudioPort, in order with the audio blocks: a block is of
-    /// the dial frequency given before it.
+    /// the DialFrequency given before it.
     SliceAudioChanged(SliceAudioValues),
     AudioBlock(AudioBlock),
     /// A value of the station's slice twin has been published.

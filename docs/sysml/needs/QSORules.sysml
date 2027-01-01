@@ -34,7 +34,7 @@ package WsjtRustQSORules {
 
     requirement <'FR-044'> 'Who is called: the station the operator double-clicks' {
         subject shack : WsjtRustShack::Shack;
-        doc /* A double-click MUST always select the OtherStation in Band Activity or Rx Frequency
+        doc /* A DoubleClick MUST always select the OtherStation in Band Activity or Rx Frequency
              and take effect at once. */
         require WsjtRustStationRequirements::'CL-081-04' { in :>> station = shack.stations; }
         require WsjtRustManualSelectorRequirements::'CL-010-29' {

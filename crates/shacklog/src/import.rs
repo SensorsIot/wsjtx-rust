@@ -1,4 +1,4 @@
-//! A log import carried out against the records kept ('CL-010-18'): which records of the file
+//! A LogImport carried out against the records kept ('CL-010-18'): which records of the file
 //! are present, the confirmations they give, and the records they add.
 
 use std::collections::{BTreeMap, HashMap};
@@ -9,7 +9,7 @@ use crate::dates;
 use crate::limits::log_limits::CONSOLIDATION_SECONDS;
 use crate::record;
 
-/// What a log import did with the records of its file.
+/// What a LogImport did with the records of its file.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Merged {
     pub(crate) added: usize,

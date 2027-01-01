@@ -2,8 +2,8 @@
 //! that names no source is a choice; what it weighs stands with it.
 
 pub mod log_limits {
-    /// How long a read or a write waits for a file another program has locked, in time that has
-    /// passed. A backup or a virus scanner holds a file briefly; a longer lock is told to the operator
+    /// How long a read or a write waits for a file another program has locked, in TimeThatHasPassed.
+    /// A backup or a virus scanner holds a file briefly; a longer lock is told to the operator
     /// as a QSO not logged while he still remembers it.
     pub const FILE_WAIT_SECONDS: i64 = 5;
     /// The longest value of a field, in characters: far above any field of a QSO, and low enough
@@ -13,7 +13,7 @@ pub mod log_limits {
     /// a start by up to 59 s, and programs take another moment of the QSO as its start; a longer
     /// time would take a real second QSO for the first and lose it.
     pub const CONSOLIDATION_SECONDS: i64 = 120;
-    /// How long all runs of TQSL for one callsign log may take, in time that has passed. The
+    /// How long all runs of TQSL for one callsign log may take, in TimeThatHasPassed. The
     /// operator waits for the shack's end meanwhile; what is left goes at the next end.
     pub const LOTW_UPLOAD_MAX_SECONDS: i64 = 45;
     /// Few, so that a slow PC or connection still sends some QSOs at each end of the shack.
@@ -36,12 +36,12 @@ pub mod protocol_values {
     pub const FIRST_SCHEMA: u32 = 2;
     /// Builder::schema_number of WSJT-X (Network/NetworkMessage.hpp).
     pub const SCHEMA_MAX: u32 = 3;
-    /// NetworkMessage::pulse of WSJT-X, in time that has passed.
+    /// NetworkMessage::pulse of WSJT-X, in TimeThatHasPassed.
     pub const PULSE_SECONDS: i64 = 15;
     pub const INSTANCE_NAME: &str = "wsjt-rust";
     pub const UDP_TARGETS_MAX: usize = 16;
-    /// How long after a band change no decoded message is sent, as a share of a period, in time
-    /// that has passed: the 600 ms for each second of the period of no_decodes_to_UDP in
+    /// How long after a band change no decoded message is sent, as a share of a period, in TimeThatHasPassed:
+    /// the 600 ms for each second of the period of no_decodes_to_UDP in
     /// widgets/mainwindow.cpp of WSJT-X.
     pub const DECODE_HOLD_SHARE: f64 = 0.6;
 }

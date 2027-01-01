@@ -1,4 +1,4 @@
-//! TC-044-035 'A level finding at a very low output power ends without powerNotReached', on the
+//! TC-044-035 'A LevelFinding at a very low OutputPower ends without powerNotReached', on the
 //! assembled program with TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_radiocontroller::{LevelResult, LevelWarning};
@@ -9,9 +9,9 @@ use crate::common::program::{Alc, RadioSetup, Start, STEP_MS};
 use crate::common::TestFolder;
 
 const BAND: &str = "20m";
-/// The audio drive before, which no finding here gives.
+/// The AudioDrive before, which no finding here gives.
 const DRIVE_DB: i64 = -10;
-/// One dB below -16 dB, the first audio drive with an ALC above the limit ('Alc::FollowsTheSound').
+/// One dB below -16 dB, the first AudioDrive with an ALC above the limit ('Alc::FollowsTheSound').
 const FOUND_DB: i64 = -17;
 
 /// At 5 percent the radio's meter reads the output power far too low, also when all is well: the

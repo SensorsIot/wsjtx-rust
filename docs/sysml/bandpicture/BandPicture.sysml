@@ -47,10 +47,10 @@ package WsjtRustBandPicture {
             doc /* The callsign of the QSO's other station; absent without one. */
         }
         attribute dialFrequency : FrequencyValue[0..1] {
-            doc /* The dial frequency the slice actually has; absent while there is none. */
+            doc /* The DialFrequency the slice actually has; absent while there is none. */
         }
         attribute periodDialFrequency : FrequencyValue[0..1] {
-            doc /* The period's dial frequency, against which a decoded message is judged before it
+            doc /* The period's DialFrequency, against which a decoded message is judged before it
                    is reported ('CL-039-28'); absent until it is first taken. The band picture owns
                    it. */
         }

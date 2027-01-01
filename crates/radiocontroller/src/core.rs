@@ -79,7 +79,7 @@ pub(crate) struct Slice {
     pub(crate) actual_split: Option<bool>,
     pub(crate) actual_attenuator_db: Option<i64>,
     pub(crate) actual_preamp: Option<i64>,
-    /// valueNotSetBack, with the change of the radio settings after which it began.
+    /// valueNotSetBack, with the change of the RadioSettings after which it began.
     pub(crate) fault: Option<u32>,
     pub(crate) stream: Stream,
     pub(crate) audio: Option<SliceAudio>,
@@ -223,7 +223,7 @@ pub(crate) struct Flex {
     pub(crate) opens_none: bool,
 }
 
-/// How an attempt at the radio link stands for a Tune check that waits for it.
+/// How an attempt at the RadioLink stands for a TuneCheck that waits for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Life {
     Idle,
@@ -239,9 +239,9 @@ pub(crate) struct Core {
     pub(crate) in_service: bool,
     /// The shack ends.
     pub(crate) ending: bool,
-    /// The radio settings have changed, and the link's course has not taken it up yet.
+    /// The RadioSettings have changed, and the link's course has not taken it up yet.
     pub(crate) relink: bool,
-    /// Counts the changes of the radio settings.
+    /// Counts the changes of the RadioSettings.
     pub(crate) changes: u32,
     /// The radio the settings were asked to name.
     own_naming: Option<RadioChoice>,
@@ -262,7 +262,7 @@ pub(crate) struct Core {
     pub(crate) failures: u32,
     pub(crate) failed_at_ms: i64,
     pub(crate) retry_after_ms: Option<i64>,
-    /// A Tune check asks for the next attempt at once.
+    /// A TuneCheck asks for the next attempt at once.
     pub(crate) attempt_now: bool,
     /// The first poll of the link is done, and what it found is set back.
     pub(crate) first_poll_done: bool,
@@ -270,7 +270,7 @@ pub(crate) struct Core {
 
     pub(crate) slices: [Slice; 6],
     pub(crate) slices_lost: Vec<StationLetter>,
-    /// The slice count the settings were asked for.
+    /// The SliceCount the settings were asked for.
     slice_count_asked: Option<i64>,
     pub(crate) current_slice: Option<StationLetter>,
 
@@ -469,7 +469,7 @@ impl Core {
         self.radio_place = None;
     }
 
-    /// The radio link is there: the radio has reported a dial frequency.
+    /// The RadioLink is there: the radio has reported a DialFrequency.
     pub(crate) fn link_there(&mut self) {
         self.life = Life::Linked;
         self.failures = 0;
@@ -652,8 +652,8 @@ impl Core {
         }
     }
 
-    /// The usual frequency of the station's band as the working frequencies give it now; without
-    /// one the station keeps the dial frequency it has.
+    /// The UsualFrequency of the station's band as the working frequencies give it now; without
+    /// one the station keeps the DialFrequency it has.
     fn dial_of_band(&mut self, letter: StationLetter) {
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
@@ -670,7 +670,7 @@ impl Core {
     }
 
     /// WSJT-X follows the dial of its rig. Here the station's band decides, and the radio gets it.
-    /// At a change of the radio settings the station keeps its desired dial frequency while that is
+    /// At a change of the RadioSettings the station keeps its desired DialFrequency while that is
     /// still a working frequency of its band and OperatingMode ('CL-005-15').
     fn dial_after_radio_settings(&mut self, letter: StationLetter) {
         let keeps = self.slice_of(letter).station.as_ref().is_some_and(|s| {
@@ -749,7 +749,7 @@ impl Core {
         self.transmitter.may_be_keyed && self.current_slice == Some(letter)
     }
 
-    /// transmitterRequested: the station's request is in its Tune check or approved, and neither
+    /// transmitterRequested: the station's request is in its TuneCheck or approved, and neither
     /// released nor refused nor taken back ('CL-008-11').
     pub(crate) fn transmitter_requested(&self, letter: StationLetter) -> bool {
         let transmitter = &self.transmitter;

@@ -113,7 +113,7 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-039-39'> 'A CQ is for the station unless it names somebody else' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST take a CQ as for the station unless its CQ directive names somebody
+        doc /* Ranking MUST take a CQ as for the station unless its CQDirective names somebody
              else, and then as meant for someone else (class 6 of 'FR-064').
              Somebody else is another continent or country than the shack's own; DX, unless both
              continents are known and differ; the participants of a contest that is not selected;
@@ -220,7 +220,7 @@ package WsjtRustRankingRequirements {
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* On a change of records or of the wanted list, ranking MUST report each exact entry
-             worked to settings by WantedWorked, including QSOs from a log import. An entry is
+             worked to settings by WantedWorked, including QSOs from a LogImport. An entry is
              worked when the shack log holds a QSO with its callsign ending at or after addedUTCMs,
              on any band and in any OperatingMode, using the start if the end is missing or
              unreadable. Ranking reports no pattern and the initial read of the log is no change. */
@@ -266,7 +266,7 @@ package WsjtRustRankingRequirements {
         doc /* Under a contest ranking MUST give the ContestTally from the shared shack log for the
              selected Contest ID and QSOs starting at or after contestSelectedAt, counting none
              without a usable selection time. It counts qualifying bands and modes by the
-             contest's duplicate QSO, Multiplier and points rules. Records with an unknown band or
+             contest's DuplicateQSO, Multiplier and points rules. Records with an unknown band or
              unreadable start do not count, and points that require an unknown distance contribute
              zero. */
         @BuildStatus { build = BuildProgress::built; }
@@ -275,7 +275,7 @@ package WsjtRustRankingRequirements {
     requirement <'CL-063-04'> 'What a contest says of each message' {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Under a contest ranking MUST judge for class 5 of 'FR-064' whether a QSO would be a
-             duplicate QSO by the contest's duplicateQSORule. It also judges whether the band counts
+             DuplicateQSO by the contest's duplicateQSORule. It also judges whether the band counts
              by Contest::bands, an unknown band counting as none of them, and gives the contest
              facts of each message with a sender (ContestRankingResult). */
         require 'CL-063-09' { in :>> ranking = ranking; }
@@ -325,7 +325,7 @@ package WsjtRustRankingRequirements {
     }
 
     verification <'TC-063-015'>
-    'The order, score, grey and colour of a contest including duplicate QSOs'
+    'The order, score, grey and colour of a contest including DuplicateQSOs'
     {
         subject ranking : WsjtRustRanking::Ranking;
         objective {

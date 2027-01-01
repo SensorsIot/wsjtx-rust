@@ -55,7 +55,7 @@ fn hears_the_radio(w: &mut World, ms: i64) {
     }
 }
 
-/// No input is named: no slice audio comes.
+/// No input is named: no SliceAudio comes.
 #[track_caller]
 fn hears_nothing(w: &mut World) {
     let condition = w.slice(A).audio_condition;

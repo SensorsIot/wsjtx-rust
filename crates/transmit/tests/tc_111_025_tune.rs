@@ -1,4 +1,4 @@
-//! Tune and level finding share the transmitter with the station's messages.
+//! Tune and LevelFinding share the transmitter with the station's messages.
 
 mod common;
 
@@ -69,7 +69,7 @@ fn only_a_live_free_station_can_start_a_tone_in_range() {
     assert_eq!(b.take(), [request_for(highest_hz, ForTune)]);
 }
 
-// A halt or switch-off during the Tune check must prevent a late approval from keying a tone.
+// A halt or switch-off during the TuneCheck must prevent a late approval from keying a tone.
 // Proves: TC-111-025
 #[test]
 fn a_waiting_tune_can_be_cancelled_before_permission_or_approval() {
@@ -147,7 +147,7 @@ fn the_watchdog_counts_from_audio_start_and_keeps_the_frequency_fixed() {
     );
 }
 
-// A failed check or an SWR fault must end the tone immediately and identify the cause.
+// A failed check or an SWRFault must end the tone immediately and identify the cause.
 // Proves: TC-111-025
 #[test]
 fn the_twin_can_refuse_before_sound_or_end_a_running_level_finding() {

@@ -1,4 +1,4 @@
-//! TC-044-033 'A low reading at a very low output power: no audio drive raised at the ALC limit, no
+//! TC-044-033 'A low reading at a very low OutputPower: no AudioDrive raised at the ALC limit, no
 //! poLow', on the assembled program with TestFakes at the OutsideThings and the test's clock.
 
 use wsjt_rust_radiocontroller::{level_monitor, LevelWarning};

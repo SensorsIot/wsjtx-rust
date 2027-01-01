@@ -28,8 +28,8 @@ pub mod release_limits {
 
 pub mod tune_tone {
     // WSJT-X MainWindow::transmit uses the Tx frequency minus XIT for Tune. Unless the
-    // operator specifies an offset, use the middle of the passband for Tune and level
-    // finding so a message near a filter edge does not set the test frequency.
+    // operator specifies an offset, use the middle of the passband for Tune and LevelFinding
+    // so a message near a filter edge does not set the test frequency.
     pub const TONE_HZ: i64 = 1500;
     // WSJT-X Configuration lets the operator change or disable TuneWatchdog. Keep its
     // default compulsory so an unattended tone cannot hold the transmitter indefinitely.

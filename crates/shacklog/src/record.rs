@@ -2,13 +2,13 @@
 //! ADIF mode and effective band ('CL-010-04'), and the frequencies of its bands.
 //!
 //! The text is UTF-8, though ADIF 3.1.8 allows only ASCII in an ADI file: a name or a comment
-//! that a log import brings keeps its letters.
+//! that a LogImport brings keeps its letters.
 
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
 
 /// The ADIF version an export names.
 pub(crate) const ADIF_VERSION: &str = "3.1.8";
-/// The programid an export and Logged ADIF name, where WSJT-X names WSJT-X. By it a log import
+/// The programid an export and Logged ADIF name, where WSJT-X names WSJT-X. By it a LogImport
 /// knows the shack log's own export, whose lengths count characters.
 pub(crate) const PROGRAM_ID: &str = "WSJTRUST";
 

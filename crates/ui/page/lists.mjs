@@ -133,6 +133,15 @@ export function heardFor(receivers, callsign, square) {
   return near.length > 0 ? { kind: "surroundings", receivers: near } : null;
 }
 
+/** How long ago a receiver heard the own station, in whole minutes.
+ * @param {number|undefined} spotSeconds
+ * @param {unknown} timeMs the shack time as last given
+ * @returns {string} empty while one of the two is not given */
+function agoText(spotSeconds, timeMs) {
+  if (!Number.isFinite(spotSeconds) || !Number.isFinite(timeMs)) return "";
+  return `${Math.max(0, Math.floor((timeMs / 1000 - spotSeconds) / 60))} min ago`;
+}
+
 /** Why a row has its mark.
  * @param {{kind: string, receivers: object[]}} heard
  * @param {string|null|undefined} square the grid square of the row's station
@@ -148,11 +157,8 @@ export function heardText({ kind, receivers }, square, timeMs) {
     parts.push(`Around ${square}: heard by ${receivers.length}`);
     if (best !== null) parts.push(`best ${best} dB`);
   }
-  if (Number.isFinite(timeMs)) {
-    const newest = Math.max(...receivers.map((one) => one.spot_seconds));
-    parts.push(`${Math.max(0, Math.floor((timeMs / 1000 - newest) / 60))} min ago`);
-  }
-  return parts.join(", ");
+  parts.push(agoText(Math.max(...receivers.map((one) => one.spot_seconds)), timeMs));
+  return parts.filter(Boolean).join(", ");
 }
 
 /** The time offset: signed, one decimal, +0.0 for zero. */
@@ -333,7 +339,7 @@ function receivedRow(document, { message, ranked }, mode, { isRx, isEarlier = fa
   return row;
 }
 
-/** Hears the clicks of a list: the second of a double click or a double tap goes with the row the
+/** Hears the clicks of a list: the second of a DoubleClick or a double tap goes with the row the
  * first met, also when that row has moved or is drawn again between the two.
  * @param {HTMLElement} list
  * @param {(met: object) => void} first
@@ -439,7 +445,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerChoices }) {
   let topKey = null;
   let mode;
 
-  // WSJT-X selects a call on double-click. A single click here gives the DX call to the log
+  // WSJT-X selects a call on double-click. A single click here gives the DXCall to the log
   // so the operator can look up a station without interrupting a QSO.
   const giveSender = ({ message }) => {
     const callsign = senderOf(message);
@@ -629,7 +635,8 @@ function keepAtEnd(list, rows) {
 /** Builds RxFrequency.
  * @param {HTMLElement} place
  * @param {(met: object) => void} call
- * @returns {{show(shown: object, shack: object): void, erase(): void}} */
+ * @returns {{show(shown: object, shack: object): void, showTime(shack: object): void, erase(): void}}
+ *   showTime shows the age of the other station's report anew at a tick of the shack time */
 export function buildRxFrequency(place, call) {
   const document = place.ownerDocument;
   const span = (name) => make(document, "span", { "data-value": name });
@@ -659,7 +666,7 @@ export function buildRxFrequency(place, call) {
 
   // WSJT-X sends spots to PSK Reporter without listing who hears us in Rx Frequency.
   // Here the band picture supplies those reports so the operator can judge the return path.
-  function showHeard(values) {
+  function showHeard(values, timeMs) {
     const condition = values.get("feed_condition");
     const known = { off: "off", connecting: "connecting", connected: "connected", error: "error" };
     setText(feed, `PSK Reporter: ${known[condition] ?? "not known"}`);
@@ -667,9 +674,12 @@ export function buildRxFrequency(place, call) {
     setText(count, `Heard by ${by ?? "—"}`);
     const callsigns = values.get("heard_by") ?? [];
     setMark(count, "title", callsigns.length > 0 ? callsigns.join(" ") : null);
-    const other = values.get("other_station_hearing");
-    setText(hearing, hearingText(other));
+    showHearing(values, timeMs);
     setText(lost, values.get("reception_report_lost") === true ? "Reception report lost" : "");
+  }
+
+  function showHearing(values, timeMs) {
+    setText(hearing, hearingText(values.get("other_station_hearing"), timeMs));
   }
 
   let redraw = () => {};
@@ -725,9 +735,12 @@ export function buildRxFrequency(place, call) {
         last = -1;
       }
       const values = shown.values;
-      showHeard(values);
+      showHeard(values, shack.values.get("current_time_ms"));
       redraw = () => draw(values, shack.values.get("display_settings"));
       redraw();
+    },
+    showTime(shack) {
+      if (shown) showHearing(shown.values, shack.values.get("current_time_ms"));
     },
     erase() {
       if (!shown) return;
@@ -737,14 +750,16 @@ export function buildRxFrequency(place, call) {
   };
 }
 
-/** Missing hearing information is unknown, even when no QSO is in progress ('CL-050-09'). */
-export function hearingText(hearing) {
+/** Missing hearing information is unknown, even when no QSO is in progress ('CL-050-09').
+ * @param {object|null|undefined} hearing other_station_hearing
+ * @param {unknown} timeMs the shack time as last given */
+export function hearingText(hearing, timeMs) {
   if (!hearing) return "Hears us: unknown";
   const snr = Number.isFinite(hearing.snr_db) ? ` · ${hearing.snr_db} dB` : "";
   switch (hearing.condition) {
     case "heard": {
-      const at = Number.isFinite(hearing.spot_seconds) ? ` at ${utc(hearing.spot_seconds * 1000)}` : "";
-      return `Hears us${at}${snr}`;
+      const ago = agoText(hearing.spot_seconds, timeMs);
+      return `Hears us${ago && ` ${ago}`}${snr}`;
     }
     case "no":
       return "Hears us: no";

@@ -191,7 +191,7 @@ impl Link {
                     core.transmitter.unconfirmed = true;
                     core.transmitter.release_wanted = true;
                     core.key_fails();
-                    // A keyNotConfirmed that lasts already halts nothing: a Tune check that waits
+                    // A keyNotConfirmed that lasts already halts nothing: a TuneCheck that waits
                     // for the first poll fails all the same ('CL-009-11').
                     if !core.first_poll_done {
                         core.check_fails(TransmitterRefusal::RadioNotReady);
@@ -457,7 +457,7 @@ impl Link {
         }
     }
 
-    // The Tune check.
+    // The TuneCheck.
 
     /// The release and value checks for Tune ('CL-009-11').
     async fn check(&self) -> Result<(), Stop> {

@@ -1,4 +1,4 @@
-//! The text of a file of a log import ('CL-010-18'): its bytes as characters, its tags, and the
+//! The text of a file of a LogImport ('CL-010-18'): its bytes as characters, its tags, and the
 //! counts by which the length of a tag ends its value.
 //!
 //! ADIF 3.1.8 allows only ASCII in an ADI file, where a byte is a character. Other log programs

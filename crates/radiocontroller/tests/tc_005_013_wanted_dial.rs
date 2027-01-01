@@ -143,8 +143,8 @@ fn a_change_of_the_radio_settings_gives_the_edited_dial() {
     }
 }
 
-/// The radio settings change while the radio itself stands on another band: the station's band and
-/// desired dial frequency stay as they were, and the radio has that dial when its slice is live.
+/// The RadioSettings change while the radio itself stands on another band: the station's band and
+/// desired DialFrequency stay as they were, and the radio has that dial when its slice is live.
 #[track_caller]
 fn keeps_its_dial_at_a_change_of_the_radio_settings(w: &mut World, band: &str, dial_hz: f64) {
     let mark = w.mark();

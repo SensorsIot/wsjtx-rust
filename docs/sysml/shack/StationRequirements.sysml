@@ -56,9 +56,9 @@ package WsjtRustStationRequirements {
         }
     }
 
-    requirement <'CL-081-04'> 'The operator\'s double-click carried out or the reason given' {
+    requirement <'CL-081-04'> 'The operator\'s DoubleClick carried out or the reason given' {
         subject station : WsjtRustShack::OwnStation;
-        doc /* With Auto off or on, the station MUST carry out the last double-click ('FR-044')
+        doc /* With Auto off or on, the station MUST carry out the last DoubleClick ('FR-044')
              with its next transmission, or give the operator the reason why not. A later act of
              the operator or a loss of reception can end the choice. */
         require WsjtRustManualSelectorRequirements::'CL-010-29' {
@@ -71,7 +71,7 @@ package WsjtRustStationRequirements {
     }
 
     verification <'TC-039-072'>
-    'Invented courses of double-clicks call the station chosen last or say why not'
+    'Invented courses of DoubleClicks call the station chosen last or say why not'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;

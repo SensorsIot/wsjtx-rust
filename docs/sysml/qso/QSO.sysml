@@ -224,12 +224,12 @@ package WsjtRustQSO {
     }
 
     item def StartRefused {
-        doc /* The reason a QSO start was refused ('CL-111-02'). */
+        doc /* The reason a QSOStart was refused ('CL-111-02'). */
         attribute reason : StartRefusal;
     }
 
     enum def StartRefusal {
-        doc /* Reasons for refusing a QSO start, in order of precedence ('CL-111-02'). */
+        doc /* Reasons for refusing a QSOStart, in order of precedence ('CL-111-02'). */
         enum receiveNotReady {
             doc /* Of a CallStation alone. */
         }
@@ -243,7 +243,7 @@ package WsjtRustQSO {
         }
         enum noQSOExchange;
         enum contestSerialTooHigh {
-            doc /* The required contest serial exceeds the capacity of a message, even if the
+            doc /* The required ContestSerial exceeds the capacity of a message, even if the
                    first message omits it. */
         }
         enum callsignsNotSendable {
@@ -342,7 +342,7 @@ package WsjtRustQSO {
         @BuildStatus { build = BuildProgress::built; }
         enum handedOver;
         enum loggedAlready {
-            doc /* It was a ValidQSO and gave no CompletedQSO: a QSO with the station logged last,
+            doc /* It was a ValidQSO and gave no CompletedQSO: a QSO with the LoggedLast station,
                    or a further answer in a logged QSO. */
         }
         enum notCompleted;
@@ -392,7 +392,7 @@ package WsjtRustQSO {
     enum def LeaveReason {
         doc /* Why a station was given up or halted ('CL-010-45', 'CL-010-46'). */
         enum repetitions {
-            doc /* His unanswered calls. */
+            doc /* His UnansweredCalls. */
         }
         enum txChangesUsed {
             doc /* The change points used up ('CL-010-45'). */
@@ -408,7 +408,7 @@ package WsjtRustQSO {
     }
 
     attribute def LeaveCount {
-        doc /* What remains by 'CL-010-46', in unanswered calls or in change points, and whether
+        doc /* What remains by 'CL-010-46', in UnansweredCalls or in change points, and whether
                the station stays. */
         attribute remaining : Integer;
         attribute staying : Boolean;
@@ -490,8 +490,8 @@ package WsjtRustQSO {
 
     port def CompletedQSOPort {
         doc /* Written from the QSO's side: the CompletedQSO, the letter of its station and each
-               contest serial as it goes on the air go out, the contest serial next and the station
-               logged last come in. The shack log uses the conjugate. */
+               ContestSerial as it goes on the air go out, the ContestSerial next and the
+               LoggedLast station come in. The shack log uses the conjugate. */
         out item completedQSO : CompletedQSO;
         out item contestSerialSent : ContestSerialSent;
         out attribute stationLetter : String;
@@ -502,7 +502,7 @@ package WsjtRustQSO {
     }
 
     item def ContestSerialSent {
-        doc /* A message that carries this contest serial is on the air for the first time
+        doc /* A message that carries this ContestSerial is on the air for the first time
                ('CL-010-12'). */
         attribute serial : Integer;
     }
@@ -512,7 +512,8 @@ package WsjtRustQSO {
                of version 4. mode and submode are those of the OperatingMode.
                Times are UTC to the second. The first Tx2 or Tx3 sets the start to its period
                for Tx2 or the preceding period for Tx3. Without either, the first transmission
-               or, failing that, the QSO start counts. The end is completion or the start if later. */
+               or, failing that, the beginning of the QSO counts. The end is completion or the
+               start if later. */
         attribute 'app_wsjtrust_contact_id' : String;
         attribute call : String;
         attribute gridsquare : String[0..1];
@@ -526,8 +527,8 @@ package WsjtRustQSO {
         attribute 'time_off' : String;
         attribute band : String[0..1];
         attribute freq : String[0..1] {
-            doc /* Dial frequency plus Tx offset in MHz. The band is that of the dial frequency
-                   where known. Both values are absent without a dial frequency. */
+            doc /* DialFrequency plus Tx offset in MHz. The band is that of the DialFrequency
+                   where known. Both values are absent without a DialFrequency. */
         }
         attribute 'station_callsign' : String;
         attribute 'my_gridsquare' : String[0..1];
@@ -578,8 +579,8 @@ package WsjtRustQSO {
         doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
                messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
                sending, the other station, whom he is busy with, how far the QSO is from being
-               given up, the station given up or halted last and each ValidQSO with the station
-               logged last come in. The QSO uses the conjugate. */
+               given up, the station given up or halted last and each ValidQSO with the LoggedLast
+               station come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }
@@ -601,7 +602,7 @@ package WsjtRustQSO {
     item def HaltQSO;
 
     item def QSOInLogAlready {
-        doc /* A ValidQSO with the station logged last, which gave the shack log no CompletedQSO
+        doc /* A ValidQSO with the LoggedLast station, which gave the shack log no CompletedQSO
                ('CL-085-02'). */
         @BuildStatus { build = BuildProgress::built; }
         attribute otherCallsign : String;

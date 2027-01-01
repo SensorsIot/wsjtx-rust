@@ -16,8 +16,8 @@ package WsjtRustRankingRules {
              those in a QSO with someone else.
              4 Worked before: its entity ('FR-076') is worked, but not confirmed; not used in a
              Contest.
-             5 Confirmed: its entity ('FR-076') is confirmed; in a Contest instead: a duplicate
-             QSO.
+             5 Confirmed: its entity ('FR-076') is confirmed; in a Contest instead: a
+             DuplicateQSO.
              6 Not suitable: below "Minimum SNR (dB)" (minimumSnrDb), its CQ is meant for someone
              else, or the band does not count for the Contest.
              7 Ignored: its callsign or its DXCCEntity is on the ignoreList, or we cannot call

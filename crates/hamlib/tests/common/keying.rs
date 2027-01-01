@@ -88,8 +88,8 @@ pub fn setup(codec: &Codec, drive_db: i64) -> Setup {
     })
 }
 
-/// A new radio controller at the radio, its output opened so, at rest, with this audio drive and the
-/// permitted output power for every band of DIALS.
+/// A new radio controller at the radio, its output opened so, at rest, with this AudioDrive and the
+/// permitted OutputPower for every band of DIALS.
 #[track_caller]
 fn linked(codec: &Codec, output: Course, drive_db: i64) -> (World, Log) {
     let windows = |seams: &mut RadioControllerSeams| {
@@ -193,7 +193,7 @@ pub struct Played {
     pub first_po: f64,
     /// Every ALC, in order, each with the ms from the start of the sound to the end of its reading.
     pub alc: Vec<(u128, f64)>,
-    /// The audio drive in dB for the next message.
+    /// The AudioDrive in dB for the next message.
     pub next_drive_db: i64,
     /// The recording judged as one tone of TONE_HZ as long as the sound: its level in dB, or what is
     /// wrong.
@@ -251,7 +251,7 @@ fn keying(w: &mut World, log: &Log, output: &str, sound: &[f32]) -> Result<Playe
         Event::AudioBreaks(audio_break) => Some((at, audio_break.kind)),
         _ => None,
     });
-    // After the sound the ALC reads 0, whatever the audio drive.
+    // After the sound the ALC reads 0, whatever the AudioDrive.
     let sound_ends = began.map(|at| at + Duration::from_millis(length as u64));
     let mut alc = levels(log, log_mark, Meter::Alc);
     alc.retain(|(read, _)| sound_ends.is_some_and(|end| *read < end));
@@ -298,7 +298,7 @@ fn keying(w: &mut World, log: &Log, output: &str, sound: &[f32]) -> Result<Playe
     }
 }
 
-/// One keying at the radio, on a free frequency and at this audio drive, and what came of it.
+/// One keying at the radio, on a free frequency and at this AudioDrive, and what came of it.
 #[track_caller]
 pub fn keyed_with(codec: &Codec, output: Course, drive_db: i64, sound: &[f32]) -> Played {
     let (mut w, log) = linked(codec, output, drive_db);

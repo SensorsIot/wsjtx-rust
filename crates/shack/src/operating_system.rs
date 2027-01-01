@@ -593,7 +593,7 @@ impl StartErrorSeam for OperatingSystemStartError {
     }
 }
 
-/// What the file of the radio link log becomes at radio_link_log::ROTATE_BYTES, in the place of the older one.
+/// What the file of the RadioLinkLog becomes at radio_link_log::ROTATE_BYTES, in the place of the older one.
 const OLDER_RADIO_LINK_LOG: &str = "radio-link.1.log";
 
 /// RadioLinkLogSeam by the file radio_link_log::FILE_NAME in a folder of the PC, in the product
