@@ -247,9 +247,9 @@ package WsjtRustQSORequirements {
 
     requirement <'CL-010-45'> 'When a station is given up' {
         subject qso : WsjtRustQSO::QSO;
-        doc /* Outside the Hound, the QSO MUST give up its station at the list of the other station's
-             period at which the CallLimit ('FR-052') of the selected LeaveMode is reached, even if
-             he hears the shack.
+        doc /* Outside the Hound, the QSO MUST give up its station at the list of the other
+             station's period at which the CallLimit ('FR-052') of the selected LeaveMode is
+             reached, even if he hears the shack.
              With calls the CallLimit is reached at leaveCalls unanswered calls.
              With contest each moveEvery interval of unanswered calls gives a change point, and
              with zero every unanswered call gives one. The CallLimit is reached at the first
