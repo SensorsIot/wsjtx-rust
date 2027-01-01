@@ -115,7 +115,6 @@ pub struct WhyText;
 impl WhyText {
     pub const OWN_MESSAGE: &str = "my own message";
     pub const UNKNOWN_BAND: &str = "band unknown";
-    pub const BAND_NOT_IN_OPERATING_STRATEGY: &str = "band not in the strategy";
     pub const BAND_NOT_IN_CONTEST: &str = "band not in the contest";
     pub const CALLSIGN_GUARD: &str = "callsign guard";
     pub const NOT_CQ: &str = "not a CQ";

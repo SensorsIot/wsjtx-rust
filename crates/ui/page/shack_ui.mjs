@@ -101,7 +101,6 @@ const CABRILLO_FIELDS = Object.freeze([
 /** The keys of an operating strategy, in their order, with their labels and their kinds. A key of
  * `contest` counts for a contest too (Contest::rankingKeys). */
 const RANKING_KEYS = Object.freeze([
-  { key: "bands", label: "Bands", kind: "bands", contest: true },
   { key: "skip_worked", label: "Skip stations worked on this band and mode", kind: "check?" },
   {
     key: "worked_before_thing",
@@ -188,12 +187,10 @@ function entityListOf(text) {
     return null;
   }
   const isObject = (one) => one !== null && typeof one === "object" && !Array.isArray(one);
-  const areTexts = (all) => Array.isArray(all) && all.every((one) => typeof one === "string");
   const isEntry = (one) =>
     isObject(one) &&
     ["prefix", "dxcc_entity"].includes(one.kind) &&
-    typeof one.value === "string" &&
-    (one.bands === undefined || (isObject(one.bands) && areTexts(one.bands.bands)));
+    typeof one.value === "string";
   const isList = isObject(read) && [read.included, read.excluded].every((all) => Array.isArray(all) && all.every(isEntry));
   return isList ? read : null;
 }
@@ -1308,6 +1305,11 @@ export function buildShackUI(place, act, now, orders) {
         ],
         radio: radioContent,
         operating: () => [
+<<<<<<< HEAD
+=======
+          setting("answer_callers", "Answer callers", "select", { choices: () => [{ value: "after_cq", text: "After a CQ" }, { value: "always", text: "Always" }] }),
+          setting("hold_tx", "Hold Tx Freq", "check"),
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
           setting("enable_ap", "Enable AP", "check"),
           setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
           setting("super_fox_tolerance", "F Tol", "number"),
@@ -2530,12 +2532,6 @@ export function buildShackUI(place, act, now, orders) {
           });
           break;
         }
-        case "bands":
-          control = textField(line("30"), path, (bands) => bands?.bands?.join(" ") ?? "", (text) => {
-            const bands = wordsOf(text);
-            return { next: bands.length > 0 ? { bands } : undefined };
-          });
-          break;
         case "list":
           control = textField(line("40"), path, (all) => (all ?? []).join(" "), (text) => ({ next: wordsOf(text) }));
           break;

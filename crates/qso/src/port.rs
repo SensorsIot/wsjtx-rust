@@ -155,14 +155,14 @@ pub enum QSOEndCause {
     ActivityChanged,
     /// A start took its place.
     NewStart,
-    /// The call to a waiting caller after a CQ took its place ('CL-010-54').
+    /// The call to a waiting caller took its place ('CL-010-54').
     CqAnswered,
     /// A 73, his or ours after his RR73, ended a QSO that is not complete ('CL-011-04').
     SignedOff,
 }
 
-/// WsjtRustQSO::CQAnswered: a call to a waiting caller after a CQ, made without a start
-/// ('CL-010-54') and accepted or refused.
+/// WsjtRustQSO::CQAnswered: a call to a waiting caller, made without a start ('CL-010-54') and
+/// accepted or refused.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CQAnswered {
     pub other_callsign: String,
@@ -182,7 +182,6 @@ pub enum LogHandover {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LeaveCount {
     pub remaining: i64,
-    pub staying: bool,
 }
 
 /// WsjtRustBandPicture::Message: a message of the station as it goes on the air.

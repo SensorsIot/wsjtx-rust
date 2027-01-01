@@ -33,15 +33,14 @@ package WsjtRustStationRequirements {
     requirement <'CL-081-03'> 'Only what Auto may call shown as worth a call' {
         subject station : WsjtRustShack::OwnStation;
         doc /* Of the messages that neither go to the shack nor name it, the station MUST show as
-             worth a call only those Auto may call by its own choice: those that ranking gives a
-             rank. */
+             worth a call only those Auto may call by its own choice ('FR-046'). */
         require WsjtRustRankingRequirements::'CL-055-02' { in :>> ranking = station.ranking; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = station.auto; }
         require WsjtRustUIRequirements::'CL-010-09' {
             in :>> bandActivity = station.ui.bandActivity; }
         require WsjtRustUIRequirements::'CL-050-09' {
             in :>> rxFrequency = station.ui.rxFrequency; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-071'> 'Invented pictures of the band keep the two rules for a CQ' {
@@ -155,6 +154,27 @@ package WsjtRustStationRequirements {
              owns the band and dial, and neither choice changes another station, transmit
              permission or the cause of a halt ('CL-119-09'). */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-039-074'>
+    'Each band is on its own, and an operating strategy holds on every band'
+    {
+        subject station : WsjtRustShack::OwnStation;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustRankingRequirements::'CL-039-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-097-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-039-40' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-02' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-09' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustAutoRequirements::'CL-039-05' { subject :>> auto = station.auto; }
+            verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
+        }
     }
 
     requirement <'CL-045-01'> 'The station\'s state kept and taken up' {

@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 use wsjt_rust_receive::{APrioriContext, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, AutoKeys, ShackSettings};
+use wsjt_rust_settings::{Activity, AnswerCallers, AutoKeys, ShackSettings};
 use wsjt_rust_shacklog::ContestSerialSent;
 
 use crate::active::{Active, OtherStation, Step};
@@ -90,15 +90,15 @@ pub struct QSO {
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
     /// changes.
     last_list_ms: Option<i64>,
-    /// The newest lists given, the newest last: a CallStation finds in them the RankedMessage it was
-    /// given for, and whom its station works.
+    /// The newest lists given, the newest last: a CallStation finds in them whom its station works.
     ranked: VecDeque<RankedList>,
     fox: FoxChecks,
     /// messageToSend, endPending and otherCallsign as transmit has them.
     given_to_transmit: (Option<String>, bool, Option<String>),
     /// aPrioriContext as receive has been told of it.
     given_to_receive: APrioriContext,
-    /// From a CQ on, the waiting callers are called one after the other ('CL-010-54').
+    /// From a CQ on, the waiting callers are called one after the other ('CL-010-54'). "Always" does
+    /// not set it, so that back on "After a CQ" nobody is called without a CQ.
     works_callers: bool,
     /// The period of the newest transmission of the shack.
     last_sent_ms: Option<i64>,
@@ -331,7 +331,7 @@ impl QSO {
             // answer.
             if Some(active.step) != step_before {
                 if let Some(counts) = &mut active.counts {
-                    counts.answered();
+                    counts.step_changed();
                 }
                 active.step_changed_at(message.period_start_ms);
             }
@@ -541,7 +541,7 @@ impl QSO {
     }
 
     /// RankedListPort::rankedList. Update the counts and decide whether to end calling, or call
-    /// who waits after a CQ.
+    /// who waits.
     pub fn ranked_list(&mut self, ranked_list: &RankedList) {
         self.follow_station();
         self.remember_ranked(ranked_list);
@@ -566,7 +566,6 @@ impl QSO {
         let is_hound = self.activity == Activity::Hound;
         let (keys, period_ms) = (self.keys(), self.period_ms());
         let of_his_parity = self.parity_of(start_ms) != self.seams.station.own_parity();
-        let in_contest = matches!(self.selection, Selection::Contest(_));
         let Some(other_callsign) = self.other_callsign().map(str::to_string) else {
             return;
         };
@@ -589,7 +588,6 @@ impl QSO {
             message_to_send: &message_to_send,
             qso_stage: active.stage(),
             psk_case,
-            in_contest,
         };
         let Some(counts) = &mut active.counts else {
             return;
@@ -609,13 +607,14 @@ impl QSO {
         }
     }
 
-    /// Whether the QSO calls the waiting callers itself; with Auto on, Auto does.
-    fn calls_callers(&self) -> bool {
-        self.works_callers && !self.seams.station.auto_on()
+    /// Whether the QSO calls the waiting callers itself while Auto is off. After an emergency halt
+    /// only the operator keys the transmitter again ('CL-008-20').
+    fn answers_callers(&self) -> bool {
+        let is_always = self.seams.settings.answer_callers() == AnswerCallers::Always;
+        (is_always || self.works_callers) && !self.seams.station.emergency_halted()
     }
 
-    /// Calls the waiting caller on top of a complete list, after a CQ and without Auto
-    /// ('CL-010-54').
+    /// Calls the waiting caller on top of a complete list without Auto ('CL-010-54').
     fn work_callers(&mut self, list: &RankedList) {
         // Only the first: where he is refused, a lower row would call another than the station the
         // operator sees on top in Band Activity.
@@ -632,7 +631,8 @@ impl QSO {
                 active.stage() == QSOStage::BeforeRunningQSO && counts.nothing_new()
             })
         });
-        if !self.calls_callers() || !is_free || self.activity == Activity::Hound {
+        let calls_callers = self.answers_callers() && !self.seams.station.auto_on();
+        if !calls_callers || !is_free || self.activity == Activity::Hound {
             return;
         }
         let Some((first, other_callsign)) =
@@ -663,7 +663,7 @@ impl QSO {
             return;
         };
         let (keys, psk_case) = (self.keys(), self.psk_case(&other_callsign));
-        let can_hand_over = self.works_callers || self.seams.station.auto_on();
+        let can_hand_over = self.answers_callers() || self.seams.station.auto_on();
         let Some(active) = &mut self.active else {
             return;
         };
@@ -1073,8 +1073,6 @@ impl QSO {
         let mut counts = Counts::at_call(
             message.period_start_ms,
             stations_worked,
-            said.is_some(),
-            self.ranked_message(message),
             active.text_or_withheld().map(ToSend::of),
         );
         let left = self.stations.take_counts(callsign).filter(|left| {
@@ -1116,16 +1114,6 @@ impl QSO {
             self.ranked.pop_front();
         }
         self.ranked.push_back(list.clone());
-    }
-
-    /// The RankedMessage of a decoded message in the lists kept.
-    fn ranked_message(&self, message: &DecodedMessage) -> Option<RankedMessage> {
-        let list = self
-            .ranked
-            .iter()
-            .find(|list| list.period_decoded.period_start_ms == message.period_start_ms)?;
-        let is_same = |ranked: &&RankedMessage| is_of(ranked, message);
-        list.ranked_messages.iter().find(is_same).cloned()
     }
 
     /// The decoded message of a RankedMessage, as the band picture gave it to the QSO.

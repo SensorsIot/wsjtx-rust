@@ -68,6 +68,7 @@
       ["transmitterStatusPort.warnings", "warnings"]
     ],
     "ShackEnvironment.shack.settings": [
+      ["settingsPort.answerCallers", "answerCallers"],
       ["settingsPort.audioEndpointFailure", "audioEndpointFailure"],
       ["settingsPort.audioEndpoints", "audioEndpoints"],
       ["settingsPort.cabrilloHeader", "cabrilloHeader"],
@@ -187,6 +188,7 @@
       ["operatingModePort.operatingMode", "operatingMode"],
       ["qso.activityInForce", "activityInForce"],
       ["qso.autoOn", "autoOn"],
+      ["qso.emergencyHaltCause", "emergencyHaltCause"],
       ["qso.foxVerifiedMinuteMs", "foxVerifiedMinuteMs"],
       ["qso.heardBy", "bandPicture.heardBy"],
       ["qso.lastTransmissionStartMs", "lastTransmissionStartMs"],

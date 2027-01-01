@@ -333,7 +333,7 @@ impl Auto {
     }
 
     /// Whether no WaitReason holds back Auto's call to the station of a RankedMessage. The bands of
-    /// the selection say whom to look for, and hinder nobody who calls ('CL-039-05').
+    /// a contest say whom to look for, and hinder nobody who calls ('CL-039-05').
     fn may_call(&self, ranked: &RankedMessage) -> bool {
         match self.wait_reason {
             None => true,

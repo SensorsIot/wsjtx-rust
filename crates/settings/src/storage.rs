@@ -7,8 +7,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
+    AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
+    LoTWStationLocation, RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry,
+    WorkingFrequency,
 };
 
 /// The identity of one keeping, by which StorageSeam reports its end.
@@ -81,6 +82,11 @@ pub struct KeptShackSettings {
     pub cq_words: Vec<String>,
     pub cabrillo_header: CabrilloHeader,
     pub working_frequencies: Vec<WorkingFrequency>,
+<<<<<<< HEAD
+=======
+    pub hold_tx: bool,
+    pub answer_callers: AnswerCallers,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     pub fox_verification_url: String,
     pub enable_ap: bool,
     pub decode_depth: DecodeDepth,

@@ -17,6 +17,7 @@ package WsjtRustQSO {
     private import WsjtRustReceive::APrioriContext;
     private import WsjtRustReceive::FreeSlotStatus;
     private import WsjtRustTransmit::SetTxOffset;
+    private import WsjtRustRadioController::HaltCause;
     private import WsjtRustShackTime::ShackTimePort;
     private import WsjtRustShackLog::StationLoggedLast;
     private import ISQ::FrequencyValue;
@@ -54,6 +55,10 @@ package WsjtRustQSO {
         attribute autoOn : Boolean {
             @BuildStatus { build = BuildProgress::built; }
         }
+        attribute emergencyHaltCause : HaltCause[0..1] {
+            doc /* The station owns it; the QSO reads it for 'CL-010-54'. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute pskSpotsInUse : Boolean;
         attribute heardBy : String[0..*];
         attribute sendingPSKSpots : String[0..*];
@@ -89,7 +94,8 @@ package WsjtRustQSO {
                    without one and under hound. The QSO owns it. */
         }
         attribute left : Leaving[0..1] {
-            doc /* The station given up last and the reason ('CL-010-46'). */
+            doc /* The station given up or halted last and the reason ('CL-010-46'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         bind startPort.qsoActive = qsoInProgress;
         bind startPort.txOffsetKept = txOffsetKept;
@@ -374,13 +380,13 @@ package WsjtRustQSO {
     }
 
     attribute def Leaving {
-        doc /* A station that was given up, with the reason. */
+        doc /* The station given up or halted last, with the reason. */
         attribute otherCallsign : String;
         attribute leaveReason : LeaveReason;
     }
 
     enum def LeaveReason {
-        doc /* Why a station was given up ('CL-010-45'). */
+        doc /* Why a station was given up or halted ('CL-010-45', 'CL-010-46'). */
         enum repetitions {
             doc /* His UnansweredCalls. */
         }
@@ -391,13 +397,15 @@ package WsjtRustQSO {
             doc /* He began with another station. */
             @BuildStatus { build = BuildProgress::built; }
         }
+        enum haltQSOGiven {
+            doc /* HaltQSO ended his QSO. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     attribute def LeaveCount {
-        doc /* What remains by 'CL-010-46', in UnansweredCalls or in change points, and whether
-               the station stays. */
+        doc /* What remains by 'CL-010-46', in UnansweredCalls or in change points. */
         attribute remaining : Integer;
-        attribute staying : Boolean;
     }
 
     port def MessageToSendPort {
@@ -544,8 +552,8 @@ package WsjtRustQSO {
         doc /* Written from the controls' side: the halt and Tx=Rx go out; the QSO's nextMessage as
                messageToSend, whether the QSO calls CQ, whether a Hound's limit has halted the
                sending, the other station, whom he is busy with, how far the QSO is from being
-               given up, the station given up last and each ValidQSO with the LoggedLast station
-               come in. The QSO uses the conjugate. */
+               given up, the station given up or halted last and each ValidQSO with the LoggedLast
+               station come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         out item moveToRxOffset : MoveToRxOffset {
             @BuildStatus { build = BuildProgress::built; }

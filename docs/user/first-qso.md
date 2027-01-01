@@ -8,7 +8,33 @@ A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules
 what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In one point the program
 does not follow them yet:
 
+<<<<<<< HEAD
 - **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
+=======
+- **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
+  can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a
+  signal too close to its own, and the new place need not be a free one.
+- **Free and Shift-click:** They do not work while Auto is on.
+- **Tx=Rx:** A double-click on the same station ends its hold. A CQ after the QSO does not end it, so Auto calls CQ at
+  that place.
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
+
+The [rules of the ranking](../Ranking%20rules.docx) say how the stations are ordered and which of them Auto may call.
+In these points the program does not follow them yet:
+
+- **Left out:** The settings **Region**, **DXCC entities**, **States**, **CQ directives**, **Not worked before** and
+  **Skip stations worked on this band and mode** still leave stations out. They never leave out a station that calls
+  you. With **Not worked before** empty and **Skip stations worked on this band and mode** off, Auto also
+  calls stations you have worked before, except the one logged last.
+- **Wanted list:** Stations on it come before the others that call you, and before the others that do not.
+- **Contest:** Its stations are ordered by new multiplier, points and signal.
+- **Grey:** Only a CQ is shown in grey, whatever the reason why Auto does not call the station.
+- **After a QSO:** Auto does not call the station by itself before the time **Retry after minutes** is over, also when
+  the QSO was completed. The rules know only a wait of 10 minutes, for a station that was halted or given up. A station
+  left because it works another one waits until that contact ends.
+- **Ignore list:** It takes callsigns and patterns of callsigns, but no DXCC entity.
+- **Strategies and criteria:** The program comes with "Default", "DXCC all", "New DXCC on band", "New DXCC", "Casual"
+  and "POTA/SOTA", and their criteria are not those of the rules. Some criteria of the rules do not exist yet.
 
 The program writes a QSO into the log without a question. You then see "✓ Logged" with the callsign for a few
 seconds. Where the rules give a QSO no second entry, you see, for example, "W9XYZ is in the log already".
@@ -42,17 +68,25 @@ nothing more is sent by itself: press **CQ** again.
 
 The button is filled as long as the program goes on calling CQ, also when Auto calls. To stop, press the filled
 button: a transmission on the air runs to its end, and no further CQ goes out. When the last call begins, the
-button is no longer filled; **Halt QSO** then still stops the program from answering who calls you. While Auto is
-on, the button only shows the CQ.
+button is no longer filled; **Halt QSO** then still stops the program from answering who calls you, unless **Answer
+callers** is set to "Always". While Auto is on, the button only shows the CQ.
 
 ## Stations that call you
 
-Who calls you stands on top in **Band Activity**. If several call, the strategy or the contest puts them in order, as
-it does with all stations, and those on your wanted list come first. What a strategy or contest leaves out, such as
-weak stations, stations worked before or a band, never leaves out a station that calls you; only your ignore list
-does. He stays there until he gets an answer, also when you do not hear him in later periods: a line at the left
-edge then marks his row. He leaves the top when he sends 73, when he turns to another station, and when you change the
-band or the mode.
+Who calls you stands on top in **Band Activity**. He stays there until he gets an answer, also when you do not hear him
+in later periods: a line at the left edge then marks his row. He leaves the top when he sends 73, when he turns to
+another station, and when you change the band or the mode.
+
+**Answer callers**, on the Settings page under **Operating**, says when the program answers them by itself while Auto
+is off:
+
+- **After a CQ:** only after you have called CQ, until nobody waits for an answer any more. It is set so at first.
+- **Always:** also without a CQ. The program answers who calls you, one after the other, but calls nobody else and
+  sends no CQ by itself. A running QSO is finished first. **Halt QSO** ends only the QSO: the next station that waits
+  is then answered. To stop the answering, choose "After a CQ" and press **Halt QSO**, or press **Emergency halt**.
+
+"Always" also holds after the program starts again: a station that calls you is then answered without a click of
+yours.
 
 A station that did not hear your last message and repeats its own is answered also when the QSO is in the log already.
 A station whose last message to you is 73 needs no answer: a double-click on it starts nothing, and the page says so.
@@ -67,8 +101,8 @@ off to use them.
 
 After a double-click on a station, Auto goes on by itself.
 
-On a band that the strategy or the contest does not name, Auto answers only who calls you. It calls nobody else
-there and sends no CQ, and the page says so.
+A strategy holds on every band. On a band that does not count for the contest, Auto answers only who calls you. It
+calls nobody else there and sends no CQ, and the page says so.
 
 Press **Auto on** to switch it off. That does not break off the QSO that is running.
 
@@ -79,12 +113,12 @@ contests and awards do not allow automatic contacts.
 
 | Button | What it does |
 | --- | --- |
-| **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, when you double-click it, or when it calls after the time **Retry after minutes** of the strategy or contest. The same holds for a station the program gave up. |
+| **Halt QSO** | A transmission on the air runs to its end. Auto stays on and goes on with another station. The halted station is called again when it sends another message that needs an answer, or when you double-click it. |
 | **Emergency halt** | Stops the transmission of every station **at once**, ends the QSOs and switches Auto off. |
 
-After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. If the
-program has stopped by itself, for example because of the SWR, the page shows "Emergency halt" with the reason,
-and what clears it: a Tune.
+After you press Emergency halt, nothing is sent until you press CQ or Tune, call a station or switch Auto on. Until
+then, callers are not answered either, also with **Answer callers** set to "Always". If the program has stopped by
+itself, for example because of the SWR, the page shows "Emergency halt" with the reason, and what clears it: a Tune.
 
 To end the day, press **Stop server**: closing the window [does not stop the
 program](installing.md#close-the-window-or-stop-the-program).

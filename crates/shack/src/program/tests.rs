@@ -38,10 +38,10 @@ use wsjt_rust_ranking::{
 };
 use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlot, FreeSlotStatus, LevelMark, SpectrumRow};
 use wsjt_rust_settings::{
-    builtin_operating_strategies, contest_table, Activity, AudioDirection, AudioEndpointEntry,
-    AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader, Continent, CountryFileSource,
-    CountryFileStatus, DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode,
-    RadioChoice, RadioKind, RunDirectory, SavedPart, SelectionEnd, SettingsQuestion,
+    builtin_operating_strategies, contest_table, Activity, AnswerCallers, AudioDirection,
+    AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader, Continent,
+    CountryFileSource, CountryFileStatus, DecodeDepth, DisplaySettings, Json, LoTWStationLocation,
+    OperatingMode, RadioChoice, RadioKind, RunDirectory, SavedPart, SelectionEnd, SettingsQuestion,
     SplitOperation, StationLetter, StationUIPlace, UDPTarget, WantedEntry, WaterfallRows,
     WorkingFrequency,
 };
@@ -564,6 +564,15 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
             band,
             dial_frequency_hz: 14_074_000,
         })),
+<<<<<<< HEAD
+=======
+        N::HoldTx => V::HoldTx(on),
+        N::AnswerCallers => V::AnswerCallers(if on {
+            AnswerCallers::Always
+        } else {
+            AnswerCallers::AfterCq
+        }),
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         N::FoxVerificationUrl => V::FoxVerificationUrl(format!("url {v}")),
         N::EnableAp => V::EnableAp(on),
         N::DecodeDepth => V::DecodeDepth(if on {
@@ -807,7 +816,6 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         ),
         N::LeaveCount => V::LeaveCount((v > 0).then_some(LeaveCount {
             remaining: i64::from(v),
-            staying: false,
         })),
         N::CqPauseLeft => V::CqPauseLeft(number(v)),
         N::TxChoice => V::TxChoice(number(v).map(|tx_offset_hz| TxChoice {

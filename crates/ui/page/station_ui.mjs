@@ -880,7 +880,7 @@ export function buildStationUI(place, letter, act, now, page) {
     const wait = isAuto() ? value("wait_reason") : null;
     if (wait) parts.push(`Auto waits: ${words("wait_reason", wait)}`);
     const count = value("leave_count");
-    if (count) parts.push(`leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`);
+    if (count) parts.push(`leaves after ${count.remaining} more`);
     const cqLeft = value("cq_pause_left");
     if (Number.isFinite(cqLeft)) parts.push(`CQ pause · ${cqLeft} ${cqLeft === 1 ? "period" : "periods"} left`);
     setText(autoLine, parts.join(" · "));

@@ -19,8 +19,9 @@ use wsjt_rust_radiocontroller::{
 use wsjt_rust_ranking as rk;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wsjt_rust_settings::{
-    builtin_operating_strategies, Activity, AutoKeys, Contest, LeaveMode, OperatingMode,
-    OperatingModeProperties, OperatingStrategy, StationLetter, StationRecord,
+    builtin_operating_strategies, Activity, AnswerCallers, AutoKeys, Contest, LeaveMode,
+    OperatingMode, OperatingModeProperties, OperatingStrategy, ShackSettings, StationLetter,
+    StationRecord,
 };
 use wsjt_rust_shack::{
     OwnStation, ReceiveSeam, StationHalted, StationQsoSeam, StationReadersSeam, StationSeams,
@@ -74,6 +75,7 @@ pub fn period_ms(mode: OperatingMode) -> i64 {
 struct Values {
     mode: OperatingMode,
     auto_on: bool,
+    emergency_halted: bool,
     own_parity: PeriodParity,
     last_transmission_start_ms: Option<i64>,
     previous_rr73_ms: Option<i64>,
@@ -209,6 +211,15 @@ impl qso::SettingsSeam for Ends {
     fn qso_comment(&self) -> Option<String> {
         None
     }
+<<<<<<< HEAD
+=======
+    fn hold_tx(&self) -> bool {
+        true
+    }
+    fn answer_callers(&self) -> AnswerCallers {
+        ShackSettings::ANSWER_CALLERS
+    }
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fn fox_verification_url(&self) -> String {
         String::new()
     }
@@ -238,6 +249,9 @@ impl qso::StationSeam for Ends {
     }
     fn auto_on(&self) -> bool {
         self.read(|v| v.auto_on)
+    }
+    fn emergency_halted(&self) -> bool {
+        self.read(|v| v.emergency_halted)
     }
     fn psk_spots_in_use(&self) -> bool {
         false
@@ -595,6 +609,7 @@ impl Station {
         let values = Values {
             mode,
             auto_on: false,
+            emergency_halted: false,
             own_parity: PeriodParity::Odd,
             last_transmission_start_ms: None,
             previous_rr73_ms: None,
@@ -864,6 +879,10 @@ impl Station {
                 } else {
                     self.auto = None;
                 }
+            }
+            StationValue::EmergencyHaltCause => {
+                let emergency_halted = self.own.emergency_halt_cause().is_some();
+                self.ends.set(|v| v.emergency_halted = emergency_halted);
             }
             StationValue::OperatingMode => {
                 let mode = self.own.operating_mode();

@@ -233,18 +233,19 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
     (format!("[{}]", texts.join(",")), values)
 }
 
-/// Whose highlights the settings have after reading the files: those the files hold, or, of files
-/// without any, the shipped ones of each object's kind.
+/// What the files read lack of the values of the present form; the settings then have the value of
+/// the first start, and of the highlights the shipped ones of each object's kind.
 #[derive(Clone, Copy, PartialEq)]
-enum Highlights {
-    Held,
-    Shipped,
+enum Lacks {
+    Nothing,
+    AnswerCallers,
+    AnswerCallersAndHighlights,
 }
 
-impl Highlights {
+impl Lacks {
     fn strategies(self) -> Vec<OperatingStrategy> {
         let mut strategies = strategies().1;
-        if self == Highlights::Shipped {
+        if self == Lacks::AnswerCallersAndHighlights {
             for strategy in &mut strategies {
                 strategy.highlights = shipped_strategy_highlights();
             }
@@ -254,7 +255,7 @@ impl Highlights {
 
     fn contests(self) -> Vec<Contest> {
         let mut contests = contests().1;
-        if self == Highlights::Shipped {
+        if self == Lacks::AnswerCallersAndHighlights {
             for contest in &mut contests {
                 contest.highlights = shipped_contest_highlights();
             }
@@ -264,7 +265,11 @@ impl Highlights {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
-        if self == Highlights::Shipped {
+        if self != Lacks::Nothing {
+            // "After a CQ": no update may make the station answer unasked.
+            shack.answer_callers = AnswerCallers::AfterCq;
+        }
+        if self == Lacks::AnswerCallersAndHighlights {
             for contest in &mut shack.contest_keys {
                 contest.keys.highlights = shipped_contest_highlights();
             }
@@ -272,11 +277,14 @@ impl Highlights {
         shack
     }
 
-    /// The files of `json_files(i)` as the present form writes them with these highlights.
+    /// The files of `json_files(i)` as the present form writes them once such files were read.
     fn json_files(self, i: usize) -> [(&'static str, Json); 6] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
-            if self == Highlights::Shipped {
+            if self != Lacks::Nothing && file == SHACK_SETTINGS {
+                *json.at(&[ANSWER_CALLERS]) = Json::text("after_cq");
+            }
+            if self == Lacks::AnswerCallersAndHighlights {
                 ship_highlights(&mut json, false);
             }
             (file, json)
@@ -374,16 +382,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             Some(3),
         ),
     ][i % 3];
-    let (bands, bands_value) = if i == 0 {
-        (
-            r#""bands":{"bands":["20m","1.25m"]},"#,
-            Some(OperatingStrategyBands {
-                bands: texts(&["20m", "1.25m"]),
-            }),
-        )
-    } else {
-        ("", None)
-    };
     // Present under every operating strategy; each another than the shipped one.
     let minimum_db = -30 + i as i64;
     assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
@@ -394,10 +392,10 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES[..15], i);
     let text = format!(
-        r#"{{"name":{name},"ranking_keys":{{{bands}{skip}"worked_before_thing":{things},
+        r#"{{"name":{name},"ranking_keys":{{{skip}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
         "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
-        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB","bands":{{"bands":["20m"]}}}}],
+        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB"}}],
             "excluded":[{{"kind":"dxcc_entity","value":"Switzerland"}}]}},
         "states":{{"included":["NY"],"excluded":["CA","TX"]}},
         "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
@@ -414,7 +412,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     let value = OperatingStrategy {
         name: name.into(),
         ranking_keys: RankingKeys {
-            bands: bands_value,
             skip_worked: Some(skip_worked),
             worked_before_thing: values(&THINGS),
             worked_before_scope: Some(scope_value),
@@ -428,14 +425,10 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
                 included: vec![DXCCEntityEntry {
                     kind: DXCCEntityEntryKind::Prefix,
                     value: "HB".into(),
-                    bands: Some(OperatingStrategyBands {
-                        bands: texts(&["20m"]),
-                    }),
                 }],
                 excluded: vec![DXCCEntityEntry {
                     kind: DXCCEntityEntryKind::DxccEntity,
                     value: "Switzerland".into(),
-                    bands: None,
                 }],
             },
             states: USStateFilter {
@@ -470,7 +463,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
 
 /// The keys of a contest, the members of ContestKeys and of Contest.
 fn contest_keys() -> (String, ContestKeys) {
-    let text = r#""ranking_keys":{"bands":{"bands":["40m"]},"worked_before_thing":[],
+    let text = r#""ranking_keys":{"worked_before_thing":[],
         "region_continents":[],"dxcc_entities":{"included":[],"excluded":[]},
         "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
         "order":[]},
@@ -481,9 +474,6 @@ fn contest_keys() -> (String, ContestKeys) {
     let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
-            bands: Some(OperatingStrategyBands {
-                bands: texts(&["40m"]),
-            }),
             skip_worked: None,
             worked_before_thing: Vec::new(),
             worked_before_scope: None,
@@ -622,6 +612,8 @@ const CABRILLO: [&str; 14] = [
 const SELECTED: &str = "Selected";
 /// The station record member in the current fixtures.
 const STRATEGY_NAME: &str = "selected_strategy_name";
+/// The member that says when a waiting caller is answered with Auto off.
+const ANSWER_CALLERS: &str = "answer_callers";
 
 /// The part shackSettings with every value present and its i-th literals; none is the value of
 /// the first start but where a literal comes round to it.
@@ -669,6 +661,10 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "cabrillo_header":{{{cabrillo}}},
         "working_frequencies":[{{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}},
             {{"operating_mode":"ft4","band":"40m","dial_frequency":7047500}}],
+<<<<<<< HEAD
+=======
+        "hold_tx":true,"{ANSWER_CALLERS}":"always",
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
         "remember_tune_level":true,
@@ -797,6 +793,11 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             frequency(OperatingMode::Ft8, "20m", 14_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
+<<<<<<< HEAD
+=======
+        hold_tx: true,
+        answer_callers: AnswerCallers::Always,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         fox_verification_url: "https://fox.example/otp".into(),
         enable_ap: true,
         decode_depth,
@@ -921,16 +922,16 @@ fn start(directory: &Path) -> Bench {
     Bench::start_on_files(Setup::default(), directory)
 }
 
-/// Every value of the files of `Highlights::json_files(i)` is taken, with these highlights.
+/// Every value of the files of `Lacks::json_files(i)` is taken, where the files read lack this.
 #[track_caller]
-fn assert_files_taken(v: &SettingsValues, i: usize, highlights: Highlights) {
+fn assert_files_taken(v: &SettingsValues, i: usize, lacks: Lacks) {
     assert_eq!(v.unusable_saved, vec![]);
-    let mut shack = highlights.shack_settings(i);
+    let mut shack = lacks.shack_settings(i);
     // contestKeys is no value of settingsPort; `change_every_part` reads it from its file.
     shack.contest_keys = Vec::new();
     assert_eq!(kept_from(v), shack);
 
-    let saved = highlights.strategies();
+    let saved = lacks.strategies();
     let mut expected = builtin_operating_strategies();
     expected[4] = saved[0].clone();
     expected.extend_from_slice(&saved[1..]);
@@ -941,7 +942,7 @@ fn assert_files_taken(v: &SettingsValues, i: usize, highlights: Highlights) {
     assert_eq!(v.wanted_list_revision, 4);
     assert_eq!(v.most_wanted_list_in_use, Some(most_wanted_list()));
 
-    assert_eq!(v.contests, highlights.contests());
+    assert_eq!(v.contests, lacks.contests());
     assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
     assert_eq!(v.country_file_status.version.as_deref(), Some(CTY_VERSION));
     let labels: Vec<&str> = v.audio_endpoints.iter().map(|e| e.label.as_str()).collect();
@@ -951,11 +952,10 @@ fn assert_files_taken(v: &SettingsValues, i: usize, highlights: Highlights) {
 /// The members of the contest selected, present together ('contestMoment').
 const CONTEST_MEMBERS: [&str; 2] = ["selected_contest", "contest_selected_at"];
 
-/// Changes every part of a start over the files of `Highlights::json_files(i)`, taken with these
-/// highlights: each file then holds the members of the form and no other, and the next start takes
-/// them.
-fn change_every_part(mut bench: Bench, directory: &Path, i: usize, highlights: Highlights) {
-    let files = highlights.json_files(i);
+/// Changes every part of a start over files with the values of `json_files(i)` that lack this: each
+/// file then holds the members of the form and no other, and the next start takes them.
+fn change_every_part(mut bench: Bench, directory: &Path, i: usize, lacks: Lacks) {
+    let files = lacks.json_files(i);
     let expected = |file: &str, changes: &[(&str, Json)]| {
         let (_, json) = files.iter().find(|(name, _)| *name == file).unwrap();
         let mut json = json.clone();
@@ -974,7 +974,7 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize, highlights: H
     assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);
-    let own = highlights.strategies();
+    let own = lacks.strategies();
     assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
     assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
 
@@ -1001,7 +1001,7 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize, highlights: H
     assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let file = expected(CONTEST_FILE, &[]);
-    assert_taken(&bench.replace_contests(highlights.contests()));
+    assert_taken(&bench.replace_contests(lacks.contests()));
     assert_eq!(read_json(directory, CONTEST_FILE), file);
 
     assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));

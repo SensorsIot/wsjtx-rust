@@ -135,8 +135,8 @@ StationUI:
 
 BandActivity:
   group: thing
-  is: "The station's list of its WaitingCallers and of the messages last decoded on its band, with
-    their ranks where assigned."
+  is: "The station's list of its WaitingCallers and of the messages last decoded on its band, in the
+    order of the ranking."
   for: "The operator can compare possible QSOs and see the reasons for their order."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
@@ -432,7 +432,8 @@ Ranking:
   group: thing
   is: "The station's assessment of decoded messages as opportunities for a QSO."
   for: "Band Activity and Auto share one order of preference."
-  has: [RankedMessage, RetryPause]
+  limits: "The rules of the ranking say what the order is."
+  has: [RankedMessage, RankingClass, RetryPause]
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"
 
@@ -796,7 +797,7 @@ Fox:
 MostWantedList:
   group: value
   is: "Club Log's ranking of DXCCEntities by demand."
-  for: "The operator can give priority to rare entities."
+  for: "The operator can give priority to rare DXCCEntities."
   source: "amateur radio usage (Club Log)"
 
 CountryFile:
@@ -808,13 +809,13 @@ CountryFile:
 DXCCEntity:
   group: value
   is: "A country or territory counted separately for the DXCC award."
-  for: "The operator can tell whether an entity is new or wanted."
+  for: "The operator can tell whether a country or territory is new or wanted."
   source: "amateur radio usage (the DXCC award)"
 
 WorkedBefore:
   group: value
-  is: "Whether the current callsign's history includes a station, entity, grid or zone under the
-    applicable criteria."
+  is: "Whether the current callsign's history includes a station, DXCCEntity, grid or zone under
+    the applicable criteria."
   for: "Ranking can distinguish new opportunities from prior work."
   limits: "Work under another callsign belongs to another history."
   not: [LoggedLast]
@@ -824,26 +825,33 @@ LoggedLast:
   group: value
   is: "The other station of the latest applicable record in the current CallsignLog, on that
     record's band and OperatingMode."
-  for: "The log, the QSO and ranking refer to the same station."
+  for: "The log and the QSO refer to the same station."
   limits: "Contest selection and the contest's grid rule can affect this identity."
   not: [WorkedBefore, DuplicateQSO]
   source: "ours"
 
 RankedMessage:
   group: value
-  is: "A decoded message with its assessment, including any rank, reason and highlight."
+  is: "A decoded message with its assessment, including its RankingClass, rank, reason and highlight."
   for: "The operator and Auto can refer to the same assessment."
-  limits: "A message can have an assessment without a rank."
+  limits: "A message without a sender has neither a RankingClass nor a rank."
   not: [DecodedMessage]
   source: "ours: WSJT-X colours each decoded line itself"
 
+RankingClass:
+  group: value
+  is: "The class the ranking gives a decoded OtherStation."
+  for: "Auto, the QSO and Band Activity agree what an OtherStation is to the station."
+  limits: "The rules of the ranking say which classes there are and when each holds."
+  not: [HighlightClass]
+  source: "ours"
+
 RetryPause:
   group: value
-  is: "The interval of reduced eligibility after a QSO with a station on a given band and
+  is: "The time for which an OtherStation halted or given up waits on a given band and in a given
     OperatingMode."
   for: "Other stations have a chance before another attempt."
-  limits: "It does not hold back a WaitingCaller, which a station given up or halted does not become by
-    a mere repeat while it lasts."
+  limits: "The rules of the ranking say how long it lasts."
   not: [WorkedBefore]
   source: "ours"
 
@@ -860,7 +868,7 @@ HighlightClass:
   group: value
   is: "A category of messages eligible for a particular highlight."
   for: "The operator can distinguish reasons for highlighting a message."
-  not: [highlight]
+  not: [highlight, RankingClass]
   source: "WSJT-X (Settings > Colors: My Call in message, New DXCC, CQ in message and the
     others); ours: per operating strategy and contest, and the class of a new Multiplier"
 
@@ -872,7 +880,8 @@ OperatorAlert:
 
 ignoreList:
   group: value
-  is: "One station's callsigns and patterns excluded from ranking for the current run."
+  is: "One station's callsigns, patterns and DXCCEntities that the operator ignores for the current
+    run."
   for: "The operator can leave unwanted stations out of Auto's choices."
   not: [wantedList]
   source: "ours"
@@ -880,7 +889,7 @@ ignoreList:
 wantedList:
   group: value
   is: "The shack's shared list of callsigns and patterns of interest to the operator."
-  for: "Ranking can give wanted stations priority."
+  for: "The operator is alerted to the stations he looks for."
   limits: "An exact entry represents one callsign, a pattern can cover many."
   not: [ignoreList, MostWantedList]
   source: "ours"
@@ -1066,6 +1075,15 @@ activityInForce:
     the activity."
   source: "ours"
 
+answerCallers:
+  group: value
+  is: "The operator's setting Answer callers, which says whether a WaitingCaller is answered with
+    Auto off only after a CQ or always."
+  for: "The operator can have those who call him answered without the station calling anybody else."
+  not: [autoOn]
+  also: Answer callers
+  source: "ours"
+
 busyWith:
   group: value
   is: "The callsign of the station the other party is working in a different QSO."
@@ -1076,7 +1094,7 @@ busyWith:
 
 UnansweredCall:
   group: value
-  is: "A transmission to an OtherStation that could have answered it and did not."
+  is: "A transmission to an OtherStation that could have answered it but sent nothing new."
   for: "The QSO and Auto can use the same measure of when to give a station up."
   not: [nothingNew, CallLimit]
   source: "ours"

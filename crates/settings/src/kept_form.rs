@@ -16,18 +16,18 @@ use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, shipped_highlights, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
-    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
-    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    OperatingStrategy, OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind,
+    USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
     WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage,
-    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
+    LoTWStationLocation, OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace,
+    Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// The present FormNumber of the settings' files.
-const FORM_NUMBER: i64 = 9;
+const FORM_NUMBER: i64 = 10;
 /// The FormNumber of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -748,6 +748,11 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
+<<<<<<< HEAD
+=======
+    hold_tx,
+    answer_callers,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fox_verification_url,
     enable_ap,
     decode_depth,
@@ -919,7 +924,6 @@ record!(HighlightEntry {
     background
 });
 record!(RankingKeys {
-    bands,
     skip_worked,
     worked_before_thing,
     worked_before_scope,
@@ -953,8 +957,7 @@ record!(WorkedSince {
     first_date,
     last_date
 });
-record!(OperatingStrategyBands { bands });
-record!(DXCCEntityEntry { kind, value, bands });
+record!(DXCCEntityEntry { kind, value });
 record!(DXCCEntityList { included, excluded });
 record!(USStateFilter { included, excluded });
 record!(CQDirectiveList { included, excluded });
@@ -970,6 +973,7 @@ choice!(Continent {
     Sa
 });
 choice!(OperatingMode { Ft8, Ft4 });
+choice!(AnswerCallers { AfterCq, Always });
 choice!(DecodeDepth { Fast, Normal, Deep });
 choice!(Theme { Day, Dark, Night });
 choice!(WaterfallRows {

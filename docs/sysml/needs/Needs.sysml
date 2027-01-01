@@ -1,11 +1,12 @@
 package WsjtRustNeeds {
     doc /* The operator's needs for the whole shack. These rules apply across its parts, beside the
-           rules of the QSO (WsjtRustQSORules).
+           rules of the QSO (WsjtRustQSORules) and of the ranking (WsjtRustRankingRules).
 
            PTT is on only while a tone is generated.
            A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
            We strictly follow the protocol of the selected mode.
-           Manual operation and Auto differ only where the rules of the QSO say so. */
+           Manual operation and Auto differ only where the rules of the QSO say so.
+           Each band is on its own. With a new band the ranking begins anew. */
     private import ScalarValues::*;
     private import WstxMarks::*;
 
@@ -210,10 +211,10 @@ package WsjtRustNeeds {
 
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
-        doc /* Manual operation MUST be complete without Auto. The operator can choose even an
-             unranked station.
-             The contest or, outside a contest, the station's strategy supplies the ranking and
-             the settings of the rules of the QSO. Nobody who called the shack is forgotten.
+        doc /* Manual operation MUST be complete without Auto. The operator can choose a
+             station of any class ('FR-064').
+             The contest or, outside a contest, the station's strategy supplies the settings of
+             the rules of the QSO. Nobody who called the shack is forgotten.
              After an accepted QSOStart the station carries on message by message. The operator
              sees a QSO left unlogged by a write failure.
              A new record in the current log removes a matching exact wantedList entry if the

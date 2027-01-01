@@ -33,8 +33,8 @@ use wsjt_rust_qso::*;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_receive as rx;
 use wsjt_rust_settings::{
-    builtin_operating_strategies, Contest, OperatingModeProperties, OperatingStrategy,
-    SettingChange,
+    builtin_operating_strategies, AnswerCallers, Contest, OperatingModeProperties,
+    OperatingStrategy, SettingChange, ShackSettings,
 };
 use wsjt_rust_shacklog::ShackLog;
 use wsjt_rust_shacktime as sh;
@@ -90,8 +90,12 @@ pub struct Values {
     pub strategy: OperatingStrategy,
     /// The contest selected; without one the settings say which.
     pub contest: Option<Contest>,
+    /// Not of the real settings, which the courses of a thread share.
+    pub answer_callers: AnswerCallers,
     pub receive_ready: bool,
     pub auto_on: bool,
+    /// emergencyHaltCause is present: from an emergency halt until a QSO or a CQ begins.
+    pub emergency_halted: bool,
     pub own_parity: PeriodParity,
     pub last_transmission_start_ms: Option<i64>,
     pub previous_rr73_ms: Option<i64>,
@@ -149,6 +153,15 @@ impl SettingsSeam for Around {
     fn qso_comment(&self) -> Option<String> {
         self.settings.values(|v| v.qso_comment.clone())
     }
+<<<<<<< HEAD
+=======
+    fn hold_tx(&self) -> bool {
+        self.settings.values(|v| v.hold_tx)
+    }
+    fn answer_callers(&self) -> AnswerCallers {
+        self.values.borrow().answer_callers
+    }
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     fn fox_verification_url(&self) -> String {
         self.settings.values(|v| v.fox_verification_url.clone())
     }
@@ -179,6 +192,9 @@ impl StationSeam for Around {
     }
     fn auto_on(&self) -> bool {
         self.values.borrow().auto_on
+    }
+    fn emergency_halted(&self) -> bool {
+        self.values.borrow().emergency_halted
     }
     fn psk_spots_in_use(&self) -> bool {
         self.values.borrow().heard_by.is_some()
@@ -434,8 +450,10 @@ impl Bench {
                 qso_exchange: None,
                 strategy,
                 contest: None,
+                answer_callers: ShackSettings::ANSWER_CALLERS,
                 receive_ready: true,
                 auto_on: false,
+                emergency_halted: false,
                 own_parity: Odd,
                 last_transmission_start_ms: None,
                 previous_rr73_ms: None,
@@ -552,6 +570,9 @@ impl Bench {
     #[track_caller]
     pub fn only(&mut self, call: impl FnOnce(&mut QSO)) {
         call(&mut self.qso);
+        if self.active() {
+            self.values.borrow_mut().emergency_halted = false;
+        }
         let new: Vec<Call> = self.calls.borrow()[self.handed_on..].to_vec();
         self.handed_on += new.len();
         for call in new {
@@ -625,6 +646,12 @@ impl Bench {
 
     pub fn halt(&mut self) {
         self.tell(|q| q.halt_qso(HaltQSO));
+    }
+
+    /// An emergency halt: the station has its cause before it halts the QSO ('CL-008-20').
+    pub fn emergency_halt(&mut self) {
+        self.values.borrow_mut().emergency_halted = true;
+        self.halt();
     }
 
     /// A CallStation with this message, which the station decoded in the next even period.

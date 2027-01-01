@@ -29,7 +29,7 @@ use crate::storage::{
     KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, NamedDirectory,
 };
 use crate::store::{self, Store};
-use crate::values::{DecodeDepth, RunDirectory, SavedPart, SettingsQuestion};
+use crate::values::{AnswerCallers, DecodeDepth, RunDirectory, SavedPart, SettingsQuestion};
 
 /// The ports, the bound attributes and the PC's means of WsjtRustSettings::ShackSettings, filled
 /// by the entry point.
@@ -142,6 +142,11 @@ impl ShackSettings {
     pub const WANTED_LIST_REVISION: i64 = 0;
     pub const MOST_WANTED_ATTRIBUTION: &str =
         "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org";
+<<<<<<< HEAD
+=======
+    pub const HOLD_TX: bool = false;
+    pub const ANSWER_CALLERS: AnswerCallers = AnswerCallers::AfterCq;
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     pub const FOX_VERIFICATION_URL: &str = "https://www.9dx.cc";
     pub const ENABLE_AP: bool = false;
     pub const DECODE_DEPTH: DecodeDepth = DecodeDepth::Deep;

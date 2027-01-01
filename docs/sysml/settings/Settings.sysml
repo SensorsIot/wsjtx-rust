@@ -227,7 +227,7 @@ package WsjtRustSettings {
                    ('CL-055-03'). */
         }
         attribute wantedList : WantedEntry[0..*] ordered {
-            doc /* Stations the operator wants called first, in order of addition. */
+            doc /* Stations of interest to the operator, in order of addition. */
         }
         attribute shackContinent : Continent[0..1] {
             doc /* The continent the operator sets for the shack; absent until he sets one. */
@@ -241,6 +241,10 @@ package WsjtRustSettings {
             doc /* WSJT-X's default working frequencies at the first start and after a
                    ResetFrequencies ('CL-039-01'): every FT8 and every FT4 row, of every region,
                    the DXpedition rows among them. */
+        }
+        attribute answerCallers : AnswerCallers default AnswerCallers::afterCQ {
+            doc /* The setting of 'FR-063', which the QSO reads for 'CL-010-54'. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
             doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
@@ -418,6 +422,7 @@ package WsjtRustSettings {
         bind settingsPort.contestSelectedAt = contestSelectedAt;
         bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
+        bind settingsPort.answerCallers = answerCallers;
         bind settingsPort.foxVerificationURL = foxVerificationURL;
         bind settingsPort.enableAP = enableAP;
         bind settingsPort.decodeDepth = decodeDepth;
@@ -484,6 +489,9 @@ package WsjtRustSettings {
         out attribute contestSelectedAt : String[0..1];
         out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
+        out attribute answerCallers : AnswerCallers {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         out attribute foxVerificationURL : String;
         out attribute enableAP : Boolean;
         out attribute decodeDepth : DecodeDepth;
@@ -599,7 +607,7 @@ package WsjtRustSettings {
                retainPropagationMode, radio, sliceCount, guiClient, stationUIPlaces,
                stationUIShown, settingsDirectory, pskSpotsRead, pskSpotsBroker,
                receptionReportsSent, shackContinent, cqWords, cabrilloHeader,
-               foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
+               answerCallers, foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
                rememberTuneLevel, keptAudioDrives, keptTuneLevels, keptTxPowers,
                keptCommonAudioDrive, inputAudioEndpoint, outputAudioEndpoint, catPlace,
                flexRadioAddress, flexDiscoveryAddress, flexRegisterPort, udpTargets, tqslPath,
@@ -1098,7 +1106,8 @@ package WsjtRustSettings {
             doc /* The contest's own CQ words, each once as in CQDirectiveList. */
         }
         attribute bands : String[1..*] {
-            doc /* ADIF band names as in OperatingStrategyBands, each once. */
+            doc /* ADIF band names in lower case, each once. */
+            @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
         }
         attribute duplicateQSORule : DuplicateQSORule;
         attribute pointsRule : PointsRule;
@@ -1113,8 +1122,10 @@ package WsjtRustSettings {
                    text, the empty one among them. */
         }
         attribute rankingKeys : RankingKeys {
-            doc /* Of a contest only bands, dxccEntities, states and cqDirectives count; its other
-                   keys are absent and empty. */
+            doc /* A contest has no skipWorked, workedBeforeThing, workedBeforeScope,
+                   workedBeforeBasis, minimumSnrDb, workedSince or treat73AsCQ: they are absent or
+                   empty. */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
@@ -1142,20 +1153,16 @@ package WsjtRustSettings {
     }
 
     attribute def RankingKeys {
-        doc /* The keys ranking ranks by under an operating strategy or a contest. Under an
-               operating strategy skipWorked, workedBeforeScope, workedBeforeBasis, region,
-               minimumSnrDb, workedSince and treat73AsCQ are present. */
-        attribute bands : OperatingStrategyBands[0..1] {
-            doc /* Absent: every band. */
-        }
+        doc /* What an operating strategy or a contest sets for the rules of the ranking
+               (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
+               workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
+               No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
+               workedBeforeBasis; what is worked stands in 'FR-076'. */
         attribute skipWorked : Boolean[0..1] {
-            doc /* true: a station whose callsign is worked on the station's band in the
-                   OperatingMode gets no rank; false: only the LoggedLast station gets none
-                   ('CL-039-02'). For a caller 'CL-039-40' holds. Present under every operating
-                   strategy. A contest has none: it has its DuplicateQSO ('CL-063-04'). */
+            doc /* The operator's setting for stations worked before. */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
-            doc /* Each once; empty: none is asked. */
+            doc /* Each once. */
         }
         attribute workedBeforeScope : WorkedBeforeScope[0..1];
         attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
@@ -1165,12 +1172,11 @@ package WsjtRustSettings {
                    one, empty. */
         }
         attribute minimumSnrDb : Integer[0..1] {
-            doc /* -50 to 49; present under every operating strategy. A contest has none
-                   ('CL-097-02'). */
+            doc /* -50 to 49 ('FR-064'). */
         }
         attribute workedSince : WorkedSince[0..1] {
-            doc /* Which QSOs ranking counts as worked ('CL-010-13'); it says nothing of the
-                   LoggedLast station ('CL-010-51'). */
+            doc /* The dates of 'FR-072' ('CL-010-13'); it says nothing of the LoggedLast station
+                   ('CL-010-51'). */
         }
         attribute treat73AsCQ : Boolean[0..1];
         attribute dxccEntities : DXCCEntityList;
@@ -1182,7 +1188,7 @@ package WsjtRustSettings {
     }
 
     enum def WorkedBeforeThing {
-        doc /* What of a station must not be WorkedBefore: its DXCCEntity, its callsign, the
+        doc /* What of a station can be WorkedBefore: its DXCCEntity, its callsign, the
                first four characters of the grid locator in its message, the zones and the
                continent of its DXCCEntity, the prefix of its callsign. */
         enum dxcc;
@@ -1237,12 +1243,6 @@ package WsjtRustSettings {
         }
     }
 
-    attribute def OperatingStrategyBands {
-        doc /* ADIF 3.1.8 band names in lower case, each once. */
-        @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
-        attribute bands : String[1..*];
-    }
-
     enum def DXCCEntityEntryKind {
         doc /* The entry is the beginning of a callsign, or the name of a DXCCEntity as the
                CountryFile writes it. */
@@ -1256,33 +1256,35 @@ package WsjtRustSettings {
             doc /* A prefix of 1 to 13 characters of A to Z, 0 to 9 and "/", or a name of 1 to 64
                    characters. */
         }
-        attribute bands : OperatingStrategyBands[0..1] {
-            doc /* The bands on which the entry counts; absent for every band. */
-        }
     }
 
     attribute def DXCCEntityList {
-        doc /* The prefixes and DXCCEntities taken and left out. Entries may repeat. */
+        doc /* The prefixes and DXCCEntities included and excluded, for the criterion of 'FR-069'.
+               Entries may repeat. */
         attribute included : DXCCEntityEntry[0..*];
         attribute excluded : DXCCEntityEntry[0..*];
     }
 
     attribute def USStateFilter {
-        doc /* The two-letter codes of the 50 states and DC taken and left out, each once in a
-               list. */
+        doc /* The two-letter codes of the 50 states and DC included and excluded, each once in a
+               list, for the criterion of 'FR-069'. */
         attribute included : String[0..51];
         attribute excluded : String[0..51];
     }
 
     attribute def CQDirectiveList {
-        doc /* The CQ words taken and left out: words of 1 to 8 characters of A to Z and 0 to 9,
-               each once in a list. */
+        doc /* The CQ words included and excluded, for the criterion of 'FR-069': words of 1 to 8
+               characters of A to Z and 0 to 9, each once in a list. */
         attribute included : String[0..*];
         attribute excluded : String[0..*];
     }
 
     enum def QSOValueCriterion {
-        doc /* Ranking applies these criteria in the selected order ('CL-097-03'). */
+        doc /* The criteria of 'FR-069' under their names in the settings. Class is none of them,
+               since no selection sets its place. No rule of the ranking has snrBucket, cq or
+               notWorkedBeforeDXCCEntityBand: "New DXCC on Band" ('FR-069', 'FR-071') is
+               notWorkedBeforeDXCCEntityBandOperatingMode. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;
         enum notWorkedBeforeDXCCEntityBand;
@@ -1306,9 +1308,9 @@ package WsjtRustSettings {
         doc /* What an operating strategy or a contest sets for the rules of the QSO
                (WsjtRustQSORules) and for Auto. leaveMode with its values ('FR-052'),
                leaveWhenWorkingAnother ('FR-053'), the moveEvery values for the change points and
-               cqCalls ('FR-054') are the QSO's ('CL-010-41', 'CL-010-45'); retryMinutes is
-               ranking's ('CL-097-15') and the QSO's ('CL-010-55'); the others are Auto's, which
-               also uses the moveEvery values ('FR-059', 'CL-097-05').
+               cqCalls ('FR-054') are the QSO's ('CL-010-41', 'CL-010-45'); no rule uses
+               retryMinutes; the others are Auto's, which also uses the moveEvery values ('FR-059',
+               'CL-097-05').
                Of leaveCalls and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
@@ -1337,7 +1339,8 @@ package WsjtRustSettings {
             doc /* 1 to 20. */
         }
         attribute retryMinutes : Integer {
-            doc /* 1 to 120. */
+            doc /* 1 to 120: the minutes set for a RetryPause. No rule uses them; its length stands
+                   in 'FR-064'. */
         }
         attribute cqQuietPeriods : Integer {
             doc /* 0 to 40. */
@@ -1405,10 +1408,11 @@ package WsjtRustSettings {
     }
 
     attribute def BuiltinOperatingStrategies {
-        doc /* The built-ins in order are Default, DXCC all, New DXCC on band, New DXCC, Casual
-               and POTA/SOTA. AutoKeys::leaveWhenWorkingAnother ships true in Default and false in
-               every other built-in and every contest. The shared highlight defaults also apply to a
-               strategy read without highlights. */
+        doc /* The built-ins are those of 'FR-073' in its order, Default first.
+               AutoKeys::leaveWhenWorkingAnother ships true in Default and false in every other
+               built-in and every contest. The shared highlight defaults also apply to a strategy
+               read without highlights. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
         attribute defaultName : String = "Default";
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();
@@ -1920,6 +1924,17 @@ package WsjtRustSettings {
         attribute hasHound redefines OperatingModeProperties::hasHound = false;
         attribute thanksWithNextMessage
             redefines OperatingModeProperties::thanksWithNextMessage = true;
+    }
+
+    enum def AnswerCallers {
+        doc /* The values of the setting Answer callers ('FR-063'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum afterCQ {
+            doc /* "After a CQ". */
+        }
+        enum always {
+            doc /* "Always". */
+        }
     }
 
     enum def DecodeDepth {

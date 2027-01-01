@@ -47,6 +47,11 @@ impl Store {
             contest_selected_at: None,
             selection_end: None,
             working_frequencies: defaults::working_frequencies(),
+<<<<<<< HEAD
+=======
+            hold_tx: ShackSettings::HOLD_TX,
+            answer_callers: ShackSettings::ANSWER_CALLERS,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
             fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.to_owned(),
             enable_ap: ShackSettings::ENABLE_AP,
             decode_depth: ShackSettings::DECODE_DEPTH,
@@ -238,6 +243,11 @@ impl Store {
             cq_words: v.cq_words,
             cabrillo_header: v.cabrillo_header,
             working_frequencies: v.working_frequencies,
+<<<<<<< HEAD
+=======
+            hold_tx: v.hold_tx,
+            answer_callers: v.answer_callers,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
             fox_verification_url: v.fox_verification_url,
             enable_ap: v.enable_ap,
             decode_depth: v.decode_depth,
@@ -297,6 +307,11 @@ impl Store {
         v.cq_words = k.cq_words;
         v.cabrillo_header = k.cabrillo_header;
         v.working_frequencies = k.working_frequencies;
+<<<<<<< HEAD
+=======
+        v.hold_tx = k.hold_tx;
+        v.answer_callers = k.answer_callers;
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         v.fox_verification_url = k.fox_verification_url;
         v.enable_ap = k.enable_ap;
         v.decode_depth = k.decode_depth;

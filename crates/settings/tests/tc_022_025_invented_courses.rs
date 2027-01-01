@@ -196,6 +196,11 @@ settings! {
         ReceptionReportsSent reception_reports_sent,
         ShackContinent shack_continent,
         CqWords cq_words,
+<<<<<<< HEAD
+=======
+        HoldTx hold_tx,
+        AnswerCallers answer_callers,
+>>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         FoxVerificationUrl fox_verification_url,
         EnableAp enable_ap,
         DecodeDepth decode_depth,
@@ -540,6 +545,11 @@ fn other_kinds() -> Vec<Kind> {
             [vec![s("dx")], vec![s("DX"), s("DX")]],
         ),
         kind(
+            C::AnswerCallers,
+            [AnswerCallers::AfterCq, AnswerCallers::Always],
+            [],
+        ),
+        kind(
             C::FoxVerificationUrl,
             ["https://www.9dx.cc", "http://fox.example"].map(s),
             ["ftp://fox.example", ""].map(s),
@@ -687,15 +697,11 @@ const FORMS: usize = 4;
 /// A strategy of the operator's own with one of its contents.
 fn strategy(name: &str, form: usize) -> OperatingStrategy {
     let mut strategy = own_strategy(name);
-    let bands = |bands: &[&str]| OperatingStrategyBands {
-        bands: bands.iter().map(|band| s(band)).collect(),
-    };
     let (ranking, auto) = (&mut strategy.ranking_keys, &mut strategy.auto_keys);
     match form {
         0 => {}
         1 => {
             strategy.operator_alert_sound = Some(OperatorAlertSound::Bell);
-            ranking.bands = Some(bands(&["20m", "40m"]));
             ranking.skip_worked = Some(false);
             ranking.worked_before_thing = vec![WorkedBeforeThing::GridKey, WorkedBeforeThing::Dxcc];
             ranking.worked_before_scope = Some(WorkedBeforeScope::Ever);
@@ -715,12 +721,10 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
             ranking.dxcc_entities.included = vec![DXCCEntityEntry {
                 kind: DXCCEntityEntryKind::Prefix,
                 value: s("HB"),
-                bands: Some(bands(&["20m"])),
             }];
             ranking.dxcc_entities.excluded = vec![DXCCEntityEntry {
                 kind: DXCCEntityEntryKind::DxccEntity,
                 value: s("Sicily"),
-                bands: None,
             }];
             ranking.states.included = vec![s("CA")];
             ranking.states.excluded = vec![s("NY")];
