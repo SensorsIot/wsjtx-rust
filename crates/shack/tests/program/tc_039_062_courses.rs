@@ -491,10 +491,7 @@ pub fn leaves_who_works_another(course: &Course) {
 /// The page shows this many calls left before the station called is given up.
 #[track_caller]
 fn calls_left(course: &Course, remaining: i64) {
-    let left = LeaveCount {
-        remaining,
-        staying: false,
-    };
+    let left = LeaveCount { remaining };
     assert_eq!(
         course
             .program

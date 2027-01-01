@@ -90,8 +90,7 @@ pub struct QSO {
     /// The period of the last list taken. Ranking gives its list again when what it ranks by
     /// changes.
     last_list_ms: Option<i64>,
-    /// The newest lists given, the newest last: a CallStation finds in them the RankedMessage it was
-    /// given for, and whom its station works.
+    /// The newest lists given, the newest last: a CallStation finds in them whom its station works.
     ranked: VecDeque<RankedList>,
     fox: FoxChecks,
     /// messageToSend, endPending and otherCallsign as transmit has them.
@@ -311,7 +310,7 @@ impl QSO {
             // answer.
             if Some(active.step) != step_before {
                 if let Some(counts) = &mut active.counts {
-                    counts.answered();
+                    counts.step_changed();
                 }
                 active.step_changed_at(message.period_start_ms);
             }
@@ -546,7 +545,6 @@ impl QSO {
         let is_hound = self.activity == Activity::Hound;
         let (keys, period_ms) = (self.keys(), self.period_ms());
         let of_his_parity = self.parity_of(start_ms) != self.seams.station.own_parity();
-        let in_contest = matches!(self.selection, Selection::Contest(_));
         let Some(other_callsign) = self.other_callsign().map(str::to_string) else {
             return;
         };
@@ -569,7 +567,6 @@ impl QSO {
             message_to_send: &message_to_send,
             qso_stage: active.stage(),
             psk_case,
-            in_contest,
         };
         let Some(counts) = &mut active.counts else {
             return;
@@ -1041,8 +1038,6 @@ impl QSO {
         let mut counts = Counts::at_call(
             message.period_start_ms,
             stations_worked,
-            said.is_some(),
-            self.ranked_message(message),
             active.text_or_withheld().map(ToSend::of),
         );
         let left = self.stations.take_counts(callsign).filter(|left| {
@@ -1081,16 +1076,6 @@ impl QSO {
             self.ranked.pop_front();
         }
         self.ranked.push_back(list.clone());
-    }
-
-    /// The RankedMessage of a decoded message in the lists kept.
-    fn ranked_message(&self, message: &DecodedMessage) -> Option<RankedMessage> {
-        let list = self
-            .ranked
-            .iter()
-            .find(|list| list.period_decoded.period_start_ms == message.period_start_ms)?;
-        let is_same = |ranked: &&RankedMessage| is_of(ranked, message);
-        list.ranked_messages.iter().find(is_same).cloned()
     }
 
     /// The decoded message of a RankedMessage, as the band picture gave it to the QSO.

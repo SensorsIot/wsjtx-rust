@@ -408,10 +408,8 @@ package WsjtRustQSO {
     }
 
     attribute def LeaveCount {
-        doc /* What remains by 'CL-010-46', in UnansweredCalls or in change points, and whether
-               the station stays. */
+        doc /* What remains by 'CL-010-46', in UnansweredCalls or in change points. */
         attribute remaining : Integer;
-        attribute staying : Boolean;
     }
 
     port def MessageToSendPort {

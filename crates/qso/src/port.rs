@@ -172,7 +172,6 @@ pub enum LogHandover {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LeaveCount {
     pub remaining: i64,
-    pub staying: bool,
 }
 
 /// WsjtRustBandPicture::Message: a message of the station as it goes on the air.
