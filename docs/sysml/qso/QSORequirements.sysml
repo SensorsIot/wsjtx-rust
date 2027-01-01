@@ -276,13 +276,13 @@ package WsjtRustQSORequirements {
         doc /* Outside the Hound, the QSO MUST give up its station at the CallLimit ('FR-052').
              With LeaveMode calls the CallLimit is reached at leaveCalls UnansweredCalls even if he
              hears the shack.
-             With contest each moveEvery interval of UnansweredCalls gives a change point, and
-             with zero every UnansweredCall gives one. The CallLimit is reached at the first
-             change point after txChanges, even if the Tx offset did not move, also when it falls
-             into the stay.
-             With contest alone a station can stay, and only the giving up at the CallLimit waits
-             for it. He stays while he is decoded in the period judged, hears the shack, has yet to
-             answer, and no other ranked station precedes him.
+             With LeaveMode contest each moveEvery interval of UnansweredCalls gives a change
+             point, and with zero every UnansweredCall gives one. The CallLimit is reached at the
+             first change point after txChanges, even if the Tx offset did not move, also when it
+             falls into the stay.
+             With LeaveMode contest alone a station can stay, and only the giving up at the
+             CallLimit waits for it. He stays while he is decoded in the period judged, hears the
+             shack, has yet to answer, and no other ranked station precedes him.
              At the list of each period of his that directly follows a transmission of the shack to
              him, he is given up where, with that period counted ('CL-010-44'), the counts stand at
              or past the CallLimit of the SelectionInForce at that list and he does not stay, even
@@ -294,9 +294,9 @@ package WsjtRustQSORequirements {
              stay nor the CallLimit delays it. Where the CallLimit is reached at the same list,
              the reason is worksAnother. The CallLimit holds beside it unchanged.
              The CallLimit holds in the same way, but without the stay, for a station that repeats
-             after his ValidQSO. He is given up in the period judged, before ranking gives its
-             list. This ends no QSO, his record stays, and neither left nor QSOFinished gives
-             anything for it.
+             after his ValidQSO. He is given up when his period is judged, by the SelectionInForce
+             then, before ranking gives its list. This ends no QSO, his record stays, and neither
+             left nor QSOFinished gives anything for it.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
