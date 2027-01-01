@@ -214,7 +214,8 @@ package WsjtRustRanking {
     enum def NotWorkedBeforeFlag {
         doc /* What of a station a flag names as not WorkedBefore: its callsign, the gridSquare in
                its message, its DXCCEntity, and the continent and zones of that. Each stands for
-               ever and, with the ending Band, for the band in any OperatingMode ('CL-055-02'). */
+               any band and OperatingMode and, with the ending Band, for the band in any
+               OperatingMode ('CL-055-02'). */
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum notWorkedBeforeGrid;

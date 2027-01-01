@@ -1138,8 +1138,7 @@ package WsjtRustSettings {
                (WsjtRustRankingRules). Under an operating strategy region, minimumSnrDb,
                workedSince and treat73AsCQ are present. */
         attribute region : RegionKind[0..1] {
-            doc /* What the criterion Region of 'FR-069' puts first; without it the criterion finds
-                   all equal. */
+            doc /* What the criterion Region of 'FR-069' puts first. */
         }
         attribute regionContinents : Continent[0..7] {
             doc /* With region selected one at least, each once; with another region, or without
@@ -1162,8 +1161,8 @@ package WsjtRustSettings {
     }
 
     enum def RegionKind {
-        doc /* Every station, so that all are equal; a station of another continent than the
-               station's; a station of a continent listed. */
+        doc /* Every station; a station of another continent than the station's; a station of
+               a continent listed. */
         enum 'all';
         enum dx;
         enum selected;
@@ -1206,21 +1205,20 @@ package WsjtRustSettings {
 
     attribute def DXCCEntityList {
         doc /* The prefixes and DXCCEntities the criterion DXCC entities of 'FR-069' puts first.
-               Entries may repeat. Empty selects nothing, and the criterion finds all equal. */
+               Entries may repeat. */
         attribute included : DXCCEntityEntry[0..*];
     }
 
     attribute def USStateList {
         doc /* The states the criterion States of 'FR-069' puts first: two-letter codes of the 50
-               states and DC, each once. Empty selects nothing, and the criterion finds all equal.
-               */
+               states and DC, each once. */
         attribute included : String[0..51];
     }
 
     attribute def CQDirectiveList {
         doc /* The CQ words the criterion CQ directives of 'FR-069' puts first: words of 1 to 8
                characters of A to Z and 0 to 9, each once. The selection accepts them too
-               ('CL-039-39'). Empty selects nothing, and the criterion finds all equal. */
+               ('CL-039-39'). */
         attribute included : String[0..*];
     }
 

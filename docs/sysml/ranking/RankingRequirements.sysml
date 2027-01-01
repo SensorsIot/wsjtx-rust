@@ -42,10 +42,8 @@ package WsjtRustRankingRequirements {
              (rankingClass, why). The reason may be empty for a candidate alone.
              A contest has no treat73AsCQ; under it ranking takes "Treat 73 as CQ" as on.
              Outside the Hound the shack cannot call the sender of a DXpedition message nor one
-             whose callsign the QSO cannot call under the activity in force. Nor can it call a
-             sender whose text is no callsign: shorter than three characters, without a letter or
-             without a digit. Each of these is of class 7. The station's own message has no
-             class. */
+             whose callsign the QSO cannot call under the activity in force. The station's own
+             message has no class. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-042-09' { in :>> ranking = ranking; }
@@ -78,8 +76,9 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST sort the RankedMessages by 'FR-066', under an operating strategy and a
              contest alike, with the criteria of the selection's RankingKeys::order behind the
-             class. The lower messageNumber decides a tie. Messages without a class follow last, in
-             decoding order. */
+             class. A criterion whose setting selects nothing finds all equal. The lower
+             messageNumber decides a tie. Messages without a class follow last, in decoding
+             order. */
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-039-10' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::built; }
