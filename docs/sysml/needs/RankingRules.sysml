@@ -63,7 +63,7 @@ package WsjtRustRankingRules {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    requirement <'FR-066'>'Ranking: the order of the OtherStations' {
+    requirement <'FR-066'> 'Ranking: the order of the OtherStations' {
         subject shack : WsjtRustShack::Shack;
         doc /* The OtherStations MUST be sorted by the criteria of the selected OperatingStrategy or
              Contest, from top to bottom. */
