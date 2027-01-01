@@ -145,6 +145,15 @@ pub enum DecodeDepth {
     Deep,
 }
 
+/// When a waiting caller is answered with Auto off ('FR-063').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnswerCallers {
+    /// "After a CQ".
+    AfterCq,
+    /// "Always".
+    Always,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WantedEntry {
     pub pattern: String,

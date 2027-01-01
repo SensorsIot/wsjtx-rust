@@ -58,7 +58,7 @@ package WsjtRustQSORules {
         require WsjtRustAutoRequirements::'CL-039-36' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-046'> 'Who is called: the top-ranked OtherStation' {
@@ -225,6 +225,6 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* "Answer callers" MUST be set to "After a CQ" (default) or "Always". */
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 }

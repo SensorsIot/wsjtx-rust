@@ -6,8 +6,8 @@
 //! the kept AudioDrives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
-//! every" settings, form-9 the present form. All hold the values of `json_files(0)`, a value for each
-//! a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
+//! every" settings, form-9 without "Answer callers", form-10 the present form. All hold the values of
+//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
 //! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
 //! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
 //! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
@@ -69,7 +69,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+const EARLIER_FORMS: [i64; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 /// The forms without the setting to leave a station that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
@@ -86,11 +86,15 @@ const FORMS_OF_ONE_LOCATION: [i64; 2] = [1, 2];
 /// Highlights first appear in the form-5 fixtures.
 const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 5;
 
-/// Whose highlights the settings have after reading the set of this form.
-fn highlights_of(form: i64) -> Highlights {
-    match form < FIRST_FORM_WITH_HIGHLIGHTS {
-        true => Highlights::Shipped,
-        false => Highlights::Held,
+/// The first form that says when a waiting caller is answered with Auto off.
+const FIRST_FORM_WITH_ANSWER_CALLERS: i64 = 10;
+
+/// What the set of this form lacks.
+fn lacks_of(form: i64) -> Lacks {
+    match form {
+        ..FIRST_FORM_WITH_HIGHLIGHTS => Lacks::AnswerCallersAndHighlights,
+        FIRST_FORM_WITH_ANSWER_CALLERS.. => Lacks::Nothing,
+        _ => Lacks::AnswerCallers,
     }
 }
 
@@ -222,7 +226,7 @@ impl Set {
     fn assert_taken_whole(&self, bench: &Bench) {
         let v = bench.values();
         assert_eq!(v.settings_directory, Some(text_of(&self.settings)));
-        assert_files_taken(&v, 0, highlights_of(self.form));
+        assert_files_taken(&v, 0, lacks_of(self.form));
     }
 
     /// The name of the n-th copy of a file of the set.
@@ -321,12 +325,12 @@ fn giving_up_by_time_in_a_strategy_contest_keys_and_a_contest_becomes_ten_calls_
     let former = contests().1.swap_remove(0).auto_keys;
     let taken = std::mem::replace(&mut v.contests[0].auto_keys, former);
     assert_eq!(taken, by_ten_calls(&former), "the contest");
-    assert_files_taken(&v, 0, Highlights::Held);
+    assert_files_taken(&v, 0, lacks_of(set.form));
     assert_eq!(set.files(), files, "reading writes nothing");
 
     // contestKeys is no value of settingsPort: the next change writes them.
     assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
-    let [(_, mut expected), ..] = Highlights::Held.json_files(0);
+    let [(_, mut expected), ..] = lacks_of(set.form).json_files(0);
     *expected.at(&["hold_tx"]) = Json::Bool(false);
     *expected.at(&["revision"]) = Json::Number("42".into());
     let Json::Array(kept) = expected.at(&["contest_keys"]) else {
@@ -519,7 +523,7 @@ fn first_change_of_each_file_leaves_its_copy_beside_it_and_writes_the_present_fo
         let originals = set.files();
         // Each file then holds the members of the present form and no other, with the change and
         // the other values.
-        change_every_part(set.start(), &set.settings, 0, highlights_of(form));
+        change_every_part(set.start(), &set.settings, 0, lacks_of(form));
         let copies_of = |files: &Files| {
             let json = files.iter().filter(|(file, _)| file != COUNTRY_FILE);
             let mut copies: Files = json
@@ -966,7 +970,7 @@ fn assert_passed_over_beside_its_own(form: i64) {
 fn assert_never_kept_without_its_own(form: i64) {
     for setting in renamed_settings() {
         let [own, strange] = setting.names(form);
-        let mut expected = highlights_of(form).shack_settings(0);
+        let mut expected = lacks_of(form).shack_settings(0);
         // contestKeys is no value of settingsPort.
         expected.contest_keys = Vec::new();
         (setting.never_kept)(&mut expected);
@@ -1065,7 +1069,7 @@ fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_th
             let v = bench.values();
             assert_eq!(v.unusable_saved, vec![], "{row}");
             assert_eq!(v.psk_spots_read, is_on, "{row}: the one switch");
-            let mut expected = highlights_of(form).shack_settings(0);
+            let mut expected = lacks_of(form).shack_settings(0);
             expected.psk_spots_read = is_on;
             // contestKeys is no value of settingsPort; the file written below shows them.
             expected.contest_keys = Vec::new();
@@ -1077,7 +1081,7 @@ fn spots_are_on_only_where_both_former_switches_were_and_the_second_goes_with_th
             assert_eq!(set.files(), files, "{row}: reading writes nothing");
 
             assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
-            let [(file, mut expected), ..] = highlights_of(form).json_files(0);
+            let [(file, mut expected), ..] = lacks_of(form).json_files(0);
             assert_eq!(file, SHACK_SETTINGS);
             *expected.at(&["psk_spots_read"]) = Json::Bool(is_on);
             *expected.at(&["hold_tx"]) = Json::Bool(false);
@@ -1124,7 +1128,7 @@ fn highlights_in_a_form_without_them_are_passed_over_whatever_their_value_and_go
         assert_eq!(set.files(), files, "reading writes nothing");
         // Each file then holds the shipped ones of each object's kind, contestKeys too, which
         // are no value of settingsPort, and no other member highlights.
-        change_every_part(bench, &set.settings, 0, highlights_of(form));
+        change_every_part(bench, &set.settings, 0, lacks_of(form));
     }
 }
 
@@ -1176,7 +1180,7 @@ fn assert_taken_with_the_name(set: &Set, name: &str, row: &str) {
     let first = &mut v.station_records[0].selected_strategy_name;
     let taken = std::mem::replace(first, SELECTED.into());
     assert_eq!(taken, name, "{row}");
-    assert_files_taken(&v, 0, highlights_of(set.form));
+    assert_files_taken(&v, 0, lacks_of(set.form));
 
     assert_taken(&set.change(&mut bench, SHACK_SETTINGS, 4));
     let mut written = read_json(&set.settings, SHACK_SETTINGS);

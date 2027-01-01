@@ -13,7 +13,7 @@ use wsjt_rust_qso::{
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{
-    Activity, Contest, OperatingMode, OperatingModeProperties, OperatingStrategy,
+    Activity, AnswerCallers, Contest, OperatingMode, OperatingModeProperties, OperatingStrategy,
     SettingsCollection, SettingsConnection, SettingsRequest, StationLetter, StationRecord,
     UpdateEntry,
 };
@@ -746,6 +746,10 @@ impl wsjt_rust_qso::SettingsSeam for Ends {
         self.0.settings(|settings| settings.values.hold_tx)
     }
 
+    fn answer_callers(&self) -> AnswerCallers {
+        self.0.settings(|settings| settings.values.answer_callers)
+    }
+
     fn fox_verification_url(&self) -> String {
         self.0
             .settings(|settings| settings.values.fox_verification_url.clone())
@@ -785,6 +789,10 @@ impl wsjt_rust_qso::StationSeam for Ends {
 
     fn auto_on(&self) -> bool {
         self.0.own(|own| own.auto_on)
+    }
+
+    fn emergency_halted(&self) -> bool {
+        self.0.own(|own| own.emergency_halted)
     }
 
     fn psk_spots_in_use(&self) -> bool {
@@ -967,7 +975,9 @@ impl wsjt_rust_qso::JournalSeam for Ends {
     }
 
     fn cq_answered(&mut self, cq_answered: CQAnswered) {
-        self.0.note(journal::cq_answered(&cq_answered));
+        let answer_callers = self.0.settings(|settings| settings.values.answer_callers);
+        self.0
+            .note(journal::cq_answered(&cq_answered, answer_callers));
     }
 }
 
