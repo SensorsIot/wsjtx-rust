@@ -12,7 +12,7 @@ package WsjtRustManualSelectorRequirements {
     }
 
     verification <'TC-010-030'>
-    'Without a CQ by hand only a double-click starts, a free-text 73 counts, FT8 and FT4 are alike'
+    'With "After a CQ" and no CQ by hand only a double-click starts, a free-text 73 counts, FT8 and FT4 are alike'
     {
         subject station : WsjtRustShack::OwnStation;
         @ForRegressionTests;
