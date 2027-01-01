@@ -15,7 +15,6 @@ package WsjtRustRanking {
     private import WsjtRustQSO::WaitingCaller;
     private import WsjtRustQSO::Leaving;
     private import WsjtRustShackLog::WorkedBeforePort;
-    private import WsjtRustShackLog::StationLoggedLast;
 
     part def Ranking {
         @ImplementedIn {
@@ -50,15 +49,10 @@ package WsjtRustRanking {
         attribute left : Leaving[0..1] {
             doc /* The QSO gives the station given up or halted last and the reason, which decides
                    whether a RetryPause starts ('CL-097-15'). */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
             doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
-            @BuildStatus { build = BuildProgress::built; }
-        }
-        attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The shack log's value, as the QSO receives it ('CL-010-51'). No rule of the
-                   ranking uses it. */
             @BuildStatus { build = BuildProgress::built; }
         }
 
@@ -130,19 +124,19 @@ package WsjtRustRanking {
         attribute rankingClass : Integer[0..1] {
             doc /* The RankingClass of its OtherStation by 'FR-064'; absent without a sender and for
                    the station's own message. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute rank : Integer[0..1] {
             doc /* The place in the order of 'FR-066', from 0; absent without a class and in an
                    individual message. */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute resultKind : RankingResultKind[0..1] {
             doc /* The kind of a message Auto may call ('FR-046'); absent for any other. */
         }
         attribute grey : Boolean {
             doc /* Whether 'FR-067' shows it in grey ('CL-055-07'). */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute why : String[0..1] {
             doc /* The reason that decided the class ('CL-097-02'). */
@@ -218,8 +212,9 @@ package WsjtRustRanking {
     }
 
     enum def NotWorkedBeforeFlag {
-        doc /* The WorkedBeforeThings of a station that a flag can name as not WorkedBefore, each
-               ever and, with the ending Band, on the band ('CL-055-02'). */
+        doc /* What of a station a flag names as not WorkedBefore: its callsign, the gridSquare in
+               its message, its DXCCEntity, and the continent and zones of that. Each stands for
+               ever and, with the ending Band, for the band in any OperatingMode ('CL-055-02'). */
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum notWorkedBeforeGrid;

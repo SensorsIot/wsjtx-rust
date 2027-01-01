@@ -75,7 +75,7 @@ package WsjtRustQSORequirements {
              band or OperatingMode. After it only a message he sends from then on can make him
              wait. */
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-02'> 'How the QSO reads a station\'s messages and answers them' {
@@ -314,7 +314,7 @@ package WsjtRustQSORequirements {
              ('CL-010-45'). leaveCount follows a change of the SelectionInForce at once.
              After giving up, and after HaltQSO has ended a QSO with a station, left names the
              station and the reason until the next accepted start. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {

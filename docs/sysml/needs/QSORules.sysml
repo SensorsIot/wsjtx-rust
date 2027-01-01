@@ -68,7 +68,7 @@ package WsjtRustQSORules {
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-047'> 'Who is called: CQ when nobody is in the classes 0 to 2' {
@@ -77,7 +77,7 @@ package WsjtRustQSORules {
              (cqWhenIdle) is on and the band counts for the Contest. */
         require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-048'> 'What is sent: the answer to the last message' {

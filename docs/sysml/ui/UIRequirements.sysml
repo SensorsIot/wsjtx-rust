@@ -120,7 +120,7 @@ package WsjtRustUIRequirements {
              code. The operator can distinguish listening from a complete or partial attempt
              with no decodes. */
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-49'>

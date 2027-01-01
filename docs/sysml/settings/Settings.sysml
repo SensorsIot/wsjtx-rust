@@ -1104,10 +1104,9 @@ package WsjtRustSettings {
                    text, the empty one among them. */
         }
         attribute rankingKeys : RankingKeys {
-            doc /* A contest has no skipWorked, workedBeforeThing, workedBeforeScope,
-                   workedBeforeBasis, minimumSnrDb, workedSince or treat73AsCQ: they are absent or
-                   empty. */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            doc /* A contest has no minimumSnrDb, workedSince or treat73AsCQ: they are absent. It
+                   can have a region with its regionContinents. */
+            @BuildStatus { build = BuildProgress::built; }
         }
         attribute autoKeys : AutoKeys;
         attribute operatorAlertSound : OperatorAlertSound[0..1];
@@ -1136,19 +1135,12 @@ package WsjtRustSettings {
 
     attribute def RankingKeys {
         doc /* What an operating strategy or a contest sets for the rules of the ranking
-               (WsjtRustRankingRules). Under an operating strategy skipWorked, workedBeforeScope,
-               workedBeforeBasis, region, minimumSnrDb, workedSince and treat73AsCQ are present.
-               No rule of the ranking uses skipWorked, workedBeforeThing, workedBeforeScope or
-               workedBeforeBasis; what is worked stands in 'FR-076'. */
-        attribute skipWorked : Boolean[0..1] {
-            doc /* The operator's setting for stations worked before. */
+               (WsjtRustRankingRules). Under an operating strategy region, minimumSnrDb,
+               workedSince and treat73AsCQ are present. */
+        attribute region : RegionKind[0..1] {
+            doc /* What the criterion Region of 'FR-069' puts first; without it the criterion finds
+                   all equal. */
         }
-        attribute workedBeforeThing : WorkedBeforeThing[0..7] {
-            doc /* Each once. */
-        }
-        attribute workedBeforeScope : WorkedBeforeScope[0..1];
-        attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
-        attribute region : RegionKind[0..1];
         attribute regionContinents : Continent[0..7] {
             doc /* With region selected one at least, each once; with another region, or without
                    one, empty. */
@@ -1162,44 +1154,16 @@ package WsjtRustSettings {
         }
         attribute treat73AsCQ : Boolean[0..1];
         attribute dxccEntities : DXCCEntityList;
-        attribute states : USStateFilter;
+        attribute states : USStateList;
         attribute cqDirectives : CQDirectiveList;
         attribute order : QSOValueCriterion[0..*] ordered {
             doc /* Each criterion once, in order of precedence. */
         }
     }
 
-    enum def WorkedBeforeThing {
-        doc /* What of a station can be WorkedBefore: its DXCCEntity, its callsign, the
-               first four characters of the grid locator in its message, the zones and the
-               continent of its DXCCEntity, the prefix of its callsign. */
-        enum dxcc;
-        enum callsignKey;
-        enum gridKey;
-        enum cqZone;
-        enum ituZone;
-        enum continent;
-        enum prefix;
-    }
-
-    enum def WorkedBeforeScope {
-        doc /* Where a QSO counts: in any QSO, on the station's band in any OperatingMode, on
-               that band in the OperatingMode. */
-        enum ever;
-        enum thisBand;
-        enum bandOperatingMode;
-    }
-
-    enum def WorkedBeforeBasis {
-        doc /* notWorked: no QSO has the thing in the scope. notConfirmed: none has it, or none
-               of them is confirmed. */
-        enum notWorked;
-        enum notConfirmed;
-    }
-
     enum def RegionKind {
-        doc /* Every station; a station of another continent than the station's; a station of
-               a continent listed. */
+        doc /* Every station, so that all are equal; a station of another continent than the
+               station's; a station of a continent listed. */
         enum 'all';
         enum dx;
         enum selected;
@@ -1241,32 +1205,31 @@ package WsjtRustSettings {
     }
 
     attribute def DXCCEntityList {
-        doc /* The prefixes and DXCCEntities included and excluded, for the criterion of 'FR-069'.
-               Entries may repeat. */
+        doc /* The prefixes and DXCCEntities the criterion DXCC entities of 'FR-069' puts first.
+               Entries may repeat. Empty selects nothing, and the criterion finds all equal. */
         attribute included : DXCCEntityEntry[0..*];
-        attribute excluded : DXCCEntityEntry[0..*];
     }
 
-    attribute def USStateFilter {
-        doc /* The two-letter codes of the 50 states and DC included and excluded, each once in a
-               list, for the criterion of 'FR-069'. */
+    attribute def USStateList {
+        doc /* The states the criterion States of 'FR-069' puts first: two-letter codes of the 50
+               states and DC, each once. Empty selects nothing, and the criterion finds all equal.
+               */
         attribute included : String[0..51];
-        attribute excluded : String[0..51];
     }
 
     attribute def CQDirectiveList {
-        doc /* The CQ words included and excluded, for the criterion of 'FR-069': words of 1 to 8
-               characters of A to Z and 0 to 9, each once in a list. */
+        doc /* The CQ words the criterion CQ directives of 'FR-069' puts first: words of 1 to 8
+               characters of A to Z and 0 to 9, each once. The selection accepts them too
+               ('CL-039-39'). Empty selects nothing, and the criterion finds all equal. */
         attribute included : String[0..*];
-        attribute excluded : String[0..*];
     }
 
     enum def QSOValueCriterion {
         doc /* The criteria of 'FR-069' under their names in the settings. Class is none of them,
                since no selection sets its place. An ending Band is "on Band" by 'FR-071'. Grid
-               stands for the gridSquare, GridField for the gridField. No rule of the ranking has
-               snrBucket or cq. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+               stands for the gridSquare, GridField for the gridField. cqDirectives, dxccEntities,
+               states and region read the RankingKeys of their names. */
+        @BuildStatus { build = BuildProgress::built; }
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;
         enum notWorkedBeforeDXCCEntityBand;
@@ -1286,22 +1249,23 @@ package WsjtRustSettings {
         enum notWorkedBeforePrefixBand;
         enum notWorkedBeforeUSState;
         enum notWorkedBeforeUSStateBand;
-        enum snrBucket;
+        enum cqDirectives;
+        enum dxccEntities;
+        enum states;
+        enum region;
         enum snr;
         enum distance;
         enum distanceSteps3000Km;
         enum distanceSteps500Km;
         enum hearsUs;
-        enum cq;
     }
 
     attribute def AutoKeys {
         doc /* What an operating strategy or a contest sets for the rules of the QSO
                (WsjtRustQSORules) and for Auto. leaveMode with its values ('FR-052'),
                leaveWhenWorkingAnother ('FR-053'), the moveEvery values for the change points and
-               cqCalls ('FR-054') are the QSO's ('CL-010-41', 'CL-010-45'); no rule uses
-               retryMinutes; the others are Auto's, which also uses the moveEvery values ('FR-059',
-               'CL-097-05').
+               cqCalls ('FR-054') are the QSO's ('CL-010-41', 'CL-010-45'); the others are Auto's,
+               which also uses the moveEvery values ('FR-059', 'CL-097-05').
                Of leaveCalls and txChanges only the one of its leaveMode is present. */
         attribute leaveMode : LeaveMode;
         attribute leaveCalls : Integer[0..1] {
@@ -1328,10 +1292,6 @@ package WsjtRustSettings {
         attribute cqWhenIdle : Boolean;
         attribute cqWaitPeriods : Integer {
             doc /* 1 to 20. */
-        }
-        attribute retryMinutes : Integer {
-            doc /* 1 to 120: the minutes set for a RetryPause. No rule uses them; its length stands
-                   in 'FR-064'. */
         }
         attribute cqQuietPeriods : Integer {
             doc /* 0 to 40. */
@@ -1403,7 +1363,7 @@ package WsjtRustSettings {
                AutoKeys::leaveWhenWorkingAnother ships true in Default and false in every other
                built-in and every contest. The shared highlight defaults also apply to a strategy
                read without highlights. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
         attribute defaultName : String = "Default";
         attribute base : OperatingStrategy {
             :>> operatorAlertSound default ();

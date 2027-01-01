@@ -96,7 +96,7 @@ package WsjtRustAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-039-36' { in :>> auto = auto; }
         require 'CL-039-37' { in :>> auto = auto; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-004'> 'Auto calls the station in the top line' {
@@ -111,6 +111,7 @@ package WsjtRustAutoRequirements {
             verify 'CL-039-05' { subject :>> auto = station.auto; }
             verify 'CL-097-08' { subject :>> auto = station.auto; }
             verify 'CL-039-36' { subject :>> auto = station.auto; }
+            verify 'CL-039-37' { subject :>> auto = station.auto; }
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-11' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-010-28' { subject :>> qso = station.qso; }
@@ -123,6 +124,8 @@ package WsjtRustAutoRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustQSORequirements::'CL-010-55' { subject :>> qso = station.qso; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
+                subject :>> ranking = station.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-01' {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-042-09' {
                 subject :>> ranking = station.ranking; }

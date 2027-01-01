@@ -27,7 +27,7 @@ package WsjtRustRankingRequirements {
         require 'CL-055-02' { in :>> ranking = ranking; }
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
@@ -42,8 +42,10 @@ package WsjtRustRankingRequirements {
              (rankingClass, why). The reason may be empty for a candidate alone.
              A contest has no treat73AsCQ; under it ranking takes "Treat 73 as CQ" as on.
              Outside the Hound the shack cannot call the sender of a DXpedition message nor one
-             whose callsign the QSO cannot call under the activity in force. The station's own
-             message has no class. */
+             whose callsign the QSO cannot call under the activity in force. Nor can it call a
+             sender whose text is no callsign: shorter than three characters, without a letter or
+             without a digit. Each of these is of class 7. The station's own message has no
+             class. */
         require 'CL-039-40' { in :>> ranking = ranking; }
         require 'CL-039-39' { in :>> ranking = ranking; }
         require 'CL-042-09' { in :>> ranking = ranking; }
@@ -51,7 +53,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-097-15' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-030'> 'A callsign that ends in /R ranked like any other' {
@@ -69,7 +71,7 @@ package WsjtRustRankingRequirements {
              No other end of a QSO starts one. A station left with the reason worksAnother gets
              none.
              Ranking gives the running pauses with their end times in retryPauses. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-097-03'> 'The RankedMessages sorted by the criteria' {
@@ -80,7 +82,7 @@ package WsjtRustRankingRequirements {
              decoding order. */
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-039-10' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-40'> 'The WaitingCallers taken into every RankedList' {
@@ -103,7 +105,7 @@ package WsjtRustRankingRequirements {
              What of the entity is unknown is not new and not confirmed: it allows class 4 and
              never class 5, and the reason says what is unknown, not that it was worked. */
         require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-042-001'> 'Each key found new, worked or confirmed' {
@@ -154,7 +156,7 @@ package WsjtRustRankingRequirements {
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         require 'CL-055-07' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-012'>
@@ -177,7 +179,7 @@ package WsjtRustRankingRequirements {
             what = "WSJT-X colours every CQ; ranking colours only one worth a call, so that the "
                 + "operator sees whom he can still work ('CL-081-03').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-13'> 'What has been worked' {
@@ -188,7 +190,7 @@ package WsjtRustRankingRequirements {
              period, and a contest starts at contestSelectedAt ('CL-063-09'). Ranking
              refreshes the latest period on notification of changed records or CountryFile and on
              a selection change that changes the window, contest or time of selection. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-10'> 'The Most Wanted rank of a DXCCEntity' {
@@ -241,7 +243,7 @@ package WsjtRustRankingRequirements {
              Auto is on. */
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-063-09'> 'The QSOs of the selected contest counted by its rules' {
@@ -262,7 +264,7 @@ package WsjtRustRankingRequirements {
              by Contest::bands, an unknown band counting as none of them, and gives the contest
              facts of each message with a sender (ContestRankingResult). */
         require 'CL-063-09' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-031'> 'One strategy order and the reasons for each place' {

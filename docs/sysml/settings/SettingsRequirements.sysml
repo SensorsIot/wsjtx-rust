@@ -10,7 +10,9 @@ package WsjtRustSettingsRequirements {
                even if already at those values. Both preserve selections and advance the
                corresponding revision.
                The built-ins stay in order with Default first, ahead of the operator's strategies,
-               and cannot be renamed or removed. */
+               and cannot be renamed or removed. A built-in the operator has changed that the
+               running program does not deliver stays as an OperatingStrategy of his own under its
+               name, also where the collection is then over its limit. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -62,7 +64,9 @@ package WsjtRustSettingsRequirements {
         doc /* Settings MUST read usable files from earlier versions with their values under the
                current names, without rewriting them merely to convert them. This covers each JSON
                file read at startup, including the directory pointer and audioLastNames, using the
-               conversions and defaults checked by 'TC-022-014'. CountryFile stays plain text.
+               conversions and defaults checked by 'TC-022-014', by which what a setting that is
+               gone asked for is read as the criteria of 'FR-069' of the same meaning, where there
+               is one. CountryFile stays plain text.
                The first change or removal of a usable earlier file still present must keep its
                original beside it as part of that change or fail. Recovery may give the copy back
                its original name but must preserve it if another file now occupies that path.

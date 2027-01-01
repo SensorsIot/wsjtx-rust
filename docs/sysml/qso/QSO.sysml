@@ -95,7 +95,7 @@ package WsjtRustQSO {
         }
         attribute left : Leaving[0..1] {
             doc /* The station given up or halted last and the reason ('CL-010-46'). */
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         bind startPort.qsoActive = qsoInProgress;
         bind startPort.txOffsetKept = txOffsetKept;
@@ -408,7 +408,7 @@ package WsjtRustQSO {
         }
         enum haltQSOGiven {
             doc /* HaltQSO ended his QSO. */
-            @BuildStatus { build = BuildProgress::planned; }
+            @BuildStatus { build = BuildProgress::built; }
         }
     }
 

@@ -209,7 +209,6 @@
       ["ranking.operatingMode", "operatingMode"],
       ["ranking.otherCallsign", "qso.aPrioriContext.otherCallsign"],
       ["ranking.selectedStrategy", "selectedStrategy"],
-      ["ranking.stationLoggedLast", "qso.completedQSOPort.stationLoggedLast"],
       ["ranking.waitingCallers", "qso.waitingCallers"],
       ["receive.activityInForce", "activityInForce"],
       ["receive.autoOn", "autoOn"],

@@ -829,7 +829,6 @@ package WsjtRustShack {
         bind ranking.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind ranking.left = qso.left;
         bind ranking.waitingCallers = qso.waitingCallers;
-        bind ranking.stationLoggedLast = qso.completedQSOPort.stationLoggedLast;
         bind ui.controls.retryPauses = ranking.retryPauses;
         attribute autoOn : Boolean default false {
             doc /* Auto belongs to this run alone. */

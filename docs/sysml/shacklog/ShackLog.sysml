@@ -75,7 +75,7 @@ package WsjtRustShackLog {
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
             doc /* The LoggedLast station ('CL-010-51'). The shack log owns it; each station's QSO
-                   and ranking read it. */
+                   reads it. */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute udpConditions : UDPTargetCondition[0..*] {

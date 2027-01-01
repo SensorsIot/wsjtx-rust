@@ -39,7 +39,7 @@ package WsjtRustRankingRules {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-042-09' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-065'> 'Classifier: several classes' {
@@ -48,7 +48,7 @@ package WsjtRustRankingRules {
              'FR-064' names for class 0. */
         require WsjtRustRankingRequirements::'CL-097-02' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-076'> 'Classifier: the entity of an OtherStation' {
@@ -63,7 +63,7 @@ package WsjtRustRankingRules {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-010-13' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-066'> 'Ranking: the order of the OtherStations' {
@@ -74,7 +74,7 @@ package WsjtRustRankingRules {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustRankingRequirements::'CL-097-03' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-067'> 'Ranking: the order and the grey in BandActivity' {
@@ -87,7 +87,7 @@ package WsjtRustRankingRules {
             in :>> bandActivity = shack.stations.ui.bandActivity; }
         require WsjtRustRankingRequirements::'CL-055-07' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-068'> 'Criteria: whose they are' {
@@ -97,7 +97,7 @@ package WsjtRustRankingRules {
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WsjtRustRankingRequirements::'CL-097-03' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-069'> 'Criteria: which there are and what comes first' {
@@ -123,7 +123,7 @@ package WsjtRustRankingRules {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustBandPictureRequirements::'CL-039-20' {
             in :>> bandPicture = shack.stations.bandPicture; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-070'> 'Criteria: what New means' {
@@ -149,7 +149,7 @@ package WsjtRustRankingRules {
              Contest from its start. */
         require WsjtRustRankingRequirements::'CL-010-13' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-073'> 'OperatingStrategies: those delivered' {
@@ -161,7 +161,7 @@ package WsjtRustRankingRules {
              Signal.
              POTA/SOTA: New Call on Band, CQ directives (POTA, SOTA), Signal. */
         require WsjtRustSettingsRequirements::'CL-216-01' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-074'> 'OperatingStrategies: the Contests delivered' {
@@ -174,7 +174,7 @@ package WsjtRustRankingRules {
              IARU R1 50 MHz MGM, IARU R1 70 MHz MGM: New Grid on Band, Distance, Signal.
              ARRL Field Day: Signal. */
         require WsjtRustSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-075'> 'Special cases: the Hound' {
