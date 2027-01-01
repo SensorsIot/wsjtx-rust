@@ -47,9 +47,12 @@ const REFUSED: &str =
     "a double-click is refused exactly when the last message of the station is a \
                        73 to the shack";
 const UNTOUCHED: &str = "a refused double-click leaves what runs alone";
-const LEFT: &str = "without an act of the operator a station is left only once his period after a \
-                    transmission to him brought nothing new, or his QSO has ended";
-const CALLER: &str = "only a station that waits for an answer takes the place of another";
+const LEFT: &str = "without an act of the operator a station is left only once his QSO has ended, \
+                    or before both have sent each other a message, once his period after a \
+                    transmission to him brought nothing new";
+const CALLER: &str =
+    "only a station that waits for an answer takes the place of another, and never \
+                      that of one in a RunningQSO";
 const LIMIT: &str = "a station the operator chose is called until he sends something new, signs \
                      off or is given up at the limit";
 const BY_HAND: &str = "with Auto off and no CQ by hand nobody is called but by a double-click";
@@ -344,10 +347,20 @@ struct Running {
     tries: usize,
     /// Something was sent to him.
     sent: bool,
+    /// He was called on a message to the shack or has sent one since. What was exchanged before an
+    /// earlier interruption is not followed here; TC-010-054 does that.
+    has_sent: bool,
     /// His last message since the last transmission asks for another answer than that one.
     fresh: bool,
     /// His period after the last transmission brought nothing new.
     quiet: bool,
+}
+
+impl Running {
+    /// Both have sent each other a message: only the operator can interrupt the QSO ('FR-043').
+    fn is_protected(&self) -> bool {
+        self.sent && self.has_sent
+    }
 }
 
 /// To whom the message to send goes.
@@ -536,7 +549,12 @@ impl<'a> Play<'a> {
         if let (Some(running), false, false) = (before, goes_on, own_act) {
             let call = CALLS[running.station];
             if ends.is_empty() {
-                hold(running.quiet, LEFT, || {
+                if let Some(s) = begins {
+                    hold(!running.is_protected(), CALLER, || {
+                        format!("{} takes the place of {call}, who has answered", CALLS[s])
+                    })?;
+                }
+                hold(running.quiet && !running.is_protected(), LEFT, || {
                     format!("{call} is left, and {sends}")
                 })?;
                 self.saw_if(
@@ -596,6 +614,9 @@ impl<'a> Play<'a> {
                 by_operator: self.chosen == Some(station),
                 tries: 0,
                 sent: false,
+                has_sent: self.rows[station]
+                    .last()
+                    .is_some_and(|message| parts(&message.content).0 == OWN),
                 fresh: false,
                 quiet: false,
             }),
@@ -671,6 +692,12 @@ impl<'a> Play<'a> {
             off_band: self.off_band,
             ..AS_EVER
         };
+        let is_kept = self.running.is_some_and(|r| r.quiet && r.is_protected());
+        let calls_callers = self.b.is_auto_on() || self.cq_called;
+        self.saw_if(
+            is_kept && calls_callers && !self.waited.is_empty(),
+            "a caller waits while a station that has answered sends nothing new",
+        );
         self.listed = Some((start, rows));
         self.b.ranks(start, &listed, how);
         self.judge(After::AnyEvent)
@@ -909,6 +936,7 @@ impl<'a> Play<'a> {
                     running.tries = 0;
                     running.quiet = false;
                 }
+                running.has_sent |= to == OWN;
                 // His last message decides, also where he went back a step before he was answered.
                 running.fresh = is_new || (running.fresh && to != OWN);
             }
@@ -1026,7 +1054,7 @@ fn played(course: &Course) -> Played {
 const TWO_CLICKS: &str = "two double-clicks directly after each other";
 
 /// The kinds the AcceptanceCriteria list, and the outcomes without which a rule judges nothing.
-const KINDS: [&str; 39] = [
+const KINDS: [&str; 40] = [
     "a double-click in Band Activity in manual",
     "a double-click in Band Activity while Auto is on",
     "a double-click in Rx Frequency in manual",
@@ -1056,6 +1084,7 @@ const KINDS: [&str; 39] = [
     "a station called works somebody else",
     "a waiting caller takes the place of a station that sends nothing new",
     "a waiting caller takes the place of a station the operator chose",
+    "a caller waits while a station that has answered sends nothing new",
     "a change to a band that is not one of the strategy",
     "a change to a band of the strategy",
     "the station double-clicked last is called",

@@ -6,7 +6,7 @@ use common::*;
 use wsjt_rust_qso::unlogged_qso_limits::KEPT_MINUTES;
 use wsjt_rust_qso::{
     CallStation, LeaveReason, LogHandover, MoveToFreeSlot, NoFreeSlot, QSOEnd, QSOEndCause,
-    QSOEnded, QSOFinished, StartRefusal, StartRefused,
+    QSOEnded, QSOFinished, QSOStage, StartRefusal, StartRefused,
 };
 use wsjt_rust_ranking::band_picture as rp;
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
@@ -137,7 +137,11 @@ fn calls_count_once_and_progress_resets_the_limit() {
     assert_eq!(b.qso.qso_counts().unwrap().unanswered_calls, 1);
     let reply = b.transmit() + b.period_ms();
     b.hear_of(to_me("-12"), reply);
-    assert!(b.qso.qso_counts().unwrap().has_answered);
+    assert_eq!(
+        b.qso.qso_counts().unwrap().qso_stage,
+        QSOStage::RunningQSO,
+        "both have sent each other a message"
+    );
     list(&mut b, reply, true);
     assert_eq!(b.qso.leave_count().unwrap().remaining, 2);
     unanswered(&mut b);
@@ -330,8 +334,8 @@ fn waits_with(tail: &str) -> [(String, String); 1] {
     [(OTHER.into(), format!("{OWN} {OTHER} {tail}"))]
 }
 
-// With Auto on another caller can take his place after any call. A message left ready would key the
-// transmitter for a station while Auto calls another one.
+// With Auto on another caller can take his place after any call he has not answered. A message left
+// ready would key the transmitter for a station while Auto calls another one.
 // Proves: TC-010-050
 #[test]
 fn with_auto_on_the_message_is_withheld_after_every_call_until_the_list_of_his_period() {
