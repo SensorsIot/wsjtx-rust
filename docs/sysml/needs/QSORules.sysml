@@ -181,9 +181,9 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* The Tx offset MUST stay fixed unless there is a reason to move it:
              Before a RunningQSO, Auto moves it to a FreeSlot if it is not in one, or if the
-             OtherStation does not answer. The "Move every" settings (moveEveryHeard,
-             moveEveryNotHeard, moveEveryNoReports) say after how many calls, depending on what PSK
-             Reporter shows.
+             OtherStation does not answer. The "Move every" settings (moveEveryPSKHeard,
+             moveEveryPSKNotHeard, moveEveryNoPSKSpots) say after how many calls, depending on what
+             PSK Reporter shows.
              The operator can move it at any time, with Tx=Rx or Free, or by Shift-clicking in the
              waterfall. Tx=Rx stays for the entire QSO, or until the operator moves the Tx offset
              again. */
