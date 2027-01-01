@@ -5,8 +5,8 @@ package WsjtRustManualSelectorRequirements {
     requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
         subject manualSelector : WsjtRustManualSelector::ManualSelector;
         doc /* With Auto off, the manual selector MUST pass each choice it receives straight to the
-             QSO: for a double-click ('FR-044') the decoded message of the chosen row regardless of
-             rank, or StartCQ from the controls. It returns any StartRefused at once over the port
+             QSO: for a double-click ('FR-044') the decoded message of the chosen row whatever its
+             class, or StartCQ from the controls. It returns any StartRefused at once over the port
              that received the choice. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -49,8 +49,6 @@ package WsjtRustManualSelectorRequirements {
             verify WsjtRustStationRequirements::'CL-081-01';
             verify WsjtRustQSORequirements::'CL-010-03' { subject :>> qso = station.qso; }
             verify WsjtRustQSORequirements::'CL-011-04' { subject :>> qso = station.qso; }
-            verify WsjtRustRankingRequirements::'CL-097-15' {
-                subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-039-40' {
                 subject :>> ranking = station.ranking; }
         }

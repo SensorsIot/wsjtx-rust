@@ -45,11 +45,10 @@ package WsjtRustRanking {
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1] {
             doc /* The QSO gives the current station so ranking can recognise the end of a QSO
-                   ('CL-097-15'). */
+                   ('CL-039-02'). */
         }
         attribute left : Leaving[0..1] {
-            doc /* The QSO gives the station it gave up last and the reason, which decides how long
-                   ranking withholds his rank ('CL-097-15'). */
+            doc /* The QSO gives the station it gave up last and the reason. */
             @BuildStatus { build = BuildProgress::built; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
@@ -57,7 +56,7 @@ package WsjtRustRanking {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The shack log's value, as the QSO receives it ('CL-039-02'). */
+            doc /* The shack log's value, as the QSO receives it ('CL-010-51'). */
             @BuildStatus { build = BuildProgress::built; }
         }
 
@@ -65,7 +64,7 @@ package WsjtRustRanking {
             doc /* The station's entries in order of addition for this run. */
         }
         attribute retryPauses : RetryPause[0..*] {
-            doc /* The current pauses, which the controls read ('CL-097-15'). */
+            doc /* The current pauses, which the controls read. */
         }
         attribute ownContinent : Continent[0..1] {
             doc /* Absent while unknown. */
@@ -103,13 +102,14 @@ package WsjtRustRanking {
     }
 
     item def RankedList {
-        doc /* The RankedMessages of one period and of the group of 'CL-039-40', also those heard
-               earlier, in ranking's order. */
+        doc /* The RankedMessages of one period and of the callers of 'CL-039-40', also those heard
+               earlier, in the order of 'FR-066'. */
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
-            doc /* True if the band fails the selection's band restrictions, including an unknown
-                   band when bands are required. */
+            doc /* True if the band does not count for the selected contest ('CL-063-04'); false
+                   without a contest. */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute tally : ContestTally[0..1] {
             doc /* The selected contest's count, absent without a contest. */
@@ -124,20 +124,28 @@ package WsjtRustRanking {
             doc /* Of a DXpedition message, which of its two RankedMessages this is; absent for
                    every other decoded message. */
         }
+        attribute rankingClass : Integer[0..1] {
+            doc /* The class of its OtherStation by 'FR-064'; absent without a sender and for the
+                   station's own message. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute rank : Integer[0..1] {
-            doc /* The place among the ranked, from 0; absent for one not ranked. */
+            doc /* The place in the order of 'FR-066', from 0; absent without a class and in an
+                   individual message. */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute resultKind : RankingResultKind[0..1] {
-            doc /* Present exactly when rank is. */
+            doc /* The kind of a message Auto may call ('FR-046'); absent for any other. */
         }
         attribute grey : Boolean {
-            doc /* Whether it is a CQ that 'CL-055-07' greys. */
+            doc /* Whether 'FR-067' shows it in grey ('CL-055-07'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute why : String[0..1] {
-            doc /* The reason of the rank, or why there is none. */
+            doc /* The reason that decided the class ('CL-097-02'). */
         }
         attribute contestResult : ContestRankingResult[0..1] {
-            doc /* A contest list can carry these facts even for an unranked message.
+            doc /* In a contest's list alone ('CL-063-04').
                    A duplicate has no points and brings no new Multiplier. */
         }
         attribute dxccEntity : DisplayedDXCCEntity[0..1];
@@ -173,7 +181,7 @@ package WsjtRustRanking {
 
     enum def RankingResultKind {
         enum callsOwnCallsign {
-            doc /* Of the first group by 'CL-039-40', even when wanted. */
+            doc /* Of a caller by 'CL-039-40'. */
         }
         enum wanted;
         enum candidate;

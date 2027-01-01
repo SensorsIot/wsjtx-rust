@@ -62,21 +62,21 @@ package WsjtRustQSORules {
 
     requirement <'FR-046'> 'Who is called: the top-ranked OtherStation' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is no QSO and no WaitingCaller, Auto MUST call the top-ranked
-             OtherStation. */
+        doc /* When there is no QSO, Auto MUST call the top-ranked OtherStation in the classes 0 to 2
+             ('FR-064'). */
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'FR-047'> 'Who is called: CQ when there is nobody to call' {
+    requirement <'FR-047'> 'Who is called: CQ when nobody is in the classes 0 to 2' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is nobody to call, Auto MUST call CQ if "CQ when idle" (cqWhenIdle) is
-             on. */
+        doc /* Otherwise, when 'FR-046' gives nobody to call, Auto MUST call CQ if "CQ when idle"
+             (cqWhenIdle) is on. */
         require WsjtRustAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
         require WsjtRustAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'FR-048'> 'What is sent: the answer to the last message' {

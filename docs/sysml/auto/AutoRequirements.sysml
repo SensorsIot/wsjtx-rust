@@ -40,7 +40,7 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-37'> 'The operator\'s choice passed on by Auto' {
         subject auto : WsjtRustAuto::Auto;
         doc /* For a double-click ('FR-044') Auto MUST give the QSO a CallStation, whatever runs,
-             while a WaitReason applies too and whether or not the station has a rank. It gives a
+             while a WaitReason applies too and whatever the class of the station. It gives a
              refusal back to the sender as StartRefused at once and does not try the choice
              again. */
         @BuildStatus { build = BuildProgress::built; }
@@ -79,11 +79,11 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-05'> 'What Auto takes from the RankedList by its own choice' {
         subject auto : WsjtRustAuto::Auto;
         doc /* For its own choice while idle ('FR-045', 'FR-046'), Auto MUST use the decoded
-             message of the first RankedMessage if that row has a rank. A refusal gives no second
-             choice from that list. While a WaitReason applies, Auto starts nothing by its own
-             choice and suspends the CQ wait and pause; under offBand alone it still calls the
-             group of 'CL-039-40', when idle, during a CQ and, as 'CL-039-36' allows, during a
-             QSO.
+             message of the first RankedMessage if its class is one of 'FR-046'. A refusal gives no
+             second choice from that list. While a WaitReason applies, Auto starts nothing by its
+             own choice and suspends the CQ wait and pause; under offBand alone it still calls a
+             station of class 0 ('FR-064'), when idle, during a CQ and, as 'CL-039-36' allows,
+             during a QSO.
              Auto acts on complete lists and ignores another list for the last period taken, except
              at a QSO end. After QSOEnded it can use the list for the named period, including the
              new order from ranking, or a later list if that one is missing. Without a named period
@@ -127,10 +127,6 @@ package WsjtRustAutoRequirements {
                 subject :>> ranking = station.ranking; }
             verify WsjtRustRankingRequirements::'CL-097-03' {
                 subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-097-15' {
-                subject :>> ranking = station.ranking; }
-            verify WsjtRustRankingRequirements::'CL-124-02' {
-                subject :>> ranking = station.ranking; }
             verify WsjtRustShackLogRequirements::'CL-085-03' {
                 subject :>> shackLog = (station.that as WsjtRustShack::Shack).shackLog; }
         }
@@ -146,9 +142,8 @@ package WsjtRustAutoRequirements {
     requirement <'CL-039-36'> 'Auto\'s change from the QSO\'s station to a waiting caller' {
         subject auto : WsjtRustAuto::Auto;
         doc /* Outside the Hound, when the QSO is no RunningQSO ('FR-043'), its station brought
-             nothing new (QSOCounts::nothingNew) and the first RankedMessage is of the group of
-             'CL-039-40' (its resultKind is callsOwnCallsign), Auto MUST request CallStation for
-             its sender ('FR-045'), also where the present station is stronger or was chosen by
+             nothing new (QSOCounts::nothingNew) and the first RankedMessage is of class 0
+             ('FR-064'), Auto MUST request CallStation for its sender ('FR-045'), also where the present station is stronger or was chosen by
              the operator. Which WaitReason holds this back stands in 'CL-039-05'. The switch does
              not count as giving up the station. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }

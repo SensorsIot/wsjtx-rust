@@ -107,21 +107,20 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST show on top the callers in the newest RankedList, those of the
-             group of 'CL-039-40', also when that list is empty or holds callers alone, and below
-             them the other ranked and unranked messages of the period shown ('CL-057-03'), with
-             the confidence information and the facts and highlight ranking supplies. The operator
-             can tell a caller heard in an earlier period from the messages of the period shown.
-             The rows of the period take position, rank, reason and grey status from the last
+        doc /* For 'FR-067' Band Activity MUST show on top the callers in the newest RankedList,
+             those of class 0 ('FR-064'), also when that list is empty or holds callers alone, and
+             below them the other messages of the period shown ('CL-057-03'), with the confidence
+             information and the facts and highlight ranking supplies. The operator can tell a
+             caller heard in an earlier period from the messages of the period shown.
+             The rows of the period take position, class, reason and grey status from the last
              RankedList of that same period that had messages of it, while individual updates
-             change facts in place. The row of a caller who has left the group since loses his
-             rank and place and stands among those without a rank. A DXpedition message appears
-             once for its first result.
+             change facts in place. The row of a caller who has left class 0 since loses only its
+             place on top. A DXpedition message appears once for its first result.
              A Fox code row requires Hound activity, showFoxCodes and a nonzero
              code. The operator can distinguish listening from a complete or partial attempt
              with no decodes. */
         require 'CL-010-49' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-49'>
@@ -185,8 +184,8 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
-        doc /* Band Activity MUST wait for the period's RankedList and follow the order ranking
-             gives, including partial results. A change to an individual RankedMessage cannot
+        doc /* For the order of 'FR-067' Band Activity MUST wait for the period's RankedList and
+             follow it below the callers on top ('CL-010-09'), including partial results. A change to an individual RankedMessage cannot
              reorder the list. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -197,7 +196,7 @@ package WsjtRustUIRequirements {
              sender's callsign as DX call with the station letter, even under Auto, without
              changing a QSO or transmission. Without a resolved sender it gives no DX call or menu.
              A double-click or double tap also sends one StationChosen for the first row hit, even
-             after a redraw or for a grey or unranked row. Its source, message number and
+             after a redraw or for a grey row. Its source, message number and
              applicable DXpedition addressee identify the RankedMessage for the manual selector or,
              with Auto on, for Auto.
              The other button, or a long press the browser reports as a menu request, offers to add

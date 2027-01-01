@@ -68,13 +68,9 @@ package WsjtRustQSORequirements {
              He leaves when his answer goes on the air, when he sends 73 or a message to another
              station, a CQ being none, and at a change of band or OperatingMode.
              Once a station is given up at the CallLimit ('CL-010-45') or HaltQSO ends his QSO, no
-             message from before that end makes him wait. For the selection's retryMinutes after
-             it, counted as the RetryPause of 'CL-097-15', neither does one that asks for no other
-             answer than his last one to the shack before that end, if any. This is over earlier
-             when he is called again and at a change of band or OperatingMode. After it only a
-             message he sends from then on can make him wait. */
+             message from before that end makes him wait. One he sends from then on does. */
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-010-02'> 'How the QSO reads a station\'s messages and answers them' {
@@ -255,7 +251,8 @@ package WsjtRustQSORequirements {
              change point after txChanges, even if the Tx offset did not move, also when it falls
              into the stay.
              Only the giving up at the CallLimit waits while he stays: he is decoded in the period
-             judged, hears the shack, has yet to answer, and no other ranked station precedes him.
+             judged, hears the shack, has yet to answer, and no other OtherStation of the classes 0
+             to 2 ('FR-064') precedes him.
              When the CallLimit was reached during the stay, he is given up at the first list at
              which his stay is over and which follows a transmission of the shack in the preceding
              period, even if that period counts nothing, unless the counts have begun anew
@@ -270,8 +267,8 @@ package WsjtRustQSORequirements {
              repeats after his ValidQSO. He is given up at it in the period that reaches it, before
              ranking gives that period's list. This ends no QSO, his record stays, and neither
              left nor QSOFinished gives anything for it.
-             Under a selected contest an unranked message uses the original ranked message for the
-             comparison with other stations where available.
+             Where his present message is of another class than these, the message he was called on
+             takes its place in the comparison with the other stations, where available.
              The PSK case is heard when spots are in use and heardBy names him, otherwise notHeard
              if spots are in use and sendingPSKSpots names him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
@@ -376,13 +373,12 @@ package WsjtRustQSORequirements {
     requirement <'CL-010-54'> 'The waiting callers called without Auto' {
         subject qso : WsjtRustQSO::QSO;
         doc /* While autoOn is false, the QSO MUST, as 'FR-045' and the setting of 'FR-063' allow,
-             call the station of the first RankedMessage of a complete RankedList when it is of the
-             group of 'CL-039-40' (its resultKind is callsOwnCallsign), with every effect of an
-             accepted CallStation. During a QSO, also one the operator started, it does so as
+             call the station of the first RankedMessage of a complete RankedList when it is of
+             class 0 ('FR-064'), with every effect of an accepted CallStation. During a QSO, also one the operator started, it does so as
              'CL-039-36' says of Auto.
              With "After a CQ" it does so from a CQ on, whoever began it: during the CQ, after the
              end of a QSO and during one. Once the CQ or a QSO has ended and the list of the
-             period right after the last transmission holds nobody of that group, this is over, and
+             period right after the last transmission holds nobody of that class, this is over, and
              no new CQ begins. HaltQSO, loss of receive readiness or entry into the Hound ends it
              at once.
              The call is refused as a CallStation is ('CL-111-02'), but a refusal gives no
