@@ -13,7 +13,6 @@ pub struct OperatingStrategy {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RankingKeys {
-    pub bands: Option<OperatingStrategyBands>,
     pub skip_worked: Option<bool>,
     pub worked_before_thing: Vec<WorkedBeforeThing>,
     pub worked_before_scope: Option<WorkedBeforeScope>,
@@ -74,11 +73,6 @@ pub struct WorkedSince {
     pub last_date: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct OperatingStrategyBands {
-    pub bands: Vec<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DXCCEntityEntryKind {
     Prefix,
@@ -89,7 +83,6 @@ pub enum DXCCEntityEntryKind {
 pub struct DXCCEntityEntry {
     pub kind: DXCCEntityEntryKind,
     pub value: String,
-    pub bands: Option<OperatingStrategyBands>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -258,7 +251,6 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
                 order: &[QSOValueCriterion]| OperatingStrategy {
         name: name.to_owned(),
         ranking_keys: RankingKeys {
-            bands: None,
             skip_worked: Some(builtin_operating_strategies::SKIP_WORKED),
             worked_before_thing: thing.to_vec(),
             worked_before_scope: Some(scope),

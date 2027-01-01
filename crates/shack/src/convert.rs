@@ -217,7 +217,7 @@ convert_enum!(settings::HighlightClass => ranking {
     NotWorkedBeforeCallsignBand, Cq, NewMultiplier,
 });
 convert_struct!(settings::RankingKeys => ranking {
-    bands, skip_worked, worked_before_thing, worked_before_scope, worked_before_basis, region,
+    skip_worked, worked_before_thing, worked_before_scope, worked_before_basis, region,
     region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities, states,
     cq_directives, order,
 });
@@ -229,9 +229,8 @@ convert_enum!(settings::WorkedBeforeBasis => ranking { NotWorked, NotConfirmed }
 convert_enum!(settings::RegionKind => ranking { All, Dx, Selected });
 convert_enum!(settings::WindowKind => ranking { All, Today, FromTo });
 convert_struct!(settings::WorkedSince => ranking { kind, first_date, last_date });
-convert_struct!(settings::OperatingStrategyBands => ranking { bands });
 convert_enum!(settings::DXCCEntityEntryKind => ranking { Prefix, DxccEntity });
-convert_struct!(settings::DXCCEntityEntry => ranking { kind, value, bands });
+convert_struct!(settings::DXCCEntityEntry => ranking { kind, value });
 convert_struct!(settings::DXCCEntityList => ranking { included, excluded });
 convert_struct!(settings::USStateFilter => ranking { included, excluded });
 convert_struct!(settings::CQDirectiveList => ranking { included, excluded });

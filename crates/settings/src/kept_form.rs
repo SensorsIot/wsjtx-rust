@@ -16,8 +16,8 @@ use crate::store::{audio_last_names_ok, Store};
 use crate::strategy::{
     builtin_operating_strategies, shipped_highlights, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
-    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
-    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    OperatingStrategy, OperatorAlertSound, QSOValueCriterion, RankingKeys, RegionKind,
+    USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
     WorkedSince,
 };
 use crate::values::{
@@ -888,7 +888,6 @@ record!(HighlightEntry {
     background
 });
 record!(RankingKeys {
-    bands,
     skip_worked,
     worked_before_thing,
     worked_before_scope,
@@ -922,8 +921,7 @@ record!(WorkedSince {
     first_date,
     last_date
 });
-record!(OperatingStrategyBands { bands });
-record!(DXCCEntityEntry { kind, value, bands });
+record!(DXCCEntityEntry { kind, value });
 record!(DXCCEntityList { included, excluded });
 record!(USStateFilter { included, excluded });
 record!(CQDirectiveList { included, excluded });

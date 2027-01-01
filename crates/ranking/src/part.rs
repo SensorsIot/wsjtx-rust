@@ -78,6 +78,8 @@ pub struct Ranking {
     /// Of each callsign and station band, the latest period start of an OperatorAlert.
     alerted: HashMap<(String, Option<String>), i64>,
     active_qso: Option<ActiveQSO>,
+    /// The band known last.
+    band: Option<String>,
     /// The latest ended QSO of each station, band and OperatingMode, as long as his rank is withheld
     /// after it.
     ended_qsos: Vec<EndedQSO>,
@@ -91,9 +93,9 @@ pub struct Ranking {
     /// The RankedList last given.
     latest_list: Option<RankedList>,
     kept: Vec<Kept>,
-    /// The drops so far: each NewSource and each receiveReady going false. Receive numbers
-    /// each source from 0, so a kept message counts for the latest PeriodDecoded only when
-    /// no drop lies between them ('CL-039-02').
+    /// The drops so far: each NewSource, each receiveReady going false and each change to another
+    /// band. Receive numbers each source from 0, so a kept message counts for the latest
+    /// PeriodDecoded only when no drop lies between them ('CL-039-02').
     drops: u64,
     sets_basis: SetsBasis,
     sets: Sets,
@@ -105,6 +107,7 @@ impl Ranking {
     /// WsjtRustRanking::Ranking, at the shack's start.
     pub fn new(seams: RankingSeams) -> Self {
         let sets = Sets::new(&seams.settings.country_file_in_use());
+        let band = seams.station.band();
         let mut ranking = Self {
             seams,
             sets,
@@ -114,6 +117,7 @@ impl Ranking {
             last_alert_id: 0,
             alerted: HashMap::new(),
             active_qso: None,
+            band,
             ended_qsos: Vec::new(),
             last_grid_squares: HashMap::new(),
             newest_period_ms: None,
@@ -238,7 +242,7 @@ impl Ranking {
             StationAttribute::SelectedStrategy => self.selection_changed(),
             StationAttribute::Band => {
                 self.follow_band_and_mode();
-                self.give_facts_again();
+                self.follow_band();
             }
             StationAttribute::OperatingMode => self.follow_band_and_mode(),
             StationAttribute::OtherCallsign => self.follow_qso(),
@@ -286,6 +290,18 @@ impl Ranking {
         if let Some(active) = &mut self.active_qso {
             active.band = self.seams.station.band();
             active.mode = self.seams.station.operating_mode();
+        }
+    }
+
+    /// Begins the ranking anew on another band ('CL-039-02'). A band that is unknown for a time and
+    /// comes back the same is no change.
+    fn follow_band(&mut self) {
+        let Some(band) = self.seams.station.band() else {
+            return;
+        };
+        let before = self.band.replace(band);
+        if before.is_some() && before != self.band {
+            self.drop_kept();
         }
     }
 
