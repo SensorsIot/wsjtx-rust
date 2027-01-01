@@ -9,7 +9,7 @@ use crate::types::{DXpeditionAddressee, RetryPause, WhyText};
 /// Dropping these callsign parts keeps portable operation from creating a new WPX prefix.
 const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "QRP", "B", "R"];
 
-/// The longest entry of the ignore list and the wanted list (WantedEntry::pattern).
+/// The longest entry of the ignore list (IgnoreCommand::ignoreEntry).
 const ENTRY_MAX_CHARS: usize = 13;
 
 /// The end of a message: RRR, RR73 or 73.
@@ -106,14 +106,11 @@ impl View {
         self.first.as_deref() == Some(my_call)
     }
 
-    /// An RR73 or a 73, with `rrr` also an RRR, to another callsign than the shack's.
-    pub(crate) fn signoff_to_other(&self, my_call: &str, rrr: bool) -> bool {
-        let signoff = match self.signoff {
-            Some(Signoff::Rr73 | Signoff::SeventyThree) => true,
-            Some(Signoff::Rrr) => rrr,
-            None => false,
-        };
-        signoff && self.first.is_some() && !self.to(my_call)
+    /// An RR73 or a 73 to another callsign than the shack's.
+    pub(crate) fn signoff_to_other(&self, my_call: &str) -> bool {
+        matches!(self.signoff, Some(Signoff::Rr73 | Signoff::SeventyThree))
+            && self.first.is_some()
+            && !self.to(my_call)
     }
 }
 
@@ -326,8 +323,8 @@ fn signoff_word(word: Option<&str>) -> Option<Signoff> {
     }
 }
 
-/// A WantedEntry pattern matches the whole callsign, with '*' for any run and '?' for one.
-pub(crate) fn entry_matches(entry: &str, callsign: &str) -> bool {
+/// An entry matches the whole callsign, with '*' for any run and '?' for one.
+fn entry_matches(entry: &str, callsign: &str) -> bool {
     let p: Vec<char> = entry.to_ascii_uppercase().chars().collect();
     let s: Vec<char> = callsign.to_ascii_uppercase().chars().collect();
     let (mut pi, mut si) = (0, 0);
@@ -355,7 +352,7 @@ pub(crate) fn is_exact(entry: &str) -> bool {
     !entry.contains(['*', '?'])
 }
 
-/// The form of WantedEntry::pattern: 1 to 13 characters of A to Z, 0 to 9, "/", "*" and "?"
+/// The form of IgnoreCommand::ignoreEntry: 1 to 13 characters of A to Z, 0 to 9, "/", "*" and "?"
 /// with at least one letter.
 pub(crate) fn has_entry_form(entry: &str) -> bool {
     let len = entry.chars().count();

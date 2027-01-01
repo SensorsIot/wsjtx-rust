@@ -182,10 +182,7 @@ package WsjtRustRanking {
 
     enum def RankingResultKind {
         enum callsOwnCallsign {
-            doc /* Of a caller of class 0 by 'CL-039-40', even when wanted. */
-        }
-        enum wanted {
-            doc /* Of a sender for whom a wantedList entry counts ('CL-042-04'). */
+            doc /* Of a caller of class 0 by 'CL-039-40'. */
         }
         enum candidate {
             doc /* Of every other message Auto may call ('FR-046'). */
@@ -286,7 +283,11 @@ package WsjtRustRanking {
 
     item def IgnoreCommand :> RankingRequest {
         doc /* Put an entry on the ignore list, or with ignore false take it off. */
-        attribute ignoreEntry : String;
+        attribute ignoreEntry : String {
+            doc /* A DXCCEntity, a callsign, or a pattern with "*" for any run of characters and "?"
+                   for one. A callsign or pattern has 1 to 13 characters of A to Z, 0 to 9, "/", "*"
+                   and "?" with at least one letter. */
+        }
         attribute ignore : Boolean;
     }
 
@@ -305,8 +306,8 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or
-               the ignore list is full. */
+        doc /* Auto is on, the entry is none that IgnoreCommand::ignoreEntry allows, or the ignore
+               list is full. */
         enum autoIsOn;
         enum invalidEntry {
             @BuildStatus { build = BuildProgress::partlyBuilt; }

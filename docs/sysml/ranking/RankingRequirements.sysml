@@ -97,8 +97,8 @@ package WsjtRustRankingRequirements {
         subject ranking : WsjtRustRanking::Ranking;
         doc /* Ranking MUST judge what is new by 'FR-070' and 'FR-071' among the records that count
              ('CL-010-13'). Without the key or, on Band, without the band it claims nothing new. It
-             claims no new grid square while one of these records of that callsign lacks a grid
-             locator.
+             claims no new gridSquare or gridField while one of these records of that callsign lacks
+             a grid locator.
              It also finds for 'FR-076' whether the entity is worked and whether it is confirmed.
              What of the entity is unknown is not new and not confirmed: it allows class 4 and
              never class 5, and the reason says what is unknown, not that it was worked. */
@@ -217,26 +217,6 @@ package WsjtRustRankingRequirements {
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
-    requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
-        subject ranking : WsjtRustRanking::Ranking;
-        doc /* On a change of records or of the wanted list, ranking MUST report each exact entry
-             worked to settings by WantedWorked, including QSOs from a LogImport. An entry is
-             worked when the shack log holds a QSO with its callsign ending at or after addedUTCMs,
-             on any band and in any OperatingMode, using the start if the end is missing or
-             unreadable. Ranking reports no pattern and the initial read of the log is no change. */
-        require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
-    }
-
-    verification <'TC-124-003'> 'The wanted entry at the end of a QSO' {
-        subject shack : WsjtRustShack::Shack;
-        objective {
-            verify 'CL-124-03' { subject :>> ranking = shack.stations.ranking; }
-            verify WsjtRustSettingsRequirements::'CL-039-01' {
-                subject :>> settings = shack.settings; }
-        }
-    }
-
     requirement <'CL-042-04'>
     'An OperatorAlert for each new station Auto may call, a ring for each call'
     {
@@ -244,13 +224,10 @@ package WsjtRustRankingRequirements {
         doc /* On arrival ranking MUST record a ring for a message to the shack that needs an answer
              ('CL-010-02') or, under the Hound, for a call by 'FR-075', whatever its class, except
              from an ignored station or the other station of the QSO. A waiting caller listed again
-             does not ring again. Of the other messages of a class Auto may call ('FR-046') ranking
-             also records an OperatorAlert for each whose sender matches a wantedList entry and for
-             the rest, the candidates, restricting contest candidates to new Multipliers and
-             suppressing repeated candidate alerts for the same callsign and band. With the
+             does not ring again. Of the messages that are no ring and are of a class Auto may call
+             ('FR-046') ranking also records an OperatorAlert for each, under a contest only for a
+             new Multiplier, and suppresses a repeated one for the same callsign and band. With the
              selection's sound off it still records the alerts and gives rings their own sound.
-             A wantedList entry, a pattern too, does not count for a callsign with which the shack
-             log holds a QSO ended since the entry was added, judged as in 'CL-124-03'.
              Ranking judges each message once for alerts, using the first addressee in ranking's
              individual messages for a DXpedition. Band Activity receives the latest entries of
              this run, oldest first, losing the oldest when full. Clearing the history preserves
@@ -333,11 +310,8 @@ package WsjtRustRankingRequirements {
             verify 'CL-039-40';
             verify 'CL-063-09';
             verify 'CL-055-07';
+            verify 'CL-097-03';
+            verify 'CL-042-01';
         }
-    }
-
-    verification <'TC-124-004'> 'A wanted entry ends for the callsign worked' {
-        subject ranking : WsjtRustRanking::Ranking;
-        objective { verify 'CL-124-03'; verify 'CL-042-04'; }
     }
 }

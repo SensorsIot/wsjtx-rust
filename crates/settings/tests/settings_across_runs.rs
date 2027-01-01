@@ -32,7 +32,7 @@ fn a_file_found_after_the_question_survives_repair() {
     assert_eq!(bench.values().unusable_saved, [SavedPart::ShackSettings]);
     assert!(bench.values().callsign.is_empty());
     assert_eq!(bench.values().settings_question, SettingsQuestion::None);
-    assert_taken(&bench.create_wanted("W1AW"));
+    assert_taken(&bench.create_strategy(own_strategy("Mine")));
     assert_eq!(fs::read(&file).unwrap(), original);
 
     let held = hold_against_renaming(&file);
@@ -47,7 +47,7 @@ fn a_file_found_after_the_question_survives_repair() {
     let saved = bench.next_start().values();
     assert!(saved.unusable_saved.is_empty());
     assert_eq!(saved.callsign, "K2ABC");
-    assert_eq!(saved.wanted_list[0].pattern, "W1AW");
+    assert_eq!(own_names(&saved), ["Mine"]);
 }
 
 // A returning drive must keep its settings until the next start can read them.
@@ -74,22 +74,25 @@ fn a_returning_directory_is_left_alone_until_restart() {
     assert_not_kept(&bench.save(vec![callsign("K2ABC")]));
     assert_taken(&bench.save(vec![to_directory(&drive)]));
     assert!(bench.values().run_directory.missing);
-    assert_not_kept(&bench.create_wanted("W1AW"));
+    assert_not_kept(&bench.create_strategy(own_strategy("Mine")));
     assert_eq!(settings_files(&drive), files);
     let next = bench.next_start().values();
     assert!(!next.run_directory.missing);
     assert_eq!(next.callsign, "K1ABC");
 }
 
-// The operator must recover custom keys when a contest returns and be able to reset them in place.
+// The operator must recover custom keys when a contest returns and be able to reset them in place. An
+// order he chose, be it of every criterion, must be there after a restart, or Auto calls by another.
 // Proves: TC-022-017
 #[test]
 fn a_contest_recovers_its_keys_and_reset_preserves_the_selection() {
     let folder = TestFolder::new();
     let mut bench = start_new(folder.path());
+    let every_criterion = CRITERIA.map(|(_, criterion)| criterion).to_vec();
     let original = bench.values().operating_strategies[0].clone();
     let mut strategy = original.clone();
     strategy.operator_alert_sound = Some(OperatorAlertSound::Bell);
+    strategy.ranking_keys.order = every_criterion.clone();
     assert_ne!(strategy, original);
     assert_taken(&bench.update_strategy(&original.name, strategy.clone()));
 
@@ -97,6 +100,7 @@ fn a_contest_recovers_its_keys_and_reset_preserves_the_selection() {
     let id = &contest.id;
     let mut edited = contest.clone();
     edited.operator_alert_sound = Some(OperatorAlertSound::Chime);
+    edited.ranking_keys.order = every_criterion;
     assert_ne!(edited, contest);
     let mut change = update(
         SettingsCollection::ContestKeys,
@@ -415,38 +419,6 @@ fn devices_that_come_late_are_taken_and_edits_made_at_the_same_moment_are_kept()
     );
     assert_eq!(restarted.values().callsign, "K2ABC");
     assert_eq!(restarted.values().revision, revision + 2, "the edits alone");
-}
-
-// Working one call must leave the operator waiting for other calls that match the pattern.
-// Proves: TC-022-020
-#[test]
-fn working_a_call_keeps_the_wildcard_and_rejects_a_stale_edit() {
-    let folder = TestFolder::new();
-    let mut bench = start_new(folder.path());
-    assert_taken(&bench.create_wanted("K1*"));
-    assert_taken(&bench.create_wanted("K1ABC"));
-    let v = bench.values();
-    let ranking = SettingsConnection::RankingSettings(StationLetter::A);
-    let worked = |pattern: &str| {
-        SettingsRequest::WantedWorked(WantedWorked {
-            pattern: pattern.into(),
-        })
-    };
-    assert_eq!(
-        refusal(&bench.ask(ranking, worked("K1*"))),
-        invalid("pattern")
-    );
-    assert_eq!(bench.values(), v);
-    assert_taken(&bench.ask(ranking, worked("K1ABC")));
-    let stale = create_wanted(Some(v.wanted_list_revision), "W1AW");
-    assert_eq!(
-        refused(&bench.ask(op(), stale)).reason,
-        SettingsRefusal::RevisionConflict
-    );
-    let next = bench.next_start().values();
-    assert_eq!(next.revision, v.revision);
-    assert_eq!(next.wanted_list_revision, v.wanted_list_revision + 1);
-    assert_eq!(next.wanted_list, v.wanted_list[..1]);
 }
 
 // A note for one contact must not follow the operator into another run after Retain is cleared.

@@ -161,8 +161,9 @@ with your settings and logs. The uninstall refuses while the program runs and wh
 ## Go back to an earlier version
 
 Before a new version first changes a file in an older form, it keeps a copy beside it, named by the number
-of the form and a running number: `wanted_list.json` of form 1 is kept as `wanted_list.form-1-1.json`, of
-form 2 as `wanted_list.form-2-1.json`. An earlier version refuses a file of a newer form. To go back:
+of the form and a running number: `operating_strategies.json` of form 1 is kept as
+`operating_strategies.form-1-1.json`, of form 2 as `operating_strategies.form-2-1.json`. An earlier version
+refuses a file of a newer form. To go back:
 
 1. Stop the program.
 2. For each file with such a copy, move the present file to another folder. Give the copy of the form that

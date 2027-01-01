@@ -8,8 +8,7 @@
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
 //! the values no UI shows (shackId, catPlace, keptAudioDrives, keptTuneLevels, keptTxPowers,
 //! keptCommonAudioDrive and stationRecords); NewSource, which the count `source` stands for
-//! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
-//! StationUI gives it ('CL-005-07').
+//! (SourcedItem); and SelectContest at the ShackUI, since only a StationUI gives it ('CL-005-07').
 //!
 //! One row is no feature of a port: rx_frequency_emptied, by which an open page follows the StationUI
 //! at a change of band ('CL-003-08', 'CL-057-04'). It stands under `to_open_pages`, which `ALL` and
@@ -47,7 +46,7 @@ use wsjt_rust_settings::{
     RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
     SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
     StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
-    UseShippedContests, WantedEntry, WorkingFrequency,
+    UseShippedContests, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -183,8 +182,6 @@ flows! {
         set_auto => SetAuto(SetAuto),
         log_again => LogAgain(LogAgain),
         save_shack => SaveShack(SaveShack),
-        create_entry => CreateEntry(Box<CreateEntry>),
-        delete_entry => DeleteEntry(DeleteEntry),
         select_contest => SelectContest(SelectContest),
         choose_band => ChooseBand(ChooseBand),
         set_attenuator => SetAttenuator(SetAttenuator),
@@ -244,7 +241,6 @@ flows! {
         split => Split(SplitOperation),
         remember_tune_level => RememberTuneLevel(bool),
         most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedListDate>),
-        wanted_list => WantedList(Vec<WantedEntry>),
         shack_continent => ShackContinent(Option<Continent>),
         cq_words => CqWords(Vec<String>),
         cabrillo_header => CabrilloHeader(Box<CabrilloHeader>),
@@ -268,7 +264,6 @@ flows! {
         reception_reports_sent => ReceptionReportsSent(bool),
         revision => Revision(i64),
         strategies_revision => StrategiesRevision(i64),
-        wanted_list_revision => WantedListRevision(i64),
         unusable_saved => UnusableSaved(Vec<SavedPart>),
         most_wanted_attribution => MostWantedAttribution(String),
         country_file_status => CountryFileStatus(CountryFileStatus),
@@ -424,9 +419,7 @@ impl StationActName {
     /// The limit of the act's body.
     pub const fn body_limit(self) -> BodyLimit {
         match self {
-            Self::SaveShack | Self::CreateEntry | Self::DeleteEntry | Self::SelectContest => {
-                BodyLimit::Settings
-            }
+            Self::SaveShack | Self::SelectContest => BodyLimit::Settings,
             _ => BodyLimit::Control,
         }
     }

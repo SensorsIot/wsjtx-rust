@@ -883,15 +883,6 @@ ignoreList:
   is: "One station's callsigns, patterns and DXCCEntities that the operator ignores for the current
     run."
   for: "The operator can leave unwanted stations out of Auto's choices."
-  not: [wantedList]
-  source: "ours"
-
-wantedList:
-  group: value
-  is: "The shack's shared list of callsigns and patterns of interest to the operator."
-  for: "The operator is alerted to the stations he looks for."
-  limits: "An exact entry represents one callsign, a pattern can cover many."
-  not: [ignoreList, MostWantedList]
   source: "ours"
 
 CabrilloFile:
@@ -941,7 +932,15 @@ gridSquare:
   group: value
   is: "The square identified by the first four characters of a Maidenhead locator, such as JN37."
   for: "Stations and PSKSpot receivers can be compared at the same geographic resolution."
-  not: [gridLocator, surroundings]
+  not: [gridLocator, gridField, surroundings]
+  source: "amateur radio usage"
+
+gridField:
+  group: value
+  is: "The area identified by the first two characters of a Maidenhead locator, such as JN."
+  for: "The operator can rank by a larger area than a gridSquare."
+  limits: "The field of a message that holds a grid locator is something else."
+  not: [gridLocator, gridSquare]
   source: "amateur radio usage"
 
 surroundings:
@@ -1073,6 +1072,15 @@ activityInForce:
   is: "The activity of the selected contest or, outside a contest, the station's specialActivity."
   for: "The decoder and the QSO have one interpretation of the exchange, and the band offers fit
     the activity."
+  source: "ours"
+
+SelectionInForce:
+  group: value
+  is: "The selected contest or, outside a contest, the station's selected operating strategy."
+  for: "The operator knows whose keys end the calls to a station or a CQ and give the change
+    points."
+  limits: "Changing the values of the selected one is no change of the SelectionInForce."
+  not: [selectedContest, selectedStrategy, activityInForce]
   source: "ours"
 
 answerCallers:

@@ -23,11 +23,11 @@ use crate::strategy::{
 use crate::values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
     LoTWStationLocation, OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace,
-    Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    Theme, UDPMessage, UDPTarget, WaterfallRows, WorkingFrequency,
 };
 
 /// The present FormNumber of the settings' files.
-const FORM_NUMBER: i64 = 10;
+const FORM_NUMBER: i64 = 11;
 /// The FormNumber of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -44,6 +44,8 @@ const LAST_FORM_OF_GIVING_UP_BY_TIME: i64 = 6;
 const LAST_FORM_WITHOUT_LEAVING_AT_ANOTHER: i64 = 7;
 /// The last form with the former names of the "Move every" settings of AutoKeys.
 const LAST_FORM_OF_FORMER_MOVE_NAMES: i64 = 8;
+/// The last form with two criteria for a new DXCCEntity on the band.
+const LAST_FORM_OF_TWO_DXCC_ON_BAND: i64 = 10;
 /// leaveCalls of AutoKeys that gave up by time.
 const LEAVE_CALLS_IN_PLACE_OF_TIME: i64 = 10;
 /// The member that holds the FormNumber.
@@ -101,7 +103,41 @@ fn converted(
             moves_of_former_names(value);
         }
     }
+    if form <= LAST_FORM_OF_TWO_DXCC_ON_BAND {
+        for (_, value) in &mut members {
+            one_dxcc_on_band(value);
+        }
+    }
     Some(members)
+}
+
+/// Gives the two former criteria for a new DXCCEntity on the band their one present name in the
+/// order of every RankingKeys in the value, whether they are of an operating strategy, a contest or
+/// the keys kept for one. Of both in one order the first keeps its place.
+fn one_dxcc_on_band(value: &mut Json) {
+    const FORMER: &str = "not_worked_before_dxcc_entity_band_operating_mode";
+    match value {
+        Json::Object(members) => {
+            for (name, value) in members {
+                match value {
+                    Json::Array(order) if name == "order" => {
+                        let present = QSOValueCriterion::NotWorkedBeforeDXCCEntityBand.to_json();
+                        let former = Json::String(FORMER.to_owned());
+                        let mut is_there = false;
+                        order.retain_mut(|criterion| {
+                            if *criterion == former {
+                                *criterion = present.clone();
+                            }
+                            *criterion != present || !std::mem::replace(&mut is_there, true)
+                        });
+                    }
+                    value => one_dxcc_on_band(value),
+                }
+            }
+        }
+        Json::Array(values) => values.iter_mut().for_each(one_dxcc_on_band),
+        _ => {}
+    }
 }
 
 /// Gives the "Move every" settings of every AutoKeys in the value their present names, whether they
@@ -285,13 +321,6 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
             ("operating_strategies", strategies),
             ("strategies_revision", strategies_revision),
         ]),
-        KeptPart::WantedList {
-            wanted_list,
-            wanted_list_revision,
-        } => object(&[
-            ("wanted_list", wanted_list),
-            ("wanted_list_revision", wanted_list_revision),
-        ]),
         KeptPart::MostWantedList(list) => object(&[("date", &list.date), ("rows", &list.rows)]),
         KeptPart::ContestFile(contests) => object(&[("contests", contests)]),
         KeptPart::CountryFile(text) => text.clone(),
@@ -329,10 +358,6 @@ fn part_with(
         KeptPartKind::OperatingStrategies => KeptPart::OperatingStrategies {
             strategies: take(&mut members, "operating_strategies")?,
             strategies_revision: take(&mut members, "strategies_revision")?,
-        },
-        KeptPartKind::WantedList => KeptPart::WantedList {
-            wanted_list: take(&mut members, "wanted_list")?,
-            wanted_list_revision: take(&mut members, "wanted_list_revision")?,
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
@@ -851,10 +876,6 @@ record!(WorkingFrequency {
     band,
     dial_frequency_hz as "dial_frequency",
 });
-record!(WantedEntry {
-    pattern,
-    added_utc_ms
-});
 record!(BandLevel { band, drive_db });
 record!(BandPower { band, power_pct });
 record!(NamedAudioEndpoint {
@@ -1057,18 +1078,27 @@ choice!(QSOValueCriterion {
     MostWanted,
     NotWorkedBeforeDXCCEntity,
     NotWorkedBeforeDXCCEntityBand,
-    NotWorkedBeforeDXCCEntityBandOperatingMode,
     NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand,
     NotWorkedBeforeGrid,
     NotWorkedBeforeGridBand,
+    NotWorkedBeforeGridField,
+    NotWorkedBeforeGridFieldBand,
     NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
     NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
     NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
     NotWorkedBeforePrefix,
+    NotWorkedBeforePrefixBand,
+    NotWorkedBeforeUSState,
+    NotWorkedBeforeUSStateBand,
     SnrBucket,
     Snr,
     Distance,
+    DistanceSteps3000Km,
+    DistanceSteps500Km,
     HearsUs,
     Cq,
 });

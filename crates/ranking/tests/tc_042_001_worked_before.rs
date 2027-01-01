@@ -3,7 +3,11 @@
 mod common;
 
 use common::*;
-use wsjt_rust_ranking::settings::{WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::settings::{
+    CountryFile, QSOValueCriterion, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
 
 fn base() -> Setup {
@@ -171,6 +175,145 @@ fn record_with_the_station_without_grid_claims_no_grid_key() {
         .records
         .push(rec("JA3DEF", Some("40m"), "20250103", "120000"));
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+}
+
+/// The CQs of these messages in the order this criterion gives them, after the QSOs of the records.
+fn by_criterion(
+    criterion: QSOValueCriterion,
+    country_file: CountryFile,
+    records: &[ShackLogRecord],
+    messages: Vec<DecodedMessage>,
+) -> Vec<String> {
+    let mut setup = Setup::default();
+    setup.keys.skip_worked = Some(false);
+    setup.keys.worked_before_thing.clear();
+    setup.keys.order = vec![criterion];
+    setup.country_file = country_file;
+    setup.records = records.to_vec();
+    let list = Bench::start(setup).period(messages);
+    cqs(&list).into_iter().map(String::from).collect()
+}
+
+/// A record of a QSO on this band and in this mode.
+fn worked_here(callsign: &str) -> ShackLogRecord {
+    rec(callsign, Some("20m"), "20250103", "120000")
+}
+
+// A station of which the state, the grid locator or the country is not known must not go before the
+// others as new: it is preferred for nothing, and its row looks like a right one.
+// Proves: TC-042-001
+#[test]
+fn a_station_whose_state_grid_or_country_is_unknown_is_new_by_no_criterion() {
+    use QSOValueCriterion::*;
+    let mut in_ma = worked_here("K1AAA").grid("FN42");
+    in_ma.state = Some("MA".into());
+    for criterion in [NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand] {
+        let worked_state = vec![
+            cq("K1BBB", Some("FN42")),
+            state_sent("K1BBB", "MA"),
+            cq("K1CCC", Some("FN42")),
+        ];
+        let rows = by_criterion(
+            criterion,
+            country_file(),
+            std::slice::from_ref(&in_ma),
+            worked_state,
+        );
+        assert_eq!(rows, ["CQ K1BBB FN42", "CQ K1CCC FN42"], "{criterion:?}");
+    }
+
+    let in_jn47 = [worked_here("DL1AAA").grid("JN47")];
+    for criterion in [
+        NotWorkedBeforeGrid,
+        NotWorkedBeforeGridBand,
+        NotWorkedBeforeGridField,
+        NotWorkedBeforeGridFieldBand,
+    ] {
+        let no_grid = vec![cq("DL1BBB", Some("JN47")), cq("DL1CCC", None)];
+        let rows = by_criterion(criterion, country_file(), &in_jn47, no_grid);
+        assert_eq!(rows, ["CQ DL1BBB JN47", "CQ DL1CCC"], "{criterion:?}");
+    }
+
+    for criterion in [
+        NotWorkedBeforeDXCCEntity,
+        NotWorkedBeforeDXCCEntityBand,
+        NotWorkedBeforeContinent,
+        NotWorkedBeforeContinentBand,
+        NotWorkedBeforeCQZone,
+        NotWorkedBeforeCQZoneBand,
+        NotWorkedBeforeItuZone,
+        NotWorkedBeforeItuZoneBand,
+    ] {
+        let messages = || vec![cq("DL1BBB", None), cq("JA1BBB", None)];
+        let rows = by_criterion(criterion, country_file(), &in_jn47, messages());
+        assert_eq!(rows, ["CQ JA1BBB", "CQ DL1BBB"], "{criterion:?}: known");
+        let no_japan = country_file_without("Japan");
+        let rows = by_criterion(criterion, no_japan, &in_jn47, messages());
+        assert_eq!(rows, ["CQ DL1BBB", "CQ JA1BBB"], "{criterion:?}: unknown");
+    }
+}
+
+// The QSO without a grid locator can have been with the square and the field he sends now: to call him
+// for a new one can be for nothing.
+// Proves: TC-042-001
+#[test]
+fn a_callsign_logged_without_a_grid_locator_brings_no_new_square_and_no_new_field() {
+    use QSOValueCriterion::*;
+    for criterion in [
+        NotWorkedBeforeGrid,
+        NotWorkedBeforeGridBand,
+        NotWorkedBeforeGridField,
+        NotWorkedBeforeGridFieldBand,
+    ] {
+        let with = |logged: ShackLogRecord| {
+            let records = [worked_here("DL1AAA").grid("JN47"), logged];
+            let messages = vec![cq("DL1BBB", Some("JN47")), cq("DL1CCC", Some("JO62"))];
+            by_criterion(criterion, country_file(), &records, messages)
+        };
+        let rows = with(worked_here("DL1CCC"));
+        let why = format!("{criterion:?}: his QSO has no grid locator");
+        assert_eq!(rows, ["CQ DL1BBB JN47", "CQ DL1CCC JO62"], "{why}");
+        let rows = with(worked_here("DL1CCC").grid("JN48"));
+        let why = format!("{criterion:?}: his QSO was from elsewhere");
+        assert_eq!(rows, ["CQ DL1CCC JO62", "CQ DL1BBB JN47"], "{why}");
+    }
+}
+
+// An FT8 QSO is logged without a state: unless it counts for the state known of the callsign, a
+// station worked today goes first again as a new state. And Western Australia, "WA" in the log too,
+// must not hide Washington from the operator.
+// Proves: TC-042-001
+#[test]
+fn a_qso_without_a_state_counts_for_the_one_known_of_the_callsign_and_wa_of_australia_for_none() {
+    use QSOValueCriterion::*;
+    let of_state = |mut record: ShackLogRecord, state: &str| {
+        record.state = Some(state.into());
+        record
+    };
+    let records = [
+        of_state(worked_here("K5AAA"), "TX"),
+        // His state is known from a QSO on another band; on this one he was worked without it.
+        of_state(rec("K1AAA", Some("40m"), "20240103", "120000"), "MA"),
+        worked_here("K1AAA"),
+        of_state(worked_here("VK6AAA"), "WA"),
+    ];
+    for criterion in [NotWorkedBeforeUSState, NotWorkedBeforeUSStateBand] {
+        let messages = vec![
+            cq("K5BBB", None),
+            state_sent("K5BBB", "TX"),
+            cq("K1AAA", None),
+            cq("K1CCC", None),
+            state_sent("K1CCC", "MA"),
+            cq("K7CCC", None),
+            state_sent("K7CCC", "WA"),
+        ];
+        let rows = by_criterion(criterion, country_file(), &records, messages);
+        assert_eq!(
+            rows,
+            ["CQ K7CCC", "CQ K5BBB", "CQ K1AAA", "CQ K1CCC"],
+            "{criterion:?}: Washington alone is new"
+        );
+    }
 }
 
 // The operator must still be offered a new ITU zone when the continent and CQ zone are already

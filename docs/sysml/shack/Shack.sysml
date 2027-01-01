@@ -239,8 +239,7 @@ package WsjtRustShack {
         }
         connection rankingSettings connect [1] settings.settingsPort
             to [1..6] stations.ranking.settingsPort {
-            doc /* Ranking reads the station's selection data and reports worked entries of the
-                   wanted list. */
+            doc /* Ranking reads the station's selection data. */
         }
         connection autoSettings connect [1] settings.settingsPort
             to [0..6] stations.auto.settingsPort {
@@ -260,7 +259,7 @@ package WsjtRustShack {
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
-            doc /* The settings date list changes and contest selections by shack time. */
+            doc /* The settings date the MostWantedList and contest selections by shack time. */
         }
         connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
@@ -326,8 +325,7 @@ package WsjtRustShack {
         }
         connection settingsUI connect [1] settings.settingsPort
             to [1..6] stations.ui.controls.settingsPort {
-            doc /* Station controls read settings and can select a contest, change the view and
-                   edit the wanted list. Only the list edits require its revision. */
+            doc /* Station controls read settings and can select a contest and change the view. */
         }
         connection shackSettingsUI connect [1] settings.settingsPort
             to [1] shackUI.settingsPort {

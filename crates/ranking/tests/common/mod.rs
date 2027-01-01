@@ -18,7 +18,8 @@ use std::sync::{Arc, OnceLock};
 
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
-    MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
+    MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields, StandardFields,
+    TelemetryFields,
 };
 use wsjt_rust_ranking::qso::{Activity, Leaving, QSOExchange, QSOExchangeKind, WaitingCaller};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
@@ -26,9 +27,8 @@ use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
     LeaveMode, MostWantedList, MultiplierRule, OperatingMode, OperatingStrategy,
-    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry,
-    WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
-    WorkedBeforeThing, WorkedSince,
+    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WaterfallRows,
+    WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
 use wsjt_rust_ranking::{
@@ -107,8 +107,6 @@ pub struct SettingsState {
     /// The moment it was selected.
     pub contest_selected_at: String,
     pub country_file_in_use: Shared<CountryFile>,
-    pub wanted: Vec<WantedEntry>,
-    pub worked: Vec<WantedWorked>,
     pub most_wanted: Option<MostWantedList>,
     pub continent: Option<Continent>,
     pub miles: bool,
@@ -148,9 +146,6 @@ impl SettingsSeam for FakeSettings {
     fn country_file_in_use(&self) -> Arc<CountryFile> {
         self.0.borrow().country_file_in_use.arc()
     }
-    fn wanted_list(&self) -> Vec<WantedEntry> {
-        self.0.borrow().wanted.clone()
-    }
     fn shack_continent(&self) -> Option<Continent> {
         self.0.borrow().continent
     }
@@ -162,9 +157,6 @@ impl SettingsSeam for FakeSettings {
             distance_in_miles: self.0.borrow().miles,
             ..display_settings()
         }
-    }
-    fn wanted_worked(&mut self, entry: WantedWorked) {
-        self.0.borrow_mut().worked.push(entry);
     }
 }
 
@@ -338,6 +330,13 @@ impl Setup {
     }
 }
 
+/// The contents of the CQs of a RankedList, in its order.
+pub fn cqs(list: &RankedList) -> Vec<&str> {
+    let contents = list.ranked_messages.iter();
+    let contents = contents.map(|r| r.decoded_message.content.as_str());
+    contents.filter(|c| c.starts_with("CQ ")).collect()
+}
+
 /// Ranking with its TestFakes, and the periods it is given.
 pub struct Bench {
     pub ranking: Ranking,
@@ -370,8 +369,6 @@ impl Bench {
             selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
             contest_selected_at: CONTEST_SELECTED_AT.into(),
             country_file_in_use: setup.country_file.clone().into(),
-            wanted: Vec::new(),
-            worked: Vec::new(),
             most_wanted: None,
             continent: None,
             miles: false,
@@ -937,6 +934,16 @@ const ENTITIES: &[EntityRow] = &[
         Some(108),
     ),
     (
+        "Australia",
+        &["VK"],
+        Continent::Oc,
+        30,
+        59,
+        -23.7,
+        132.3,
+        Some(150),
+    ),
+    (
         "Baker & Howland Islands",
         &["KH1"],
         Continent::Oc,
@@ -1144,6 +1151,26 @@ pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
         token("CQ"),
         call(from),
         grid.map(exch_grid).unwrap_or_else(exch_blank),
+    )
+}
+
+/// "W1AW <from> 579 <state>": a message to another station that tells the sender's US state.
+pub fn state_sent(from: &str, state: &str) -> DecodedMessage {
+    decoded(
+        &format!("W1AW {from} 579 {state}"),
+        Some(MessageFamily::RttyRoundup),
+        Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
+            tu: false,
+            to_callsign: call("W1AW"),
+            from_callsign: call(from),
+            ack: false,
+            rst: 579,
+            exchange: QSOExchange {
+                exchange_kind: QSOExchangeKind::StateOrProvince,
+                text_value: Some(state.into()),
+                numeric_value: None,
+            },
+        })),
     )
 }
 

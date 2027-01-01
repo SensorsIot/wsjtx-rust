@@ -241,7 +241,6 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
     match part {
         KeptPart::ShackSettings(_) => KeptPartKind::ShackSettings,
         KeptPart::OperatingStrategies { .. } => KeptPartKind::OperatingStrategies,
-        KeptPart::WantedList { .. } => KeptPartKind::WantedList,
         KeptPart::MostWantedList(_) => KeptPartKind::MostWantedList,
         KeptPart::ContestFile(_) => KeptPartKind::ContestFile,
         KeptPart::CountryFile(_) => KeptPartKind::CountryFile,
@@ -703,11 +702,6 @@ impl Bench {
         self.ask(op(), update_strategy(Some(rev), key, s))
     }
 
-    pub fn create_wanted(&mut self, pattern: &str) -> SettingsAnswer {
-        let rev = self.values().wanted_list_revision;
-        self.ask(op(), create_wanted(Some(rev), pattern))
-    }
-
     pub fn replace_contests(&mut self, contests: Vec<Contest>) -> SettingsAnswer {
         self.ask(
             op(),
@@ -820,20 +814,6 @@ pub fn create_strategy(rev: Option<i64>, s: OperatingStrategy) -> SettingsReques
         collection: SettingsCollection::OperatingStrategies,
         expected_revision: rev,
         operating_strategy: Some(s),
-        wanted: None,
-        frequency: None,
-    }))
-}
-
-pub fn create_wanted(rev: Option<i64>, pattern: &str) -> SettingsRequest {
-    SettingsRequest::CreateEntry(Box::new(CreateEntry {
-        collection: SettingsCollection::WantedList,
-        expected_revision: rev,
-        operating_strategy: None,
-        wanted: Some(WantedEntry {
-            pattern: pattern.into(),
-            added_utc_ms: 0,
-        }),
         frequency: None,
     }))
 }
@@ -870,6 +850,13 @@ pub fn own_strategy(name: &str) -> OperatingStrategy {
     let mut s = builtin_operating_strategies()[0].clone();
     s.name = name.into();
     s
+}
+
+/// The names of the operator's own strategies, in their order.
+pub fn own_names(v: &SettingsValues) -> Vec<String> {
+    let own = v.operating_strategies.iter();
+    let own = own.skip(builtin_operating_strategies().len());
+    own.map(|s| s.name.clone()).collect()
 }
 
 /// The name of the built-in at this place of BuiltinOperatingStrategies.
@@ -975,6 +962,57 @@ pub fn model_file(name: &str) -> String {
     );
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
+
+/// Every criterion of an order, as a file writes it and the operator types it.
+pub const CRITERIA: [(&str, QSOValueCriterion); 26] = {
+    use QSOValueCriterion::*;
+    [
+        ("most_wanted", MostWanted),
+        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
+        (
+            "not_worked_before_dxcc_entity_band",
+            NotWorkedBeforeDXCCEntityBand,
+        ),
+        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
+        (
+            "not_worked_before_callsign_band",
+            NotWorkedBeforeCallsignBand,
+        ),
+        ("not_worked_before_grid", NotWorkedBeforeGrid),
+        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
+        ("not_worked_before_grid_field", NotWorkedBeforeGridField),
+        (
+            "not_worked_before_grid_field_band",
+            NotWorkedBeforeGridFieldBand,
+        ),
+        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
+        ("not_worked_before_cq_zone_band", NotWorkedBeforeCQZoneBand),
+        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
+        (
+            "not_worked_before_itu_zone_band",
+            NotWorkedBeforeItuZoneBand,
+        ),
+        ("not_worked_before_continent", NotWorkedBeforeContinent),
+        (
+            "not_worked_before_continent_band",
+            NotWorkedBeforeContinentBand,
+        ),
+        ("not_worked_before_prefix", NotWorkedBeforePrefix),
+        ("not_worked_before_prefix_band", NotWorkedBeforePrefixBand),
+        ("not_worked_before_us_state", NotWorkedBeforeUSState),
+        (
+            "not_worked_before_us_state_band",
+            NotWorkedBeforeUSStateBand,
+        ),
+        ("snr_bucket", SnrBucket),
+        ("snr", Snr),
+        ("distance", Distance),
+        ("distance_steps3000_km", DistanceSteps3000Km),
+        ("distance_steps500_km", DistanceSteps500Km),
+        ("hears_us", HearsUs),
+        ("cq", Cq),
+    ]
+};
 
 /// The base strategy that supplies the shipped highlights.
 pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
@@ -1255,12 +1293,13 @@ impl Drop for TestFolder {
 pub type Files = Vec<(String, Vec<u8>)>;
 
 /// The settings' files a directory holds, by name with their bytes: those SettingsFiles names,
-/// the parts kept aside and the copies of files of an earlier form; another file there is none of
-/// them. Empty without the directory.
+/// the list an earlier version kept, the parts kept aside and the copies of files of an earlier
+/// form; another file there is none of them. Empty without the directory.
 pub fn settings_files(directory: &Path) -> Files {
     let stems = [
         "shack_settings",
         "operating_strategies",
+        // Of an earlier version.
         "wanted_list",
         "most_wanted_list",
         "contest_file",

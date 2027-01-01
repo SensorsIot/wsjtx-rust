@@ -401,7 +401,6 @@ fn the_band_list_has_each_band_once_and_more_only_for_a_hound_or_by_the_operator
             collection: SettingsCollection::WorkingFrequencies,
             expected_revision,
             operating_strategy: None,
-            wanted: None,
             frequency: Some(ft8("20m", 14_076_000)),
         }))
     });

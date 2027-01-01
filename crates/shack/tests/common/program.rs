@@ -67,9 +67,8 @@ use wsjt_rust_settings::{
     StorageSeam, WorkingFrequency,
 };
 use wsjt_rust_settings::{
-    Contest, CreateEntry, CreateSettings, OperatingStrategy, ReplaceContestFile, SelectContest,
+    Contest, CreateSettings, OperatingStrategy, ReplaceContestFile, SelectContest,
     SettingsCollection, SettingsQuestion, SettingsRefusal, SettingsRefused, UpdateEntry,
-    WantedEntry,
 };
 use wsjt_rust_shack::{
     socket_protocol, AppWindowId, AppWindowSeam, AppWindowsThere, MainWindow,
@@ -4409,36 +4408,6 @@ impl TestProgram {
         });
     }
 
-    /// The patterns of the wanted list the UIs show.
-    pub fn wanted_patterns(&self) -> Vec<String> {
-        match self.shack_value(ShackValueName::WantedList) {
-            Some(ShackValue::WantedList(entries)) => {
-                entries.into_iter().map(|e| e.pattern).collect()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    /// The operator adds this entry to the wanted list.
-    #[track_caller]
-    pub fn wants(&self, pattern: &str) {
-        let create = CreateEntry {
-            collection: SettingsCollection::WantedList,
-            expected_revision: self.wanted_list_revision(),
-            operating_strategy: None,
-            wanted: Some(WantedEntry {
-                pattern: pattern.into(),
-                added_utc_ms: self.clock.now(),
-            }),
-            frequency: None,
-        };
-        let answer = self.shack_act(ShackAct::CreateEntry(Box::new(create)));
-        assert!(taken(&answer), "the entry added: {answer:?}");
-        self.run_until("the entry on the wanted list", |p| {
-            p.wanted_patterns().iter().any(|p| p == pattern)
-        });
-    }
-
     pub fn receive_ready(&self, letter: StationLetter) -> bool {
         self.station_value(letter, StationValueName::ReceiveReady)
             == Some(StationValue::ReceiveReady(true))
@@ -4467,13 +4436,6 @@ impl TestProgram {
     pub fn set_tx_offset(&self, letter: StationLetter, frequency_hz: f64) -> ActAnswer {
         let set = SetTxOffset { frequency_hz };
         self.station_act(letter, StationAct::SetTxOffset(set))
-    }
-
-    pub fn wanted_list_revision(&self) -> Option<i64> {
-        match self.shack_value(ShackValueName::WantedListRevision) {
-            Some(ShackValue::WantedListRevision(revision)) => Some(revision),
-            _ => None,
-        }
     }
 
     /// The operator closes the program, and it starts again on the same directory a minute later,

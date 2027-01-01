@@ -10,7 +10,7 @@ use crate::strategy::OperatingStrategy;
 use crate::values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
     LoTWStationLocation, RadioChoice, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
-    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    StationRecord, StationUIPlace, Theme, UDPTarget, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -66,7 +66,6 @@ pub struct SettingsValues {
     pub kept_common_audio_drive: i64,
     pub most_wanted_list_in_use: Option<MostWantedList>,
     pub country_file_in_use: CountryFile,
-    pub wanted_list: Vec<WantedEntry>,
     pub shack_continent: Option<Continent>,
     pub cq_words: Vec<String>,
     pub cabrillo_header: CabrilloHeader,
@@ -95,7 +94,6 @@ pub struct SettingsValues {
     pub reception_reports_sent: bool,
     pub revision: i64,
     pub strategies_revision: i64,
-    pub wanted_list_revision: i64,
     pub unusable_saved: Vec<SavedPart>,
     pub most_wanted_attribution: String,
     pub country_file_status: CountryFileStatus,
@@ -120,7 +118,6 @@ pub enum SettingsRequest {
     ListAudioEndpoints(ListAudioEndpoints),
     CreateSettings(CreateSettings),
     SaveShack(SaveShack),
-    WantedWorked(WantedWorked),
     CreateEntry(Box<CreateEntry>),
     UpdateEntry(Box<UpdateEntry>),
     DeleteEntry(DeleteEntry),
@@ -221,7 +218,6 @@ pub enum DisplaySettingChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsCollection {
     OperatingStrategies,
-    WantedList,
     WorkingFrequencies,
     StationRecords,
     ContestKeys,
@@ -232,7 +228,6 @@ pub struct CreateEntry {
     pub collection: SettingsCollection,
     pub expected_revision: Option<i64>,
     pub operating_strategy: Option<OperatingStrategy>,
-    pub wanted: Option<WantedEntry>,
     pub frequency: Option<WorkingFrequency>,
 }
 
@@ -283,11 +278,6 @@ pub struct UpdateMostWanted;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UpdateCountryFile;
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WantedWorked {
-    pub pattern: String,
-}
 
 /// The one answer of a request: SettingsTaken, SettingsRefused or SettingsFailed.
 #[derive(Debug, Clone, PartialEq)]

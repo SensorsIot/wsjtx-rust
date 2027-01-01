@@ -84,20 +84,21 @@ pub fn with(first: Signal, also: &[Signal]) -> Vec<Signal> {
     signals
 }
 
-// Auto must take everyone who asks for us, a CQ for our own continent among them, and never answer
-// a CQ meant for another continent. Of two that answer its own CQ the far one comes first, as
-// the operator's strategy wants it, though the near one is stronger, and then the other.
+// Auto must take everyone who asks for us, the farthest first as the operator's strategy wants it, a
+// CQ for our own continent among them, and never answer a CQ meant for another continent. Of two that
+// answer its own CQ the far one comes first too, though the near one is stronger, and then the other.
 // Proves: TC-039-062
 #[test]
-fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_nobody_is_left() {
-    const WANTED: Other = Other::new("W3ABC", "FM19", 700.0);
+fn auto_works_the_stations_by_distance_and_calls_cq_when_nobody_is_left() {
+    /// Farther than FAR.
+    const FARTHEST: Other = Other::new("PY2ABC", "GG66", 700.0);
     const NEAR: Other = Other::new("W9XYZ", "EN37", 1200.0);
     /// His CQ is for North America, the shack's own continent.
     const FAR: Other = Other {
         snr_db: -11.0,
         ..Other::new("K6ABC", "CM87", 2300.0)
     };
-    /// The farthest of all, whose CQ is for Europe.
+    /// Farther still, but his CQ is for Europe.
     const NOT_FOR_US: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const NEAR_ANSWERS: Other = Other::new("N5KO", "EM12", 1200.0);
     /// Answers the same CQ, farther, so that the strategy prefers him, and weaker.
@@ -116,22 +117,21 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
         strategy.auto_keys.cq_when_idle = true;
         strategy.auto_keys.cq_wait_periods = 4;
     });
-    course.program.wants(WANTED.callsign);
     course.sets_auto(true);
 
     let not_for_us = NOT_FOR_US.cq("EU ");
     let for_our_continent = FAR.cq("NA ");
     let others = [NEAR.cq(""), for_our_continent.clone(), not_for_us.clone()];
-    course.hears_all(&with(WANTED.cq(""), &others));
+    course.hears_all(&with(FARTHEST.cq(""), &others));
     let number = |cq: &Signal| {
         let heard = course.program.heard(A, &cq.text).expect("heard");
         heard.message_number
     };
     let last = number(&for_our_continent);
-    for other in [&WANTED, &NEAR] {
+    for other in [&FARTHEST, &NEAR] {
         assert!(number(&other.cq("")) < last, "{FAR:?} decoded last");
     }
-    works(&mut course, &WANTED, &others);
+    works(&mut course, &FARTHEST, &others);
     course.hears_all(&others);
     let left = [NEAR.cq(""), not_for_us.clone()];
     works_on(&mut course, &FAR, &for_our_continent, &left);
@@ -471,6 +471,68 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
         course.sends_nothing(1);
         given_up(&course, &NEXT);
     }
+    course.ends();
+}
+
+/// Else the transmitter calls a silent station longer than the operator has set, only because he has
+/// switched something on the page meanwhile.
+// Proves: TC-039-062
+#[test]
+fn a_silent_station_gets_the_calls_of_the_strategy_selected_last_whatever_is_switched_meanwhile() {
+    const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
+    const CALL: &str = "JA1ABC K1ABC FN42";
+    const TEN_CALLS: &str = "DXCC all";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.program.strategy_selected(A, TEN_CALLS);
+    course.program.strategy_changed(A, |strategy| {
+        strategy.auto_keys.leave_mode = LeaveMode::Calls;
+        strategy.auto_keys.leave_calls = Some(10);
+    });
+    course.program.strategy_selected(A, "Default");
+    leaves_after_four_calls(&course);
+
+    let cq = [SILENT.cq("")];
+    course.hears_ranked(&SILENT);
+    course.double_clicks(&cq[0].text);
+    for left in [4, 3, 2] {
+        course.begins(CALL);
+        calls_left(&course, left);
+        course.transmission_ends();
+        course.hears_all(&cq);
+    }
+
+    // Three calls are unanswered, and the next one is on the air: the first of the seven left.
+    course.begins(CALL);
+    calls_left(&course, 1);
+    course.program.strategy_selected(A, TEN_CALLS);
+    // At once: a few steps of the clock, long before the list of his next period.
+    course.run(500);
+    calls_left(&course, 7);
+    course.sets_auto(true);
+    calls_left(&course, 7);
+    course.transmission_ends();
+    for (left, auto) in [
+        (6, Some(false)),
+        (5, Some(true)),
+        (4, None),
+        (3, None),
+        (2, None),
+        (1, None),
+    ] {
+        course.hears_all(&cq);
+        course.begins(CALL);
+        calls_left(&course, left);
+        if let Some(on) = auto {
+            course.sets_auto(on);
+            calls_left(&course, left);
+        }
+        course.transmission_ends();
+    }
+    course.hears_all(&cq);
+    course.sends_nothing(1);
+    given_up(&course, &SILENT);
     course.ends();
 }
 

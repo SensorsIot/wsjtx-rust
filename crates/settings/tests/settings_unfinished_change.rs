@@ -45,16 +45,16 @@ fn settings_in_e() -> Shack {
 }
 
 impl Shack {
-    /// A change of settingsDirectory from E to F, with another wanted list, ended before its record
-    /// did: the small file names F, F holds a file, and E's wanted list is the new one.
+    /// A change of settingsDirectory from E to F, with other strategies, ended before its record
+    /// did: the small file names F, F holds a file, and E's strategies are the new ones.
     fn change_to_f_ended_in_the_middle(&self) {
         fs::create_dir(&self.f).unwrap();
         let small = Changed::replaced(&self.data.join(SMALL_FILE));
         let in_f = Changed::added(&self.f.join(SHACK_SETTINGS));
-        let in_e = Changed::replaced(&self.e.join(WANTED_LIST));
+        let in_e = Changed::replaced(&self.e.join(OPERATING_STRATEGIES));
         write_record(&self.data, &[in_e.clone(), in_f.clone(), small.clone()]);
-        let list = in_present_form(r#"{"wanted_list":[],"wanted_list_revision":9}"#);
-        in_e.done_with(&list);
+        let none = in_present_form(r#"{"operating_strategies":[],"strategies_revision":9}"#);
+        in_e.done_with(&none);
         in_f.done_with("the settings of the change");
         small.done_with(&small_file_text(&self.f));
     }
@@ -94,7 +94,7 @@ fn unfinished_change_to_a_directory_that_is_away_counts_as_not_made_and_the_next
     assert_taken(&bench.save(vec![to_directory(&shack.f)]));
     let next = bench.next_start().values();
     assert_eq!(next.settings_directory, Some(text_of(&shack.f)));
-    assert_eq!(next.wanted_list, now.wanted_list);
+    assert_eq!(next.operating_strategies, now.operating_strategies);
     assert_eq!(next.unusable_saved, vec![]);
 }
 
@@ -104,7 +104,7 @@ fn unfinished_change_to_a_directory_that_is_away_counts_as_not_made_and_the_next
 fn file_not_yet_put_back_fails_the_change_that_writes_it_alone() {
     let shack = settings_in_e();
     shack.change_to_f_ended_in_the_middle();
-    let before = beside(&shack.e.join(WANTED_LIST), "before-1");
+    let before = beside(&shack.e.join(OPERATING_STRATEGIES), "before-1");
     let held = (
         hold_against_renaming(&before),
         hold_against_renaming(&shack.f.join(SHACK_SETTINGS)),
@@ -112,12 +112,12 @@ fn file_not_yet_put_back_fails_the_change_that_writes_it_alone() {
     let mut bench = shack.start();
     assert_eq!(bench.values(), shack.values, "read as it was before it");
     // One file in the directory used now, and one in another directory.
-    assert_not_kept(&bench.create_wanted("K7ABC"));
+    assert_not_kept(&bench.create_strategy(own_strategy("Mine 7")));
     assert_not_kept(&bench.save(vec![to_directory(&shack.f)]));
     assert_eq!(bench.values(), shack.values);
     for part in [
         SavedPart::ShackSettings,
-        SavedPart::OperatingStrategies,
+        SavedPart::MostWantedList,
         SavedPart::ContestFile,
     ] {
         assert_taken(&change(&mut bench, part, 2));
@@ -126,11 +126,8 @@ fn file_not_yet_put_back_fails_the_change_that_writes_it_alone() {
     let mut bench = bench.next_start();
     assert_eq!(bench.values(), now, "still not made at the next start");
     drop(held);
-    assert_taken(&bench.create_wanted("K7ABC"));
-    let patterns = |v: SettingsValues| -> Vec<String> {
-        v.wanted_list.into_iter().map(|e| e.pattern).collect()
-    };
-    assert_eq!(patterns(bench.next_start().values()), ["K1ABC", "K7ABC"]);
+    assert_taken(&bench.create_strategy(own_strategy("Mine 7")));
+    assert_eq!(strategies(&bench.next_start()), ["Mine 1", "Mine 7"]);
     assert!(!before.exists() && !shack.f.join(SHACK_SETTINGS).exists());
 }
 
@@ -141,9 +138,9 @@ fn while_the_record_cannot_be_read_every_part_is_a_kept_one_that_cannot_be_and_n
     let folder = TestFolder::new();
     let data = folder.join("data");
     let mut bench = start_new(&data);
-    // Every part but the wanted list has a file.
+    // Every part but the operating strategies has a file.
     for (part, _) in PARTS {
-        if part != SavedPart::WantedList {
+        if part != SavedPart::OperatingStrategies {
             assert_taken(&change(&mut bench, part, 1));
         }
     }
@@ -171,18 +168,18 @@ fn while_the_record_cannot_be_read_every_part_is_a_kept_one_that_cannot_be_and_n
 
     // It can be read again in this run: a part without a file has nothing to keep aside, and one
     // with a file has.
-    assert_taken(&bench.create_wanted("K7ABC"));
+    assert_taken(&bench.create_strategy(own_strategy("Mine 7")));
     let names = |data: &Path| -> Vec<String> {
         let files = settings_files(data).into_iter();
         files.map(|(name, _)| name).collect()
     };
     let mut expected: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
-    expected.push(WANTED_LIST.into());
+    expected.push(OPERATING_STRATEGIES.into());
     expected.sort();
     assert_eq!(names(&data), expected, "nothing kept aside");
     let next = bench.next_start().values();
     assert_eq!(next.unusable_saved, vec![]);
-    assert_eq!(next.wanted_list[0].pattern, "K7ABC");
+    assert_eq!(own_names(&next), ["Mine 7"]);
     assert_eq!(next.callsign, kept.callsign);
     assert_eq!(audio_labels(next), ["Mic A · not present"]);
 }
@@ -219,7 +216,7 @@ fn while_the_record_cannot_be_read_the_small_file_counts_and_the_last_known_name
 // Proves: TC-022-001
 #[test]
 fn record_that_is_not_of_its_form_names_no_file() {
-    let file = r#""file":"D:\\none\\wanted_list.json""#;
+    let file = r#""file":"D:\\none\\operating_strategies.json""#;
     let without_aside = format!(r#"{{"changes":[{{{file}}}]}}"#);
     let changes_no_list = format!(r#"{{"changes":{{{file},"aside":false}}}}"#);
     // Both recovery records use the same reader.
@@ -232,7 +229,7 @@ fn record_that_is_not_of_its_form_names_no_file() {
             fs::write(shack.data.join(name), text).unwrap();
             let mut bench = shack.start();
             assert_eq!(bench.values(), shack.values, "{name}: {text}");
-            assert_taken(&bench.create_wanted("K7ABC"));
+            assert_taken(&bench.create_strategy(own_strategy("Mine 7")));
             let now = bench.values();
             assert_eq!(bench.next_start().values(), now, "{name}: {text}");
         }
@@ -242,9 +239,10 @@ fn record_that_is_not_of_its_form_names_no_file() {
 // ---------------------------------------------------------------------------------------------
 // Whose the file is that stands in its place.
 
-/// A dataDirectory with settings, a wanted list among them, in a folder of the test's own; and
-/// two other texts of a wanted list: what the unfinished change writes, and what the operator puts.
-struct WantedLists {
+/// A dataDirectory with settings, a strategy of the operator's own among them, in a folder of the
+/// test's own; and two other texts of the strategies: what the unfinished change writes, and what the
+/// operator puts.
+struct KeptStrategies {
     data: PathBuf,
     path: PathBuf,
     before: String,
@@ -253,19 +251,19 @@ struct WantedLists {
     _folder: TestFolder,
 }
 
-fn wanted_lists() -> WantedLists {
+fn kept_strategies() -> KeptStrategies {
     let folder = TestFolder::new();
     let data = folder.join("data");
-    let text = |name: &str, pattern: &str| {
+    let text = |name: &str, strategy: &str| {
         let directory = folder.join(name);
-        assert_taken(&start_new(&directory).create_wanted(pattern));
-        fs::read_to_string(directory.join(WANTED_LIST)).unwrap()
+        assert_taken(&start_new(&directory).create_strategy(own_strategy(strategy)));
+        fs::read_to_string(directory.join(OPERATING_STRATEGIES)).unwrap()
     };
-    let changed = text("changed", "K2ABC");
-    let operators = text("operators", "K3ABC");
-    let before = text("data", "K1ABC");
-    WantedLists {
-        path: data.join(WANTED_LIST),
+    let changed = text("changed", "Mine 2");
+    let operators = text("operators", "Mine 3");
+    let before = text("data", "Mine 1");
+    KeptStrategies {
+        path: data.join(OPERATING_STRATEGIES),
         data,
         before,
         changed,
@@ -274,14 +272,14 @@ fn wanted_lists() -> WantedLists {
     }
 }
 
-impl WantedLists {
+impl KeptStrategies {
     fn start(&self) -> Bench {
         start(&self.data)
     }
 
-    /// The texts of the wanted lists kept aside here, in any order.
+    /// The texts of the strategies kept aside here, in any order.
     fn aside(&self) -> Vec<String> {
-        aside_in(&self.data, "wanted_list")
+        aside_in(&self.data, "operating_strategies")
     }
 
     fn standing(&self) -> String {
@@ -307,9 +305,9 @@ fn sorted(texts: &[&String]) -> Vec<String> {
     texts
 }
 
-fn patterns(bench: &Bench) -> Vec<String> {
-    let wanted = bench.values().wanted_list.into_iter();
-    wanted.map(|entry| entry.pattern).collect()
+/// The names of the operator's own strategies.
+fn strategies(bench: &Bench) -> Vec<String> {
+    own_names(&bench.values())
 }
 
 /// A change of another part, so that what is unfinished is put back.
@@ -322,97 +320,94 @@ fn put_back_by_another_change(bench: &mut Bench) {
 // Proves: TC-022-001
 #[test]
 fn content_of_the_unfinished_change_is_kept_aside_when_the_file_is_put_back() {
-    let lists = wanted_lists();
-    let change = Changed::replaced(&lists.path).writing(&lists.changed);
-    write_record(&lists.data, from_ref(&change));
+    let kept = kept_strategies();
+    let change = Changed::replaced(&kept.path).writing(&kept.changed);
+    write_record(&kept.data, from_ref(&change));
     change.done();
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K1ABC"], "not made");
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 1"], "not made");
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), lists.before);
-    assert_eq!(lists.aside(), from_ref(&lists.changed), "nothing is lost");
-    assert_eq!(patterns(&bench.next_start()), ["K1ABC"]);
+    assert_eq!(kept.standing(), kept.before);
+    assert_eq!(kept.aside(), from_ref(&kept.changed), "nothing is lost");
+    assert_eq!(strategies(&bench.next_start()), ["Mine 1"]);
 }
 
 // A file the operator supplied after a crash must survive alongside the original.
 // Proves: TC-022-001
 #[test]
 fn operators_file_in_the_place_of_an_unfinished_change_stays_and_the_earlier_is_kept_aside() {
-    let lists = wanted_lists();
-    let change = Changed::replaced(&lists.path).writing(&lists.changed);
-    write_record(&lists.data, from_ref(&change));
-    change.done_with(&lists.operators);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K3ABC"], "it counts as it stands");
+    let kept = kept_strategies();
+    let change = Changed::replaced(&kept.path).writing(&kept.changed);
+    write_record(&kept.data, from_ref(&change));
+    change.done_with(&kept.operators);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 3"], "it counts as it stands");
     assert_eq!(bench.values().unusable_saved, vec![]);
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), lists.operators);
-    assert_eq!(lists.aside(), from_ref(&lists.before));
+    assert_eq!(kept.standing(), kept.operators);
+    assert_eq!(kept.aside(), from_ref(&kept.before));
 
-    assert_eq!(patterns(&bench.next_start()), ["K3ABC"]);
-    assert_eq!(lists.standing(), lists.operators);
-    assert_eq!(lists.aside(), from_ref(&lists.before));
+    assert_eq!(strategies(&bench.next_start()), ["Mine 3"]);
+    assert_eq!(kept.standing(), kept.operators);
+    assert_eq!(kept.aside(), from_ref(&kept.before));
 }
 
 // Even a one-byte edit after a crash must protect the operator's file from rollback.
 // Proves: TC-022-001
 #[test]
 fn file_that_differs_from_what_the_change_wrote_by_a_blank_is_not_the_changes() {
-    let lists = wanted_lists();
-    let change = Changed::replaced(&lists.path).writing(&lists.changed);
-    write_record(&lists.data, from_ref(&change));
-    let with_a_blank = format!("{} ", lists.changed);
+    let kept = kept_strategies();
+    let change = Changed::replaced(&kept.path).writing(&kept.changed);
+    write_record(&kept.data, from_ref(&change));
+    let with_a_blank = format!("{} ", kept.changed);
     change.done_with(&with_a_blank);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K2ABC"], "it counts as it stands");
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 2"], "it counts as it stands");
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), with_a_blank);
-    assert_eq!(lists.aside(), from_ref(&lists.before));
+    assert_eq!(kept.standing(), with_a_blank);
+    assert_eq!(kept.aside(), from_ref(&kept.before));
 }
 
 // Recovery must keep a file the operator added where the interrupted change left none.
 // Proves: TC-022-001
 #[test]
 fn operators_file_where_the_change_wrote_none_stays() {
-    let lists = wanted_lists();
+    let kept = kept_strategies();
     let change = Changed {
         after: None,
-        ..Changed::replaced(&lists.path)
+        ..Changed::replaced(&kept.path)
     };
-    write_record(&lists.data, from_ref(&change));
-    change.done_with(&lists.operators);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K3ABC"]);
+    write_record(&kept.data, from_ref(&change));
+    change.done_with(&kept.operators);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 3"]);
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), lists.operators);
-    assert_eq!(lists.aside(), from_ref(&lists.before));
+    assert_eq!(kept.standing(), kept.operators);
+    assert_eq!(kept.aside(), from_ref(&kept.before));
 }
 
 // An existing original-format copy must remain the recoverable original after rollback.
 // Proves: TC-022-001
 #[test]
 fn earlier_file_is_not_kept_aside_where_its_form_copy_is_kept() {
-    let lists = wanted_lists();
+    let kept = kept_strategies();
     let number = format!("\"{FORM_NUMBER_MEMBER}\":{FORM_NUMBER},");
-    let of_form_1 = lists.before.replacen(&number, "", 1);
-    assert_ne!(
-        of_form_1, lists.before,
-        "inconclusive: no form number found"
-    );
-    fs::write(&lists.path, &of_form_1).unwrap();
-    let copy = beside(&lists.path, "form-1-1");
+    let of_form_1 = kept.before.replacen(&number, "", 1);
+    assert_ne!(of_form_1, kept.before, "inconclusive: no form number found");
+    fs::write(&kept.path, &of_form_1).unwrap();
+    let copy = beside(&kept.path, "form-1-1");
     let change = Changed {
         before: Some(copy.clone()),
         aside: true,
-        ..Changed::added(&lists.path).writing(&lists.changed)
+        ..Changed::added(&kept.path).writing(&kept.changed)
     };
-    write_record(&lists.data, from_ref(&change));
-    change.done_with(&lists.operators);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K3ABC"]);
+    write_record(&kept.data, from_ref(&change));
+    change.done_with(&kept.operators);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 3"]);
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), lists.operators);
-    assert_eq!(lists.aside(), Vec::<String>::new());
+    assert_eq!(kept.standing(), kept.operators);
+    assert_eq!(kept.aside(), Vec::<String>::new());
     assert_eq!(fs::read_to_string(copy).unwrap(), of_form_1);
 }
 
@@ -425,23 +420,23 @@ fn of_the_last_known_names_nothing_is_kept_aside() {
         in_present_form(&format!(r#"{{"audio_last_names":[{entry}]}}"#))
     };
     for others in [false, true] {
-        let lists = wanted_lists();
-        let path = lists.data.join(AUDIO_LAST_NAMES);
+        let kept = kept_strategies();
+        let path = kept.data.join(AUDIO_LAST_NAMES);
         // The settings name the input, so that a renewal keeps its name.
-        name_input_seen_as(&mut lists.start(), "Mic A");
+        name_input_seen_as(&mut kept.start(), "Mic A");
         fs::write(&path, names("Mic A")).unwrap();
         let change = Changed::replaced(&path).writing(&names("Mic B"));
-        write_record(&lists.data, from_ref(&change));
+        write_record(&kept.data, from_ref(&change));
         let (standing, counts) = if others {
             ("Mic C", "Mic C")
         } else {
             ("Mic B", "Mic A")
         };
         change.done_with(&names(standing));
-        let mut bench = lists.start();
+        let mut bench = kept.start();
         put_back_by_another_change(&mut bench);
         assert_eq!(fs::read_to_string(&path).unwrap(), names(counts));
-        assert_eq!(aside_in(&lists.data, "audio_last_names"), [""; 0]);
+        assert_eq!(aside_in(&kept.data, "audio_last_names"), [""; 0]);
     }
 }
 
@@ -498,38 +493,38 @@ fn small_file_of_the_unfinished_change_is_kept_aside_and_the_earlier_put_back() 
 #[test]
 fn file_unreadable_at_the_start_is_found_later_whose_it_is_and_no_content_is_lost() {
     for is_operators in [true, false] {
-        let lists = wanted_lists();
-        let change = Changed::replaced(&lists.path).writing(&lists.changed);
-        write_record(&lists.data, from_ref(&change));
+        let kept = kept_strategies();
+        let change = Changed::replaced(&kept.path).writing(&kept.changed);
+        write_record(&kept.data, from_ref(&change));
         let standing = if is_operators {
-            &lists.operators
+            &kept.operators
         } else {
-            &lists.changed
+            &kept.changed
         };
         change.done_with(standing);
 
-        let held = hold(&lists.path);
-        let mut bench = lists.start();
-        assert_eq!(patterns(&bench), ["K1ABC"], "not made as ever");
+        let held = hold(&kept.path);
+        let mut bench = kept.start();
+        assert_eq!(strategies(&bench), ["Mine 1"], "not made as ever");
         // Nothing takes its place, and another part is kept.
-        assert_not_kept(&bench.create_wanted("K4ABC"));
+        assert_not_kept(&bench.create_strategy(own_strategy("Mine 4")));
         put_back_by_another_change(&mut bench);
-        assert_eq!(patterns(&bench), ["K1ABC"]);
+        assert_eq!(strategies(&bench), ["Mine 1"]);
         drop(held);
-        assert_eq!(&lists.standing(), standing);
+        assert_eq!(&kept.standing(), standing);
 
         // Readable in the same run: the change of its part leaves what stood there aside.
-        assert_taken(&bench.create_wanted("K4ABC"));
-        assert_eq!(patterns(&bench), ["K1ABC", "K4ABC"]);
-        let aside = lists.aside();
+        assert_taken(&bench.create_strategy(own_strategy("Mine 4")));
+        assert_eq!(strategies(&bench), ["Mine 1", "Mine 4"]);
+        let aside = kept.aside();
         if is_operators {
-            let both = sorted(&[&lists.before, &lists.operators]);
+            let both = sorted(&[&kept.before, &kept.operators]);
             assert_eq!(aside, both, "the earlier one and his");
         } else {
-            assert_eq!(aside, sorted(&[&lists.changed]));
+            assert_eq!(aside, sorted(&[&kept.changed]));
         }
-        assert_eq!(patterns(&bench.next_start()), ["K1ABC", "K4ABC"]);
-        assert_eq!(lists.aside(), aside);
+        assert_eq!(strategies(&bench.next_start()), ["Mine 1", "Mine 4"]);
+        assert_eq!(kept.aside(), aside);
     }
 }
 
@@ -537,32 +532,32 @@ fn file_unreadable_at_the_start_is_found_later_whose_it_is_and_no_content_is_los
 // Proves: TC-022-001
 #[test]
 fn unreadable_file_that_a_change_added_counts_as_never_kept_and_is_kept_aside_later() {
-    let lists = wanted_lists();
-    let change = Changed::added(&lists.path).writing(&lists.changed);
-    fs::write(&lists.path, &lists.operators).unwrap();
-    write_record(&lists.data, &[change]);
-    let held = hold(&lists.path);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), Vec::<String>::new());
+    let kept = kept_strategies();
+    let change = Changed::added(&kept.path).writing(&kept.changed);
+    fs::write(&kept.path, &kept.operators).unwrap();
+    write_record(&kept.data, &[change]);
+    let held = hold(&kept.path);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), Vec::<String>::new());
     drop(held);
-    assert_taken(&bench.create_wanted("K4ABC"));
-    assert_eq!(lists.aside(), from_ref(&lists.operators));
-    assert_eq!(patterns(&bench.next_start()), ["K4ABC"]);
+    assert_taken(&bench.create_strategy(own_strategy("Mine 4")));
+    assert_eq!(kept.aside(), from_ref(&kept.operators));
+    assert_eq!(strategies(&bench.next_start()), ["Mine 4"]);
 }
 
 // The next start must read the operator's replacement file once the lock clears.
 // Proves: TC-022-001
 #[test]
 fn operators_file_unreadable_at_one_start_is_taken_at_the_next() {
-    let lists = wanted_lists();
-    let change = Changed::replaced(&lists.path).writing(&lists.changed);
-    write_record(&lists.data, from_ref(&change));
-    change.done_with(&lists.operators);
-    let held = hold(&lists.path);
-    let bench = lists.start();
+    let kept = kept_strategies();
+    let change = Changed::replaced(&kept.path).writing(&kept.changed);
+    write_record(&kept.data, from_ref(&change));
+    change.done_with(&kept.operators);
+    let held = hold(&kept.path);
+    let bench = kept.start();
     drop(held);
-    assert_eq!(patterns(&bench.next_start()), ["K3ABC"]);
-    assert_eq!(lists.standing(), lists.operators);
+    assert_eq!(strategies(&bench.next_start()), ["Mine 3"]);
+    assert_eq!(kept.standing(), kept.operators);
 }
 
 // A directory pointer unreadable during recovery must survive the next directory change.
@@ -601,28 +596,28 @@ fn small_file_unreadable_at_the_start_is_kept_aside_by_the_next_change_of_the_di
 // Proves: TC-022-001
 #[test]
 fn file_in_its_place_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
-    let lists = wanted_lists();
-    let change = Changed::replaced(&lists.path);
-    write_record(&lists.data, from_ref(&change));
-    change.done_with(&lists.operators);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), ["K1ABC"]);
+    let kept = kept_strategies();
+    let change = Changed::replaced(&kept.path);
+    write_record(&kept.data, from_ref(&change));
+    change.done_with(&kept.operators);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), ["Mine 1"]);
     put_back_by_another_change(&mut bench);
-    assert_eq!(lists.standing(), lists.before);
-    assert_eq!(lists.aside(), from_ref(&lists.operators), "nothing is lost");
+    assert_eq!(kept.standing(), kept.before);
+    assert_eq!(kept.aside(), from_ref(&kept.operators), "nothing is lost");
 }
 
 // An older recovery record must prevent a half-created file from becoming the operator's setup.
 // Proves: TC-022-001
 #[test]
 fn added_file_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
-    let lists = wanted_lists();
-    write_record(&lists.data, &[Changed::added(&lists.path)]);
-    let mut bench = lists.start();
-    assert_eq!(patterns(&bench), Vec::<String>::new());
+    let kept = kept_strategies();
+    write_record(&kept.data, &[Changed::added(&kept.path)]);
+    let mut bench = kept.start();
+    assert_eq!(strategies(&bench), Vec::<String>::new());
     put_back_by_another_change(&mut bench);
-    assert!(!lists.path.exists());
-    assert_eq!(lists.aside(), from_ref(&lists.before));
+    assert!(!kept.path.exists());
+    assert_eq!(kept.aside(), from_ref(&kept.before));
 }
 
 // A crash before the original was moved must leave the operator's file in place.
@@ -630,17 +625,17 @@ fn added_file_is_the_changes_where_the_record_does_not_say_what_it_wrote() {
 #[test]
 fn file_that_the_change_has_not_moved_yet_counts_as_it_stands() {
     for says_what in [false, true] {
-        let lists = wanted_lists();
-        let mut change = Changed::replaced(&lists.path);
+        let kept = kept_strategies();
+        let mut change = Changed::replaced(&kept.path);
         if says_what {
-            change = change.writing(&lists.changed);
+            change = change.writing(&kept.changed);
         }
-        write_record(&lists.data, &[change]);
-        let mut bench = lists.start();
-        assert_eq!(patterns(&bench), ["K1ABC"], "says what: {says_what}");
+        write_record(&kept.data, &[change]);
+        let mut bench = kept.start();
+        assert_eq!(strategies(&bench), ["Mine 1"], "says what: {says_what}");
         put_back_by_another_change(&mut bench);
-        assert_eq!(lists.standing(), lists.before);
-        assert_eq!(lists.aside(), [""; 0], "says what: {says_what}");
+        assert_eq!(kept.standing(), kept.before);
+        assert_eq!(kept.aside(), [""; 0], "says what: {says_what}");
     }
 }
 

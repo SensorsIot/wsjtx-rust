@@ -18,7 +18,7 @@ pub enum SettingsSection {
     Shack,
     Radio,
     Operating,
-    WantedAndContests,
+    MostWantedAndContests,
     Files,
     PskReporter,
     Strategies,
@@ -31,7 +31,7 @@ impl SettingsSection {
         SettingsSection::Shack,
         SettingsSection::Radio,
         SettingsSection::Operating,
-        SettingsSection::WantedAndContests,
+        SettingsSection::MostWantedAndContests,
         SettingsSection::Files,
         SettingsSection::PskReporter,
         SettingsSection::Strategies,
@@ -44,7 +44,7 @@ impl SettingsSection {
             SettingsSection::Shack => "shack",
             SettingsSection::Radio => "radio",
             SettingsSection::Operating => "operating",
-            SettingsSection::WantedAndContests => "wanted_and_contests",
+            SettingsSection::MostWantedAndContests => "most_wanted_and_contests",
             SettingsSection::Files => "files",
             SettingsSection::PskReporter => "psk_reporter",
             SettingsSection::Strategies => "strategies",
@@ -101,7 +101,7 @@ impl SettingsSection {
             | Name::SuperFoxTolerance
             | Name::FoxVerificationUrl => SettingsSection::Operating,
             Name::MostWantedListInUse | Name::MostWantedAttribution => {
-                SettingsSection::WantedAndContests
+                SettingsSection::MostWantedAndContests
             }
             Name::CabrilloHeader
             | Name::CountryFileStatus

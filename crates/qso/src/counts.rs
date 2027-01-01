@@ -3,14 +3,13 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use wsjt_rust_bandpicture::QSOExchangeKind;
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
 };
 use wsjt_rust_ranking::RankedList;
 use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
-use crate::messages::{Number, Text};
+use crate::messages::Number;
 use crate::port::{LeaveCount, LeaveReason, QSOCounts, QSOStage};
 use crate::ranked_list::{messages_of, plain};
 use crate::reading::{Party, Reading};
@@ -168,33 +167,6 @@ impl StationsWorked {
     }
 }
 
-/// messageToSend as the counts compare it ('CL-010-44').
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ToSend {
-    text: String,
-    number: Number,
-    /// It gives a SignalReport, whose value alone brings no progress.
-    is_report: bool,
-}
-
-impl ToSend {
-    pub fn of(text: &Text) -> Self {
-        let exchange = text.exchange.as_ref();
-        Self {
-            text: text.to_send.clone(),
-            number: text.number,
-            is_report: exchange
-                .is_some_and(|exchange| exchange.exchange_kind == QSOExchangeKind::Report),
-        }
-    }
-
-    /// Whether it is progress after `before`.
-    fn is_progress_from(&self, before: &Self) -> bool {
-        let is_same_step = self.number == before.number && self.is_report && before.is_report;
-        self.text != before.text && !is_same_step
-    }
-}
-
 /// What the messages of the other station in a list say of the call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InList {
@@ -213,7 +185,8 @@ pub struct AtList<'a> {
     pub period_ms: i64,
     /// The list is of the other station's parity.
     pub of_his_parity: bool,
-    pub message_to_send: &'a ToSend,
+    /// The step of messageToSend.
+    pub message_to_send: Number,
     pub qso_stage: QSOStage,
     pub psk_case: PskCase,
 }
@@ -223,17 +196,10 @@ pub struct AtList<'a> {
 pub struct Counts {
     /// The period of the message he was called on.
     called_on_ms: i64,
-    /// messageToSend at the last list, first at the CallStation.
-    message_to_send: Option<ToSend>,
+    /// The step of messageToSend at the last list, first at the CallStation. Another text of the
+    /// same step is no progress: a contest selected meanwhile alters it too.
+    message_to_send: Option<Number>,
     stations_worked: StationsWorked,
-<<<<<<< HEAD
-    /// For the stay in a contest alone ('CL-010-45'): true already at a call on a message to the
-    /// shack, unlike `QSOStage::RunningQSO`.
-    has_answered: bool,
-=======
-    has_progressed: bool,
-    last_list_progressed: bool,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     /// The newest transmission to him since the call: its period and its message.
     newest_sent: Option<(i64, Number)>,
     nothing_new: bool,
@@ -250,18 +216,12 @@ impl Counts {
     pub fn at_call(
         called_on_ms: i64,
         stations_worked: StationsWorked,
-        message_to_send: Option<ToSend>,
+        message_to_send: Option<Number>,
     ) -> Self {
         Self {
             called_on_ms,
             message_to_send,
             stations_worked,
-<<<<<<< HEAD
-            has_answered,
-=======
-            has_progressed: false,
-            last_list_progressed: false,
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
             newest_sent: None,
             nothing_new: false,
             unanswered_calls: 0,
@@ -278,11 +238,6 @@ impl Counts {
         self.unanswered_calls = earlier.unanswered_calls;
         self.since_change_point = earlier.since_change_point;
         self.change_points = earlier.change_points;
-<<<<<<< HEAD
-        self.has_answered |= earlier.has_answered;
-=======
-        self.has_progressed = earlier.has_progressed;
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
     }
 
     /// The message of the newest transmission to him.
@@ -298,6 +253,22 @@ impl Counts {
     /// QSOCounts::nothingNew.
     pub fn nothing_new(&self) -> bool {
         self.nothing_new
+    }
+
+    /// Makes the change points those that the UnansweredCalls give by the SelectionInForce, which has
+    /// changed ('CL-010-44').
+    pub fn follow_selection(&mut self, keys: &AutoKeys, psk_case: PskCase) {
+        (self.change_points, self.since_change_point) = match keys.leave_mode {
+            LeaveMode::Calls => (0, 0),
+            LeaveMode::Contest => {
+                // A value of 0 makes every UnansweredCall a change point.
+                let move_every = psk_case.move_every(keys).max(1);
+                (
+                    self.unanswered_calls / move_every,
+                    self.unanswered_calls % move_every,
+                )
+            }
+        };
     }
 
     /// Begins the counts anew; the message of the last list and the stations he works stay.
@@ -322,7 +293,7 @@ impl Counts {
     }
 
     /// A decoded message of his has altered messageToSend. All else waits for the list, which finds
-    /// the progress by the text remembered here.
+    /// the progress by the step remembered here.
     pub fn step_changed(&mut self) {
         self.nothing_new = false;
     }
@@ -335,21 +306,15 @@ impl Counts {
         if let Some(stations) = StationsWorked::said_by(&to, now.own_callsign) {
             self.stations_worked = stations;
         }
-        let before = self.message_to_send.replace(now.message_to_send.clone());
-        let progress = before.is_some_and(|before| now.message_to_send.is_progress_from(&before));
+        let before = self.message_to_send.replace(now.message_to_send);
+        let progress = before.is_some_and(|before| before != now.message_to_send);
         if progress {
             self.zero();
-<<<<<<< HEAD
-            self.has_answered = true;
-=======
-            self.has_progressed = true;
->>>>>>> 054f4c937df71ec89a59fee492a90585ea5e50ad
         }
         if now.of_his_parity {
-            // By the step alone: another text of the same answer is nothing he has asked for.
             let start_ms = list.period_decoded.period_start_ms;
             self.nothing_new |= self.newest_sent.is_some_and(|(sent_ms, number)| {
-                start_ms > sent_ms && number == now.message_to_send.number
+                start_ms > sent_ms && number == now.message_to_send
             });
         }
         InList {
@@ -438,19 +403,19 @@ impl Counts {
     }
 
     /// Whether the list of the period after a transmission that has started can give him up, as the
-    /// counts stand ('CL-010-03'). `message_to_send`: the message of the QSO now.
+    /// counts stand ('CL-010-03'). `message_to_send`: the step of the QSO now.
     pub fn next_list_can_give_up(
         &self,
         keys: &AutoKeys,
         psk_case: PskCase,
-        message_to_send: &ToSend,
+        message_to_send: Number,
         qso_stage: QSOStage,
     ) -> bool {
         if keys.leave_when_working_another && qso_stage == QSOStage::BeforeRunningQSO {
             return true;
         }
-        let known = self.message_to_send.as_ref();
-        if known.is_some_and(|known| message_to_send.is_progress_from(known)) {
+        let known = self.message_to_send;
+        if known.is_some_and(|known| known != message_to_send) {
             // He has brought progress that no list has shown yet: the next one begins the counts anew.
             return false;
         }

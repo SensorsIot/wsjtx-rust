@@ -119,7 +119,6 @@ fn collection(json: Json) -> Read<SettingsCollection> {
         json,
         &[
             ("operating_strategies", C::OperatingStrategies),
-            ("wanted_list", C::WantedList),
             ("working_frequencies", C::WorkingFrequencies),
             ("station_records", C::StationRecords),
             ("contest_keys", C::ContestKeys),
@@ -363,8 +362,6 @@ pub(super) fn station_act(
             })
         }
         StationActName::SaveShack => StationAct::SaveShack(save_shack(given)?),
-        StationActName::CreateEntry => StationAct::CreateEntry(Box::new(create_entry(given)?)),
-        StationActName::DeleteEntry => StationAct::DeleteEntry(delete_entry(given)?),
         StationActName::SelectContest => {
             let mut body = Body::of(given, &["contest_id?"])?;
             StationAct::SelectContest(SelectContest {
@@ -466,7 +463,6 @@ fn create_entry(given: Features) -> Read<CreateEntry> {
             "collection",
             "expected_revision?",
             "operating_strategy?",
-            "wanted?",
             "frequency?",
         ],
     )?;
@@ -474,7 +470,6 @@ fn create_entry(given: Features) -> Read<CreateEntry> {
         collection: body.with("collection", collection)?,
         expected_revision: body.may("expected_revision")?,
         operating_strategy: body.may("operating_strategy")?,
-        wanted: body.may("wanted")?,
         frequency: body.may("frequency")?,
     })
 }

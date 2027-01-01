@@ -357,6 +357,11 @@ impl Active {
         self.end_wait_at(period_start_ms);
     }
 
+    /// Whether its newest transmission is still to be judged.
+    pub fn awaits_judgement(&self) -> bool {
+        self.unjudged_ms.is_some()
+    }
+
     /// Whether the list of this period is of an earlier one than the transmission still to be judged.
     pub fn is_before_unjudged(&self, list_start_ms: i64) -> bool {
         self.unjudged_ms

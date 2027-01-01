@@ -14,7 +14,7 @@ use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
-use crate::values::{CabrilloHeader, RunDirectory, SavedPart, SettingsQuestion, WantedEntry};
+use crate::values::{CabrilloHeader, RunDirectory, SavedPart, SettingsQuestion};
 
 /// What the settings hold: the values of the port and what they are made of.
 #[derive(Debug, Clone)]
@@ -64,7 +64,6 @@ impl Store {
             kept_common_audio_drive: ShackSettings::KEPT_COMMON_AUDIO_DRIVE,
             most_wanted_list_in_use: None,
             country_file_in_use: country,
-            wanted_list: Vec::new(),
             shack_continent: None,
             cq_words: Vec::new(),
             cabrillo_header: empty_cabrillo_header(),
@@ -95,7 +94,6 @@ impl Store {
             reception_reports_sent: ShackSettings::RECEPTION_REPORTS_SENT,
             revision: ShackSettings::REVISION,
             strategies_revision: ShackSettings::STRATEGIES_REVISION,
-            wanted_list_revision: ShackSettings::WANTED_LIST_REVISION,
             unusable_saved: Vec::new(),
             most_wanted_attribution: ShackSettings::MOST_WANTED_ATTRIBUTION.to_owned(),
             country_file_status: status,
@@ -182,10 +180,6 @@ impl Store {
                     .collect(),
                 strategies_revision: v.strategies_revision,
             },
-            KeptPartKind::WantedList => KeptPart::WantedList {
-                wanted_list: v.wanted_list.clone(),
-                wanted_list_revision: v.wanted_list_revision,
-            },
             KeptPartKind::MostWantedList => {
                 KeptPart::MostWantedList(v.most_wanted_list_in_use.clone()?)
             }
@@ -200,7 +194,6 @@ impl Store {
         [
             KeptPartKind::ShackSettings,
             KeptPartKind::OperatingStrategies,
-            KeptPartKind::WantedList,
             KeptPartKind::MostWantedList,
             KeptPartKind::ContestFile,
             KeptPartKind::CountryFile,
@@ -400,17 +393,6 @@ pub(crate) fn start(
         },
         _ => unusable.push(KeptPartKind::OperatingStrategies),
     }
-    match read(KeptPartKind::WantedList) {
-        KeptRead::Absent => {}
-        KeptRead::Read(KeptPart::WantedList {
-            wanted_list,
-            wanted_list_revision,
-        }) if wanted_list_ok(&wanted_list) && wanted_list_revision >= 0 => {
-            store.values.wanted_list = wanted_list;
-            store.values.wanted_list_revision = wanted_list_revision;
-        }
-        _ => unusable.push(KeptPartKind::WantedList),
-    }
     match read(KeptPartKind::MostWantedList) {
         KeptRead::Absent => {}
         KeptRead::Read(KeptPart::MostWantedList(list)) if kept_list_ok(&list) => {
@@ -457,7 +439,6 @@ pub(crate) fn saved_part(kind: KeptPartKind) -> Option<SavedPart> {
     Some(match kind {
         KeptPartKind::ShackSettings => SavedPart::ShackSettings,
         KeptPartKind::OperatingStrategies => SavedPart::OperatingStrategies,
-        KeptPartKind::WantedList => SavedPart::WantedList,
         KeptPartKind::MostWantedList => SavedPart::MostWantedList,
         KeptPartKind::ContestFile => SavedPart::ContestFile,
         KeptPartKind::CountryFile => SavedPart::CountryFile,
@@ -472,16 +453,6 @@ pub(crate) fn audio_last_names_ok(names: &[NamedAudioEndpoint]) -> bool {
         .filter(|n| n.direction == AudioDirection::Input)
         .count();
     names.len() <= 2 && input <= 1 && names.len() - input <= 1
-}
-
-/// The wanted list held to its rules: each entry of its form, each pattern once, at most
-/// wantedListMax.
-pub(crate) fn wanted_list_ok(entries: &[WantedEntry]) -> bool {
-    let mut seen = HashSet::new();
-    entries.len() <= strategy_limits::WANTED_LIST_MAX
-        && entries
-            .iter()
-            .all(|e| rules::wanted_pattern_ok(&e.pattern) && seen.insert(e.pattern.as_str()))
 }
 
 /// The saved operating strategies as they are read ('CL-005-01').

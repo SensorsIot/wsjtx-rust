@@ -108,18 +108,27 @@ pub enum QSOValueCriterion {
     MostWanted,
     NotWorkedBeforeDXCCEntity,
     NotWorkedBeforeDXCCEntityBand,
-    NotWorkedBeforeDXCCEntityBandOperatingMode,
     NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand,
     NotWorkedBeforeGrid,
     NotWorkedBeforeGridBand,
+    NotWorkedBeforeGridField,
+    NotWorkedBeforeGridFieldBand,
     NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
     NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
     NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
     NotWorkedBeforePrefix,
+    NotWorkedBeforePrefixBand,
+    NotWorkedBeforeUSState,
+    NotWorkedBeforeUSStateBand,
     SnrBucket,
     Snr,
     Distance,
+    DistanceSteps3000Km,
+    DistanceSteps500Km,
     HearsUs,
     Cq,
 }
@@ -185,11 +194,9 @@ pub struct HighlightEntry {
 pub mod strategy_limits {
     pub const OPERATING_STRATEGIES_MAX: usize = 16;
     pub const NAME_MAX: usize = 32;
-    pub const ORDER_MAX: usize = 16;
     pub const BANDS_MAX: usize = 32;
     pub const DXCC_ENTITIES_MAX: usize = 64;
     pub const CQ_DIRECTIVES_MAX: usize = 32;
-    pub const WANTED_LIST_MAX: usize = 100;
 }
 
 pub mod builtin_operating_strategies {

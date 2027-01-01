@@ -99,6 +99,18 @@ impl QsoWork {
         }
     }
 
+    /// A QSO in progress that Auto did not know of: its calls count as if Auto had been on for all
+    /// of them, under the moveEvery value of now ('CL-039-22').
+    fn taken_over(other: String, counts: Option<QSOCounts>, move_every: i64) -> Self {
+        let mut qso = Self::new(other, Vec::new(), counts);
+        qso.since_move = if move_every > 0 {
+            qso.unanswered_calls % move_every
+        } else {
+            qso.unanswered_calls
+        };
+        qso
+    }
+
     /// Takes the counts of a list; gives whether the Tx offset moves by the PSK case at it
     /// ('CL-097-05').
     fn is_move_due(&mut self, counts: QSOCounts, keys: &AutoKeys, psk_case: PskCase) -> bool {
@@ -290,7 +302,8 @@ impl Auto {
             (Some(other), Some(Work::Qso(qso))) if qso.other == other => {}
             (Some(other), _) => {
                 let counts = self.seams.qso.qso_counts();
-                self.work = Some(Work::Qso(QsoWork::new(other, Vec::new(), counts)));
+                let move_every = self.psk_case(&other).move_every(&self.keys());
+                self.work = Some(Work::Qso(QsoWork::taken_over(other, counts, move_every)));
             }
         }
     }

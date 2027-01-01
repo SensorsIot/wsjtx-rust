@@ -130,18 +130,27 @@ pub enum QSOValueCriterion {
     MostWanted,
     NotWorkedBeforeDXCCEntity,
     NotWorkedBeforeDXCCEntityBand,
-    NotWorkedBeforeDXCCEntityBandOperatingMode,
     NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand,
     NotWorkedBeforeGrid,
     NotWorkedBeforeGridBand,
+    NotWorkedBeforeGridField,
+    NotWorkedBeforeGridFieldBand,
     NotWorkedBeforeCQZone,
+    NotWorkedBeforeCQZoneBand,
     NotWorkedBeforeItuZone,
+    NotWorkedBeforeItuZoneBand,
     NotWorkedBeforeContinent,
+    NotWorkedBeforeContinentBand,
     NotWorkedBeforePrefix,
+    NotWorkedBeforePrefixBand,
+    NotWorkedBeforeUSState,
+    NotWorkedBeforeUSStateBand,
     SnrBucket,
     Snr,
     Distance,
+    DistanceSteps3000Km,
+    DistanceSteps500Km,
     HearsUs,
     Cq,
 }
@@ -293,17 +302,6 @@ pub enum Continent {
     Na,
     Oc,
     Sa,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WantedEntry {
-    pub pattern: String,
-    pub added_utc_ms: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WantedWorked {
-    pub pattern: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

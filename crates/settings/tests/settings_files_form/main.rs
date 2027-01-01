@@ -94,36 +94,32 @@ const THINGS: [(&str, WorkedBeforeThing); 7] = [
     ("continent", WorkedBeforeThing::Continent),
     ("prefix", WorkedBeforeThing::Prefix),
 ];
-const CRITERIA: [(&str, QSOValueCriterion); 16] = {
-    use QSOValueCriterion::*;
-    [
-        ("most_wanted", MostWanted),
-        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
-        (
-            "not_worked_before_dxcc_entity_band",
-            NotWorkedBeforeDXCCEntityBand,
-        ),
-        (
-            "not_worked_before_dxcc_entity_band_operating_mode",
-            NotWorkedBeforeDXCCEntityBandOperatingMode,
-        ),
-        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
-        (
-            "not_worked_before_callsign_band",
-            NotWorkedBeforeCallsignBand,
-        ),
-        ("not_worked_before_grid", NotWorkedBeforeGrid),
-        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
-        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
-        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
-        ("not_worked_before_continent", NotWorkedBeforeContinent),
-        ("not_worked_before_prefix", NotWorkedBeforePrefix),
-        ("snr_bucket", SnrBucket),
-        ("snr", Snr),
-        ("distance", Distance),
-        ("hears_us", HearsUs),
-    ]
-};
+/// The order the sets of the forms before 11 give, once it is read: they hold another name of the new
+/// DXCCEntity on the band right behind the present one.
+const EARLIER_ORDER: [&str; 15] = [
+    "most_wanted",
+    "not_worked_before_dxcc_entity",
+    "not_worked_before_dxcc_entity_band",
+    "not_worked_before_callsign",
+    "not_worked_before_callsign_band",
+    "not_worked_before_grid",
+    "not_worked_before_grid_band",
+    "not_worked_before_cq_zone",
+    "not_worked_before_itu_zone",
+    "not_worked_before_continent",
+    "not_worked_before_prefix",
+    "snr_bucket",
+    "snr",
+    "distance",
+    "hears_us",
+];
+
+/// The criterion a file writes so.
+fn criterion(name: &str) -> QSOValueCriterion {
+    let found = CRITERIA.iter().find(|(written, _)| *written == name);
+    found.unwrap_or_else(|| panic!("no criterion {name}")).1
+}
+
 /// The classes of an operating strategy, then the one of a contest alone.
 const HIGHLIGHT_CLASSES: [(&str, HighlightClass); 16] = {
     use HighlightClass::*;
@@ -234,19 +230,24 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 }
 
 /// What the files read lack of the values of the present form; the settings then have the value of
-/// the first start, and of the highlights the shipped ones of each object's kind.
-#[derive(Clone, Copy, PartialEq)]
+/// the first start, of the highlights the shipped ones of each object's kind, and the earlier order.
+/// Each lacks what those before it lack too.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
+    Criteria,
     AnswerCallers,
-    AnswerCallersAndHighlights,
+    Highlights,
 }
 
 impl Lacks {
     fn strategies(self) -> Vec<OperatingStrategy> {
         let mut strategies = strategies().1;
-        if self == Lacks::AnswerCallersAndHighlights {
-            for strategy in &mut strategies {
+        for strategy in &mut strategies {
+            if self >= Lacks::Criteria {
+                strategy.ranking_keys.order = EARLIER_ORDER.map(criterion).to_vec();
+            }
+            if self >= Lacks::Highlights {
                 strategy.highlights = shipped_strategy_highlights();
             }
         }
@@ -255,7 +256,7 @@ impl Lacks {
 
     fn contests(self) -> Vec<Contest> {
         let mut contests = contests().1;
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self >= Lacks::Highlights {
             for contest in &mut contests {
                 contest.highlights = shipped_contest_highlights();
             }
@@ -265,11 +266,11 @@ impl Lacks {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
-        if self != Lacks::Nothing {
+        if self >= Lacks::AnswerCallers {
             // "After a CQ": no update may make the station answer unasked.
             shack.answer_callers = AnswerCallers::AfterCq;
         }
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self >= Lacks::Highlights {
             for contest in &mut shack.contest_keys {
                 contest.keys.highlights = shipped_contest_highlights();
             }
@@ -278,13 +279,22 @@ impl Lacks {
     }
 
     /// The files of `json_files(i)` as the present form writes them once such files were read.
-    fn json_files(self, i: usize) -> [(&'static str, Json); 6] {
+    fn json_files(self, i: usize) -> [(&'static str, Json); 5] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
-            if self != Lacks::Nothing && file == SHACK_SETTINGS {
+            if self >= Lacks::Criteria && file == OPERATING_STRATEGIES {
+                let Json::Array(strategies) = json.at(&["operating_strategies"]) else {
+                    panic!("an array")
+                };
+                for strategy in strategies {
+                    let order = EARLIER_ORDER.iter().map(|name| Json::text(name));
+                    *strategy.at(&["ranking_keys", "order"]) = Json::Array(order.collect());
+                }
+            }
+            if self >= Lacks::AnswerCallers && file == SHACK_SETTINGS {
                 *json.at(&[ANSWER_CALLERS]) = Json::text("after_cq");
             }
-            if self == Lacks::AnswerCallersAndHighlights {
+            if self >= Lacks::Highlights {
                 ship_highlights(&mut json, false);
             }
             (file, json)
@@ -859,8 +869,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     (text, value)
 }
 
-const WANTED: &str = r#"{"wanted_list":[{"pattern":"Q3ABC","added_utc_ms":1797249600000},
-    {"pattern":"Q4*","added_utc_ms":5}],"wanted_list_revision":4}"#;
 const MOST_WANTED: &str = r#"{"date":"2026-01-02",
     "rows":[{"most_wanted_rank":"1","adif_number":"344"},
         {"most_wanted_rank":"3","adif_number":"246"}]}"#;
@@ -868,15 +876,7 @@ const LAST_NAMES: &str = r#"{"audio_last_names":[
     {"direction":"input","id":"in-1","name":"Mic \"A\""},
     {"direction":"output","id":"out-1","name":"Lautsprecher für CW"}]}"#;
 
-/// What WANTED, MOST_WANTED and LAST_NAMES say.
-fn wanted_entries() -> Vec<WantedEntry> {
-    let entry = |pattern: &str, added_utc_ms| WantedEntry {
-        pattern: pattern.into(),
-        added_utc_ms,
-    };
-    vec![entry("Q3ABC", 1_797_249_600_000), entry("Q4*", 5)]
-}
-
+/// What MOST_WANTED says.
 fn most_wanted_list() -> MostWantedList {
     let row = |most_wanted_rank, adif_number| MostWantedRow {
         most_wanted_rank,
@@ -888,6 +888,7 @@ fn most_wanted_list() -> MostWantedList {
     }
 }
 
+/// What LAST_NAMES says.
 const LABELS: [&str; 2] = [
     "Mic \"A\" · not present",
     "Lautsprecher für CW · not present",
@@ -895,18 +896,16 @@ const LABELS: [&str; 2] = [
 
 const SHACK_SETTINGS: &str = "shack_settings.json";
 const OPERATING_STRATEGIES: &str = "operating_strategies.json";
-const WANTED_LIST: &str = "wanted_list.json";
 const MOST_WANTED_LIST: &str = "most_wanted_list.json";
 const CONTEST_FILE: &str = "contest_file.json";
 const COUNTRY_FILE: &str = "country_file.txt";
 const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
 
 /// Every file of the settings in JSON but the small one, shackSettings with its i-th literals.
-fn json_files(i: usize) -> [(&'static str, String); 6] {
+fn json_files(i: usize) -> [(&'static str, String); 5] {
     [
         (SHACK_SETTINGS, shack_settings(i).0),
         (OPERATING_STRATEGIES, strategies().0),
-        (WANTED_LIST, WANTED.into()),
         (MOST_WANTED_LIST, MOST_WANTED.into()),
         (CONTEST_FILE, contests().0),
         (AUDIO_LAST_NAMES, LAST_NAMES.into()),
@@ -938,8 +937,6 @@ fn assert_files_taken(v: &SettingsValues, i: usize, lacks: Lacks) {
     assert_eq!(v.operating_strategies, expected);
     assert_eq!(v.strategies_revision, 6);
 
-    assert_eq!(v.wanted_list, wanted_entries());
-    assert_eq!(v.wanted_list_revision, 4);
     assert_eq!(v.most_wanted_list_in_use, Some(most_wanted_list()));
 
     assert_eq!(v.contests, lacks.contests());
@@ -977,15 +974,6 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize, lacks: Lacks)
     let own = lacks.strategies();
     assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
     assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
-
-    let mut wanted = expected(WANTED_LIST, &[("wanted_list_revision", number(5))]);
-    let added = format!(r#"{{"pattern":"DL1ABC","added_utc_ms":{T0}}}"#);
-    let Json::Array(entries) = wanted.at(&["wanted_list"]) else {
-        panic!("an array")
-    };
-    entries.push(Json::read(&added));
-    assert_taken(&bench.create_wanted("DL1ABC"));
-    assert_eq!(read_json(directory, WANTED_LIST), wanted);
 
     let most_wanted = expected(MOST_WANTED_LIST, &[("date", Json::text(T0_DATE))]);
     let reply = most_wanted_json(&[(1, 344), (3, 246)]);

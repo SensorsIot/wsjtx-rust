@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::callsign::prefix_key;
-use crate::country::CountryIndex;
+use crate::country::{CountryIndex, US_STATE_ENTITIES};
 use crate::settings::{
     Continent, OperatingMode, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedSince,
 };
@@ -33,14 +33,17 @@ impl Standing {
 pub(crate) enum Key {
     Callsign(String),
     Grid(String),
+    GridField(String),
     Dxcc(String),
     CqZone(u32),
     ItuZone(u32),
     Continent(Continent),
     Prefix(String),
+    USState(String),
 }
 
-/// The worked set of a window. A text that many records share stands once, under its number.
+/// The worked set of the records that count. A text that many records share stands once, under its
+/// number.
 #[derive(Debug, Default)]
 pub(crate) struct WorkedSet {
     keys: HashMap<Key, usize>,
@@ -53,6 +56,7 @@ pub(crate) struct WorkedSet {
     /// Of a key and a band, or a mode on a band, by their numbers.
     scoped: HashMap<(usize, usize), Standing>,
     gridless: HashSet<String>,
+    /// Of each callsign the US state of its latest record that names one, from every record.
     states: HashMap<String, String>,
 }
 
@@ -63,65 +67,63 @@ struct BandNumbers {
 }
 
 impl WorkedSet {
-    /// The worked set of the records in the window, `period_start_ms` the moment evaluated.
+    /// The worked set of those of the shack log's `records` that count.
     pub(crate) fn new(
         records: &[ShackLogRecord],
         country: &CountryIndex,
-        window: Option<&WorkedSince>,
-        period_start_ms: i64,
+        counts: impl Fn(&ShackLogRecord) -> bool,
     ) -> Self {
-        let mut set = Self::default();
-        let today = date_of_ms(period_start_ms);
-        // Of each callsign, the date and confirmation of the record its state comes from; of
-        // the same date and confirmation the later in the shack log wins.
-        let mut latest_state: HashMap<String, (String, bool)> = HashMap::new();
-        for record in records {
-            let call = record.call.trim().to_ascii_uppercase();
-            let confirmed = is_confirmed(record);
-            if let Some(state) = record.state.as_deref().filter(|s| !s.trim().is_empty()) {
-                let date = record.qso_date.trim().to_string();
-                let newer = latest_state
-                    .get(&call)
-                    .is_none_or(|(d, c)| (&date, confirmed) >= (d, *c));
-                if newer {
-                    latest_state.insert(call.clone(), (date, confirmed));
-                    set.states
-                        .insert(call.clone(), state.trim().to_ascii_uppercase());
-                }
-            }
-            if !in_window(record, window, &today) {
-                continue;
-            }
-            let band = record
-                .band
-                .as_deref()
-                .map(|b| b.trim().to_ascii_lowercase());
-            let mode = record_mode(record);
-            let grid = record
-                .gridsquare
-                .as_deref()
-                .map(str::trim)
-                .filter(|g| g.len() >= 4)
-                .map(|g| g[..4].to_ascii_uppercase());
-            if grid.is_none() {
-                set.gridless.insert(call.clone());
-            }
-            let scopes = band.map(|band| set.scope_numbers(&band, &mode));
-            set.count(Key::Callsign(call.clone()), scopes, confirmed);
-            if let Some(grid) = grid {
-                set.count(Key::Grid(grid), scopes, confirmed);
-            }
-            if let Some(entity) = country.entity_of(&call) {
-                set.count(Key::Dxcc(entity.name), scopes, confirmed);
-                set.count(Key::Continent(entity.continent), scopes, confirmed);
-                set.count(Key::CqZone(entity.cq_zone), scopes, confirmed);
-                set.count(Key::ItuZone(entity.itu_zone), scopes, confirmed);
-            }
-            if let Some(prefix) = prefix_key(&call) {
-                set.count(Key::Prefix(prefix), scopes, confirmed);
-            }
+        let mut set = Self {
+            states: latest_states(records),
+            ..Self::default()
+        };
+        for record in records.iter().filter(|record| counts(record)) {
+            set.add(record, country);
         }
         set
+    }
+
+    /// Counts a record for each of its keys.
+    fn add(&mut self, record: &ShackLogRecord, country: &CountryIndex) {
+        let call = record.call.trim().to_ascii_uppercase();
+        let confirmed = is_confirmed(record);
+        let band = record
+            .band
+            .as_deref()
+            .map(|b| b.trim().to_ascii_lowercase());
+        let mode = record_mode(record);
+        let grid = record
+            .gridsquare
+            .as_deref()
+            .map(str::trim)
+            .filter(|g| g.len() >= 4)
+            .map(|g| g[..4].to_ascii_uppercase());
+        if grid.is_none() {
+            self.gridless.insert(call.clone());
+        }
+        let scopes = band.map(|band| self.scope_numbers(&band, &mode));
+        self.count(Key::Callsign(call.clone()), scopes, confirmed);
+        if let Some(grid) = grid {
+            self.count(Key::GridField(grid[..2].to_string()), scopes, confirmed);
+            self.count(Key::Grid(grid), scopes, confirmed);
+        }
+        if let Some(entity) = country.entity_of(&call) {
+            // Another country's STATE can have the letters of a US state, as WA of Australia. A QSO
+            // of FT8 or FT4 is logged without one and counts for the state known of its callsign.
+            if US_STATE_ENTITIES.contains(&entity.name.as_str()) {
+                let state = state_of(record).or_else(|| self.states.get(&call).cloned());
+                if let Some(state) = state {
+                    self.count(Key::USState(state), scopes, confirmed);
+                }
+            }
+            self.count(Key::Dxcc(entity.name), scopes, confirmed);
+            self.count(Key::Continent(entity.continent), scopes, confirmed);
+            self.count(Key::CqZone(entity.cq_zone), scopes, confirmed);
+            self.count(Key::ItuZone(entity.itu_zone), scopes, confirmed);
+        }
+        if let Some(prefix) = prefix_key(&call) {
+            self.count(Key::Prefix(prefix), scopes, confirmed);
+        }
     }
 
     /// The numbers of a band and of a mode on it.
@@ -244,6 +246,33 @@ impl WorkedSet {
     }
 }
 
+/// The US state of each callsign's latest record that names one. Of the same date a confirmed
+/// record goes before, and of the same confirmation the later in the shack log.
+fn latest_states(records: &[ShackLogRecord]) -> HashMap<String, String> {
+    let mut latest: HashMap<String, (&str, bool, String)> = HashMap::new();
+    for record in records {
+        let Some(state) = state_of(record) else {
+            continue;
+        };
+        let (date, confirmed) = (record.qso_date.trim(), is_confirmed(record));
+        let call = record.call.trim().to_ascii_uppercase();
+        let is_newer = latest
+            .get(&call)
+            .is_none_or(|(d, c, _)| (date, confirmed) >= (*d, *c));
+        if is_newer {
+            latest.insert(call, (date, confirmed, state));
+        }
+    }
+    let states = latest.into_iter();
+    states.map(|(call, (_, _, state))| (call, state)).collect()
+}
+
+/// The state a record names, in capitals.
+fn state_of(record: &ShackLogRecord) -> Option<String> {
+    let state = record.state.as_deref()?.trim().to_ascii_uppercase();
+    (!state.is_empty()).then_some(state)
+}
+
 /// The ADIF mode of a record ('CL-010-04'): its submode in capitals when its mode is MFSK and
 /// it has a submode, else its mode in capitals.
 pub(crate) fn record_mode(record: &ShackLogRecord) -> String {
@@ -266,10 +295,8 @@ fn is_confirmed(record: &ShackLogRecord) -> bool {
     .any(|v| matches!(v.trim().to_ascii_uppercase().as_str(), "Y" | "V"))
 }
 
-fn in_window(record: &ShackLogRecord, window: Option<&WorkedSince>, today: &str) -> bool {
-    let Some(window) = window else {
-        return true;
-    };
+/// Whether a record is in the window, `today` the UTC date of the period evaluated.
+pub(crate) fn in_window(record: &ShackLogRecord, window: &WorkedSince, today: &str) -> bool {
     let date = record.qso_date.trim();
     match window.kind {
         WindowKind::All => true,
@@ -296,15 +323,6 @@ pub(crate) fn date_of_ms(ms: i64) -> String {
 /// The start of a record ('qso_date' and 'time_on') in ms of UTC; none when unreadable.
 pub(crate) fn record_start_ms(record: &ShackLogRecord) -> Option<i64> {
     adif_moment_ms(&record.qso_date, &record.time_on)
-}
-
-/// The end of a record ('qso_date_off' and 'time_off') in ms of UTC, its start where it lacks one
-/// ('CL-124-03').
-pub(crate) fn record_end_ms(record: &ShackLogRecord) -> Option<i64> {
-    let (date, time) = (record.qso_date_off.as_deref(), record.time_off.as_deref());
-    date.zip(time)
-        .and_then(|(date, time)| adif_moment_ms(date, time))
-        .or_else(|| record_start_ms(record))
 }
 
 /// An ADIF date and time in ms of UTC; none when unreadable.
