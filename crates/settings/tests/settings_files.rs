@@ -154,7 +154,7 @@ fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
 fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
     let rows = [
         // Also one that cannot be used.
-        (WANTED_LIST, true),
+        (OPERATING_STRATEGIES, true),
         (COUNTRY_FILE, true),
         (AUDIO_LAST_NAMES, false),
         (SMALL_FILE, false),
@@ -387,7 +387,7 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
         );
         // The same change stands where the settings were kept in that run, once the next keeping
         // has put an unfinished one back.
-        assert_taken(&bench.create_wanted("K1ABC"));
+        assert_taken(&bench.create_strategy(own_strategy("Mine")));
         assert_eq!(kept_callsign(&program), Json::text(&found.1));
     }
 }

@@ -58,7 +58,7 @@ pub use port::{
     ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest, SelectionEnd, SettingChange,
     SettingsAnswer, SettingsCollection, SettingsConnection, SettingsFailed, SettingsFailure,
     SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues,
-    UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
+    UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WhatRuns,
 };
 pub use rules::amateur_band_at;
 pub use seams::{
@@ -80,5 +80,5 @@ pub use values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
     LoTWStationLocation, OperatingMode, OperatingModeProperties, RadioChoice, RadioKind,
     RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord, StationUIPlace, Theme,
-    UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency, SERIAL_RATES,
+    UDPMessage, UDPTarget, WaterfallRows, WorkingFrequency, SERIAL_RATES,
 };

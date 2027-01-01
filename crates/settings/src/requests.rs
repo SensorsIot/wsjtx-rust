@@ -9,14 +9,13 @@ use crate::most_wanted::utc_moment;
 use crate::port::{
     CreateEntry, DeleteEntry, DisplaySettingChange, SaveShack, SelectContest, SettingChange,
     SettingsCollection, SettingsConnection, SettingsRefusal, SettingsRequest, UpdateEntry,
-    WantedWorked, WhatRuns,
+    WhatRuns,
 };
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::seams::ShackSeam;
 use crate::storage::KeptPartKind;
 use crate::store::Store;
 use crate::strategy::strategy_limits;
-use crate::values::WantedEntry;
 
 /// Why a request is refused.
 #[derive(Debug, Clone, PartialEq)]
@@ -101,7 +100,6 @@ pub(crate) fn decide(
         SettingsRequest::UpdateMostWanted(_) => operator_only(Action::FetchMostWanted),
         SettingsRequest::UpdateCountryFile(_) => operator_only(Action::FetchCountryFile),
         SettingsRequest::SaveShack(save) => save_shack(ctx, connection, save),
-        SettingsRequest::WantedWorked(worked) => wanted_worked(ctx, connection, worked),
         SettingsRequest::CreateEntry(create) => create_entry(ctx, connection, create),
         SettingsRequest::UpdateEntry(update) => update_entry(ctx, connection, update),
         SettingsRequest::DeleteEntry(delete) => delete_entry(ctx, connection, delete),
@@ -187,17 +185,10 @@ fn operator_connection(connection: SettingsConnection) -> Result<(), Refusal> {
     }
 }
 
-/// A CreateEntry or a DeleteEntry over a connection that carries it: the ShackUI's for every
-/// collection, a StationUI's for the wanted list alone ('CL-005-07').
-fn entry_connection(
-    connection: SettingsConnection,
-    collection: SettingsCollection,
-) -> Result<(), Refusal> {
-    match connection {
-        SettingsConnection::ShackSettingsUI => Ok(()),
-        SettingsConnection::SettingsUI(_) if collection == SettingsCollection::WantedList => Ok(()),
-        _ => Err(invalid(Some("collection".into()))),
-    }
+/// A CreateEntry or a DeleteEntry over the one connection that carries it, the ShackUI's
+/// ('CL-005-07').
+fn entry_connection(connection: SettingsConnection) -> Result<(), Refusal> {
+    operator_connection(connection).map_err(|_| invalid(Some("collection".into())))
 }
 
 fn keep(mut after: Store, part: KeptPartKind) -> Action {
@@ -654,34 +645,10 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
     }
 }
 
-fn wanted_worked(
-    ctx: &Context<'_>,
-    connection: SettingsConnection,
-    worked: &WantedWorked,
-) -> Result<Action, Refusal> {
-    if !matches!(connection, SettingsConnection::RankingSettings(_)) {
-        return Err(invalid(None));
-    }
-    let pattern = &worked.pattern;
-    let exact = rules::wanted_pattern_ok(pattern) && !pattern.contains(['*', '?']);
-    if !exact {
-        return Err(invalid(Some("pattern".into())));
-    }
-    let list = &ctx.store.values.wanted_list;
-    let Some(at) = list.iter().position(|e| &e.pattern == pattern) else {
-        return Err(refused(SettingsRefusal::EntryUnknown));
-    };
-    let mut after = ctx.store.clone();
-    after.values.wanted_list.remove(at);
-    after.values.wanted_list_revision += 1;
-    Ok(keep(after, KeptPartKind::WantedList))
-}
-
 /// The revision a collection is counted by.
 fn collection_revision(store: &Store, collection: SettingsCollection) -> i64 {
     match collection {
         SettingsCollection::OperatingStrategies => store.values.strategies_revision,
-        SettingsCollection::WantedList => store.values.wanted_list_revision,
         _ => store.values.revision,
     }
 }
@@ -692,10 +659,6 @@ fn count_change(store: &mut Store, collection: SettingsCollection) -> KeptPartKi
         SettingsCollection::OperatingStrategies => {
             store.values.strategies_revision += 1;
             KeptPartKind::OperatingStrategies
-        }
-        SettingsCollection::WantedList => {
-            store.values.wanted_list_revision += 1;
-            KeptPartKind::WantedList
         }
         SettingsCollection::StationRecords => KeptPartKind::ShackSettings,
         SettingsCollection::WorkingFrequencies | SettingsCollection::ContestKeys => {
@@ -747,7 +710,7 @@ fn create_entry(
     create: &CreateEntry,
 ) -> Result<Action, Refusal> {
     use SettingsCollection as S;
-    entry_connection(connection, create.collection)?;
+    entry_connection(connection)?;
     if matches!(create.collection, S::StationRecords | S::ContestKeys) {
         return Err(invalid(Some("collection".into())));
     }
@@ -760,7 +723,6 @@ fn create_entry(
                 create.operating_strategy.is_some(),
                 S::OperatingStrategies,
             ),
-            ("wanted", create.wanted.is_some(), S::WantedList),
             (
                 "frequency",
                 create.frequency.is_some(),
@@ -790,25 +752,6 @@ fn create_entry(
                 return Err(refused(SettingsRefusal::EntryExists));
             }
             after.own_strategies.push(strategy);
-        }
-        S::WantedList => {
-            let wanted = create.wanted.clone().unwrap_or_else(|| unreachable!());
-            if store.values.wanted_list.len() >= strategy_limits::WANTED_LIST_MAX {
-                return Err(refused(SettingsRefusal::CollectionFull));
-            }
-            invalid_at(rules::wanted_entry(&wanted, ""))?;
-            if store
-                .values
-                .wanted_list
-                .iter()
-                .any(|e| e.pattern == wanted.pattern)
-            {
-                return Err(refused(SettingsRefusal::EntryExists));
-            }
-            after.values.wanted_list.push(WantedEntry {
-                pattern: wanted.pattern,
-                added_utc_ms: ctx.now_ms,
-            });
         }
         S::WorkingFrequencies => {
             let row = create.frequency.clone().unwrap_or_else(|| unreachable!());
@@ -841,7 +784,7 @@ fn update_entry(
         }
         _ => return Err(invalid(Some("collection".into()))),
     };
-    if station.is_none() && matches!(update.collection, S::WantedList | S::StationRecords) {
+    if station.is_none() && update.collection == S::StationRecords {
         return Err(invalid(Some("collection".into())));
     }
     revision_form(connection, update.expected_revision)?;
@@ -950,7 +893,6 @@ fn update_entry(
                 }),
             }
         }
-        S::WantedList => unreachable!(),
     }
     if station.is_none() {
         revision_matches(
@@ -968,7 +910,7 @@ fn delete_entry(
     delete: &DeleteEntry,
 ) -> Result<Action, Refusal> {
     use SettingsCollection as S;
-    entry_connection(connection, delete.collection)?;
+    entry_connection(connection)?;
     if delete.collection == S::StationRecords {
         return Err(invalid(Some("collection".into())));
     }
@@ -989,17 +931,6 @@ fn delete_entry(
                 }
                 after.own_strategies.remove(i);
             }
-        }
-        S::WantedList => {
-            let Some(i) = store
-                .values
-                .wanted_list
-                .iter()
-                .position(|e| e.pattern == key)
-            else {
-                return Err(refused(SettingsRefusal::EntryUnknown));
-            };
-            after.values.wanted_list.remove(i);
         }
         S::WorkingFrequencies => {
             let Some(i) = frequency_index(store, key) else {

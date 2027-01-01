@@ -197,7 +197,6 @@ pub mod strategy_limits {
     pub const BANDS_MAX: usize = 32;
     pub const DXCC_ENTITIES_MAX: usize = 64;
     pub const CQ_DIRECTIVES_MAX: usize = 32;
-    pub const WANTED_LIST_MAX: usize = 100;
 }
 
 pub mod builtin_operating_strategies {

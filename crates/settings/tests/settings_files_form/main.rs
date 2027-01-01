@@ -285,7 +285,7 @@ impl Lacks {
     }
 
     /// The files of `json_files(i)` as the present form writes them once such files were read.
-    fn json_files(self, i: usize) -> [(&'static str, Json); 6] {
+    fn json_files(self, i: usize) -> [(&'static str, Json); 5] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
             if self >= Lacks::IgnoreList && file == SHACK_SETTINGS {
@@ -879,8 +879,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     (text, value)
 }
 
-const WANTED: &str = r#"{"wanted_list":[{"pattern":"Q3ABC","added_utc_ms":1797249600000},
-    {"pattern":"Q4*","added_utc_ms":5}],"wanted_list_revision":4}"#;
 const MOST_WANTED: &str = r#"{"date":"2026-01-02",
     "rows":[{"most_wanted_rank":"1","adif_number":"344"},
         {"most_wanted_rank":"3","adif_number":"246"}]}"#;
@@ -888,15 +886,7 @@ const LAST_NAMES: &str = r#"{"audio_last_names":[
     {"direction":"input","id":"in-1","name":"Mic \"A\""},
     {"direction":"output","id":"out-1","name":"Lautsprecher für CW"}]}"#;
 
-/// What WANTED, MOST_WANTED and LAST_NAMES say.
-fn wanted_entries() -> Vec<WantedEntry> {
-    let entry = |pattern: &str, added_utc_ms| WantedEntry {
-        pattern: pattern.into(),
-        added_utc_ms,
-    };
-    vec![entry("Q3ABC", 1_797_249_600_000), entry("Q4*", 5)]
-}
-
+/// What MOST_WANTED says.
 fn most_wanted_list() -> MostWantedList {
     let row = |most_wanted_rank, adif_number| MostWantedRow {
         most_wanted_rank,
@@ -908,6 +898,7 @@ fn most_wanted_list() -> MostWantedList {
     }
 }
 
+/// What LAST_NAMES says.
 const LABELS: [&str; 2] = [
     "Mic \"A\" · not present",
     "Lautsprecher für CW · not present",
@@ -915,18 +906,16 @@ const LABELS: [&str; 2] = [
 
 const SHACK_SETTINGS: &str = "shack_settings.json";
 const OPERATING_STRATEGIES: &str = "operating_strategies.json";
-const WANTED_LIST: &str = "wanted_list.json";
 const MOST_WANTED_LIST: &str = "most_wanted_list.json";
 const CONTEST_FILE: &str = "contest_file.json";
 const COUNTRY_FILE: &str = "country_file.txt";
 const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
 
 /// Every file of the settings in JSON but the small one, shackSettings with its i-th literals.
-fn json_files(i: usize) -> [(&'static str, String); 6] {
+fn json_files(i: usize) -> [(&'static str, String); 5] {
     [
         (SHACK_SETTINGS, shack_settings(i).0),
         (OPERATING_STRATEGIES, strategies().0),
-        (WANTED_LIST, WANTED.into()),
         (MOST_WANTED_LIST, MOST_WANTED.into()),
         (CONTEST_FILE, contests().0),
         (AUDIO_LAST_NAMES, LAST_NAMES.into()),
@@ -958,8 +947,6 @@ fn assert_files_taken(v: &SettingsValues, i: usize, lacks: Lacks) {
     assert_eq!(v.operating_strategies, expected);
     assert_eq!(v.strategies_revision, 6);
 
-    assert_eq!(v.wanted_list, wanted_entries());
-    assert_eq!(v.wanted_list_revision, 4);
     assert_eq!(v.most_wanted_list_in_use, Some(most_wanted_list()));
 
     assert_eq!(v.contests, lacks.contests());
@@ -997,15 +984,6 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize, lacks: Lacks)
     let own = lacks.strategies();
     assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
     assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
-
-    let mut wanted = expected(WANTED_LIST, &[("wanted_list_revision", number(5))]);
-    let added = format!(r#"{{"pattern":"DL1ABC","added_utc_ms":{T0}}}"#);
-    let Json::Array(entries) = wanted.at(&["wanted_list"]) else {
-        panic!("an array")
-    };
-    entries.push(Json::read(&added));
-    assert_taken(&bench.create_wanted("DL1ABC"));
-    assert_eq!(read_json(directory, WANTED_LIST), wanted);
 
     let most_wanted = expected(MOST_WANTED_LIST, &[("date", Json::text(T0_DATE))]);
     let reply = most_wanted_json(&[(1, 344), (3, 246)]);

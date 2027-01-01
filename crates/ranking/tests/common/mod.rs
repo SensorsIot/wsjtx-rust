@@ -27,9 +27,8 @@ use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
     LeaveMode, MostWantedList, MultiplierRule, OperatingMode, OperatingStrategy,
-    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WantedEntry,
-    WantedWorked, WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
-    WorkedBeforeThing, WorkedSince,
+    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WaterfallRows,
+    WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
 use wsjt_rust_ranking::{
@@ -108,8 +107,6 @@ pub struct SettingsState {
     /// The moment it was selected.
     pub contest_selected_at: String,
     pub country_file_in_use: Shared<CountryFile>,
-    pub wanted: Vec<WantedEntry>,
-    pub worked: Vec<WantedWorked>,
     pub most_wanted: Option<MostWantedList>,
     pub continent: Option<Continent>,
     pub miles: bool,
@@ -149,9 +146,6 @@ impl SettingsSeam for FakeSettings {
     fn country_file_in_use(&self) -> Arc<CountryFile> {
         self.0.borrow().country_file_in_use.arc()
     }
-    fn wanted_list(&self) -> Vec<WantedEntry> {
-        self.0.borrow().wanted.clone()
-    }
     fn shack_continent(&self) -> Option<Continent> {
         self.0.borrow().continent
     }
@@ -163,9 +157,6 @@ impl SettingsSeam for FakeSettings {
             distance_in_miles: self.0.borrow().miles,
             ..display_settings()
         }
-    }
-    fn wanted_worked(&mut self, entry: WantedWorked) {
-        self.0.borrow_mut().worked.push(entry);
     }
 }
 
@@ -378,8 +369,6 @@ impl Bench {
             selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
             contest_selected_at: CONTEST_SELECTED_AT.into(),
             country_file_in_use: setup.country_file.clone().into(),
-            wanted: Vec::new(),
-            worked: Vec::new(),
             most_wanted: None,
             continent: None,
             miles: false,

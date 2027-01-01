@@ -8,8 +8,7 @@ use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
-    LoTWStationLocation, RadioChoice, StationRecord, StationUIPlace, UDPTarget, WantedEntry,
-    WorkingFrequency,
+    LoTWStationLocation, RadioChoice, StationRecord, StationUIPlace, UDPTarget, WorkingFrequency,
 };
 
 /// The identity of one keeping, by which StorageSeam reports its end.
@@ -22,7 +21,6 @@ pub struct KeepingId(pub u64);
 pub enum KeptPartKind {
     ShackSettings,
     OperatingStrategies,
-    WantedList,
     MostWantedList,
     ContestFile,
     CountryFile,
@@ -40,11 +38,6 @@ pub enum KeptPart {
         /// The saved operating strategies.
         strategies: Vec<OperatingStrategy>,
         strategies_revision: i64,
-    },
-    /// SavedPart::wantedList, with wantedListRevision.
-    WantedList {
-        wanted_list: Vec<WantedEntry>,
-        wanted_list_revision: i64,
     },
     MostWantedList(MostWantedList),
     /// SavedPart::contestFile: the contests of the operator's ContestFile in use, in its

@@ -199,12 +199,12 @@ package WsjtRustUIRequirements {
              after a redraw or for a row of any class or none. Its source, message number and
              applicable DXpedition addressee identify the RankedMessage for the manual selector or,
              with Auto on, for Auto.
-             The other button, or a long press the browser reports as a menu request, offers to add
-             or remove that exact callsign in the wanted list. With Auto off it also offers to add
-             or remove in the ignoreList that exact callsign and, on its own, the DXCCEntity of
-             the sender where known, by its ignoreEntry: to remove where that entry is on the list,
-             else to add. A match by a pattern does not count as an exact entry. The offered action
-             stays fixed while open, and switching Auto on closes a menu opened with it off. */
+             With Auto off the other button, or a long press the browser reports as a menu request,
+             offers to add or remove in the ignoreList that exact callsign and, on its own, the
+             DXCCEntity of the sender where known, by its ignoreEntry: to remove where that entry is
+             on the list, else to add. A match by a pattern does not count as an exact entry. The
+             offered action stays fixed while the menu is open. With Auto on it offers nothing, and
+             switching Auto on closes the menu. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -350,8 +350,8 @@ package WsjtRustUIRequirements {
              Unknown values cannot be edited and retained tab values are stale until refreshed.
              Changes go to the owner, with separate requests for collection members and display
              settings shared across stations. A requested tab waits for pending edits and stays put
-             on a visible failure until the operator asks again. Refreshes, file actions and
-             changes from Band Activity do not hold the tab.
+             on a visible failure until the operator asks again. Refreshes and file actions do not
+             hold the tab.
              The page checks input form, sends working frequencies in whole Hz and leaves range
              decisions to the owner. The transmitter twin supplies drive, power and level values,
              and automatic operation prevents manual drive changes.
@@ -389,7 +389,7 @@ package WsjtRustUIRequirements {
             doc /* Given with it: holdTx, answerCallers, enableAP, decodeDepth, superFoxTolerance,
                  foxVerificationURL. */
         }
-        enum wantedAndContests {
+        enum mostWantedAndContests {
             doc /* Given with it: mostWantedListInUse, mostWantedAttribution. */
         }
         enum files {
@@ -490,11 +490,11 @@ package WsjtRustUIRequirements {
              and accepted changes still awaiting their values. A later submitted or queued edit
              supersedes an older outcome for that field. Sending a queued edit leaves another
              field's refusal in place.
-             Each BrowserPage orders settings requests sharing a revision across its UIs,
-             including detached stations, using the latest known revision and counting accepted
-             changes. Whole Cabrillo headers, external log lists and LoTW station locations
-             retain their base revision adjusted for the page's own changes so outside changes
-             can cause refusal. Separate collection actions stay distinct.
+             Each BrowserPage orders settings requests sharing a revision, using the latest known
+             revision and counting accepted changes. Whole Cabrillo headers, external log lists
+             and LoTW station locations retain their base revision adjusted for the page's own
+             changes so outside changes can cause refusal. Separate collection actions stay
+             distinct.
              Halts and immediate offset actions bypass waiting edits, with a later offset
              action displacing a waiting edit of that offset. Shutdown prevents queued settings
              requests from being sent on restart and reports dropped station requests. The

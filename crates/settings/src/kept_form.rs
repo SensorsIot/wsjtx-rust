@@ -23,7 +23,7 @@ use crate::strategy::{
 use crate::values::{
     AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
     LoTWStationLocation, OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace,
-    Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    Theme, UDPMessage, UDPTarget, WaterfallRows, WorkingFrequency,
 };
 
 /// The present FormNumber of the settings' files.
@@ -321,13 +321,6 @@ pub(crate) fn text_of(part: &KeptPart) -> String {
             ("operating_strategies", strategies),
             ("strategies_revision", strategies_revision),
         ]),
-        KeptPart::WantedList {
-            wanted_list,
-            wanted_list_revision,
-        } => object(&[
-            ("wanted_list", wanted_list),
-            ("wanted_list_revision", wanted_list_revision),
-        ]),
         KeptPart::MostWantedList(list) => object(&[("date", &list.date), ("rows", &list.rows)]),
         KeptPart::ContestFile(contests) => object(&[("contests", contests)]),
         KeptPart::CountryFile(text) => text.clone(),
@@ -365,10 +358,6 @@ fn part_with(
         KeptPartKind::OperatingStrategies => KeptPart::OperatingStrategies {
             strategies: take(&mut members, "operating_strategies")?,
             strategies_revision: take(&mut members, "strategies_revision")?,
-        },
-        KeptPartKind::WantedList => KeptPart::WantedList {
-            wanted_list: take(&mut members, "wanted_list")?,
-            wanted_list_revision: take(&mut members, "wanted_list_revision")?,
         },
         KeptPartKind::ContestFile => KeptPart::ContestFile(take(&mut members, "contests")?),
         KeptPartKind::AudioLastNames => {
@@ -884,10 +873,6 @@ record!(WorkingFrequency {
     operating_mode,
     band,
     dial_frequency_hz as "dial_frequency",
-});
-record!(WantedEntry {
-    pattern,
-    added_utc_ms
 });
 record!(BandLevel { band, drive_db });
 record!(BandPower { band, power_pct });

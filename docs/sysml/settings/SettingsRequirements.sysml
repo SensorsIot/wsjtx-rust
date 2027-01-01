@@ -67,7 +67,9 @@ package WsjtRustSettingsRequirements {
                original beside it as part of that change or fail. Recovery may give the copy back
                its original name but must preserve it if another file now occupies that path.
                Files unreadable at startup, invalid or newer forms and files first encountered at
-               the destination of a move do not qualify. */
+               the destination of a move do not qualify.
+               An earlier version's file of a part that SettingsFiles does not name stays as it
+               is, neither read nor reported. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -130,12 +132,11 @@ package WsjtRustSettingsRequirements {
         subject settings : WsjtRustSettings::ShackSettings;
         doc /* Settings MUST provide one current set of values for the shack via SettingsPort and
                refuse requests outside the sender's connection with invalidSettings. The ShackUI
-               edits shared settings including callsign, while a StationUI may select the contest,
-               add or remove wanted entries and adjust the waterfall: its zero, gain, speed or
-               height, or whether it shows the callsigns. The radio controller may save radio,
-               sliceCount, catPlace and transmitter levels and powers, each station its own
-               record, and ranking may report WantedWorked. These parts bypass the operator guard,
-               and only the controller may save catPlace.
+               edits shared settings including callsign, while a StationUI may select the contest
+               and adjust the waterfall: its zero, gain, speed or height, or whether it shows the
+               callsigns. The radio controller may save radio, sliceCount, catPlace and
+               transmitter levels and powers, and each station its own record. These parts bypass
+               the operator guard, and only the controller may save catPlace.
                Operator and agent SaveShack and collection edits including ResetFrequencies
                require expectedRevision, with revisionConflict for a stale value. As an exception,
                a change solely to station window positions, the visible station tab or those
@@ -144,9 +145,8 @@ package WsjtRustSettingsRequirements {
                powers, and the settings' own naming of an AudioEndpoint ('CL-044-25') leave
                revision unchanged.
                Count each accepted edit requiring a revision once, using strategiesRevision for
-               strategies, wantedListRevision for wanted entries and revision for the rest. A
-               controller save of radio or sliceCount advances revision and WantedWorked advances
-               wantedListRevision. A directory change that writes no shackSettings advances
+               strategies and revision for the rest. A controller save of radio or sliceCount
+               advances revision. A directory change that writes no shackSettings advances
                revision for this run only. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -161,10 +161,7 @@ package WsjtRustSettingsRequirements {
                (inUse with selection, 'CL-119-09').
                Station and contest key updates can create missing records. Updates retain
                position, new entries append, and ResetFrequencies restores the shipped working
-               frequencies.
-               The wanted list takes additions stamped with shack time and deletions by the
-               pattern as written. WantedWorked removes only the exact entry ranking names, never
-               a wildcard pattern. */
+               frequencies. */
         require 'CL-216-01' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -320,14 +317,6 @@ package WsjtRustSettingsRequirements {
         objective {
             verify 'CL-044-07';
             verify 'CL-044-20';
-        }
-    }
-
-    verification <'TC-022-020'> 'Working a wanted call leaves its pattern in place' {
-        subject settings : WsjtRustSettings::ShackSettings;
-        objective {
-            verify 'CL-039-01';
-            verify 'CL-005-07';
         }
     }
 

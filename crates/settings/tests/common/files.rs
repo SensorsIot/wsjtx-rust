@@ -12,7 +12,6 @@ use super::*;
 
 pub const SHACK_SETTINGS: &str = "shack_settings.json";
 pub const OPERATING_STRATEGIES: &str = "operating_strategies.json";
-pub const WANTED_LIST: &str = "wanted_list.json";
 pub const MOST_WANTED_LIST: &str = "most_wanted_list.json";
 pub const CONTEST_FILE: &str = "contest_file.json";
 pub const COUNTRY_FILE: &str = "country_file.txt";
@@ -38,10 +37,9 @@ pub fn copies_in(directory: &Path) -> Files {
 }
 
 /// The parts the settingsDirectory holds, each with its file.
-pub const PARTS: [(SavedPart, &str); 6] = [
+pub const PARTS: [(SavedPart, &str); 5] = [
     (SavedPart::ShackSettings, SHACK_SETTINGS),
     (SavedPart::OperatingStrategies, OPERATING_STRATEGIES),
-    (SavedPart::WantedList, WANTED_LIST),
     (SavedPart::MostWantedList, MOST_WANTED_LIST),
     (SavedPart::ContestFile, CONTEST_FILE),
     (SavedPart::CountryFile, COUNTRY_FILE),
@@ -212,7 +210,6 @@ pub fn change(bench: &mut Bench, part: SavedPart, n: i64) -> SettingsAnswer {
     match part {
         SavedPart::ShackSettings => bench.save(vec![callsign(&format!("HB9BL{n}"))]),
         SavedPart::OperatingStrategies => bench.create_strategy(own_strategy(&format!("Mine {n}"))),
-        SavedPart::WantedList => bench.create_wanted(&format!("K{n}ABC")),
         SavedPart::MostWantedList => {
             let reply = most_wanted_json(&[(n, 246), (n + 1, 518)]);
             bench.fetch_most_wanted(Some(200), Some(reply.as_bytes()))

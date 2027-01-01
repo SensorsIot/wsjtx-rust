@@ -241,7 +241,6 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
     match part {
         KeptPart::ShackSettings(_) => KeptPartKind::ShackSettings,
         KeptPart::OperatingStrategies { .. } => KeptPartKind::OperatingStrategies,
-        KeptPart::WantedList { .. } => KeptPartKind::WantedList,
         KeptPart::MostWantedList(_) => KeptPartKind::MostWantedList,
         KeptPart::ContestFile(_) => KeptPartKind::ContestFile,
         KeptPart::CountryFile(_) => KeptPartKind::CountryFile,
@@ -703,11 +702,6 @@ impl Bench {
         self.ask(op(), update_strategy(Some(rev), key, s))
     }
 
-    pub fn create_wanted(&mut self, pattern: &str) -> SettingsAnswer {
-        let rev = self.values().wanted_list_revision;
-        self.ask(op(), create_wanted(Some(rev), pattern))
-    }
-
     pub fn replace_contests(&mut self, contests: Vec<Contest>) -> SettingsAnswer {
         self.ask(
             op(),
@@ -820,20 +814,6 @@ pub fn create_strategy(rev: Option<i64>, s: OperatingStrategy) -> SettingsReques
         collection: SettingsCollection::OperatingStrategies,
         expected_revision: rev,
         operating_strategy: Some(s),
-        wanted: None,
-        frequency: None,
-    }))
-}
-
-pub fn create_wanted(rev: Option<i64>, pattern: &str) -> SettingsRequest {
-    SettingsRequest::CreateEntry(Box::new(CreateEntry {
-        collection: SettingsCollection::WantedList,
-        expected_revision: rev,
-        operating_strategy: None,
-        wanted: Some(WantedEntry {
-            pattern: pattern.into(),
-            added_utc_ms: 0,
-        }),
         frequency: None,
     }))
 }
@@ -870,6 +850,13 @@ pub fn own_strategy(name: &str) -> OperatingStrategy {
     let mut s = builtin_operating_strategies()[0].clone();
     s.name = name.into();
     s
+}
+
+/// The names of the operator's own strategies, in their order.
+pub fn own_names(v: &SettingsValues) -> Vec<String> {
+    let own = v.operating_strategies.iter();
+    let own = own.skip(builtin_operating_strategies().len());
+    own.map(|s| s.name.clone()).collect()
 }
 
 /// The name of the built-in at this place of BuiltinOperatingStrategies.
@@ -1303,12 +1290,13 @@ impl Drop for TestFolder {
 pub type Files = Vec<(String, Vec<u8>)>;
 
 /// The settings' files a directory holds, by name with their bytes: those SettingsFiles names,
-/// the parts kept aside and the copies of files of an earlier form; another file there is none of
-/// them. Empty without the directory.
+/// the list an earlier version kept, the parts kept aside and the copies of files of an earlier
+/// form; another file there is none of them. Empty without the directory.
 pub fn settings_files(directory: &Path) -> Files {
     let stems = [
         "shack_settings",
         "operating_strategies",
+        // Of an earlier version.
         "wanted_list",
         "most_wanted_list",
         "contest_file",

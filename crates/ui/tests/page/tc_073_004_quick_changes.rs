@@ -4,29 +4,25 @@
 
 use crate::prelude::*;
 use wsjt_rust_settings::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, ListAudioEndpoints, OperatingMode, SaveShack,
-    SettingChange, SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest,
-    SettingsTaken, SplitOperation, UDPMessage, UDPTarget, WantedEntry, WorkingFrequency,
+    DeleteEntry, DisplaySettingChange, ListAudioEndpoints, OperatingMode, SaveShack, SettingChange,
+    SettingsCollection, SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken,
+    SplitOperation, UDPMessage, UDPTarget, WorkingFrequency,
 };
 use wsjt_rust_ui::{AnswerItem, ShackAct, StationAct};
 
 /// The revision of the settings at the opening of the page.
 const REVISION: i64 = 7;
 
-/// The revision of the wanted list at the opening of the page.
-const WANTED_REVISION: i64 = 4;
-
 /// What the operator would lose, for a failure.
 const ORDER: &str = "a change goes out only once the one before it has its answer or its link has \
      failed, else the settings refuse it and the operator must enter it again";
 
-/// The page with the base shack, these values and three CQs in Band Activity.
+/// The page with the base shack and these values.
 fn open_with(values: Vec<ShackValue>) -> Page {
     let mut shack = shack_base();
     shack.push(ShackValue::Revision(REVISION));
-    shack.push(ShackValue::WantedListRevision(WANTED_REVISION));
     shack.extend(values);
-    Page::open(Opening::new(shack, station_base(A)).items(period(T0, three_cqs(T0, 1))))
+    Page::open(Opening::new(shack, station_base(A)))
 }
 
 /// The page with the tab radio of Settings open, on two settings and one working frequency.
@@ -74,22 +70,6 @@ fn close_settings(page: &mut Page) {
     assert!(!page.exists(&overlay("settings")), "Settings is closed");
 }
 
-/// The operator puts the station of this message of Band Activity on the wanted list.
-fn press_wanted(page: &mut Page, message: u32) {
-    let row = a(&format!(
-        "{} {}[data-message=\"{message}\"]",
-        part("band_activity"),
-        rows_of("received")
-    ));
-    let [left, top, right, bottom] = place(page, &row);
-    page.click_at((left + right) / 2.0, (top + bottom) / 2.0, "right", 0);
-    page.click(&format!(
-        "{} {}",
-        overlay("row_choices"),
-        act("create_entry")
-    ));
-}
-
 /// The settings have taken the request; the link says nothing of which.
 fn taken() -> AnswerItem {
     AnswerItem::SettingsTaken(SettingsTaken {
@@ -123,19 +103,6 @@ fn save(expected_revision: i64, change: SettingChange) -> ShackAct {
     ShackAct::SaveShack(SaveShack {
         expected_revision: Some(expected_revision),
         changes: vec![change],
-    })
-}
-
-fn wanted(expected_revision: i64, callsign: &str) -> Box<CreateEntry> {
-    Box::new(CreateEntry {
-        collection: SettingsCollection::WantedList,
-        expected_revision: Some(expected_revision),
-        operating_strategy: None,
-        wanted: Some(WantedEntry {
-            pattern: callsign.into(),
-            added_utc_ms: 0,
-        }),
-        frequency: None,
     })
 }
 
@@ -208,45 +175,6 @@ fn a_change_goes_out_after_an_earlier_one_was_refused_or_got_no_answer() {
             expected_revision: Some(REVISION),
             key: "FT8 40m 7074000".into(),
         })
-    );
-}
-
-// Rapid wanted choices from settings and station rows must each reach the shared list.
-// Proves: TC-073-004
-#[test]
-fn callsigns_wanted_quickly_in_settings_and_on_rows_all_go_out_in_order() {
-    let mut page = open_with(vec![ShackValue::WantedList(Vec::new())]);
-    for _ in 0..3 {
-        hold_with(&mut page, "create_entry", &taken());
-    }
-    open_tab(&mut page, "wanted_and_contests");
-    let of_list = |tag: &str| {
-        in_settings(&format!(
-            "{tag}{}[data-choice=\"wanted_list\"]",
-            act("create_entry")
-        ))
-    };
-    page.choose(&of_list("input"), "W1AW");
-    page.click(&of_list("button"));
-    close_settings(&mut page);
-    press_wanted(&mut page, 1);
-    press_wanted(&mut page, 2);
-    let missing =
-        "each callsign goes out after the answer to the one before, else a wanted station \
-         is missing from the list";
-    assert_eq!(
-        last_of(&mut page, 1, missing).shack_act(),
-        ShackAct::CreateEntry(wanted(WANTED_REVISION, "W1AW"))
-    );
-    release_oldest(&mut page);
-    assert_eq!(
-        last_of(&mut page, 2, missing).station_act(),
-        StationAct::CreateEntry(wanted(WANTED_REVISION + 1, "K1ABC"))
-    );
-    release_oldest(&mut page);
-    assert_eq!(
-        last_of(&mut page, 3, missing).station_act(),
-        StationAct::CreateEntry(wanted(WANTED_REVISION + 2, "DL1XYZ"))
     );
 }
 

@@ -63,9 +63,9 @@ package WsjtRustRanking {
         }
 
         attribute ignoreList : String[0..*] ordered {
-            doc /* The station's entries: each a callsign, a pattern of callsigns by the rules of
-                   WantedEntry or a DXCCEntity. Ranking owns the list and changes it by
-                   'CL-042-02'; the station keeps it in its StationRecord ('CL-045-01'). */
+            doc /* The station's entries, each as IgnoreCommand::ignoreEntry allows. Ranking owns
+                   the list and changes it by 'CL-042-02'; the station keeps it in its StationRecord
+                   ('CL-045-01'). */
         }
         attribute retryPauses : RetryPause[0..*] {
             doc /* The running pauses, which the controls read ('CL-097-15'). */
@@ -184,10 +184,7 @@ package WsjtRustRanking {
 
     enum def RankingResultKind {
         enum callsOwnCallsign {
-            doc /* Of a caller of class 0 by 'CL-039-40', even when wanted. */
-        }
-        enum wanted {
-            doc /* Of a sender for whom a wantedList entry counts ('CL-042-04'). */
+            doc /* Of a caller of class 0 by 'CL-039-40'. */
         }
         enum candidate {
             doc /* Of every other message Auto may call ('FR-046'). */
@@ -293,7 +290,12 @@ package WsjtRustRanking {
 
     item def IgnoreCommand :> RankingRequest {
         doc /* Put an entry on the ignoreList, or with ignore false take it off. */
-        attribute ignoreEntry : String;
+        attribute ignoreEntry : String {
+            doc /* A DXCCEntity by any of its shownNames ('CL-042-02'), a callsign, or a pattern
+                   with "*" for any run of characters and "?" for one. A callsign or pattern has
+                   1 to 13 characters of A to Z, 0 to 9, "/", "*" and "?" with at least one
+                   letter. */
+        }
         attribute ignore : Boolean;
     }
 
@@ -312,8 +314,8 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or
-               the ignoreList is full. */
+        doc /* Auto is on, the entry is none that IgnoreCommand::ignoreEntry allows, or the
+               ignoreList is full. */
         enum autoIsOn;
         enum invalidEntry {
             @BuildStatus { build = BuildProgress::built; }

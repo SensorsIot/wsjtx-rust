@@ -29,7 +29,7 @@ use wsjt_rust_settings::{
     DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
     RadioChoice, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
     SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
-    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    StationLetter, StationUIPlace, ToJson, UDPTarget, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
@@ -191,7 +191,6 @@ kept!(
     SplitOperation,
     StationUIPlace,
     UDPTarget,
-    WantedEntry,
     WorkingFrequency,
 );
 
@@ -330,7 +329,6 @@ choice!(SettingsQuestion {
 choice!(SavedPart {
     ShackSettings,
     OperatingStrategies,
-    WantedList,
     MostWantedList,
     ContestFile,
     CountryFile,
@@ -666,7 +664,6 @@ choice!(DXpeditionAddressee {
     SecondCallsign
 });
 choice!(RankingResultKind {
-    Wanted,
     CallsOwnCallsign,
     Candidate
 });

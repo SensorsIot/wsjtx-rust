@@ -15,7 +15,7 @@ use crate::strategy::{
 };
 use crate::values::{
     CabrilloHeader, CatPlace, DisplaySettings, LoTWStationLocation, RadioChoice, RadioKind,
-    StationRecord, StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
+    StationRecord, StationUIPlace, UDPTarget, WorkingFrequency, SERIAL_RATES,
 };
 
 /// The most characters of LoTWStationLocation::callsign.
@@ -171,14 +171,6 @@ pub(crate) fn strategy_name_ok(name: &str) -> bool {
 /// A word of CQDirectiveList: 1 to 8 characters of A to Z and 0 to 9.
 pub(crate) fn cq_word_ok(word: &str) -> bool {
     (1..=8).contains(&word.len()) && all_of(word, |c| c.is_ascii_uppercase() || c.is_ascii_digit())
-}
-
-/// A pattern of WantedEntry: 1 to 13 characters of A to Z, 0 to 9, "/", "*", "?", a letter
-/// among them.
-pub(crate) fn wanted_pattern_ok(pattern: &str) -> bool {
-    (1..=13).contains(&pattern.len())
-        && all_of(pattern, |c| callsign_char(c) || c == '*' || c == '?')
-        && pattern.chars().any(|c| c.is_ascii_uppercase())
 }
 
 /// An IPv4 address in dotted decimal form.
@@ -538,12 +530,6 @@ pub(crate) fn working_frequency(row: &WorkingFrequency, prefix: &str) -> Check {
 pub(crate) fn frequency_key(row: &WorkingFrequency) -> String {
     let mode = row.operating_mode.properties().name();
     format!("{mode} {} {}", row.band, row.dial_frequency_hz)
-}
-
-pub(crate) fn wanted_entry(entry: &WantedEntry, prefix: &str) -> Check {
-    rule(wanted_pattern_ok(&entry.pattern), || {
-        join(prefix, "pattern")
-    })
 }
 
 fn dxcc_entries(entries: &[DXCCEntityEntry], prefix: &str, name: &str) -> Check {

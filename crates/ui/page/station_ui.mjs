@@ -120,8 +120,6 @@ function keepRoomBelow(list) {
  * @param {() => number} now the time that passes, in ms, as `came` of Shown counts it
  * @param {object} page
  * @param {ReturnType<typeof import("./asking.mjs").buildOrders>} page.orders those of the page
- * @param {(text: string) => import("./asking.mjs").Said|undefined} page.say shows a text in the result
- *   line of the StationUI this station has then: it is built anew when it is detached or put back
  * @param {() => import("./shack_ui.mjs").SharedProblem[]} page.sharedProblems the present problems of
  *   the whole shack
  * @param {(section: string) => void} page.showSettings opens a section of the shack's Settings
@@ -462,36 +460,22 @@ export function buildStationUI(place, letter, act, now, page) {
     give("station_chosen", { ranked_message: ranked });
   }
 
-  /** The choices on a row while they are open; they stay as they were opened, and only those opened
-   * while Auto was off close when it goes on ('CL-037-05'). */
+  /** The choices on a row while they are open. With Auto on there are none ('CL-037-05'). */
   let rowChoices = null;
   function offerChoices(callsign, country, event) {
-    const choice = (label, help, name, press) =>
-      button(document, label, help, { "data-act": name }, () => {
-        rowChoices.close();
-        press(name);
-      });
-    const changeWanted = (features) => (name) => asking.changeMember(name, "wanted_list", () => features, { refused: page.say });
-    const isEntry = (shackValue("wanted_list") ?? []).some((entry) => entry.pattern === callsign);
+    if (isAuto()) return;
     const ignored = value("ignore_list") ?? [];
     const changeIgnored = (entry, whom) => {
       const ignore = !ignored.includes(entry);
       const help = ignore ? `Puts ${entry} on the ignore list: Auto does not call ${whom}.` : `Takes ${entry} off the ignore list.`;
-      return choice(`${ignore ? "Ignore" : "Do not ignore"} ${entry}`, help, "ignore_command", (name) =>
-        give(name, { ignore_entry: entry, ignore }),
-      );
+      return button(document, `${ignore ? "Ignore" : "Do not ignore"} ${entry}`, help, { "data-act": "ignore_command" }, () => {
+        rowChoices.close();
+        give("ignore_command", { ignore_entry: entry, ignore });
+      });
     };
-    const ignores = [changeIgnored(callsign, "it")];
-    if (country) ignores.push(changeIgnored(country, "its stations"));
-    const wanted = isEntry
-      ? choice(`Not wanted ${callsign}`, `Takes the entry ${callsign} off the shack's wanted list.`, "delete_entry", changeWanted({ key: callsign }))
-      : choice(`Wanted ${callsign}`, `Puts ${callsign} on the shack's wanted list.`, "create_entry", changeWanted({
-          // The settings set the moment it was added.
-          wanted: { pattern: callsign, added_utc_ms: 0 },
-        }));
-    const isUnderAuto = isAuto();
-    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, isUnderAuto ? [wanted] : [...ignores, wanted]);
-    rowChoices.isUnderAuto = isUnderAuto;
+    const choices = [changeIgnored(callsign, "it")];
+    if (country) choices.push(changeIgnored(country, "its stations"));
+    rowChoices = openOverlay(layer, { name: "row_choices", question: true, keepsPage: true }, choices);
     const panel = rowChoices.element.firstChild;
     panel.classList.add("menu");
     const box = ui.getBoundingClientRect();
@@ -705,10 +689,10 @@ export function buildStationUI(place, letter, act, now, page) {
           "ul",
           {},
           item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; a click on the green bar of a free slot moves the Tx offset to its left edge; drag the divider below it to set its height."),
-          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, also while Auto is on, and a QSO in progress ends; the other button, or in some browsers a long press by touch, offers to ignore it, and to put it on the shack's wanted list or take its entry off."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station at once, also while Auto is on, and a QSO in progress ends; with Auto off, the other button, or in some browsers a long press by touch, offers to ignore it."),
           item(`Band Activity, the column Heard: ${HEARD_HELP}`),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station, as in Band Activity."),
-          item("The stations that call you stand on top of Band Activity until they get an answer, in the order of the strategy or contest, the wanted ones first. A line at the left edge marks one heard before the period shown."),
+          item("The stations that call you stand on top of Band Activity until they get an answer, in the order of the strategy or contest. A line at the left edge marks one heard before the period shown."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
           item("The offset fields: the wheel steps the offset; with Shift by ten."),
         ),
@@ -1060,7 +1044,7 @@ export function buildStationUI(place, letter, act, now, page) {
       }
       return;
     }
-    if (isAuto() && !rowChoices?.isUnderAuto) rowChoices?.close();
+    if (isAuto()) rowChoices?.close();
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);

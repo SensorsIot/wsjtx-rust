@@ -883,15 +883,6 @@ ignoreList:
   is: "One station's callsigns, patterns and DXCCEntities that the operator ignores, each until he
     removes it."
   for: "The operator can leave unwanted stations out of Auto's choices."
-  not: [wantedList]
-  source: "ours"
-
-wantedList:
-  group: value
-  is: "The shack's shared list of callsigns and patterns of interest to the operator."
-  for: "The operator is alerted to the stations he looks for."
-  limits: "An exact entry represents one callsign, a pattern can cover many."
-  not: [ignoreList, MostWantedList]
   source: "ours"
 
 CabrilloFile:

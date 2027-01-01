@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use crate::band_picture::{DecodedMessage, PayloadFields};
 use crate::callsign::{
-    entry_matches, is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, Signoff, View,
+    is_exact, named_entry, passes_guard, prefix_key, views, EndedQSO, Signoff, View,
 };
 use crate::contest::{Count, ModeClass};
 use crate::country::{position, US_STATE_ENTITIES};
@@ -20,7 +20,7 @@ use crate::sets::Sets;
 use crate::settings::{
     AutoKeys, Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, HighlightClass,
     HighlightEntry, MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion,
-    RankingKeys, RegionKind, WantedEntry, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    RankingKeys, RegionKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
 };
 use crate::shack_log::StationLoggedLast;
 use crate::types::{
@@ -81,7 +81,6 @@ pub(crate) struct Inputs {
     pub waiting_callers: Vec<WaitingCaller>,
     pub station_logged_last: Option<StationLoggedLast>,
     pub ended_qsos: Vec<EndedQSO>,
-    pub wanted: Vec<WantedEntry>,
     pub heard_by: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
@@ -116,7 +115,6 @@ pub(crate) struct Evaluated {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Group {
     Caller,
-    Wanted,
     Candidate,
 }
 
@@ -252,7 +250,6 @@ impl<'a> Evaluation<'a> {
                     item.entry.message.rank = Some(rank);
                     rank += 1;
                     item.entry.message.result_kind = Some(match group {
-                        Group::Wanted => RankingResultKind::Wanted,
                         Group::Caller => RankingResultKind::CallsOwnCallsign,
                         Group::Candidate => RankingResultKind::Candidate,
                     });
@@ -338,7 +335,7 @@ impl<'a> Evaluation<'a> {
         };
         self.add_facts(&mut rm, view, station.as_ref());
         // A message that names no other station is ordered by its own key, not by criteria.
-        let mut criteria = match (&self.inputs.selection, &station) {
+        let criteria = match (&self.inputs.selection, &station) {
             (Selection::Contest { contest, .. }, Some(_))
                 if contest.ranking_keys.order.is_empty() =>
             {
@@ -360,10 +357,6 @@ impl<'a> Evaluation<'a> {
             }
             (_, None) => Vec::new(),
         };
-        if let (Some(Group::Caller), Some(st)) = (outcome.group, &station) {
-            // A wanted caller stays among the callers, before the others.
-            criteria.insert(0, i64::from(self.wanted_entry(st.call).is_none()));
-        }
         Item {
             most_wanted: entity.and_then(|e| self.most_wanted_rank(e)),
             entry: Entry {
@@ -484,7 +477,6 @@ impl<'a> Evaluation<'a> {
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
         }
-        let wanted_why = self.wanted_why(view, st, !below_minimum(keys, message));
         let set = self.selection_set;
         let skipped = keys.skip_worked.unwrap_or(false)
             && (st.is_logged_last
@@ -503,9 +495,6 @@ impl<'a> Evaluation<'a> {
         if let Some(why) = st.withheld_why {
             return Outcome::unranked(why);
         }
-        if let Some(why) = wanted_why {
-            return Outcome::ranked(Group::Wanted, why);
-        }
         if skipped {
             return Outcome::unranked(WhyText::WORKED);
         }
@@ -513,7 +502,7 @@ impl<'a> Evaluation<'a> {
             return Outcome::unranked(WhyText::CALLSIGN_GUARD);
         }
         let treat73 = keys.treat73_as_cq.unwrap_or(false);
-        if !view.cq && !(treat73 && view.signoff_to_other(my_call, false)) {
+        if !view.cq && !(treat73 && view.signoff_to_other(my_call)) {
             return Outcome::unranked(WhyText::NOT_CQ);
         }
         if !self.region_passes(keys, st) {
@@ -586,8 +575,6 @@ impl<'a> Evaluation<'a> {
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
         }
-        // A contest has no minimum SNR.
-        let wanted_why = self.wanted_why(view, st, true);
         let is_on_contest_bands = self.on_contest_bands(contest);
         // Who calls and cannot be called has that reason on every band, since the bands hinder nobody
         // who calls.
@@ -619,16 +606,13 @@ impl<'a> Evaluation<'a> {
         if let Some(why) = st.withheld_why {
             return Outcome::unranked(why).with_contest(Some(result));
         }
-        if let Some(why) = wanted_why {
-            return Outcome::ranked(Group::Wanted, why).with_contest(Some(result));
-        }
         if result.duplicate_qso {
             return Outcome::unranked(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
         if !passes_guard(call) {
             return Outcome::unranked(WhyText::CALLSIGN_GUARD);
         }
-        if !view.cq && !view.signoff_to_other(my_call, false) {
+        if !view.cq && !view.signoff_to_other(my_call) {
             return Outcome::unranked(WhyText::NOT_CQ);
         }
         if let Some(why) = self.lists_why(keys, view, st, period) {
@@ -733,34 +717,6 @@ impl<'a> Evaluation<'a> {
             Some(false) => not_for(own.map(|e| e.shown_name.as_str())),
             Some(true) | None => None,
         }
-    }
-
-    /// The why of a wanted station that has its priority and whose decoded message can be called.
-    /// The strategy and contest check the band. A message to the shack counts by the waiting of its
-    /// station alone ('CL-039-40').
-    fn wanted_why(&self, view: &View, st: &Station<'_>, snr_ok: bool) -> Option<String> {
-        // A QSO with the LoggedLast station would give no entry.
-        if st.is_logged_last || st.withheld_why.is_some() {
-            return None;
-        }
-        let my_call = self.inputs.my_call.as_str();
-        let call = st.call;
-        let callable =
-            passes_guard(call) && snr_ok && (view.cq || view.signoff_to_other(my_call, true));
-        if !callable {
-            return None;
-        }
-        let entry = self.wanted_entry(call)?;
-        Some(format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE))
-    }
-
-    /// The entry of the wanted list that gives a callsign its priority: none that was added before a
-    /// QSO with the callsign ended ('CL-042-04').
-    fn wanted_entry(&self, call: &str) -> Option<&str> {
-        let wanted = self.inputs.wanted.iter().filter(|entry| {
-            entry_matches(&entry.pattern, call) && !self.sets.worked_since(call, entry.added_utc_ms)
-        });
-        named_entry(wanted.map(|e| e.pattern.as_str()), call)
     }
 
     fn region_passes(&self, keys: &RankingKeys, st: &Station<'_>) -> bool {
@@ -1156,11 +1112,10 @@ pub(crate) fn is_same_message(a: &DecodedMessage, b: &DecodedMessage) -> bool {
 }
 
 /// The order of 'CL-097-03', 'CL-063-04' and 'CL-039-40': the groups, a message that names no
-/// other station after every one that names one, the criteria (of a caller whether he is wanted
-/// before those of the selection), then only the order of decoding (the messageNumber, and of a
-/// DXpedition message the first of its two).
+/// other station after every one that names one, the criteria of the selection, then only the order
+/// of decoding (the messageNumber, and of a DXpedition message the first of its two).
 fn compare(a: &Item, b: &Item) -> Ordering {
-    let group = |i: &Item| i.group.map_or(3, |g| g as u8);
+    let group = |i: &Item| i.group.map_or(2, |g| g as u8);
     group(a)
         .cmp(&group(b))
         .then_with(|| b.names_station.cmp(&a.names_station))
