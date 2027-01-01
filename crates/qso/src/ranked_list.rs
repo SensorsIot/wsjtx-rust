@@ -1,11 +1,9 @@
-//! Shared sender and contest order for a RankedList.
-
-use std::cmp::{Ordering, Reverse};
+//! Who sent a decoded message, and the messages of a station in a RankedList.
 
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields,
 };
-use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::RankedList;
 
 /// The callsign of the station that sends a message, as ranking names it ('CL-039-02'): in capitals
 /// and without the angle brackets of a hashed one.
@@ -37,30 +35,6 @@ pub fn messages_of<'a>(
         .filter(move |message| {
             message.period_start_ms == start_ms && sender(message).as_deref() == Some(callsign)
         })
-}
-
-/// The order of two ranked results under a contest ('CL-063-04'). That a wanted caller comes before
-/// the other callers ('CL-124-02') is left out: one of the two is always the station of a QSO that has
-/// not answered, and a station called on a message to the shack counts as having answered.
-pub(crate) fn contest_order(a: &RankedMessage, b: &RankedMessage) -> Ordering {
-    let worth = |ranked: &RankedMessage| {
-        let group = match ranked.result_kind {
-            Some(RankingResultKind::CallsOwnCallsign) => 0,
-            Some(RankingResultKind::Wanted) => 1,
-            Some(RankingResultKind::Candidate) | None => 2,
-        };
-        let (multiplier, points) = ranked
-            .contest_result
-            .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
-        (
-            group,
-            Reverse(multiplier),
-            Reverse(points),
-            Reverse(ranked.decoded_message.snr_db),
-            ranked.decoded_message.message_number,
-        )
-    };
-    worth(a).cmp(&worth(b))
 }
 
 /// A callsign without the angle brackets of a hashed one, in capitals.
