@@ -24,7 +24,6 @@ pub trait SettingsSeam {
     fn grid_locator(&self) -> String;
     fn operator_callsign(&self) -> Option<String>;
     fn qso_comment(&self) -> Option<String>;
-    fn hold_tx(&self) -> bool;
     fn fox_verification_url(&self) -> String;
     /// SettingsPort::selectedContest, with the keys the settings hold for it at the same moment.
     fn selected_contest(&self) -> Option<Contest>;

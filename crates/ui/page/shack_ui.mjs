@@ -1308,7 +1308,6 @@ export function buildShackUI(place, act, now, orders) {
         ],
         radio: radioContent,
         operating: () => [
-          setting("hold_tx", "Hold Tx Freq", "check"),
           setting("enable_ap", "Enable AP", "check"),
           setting("decode_depth", "Decode", "select", { choices: () => [{ value: "fast", text: "Fast" }, { value: "normal", text: "Normal" }, { value: "deep", text: "Deep" }] }),
           setting("super_fox_tolerance", "F Tol", "number"),

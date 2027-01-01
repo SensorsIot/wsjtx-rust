@@ -233,8 +233,6 @@ pub struct Counts {
     /// For the stay in a contest alone ('CL-010-45'): true already at a call on a message to the
     /// shack, unlike `QSOStage::RunningQSO`.
     has_answered: bool,
-    has_progressed: bool,
-    last_list_progressed: bool,
     /// The newest transmission to him since the call: its period and its message.
     newest_sent: Option<(i64, Number)>,
     nothing_new: bool,
@@ -263,8 +261,6 @@ impl Counts {
             message_to_send,
             stations_worked,
             has_answered,
-            has_progressed: false,
-            last_list_progressed: false,
             newest_sent: None,
             nothing_new: false,
             unanswered_calls: 0,
@@ -283,7 +279,6 @@ impl Counts {
         self.since_change_point = earlier.since_change_point;
         self.change_points = earlier.change_points;
         self.has_answered |= earlier.has_answered;
-        self.has_progressed = earlier.has_progressed;
     }
 
     /// The message of the newest transmission to him.
@@ -305,8 +300,6 @@ impl Counts {
     /// and the stations he works.
     pub fn begin_anew(&mut self) {
         self.zero();
-        self.has_progressed = false;
-        self.last_list_progressed = false;
     }
 
     fn zero(&mut self) {
@@ -345,11 +338,9 @@ impl Counts {
         let progress = before.is_some_and(|before| now.message_to_send.is_progress_from(&before));
         if progress {
             self.zero();
-            self.has_progressed = true;
             self.has_answered = true;
         }
         if now.of_his_parity {
-            self.last_list_progressed = progress;
             // By the step alone: another text of the same answer is nothing he has asked for.
             let start_ms = list.period_decoded.period_start_ms;
             self.nothing_new |= self.newest_sent.is_some_and(|(sent_ms, number)| {
@@ -500,8 +491,6 @@ impl Counts {
     /// QSO::qsoCounts.
     pub fn qso_counts(&self, qso_stage: QSOStage) -> QSOCounts {
         QSOCounts {
-            has_progressed: self.has_progressed,
-            last_list_progressed: self.last_list_progressed,
             nothing_new: self.nothing_new,
             qso_stage,
             unanswered_calls: self.unanswered_calls,

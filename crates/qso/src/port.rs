@@ -18,6 +18,18 @@ pub struct StartRefused {
     pub reason: StartRefusal,
 }
 
+/// The values of StartPort as an accepted start has left them, while transmit has been given
+/// nothing of that start yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StartAccepted {
+    /// None: a CQ.
+    pub other_callsign: Option<String>,
+    /// None: a CQ.
+    pub qso_counts: Option<QSOCounts>,
+    /// The operator's Tx=Rx goes on holding the Tx offset ('CL-010-53').
+    pub tx_offset_kept: bool,
+}
+
 /// WsjtRustQSO::StartRefusal in order of precedence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StartRefusal {
@@ -85,8 +97,6 @@ pub struct QSOInLogAlready {
 /// WsjtRustQSO::QSOCounts, as they stand once the QSO has judged a list ('CL-010-44').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct QSOCounts {
-    pub has_progressed: bool,
-    pub last_list_progressed: bool,
     /// His period after the newest transmission to him brought nothing new ('CL-010-02'); false
     /// before that transmission.
     pub nothing_new: bool,

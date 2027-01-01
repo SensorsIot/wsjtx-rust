@@ -367,7 +367,7 @@ export function buildStationUI(place, letter, act, now, page) {
   // Tx controls, so that all changes of the Tx offset go out in the order they were pressed.
   const txToRx = press(
     "Tx=Rx",
-    "Sets the Tx offset to the Rx offset and keeps it there until the next station is called, also while Auto is on. A transmission on the air stays where it is.",
+    "Sets the Tx offset to the Rx offset and keeps it there until the QSO with another station or a CQ begins, also while Auto is on. A transmission on the air stays where it is.",
     { "data-act": "move_to_rx_offset" },
     () => changeValue("tx_offset", "move_to_rx_offset", {}, true),
   );

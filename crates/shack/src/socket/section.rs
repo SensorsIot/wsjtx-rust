@@ -90,8 +90,7 @@ impl SettingsSection {
             | Name::LevelMode
             | Name::Finding
             | Name::Result => SettingsSection::Radio,
-            Name::HoldTx
-            | Name::EnableAp
+            Name::EnableAp
             | Name::DecodeDepth
             | Name::SuperFoxTolerance
             | Name::FoxVerificationUrl => SettingsSection::Operating,

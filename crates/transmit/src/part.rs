@@ -293,9 +293,7 @@ impl Transmit {
 
     /// waterfallTxOffsetPort, TxOffsetPort::setTxOffset.
     pub fn set_tx_offset_by_waterfall(&mut self, set_tx_offset: SetTxOffset) {
-        if !self.auto_on {
-            self.set_tx_offset(set_tx_offset);
-        }
+        self.set_tx_offset(set_tx_offset);
     }
 
     /// autoTxOffsetPort, TxOffsetPort::setTxOffset.

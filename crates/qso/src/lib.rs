@@ -48,14 +48,14 @@ pub use port::{
     CQAnswered, CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
     FoxVerificationQuery, FoxVerificationResult, HaltQSO, LeaveCount, LeaveReason, Leaving,
     LogHandover, Message, MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, QSOCounts, QSOEnd,
-    QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset, StartCQ,
-    StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
+    QSOEndCause, QSOEnded, QSOFinished, QSOInLogAlready, QSOStage, SetTxOffset, StartAccepted,
+    StartCQ, StartRefusal, StartRefused, TransmissionStarted, WaitingCaller,
 };
 pub use seams::{
     ControlsSeam, FoxVerificationSeam, JournalSeam, RandomSeam, ReceiveSeam, SelectorSeam,
     SettingsSeam, ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
-pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
+pub use tx_offset_choice::{is_in_free_slot, tx_offset_choice, TxChoice};
 
 // The types of the built crates that stand for definitions of WsjtRustQSO.
 pub use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};

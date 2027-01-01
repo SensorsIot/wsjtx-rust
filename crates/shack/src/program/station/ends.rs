@@ -8,7 +8,7 @@ use wsjt_rust_auto::{AutoStart, WaitReason};
 use wsjt_rust_bandpicture as band_picture;
 use wsjt_rust_qso::{
     CQAnswered, HaltQSO, QSOCounts, QSOEnded, QSOExchange, QSOFinished, QSOInLogAlready,
-    SetTxOffset, StartCQ, StartRefused,
+    SetTxOffset, StartAccepted, StartCQ, StartRefused,
 };
 use wsjt_rust_receive as receive;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
@@ -88,16 +88,23 @@ impl Ends {
         &self,
         received_message: ranking::DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused> {
         let call_station = CallStation {
             received_message: received_message.convert(),
             chosen_by_operator,
         };
-        Context::call(&self.0.qso, |qso| qso.call_station(call_station))
+        Context::call(&self.0.qso, |qso| {
+            qso.call_station_with(call_station, accepted)
+        })
     }
 
-    fn start_cq(&self, start_cq: StartCQ) -> Option<StartRefused> {
-        Context::call(&self.0.qso, |qso| qso.start_cq(start_cq))
+    fn start_cq(
+        &self,
+        start_cq: StartCQ,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused> {
+        Context::call(&self.0.qso, |qso| qso.start_cq_with(start_cq, accepted))
     }
 
     /// Keeps the manual selector's answer for the act it answers.
@@ -742,10 +749,6 @@ impl wsjt_rust_qso::SettingsSeam for Ends {
             .settings(|settings| settings.values.qso_comment.clone())
     }
 
-    fn hold_tx(&self) -> bool {
-        self.0.settings(|settings| settings.values.hold_tx)
-    }
-
     fn fox_verification_url(&self) -> String {
         self.0
             .settings(|settings| settings.values.fox_verification_url.clone())
@@ -988,12 +991,17 @@ impl wsjt_rust_auto::QsoSeam for Ends {
         &mut self,
         received_message: ranking::DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused> {
-        Ends::call_station(self, received_message, chosen_by_operator)
+        Ends::call_station(self, received_message, chosen_by_operator, accepted)
     }
 
-    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
-        Ends::start_cq(self, start_cq)
+    fn start_cq(
+        &mut self,
+        start_cq: StartCQ,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused> {
+        Ends::start_cq(self, start_cq, accepted)
     }
 
     fn qso_active(&self) -> bool {
@@ -1006,10 +1014,6 @@ impl wsjt_rust_auto::QsoSeam for Ends {
 
     fn other_callsign(&self) -> Option<String> {
         self.0.a_priori_context().other_callsign
-    }
-
-    fn qso_exchange_rcvd(&self) -> Option<QSOExchange> {
-        Context::read(&self.0.qso, |qso| qso.qso_exchange_rcvd().cloned()).flatten()
     }
 
     fn qso_counts(&self) -> Option<QSOCounts> {
@@ -1103,11 +1107,11 @@ impl wsjt_rust_manualselector::QsoSeam for Ends {
         received_message: ranking::DecodedMessage,
         chosen_by_operator: bool,
     ) -> Option<StartRefused> {
-        Ends::call_station(self, received_message, chosen_by_operator)
+        Ends::call_station(self, received_message, chosen_by_operator, &mut |_| {})
     }
 
     fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused> {
-        Ends::start_cq(self, start_cq)
+        Ends::start_cq(self, start_cq, &mut |_| {})
     }
 }
 

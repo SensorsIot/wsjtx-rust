@@ -3,7 +3,7 @@
 //! The filler of a seam calls no operation of Auto while Auto calls it. Which seam reaches another
 //! thread says the crate's doc.
 
-use wsjt_rust_qso::{QSOCounts, QSOExchange, SetTxOffset, StartCQ, StartRefused};
+use wsjt_rust_qso::{QSOCounts, SetTxOffset, StartAccepted, StartCQ, StartRefused};
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
@@ -11,6 +11,10 @@ use wsjt_rust_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 use crate::port::{AutoStart, WaitReason};
 
 /// Auto::startPort (WsjtRustQSO::StartPort). Read the result as soon as the start returns.
+///
+/// Both starts call `accepted` once where the QSO accepts one, before it gives transmit anything of
+/// it: what Auto gives TransmitSeam there is in transmit's queue before the first message
+/// (QSO::call_station_with, QSO::start_cq_with). At a refusal it is not called.
 pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen; gives the StartPort::startRefused that answers it, where one does.
@@ -18,14 +22,18 @@ pub trait QsoSeam {
         &mut self,
         received_message: DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(StartAccepted),
     ) -> Option<StartRefused>;
     /// StartPort::startCQ; gives the StartPort::startRefused that answers it, where one does.
-    fn start_cq(&mut self, start_cq: StartCQ) -> Option<StartRefused>;
+    fn start_cq(
+        &mut self,
+        start_cq: StartCQ,
+        accepted: &mut dyn FnMut(StartAccepted),
+    ) -> Option<StartRefused>;
     fn qso_active(&self) -> bool;
     /// StartPort::txOffsetKept: the operator's Tx=Rx holds the Tx offset ('CL-010-53').
     fn tx_offset_kept(&self) -> bool;
     fn other_callsign(&self) -> Option<String>;
-    fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
     /// As the QSO has judged the list Auto takes ('CL-039-22').
     fn qso_counts(&self) -> Option<QSOCounts>;
 }

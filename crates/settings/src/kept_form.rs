@@ -748,7 +748,6 @@ record!(KeptShackSettings {
     cq_words,
     cabrillo_header,
     working_frequencies,
-    hold_tx,
     fox_verification_url,
     enable_ap,
     decode_depth,

@@ -18,10 +18,9 @@ package WsjtRustAuto {
     part def Auto {
         doc /* The station's optional source of QSOStarts ('FR-032'). */
         @ImplementedIn {
-            module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
-                + "crates/auto/src/part.rs; crates/auto/src/periods.rs; "
-                + "crates/auto/src/port.rs; crates/auto/src/ranked.rs; "
-                + "crates/auto/src/seams.rs";
+            module = "crates/auto/src/lib.rs; crates/auto/src/part.rs; "
+                + "crates/auto/src/periods.rs; crates/auto/src/port.rs; "
+                + "crates/auto/src/ranked.rs; crates/auto/src/seams.rs";
         }
         port startPort : StartPort;
         port settingsPort : ~SettingsPort;

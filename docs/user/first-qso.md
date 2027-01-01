@@ -5,16 +5,10 @@
 Windows settings.
 
 A contact, a QSO, can begin in three ways. The [rules of the QSO](../QSO%20rules.docx) say whom the program calls,
-what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In these points the program
+what it sends, when a QSO ends, what is logged and when your transmit frequency moves. In one point the program
 does not follow them yet:
 
 - **Answer callers:** This setting does not exist yet. With Auto off, the program answers callers only after a CQ.
-- **Transmit frequency:** A double-click can move it, also with Auto off. Auto can move it in a running QSO too, and
-  can choose a new place although the present one is free. Auto leaves a place that is not free only when it decodes a
-  signal too close to its own, and the new place need not be a free one.
-- **Free and Shift-click:** They do not work while Auto is on.
-- **Tx=Rx:** A double-click on the same station ends its hold. A CQ after the QSO does not end it, so Auto calls CQ at
-  that place.
 
 The program writes a QSO into the log without a question. You then see "✓ Logged" with the callsign for a few
 seconds. Where the rules give a QSO no second entry, you see, for example, "W9XYZ is in the log already".
@@ -35,6 +29,10 @@ the strategy "Default" it is on.
 The button **Tx=Rx**, between **Auto** and **Tune**, puts your transmit frequency where you listen (the Rx
 offset). A transmission on the air stays where it is; the next one goes out at the new place. As a Hound, you still
 answer where the Fox tells you to.
+
+**Free**, beside the waterfall, moves your transmit frequency to a quiet free place, and a click with **Shift** in the
+waterfall puts it where you click. **Tx=Rx**, **Free** and the Shift-click work at any time, also while Auto is on
+and in a running QSO.
 
 ## Call CQ
 

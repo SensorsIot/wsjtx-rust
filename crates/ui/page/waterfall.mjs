@@ -647,7 +647,8 @@ export function buildWaterfall(place, change) {
   // Keep Rx and Tx gestures separate so moving one cannot retune the other. A free slot
   // offers its low edge directly, without asking the QSO to pick a different slot.
   const clickStage = (event, clientX) => {
-    if (auto || event.target.closest(".corner")) return;
+    // With Auto on the operator still moves the Tx offset here ('CL-039-35').
+    if ((auto && !event.shiftKey) || event.target.closest(".corner")) return;
     if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
     const box = canvas.getBoundingClientRect();
     const hz = Math.round(xToHz(clientX - box.left, box.width));
@@ -823,7 +824,8 @@ export function buildWaterfall(place, change) {
       add(field);
       add(button(document, "+", `Raises the ${label} offset by ${steps}.`, { "data-control": `${which}_plus` }, press(1)));
     }
-    add(
+    // Not among the controls that Auto holds ('CL-039-35').
+    element.append(
       button(
         document,
         "Free",

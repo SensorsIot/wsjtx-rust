@@ -1,123 +1,67 @@
-//! WsjtRustQSO::TxOffsetChoice ('CL-010-47'), shared by calls and moves including Free.
+//! WsjtRustQSO::TxOffsetChoice ('CL-010-47'), shared by Free and by Auto's moves.
 
-use wsjt_rust_receive::{free_slot_limits, FreeSlotGridOffset, FreeSlotStatus};
+use wsjt_rust_receive::FreeSlotStatus;
 use wsjt_rust_settings::OperatingModeProperties;
 
 use crate::limits::free_slot_choice_limits;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ChoicePurpose {
-    ForCall,
-    ForCq,
-    ForMove,
-    ForCallFromCq,
-    /// forFreeSlot: a move that takes no offset outside the free slots.
-    ForFreeSlot,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TxChoice {
     pub tx_offset_hz: i64,
-    pub level_db: Option<i32>,
+    pub level_db: i32,
 }
 
-/// WsjtRustQSO::TxOffsetChoice, within free_slot_choice_limits. `operating_mode` gives the width of
-/// a signal and the highest candidate, also while there is no free slot status. `other_signals_hz`:
-/// the other station's signals, each of which the choice keeps clear of; none, no clearance.
+/// Whether the whole signal of a Tx offset lies inside one FreeSlot.
+pub fn is_in_free_slot(
+    free_slot_status: &FreeSlotStatus,
+    operating_mode: &OperatingModeProperties,
+    tx_offset_hz: f64,
+) -> bool {
+    let upper_edge_hz = tx_offset_hz + operating_mode.signal_width_hz as f64;
+    free_slot_status
+        .slots
+        .iter()
+        .any(|free| free.lo_hz as f64 <= tx_offset_hz && upper_edge_hz <= free.hi_hz as f64)
+}
+
+/// WsjtRustQSO::TxOffsetChoice, within free_slot_choice_limits. `other_signals_hz`: the other
+/// station's signals, each of which the choice keeps clear of; none, no clearance.
 pub fn tx_offset_choice(
     free_slot_status: Option<&FreeSlotStatus>,
     operating_mode: &OperatingModeProperties,
     tx_offset_hz: f64,
     other_signals_hz: &[i64],
-    purpose: ChoicePurpose,
 ) -> Option<TxChoice> {
+    let free_slot_status = free_slot_status?;
     let width_hz = operating_mode.signal_width_hz;
-    let high_hz = operating_mode.highest_slot_offset_hz;
-    let clear_of_other = |offset_hz: f64| {
+    let clear_of_other = |offset_hz: i64| {
         other_signals_hz.iter().all(|&other_hz| {
-            let apart_hz = (offset_hz - other_hz as f64).abs();
-            apart_hz >= (free_slot_choice_limits::CLEARANCE_HZ + width_hz) as f64
+            (offset_hz - other_hz).abs() >= free_slot_choice_limits::CLEARANCE_HZ + width_hz
         })
     };
-    if purpose == ChoicePurpose::ForCallFromCq && clear_of_other(tx_offset_hz) {
-        return Some(TxChoice {
-            tx_offset_hz: tx_offset_hz.round() as i64,
-            level_db: None,
-        });
-    }
-    let distance_hz = |slot: &FreeSlotGridOffset| (slot.tx_offset_hz as f64 - tx_offset_hz).abs();
-    let is_move = matches!(purpose, ChoicePurpose::ForMove | ChoicePurpose::ForFreeSlot);
-    let in_free_slot = |slot: &FreeSlotGridOffset| {
-        free_slot_status.is_some_and(|status| {
-            status.slots.iter().any(|free| {
-                free.lo_hz <= slot.tx_offset_hz && slot.tx_offset_hz + width_hz <= free.hi_hz
+    let distance_hz = |choice: &TxChoice| (choice.tx_offset_hz as f64 - tx_offset_hz).abs();
+    let is_above_upper_edge =
+        |choice: &TxChoice| choice.tx_offset_hz + width_hz > free_slot_choice_limits::UPPER_EDGE_HZ;
+    free_slot_status
+        .grid_offsets
+        .iter()
+        .filter_map(|offset| {
+            Some(TxChoice {
+                tx_offset_hz: offset.tx_offset_hz,
+                level_db: offset.level_db?,
             })
         })
-    };
-    let candidates = grid_offsets(free_slot_status, high_hz)
-        .into_iter()
-        .filter(|slot| {
-            (free_slot_choice_limits::CANDIDATE_LOW_HZ..=high_hz).contains(&slot.tx_offset_hz)
-                && clear_of_other(slot.tx_offset_hz as f64)
-                && (!is_move || distance_hz(slot) >= width_hz as f64)
-                && (purpose != ChoicePurpose::ForFreeSlot || in_free_slot(slot))
+        .filter(|choice| {
+            choice.tx_offset_hz >= free_slot_choice_limits::CANDIDATE_LOW_HZ
+                && clear_of_other(choice.tx_offset_hz)
+                && distance_hz(choice) >= width_hz as f64
+                && is_in_free_slot(free_slot_status, operating_mode, choice.tx_offset_hz as f64)
         })
-        .collect();
-    let candidates = preferred(candidates, |slot| !slot.decoded);
-    let by_level = purpose != ChoicePurpose::ForCallFromCq
-        && candidates.iter().any(|slot| slot.level_db.is_some());
-    let candidates = if by_level {
-        let upper_edge_hz = free_slot_choice_limits::UPPER_EDGE_HZ;
-        preferred(candidates, |slot| {
-            slot.tx_offset_hz + width_hz <= upper_edge_hz
-        })
-    } else {
-        candidates
-    };
-    let level = |slot: &FreeSlotGridOffset| match slot.level_db {
-        Some(level_db) if by_level => level_db,
-        _ => i32::MAX,
-    };
-    candidates
-        .iter()
         .min_by(|a, b| {
-            level(a)
-                .cmp(&level(b))
+            is_above_upper_edge(a)
+                .cmp(&is_above_upper_edge(b))
+                .then(a.level_db.cmp(&b.level_db))
                 .then(distance_hz(a).total_cmp(&distance_hz(b)))
                 .then(a.tx_offset_hz.cmp(&b.tx_offset_hz))
         })
-        .map(|slot| TxChoice {
-            tx_offset_hz: slot.tx_offset_hz,
-            level_db: slot.level_db.filter(|_| by_level),
-        })
-}
-
-/// The grid of the free slots; without any from receive, one that nothing is known of.
-fn grid_offsets(
-    free_slot_status: Option<&FreeSlotStatus>,
-    high_hz: i64,
-) -> Vec<FreeSlotGridOffset> {
-    match free_slot_status {
-        Some(status) if !status.grid_offsets.is_empty() => status.grid_offsets.clone(),
-        _ => (free_slot_choice_limits::CANDIDATE_LOW_HZ..=high_hz)
-            .step_by(free_slot_limits::STEP_HZ as usize)
-            .map(|tx_offset_hz| FreeSlotGridOffset {
-                tx_offset_hz,
-                level_db: None,
-                decoded: false,
-            })
-            .collect(),
-    }
-}
-
-/// Those of the candidates that are preferred, or all of them where none is.
-fn preferred(
-    candidates: Vec<FreeSlotGridOffset>,
-    is_preferred: impl Fn(&FreeSlotGridOffset) -> bool,
-) -> Vec<FreeSlotGridOffset> {
-    if candidates.iter().any(&is_preferred) {
-        candidates.into_iter().filter(is_preferred).collect()
-    } else {
-        candidates
-    }
 }
