@@ -18,7 +18,7 @@ package WsjtRustQSORules {
         doc /* A QSO MUST count as a RunningQSO when OwnStation and OtherStation have sent each
              other a message and it is not yet a ValidQSO. */
         require WsjtRustQSORequirements::'CL-010-56' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-043'> 'Running QSO: a RunningQSO is protected' {
@@ -29,7 +29,7 @@ package WsjtRustQSORules {
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-044'> 'Who is called: the station the operator double-clicks' {
@@ -135,7 +135,7 @@ package WsjtRustQSORules {
         doc /* "Leave when working another station" (leaveWhenWorkingAnother) MUST apply only
              before a RunningQSO. */
         require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-054'> 'When it ends: a CQ' {

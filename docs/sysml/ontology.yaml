@@ -1285,8 +1285,8 @@ APrioriContext:
 messageToSend:
   group: value
   is: "The message the QSO gives Transmit to send next, if any."
-  for: "Transmit sends nothing while the other station's period can still end the QSO or hand it to a
-    WaitingCaller."
+  for: "Transmit sends nothing while it is still open whether the OtherStation is given up, gives way
+    to a WaitingCaller or, in the Hound, makes the QSO a ValidQSO."
   not: [nextMessage]
   source: "ours: WSJT-X's Tx1 to Tx6, of which the operator may choose"
 

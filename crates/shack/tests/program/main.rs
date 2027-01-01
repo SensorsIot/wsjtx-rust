@@ -38,6 +38,7 @@ mod tc_010_049_late_message;
 mod tc_010_056_courses;
 mod tc_010_058_courses;
 mod tc_010_061_courses;
+mod tc_010_062_courses;
 mod tc_039_062_courses;
 mod tc_039_063_courses;
 mod tc_039_064_ft4_simulator;
