@@ -1,12 +1,11 @@
 package WsjtRustNeeds {
-    doc /* The operator's needs for the whole shack. These six rules apply across its parts.
+    doc /* The operator's needs for the whole shack. These rules apply across its parts, beside the
+           rules of the QSO (WsjtRustQSORules).
 
            PTT is on only while a tone is generated.
            A halt or a fault switches the tone off at once. A bad SWR or a button press creates an emergency halt. Only a manual action can restart operation after it.
            We strictly follow the protocol of the selected mode.
-           A completed QSO creates one log entry. A repeated message creates none.
-           A running QSO is protected.
-           Auto calls the top station. In manual, you click a station. Who answers your CQ is answered automatically, in the order of the ranking. Everything else is the same. */
+           Manual operation and Auto differ only where the rules of the QSO say so. */
     private import ScalarValues::*;
     private import WstxMarks::*;
 
@@ -212,12 +211,11 @@ package WsjtRustNeeds {
     requirement <'FR-028'> 'QSOs worked' {
         subject shack : WsjtRustShack::Shack;
         doc /* Manual operation MUST be complete without Auto. The operator can choose even an
-             unranked station by double-clicking in either list, also with Auto on.
-             The contest or, outside a contest, the station's strategy governs ranking and when to
-             give up a call or CQ. Nobody who called the shack is forgotten.
-             After an accepted QSO start the station carries on message by message until
-             completion, abandonment or halt. The operator sees a QSO left unlogged by a write
-             failure.
+             unranked station.
+             The contest or, outside a contest, the station's strategy supplies the ranking and
+             the settings of the rules of the QSO. Nobody who called the shack is forgotten.
+             After an accepted QSO start the station carries on message by message. The operator
+             sees a QSO left unlogged by a write failure.
              A new record in the current log removes a matching exact wantedList entry if the
              recorded end is at or after the entry's addition, using the start if the end is
              unavailable. A failed or suppressed record removes nothing. Patterns stay. */

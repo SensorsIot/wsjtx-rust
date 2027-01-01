@@ -309,11 +309,11 @@ package WsjtRustUIRequirements {
              By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
              Tx=Rx asks the QSO for MoveToRxOffset and starts no transmission.
-             While Auto is on the StationUI holds back StartCQ and MoveToFreeSlot even if
-             requested through the agent. Halt QSO stays available.
+             While Auto is on the StationUI holds back StartCQ even if requested through the
+             agent. Halt QSO stays available.
              Log again asks the shack log to resend and reports whether a QSO was available
              without logging another contact. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-050-05'> 'The calls left, the Hound\'s limit and the QSO logged' {
@@ -582,14 +582,14 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
         subject waterfall : WsjtRustUI::Waterfall;
-        doc /* With Auto off, a plain waterfall click MUST request the Rx offset and Shift-click
-             the Tx offset at the indicated frequency. A plain press on a free slot released on a
+        doc /* A plain waterfall click MUST request the Rx offset and, for 'FR-059', Shift-click the
+             Tx offset at the indicated frequency. A plain press on a free slot released on a
              slot requests only the Tx offset at the low end of the slot under the release, even
              after a redraw. Other buttons or combinations request neither offset.
              The operator can enter whole Hz or step offsets using the owners' reported values.
              Free asks the QSO for MoveToFreeSlot and a refusal explains why no move was made.
              These actions start no transmission. What Auto bars stands in 'CL-039-35'. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-050-012'>

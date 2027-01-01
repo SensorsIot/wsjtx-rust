@@ -47,8 +47,7 @@ package WsjtRustTransmitRequirements {
              After that, these changes leave the waveform alone.
              A nonzero shift fixes the Tx offset at the request. With zero shift it
              is fixed when transmit gives the waveform. Transmit accepts changes within
-             txOffsetRange from the QSO, Auto and the waterfall, except from the waterfall
-             while Auto is on.
+             txOffsetRange from the QSO, Auto and the waterfall, with Auto on or off.
              At AudioStarted the QSO gets one TransmissionStarted and Rx Frequency gets
              the same Message with the packed text, Tx offset, period start and no SNR.
              After that start, AudioEnded releases the transmitter. The radio thread delivers
@@ -62,7 +61,7 @@ package WsjtRustTransmitRequirements {
         require 'CL-009-02' { in :>> transmit = transmit; }
         require 'CL-009-10' { in :>> transmit = transmit; }
         require 'CL-009-01' { in :>> transmit = transmit; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {
