@@ -496,7 +496,8 @@ package WsjtRustQSO {
                of version 4. mode and submode are those of the OperatingMode.
                Times are UTC to the second. The first Tx2 or Tx3 sets the start to its period
                for Tx2 or the preceding period for Tx3. Without either, the first transmission
-               or, failing that, the QSOStart counts. The end is completion or the start if later. */
+               or, failing that, the beginning of the QSO counts. The end is completion or the
+               start if later. */
         attribute 'app_wsjtrust_contact_id' : String;
         attribute call : String;
         attribute gridsquare : String[0..1];

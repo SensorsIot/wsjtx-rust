@@ -1108,7 +1108,7 @@ attenuator:
   group: value
   is: "How much the radio weakens all received signals before its receiver, in dB."
   for: "The operator uses it where signals are too strong; forgotten, it hides weak stations."
-  not: [preamp, OutputPower,AudioDrive]
+  not: [preamp, OutputPower, AudioDrive]
   source: "amateur radio usage"
 
 preamp:
@@ -1164,7 +1164,7 @@ onAir:
 
 sliceLive:
   group: value
-  is: "Whether a slice is in service for its station with the assigned RadioSettings."
+  is: "Whether a slice is in service for its station with the values assigned to it."
   for: "The station can distinguish a usable slice from a missing one."
   limits: "A live slice can outlast a temporary loss of the RadioLink."
   not: [ReceiverNotReady]
