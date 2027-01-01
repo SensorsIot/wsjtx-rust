@@ -41,9 +41,9 @@ fn started(folder: &TestFolder, mode: OperatingMode) -> Course {
     course.program.strategy_changed(A, |strategy| {
         let keys = &mut strategy.auto_keys;
         keys.leave_calls = Some(10);
-        keys.move_every_heard = 1;
-        keys.move_every_not_heard = 1;
-        keys.move_every_no_reports = 1;
+        keys.move_every_psk_heard = 1;
+        keys.move_every_psk_not_heard = 1;
+        keys.move_every_no_psk_spots = 1;
     });
     course
 }
