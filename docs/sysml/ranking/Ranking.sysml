@@ -125,8 +125,8 @@ package WsjtRustRanking {
                    every other decoded message. */
         }
         attribute rankingClass : Integer[0..1] {
-            doc /* The class of its OtherStation by 'FR-064'; absent without a sender and for the
-                   station's own message. */
+            doc /* The RankingClass of its OtherStation by 'FR-064'; absent without a sender and for
+                   the station's own message. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute rank : Integer[0..1] {

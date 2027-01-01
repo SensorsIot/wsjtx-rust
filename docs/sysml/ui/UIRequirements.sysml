@@ -185,8 +185,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-055-04'> 'The order of Band Activity' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* For the order of 'FR-067' Band Activity MUST wait for the period's RankedList and
-             follow it below the callers on top ('CL-010-09'), including partial results. A change to an individual RankedMessage cannot
-             reorder the list. */
+             follow it below the callers on top ('CL-010-09'), including partial results.
+             A change to an individual RankedMessage cannot reorder the list. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

@@ -62,8 +62,8 @@ package WsjtRustQSORules {
 
     requirement <'FR-046'> 'Who is called: the top-ranked OtherStation' {
         subject shack : WsjtRustShack::Shack;
-        doc /* When there is no QSO, Auto MUST call the top-ranked OtherStation in the classes 0 to 2
-             ('FR-064'). */
+        doc /* When there is no QSO, Auto MUST call the top-ranked OtherStation in the classes 0
+             to 2 ('FR-064'). */
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustRankingRequirements::'CL-039-02' {
             in :>> ranking = shack.stations.ranking; }

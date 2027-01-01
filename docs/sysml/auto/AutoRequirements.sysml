@@ -143,9 +143,9 @@ package WsjtRustAutoRequirements {
         subject auto : WsjtRustAuto::Auto;
         doc /* Outside the Hound, when the QSO is no RunningQSO ('FR-043'), its station brought
              nothing new (QSOCounts::nothingNew) and the first RankedMessage is of class 0
-             ('FR-064'), Auto MUST request CallStation for its sender ('FR-045'), also where the present station is stronger or was chosen by
-             the operator. Which WaitReason holds this back stands in 'CL-039-05'. The switch does
-             not count as giving up the station. */
+             ('FR-064'), Auto MUST request CallStation for its sender ('FR-045'), also where the
+             present station is stronger or was chosen by the operator. Which WaitReason holds this
+             back stands in 'CL-039-05'. The switch does not count as giving up the station. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
