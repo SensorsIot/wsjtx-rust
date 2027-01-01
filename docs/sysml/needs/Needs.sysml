@@ -216,10 +216,7 @@ package WsjtRustNeeds {
              The contest or, outside a contest, the station's strategy supplies the settings of
              the rules of the QSO. Nobody who called the shack is forgotten.
              After an accepted QSOStart the station carries on message by message. The operator
-             sees a QSO left unlogged by a write failure.
-             A new record in the current log removes a matching exact wantedList entry if the
-             recorded end is at or after the entry's addition, using the start if the end is
-             unavailable. A failed or suppressed record removes nothing. Patterns stay. */
+             sees a QSO left unlogged by a write failure. */
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
@@ -253,7 +250,6 @@ package WsjtRustNeeds {
         require WsjtRustReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
         require WsjtRustRadioControllerRequirements::'CL-008-19' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
-        require WsjtRustRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
         require WsjtRustSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
         require WsjtRustShackRequirements::'CL-005-26' { in :>> shack = shack; }
         @BuildStatus { build = BuildProgress::partlyBuilt; }

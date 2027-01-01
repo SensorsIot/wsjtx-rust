@@ -167,10 +167,6 @@ package WsjtRustSettings {
             doc /* The count of the changes of the operator's operating strategies taken, as
                    revision ('CL-005-07'). */
         }
-        attribute wantedListRevision : Integer default 0 {
-            doc /* The count of the changes of the wanted list taken, as revision
-                   ('CL-005-07'). */
-        }
         attribute unusableSaved : SavedPart[0..*] {
             doc /* The parts kept at the end of the last run that could not be used at this
                    start ('CL-005-01'); empty when every part could. It stays so for the run, also
@@ -225,9 +221,6 @@ package WsjtRustSettings {
         attribute countryFileStatus : CountryFileStatus {
             doc /* Where the CountryFile in use comes from, its version and its DXCCEntities
                    ('CL-055-03'). */
-        }
-        attribute wantedList : WantedEntry[0..*] ordered {
-            doc /* Stations of interest to the operator, in order of addition. */
         }
         attribute shackContinent : Continent[0..1] {
             doc /* The continent the operator sets for the shack; absent until he sets one. */
@@ -401,13 +394,11 @@ package WsjtRustSettings {
         bind settingsPort.receptionReportsSent = receptionReportsSent;
         bind settingsPort.revision = revision;
         bind settingsPort.strategiesRevision = strategiesRevision;
-        bind settingsPort.wantedListRevision = wantedListRevision;
         bind settingsPort.unusableSaved = unusableSaved;
         bind settingsPort.mostWantedAttribution = mostWantedAttribution;
         bind settingsPort.countryFileStatus = countryFileStatus;
         bind settingsPort.mostWantedListInUse = mostWantedListInUse;
         bind settingsPort.countryFileInUse = countryFileInUse;
-        bind settingsPort.wantedList = wantedList;
         bind settingsPort.shackContinent = shackContinent;
         bind settingsPort.cqWords = cqWords;
         bind settingsPort.cabrilloHeader = cabrilloHeader;
@@ -499,7 +490,6 @@ package WsjtRustSettings {
         out attribute keptCommonAudioDrive : Integer;
         out attribute mostWantedListInUse : MostWantedList[0..1];
         out attribute countryFileInUse : CountryFile;
-        out attribute wantedList : WantedEntry[0..*] ordered;
         out attribute shackContinent : Continent[0..1];
         out attribute cqWords : String[0..*];
         out attribute cabrilloHeader : CabrilloHeader;
@@ -526,7 +516,6 @@ package WsjtRustSettings {
         out attribute receptionReportsSent : Boolean;
         out attribute revision : Integer;
         out attribute strategiesRevision : Integer;
-        out attribute wantedListRevision : Integer;
         out attribute unusableSaved : SavedPart[0..*];
         out attribute mostWantedAttribution : String;
         out attribute countryFileStatus : CountryFileStatus;
@@ -552,9 +541,6 @@ package WsjtRustSettings {
         }
         in item saveShack : SaveShack {
             doc /* A change of the settings that a part asks for. */
-        }
-        in item wantedWorked : WantedWorked {
-            doc /* Ranking's report of a worked exact entry of the wanted list. */
         }
         in item createEntry : CreateEntry;
         in item updateEntry : UpdateEntry;
@@ -613,7 +599,6 @@ package WsjtRustSettings {
         doc /* The collections of settings whose members the operator creates, changes and
                deletes one by one ('CL-039-01'). */
         enum operatingStrategies;
-        enum wantedList;
         enum workingFrequencies;
         enum stationRecords {
             doc /* Updated by a station alone, under its letter; an update of a letter without a
@@ -627,26 +612,22 @@ package WsjtRustSettings {
 
     item def CreateEntry :> SettingsRequest {
         doc /* Add this member to a collection. It carries exactly the one member its collection
-               takes: operatingStrategy for operatingStrategies, wanted for wantedList, frequency
-               for workingFrequencies ('CL-039-01'). */
+               takes: operatingStrategy for operatingStrategies, frequency for
+               workingFrequencies ('CL-039-01'). */
         attribute collection : SettingsCollection;
         attribute expectedRevision : Integer[0..1] {
             doc /* Present on the operator's and an agent's request, absent on a part's own
                    ('CL-005-07'). */
         }
         attribute operatingStrategy : OperatingStrategy[0..1];
-        attribute wanted : WantedEntry[0..1] {
-            doc /* Its addedUTCMs is the settings'. */
-        }
         attribute frequency : WorkingFrequency[0..1];
     }
 
     item def UpdateEntry :> SettingsRequest {
         doc /* Put this member in the place of the member with the key; its own key may differ.
-               A wanted entry is added and deleted, never changed. It carries exactly the one
-               member its collection takes: operatingStrategy for operatingStrategies,
-               frequency for workingFrequencies, stationRecord for stationRecords, contestKeys
-               for contestKeys ('CL-039-01'). */
+               It carries exactly the one member its collection takes: operatingStrategy for
+               operatingStrategies, frequency for workingFrequencies, stationRecord for
+               stationRecords, contestKeys for contestKeys ('CL-039-01'). */
         attribute collection : SettingsCollection;
         attribute expectedRevision : Integer[0..1] {
             doc /* As CreateEntry::expectedRevision. */
@@ -787,7 +768,6 @@ package WsjtRustSettings {
         doc /* What the settings keep from one run to the next, part by part. */
         enum shackSettings;
         enum operatingStrategies;
-        enum wantedList;
         enum mostWantedList;
         enum contestFile {
             doc /* The ContestFile the operator put in place of the shipped one ('CL-098-02'). */
@@ -810,10 +790,9 @@ package WsjtRustSettings {
                shackSettings holds the editable settings except settingsDirectory, plus
                stationRecords, shackId, revision, workingFrequencies, contestKeys, webBind,
                webOrigin and the selected contest id paired with contestSelectedAt.
-               operatingStrategies holds saved strategies and strategiesRevision, wantedList its
-               entries and wantedListRevision. mostWantedList holds date and rows with numbers as
-               text, contestFile the operator's contests, and audioLastNames the remembered
-               devices.
+               operatingStrategies holds saved strategies and strategiesRevision, mostWantedList
+               date and rows with numbers as text, contestFile the operator's contests, and
+               audioLastNames the remembered devices.
                The files and operator link share UTF-8 JSON objects with snake case member
                names and enumeration literals. Separate words before a capital following a
                lower-case letter or digit and before the final capital of a run followed by a
@@ -1648,22 +1627,6 @@ package WsjtRustSettings {
         enum NA;
         enum OC;
         enum SA;
-    }
-
-    attribute def WantedEntry {
-        doc /* One entry of the wanted list: a callsign, or a pattern with "*" for any run of
-               characters and "?" for one, of 1 to 13 characters of A to Z, 0 to 9, "/", "*" and
-               "?" with at least one letter; and when it was put on, in ms of UTC. */
-        attribute pattern : String;
-        attribute addedUTCMs : Integer;
-    }
-
-    item def WantedWorked :> SettingsRequest {
-        doc /* An exact entry of the wanted list is worked: the settings take it off. It carries
-               no expectedRevision. */
-        attribute pattern : String {
-            doc /* A callsign: of WantedEntry's form, without "*" and "?". */
-        }
     }
 
     attribute def CabrilloHeader {
