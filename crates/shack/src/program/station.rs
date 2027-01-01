@@ -374,9 +374,9 @@ impl StationThread {
     fn new(shared: Arc<Shared>, start: StationStart) -> Self {
         let letter = start.letter;
         let settings = shared.settings();
-        let record = settings.record(letter);
-        let rx_offset_hz = record.and_then(|record| record.rx_offset_hz);
-        let ignore_list = record.map(|record| record.ignore_list.clone());
+        let rx_offset_hz = settings
+            .record(letter)
+            .and_then(|record| record.rx_offset_hz);
         let ctx = Rc::new(Context {
             letter,
             settings: RefCell::new(settings),
@@ -401,13 +401,14 @@ impl StationThread {
             noted: RefCell::default(),
             shared,
         });
+        let ends = Ends::of(&ctx);
         let own = OwnStation::new(
             letter,
             StationSeams {
                 receive: Ends::of(&ctx),
                 transmit: Ends::of(&ctx),
                 qso: Ends::of(&ctx),
-                ranking: Ends::of(&ctx),
+                ignore_list: Box::new(move || ends.ignore_list()),
                 settings: Ends::of(&ctx),
                 readers: Ends::of(&ctx),
             },
@@ -465,7 +466,7 @@ impl StationThread {
             band_activity: Ends::of(&ctx),
             rx_frequency: Ends::of(&ctx),
         });
-        let ranking = ranking.with_ignore_list(ignore_list.unwrap_or_default());
+        let ranking = ranking.with_ignore_list(Ends::of(&ctx).ignore_list());
         ctx.ranking.replace(Some(ranking));
         let ui_ends = Rc::new(UiEnds::default());
         let shown_at = ctx.shared.clock.passed_time().read();

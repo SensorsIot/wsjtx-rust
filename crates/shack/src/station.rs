@@ -23,8 +23,8 @@ pub struct StationSeams {
     pub transmit: Box<dyn TransmitSeam>,
     /// What the station reads of and orders OwnStation::qso.
     pub qso: Box<dyn StationQsoSeam>,
-    /// What the station reads of OwnStation::ranking.
-    pub ranking: Box<dyn RankingSeam>,
+    /// Ranking::ignoreList; before ranking is there, the one of the station's record.
+    pub ignore_list: Box<dyn Fn() -> Vec<String>>,
     /// OwnStation::settingsPort.
     pub settings: Box<dyn StationSettingsSeam>,
     /// The readers of what the station owns.
@@ -56,12 +56,6 @@ pub trait TransmitSeam {
 pub trait StationQsoSeam {
     fn qso_active(&self) -> bool;
     fn halt_qso(&mut self);
-}
-
-/// WsjtRustRanking::Ranking, as its station reads it.
-pub trait RankingSeam {
-    /// Ranking::ignoreList; before ranking is there, the one of the station's record.
-    fn ignore_list(&self) -> Vec<String>;
 }
 
 /// WsjtRustSettings::SettingsPort over stationSettings.
@@ -591,7 +585,7 @@ impl OwnStation {
             tx_offset_hz: Some(whole_hz(self.seams.transmit.tx_offset_hz())),
             tx_power: self.own.tx_power.clone(),
             propagation_mode: self.own.propagation_mode.clone(),
-            ignore_list: self.seams.ranking.ignore_list(),
+            ignore_list: (self.seams.ignore_list)(),
         }
     }
 

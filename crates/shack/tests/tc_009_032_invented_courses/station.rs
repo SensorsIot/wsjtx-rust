@@ -24,8 +24,8 @@ use wsjt_rust_settings::{
     StationRecord,
 };
 use wsjt_rust_shack::{
-    OwnStation, RankingSeam, ReceiveSeam, StationHalted, StationQsoSeam, StationReadersSeam,
-    StationSeams, StationSettingsSeam, StationValue, TransmitSeam,
+    OwnStation, ReceiveSeam, StationHalted, StationQsoSeam, StationReadersSeam, StationSeams,
+    StationSettingsSeam, StationValue, TransmitSeam,
 };
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
@@ -522,12 +522,6 @@ impl StationQsoSeam for Ends {
     }
 }
 
-impl RankingSeam for Ends {
-    fn ignore_list(&self) -> Vec<String> {
-        Vec::new()
-    }
-}
-
 impl StationSettingsSeam for Ends {
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         vec![self.read(|v| v.strategy.clone())]
@@ -672,7 +666,7 @@ impl Station {
                 receive: seam(),
                 transmit: seam(),
                 qso: seam(),
-                ranking: seam(),
+                ignore_list: Box::new(Vec::new),
                 settings: seam(),
                 readers: seam(),
             },
