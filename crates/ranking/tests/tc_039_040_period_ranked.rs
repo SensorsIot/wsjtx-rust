@@ -4,29 +4,15 @@ mod common;
 
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::settings::{
-    DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RankingKeys,
-};
+use wsjt_rust_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind};
 use wsjt_rust_ranking::{
     DXpeditionAddressee, RankedList, RankedMessage, RankingResultKind, SettingsAttribute,
     StationAttribute, WhyText,
 };
 
-fn bands(b: &[&str]) -> Option<OperatingStrategyBands> {
-    Some(OperatingStrategyBands {
-        bands: b.iter().map(|s| s.to_string()).collect(),
-    })
-}
-
-/// The base: the strategy's bands hold the station's band.
+/// The base: the test strategy on 20 m.
 fn base() -> Setup {
-    Setup {
-        keys: RankingKeys {
-            bands: bands(&["20m", "40m"]),
-            ..strategy_keys()
-        },
-        ..Setup::default()
-    }
+    Setup::default()
 }
 
 fn base_contest(contest_bands: &[&str]) -> Setup {
@@ -140,32 +126,6 @@ fn others_below_the_caller<'a>(
     others
 }
 
-// Outside the bands chosen for the strategy nobody is looked for, but the operator who calls CQ
-// there wants whoever answers him to be called.
-// Proves: TC-039-040
-#[test]
-fn off_the_strategys_bands_the_list_is_off_band_and_ranks_none() {
-    let mut setup = base();
-    setup.keys.bands = bands(&["40m"]);
-    let mut bench = Bench::start(setup);
-    let caller = std_fields(call(SHACK_CALL), call("W1AW"), exch_grid("FN31"));
-    let list = bench.period(vec![
-        cq("K1ABC", Some("FN42")),
-        cq("JA1XYZ", Some("PM95")),
-        caller.clone(),
-    ]);
-    assert!(list.off_band);
-    let others = others_below_the_caller(&list, &caller);
-    assert_eq!(others.len(), 2, "{list:#?}");
-    for r in others {
-        assert_eq!(r.rank, None);
-        assert_eq!(
-            r.why.as_deref(),
-            Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-        );
-    }
-}
-
 // A station outside the contest bands must not draw Auto into a QSO that cannot count, but one that
 // calls the shack there is still answered.
 // Proves: TC-039-040
@@ -182,28 +142,25 @@ fn off_the_contests_bands_the_list_is_off_band_and_ranks_none() {
     assert_eq!(r.why.as_deref(), Some(WhyText::BAND_NOT_IN_CONTEST));
 }
 
-// An unknown band must keep Auto from assuming that a restricted strategy applies.
+// While the band is unknown Auto must not assume that a QSO would count in the contest.
 // Proves: TC-039-040
 #[test]
-fn unknown_band_under_a_strategy_with_bands_is_off_band() {
-    let mut setup = base();
+fn unknown_band_under_a_contest_is_off_band() {
+    let mut setup = base_contest(&["20m", "40m"]);
     setup.band = None;
     let mut bench = Bench::start(setup);
-    let list = bench.period(vec![cq("K1ABC", Some("FN42"))]);
+    let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
     assert!(list.off_band);
-    assert_eq!(list.ranked_messages[0].rank, None);
-    assert_eq!(
-        list.ranked_messages[0].why.as_deref(),
-        Some(WhyText::UNKNOWN_BAND)
-    );
+    let r = &list.ranked_messages[0];
+    assert_eq!(r.rank, None);
+    assert_eq!(r.why.as_deref(), Some(WhyText::UNKNOWN_BAND));
 }
 
-// An unrestricted strategy must stay available while the band is unknown.
+// A strategy holds on every band, so Auto must go on with it while the band is unknown.
 // Proves: TC-039-040
 #[test]
 fn strategy_without_bands_is_never_off_band_also_with_unknown_band() {
     let mut setup = base();
-    setup.keys.bands = None;
     setup.band = None;
     let mut bench = Bench::start(setup);
     let list = bench.period(vec![cq("K1ABC", Some("FN42"))]);
@@ -257,15 +214,13 @@ fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
 // Proves: TC-039-040
 #[test]
 fn dxpedition_message_to_the_shack_as_second_callsign_puts_that_ranked_message_first() {
-    let mut setup = base();
-    setup.keys.bands = bands(&["40m"]);
-    let mut bench = Bench::start(setup);
+    let mut bench = Bench::start(base_contest(&["40m"]));
     let list = bench.period(vec![dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12)]);
     assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
     let whys = [
         // Only a Hound can call the DXpedition; the band is no hindrance for one that calls.
         WhyText::CANNOT_BE_CALLED,
-        WhyText::BAND_NOT_IN_OPERATING_STRATEGY,
+        WhyText::BAND_NOT_IN_CONTEST,
     ];
     for (r, why) in list.ranked_messages.iter().zip(whys) {
         assert_eq!(r.rank, None, "{r:#?}");
@@ -362,6 +317,71 @@ fn after_receive_becomes_not_ready_the_list_given_again_names_the_period_and_hol
     let (list, again) = ranked_then_dropped(|b| b.set_receive_ready(false));
     assert_eq!(again.period_decoded, list.period_decoded);
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
+}
+
+/// The band of the station changes; None: it becomes unknown.
+fn change_band(bench: &mut Bench, band: Option<&str>) {
+    bench.station(StationAttribute::Band, |s| s.band = band.map(String::from));
+}
+
+/// What the messages of a list say, in the order of their numbers.
+fn contents(list: &RankedList) -> Vec<&str> {
+    let messages = list.ranked_messages.iter().map(|r| &r.decoded_message);
+    let mut messages: Vec<&DecodedMessage> = messages.collect();
+    messages.sort_by_key(|message| message.message_number);
+    messages.iter().map(|m| m.content.as_str()).collect()
+}
+
+// Auto would call a station of the band just left, which cannot hear it, if a log update brought the
+// stations of that band back. Whether the band was unknown in between must make no difference.
+// Proves: TC-039-040
+#[test]
+fn after_a_change_of_band_the_list_given_again_names_the_period_and_holds_nothing() {
+    let changes: [fn(&mut Bench); 2] = [
+        |b| change_band(b, Some("40m")),
+        |b| {
+            change_band(b, None);
+            change_band(b, Some("40m"));
+        },
+    ];
+    for change in changes {
+        let (list, again) = ranked_then_dropped(change);
+        assert_eq!(again.period_decoded, list.period_decoded);
+        assert!(again.ranked_messages.is_empty(), "{again:#?}");
+    }
+}
+
+// When the operator changes the band within a period, a station heard before must not stand in the
+// list of the new band.
+// Proves: TC-039-040
+#[test]
+fn message_given_before_a_change_of_band_has_no_ranked_message() {
+    let mut bench = Bench::start(base());
+    bench.give(cq("K1ABC", Some("FN42")));
+    change_band(&mut bench, Some("40m"));
+    bench.give(cq("JA1XYZ", Some("PM95")));
+    assert_eq!(contents(&bench.end_period()), ["CQ JA1XYZ PM95"]);
+}
+
+// A radio that does not tell its band for a moment must cost the operator none of the stations heard.
+// Proves: TC-039-040
+#[test]
+fn band_unknown_for_a_time_that_comes_back_the_same_loses_no_message() {
+    let mut bench = Bench::start(base());
+    bench.period(vec![cq("K1ABC", Some("FN42"))]);
+    bench.give(cq("DL1ABC", Some("JO51")));
+    change_band(&mut bench, None);
+    bench.give(cq("JA1XYZ", Some("PM95")));
+    change_band(&mut bench, Some("20m"));
+
+    bench.log(|l| {
+        l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
+    });
+    let again = bench.last_list();
+    assert_eq!(bench.lists().len(), 2, "the RankedList is given again");
+    assert_eq!(contents(&again), ["CQ K1ABC FN42"]);
+    let list = bench.end_period();
+    assert_eq!(contents(&list), ["CQ DL1ABC JO51", "CQ JA1XYZ PM95"]);
 }
 
 // Reusing a message number on another source must not put a new station into the old period.
@@ -471,7 +491,6 @@ fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
         selected.ranking_keys.dxcc_entities.excluded = vec![DXCCEntityEntry {
             kind: DXCCEntityEntryKind::Prefix,
             value: "JA".into(),
-            bands: None,
         }];
     });
     let next = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
@@ -480,13 +499,14 @@ fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
     assert_eq!(r.why.as_deref(), Some(WhyText::DXCC_ENTITY_LIST));
 }
 
-// Changing bands must stop Auto from using the strategy on a band the operator left out.
+// After a change to a band that does not count in the contest Auto must look for nobody there.
 // Proves: TC-039-040
 #[test]
 fn band_read_at_the_evaluation_decides_off_band() {
-    let mut bench = Bench::start(base());
-    bench.period(vec![cq("K1ABC", Some("FN42"))]);
-    bench.station(StationAttribute::Band, |s| s.band = Some("15m".into()));
+    let mut bench = Bench::start(base_contest(&["20m", "40m"]));
+    let first = bench.period(vec![cq("K1ABC", Some("FN42"))]);
+    assert!(!first.off_band, "inconclusive: 20 m counts");
+    change_band(&mut bench, Some("15m"));
     let list = bench.period(vec![cq("K1ABC", Some("FN42"))]);
     assert!(list.off_band);
 }

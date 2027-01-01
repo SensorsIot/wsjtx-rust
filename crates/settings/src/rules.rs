@@ -11,8 +11,7 @@ use crate::neighbours::{audio_drive, log_limits, protocol_values, BandLevel, Ban
 use crate::strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
     DXCCEntityEntryKind, DXCCEntityList, HighlightClass, HighlightEntry, LeaveMode,
-    OperatingStrategy, OperatingStrategyBands, RankingKeys, RegionKind, USStateFilter, WindowKind,
-    WorkedSince,
+    OperatingStrategy, RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, CatPlace, DisplaySettings, LoTWStationLocation, RadioChoice, RadioKind,
@@ -547,21 +546,6 @@ pub(crate) fn wanted_entry(entry: &WantedEntry, prefix: &str) -> Check {
     })
 }
 
-fn bands(bands: &OperatingStrategyBands, prefix: &str) -> Check {
-    let name = join(prefix, "bands");
-    rule(
-        !bands.bands.is_empty() && bands.bands.len() <= strategy_limits::BANDS_MAX,
-        || name.clone(),
-    )?;
-    let mut seen = HashSet::new();
-    for (i, band) in bands.bands.iter().enumerate() {
-        rule(is_adif_band(band) && seen.insert(band.as_str()), || {
-            member(prefix, "bands", i)
-        })?;
-    }
-    Ok(())
-}
-
 fn dxcc_entries(entries: &[DXCCEntityEntry], prefix: &str, name: &str) -> Check {
     rule(entries.len() <= strategy_limits::DXCC_ENTITIES_MAX, || {
         join(prefix, name)
@@ -575,9 +559,6 @@ fn dxcc_entries(entries: &[DXCCEntityEntry], prefix: &str, name: &str) -> Check 
             DXCCEntityEntryKind::DxccEntity => (1..=64).contains(&entry.value.chars().count()),
         };
         rule(value_ok, || format!("{at}.value"))?;
-        if let Some(b) = &entry.bands {
-            bands(b, &format!("{at}.bands"))?;
-        }
     }
     Ok(())
 }
@@ -626,9 +607,6 @@ fn each_once<T: Eq + std::hash::Hash>(items: &[T], prefix: &str, name: &str) -> 
 
 /// RankingKeys under an operating strategy (`of_contest` false) or a contest.
 pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -> Check {
-    if let Some(b) = &keys.bands {
-        bands(b, &join(prefix, "bands"))?;
-    }
     if of_contest {
         rule(keys.skip_worked.is_none(), || join(prefix, "skipWorked"))?;
         rule(keys.worked_before_thing.is_empty(), || {

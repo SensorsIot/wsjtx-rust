@@ -382,16 +382,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             Some(3),
         ),
     ][i % 3];
-    let (bands, bands_value) = if i == 0 {
-        (
-            r#""bands":{"bands":["20m","1.25m"]},"#,
-            Some(OperatingStrategyBands {
-                bands: texts(&["20m", "1.25m"]),
-            }),
-        )
-    } else {
-        ("", None)
-    };
     // Present under every operating strategy; each another than the shipped one.
     let minimum_db = -30 + i as i64;
     assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
@@ -402,10 +392,10 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES[..15], i);
     let text = format!(
-        r#"{{"name":{name},"ranking_keys":{{{bands}{skip}"worked_before_thing":{things},
+        r#"{{"name":{name},"ranking_keys":{{{skip}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
         "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
-        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB","bands":{{"bands":["20m"]}}}}],
+        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB"}}],
             "excluded":[{{"kind":"dxcc_entity","value":"Switzerland"}}]}},
         "states":{{"included":["NY"],"excluded":["CA","TX"]}},
         "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
@@ -422,7 +412,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     let value = OperatingStrategy {
         name: name.into(),
         ranking_keys: RankingKeys {
-            bands: bands_value,
             skip_worked: Some(skip_worked),
             worked_before_thing: values(&THINGS),
             worked_before_scope: Some(scope_value),
@@ -436,14 +425,10 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
                 included: vec![DXCCEntityEntry {
                     kind: DXCCEntityEntryKind::Prefix,
                     value: "HB".into(),
-                    bands: Some(OperatingStrategyBands {
-                        bands: texts(&["20m"]),
-                    }),
                 }],
                 excluded: vec![DXCCEntityEntry {
                     kind: DXCCEntityEntryKind::DxccEntity,
                     value: "Switzerland".into(),
-                    bands: None,
                 }],
             },
             states: USStateFilter {
@@ -478,7 +463,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
 
 /// The keys of a contest, the members of ContestKeys and of Contest.
 fn contest_keys() -> (String, ContestKeys) {
-    let text = r#""ranking_keys":{"bands":{"bands":["40m"]},"worked_before_thing":[],
+    let text = r#""ranking_keys":{"worked_before_thing":[],
         "region_continents":[],"dxcc_entities":{"included":[],"excluded":[]},
         "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
         "order":[]},
@@ -489,9 +474,6 @@ fn contest_keys() -> (String, ContestKeys) {
     let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
-            bands: Some(OperatingStrategyBands {
-                bands: texts(&["40m"]),
-            }),
             skip_worked: None,
             worked_before_thing: Vec::new(),
             worked_before_scope: None,
