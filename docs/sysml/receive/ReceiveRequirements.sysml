@@ -152,9 +152,12 @@ package WsjtRustReceiveRequirements {
              earlier than the source and the latest dial change ('CL-039-28'). No period counts
              before a dial is known. Transmit periods and marked rows are excluded.
              Whenever Auto reads the FreeSlotStatus of a parity, it includes every such period
-             whose decoding has ended, and the place of every station decoded until then in the
-             period of that parity still in progress counts as decoded too. The levels come only
-             from the periods that count.
+             whose decoding has ended, and the place of every station decoded until then in such a
+             received period of that parity whose decoding has not ended counts as decoded too,
+             whether that period is still in progress or has ended.
+             In every FreeSlotStatus a period still in progress gives no level before its decoding
+             has ended, while one that has ended gives its levels also while it is still being
+             decoded.
              Each grid offset in the range of the OperatingMode gives as levelDb the highest
              measured level above the local floor and as decoded whether its signal overlaps a
              station decoded in these periods ('CL-007-13'). Missing level means no evidence and
