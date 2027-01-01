@@ -21,13 +21,13 @@ use crate::strategy::{
     WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage,
-    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
+    LoTWStationLocation, OperatingMode, RadioChoice, RadioKind, StationRecord, StationUIPlace,
+    Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// The present form number of the settings' files.
-const FORM_NUMBER: i64 = 9;
+const FORM_NUMBER: i64 = 10;
 /// The form number of a file that carries none.
 const FIRST_FORM_NUMBER: i64 = 1;
 /// The last form in which shackSettings hold one station location, that of the callsign kept.
@@ -749,6 +749,7 @@ record!(KeptShackSettings {
     cabrillo_header,
     working_frequencies,
     hold_tx,
+    answer_callers,
     fox_verification_url,
     enable_ap,
     decode_depth,
@@ -971,6 +972,7 @@ choice!(Continent {
     Sa
 });
 choice!(OperatingMode { Ft8, Ft4 });
+choice!(AnswerCallers { AfterCq, Always });
 choice!(DecodeDepth { Fast, Normal, Deep });
 choice!(Theme { Day, Dark, Night });
 choice!(WaterfallRows {

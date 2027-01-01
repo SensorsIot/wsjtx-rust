@@ -24,12 +24,12 @@ use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, SpectrumRow,
 };
 use wsjt_rust_settings::{
-    Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
-    CabrilloHeader, Contest, Continent, CountryFileSource, CountryFileStatus, DecodeDepth,
-    DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy, RadioChoice,
-    RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure, SettingsQuestion,
-    SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace,
-    ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    Activity, AnswerCallers, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel,
+    BandPower, CabrilloHeader, Contest, Continent, CountryFileSource, CountryFileStatus,
+    DecodeDepth, DisplaySettings, Json, LoTWStationLocation, OperatingMode, OperatingStrategy,
+    RadioChoice, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
+    SettingsQuestion, SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation,
+    StationLetter, StationUIPlace, ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, CallsignLogCount,
@@ -179,6 +179,7 @@ kept!(
     BandLevel,
     BandPower,
     CabrilloHeader,
+    AnswerCallers,
     Contest,
     Continent,
     DecodeDepth,

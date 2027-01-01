@@ -77,8 +77,8 @@ The log of a callsign is `wsjt-rust-shacklog-<callsign>.adi`, with "/" written a
 radio that failed.
 
 The file `journal.log` in `Logs` is the journal. It tells what you or an agent asked for, what each station did,
-and why: double-clicks, CQ, Auto and halts, whom Auto called, whom the program called by itself after
-your CQ, each message sent and each one heard that was to your callsign, how each QSO ended, and why a
+and why: double-clicks, CQ, Auto and halts, whom Auto called, which callers the program answered by
+itself, each message sent and each one heard that was to your callsign, how each QSO ended, and why a
 transmission did not go out. Each line has the time in UTC and the letter of the station, or "-" where it is about
 the whole program. The lines of the last seven days are kept; older ones are removed. The journal stays on your
 PC: the program sends it nowhere.
