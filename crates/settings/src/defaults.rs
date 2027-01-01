@@ -16,7 +16,7 @@ pub enum DefaultFrequencyKind {
 }
 
 /// Every FT8 and FT4 row of WSJT-X's default_frequency_list (models/FrequencyList.cpp), of every
-/// region, in its order: the dial frequency in Hz, the OperatingMode, the band and the kind.
+/// region, in its order: the DialFrequency in Hz, the OperatingMode, the band and the kind.
 const DEFAULT_FREQUENCIES: &[(i64, OperatingMode, &str, DefaultFrequencyKind)] = {
     use DefaultFrequencyKind::{DXpedition, Other, Preferred};
     use OperatingMode::{Ft4, Ft8};
@@ -73,8 +73,8 @@ pub(crate) fn working_frequencies() -> Vec<WorkingFrequency> {
         .collect()
 }
 
-/// The kind of a working frequency in WSJT-X's default list, by its OperatingMode and its dial
-/// frequency together; none for one the operator added or altered.
+/// The kind of a working frequency in WSJT-X's default list, by its OperatingMode and its DialFrequency
+/// together; none for one the operator added or altered.
 pub fn default_frequency_kind(frequency: &WorkingFrequency) -> Option<DefaultFrequencyKind> {
     DEFAULT_FREQUENCIES
         .iter()

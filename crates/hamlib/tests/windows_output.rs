@@ -1,8 +1,8 @@
 //! The product's Windows sound at a real output AudioEndpoint, the USB Audio CODEC of the real
 //! IC-7300: it opens by its id, also after a close, the radio shows a message in its output power or
 //! its ALC, the end of the sound is told on time, and what goes to the radio is each message unbroken
-//! and at one level (the promises of 'CL-009-06', 'CL-009-08' and 'CL-009-15'). From an audio drive of
-//! 0 dB the ALC is within its limit in the third message at the latest, and the audio drive goes no
+//! and at one level (the promises of 'CL-009-06', 'CL-009-08' and 'CL-009-15'). From an AudioDrive of
+//! 0 dB the ALC is within its limit in the third message at the latest, and the AudioDrive goes no
 //! farther down than the ALC asks for ('CL-044-12').
 //!
 //! The test runs in the suite hamlib-ic7300 alone. TC-008-006 and TC-008-008 are also proven at
@@ -30,7 +30,7 @@ use wsjt_rust_settings::AudioDirection::{Input, Output};
 
 /// The ALC limit on Hamlib's scale.
 const ALC_LIMIT: f64 = 0.02;
-/// The ALC of the real IC-7300 falls by 6 to 7 percent per dB of audio drive. A drive lowered by more
+/// The ALC of the real IC-7300 falls by 6 to 7 percent per dB of AudioDrive. A drive lowered by more
 /// than 1 dB for each 4 percent, and the 1 dB of rounding, is far too low, on whatever band.
 const LEAST_ALC_PER_DB: f64 = 4.0;
 /// How far the last ALC may lie from each of the two before it: two steps of the radio's meter, each

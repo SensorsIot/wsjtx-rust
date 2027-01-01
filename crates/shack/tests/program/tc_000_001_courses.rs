@@ -18,7 +18,7 @@ use crate::common::TestFolder;
 /// The port of the external log.
 const EXTERNAL_LOG: u16 = 2237;
 
-// The operator's double-click must put one contact in each log without a duplicate.
+// The operator's DoubleClick must put one contact in each log without a duplicate.
 // Proves: TC-000-001
 #[test]
 fn a_station_calling_cq_is_worked_by_a_double_click_and_each_log_gets_the_qso_once() {
@@ -99,7 +99,7 @@ fn dial_moved_and_set_back(course: &Course) {
     assert_eq!(program.dial_shown(A), Some(DIAL_20M_FT4));
 }
 
-// A split CQ must end at the station that answers it, who is worked without a double-click, and
+// A split CQ must end at the station that answers it, who is worked without a DoubleClick, and
 // return the dial to the listening frequency.
 // Proves: TC-000-001
 #[test]

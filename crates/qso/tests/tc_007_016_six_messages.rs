@@ -143,7 +143,7 @@ fn the_field_day_messages_carry_the_station_s_exchange_and_fd() {
     written_exchange(Activity::FieldDay, "1D DX", cq, "1D DX", his);
 }
 
-// A Roundup station needs our RU call, signal report and location to claim credit.
+// A Roundup station needs our RU call, SignalReport and location to claim credit.
 // Proves: TC-007-016
 #[test]
 fn the_rtty_messages_carry_the_rst_with_the_station_s_exchange_and_ru() {
@@ -409,7 +409,7 @@ fn a_changed_activity_whose_messages_cannot_be_made_leaves_the_message() {
     assert_eq!(b.take(), []);
 }
 
-/// A QSO with HIS in signalReport that sends the contest serial.
+/// A QSO with HIS in signalReport that sends the ContestSerial.
 fn serial_qso() -> Bench {
     let mut b = Bench::exchanging(Activity::Rtty, "#");
     b.call(his_cq());

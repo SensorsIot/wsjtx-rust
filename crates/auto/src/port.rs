@@ -24,7 +24,7 @@ pub struct AutoStart {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AutoStartReason {
-    /// By his double-click ('CL-039-37').
+    /// By his DoubleClick ('CL-039-37').
     ChosenByOperator,
     /// He waits for an answer, and the QSO's station sent nothing new ('CL-039-36').
     CallsStation,

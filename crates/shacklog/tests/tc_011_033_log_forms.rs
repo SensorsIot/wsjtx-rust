@@ -1,6 +1,6 @@
 //! TC-011-033 'A kept log file of another version read and changed' ('CL-010-39', 'CL-010-21').
 //!
-//! forms/form-N/ holds the invented log files of each form number, as the version that wrote this
+//! forms/form-N/ holds the invented log files of each FormNumber, as the version that wrote this
 //! form left them. Those of forms 1 and 2 are files without a callsign; form 3 has one of a callsign
 //! log and one without a callsign, of records that waited for a log that could not be read. A file
 //! there is never changed. A new form gets a new number and a new file.
@@ -24,7 +24,7 @@ const LOG_FILE: &str = "wsjt-rust-shacklog-Q0SHK.adi";
 const COPY_OF_FORM_3: &str = "wsjt-rust-shacklog-Q0SHK.form-3-1.adi";
 const WITHOUT_CALLSIGN: &str = "wsjt-rust-shacklog.adi";
 const ASIDE: &str = "wsjt-rust-shacklog.aside-1.adi";
-/// The contest serial of the files.
+/// The ContestSerial of the files.
 const NEXT_SERIAL: i64 = 42;
 
 /// The two contests selected in the files, the second logged with a contest id of its own.
@@ -80,7 +80,7 @@ fn records() -> Vec<ShackLogRecord> {
     records
 }
 
-/// The file of forms/ of this form number and this name.
+/// The file of forms/ of this FormNumber and this name.
 fn text_of(form: i64, name: &str) -> String {
     let forms = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/forms");
     let path = forms.join(format!("form-{form}")).join(name);
@@ -138,7 +138,7 @@ fn contest_line(q: &CompletedQSO) -> String {
     )
 }
 
-/// The present log has the records of the files, `more` taken since, the contest serial and the
+/// The present log has the records of the files, `more` taken since, the ContestSerial and the
 /// contest selections.
 #[track_caller]
 fn assert_values(what: &str, b: &mut Bench, more: &[ShackLogRecord]) {

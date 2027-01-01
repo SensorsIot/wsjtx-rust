@@ -67,7 +67,7 @@ pub struct ReceiveSeams {
 /// after a longer time, as after a sleep of the PC, and after a move of the PC clock.
 ///
 /// Receive takes up what its decoder has given, messages and ends, in `run` and in `audio_block`
-/// only, before anything else the call brings. A decoder run is in work until its end is taken
+/// only, before anything else the call brings. A DecoderRun is in work until its end is taken
 /// up, and a message comes at the moment it is taken up.
 ///
 /// The entry point tells Receive each change of an attribute that SliceAudioAttribute,
@@ -85,7 +85,7 @@ pub struct Receive {
     /// The OperatingMode in force.
     mode: OperatingMode,
     in_work: Option<RunInWork>,
-    /// A decoder run has gone to an end not withdrawn since the shack's start or the last
+    /// A DecoderRun has gone to an end not withdrawn since the shack's start or the last
     /// restart.
     run_ended: bool,
     source: Option<Source>,
@@ -97,7 +97,7 @@ pub struct Receive {
     period_break: bool,
     /// The start of the latest period in work.
     latest_period_ms: Option<i64>,
-    /// For each period start in which a decoder run was made, the new start of it, since the
+    /// For each period start in which a DecoderRun was made, the new start of it, since the
     /// latest set back of the shack time.
     run_starts: BTreeMap<i64, u64>,
     level: Level,
@@ -116,13 +116,13 @@ pub struct Receive {
     allowed_at: Option<PassedTimeMs>,
 }
 
-/// The decoder run in work.
+/// The DecoderRun in work.
 struct RunInWork {
     source: u64,
     period_start_ms: i64,
     kind: RunKind,
     last: bool,
-    /// The period's dial frequency when it was made.
+    /// The period's DialFrequency when it was made.
     dial_hz: Option<f64>,
     activity: Activity,
     context_changed: bool,
@@ -357,7 +357,7 @@ impl Receive {
         self.decoder.hashed_callsigns()
     }
 
-    /// Reads the clocks; the period's dial frequency is taken on to this moment.
+    /// Reads the clocks; the period's DialFrequency is taken on to this moment.
     fn moment(&mut self) -> Moment {
         let passed = self.seams.passed_time.read();
         let shack = self.seams.shack_time.read();
@@ -401,13 +401,13 @@ impl Receive {
         }
     }
 
-    /// Whether the context of a decoder run is another now ('CL-007-01').
+    /// Whether the context of a DecoderRun is another now ('CL-007-01').
     fn context_changed(&self, run: &RunInWork) -> bool {
         self.dial.is_other_than(run.dial_hz)
             || self.seams.station.activity_in_force() != run.activity
     }
 
-    /// A message of the decoder run in work comes.
+    /// A message of the DecoderRun in work comes.
     fn message(&mut self, message: RunMessage, now: Moment) {
         let Some(mut run) = self.in_work.take() else {
             return;
@@ -486,7 +486,7 @@ impl Receive {
         }
     }
 
-    /// A decoder run is over: ended, or left behind by a restart.
+    /// A DecoderRun is over: ended, or left behind by a restart.
     fn run_over(&mut self, run: RunInWork, withdrawn: bool, now: Moment) {
         let mode = self.mode;
         let transmitted = &self.transmitted;
@@ -547,7 +547,7 @@ impl Receive {
         }
     }
 
-    /// Withdraws the decoder run in work, which shows no progress, and restarts the decoder.
+    /// Withdraws the DecoderRun in work, which shows no progress, and restarts the decoder.
     fn restart(&mut self, now: Moment) {
         self.decoder.restart();
         self.run_ended = false;
@@ -564,7 +564,7 @@ impl Receive {
         }
     }
 
-    /// Ends the source; the decoder run in work is withdrawn.
+    /// Ends the source; the DecoderRun in work is withdrawn.
     fn end_source(&mut self) {
         if self.source.take().is_some() {
             if self.in_work.is_some() {
@@ -727,7 +727,7 @@ impl Receive {
         }
     }
 
-    /// The decoder run of the next place of the period in work comes due.
+    /// The DecoderRun of the next place of the period in work comes due.
     fn run_due(&mut self, now: Moment) {
         let mode = self.mode;
         let new_starts = self.new_starts;
@@ -792,7 +792,7 @@ impl Receive {
         });
     }
 
-    /// The a-priori knowledge of a decoder run made now ('CL-010-26').
+    /// The a-priori knowledge of a DecoderRun made now ('CL-010-26').
     fn knowledge(&mut self, now: Moment) -> Knowledge {
         self.allowed(now);
         let context = self.seams.qso.a_priori_context();

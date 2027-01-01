@@ -154,7 +154,7 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     course.ends();
 }
 
-// Auto must answer a caller before spending another period on an unanswered call, and two callers
+// Auto must answer a caller before spending another period on an UnansweredCall, and two callers
 // one after the other in the order of the operator's strategy.
 // Proves: TC-039-062
 #[test]
@@ -227,7 +227,7 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     course.ends();
 }
 
-/// The controls name this station as given up after its unanswered calls.
+/// The controls name this station as given up after its UnansweredCalls.
 #[track_caller]
 pub fn given_up(course: &Course, other: &Other) {
     left_for(course, other, LeaveReason::Repetitions);
@@ -372,7 +372,7 @@ fn in_a_contest_auto_works_the_caller_then_the_new_multiplier_and_the_serial_goe
 
     let cqs = [NEW_MULTIPLIER.cq("RU "), MORE_POINTS.cq("RU ")];
     let mut rsts = Vec::new();
-    // He calls again: the report goes again, and the contest serial with it is the same.
+    // He calls again: the report goes again, and the ContestSerial with it is the same.
     for _ in 0..2 {
         course.hears_all(&with(CALLER.calls(), &cqs));
         let rst = rst_for(&course, &CALLER.calls().text);
@@ -468,7 +468,7 @@ const WORKS_ANOTHER: Other = Other::new("JA1ABC", "PM95", 1700.0);
 /// The next station of the list.
 const NEXT: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
-/// The operating strategy selected gives a station up after four unanswered calls, and not because
+/// The operating strategy selected gives a station up after four UnansweredCalls, and not because
 /// it works another one.
 #[track_caller]
 pub fn leaves_after_four_calls(course: &Course) {

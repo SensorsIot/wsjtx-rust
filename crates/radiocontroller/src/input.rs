@@ -1,4 +1,4 @@
-//! Where the slice audio comes from and how it stands: the input AudioEndpoint of a radio through
+//! Where the SliceAudio comes from and how it stands: the input AudioEndpoint of a radio through
 //! CAT, or the DAX receive streams of a FlexRadio ('CL-008-08').
 
 use wsjt_rust_settings::StationLetter;
@@ -80,7 +80,7 @@ impl Core {
         }
     }
 
-    /// audioInputMissing, but for the radio link: a radio through CAT whose slice hears nothing,
+    /// audioInputMissing, but for the RadioLink: a radio through CAT whose slice hears nothing,
     /// where that is no fault ('CL-009-09').
     pub(crate) fn audio_input_missing(&self) -> bool {
         self.on_cat()
@@ -101,7 +101,7 @@ impl Core {
         }
     }
 
-    /// Gives receive each change of what comes with the slice audio.
+    /// Gives receive each change of what comes with the SliceAudio.
     pub(crate) fn give_slice_audio_values(&mut self, letter: StationLetter) {
         let values = self.slice_audio_values(letter);
         let slice = self.slice(letter);
@@ -181,7 +181,7 @@ impl Core {
         }
     }
 
-    /// Takes the slice audio on to the present.
+    /// Takes the SliceAudio on to the present.
     pub(crate) fn serve_inputs(&mut self) {
         let now = self.now();
         let events = match &mut self.input.state {

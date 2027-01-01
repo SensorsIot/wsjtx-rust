@@ -913,7 +913,7 @@ impl StationThread {
         self.at_own(OwnStation::run);
     }
 
-    /// The dial frequency comes before the rest, so that receive has it when the audio runs.
+    /// The DialFrequency comes before the rest, so that receive has it when the audio runs.
     fn slice_audio_changed(&mut self, values: SliceAudioValues) {
         use wsjt_rust_bandpicture::StationAttribute as ForBandPicture;
         use wsjt_rust_receive::SliceAudioAttribute as ForReceive;

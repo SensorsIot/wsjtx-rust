@@ -52,8 +52,8 @@ impl Step {
         }
     }
 
-    /// The reply rule ('CL-010-02'): the answer to a message to the shack's callsign outside the
-    /// Hound; None: it gets none. `has_his_report`: his signal report or QSO exchange has come.
+    /// The ReplyRule ('CL-010-02'): the answer to a message to the shack's callsign outside the
+    /// Hound; None: it gets none. `has_his_report`: his SignalReport or QSO exchange has come.
     pub fn answering(class: Class, has_his_report: bool) -> Option<Self> {
         match class {
             Class::Grid | Class::Other => Some(Self::SignalReport),
@@ -178,9 +178,9 @@ pub struct Active {
     /// QSO::endPending: the message waits until his period says whether the QSO ends
     /// ('CL-010-03').
     pub end_pending: bool,
-    /// The contest serial that has gone on the air.
+    /// The ContestSerial that has gone on the air.
     pub serial_sent: Option<i64>,
-    /// The signal report it sends.
+    /// The SignalReport it sends.
     pub report_db: i32,
     counted: VecDeque<(i64, String)>,
     pub dialogue: Dialogue,
@@ -205,13 +205,13 @@ pub struct Active {
     first_tx3_ms: Option<i64>,
     /// When the Hound's calling limit began.
     pub calling_from_ms: i64,
-    /// When the other station's last signal report was counted.
+    /// When the other station's last SignalReport was counted.
     pub reported_ms: Option<i64>,
-    /// After a Fox's signal report: its repeat has moved the Tx offset off the Fox's frequency.
+    /// After a Fox's SignalReport: its repeat has moved the Tx offset off the Fox's frequency.
     pub off_fox: Option<bool>,
     /// The Hound has asked for an offset for its next Tx1.
     pub hound_offset_asked: bool,
-    /// The dial frequency receive gave last.
+    /// The DialFrequency receive gave last.
     pub dial_hz: Option<f64>,
 }
 
@@ -290,7 +290,7 @@ impl Active {
         self.first_tx3_ms = None;
     }
 
-    /// Whether both sides have the signal report or QSO exchange of the other ('CL-085-02'), so that
+    /// Whether both sides have the SignalReport or QSO exchange of the other ('CL-085-02'), so that
     /// a confirmation completes it.
     pub fn has_both_reports(&self) -> bool {
         self.exchange_rcvd.is_some() && (self.exchange_sent.is_some() || self.he_has_report)
@@ -449,7 +449,7 @@ impl Active {
             .any(|(period, text)| *period == message.period_start_ms && *text == message.content)
     }
 
-    /// What the Hound does at a Fox's signal report: its answer, and the Tx offset it asks for.
+    /// What the Hound does at a Fox's SignalReport: its answer, and the Tx offset it asks for.
     pub fn take_fox_report(&mut self, message: &DecodedMessage) -> i64 {
         // Treat a direct start like a decoded Fox report so repeated replies alternate
         // frequencies as in WSJT-X HoundTransmissionPolicy.cpp.

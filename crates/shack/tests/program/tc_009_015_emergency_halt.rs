@@ -420,7 +420,7 @@ fn a_cq_waiting_at_the_halt_is_dropped_and_answered_as_taken() {
     dropped_as_taken(&program, StationAct::StartCq(StartCQ));
 }
 
-// An earlier double-click must not start a call after the emergency halt.
+// An earlier DoubleClick must not start a call after the emergency halt.
 // Proves: TC-009-015
 #[test]
 fn a_station_chosen_waiting_at_the_halt_is_dropped_and_answered_as_taken() {

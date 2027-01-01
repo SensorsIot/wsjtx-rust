@@ -208,7 +208,7 @@ fn permitted_powers(dials: &[WorkingFrequency]) -> Vec<BandPower> {
 
 /// A shack whose radio is the one behind `real::port`, before it is in service. The time
 /// Hamlib gives the model is `model_ms` where given; `fill` puts in the other CodeSeams that are
-/// not TestFakes. On the real radio every band has the output power the test may use.
+/// not TestFakes. On the real radio every band has the OutputPower the test may use.
 pub fn on_the_radio(
     setup: Setup,
     model_ms: Option<i64>,

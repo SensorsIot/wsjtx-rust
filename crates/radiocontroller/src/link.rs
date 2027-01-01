@@ -1,4 +1,4 @@
-//! The course of the radio link ('CL-008-04'): the search, the attempts with their waits, the link
+//! The course of the RadioLink ('CL-008-04'): the search, the attempts with their waits, the link
 //! and its close. It is one procedure that waits for the radio at many places, so it is written as
 //! a future. Each `run` of the radio controller polls it once; nothing else wakes it.
 //!
@@ -110,7 +110,7 @@ enum By {
     Release,
     /// A key that is due, too.
     Key,
-    /// The end of the Tune check, too.
+    /// The end of the TuneCheck, too.
     Check,
     /// The end of this approval, too.
     Approval(u64),
@@ -419,7 +419,7 @@ impl Link {
                     slice.live = false;
                 }
             }
-            // A running shack can demand a Tune check before the next transmission.
+            // A running shack can demand a TuneCheck before the next transmission.
             if !taken && !core.ending {
                 core.key_fails();
             }

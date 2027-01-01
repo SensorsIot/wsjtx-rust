@@ -11,7 +11,7 @@ package WsjtRustUIRequirements {
              shack time and the remaining Tune time run on, and both stop advancing on loss of the
              UI's link.
              The operator must be able to read the station's messages and hit the intended
-             control or row at any supported size. On a touch device text keeps its size
+             control or row at any supported size. On a TouchDevice text keeps its size
              and the page scrolls where it must. On any other device the whole station stays in
              view. The tab and detached window identify the
              station by letter and band.
@@ -22,7 +22,7 @@ package WsjtRustUIRequirements {
              For each received row of Band Activity and Rx Frequency the StationUI MUST tell the
              operator why it has its highlight, what of its station is not WorkedBefore and the
              reason ranking gives.
-             The StationUI offers the BandOffers in the order given, also takes a dial frequency
+             The StationUI offers the BandOffers in the order given, also takes a DialFrequency
              the operator types, and sends either as ChooseBand.
              While the radio tells its attenuator, the StationUI offers to switch it
              (SetAttenuator), and then the station's result follows attenuatorRefusal as it does
@@ -66,7 +66,7 @@ package WsjtRustUIRequirements {
     requirement <'CL-010-08'> 'The keyboard' {
         subject ui : WsjtRustUI::UI;
         doc /* The UI MUST support browser keyboard operation without station shortcuts. Enter on a
-             focused Band Activity row gives the DX call alone, and a keyboard menu request offers
+             focused Band Activity row gives the DXCall alone, and a keyboard menu request offers
              no row action. Esc dismisses the open question or otherwise the overlay, except for
              the mandatory settings question. */
         @BuildStatus { build = BuildProgress::built; }
@@ -194,9 +194,9 @@ package WsjtRustUIRequirements {
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WsjtRustUI::BandActivity;
         doc /* On a click, tap or Enter on a row, Band Activity MUST give the shack log the
-             sender's callsign as DX call with the station letter, even under Auto, without
-             changing a QSO or transmission. Without a resolved sender it gives no DX call or menu.
-             A double-click or double tap also sends one StationChosen for the first row hit, even
+             sender's callsign as DXCall with the station letter, even under Auto, without
+             changing a QSO or transmission. Without a resolved sender it gives no DXCall or menu.
+             A DoubleClick or double tap also sends one StationChosen for the first row hit, even
              after a redraw or for a grey or unranked row. Its source, message number and
              applicable DXpedition addressee identify the RankedMessage for the manual selector or,
              with Auto on, for Auto.
@@ -230,7 +230,7 @@ package WsjtRustUIRequirements {
              moves the rows under the pointer or changes the scale of the page, so the operator
              calls the station he aims at. No text is cut off.
              This has two limits. Where the lists have no more height to give, the page may become
-             smaller as a whole or, on a touch device, scroll. On a small touch device, where the
+             smaller as a whole or, on a TouchDevice, scroll. On a small TouchDevice, where the
              parts stand one below the other and the page scrolls, what comes or goes elsewhere on
              the page may move the rows. */
         @BuildStatus { build = BuildProgress::built; }
@@ -245,7 +245,7 @@ package WsjtRustUIRequirements {
         subject rxFrequency : WsjtRustUI::RxFrequency;
         doc /* Rx Frequency MUST show the messages marked for it and, unless disabled, the
              station's sent messages, oldest first.
-             An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a double-click
+             An opening supplies up to RxFrequencyRows::atOpening recent rows. Only a DoubleClick
              or double tap on a received row with a RankedMessage requests a call, using the
              identity and destination of CL-037-05. If that message is unavailable the page
              reports the refusal without selecting a different station.
@@ -271,8 +271,8 @@ package WsjtRustUIRequirements {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST tell in one field, also in a detached window, the problems of the
              station and the sharedProblems, errors before warnings, each readable in full and
-             also beside the one it follows from. The station's are the emergency halt cause, the
-             receiver not ready, valueNotSetBack of its slice twin, audio trouble, failed external
+             also beside the one it follows from. The station's are the emergency halt cause,
+             ReceiverNotReady, valueNotSetBack of its slice twin, audio trouble, failed external
              logs and the refusals of transmit and of the transmitter twin. The field explains
              recovery where Tune can clear a fault.
              The receiver is told as not ready, once, while sliceLive is false or a shared problem
@@ -303,8 +303,8 @@ package WsjtRustUIRequirements {
     requirement <'CL-037-04'> 'The buttons of the controls' {
         subject controls : WsjtRustUI::Controls;
         doc /* The controls MUST offer CQ through the manual selector, Tx=Rx, Tune through transmit,
-             Halt QSO, Emergency halt and Log again. They show remaining Tune time, an SWR
-             fault by a mark on the Tune button, and the special activity including Hound
+             Halt QSO, Emergency halt and Log again. They show remaining Tune time, an
+             SWRFault by a mark on the Tune button, and the special activity including Hound
              verification.
              By the QSO's callsCQ they show whether the station calls CQ, also with Auto on. With
              Auto off the CQ button gives StartCQ or, while callsCQ is true, HaltQSO.
@@ -411,7 +411,7 @@ package WsjtRustUIRequirements {
              SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
              findingEnded, which does not tell whether the finding succeeded, it says that the
              finding has ended and that its result stands in the shack's Settings, which show the
-             result of the last level finding of any station. Retain choices, display settings
+             result of the last LevelFinding of any station. Retain choices, display settings
              and operating strategies belong to the shack. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -445,8 +445,8 @@ package WsjtRustUIRequirements {
              startup and shutdown state. It gives every StationUI the current sharedProblems. Only
              while a BrowserPage shows no StationUI in its frame, the ShackUI tells them itself,
              and the loss of the UI's link and a reported new build as in 'CL-037-02'. A press
-             there or ShowSettings opens the settingsSection of the problem. It offers the slice
-             count only when the radio offers several slices. QSOs reported unwritten stay
+             there or ShowSettings opens the settingsSection of the problem. It offers the
+             SliceCount only when the radio offers several slices. QSOs reported unwritten stay
              identifiable for the run while the shack supplies them.
              Stopping is unavailable during startup and shutdown. Only an explicit confirmation
              to stop gives ShackCloseAnswer. Closing a page does not request shutdown. */

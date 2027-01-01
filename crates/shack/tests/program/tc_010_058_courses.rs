@@ -119,7 +119,7 @@ fn in_ft4_who_answers_a_cq_and_who_calls_after_him_are_worked_without_a_click_un
 
 /// The operator has chosen a strategy that prefers distance, and it counts for those who answer him
 /// too: the far one comes first, though the near one is stronger, who must not be forgotten though he
-/// calls no more. But the operator may want the near one first, and his double-click counts; the
+/// calls no more. But the operator may want the near one first, and his DoubleClick counts; the
 /// other's turn comes after him.
 // Proves: TC-010-058
 #[test]
@@ -219,7 +219,7 @@ fn who_answers_right_after_the_last_cq_call_is_worked_and_who_comes_later_is_not
     course.ends();
 }
 
-/// Where no CQ of the operator runs, a caller waits for his double-click as long as he likes. The
+/// Where no CQ of the operator runs, a caller waits for his DoubleClick as long as he likes. The
 /// receiver's sound went away in between, and with it the numbers of the messages began anew: his row
 /// and one of now have the same number. Else the caller is forgotten, or the wrong one is called.
 // Proves: TC-010-058

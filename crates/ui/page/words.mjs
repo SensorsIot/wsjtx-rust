@@ -216,7 +216,7 @@ const WORDS = {
     tqsl_failed: "TQSL failed",
     time_limit: "TQSL did not end in time",
   },
-  /** The faults of a file of a log import ('CL-010-18'). */
+  /** The faults of a file of a LogImport ('CL-010-18'). */
   import_fault: {
     malformed: "its tag is not written as ADIF writes it",
     length_mismatch: "its length does not fit its value",

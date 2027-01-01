@@ -221,7 +221,7 @@ fn not_ready(start: &Start) -> PathBuf {
 }
 
 /// A start while another process runs a shack, which holds the PC until the start has ended: it ends
-/// at once as otherShack, the clock standing still. No main window of that shack stands: it opens
+/// at once as otherShack, the clock standing still. No MainWindow of that shack stands: it opens
 /// one, without a station, a key or a text.
 #[track_caller]
 fn another_shack_ends(start: &Start) {
@@ -500,7 +500,7 @@ fn the_pcs_session_goes_on_with_its_end_only_once_the_app_windows_are_closed() {
     assert_eq!(program.ends_within(HANGS), ExitCode::SUCCESS);
 }
 
-// A confirmed close must give the app windows time to exit with the program.
+// A confirmed close must give the AppWindows time to exit with the program.
 // Proves: TC-005-004
 #[test]
 fn the_program_ends_after_a_confirmed_closing_only_once_the_app_windows_are_closed() {
@@ -552,7 +552,7 @@ fn ended_by(program: &TestProgram, latest: i64, promise: &str) {
     }
 }
 
-// A stuck radio link must get its full closing interval without trapping the operator indefinitely.
+// A stuck RadioLink must get its full closing interval without trapping the operator indefinitely.
 // Proves: TC-005-004
 #[test]
 fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
