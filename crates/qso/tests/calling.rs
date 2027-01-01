@@ -164,7 +164,7 @@ fn a_station_that_hears_us_is_called_beyond_the_contest_limit_until_a_better_one
     });
     let (he, another) = ((HIS, "FN42"), (OTHER, "EN37"));
     b.call(his_cq());
-    // The second unanswered call is the first change point after the one allowed.
+    // The second UnansweredCall is the first change point after the one allowed.
     for call in 1..=4 {
         let his_period = b.transmit() + b.period_ms();
         list_of(&mut b, his_period, true, vec![he, another]);
@@ -226,7 +226,7 @@ fn next_call_is_ready(b: &Bench, why: &str) {
     assert!(!b.qso.end_pending(), "{why}");
 }
 
-/// The shack calls HIS, whom it leaves after this many unanswered calls.
+/// The shack calls HIS, whom it leaves after this many UnansweredCalls.
 fn calling_with_a_limit_of(calls: i64) -> Bench {
     let mut b = Bench::with(|s| {
         let keys = &mut s.values.strategy.auto_keys;
@@ -448,7 +448,7 @@ fn who_repeats_after_his_logged_qso_is_given_up_at_the_limit_and_nothing_ends_fo
     assert_eq!(b.log.borrow().records().len(), 1);
 }
 
-// Working the station logged last again must notify the controls without duplicating the record.
+// Working the LoggedLast station again must notify the controls without duplicating the record.
 // Proves: TC-010-051
 #[test]
 fn a_second_completion_on_the_same_band_and_mode_goes_to_the_controls() {

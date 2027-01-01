@@ -42,7 +42,7 @@ fn station_is_back(course: &Course) {
     });
 }
 
-/// The radio link log has one line for each exchange that has failed since the program's start, in
+/// The RadioLinkLog has one line for each exchange that has failed since the program's start, in
 /// their order, and no other. It is written on a thread of its own, so its lines are waited for.
 #[track_caller]
 fn link_log_has_what_failed(program: &TestProgram) {

@@ -30,7 +30,7 @@ enum By {
 const OPERATORS_HZ: f64 = 2000.0;
 
 /// A course with Hold Tx, so that the first call goes out at OPERATORS_HZ. Auto moves after every
-/// unanswered call.
+/// UnansweredCall.
 #[track_caller]
 fn started(folder: &TestFolder, mode: OperatingMode) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);

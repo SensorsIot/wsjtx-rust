@@ -58,10 +58,10 @@ impl Heard {
 struct Period {
     /// The audio without the signals decoded so far.
     audio: Vec<f32>,
-    /// The audio of the first or second decoder run, without the signals the second took out.
+    /// The audio of the first or second DecoderRun, without the signals the second took out.
     early_audio: Vec<f32>,
     has_audio: bool,
-    /// The messages of the first decoder run.
+    /// The messages of the first DecoderRun.
     heard: Vec<Heard>,
 }
 
@@ -76,7 +76,7 @@ impl Default for Period {
     }
 }
 
-/// The FT8 decoder and what it holds from one decoder run to the next.
+/// The FT8 decoder and what it holds from one DecoderRun to the next.
 pub struct Ft8Decoder {
     period: Period,
     previous: PreviousPeriods,
@@ -103,7 +103,7 @@ struct Decoded {
     start_s: f32,
 }
 
-/// What stays the same in one decoder run.
+/// What stays the same in one DecoderRun.
 struct InRun<'a> {
     knowledge: &'a Knowledge,
     expected: Expected,
@@ -130,7 +130,7 @@ impl Ft8Decoder {
         self.period = Period::default();
     }
 
-    /// Decodes one decoder run.
+    /// Decodes one DecoderRun.
     pub fn run(
         &mut self,
         run: &DecoderRun,
@@ -196,7 +196,7 @@ impl Ft8Decoder {
         }
     }
 
-    /// The second decoder run: takes out the signals of the first that lie wholly in its audio.
+    /// The second DecoderRun: takes out the signals of the first that lie wholly in its audio.
     fn take_out_early(&mut self, refined: bool, host: &mut dyn RunHost) {
         const LATEST_DT_S: f32 = 0.396;
         let period = &mut self.period;
@@ -223,7 +223,7 @@ impl Ft8Decoder {
         period.early_audio.copy_from_slice(&period.audio);
     }
 
-    /// The passes over the audio. The noise of the last one; None where the decoder run ends at a
+    /// The passes over the audio. The noise of the last one; None where the DecoderRun ends at a
     /// halt point.
     fn search_and_decode(&mut self, in_run: &InRun<'_>, host: &mut dyn RunHost) -> Option<Noise> {
         let knowledge = in_run.knowledge;

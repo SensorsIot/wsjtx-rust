@@ -46,7 +46,7 @@ pub(crate) struct Transmitter {
     pub(crate) actual_power_pct: Option<i64>,
 
     pub(crate) key_not_confirmed: bool,
-    /// valueNotSetBack, with the change of the radio settings after which it began.
+    /// valueNotSetBack, with the change of the RadioSettings after which it began.
     pub(crate) value_not_set_back: Option<u32>,
     /// linkError of each LinkPart, likewise.
     pub(crate) link_errors: [Option<u32>; 3],
@@ -85,11 +85,11 @@ pub(crate) struct Approval {
     pub(crate) keyed: bool,
 }
 
-/// A Tune check ('CL-009-11').
+/// A TuneCheck ('CL-009-11').
 pub(crate) struct Check {
     request: RequestTransmitter,
     pub(crate) letter: StationLetter,
-    /// The link and endpoints passed the Tune check.
+    /// The link and endpoints passed the TuneCheck.
     pub(crate) link_checked: bool,
     /// The output AudioEndpoint was opened for it.
     output_opened: bool,
@@ -357,7 +357,7 @@ impl Core {
         }
     }
 
-    // The Tune check.
+    // The TuneCheck.
 
     fn check_begins(&mut self, letter: StationLetter, request: RequestTransmitter) {
         if request.transmitter_use == TransmitterUse::ForLevelFinding
@@ -386,7 +386,7 @@ impl Core {
         }
     }
 
-    /// An attempt at the radio link has failed, or the link has gone missing.
+    /// An attempt at the RadioLink has failed, or the link has gone missing.
     pub(crate) fn attempt_failed(&mut self) {
         self.check_fails(TransmitterRefusal::RadioNotReady);
     }
@@ -586,7 +586,7 @@ impl Core {
     }
 
     /// txPowers: of the bands of the working frequencies, of those the stations are on, and of those
-    /// with an entered output power.
+    /// with an entered OutputPower.
     fn tx_powers(&self) -> Vec<BandPower> {
         let working = self.settings.working_frequencies.iter();
         let working = working.map(|f| f.band.as_str());

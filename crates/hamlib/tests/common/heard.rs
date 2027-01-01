@@ -49,7 +49,7 @@ fn codec_of(
 
 /// How long the test listens before it keys.
 pub const LISTEN_MS: i64 = 10_000;
-/// 50 ms of the slice audio, in which a frequency is told from one 20 Hz away.
+/// 50 ms of the SliceAudio, in which a frequency is told from one 20 Hz away.
 const FRAME: usize = 600;
 const BIN_HZ: usize = 20;
 /// The part of the receive audio whose noise is the measure, inside the radio's SSB filter.
@@ -164,7 +164,7 @@ pub fn heard_at(samples: &[f32], hz: f64) -> Heard {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A tone, and the slice audio.
+// A tone, and the SliceAudio.
 
 /// `ms` of a tone at 48 kHz on full scale 1, as a waveform.
 pub fn tone_of(hz: f64, ms: usize) -> Vec<f32> {

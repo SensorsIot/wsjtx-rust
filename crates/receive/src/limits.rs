@@ -18,7 +18,7 @@ pub mod decoder_run_schedule {
     pub const FT8_FIRST_SAMPLES: i64 = 141_696;
     pub const FT8_SECOND_SAMPLES: i64 = 162_432;
     pub const FT8_FINAL_SAMPLES: i64 = 172_800;
-    /// The samples of an FT4 period that are decoded, in its one decoder run.
+    /// The samples of an FT4 period that are decoded, in its one DecoderRun.
     pub const FT4_DECODE_SAMPLES: i64 = 72_576;
     // The cutoffs of lib/ft8_decode.f90 leave time for the following pass.
     // Use the same corrected clock that placed the samples in the period.
@@ -93,7 +93,7 @@ pub mod cq_only_rule {
 }
 
 /// WsjtRustBandPicture::ReceptionReportLimits, of which Receive uses the moments at which a period
-/// takes the dial frequency ('CL-007-01').
+/// takes the DialFrequency ('CL-007-01').
 pub mod reception_report_limits {
     pub const DIAL_TAKEN_FT8_MS: i64 = 9000;
     pub const DIAL_TAKEN_FT4_MS: i64 = 4500;

@@ -132,7 +132,7 @@ fn give_status(b: &mut support::Bench, status: bp::StationStatus) {
 }
 
 /// Everything the shack log has sent until now, in the order it arrived: a last Status, told by a
-/// dial frequency 1 kHz higher and left out here, shows that nothing more is on its way.
+/// DialFrequency 1 kHz higher and left out here, shows that nothing more is on its way.
 #[track_caller]
 fn all_arrived(b: &mut support::Bench, sim: &ExternalLogSimulator) -> Vec<Datagram> {
     let mut status = b.reports.0.borrow()[0].clone();
@@ -161,7 +161,7 @@ fn decoded(read: &[Datagram]) -> Vec<String> {
     common::sorted(contents.collect())
 }
 
-/// The dial frequency of each Status, in the order they arrived.
+/// The DialFrequency of each Status, in the order they arrived.
 fn dials(read: &[Datagram]) -> Vec<u64> {
     let dials = of_kind(read, "Status").into_iter().map(|m| match m {
         Message::Status(s) => s.dial_frequency_hz,

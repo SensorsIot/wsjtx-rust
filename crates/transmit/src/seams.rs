@@ -68,7 +68,7 @@ pub trait RxFrequencySeam {
 pub trait JournalSeam {
     fn transmit_started(&mut self, transmit_started: TransmitStarted);
     fn sent_message(&mut self, sent_message: Message);
-    /// Exactly one for each transmission due, each tune switched on and each level finding asked
+    /// Exactly one for each transmission due, each tune switched on and each LevelFinding asked
     /// for ('CL-111-12').
     fn transmit_ended(&mut self, transmit_ended: TransmitEnded);
 }

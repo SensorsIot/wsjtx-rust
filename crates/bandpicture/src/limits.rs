@@ -58,7 +58,7 @@ pub mod reception_report_limits {
     pub const TEMPLATE_SEND_MOMENTS: u64 = 3;
     pub const TEMPLATE_SECONDS: i64 = 3600;
     /// WSJT-X's okToPost waits four fifths of a period so a decode from before
-    /// retuning is not attributed to the new dial frequency.
+    /// retuning is not attributed to the new DialFrequency.
     pub const DIAL_SETTLE_FT8_SECONDS: i64 = 12;
     pub const DIAL_SETTLE_FT4_SECONDS: i64 = 6;
     pub const DIAL_TAKEN_FT8_MS: i64 = 9000;

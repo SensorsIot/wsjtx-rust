@@ -1,5 +1,5 @@
-//! WsjtRustShackLog: the definitions that cross Ranking::workedBeforePort, and the station logged
-//! last.
+//! WsjtRustShackLog: the definitions that cross Ranking::workedBeforePort, and the LoggedLast
+//! station.
 
 use crate::settings::OperatingMode;
 

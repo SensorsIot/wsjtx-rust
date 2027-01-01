@@ -88,7 +88,7 @@ impl RadioController {
     pub const RUN_INTERVAL_MS: u64 = 10;
 
     /// WsjtRustRadioController::RadioController at the shack's start, with the settings of that
-    /// moment. It searches for no radio and makes no radio link until `shack_in_service_changed`
+    /// moment. It searches for no radio and makes no RadioLink until `shack_in_service_changed`
     /// gives true ('CL-008-04').
     pub fn new(seams: RadioControllerSeams, settings: RadioControllerSettings) -> Self {
         let core = Rc::new(RefCell::new(Core::new(seams, settings)));
@@ -101,7 +101,7 @@ impl RadioController {
         radio_controller
     }
 
-    /// Takes the radio controller on to the present: the radio link, the twins, the audio and every
+    /// Takes the radio controller on to the present: the RadioLink, the twins, the audio and every
     /// limit of time. It waits for nothing.
     pub fn run(&mut self) {
         {
@@ -121,9 +121,9 @@ impl RadioController {
     /// so named whose format was refused is opened again; one that is open with that id stays as it
     /// is ('CL-008-08', 'CL-009-14'). Without its flag, equal values change nothing.
     ///
-    /// Once the shack is in service, a change of a radio setting (radio, flex_radio_address,
-    /// flex_discovery_address, flex_register_port, gui_client; 'CL-005-02') closes the radio link
-    /// and connects anew, and a refused AudioEndpoint is opened again with it. A radio setting with
+    /// Once the shack is in service, a change of the RadioSettings (radio, flex_radio_address,
+    /// flex_discovery_address, flex_register_port, gui_client; 'CL-005-02') closes the RadioLink
+    /// and connects anew, and a refused AudioEndpoint is opened again with it. One of them with
     /// the value it has connects nothing anew, and the radio controller's own naming of the radio
     /// it found is no such change ('CL-008-04').
     pub fn settings_changed(

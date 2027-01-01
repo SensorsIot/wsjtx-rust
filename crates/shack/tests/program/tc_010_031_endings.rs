@@ -152,7 +152,7 @@ fn works_after_the_cq(course: &mut Course, other: &Other) {
 }
 
 // The operator must not see a CQ during a QSO, whether the answer was called by itself or by his
-// double-click, and his transmitter must not call on after he has stopped the CQ.
+// DoubleClick, and his transmitter must not call on after he has stopped the CQ.
 // Proves: TC-010-031
 #[test]
 fn a_cq_ends_at_the_double_click_on_who_answers_it_and_at_halt_qso_during_its_transmission() {
@@ -166,7 +166,7 @@ fn a_cq_ends_at_the_double_click_on_who_answers_it_and_at_halt_qso_during_its_tr
     course.hears_all(&[ANSWERS.calls()]);
     works_after_the_cq(&mut course, &ANSWERS);
 
-    // At the double-click, before the list of his period.
+    // At the DoubleClick, before the list of his period.
     starts_cq(&mut course);
     course.sends(CQ);
     course.hears_all_and_before_the_list(&[CLICKED.calls()], |course| {

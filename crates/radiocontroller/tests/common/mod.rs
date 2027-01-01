@@ -174,7 +174,7 @@ pub enum Event {
     Block(StationLetter, AudioBlock),
     Halt(HaltCause),
     Save(SaveShack),
-    /// A line given to the radio link log.
+    /// A line given to the RadioLinkLog.
     Logged(RadioLinkLine),
 }
 
@@ -621,7 +621,7 @@ impl World {
         self.for_transmit.seams(letter)
     }
 
-    /// The shack in service with its radio link there, the radio released and every value read.
+    /// The shack in service with its RadioLink there, the radio released and every value read.
     #[track_caller]
     pub fn linked(setup: Setup) -> World {
         let mut world = World::new(setup);
@@ -629,7 +629,7 @@ impl World {
         world
     }
 
-    /// The shack comes into service, and its radio link is there and at rest.
+    /// The shack comes into service, and its RadioLink is there and at rest.
     #[track_caller]
     pub fn link(&mut self) {
         self.in_service();
@@ -821,7 +821,7 @@ impl World {
         self.change_naming(named, |s| s.output_audio_endpoint = id.map(str::to_owned));
     }
 
-    /// The operator changes a radio setting, and the radio stays the same.
+    /// The operator changes one of the RadioSettings, and the radio stays the same.
     pub fn change_radio_settings(&mut self) {
         self.change(|s| s.gui_client = Some("another".into()));
     }
@@ -845,7 +845,7 @@ impl World {
         self.pump();
     }
 
-    /// The operator types a dial frequency, which names no band.
+    /// The operator types a DialFrequency, which names no band.
     pub fn type_frequency(&mut self, letter: StationLetter, dial_hz: i64) {
         let choose_band = ChooseBand {
             band: None,
@@ -914,7 +914,7 @@ impl World {
         });
     }
 
-    /// The operator asks for a level finding at the station.
+    /// The operator asks for a LevelFinding at the station.
     pub fn find_level(&mut self, letter: StationLetter) {
         self.transmit(letter, |t| {
             t.find_level(FindLevel);
@@ -1110,7 +1110,7 @@ impl World {
         })
     }
 
-    /// The lines given to the radio link log.
+    /// The lines given to the RadioLinkLog.
     pub fn logged(&self, mark: usize) -> Vec<RadioLinkLine> {
         self.since(mark, |_, e| match e {
             Event::Logged(line) => Some(line.clone()),

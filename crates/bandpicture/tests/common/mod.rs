@@ -3,8 +3,8 @@
 //! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the SysmlModel's promises
 //! of that neighbour:
 //! - Receive (CL-007-01): a NewSource when it becomes ready. It decodes no message.
-//! - OwnStation (CL-005-09): it starts inactive; while it is not active its slice has no dial
-//!   frequency and receive is not ready; its band, OperatingMode and letter stay.
+//! - OwnStation (CL-005-09): it starts inactive; while it is not active its slice has no DialFrequency
+//!   and receive is not ready; its band, OperatingMode and letter stay.
 //! - The settings: the callsign, the grid locator and the shack's id in the forms the rules of
 //!   their values allow, and no broker, so that the feed goes to PSK Reporter's.
 
@@ -29,7 +29,7 @@ use wsjt_rust_bandpicture::*;
 const T0: i64 = 1_797_249_600_000;
 /// The monotonic time at the shack's start: an origin of its own.
 const MONO0: i64 = 7_000_000;
-/// The dial frequency of the bench on 20m.
+/// The DialFrequency of the bench on 20m.
 const DIAL: f64 = 14_074_000.0;
 const SHACK: &str = "HB9BLA";
 pub const OTHER: &str = "K1ABC";
@@ -221,7 +221,7 @@ impl NameResolutionSeam for Names {
 pub struct Setup {
     /// The shack time at the shack's start.
     pub start_ms: i64,
-    /// The dial frequency of the slice when it goes live.
+    /// The DialFrequency of the slice when it goes live.
     pub dial_hz: f64,
 }
 
@@ -333,7 +333,7 @@ impl Bench {
         }
     }
 
-    /// The slice goes live: the station is active, its dial frequency is there, receive becomes
+    /// The slice goes live: the station is active, its DialFrequency is there, receive becomes
     /// ready and begins a new source.
     fn activate(&mut self, dial_hz: f64) {
         self.station.borrow_mut().slice_live = true;

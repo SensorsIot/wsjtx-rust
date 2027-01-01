@@ -185,7 +185,7 @@ pub fn the_simulator_answers_before_the_start() {
 }
 
 /// Until the simulator's ALC reads 0, for the end of a test that had it raised: it goes back by
-/// itself after a minute, and the next test counts on its audio drive. It reads raised only
+/// itself after a minute, and the next test counts on its AudioDrive. It reads raised only
 /// while the simulator transmits, so each look keys it; the real radio is never keyed here.
 #[track_caller]
 pub fn until_no_alc() {
@@ -235,7 +235,7 @@ pub fn the_real_radio_is_there_and_receives() {
     }
 }
 
-/// The dial frequency in Hz.
+/// The DialFrequency in Hz.
 #[track_caller]
 pub fn dial_hz() -> f64 {
     from_bcd(&ask(READ_DIAL))
@@ -420,7 +420,7 @@ pub fn highest_power() -> f64 {
     f64::from(KEYING_AT.load(SeqCst).max(LOWEST_POWER)) / 255.0
 }
 
-/// The highest output power in whole percent within `highest_power`: what a test on the real radio
+/// The highest OutputPower in whole percent within `highest_power`: what a test on the real radio
 /// enters for each band, since the product sets 100 percent where nothing is entered.
 pub fn permitted_pct() -> i64 {
     (highest_power() * 100.0).floor() as i64

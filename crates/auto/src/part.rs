@@ -94,10 +94,10 @@ struct QsoWork {
     /// Keep clear of the last known signals even if a decode is missed. When Auto joins
     /// a running QSO it has no starting message and must learn them from the lists.
     signals_hz: Vec<f64>,
-    /// The unanswered calls and the change points at the last list.
+    /// The UnansweredCalls and the change points at the last list.
     unanswered_calls: i64,
     change_points: i64,
-    /// The unanswered calls since the last move of the PSK case that changed the Tx offset.
+    /// The UnansweredCalls since the last move of the PSK case that changed the Tx offset.
     since_move: i64,
 }
 
@@ -516,7 +516,7 @@ impl Auto {
             return;
         }
         if qso.is_move_due(counts, &keys, self.psk_case(&qso.other)) {
-            // If the offset stays put, the next unanswered call can try again.
+            // If the offset stays put, the next UnansweredCall can try again.
             // Contest mode still waits for a change point.
             if self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz) {
                 qso.since_move = 0;

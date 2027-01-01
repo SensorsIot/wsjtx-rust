@@ -3,11 +3,11 @@
 //!
 //! The clocks stand still but where a test moves them. The PC clock's time of day is the shack
 //! time less the clock correction, and the passed time goes on its own ('CL-043-01',
-//! 'CL-007-05'). The slice audio comes in blocks, each taken LATENCY_MS after its last sample, so
+//! 'CL-007-05'). The SliceAudio comes in blocks, each taken LATENCY_MS after its last sample, so
 //! that a block, a period start and a time limit never fall together.
 //!
 //! Receive's own decoder decodes, on its own thread. The TestFake of its pace holds it at a step
-//! a test names; while nothing holds it, the Bench waits for the end of each decoder run before
+//! a test names; while nothing holds it, the Bench waits for the end of each DecoderRun before
 //! time goes on.
 
 #![allow(
@@ -36,7 +36,7 @@ use signal::RATE;
 pub const T0: i64 = 1_797_249_600_000;
 /// The passed time at the shack's start: an origin of its own.
 const PASSED0: i64 = 7_000_000;
-/// How long after its last sample a block of the slice audio is taken.
+/// How long after its last sample a block of the SliceAudio is taken.
 pub const LATENCY_MS: f64 = 30.0;
 /// The samples of a block.
 pub const BLOCK: usize = 1200;
@@ -50,7 +50,7 @@ pub fn samples_of_ms(ms: i64) -> usize {
     usize::try_from(ms * RATE as i64 / 1000).expect("a time forward")
 }
 
-/// The place of the last decoder run of a period.
+/// The place of the last DecoderRun of a period.
 pub fn last_place(mode: OperatingMode) -> usize {
     let place = match mode {
         Ft8 => schedule::FT8_FINAL_SAMPLES,
@@ -275,7 +275,7 @@ impl PassedTimeSeam for Neighbours {
 /// A step of the decoder at which the pace holds it once.
 #[derive(Debug, Clone, Copy)]
 pub struct Hold {
-    /// Which decoder run; none: any.
+    /// Which DecoderRun; none: any.
     pub run: Option<FT8DecoderRun>,
     pub point: DecoderPoint,
     /// How many of these steps pass first.
@@ -290,7 +290,7 @@ pub fn hold(run: FT8DecoderRun, point: DecoderPoint) -> Hold {
     }
 }
 
-/// Holds the next decoder run, whichever it is.
+/// Holds the next DecoderRun, whichever it is.
 pub fn hold_any(point: DecoderPoint) -> Hold {
     Hold {
         run: None,
@@ -381,7 +381,7 @@ pub struct Bench {
     after_call: AfterCall,
     pub world: Rc<RefCell<World>>,
     pub pace: Arc<Pace>,
-    /// The PC clock time of the first sample of the slice audio.
+    /// The PC clock time of the first sample of the SliceAudio.
     start_ms: f64,
     /// The samples since then, the missing ones included. The times come from this count, not
     /// from a sum of block lengths, so that no rounding adds up.
@@ -457,7 +457,7 @@ impl Bench {
         (self.after_call)(&self.receive);
     }
 
-    /// A Bench whose slice audio starts at T0, the start of a period, at the first sample fed.
+    /// A Bench whose SliceAudio starts at T0, the start of a period, at the first sample fed.
     pub fn at_t0(set: impl FnOnce(&mut World)) -> Bench {
         let mut bench = Bench::with(set);
         bench.start_audio_at(T0);
@@ -474,7 +474,7 @@ impl Bench {
         world.passed_ms += ms;
     }
 
-    /// Time passes in steps of at most RUN_INTERVAL_MS. The slice audio of that time is taken
+    /// Time passes in steps of at most RUN_INTERVAL_MS. The SliceAudio of that time is taken
     /// only when the test gives it, late and with its own times.
     pub fn wait(&mut self, ms: i64) {
         self.run_for(ms as f64);
@@ -504,14 +504,14 @@ impl Bench {
         self.wait(whole as i64);
     }
 
-    /// The PC clock is moved; the slice audio that runs on gives its times on the moved clock.
+    /// The PC clock is moved; the SliceAudio that runs on gives its times on the moved clock.
     pub fn move_pc_clock(&mut self, ms: i64) {
         self.world.borrow_mut().pc_ms += ms as f64;
         self.start_ms += ms as f64;
         self.run();
     }
 
-    // --- The slice audio.
+    // --- The SliceAudio.
 
     /// The slice gives audio from now on: the next block is the first of a new start.
     pub fn start_audio(&mut self) {
@@ -537,7 +537,7 @@ impl Bench {
         self.called();
     }
 
-    /// The PC clock time of the next sample of the slice audio.
+    /// The PC clock time of the next sample of the SliceAudio.
     fn next_ms(&self) -> f64 {
         self.start_ms + self.since_start as f64 * 1000.0 / RATE as f64
     }

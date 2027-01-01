@@ -8,7 +8,7 @@
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
 //!
-//! The real manual selector stands beside Auto. As the station does, the Bench gives a double-click
+//! The real manual selector stands beside Auto. As the station does, the Bench gives a DoubleClick
 //! to Auto while it is on and else to the manual selector.
 
 use std::cell::RefCell;
@@ -87,7 +87,7 @@ impl Heard {
     }
 }
 
-/// The keys of the tests: left after 3 unanswered calls; no move, no CQ.
+/// The keys of the tests: left after 3 UnansweredCalls; no move, no CQ.
 pub fn keys() -> AutoKeys {
     AutoKeys {
         leave_mode: LeaveMode::Calls,
@@ -150,7 +150,7 @@ struct Around {
     asked: Rc<RefCell<Vec<Asked>>>,
     /// Every decoded message given.
     heard: Rc<RefCell<Vec<bp::DecodedMessage>>>,
-    /// The StartRefused the manual selector gave to the double-click it has just taken.
+    /// The StartRefused the manual selector gave to the DoubleClick it has just taken.
     refused: Rc<RefCell<Option<StartRefused>>>,
 }
 

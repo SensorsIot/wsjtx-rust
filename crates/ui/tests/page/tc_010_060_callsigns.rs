@@ -7,7 +7,7 @@ use wsjt_rust_receive::DetailedSpectrumRow;
 use wsjt_rust_settings::{DisplaySettingChange, OperatingMode, SettingChange};
 use wsjt_rust_ui::StationAct;
 
-/// A detailed row for each 200 ms of the slice audio of 12000 samples a second.
+/// A detailed row for each 200 ms of the SliceAudio of 12000 samples a second.
 const ROW_MS: i64 = 200;
 const SAMPLES_PER_MS: i64 = 12;
 

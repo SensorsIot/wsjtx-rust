@@ -78,7 +78,7 @@ pub trait StationReadersSeam {
     fn changed(&mut self, value: StationValue);
     /// transmitAllowed, for transmit and receive, each with its value and in order. Each false is a
     /// halt to transmit ('CL-009-16'). The station gives one at every emergency halt, when its slice
-    /// is gone, which a change of the radio settings brings too, and at ShutDownStation, also when
+    /// is gone, which a change of the RadioSettings brings too, and at ShutDownStation, also when
     /// it was false already ('CL-008-20').
     fn transmit_allowed(&mut self, transmit_allowed: bool);
     /// OwnStation::journalPort, StationJournalPort::stationHalted: each halt, before what it does.

@@ -173,7 +173,7 @@ impl StationsWorked {
 pub struct ToSend {
     text: String,
     number: Number,
-    /// It gives a signal report, whose value alone brings no progress.
+    /// It gives a SignalReport, whose value alone brings no progress.
     is_report: bool,
 }
 
@@ -236,7 +236,7 @@ pub struct Counts {
     newest_sent: Option<(i64, Number)>,
     nothing_new: bool,
     unanswered_calls: i64,
-    /// The unanswered calls since the call or the last change point.
+    /// The UnansweredCalls since the call or the last change point.
     since_change_point: i64,
     change_points: i64,
     staying: bool,
@@ -428,7 +428,7 @@ impl Counts {
         self.unanswered_calls += 1;
         if keys.leave_mode == LeaveMode::Contest {
             self.since_change_point += 1;
-            // A value of 0 makes every unanswered call a change point.
+            // A value of 0 makes every UnansweredCall a change point.
             if self.since_change_point >= psk_case.move_every(keys) {
                 self.change_points += 1;
                 self.since_change_point = 0;

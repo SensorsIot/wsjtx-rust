@@ -4,7 +4,7 @@ use crate::bench::*;
 
 const FT8_SIGNAL_HZ: i64 = OperatingMode::Ft8.properties().signal_width_hz;
 
-// Auto must move between unanswered calls and clear an occupied offset without losing the QSO.
+// Auto must move between UnansweredCalls and clear an occupied offset without losing the QSO.
 // Proves: TC-039-070
 #[test]
 fn a_move_for_an_unanswered_call_then_interference_after_progress() {

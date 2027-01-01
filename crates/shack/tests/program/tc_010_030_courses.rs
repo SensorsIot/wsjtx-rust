@@ -1,4 +1,4 @@
-//! TC-010-030 'Without a CQ by hand only a double-click starts, a free-text 73 counts, FT8 and FT4
+//! TC-010-030 'Without a CQ by hand only a DoubleClick starts, a free-text 73 counts, FT8 and FT4
 //! are alike': its courses, on the assembled program with TestFakes at the OutsideThings and the
 //! test's clock. What holds in every course, `common::course` checks at each step: a record comes
 //! only after the test has told it by `logs`, which so stands directly before what completes the
@@ -142,8 +142,8 @@ fn a_late_answer_to_the_last_call_is_answered_in_the_same_period() {
     course.ends();
 }
 
-/// He answers the shack's CQ and is worked, without an act of the operator, up to his R and signal
-/// report: RR73 comes next.
+/// He answers the shack's CQ and is worked, without an act of the operator, up to his R and SignalReport:
+/// RR73 comes next.
 #[track_caller]
 fn works_him_after_a_cq(course: &mut Course) {
     course.starts_cq();
@@ -179,7 +179,7 @@ fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
     course.sends(RR73);
     course.sends_nothing(1);
 
-    // Nobody called: from now on nothing before the double-click, and RR73 once at it.
+    // Nobody called: from now on nothing before the DoubleClick, and RR73 once at it.
     course.hears("K1ABC W9XYZ R-10");
     course.sends_nothing(1);
     course.hears("K1ABC W9XYZ R-10");
@@ -187,7 +187,7 @@ fn is_logged_at_rr73_and_his_repeats_are_answered(mode: OperatingMode) {
     course.sends(RR73);
     course.sends_nothing(1);
 
-    // Auto on: once for each repeat, up to the limit counted from the double-click; the one lost
+    // Auto on: once for each repeat, up to the limit counted from the DoubleClick; the one lost
     // sets nothing back.
     course.sets_auto(true);
     course.sends_nothing(1);
@@ -279,9 +279,9 @@ fn hears_free_text(course: &Course, text: &str, hz: f64) {
 }
 
 /// Many operators end a QSO with a text such as `TNX BOB 73`, which names no callsign. After our R
-/// and signal report it must bring the QSO into the log, or it is missing there, and as his 73 it
+/// and SignalReport it must bring the QSO into the log, or it is missing there, and as his 73 it
 /// needs no answer; a text of someone else, one that only looks like a 73, and one that comes before
-/// his signal report must change nothing.
+/// his SignalReport must change nothing.
 // Proves: TC-010-030
 #[test]
 fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_logs_the_qso_and_no_other_text_does() {
@@ -299,14 +299,14 @@ fn a_73_in_free_text_on_the_rx_offset_after_our_r_and_report_logs_the_qso_and_no
         assert!(apart >= 100.0, "inconclusive: {one} Hz is near {other} Hz");
     }
 
-    // Before his signal report: the call goes on.
+    // Before his SignalReport: the call goes on.
     hears_free_text(&course, "TNX BOB 73", rx_hz);
     course.sends("W9XYZ K1ABC FN42");
 
     course.hears("K1ABC W9XYZ -10");
     course.sends(&report);
     // Far from both offsets, then on the Rx offset with 73 only inside a longer word: the R and
-    // signal report goes on.
+    // SignalReport goes on.
     hears_free_text(&course, "TNX BOB 73", far_hz);
     course.sends(&report);
     hears_free_text(&course, "TNX BOB 1973", rx_hz);
@@ -326,7 +326,7 @@ fn time_of_day(ms: i64) -> String {
     format!("{:02}{:02}{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-// A double-click must let the operator change stations and return to the first contact.
+// A DoubleClick must let the operator change stations and return to the first contact.
 // Proves: TC-010-030
 #[test]
 fn a_double_click_during_a_qso_calls_the_other_at_once_and_a_later_one_goes_on_with_the_first() {
