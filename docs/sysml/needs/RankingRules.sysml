@@ -156,7 +156,7 @@ package WsjtRustRankingRules {
         subject shack : WsjtRustShack::Shack;
         doc /* The program MUST be delivered with these OperatingStrategies, each with its criteria
              from top to bottom:
-             Default: New Call on Band, Distance, Signal.
+             Default: New DXCC, New DXCC on Band, New Call on Band, Distance, Signal.
              New DXCC on Band and Mode: New DXCC, New DXCC on Band, Most wanted DXCC entity,
              Signal.
              POTA/SOTA: New Call on Band, CQ directives (POTA, SOTA), Signal. */
