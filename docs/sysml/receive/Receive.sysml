@@ -202,7 +202,8 @@ package WsjtRustReceive {
     }
 
     port def FreeSlotsPort {
-        doc /* Auto reads the free slots of each receive parity ('CL-065-01'). */
+        doc /* Auto reads the free slots of the received periods of each PeriodParity
+             ('CL-065-01'). */
         out attribute freeSlotStatusEven : FreeSlotStatus[0..1];
         out attribute freeSlotStatusOdd : FreeSlotStatus[0..1];
         out attribute receiveReady : Boolean;

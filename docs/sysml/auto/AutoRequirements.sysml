@@ -186,6 +186,8 @@ package WsjtRustAutoRequirements {
              by the own parity which that start gives ('CL-010-11'). */
         require WsjtRustQSORequirements::'CL-010-47' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
+        require WsjtRustReceiveRequirements::'CL-065-01' {
+            in :>> receive = (auto.that as WsjtRustShack::OwnStation).receive; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
