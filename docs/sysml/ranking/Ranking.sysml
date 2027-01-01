@@ -301,8 +301,8 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or the
-               ignore list is full. */
+        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or
+               the ignore list is full. */
         enum autoIsOn;
         enum invalidEntry {
             @BuildStatus { build = BuildProgress::partlyBuilt; }

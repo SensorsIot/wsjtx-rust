@@ -290,7 +290,7 @@ package WsjtRustRankingRequirements {
         }
     }
 
-    verification <'TC-097-032'> 'The waiting callers in each list, and how long a station left waits' {
+    verification <'TC-097-032'> 'The waiting callers, and how long a station left waits' {
         subject ranking : WsjtRustRanking::Ranking;
         objective {
             verify 'CL-039-40';
