@@ -11,7 +11,9 @@ use crate::callsign::{
 };
 use crate::contest::{Count, ModeClass};
 use crate::country::{position, US_STATE_ENTITIES};
-use crate::geo::{azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles};
+use crate::geo::{
+    azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles, whole_steps,
+};
 use crate::qso::{Activity, WaitingCaller};
 use crate::seams::StationSeam;
 use crate::sets::Sets;
@@ -42,6 +44,13 @@ pub(crate) enum Selection {
 }
 
 impl Selection {
+    pub(crate) fn ranking_keys(&self) -> &RankingKeys {
+        match self {
+            Selection::Strategy(s) => &s.ranking_keys,
+            Selection::Contest { contest, .. } => &contest.ranking_keys,
+        }
+    }
+
     pub(crate) fn auto_keys(&self) -> &AutoKeys {
         match self {
             Selection::Strategy(s) => &s.auto_keys,
@@ -169,8 +178,8 @@ pub(crate) struct Evaluation<'a> {
     /// The shack's own country, by its callsign alone: the DXCCEntity nearest to its grid locator can
     /// be a neighbour's.
     own_entity: Option<DXCCEntity>,
-    /// The worked set of the window of the selected strategy.
-    window_set: &'a WorkedSet,
+    /// The worked set of what counts for the selection.
+    selection_set: &'a WorkedSet,
     /// The worked set of every record of the shack log.
     all_set: &'a WorkedSet,
     /// The count of the selected contest; absent without one.
@@ -200,7 +209,7 @@ impl<'a> Evaluation<'a> {
             shack_centre: locator_centre(&inputs.my_grid),
             own_entity: sets.country().entity_of(&inputs.my_call),
             sets,
-            window_set: sets.window(),
+            selection_set: sets.of_selection(),
             all_set: sets.all(),
             count: sets.count(),
             station,
@@ -227,13 +236,8 @@ impl<'a> Evaluation<'a> {
         // period once so Auto and the operator use the same strategy even when the
         // station the operator prefers is decoded late.
         items.sort_by(compare);
-        let under_strategy_with_most_wanted = match &self.inputs.selection {
-            Selection::Strategy(s) => s
-                .ranking_keys
-                .order
-                .contains(&QSOValueCriterion::MostWanted),
-            Selection::Contest { .. } => false,
-        };
+        let order = &self.inputs.selection.ranking_keys().order;
+        let is_by_most_wanted = order.contains(&QSOValueCriterion::MostWanted);
         let mut rank = 0u32;
         let entries = items
             .into_iter()
@@ -245,7 +249,7 @@ impl<'a> Evaluation<'a> {
                         Group::Caller => RankingResultKind::CallsOwnCallsign,
                         Group::Candidate => RankingResultKind::Candidate,
                     });
-                    if let (true, Some(mw)) = (under_strategy_with_most_wanted, item.most_wanted) {
+                    if let (true, Some(mw)) = (is_by_most_wanted, item.most_wanted) {
                         let why = item.entry.message.why.get_or_insert_with(String::new);
                         why.push_str(&format!("{}{mw}", WhyText::MOST_WANTED_MARK));
                     }
@@ -324,10 +328,9 @@ impl<'a> Evaluation<'a> {
         self.add_facts(&mut rm, view, station.as_ref());
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
-            (Selection::Strategy(s), Some(st)) => {
-                self.criteria(&s.ranking_keys, message, view, st, distance)
-            }
-            (Selection::Contest { .. }, Some(_)) => {
+            (Selection::Contest { contest, .. }, Some(_))
+                if contest.ranking_keys.order.is_empty() =>
+            {
                 // WSJT-X's "CQ: First" gives the first reply priority. A later reply
                 // can increase the score more, so compare new multipliers and points
                 // before signal strength and decoding order.
@@ -339,6 +342,10 @@ impl<'a> Evaluation<'a> {
                     -i64::from(points),
                     -i64::from(message.snr_db),
                 ]
+            }
+            (selection, Some(st)) => {
+                let order = &selection.ranking_keys().order;
+                self.criteria(order, message, view, st, period, distance)
             }
             (_, None) => Vec::new(),
         };
@@ -461,7 +468,7 @@ impl<'a> Evaluation<'a> {
         if call == my_call {
             return Outcome::unranked(WhyText::OWN_MESSAGE);
         }
-        let set = self.window_set;
+        let set = self.selection_set;
         let skipped = keys.skip_worked.unwrap_or(false)
             && (st.is_logged_last
                 || (self.band.is_some()
@@ -717,23 +724,7 @@ impl<'a> Evaluation<'a> {
         scope: WorkedBeforeScope,
         basis: WorkedBeforeBasis,
     ) -> bool {
-        let entity = st.entity.as_ref();
-        let key = match thing {
-            WorkedBeforeThing::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
-            WorkedBeforeThing::CqZone => entity.map(|e| Key::CqZone(e.cq_zone)),
-            WorkedBeforeThing::ItuZone => entity.map(|e| Key::ItuZone(e.itu_zone)),
-            WorkedBeforeThing::Continent => entity.map(|e| Key::Continent(e.continent)),
-            WorkedBeforeThing::CallsignKey => Some(Key::Callsign(st.call.to_string())),
-            WorkedBeforeThing::GridKey => {
-                if set.has_gridless(st.call) {
-                    None
-                } else {
-                    view.grid.clone().map(Key::Grid)
-                }
-            }
-            WorkedBeforeThing::Prefix => prefix_key(st.call).map(Key::Prefix),
-        };
-        key.is_some_and(|key| {
+        key_of(set, thing, view, st).is_some_and(|key| {
             set.not_worked_before(key, scope, basis, self.band.as_deref(), self.inputs.mode)
         })
     }
@@ -817,25 +808,49 @@ impl<'a> Evaluation<'a> {
         Some(distance_km(shack, target))
     }
 
-    /// The order keys of 'CL-097-03' from RankingKeys::order, each lower first.
+    /// Whether a key of the other station is new for the order: ever, or `on_band` by 'FR-071'. An
+    /// unknown key and an unknown band claim nothing new ('CL-042-01').
+    fn is_new(&self, key: Option<Key>, on_band: bool) -> bool {
+        let scope = match (on_band, &self.inputs.selection) {
+            (false, _) => WorkedBeforeScope::Ever,
+            (true, Selection::Strategy(_)) => WorkedBeforeScope::BandOperatingMode,
+            (true, Selection::Contest { .. }) => WorkedBeforeScope::ThisBand,
+        };
+        // Worked and not confirmed is not new, whatever the selection's basis says.
+        let basis = WorkedBeforeBasis::NotWorked;
+        let (band, mode) = (self.band.as_deref(), self.inputs.mode);
+        let set = self.selection_set;
+        key.is_some_and(|key| set.not_worked_before(key, scope, basis, band, mode))
+    }
+
+    /// The order keys of 'CL-097-03' from RankingKeys::order, each lower first. `period`: the
+    /// messages of the period, of which one can tell the US state of another's sender.
     fn criteria(
         &self,
-        keys: &RankingKeys,
+        order: &[QSOValueCriterion],
         message: &DecodedMessage,
         view: &View,
         st: &Station<'_>,
+        period: &[&DecodedMessage],
         distance: Option<f64>,
     ) -> Vec<i64> {
-        let basis = keys
-            .worked_before_basis
-            .unwrap_or(WorkedBeforeBasis::NotWorked);
-        let set = self.window_set;
-        let not_new =
-            |thing, scope| i64::from(!self.not_worked_before(set, thing, view, st, scope, basis));
         use QSOValueCriterion as C;
-        use WorkedBeforeScope::{BandOperatingMode, Ever, ThisBand};
         use WorkedBeforeThing as T;
-        keys.order
+        let not_new = |thing, on_band| {
+            let key = key_of(self.selection_set, thing, view, st);
+            i64::from(!self.is_new(key, on_band))
+        };
+        let field_not_new = |on_band| {
+            let square = known_grid(self.selection_set, view, st);
+            let key = square.map(|square| Key::GridField(square[..2].to_string()));
+            i64::from(!self.is_new(key, on_band))
+        };
+        let state_not_new = |on_band| {
+            let key = self.us_state(st, period).map(Key::USState);
+            i64::from(!self.is_new(key, on_band))
+        };
+        let steps = |step_km| distance.map_or(i64::MAX, |d| -i64::from(whole_steps(d, step_km)));
+        order
             .iter()
             .map(|criterion| match criterion {
                 C::MostWanted => st
@@ -843,19 +858,24 @@ impl<'a> Evaluation<'a> {
                     .as_ref()
                     .and_then(|e| self.most_wanted_rank(e))
                     .map_or(i64::MAX, i64::from),
-                C::NotWorkedBeforeDXCCEntity => not_new(T::Dxcc, Ever),
-                C::NotWorkedBeforeDXCCEntityBand => not_new(T::Dxcc, ThisBand),
-                C::NotWorkedBeforeDXCCEntityBandOperatingMode => {
-                    not_new(T::Dxcc, BandOperatingMode)
-                }
-                C::NotWorkedBeforeCallsign => not_new(T::CallsignKey, Ever),
-                C::NotWorkedBeforeCallsignBand => not_new(T::CallsignKey, ThisBand),
-                C::NotWorkedBeforeGrid => not_new(T::GridKey, Ever),
-                C::NotWorkedBeforeGridBand => not_new(T::GridKey, ThisBand),
-                C::NotWorkedBeforeCQZone => not_new(T::CqZone, Ever),
-                C::NotWorkedBeforeItuZone => not_new(T::ItuZone, Ever),
-                C::NotWorkedBeforeContinent => not_new(T::Continent, Ever),
-                C::NotWorkedBeforePrefix => not_new(T::Prefix, Ever),
+                C::NotWorkedBeforeDXCCEntity => not_new(T::Dxcc, false),
+                C::NotWorkedBeforeDXCCEntityBand => not_new(T::Dxcc, true),
+                C::NotWorkedBeforeCallsign => not_new(T::CallsignKey, false),
+                C::NotWorkedBeforeCallsignBand => not_new(T::CallsignKey, true),
+                C::NotWorkedBeforeGrid => not_new(T::GridKey, false),
+                C::NotWorkedBeforeGridBand => not_new(T::GridKey, true),
+                C::NotWorkedBeforeGridField => field_not_new(false),
+                C::NotWorkedBeforeGridFieldBand => field_not_new(true),
+                C::NotWorkedBeforeCQZone => not_new(T::CqZone, false),
+                C::NotWorkedBeforeCQZoneBand => not_new(T::CqZone, true),
+                C::NotWorkedBeforeItuZone => not_new(T::ItuZone, false),
+                C::NotWorkedBeforeItuZoneBand => not_new(T::ItuZone, true),
+                C::NotWorkedBeforeContinent => not_new(T::Continent, false),
+                C::NotWorkedBeforeContinentBand => not_new(T::Continent, true),
+                C::NotWorkedBeforePrefix => not_new(T::Prefix, false),
+                C::NotWorkedBeforePrefixBand => not_new(T::Prefix, true),
+                C::NotWorkedBeforeUSState => state_not_new(false),
+                C::NotWorkedBeforeUSStateBand => state_not_new(true),
                 C::SnrBucket => {
                     if message.snr_db > QSOValueOrder::SNR_BUCKET_UPPER_DB {
                         0
@@ -867,6 +887,8 @@ impl<'a> Evaluation<'a> {
                 }
                 C::Snr => -i64::from(message.snr_db),
                 C::Distance => distance.map_or(i64::MAX, |d| -i64::from(whole_km(d))),
+                C::DistanceSteps3000Km => steps(3000.0),
+                C::DistanceSteps500Km => steps(500.0),
                 C::HearsUs => {
                     let heard = self.inputs.psk_spots_in_use
                         && self
@@ -960,6 +982,28 @@ impl<'a> Evaluation<'a> {
             }
         }
     }
+}
+
+/// The key of a WorkedBeforeThing of a station; none while it is not known.
+fn key_of(set: &WorkedSet, thing: WorkedBeforeThing, view: &View, st: &Station<'_>) -> Option<Key> {
+    let entity = st.entity.as_ref();
+    match thing {
+        WorkedBeforeThing::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
+        WorkedBeforeThing::CqZone => entity.map(|e| Key::CqZone(e.cq_zone)),
+        WorkedBeforeThing::ItuZone => entity.map(|e| Key::ItuZone(e.itu_zone)),
+        WorkedBeforeThing::Continent => entity.map(|e| Key::Continent(e.continent)),
+        WorkedBeforeThing::CallsignKey => Some(Key::Callsign(st.call.to_string())),
+        WorkedBeforeThing::GridKey => known_grid(set, view, st).map(Key::Grid),
+        WorkedBeforeThing::Prefix => prefix_key(st.call).map(Key::Prefix),
+    }
+}
+
+/// The grid square in the message of a station, by which a square or a field can be new; none while a
+/// record of the set with its callsign lacks a grid locator ('CL-042-01').
+fn known_grid(set: &WorkedSet, view: &View, st: &Station<'_>) -> Option<String> {
+    (!set.has_gridless(st.call))
+        .then(|| view.grid.clone())
+        .flatten()
 }
 
 /// The entry that highlights a RankedMessage as it stands in a list, with its rank, its facts and

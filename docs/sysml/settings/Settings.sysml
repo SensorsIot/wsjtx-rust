@@ -1263,25 +1263,34 @@ package WsjtRustSettings {
 
     enum def QSOValueCriterion {
         doc /* The criteria of 'FR-069' under their names in the settings. Class is none of them,
-               since no selection sets its place. No rule of the ranking has snrBucket, cq or
-               notWorkedBeforeDXCCEntityBand: "New DXCC on Band" ('FR-069', 'FR-071') is
-               notWorkedBeforeDXCCEntityBandOperatingMode. */
+               since no selection sets its place. An ending Band is "on Band" by 'FR-071'. Grid
+               stands for the gridSquare, GridField for the gridField. No rule of the ranking has
+               snrBucket or cq. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
         enum mostWanted;
         enum notWorkedBeforeDXCCEntity;
         enum notWorkedBeforeDXCCEntityBand;
-        enum notWorkedBeforeDXCCEntityBandOperatingMode;
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum notWorkedBeforeGrid;
         enum notWorkedBeforeGridBand;
+        enum notWorkedBeforeGridField;
+        enum notWorkedBeforeGridFieldBand;
         enum notWorkedBeforeCQZone;
+        enum notWorkedBeforeCQZoneBand;
         enum notWorkedBeforeItuZone;
+        enum notWorkedBeforeItuZoneBand;
         enum notWorkedBeforeContinent;
+        enum notWorkedBeforeContinentBand;
         enum notWorkedBeforePrefix;
+        enum notWorkedBeforePrefixBand;
+        enum notWorkedBeforeUSState;
+        enum notWorkedBeforeUSStateBand;
         enum snrBucket;
         enum snr;
         enum distance;
+        enum distanceSteps3000Km;
+        enum distanceSteps500Km;
         enum hearsUs;
         enum cq;
     }

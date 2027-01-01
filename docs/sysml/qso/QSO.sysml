@@ -372,7 +372,7 @@ package WsjtRustQSO {
         }
         attribute unansweredCalls : Integer;
         attribute changePoints : Integer {
-            doc /* The change points counted under LeaveMode::contest. */
+            doc /* The change points under LeaveMode::contest ('CL-010-44'). */
         }
     }
 

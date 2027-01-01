@@ -4,12 +4,12 @@
 
 use std::sync::Arc;
 
-use crate::contest::Count;
+use crate::contest::{ContestQSOs, Count};
 use crate::country::CountryIndex;
 use crate::evaluate::{Inputs, Selection};
 use crate::settings::{Contest, CountryFile, WindowKind, WorkedSince};
 use crate::shack_log::ShackLogRecord;
-use crate::worked::{date_of_ms, WorkedSet};
+use crate::worked::{date_of_ms, in_window, WorkedSet};
 
 /// The sets as they are since the latest `renew`.
 pub(crate) struct Sets {
@@ -23,7 +23,8 @@ struct LogSets {
     /// The worked set of every record of the shack log.
     all: WorkedSet,
     window: Option<(WindowBasis, WorkedSet)>,
-    count: Option<(CountBasis, Count)>,
+    /// The count of the contest and the worked set of the QSOs it counts.
+    contest: Option<(CountBasis, Count, WorkedSet)>,
 }
 
 /// What the worked set of a window rests on beside the records and the CountryFile.
@@ -34,7 +35,7 @@ struct WindowBasis {
     today: Option<String>,
 }
 
-/// What the count of a contest rests on beside the records.
+/// What the sets of a contest rest on beside the records and the CountryFile.
 #[derive(PartialEq)]
 struct CountBasis {
     contest: Contest,
@@ -84,12 +85,15 @@ impl Sets {
         self.log
             .renew_window(&self.country, window, period_start_ms);
         match contest {
-            Some((contest, selected_at)) => self.log.renew_count(CountBasis {
-                contest: contest.clone(),
-                selected_at: selected_at.clone(),
-                shack_grid: inputs.my_grid.clone(),
-            }),
-            None => self.log.count = None,
+            Some((contest, selected_at)) => {
+                let basis = CountBasis {
+                    contest: contest.clone(),
+                    selected_at: selected_at.clone(),
+                    shack_grid: inputs.my_grid.clone(),
+                };
+                self.log.renew_contest(&self.country, basis);
+            }
+            None => self.log.contest = None,
         }
     }
 
@@ -102,26 +106,28 @@ impl Sets {
         &self.log.all
     }
 
-    /// The worked set of the window of the selected strategy; that of every record under a
-    /// contest.
-    pub(crate) fn window(&self) -> &WorkedSet {
+    /// The worked set of what counts for the selection ('CL-010-13'): of the window of the strategy,
+    /// or of the QSOs the contest counts.
+    pub(crate) fn of_selection(&self) -> &WorkedSet {
         let log = &self.log;
-        log.window.as_ref().map_or(&log.all, |(_, set)| set)
+        let of_contest = log.contest.as_ref().map(|(_, _, set)| set);
+        of_contest
+            .or_else(|| log.window.as_ref().map(|(_, set)| set))
+            .unwrap_or(&log.all)
     }
 
     /// The count of the selected contest; absent without one.
     pub(crate) fn count(&self) -> Option<&Count> {
-        self.log.count.as_ref().map(|(_, count)| count)
+        self.log.contest.as_ref().map(|(_, count, _)| count)
     }
 }
 
 impl LogSets {
     fn new(records: Arc<Vec<ShackLogRecord>>, country: &CountryIndex) -> Self {
         Self {
-            // Without a window the moment does not matter.
-            all: WorkedSet::new(&records, country, None, 0),
+            all: WorkedSet::new(&records, country, |_| true),
             window: None,
-            count: None,
+            contest: None,
             records,
         }
     }
@@ -142,20 +148,24 @@ impl LogSets {
             today: (window.kind == WindowKind::Today).then(|| date_of_ms(period_start_ms)),
         };
         if !matches!(&self.window, Some((kept, _)) if *kept == basis) {
-            let set = WorkedSet::new(&self.records, country, Some(window), period_start_ms);
+            let today = date_of_ms(period_start_ms);
+            let set = WorkedSet::new(&self.records, country, |r| in_window(r, window, &today));
             self.window = Some((basis, set));
         }
     }
 
-    fn renew_count(&mut self, basis: CountBasis) {
-        if !matches!(&self.count, Some((kept, _)) if *kept == basis) {
+    fn renew_contest(&mut self, country: &CountryIndex, basis: CountBasis) {
+        if !matches!(&self.contest, Some((kept, ..)) if *kept == basis) {
+            let selected_at = basis.selected_at.as_deref();
             let count = Count::new(
                 &self.records,
                 &basis.contest,
-                basis.selected_at.as_deref(),
+                selected_at,
                 &basis.shack_grid,
             );
-            self.count = Some((basis, count));
+            let of_contest = ContestQSOs::new(&basis.contest, selected_at);
+            let set = WorkedSet::new(&self.records, country, |r| of_contest.of(r).is_some());
+            self.contest = Some((basis, count, set));
         }
     }
 }

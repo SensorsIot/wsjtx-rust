@@ -94,36 +94,32 @@ const THINGS: [(&str, WorkedBeforeThing); 7] = [
     ("continent", WorkedBeforeThing::Continent),
     ("prefix", WorkedBeforeThing::Prefix),
 ];
-const CRITERIA: [(&str, QSOValueCriterion); 16] = {
-    use QSOValueCriterion::*;
-    [
-        ("most_wanted", MostWanted),
-        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
-        (
-            "not_worked_before_dxcc_entity_band",
-            NotWorkedBeforeDXCCEntityBand,
-        ),
-        (
-            "not_worked_before_dxcc_entity_band_operating_mode",
-            NotWorkedBeforeDXCCEntityBandOperatingMode,
-        ),
-        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
-        (
-            "not_worked_before_callsign_band",
-            NotWorkedBeforeCallsignBand,
-        ),
-        ("not_worked_before_grid", NotWorkedBeforeGrid),
-        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
-        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
-        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
-        ("not_worked_before_continent", NotWorkedBeforeContinent),
-        ("not_worked_before_prefix", NotWorkedBeforePrefix),
-        ("snr_bucket", SnrBucket),
-        ("snr", Snr),
-        ("distance", Distance),
-        ("hears_us", HearsUs),
-    ]
-};
+/// The order the sets of the forms before 11 give, once it is read: they hold another name of the new
+/// DXCCEntity on the band right behind the present one.
+const EARLIER_ORDER: [&str; 15] = [
+    "most_wanted",
+    "not_worked_before_dxcc_entity",
+    "not_worked_before_dxcc_entity_band",
+    "not_worked_before_callsign",
+    "not_worked_before_callsign_band",
+    "not_worked_before_grid",
+    "not_worked_before_grid_band",
+    "not_worked_before_cq_zone",
+    "not_worked_before_itu_zone",
+    "not_worked_before_continent",
+    "not_worked_before_prefix",
+    "snr_bucket",
+    "snr",
+    "distance",
+    "hears_us",
+];
+
+/// The criterion a file writes so.
+fn criterion(name: &str) -> QSOValueCriterion {
+    let found = CRITERIA.iter().find(|(written, _)| *written == name);
+    found.unwrap_or_else(|| panic!("no criterion {name}")).1
+}
+
 /// The classes of an operating strategy, then the one of a contest alone.
 const HIGHLIGHT_CLASSES: [(&str, HighlightClass); 16] = {
     use HighlightClass::*;
@@ -234,19 +230,24 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 }
 
 /// What the files read lack of the values of the present form; the settings then have the value of
-/// the first start, and of the highlights the shipped ones of each object's kind.
-#[derive(Clone, Copy, PartialEq)]
+/// the first start, of the highlights the shipped ones of each object's kind, and the earlier order.
+/// Each lacks what those before it lack too.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
+    Criteria,
     AnswerCallers,
-    AnswerCallersAndHighlights,
+    Highlights,
 }
 
 impl Lacks {
     fn strategies(self) -> Vec<OperatingStrategy> {
         let mut strategies = strategies().1;
-        if self == Lacks::AnswerCallersAndHighlights {
-            for strategy in &mut strategies {
+        for strategy in &mut strategies {
+            if self >= Lacks::Criteria {
+                strategy.ranking_keys.order = EARLIER_ORDER.map(criterion).to_vec();
+            }
+            if self >= Lacks::Highlights {
                 strategy.highlights = shipped_strategy_highlights();
             }
         }
@@ -255,7 +256,7 @@ impl Lacks {
 
     fn contests(self) -> Vec<Contest> {
         let mut contests = contests().1;
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self >= Lacks::Highlights {
             for contest in &mut contests {
                 contest.highlights = shipped_contest_highlights();
             }
@@ -265,11 +266,11 @@ impl Lacks {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
-        if self != Lacks::Nothing {
+        if self >= Lacks::AnswerCallers {
             // "After a CQ": no update may make the station answer unasked.
             shack.answer_callers = AnswerCallers::AfterCq;
         }
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self >= Lacks::Highlights {
             for contest in &mut shack.contest_keys {
                 contest.keys.highlights = shipped_contest_highlights();
             }
@@ -281,10 +282,19 @@ impl Lacks {
     fn json_files(self, i: usize) -> [(&'static str, Json); 5] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
-            if self != Lacks::Nothing && file == SHACK_SETTINGS {
+            if self >= Lacks::Criteria && file == OPERATING_STRATEGIES {
+                let Json::Array(strategies) = json.at(&["operating_strategies"]) else {
+                    panic!("an array")
+                };
+                for strategy in strategies {
+                    let order = EARLIER_ORDER.iter().map(|name| Json::text(name));
+                    *strategy.at(&["ranking_keys", "order"]) = Json::Array(order.collect());
+                }
+            }
+            if self >= Lacks::AnswerCallers && file == SHACK_SETTINGS {
                 *json.at(&[ANSWER_CALLERS]) = Json::text("after_cq");
             }
-            if self == Lacks::AnswerCallersAndHighlights {
+            if self >= Lacks::Highlights {
                 ship_highlights(&mut json, false);
             }
             (file, json)

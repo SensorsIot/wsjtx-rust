@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::geo::{angle_deg, distance_km, grid4, square_centre};
+use crate::geo::{angle_deg, distance_km, grid4, square_centre, whole_steps};
 use crate::settings::{Contest, CountedModes, DuplicateQSORule, MultiplierRule, PointsRule};
 use crate::shack_log::ShackLogRecord;
 use crate::types::ContestTally;
@@ -24,6 +24,40 @@ pub(crate) enum ModeClass {
     Phone,
     Cw,
     Digital,
+}
+
+/// Which records of the shack log a contest counts ('CL-063-09').
+pub(crate) struct ContestQSOs {
+    contest_id: String,
+    since: Option<i64>,
+    bands: Vec<String>,
+    modes: CountedModes,
+}
+
+impl ContestQSOs {
+    /// Those of the contest selected at `selected_at`; none without a usable time.
+    pub(crate) fn new(contest: &Contest, selected_at: Option<&str>) -> Self {
+        let id = contest.adif_contest_id.as_deref().unwrap_or(&contest.id);
+        let bands = contest.bands.iter();
+        Self {
+            contest_id: id.trim().to_ascii_uppercase(),
+            since: selected_at.and_then(moment_ms),
+            bands: bands.map(|b| b.trim().to_ascii_lowercase()).collect(),
+            modes: contest.counted_modes,
+        }
+    }
+
+    /// The start and the band of a record the contest counts; none for any other.
+    pub(crate) fn of(&self, record: &ShackLogRecord) -> Option<(i64, String)> {
+        let id = record.contest_id.as_deref()?.trim().to_ascii_uppercase();
+        let start = record_start_ms(record)?;
+        let band = record.band.as_deref()?.trim().to_ascii_lowercase();
+        let counts = id == self.contest_id
+            && self.since.is_some_and(|since| start >= since)
+            && self.bands.contains(&band)
+            && counted_mode(self.modes, record);
+        counts.then_some((start, band))
+    }
 }
 
 /// One QSO the count holds, of its callsign.
@@ -57,31 +91,13 @@ impl Count {
         selected_at: Option<&str>,
         shack_grid: &str,
     ) -> Self {
-        let contest_id = contest
-            .adif_contest_id
-            .as_deref()
-            .unwrap_or(&contest.id)
-            .trim()
-            .to_ascii_uppercase();
-        let since = selected_at.and_then(moment_ms);
-        let bands: Vec<String> = contest
-            .bands
+        let of_contest = ContestQSOs::new(contest, selected_at);
+        let mut taken: Vec<(i64, String, &ShackLogRecord)> = records
             .iter()
-            .map(|b| b.trim().to_ascii_lowercase())
-            .collect();
-        let mut taken: Vec<(i64, &ShackLogRecord)> = records
-            .iter()
-            .filter(|r| {
-                r.contest_id
-                    .as_deref()
-                    .is_some_and(|id| id.trim().to_ascii_uppercase() == contest_id)
-            })
-            .filter_map(|r| record_start_ms(r).map(|start| (start, r)))
-            .filter(|(start, _)| since.is_some_and(|s| *start >= s))
-            .filter(|(_, r)| counted_mode(contest.counted_modes, r))
+            .filter_map(|r| of_contest.of(r).map(|(start, band)| (start, band, r)))
             .collect();
         // A stable sort keeps records of the same start in the order of the shack log.
-        taken.sort_by_key(|(start, _)| *start);
+        taken.sort_by_key(|(start, ..)| *start);
         let mut count = Self {
             duplicate_rule: contest.duplicate_qso_rule,
             multiplier_rule: contest.multiplier_rule,
@@ -95,15 +111,7 @@ impl Count {
                 score: 0,
             },
         };
-        for (_, record) in taken {
-            let Some(band) = record
-                .band
-                .as_deref()
-                .map(|b| b.trim().to_ascii_lowercase())
-                .filter(|b| bands.contains(b))
-            else {
-                continue;
-            };
+        for (_, band, record) in taken {
             let call = record.call.trim().to_ascii_uppercase();
             let grid = record.gridsquare.as_deref().and_then(grid4);
             let class = mode_class(&record.mode);
@@ -199,7 +207,7 @@ impl Count {
             PointsRule::VhfJuneSeptember => Some([1, 2, 3, 4][vhf_tier(band)]),
             PointsRule::OnePlusPer3000Km => {
                 let (a, b) = distance()?;
-                Some(1 + whole(distance_km(a, b) / 3000.0))
+                Some(1 + whole_steps(distance_km(a, b), 3000.0))
             }
             PointsRule::OnePlusPer500KmUp => {
                 let (a, b) = distance()?;

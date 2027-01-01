@@ -10,7 +10,7 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_ranking::RankingResultKind;
 use wsjt_rust_receive::{FreeSlot, FreeSlotGridOffset, FreeSlotStatus};
-use wsjt_rust_settings::LeaveMode;
+use wsjt_rust_settings::{contest_table, AutoKeys, LeaveMode};
 
 // A second CQ request and an unselected answer must not buy another transmission.
 // Proves: TC-010-050
@@ -372,6 +372,200 @@ fn the_count_goes_on_after_another_was_worked_and_begins_anew_as_the_operator_ch
             "chosen by the operator: {chosen_by_operator}"
         );
     }
+}
+
+/// The operator selects another operating strategy, of this name and with these AutoKeys.
+fn selects(b: &mut Bench, name: &str, change: impl FnOnce(&mut AutoKeys)) {
+    {
+        let strategy = &mut b.values.borrow_mut().strategy;
+        assert_ne!(strategy.name, name, "inconclusive: another strategy");
+        strategy.name = name.into();
+        change(&mut strategy.auto_keys);
+    }
+    b.run();
+}
+
+/// He is left after this many UnansweredCalls.
+fn by_calls(calls: i64) -> impl FnOnce(&mut AutoKeys) {
+    move |keys| {
+        keys.leave_mode = LeaveMode::Calls;
+        keys.leave_calls = Some(calls);
+    }
+}
+
+/// The sixth call under a limit of ten is on the air, and the operator selects a strategy with a limit
+/// of four; the start of his next period.
+#[track_caller]
+fn the_limit_is_passed_during_the_sixth_call() -> (Bench, i64) {
+    let mut b = calling_with_a_limit_of(10);
+    for _ in 0..5 {
+        unanswered(&mut b);
+    }
+    let his_period = b.transmit() + b.period_ms();
+    next_call_is_ready(&b, "the sixth of ten calls is not the last");
+    b.take();
+    selects(&mut b, "Four calls", by_calls(4));
+    waits(&b, "six calls are made, and four are allowed now");
+    (b, his_period)
+}
+
+// Else the radio is keyed once more for a station that is given up.
+// Proves: TC-010-050
+#[test]
+fn a_lower_limit_selected_when_it_is_passed_already_gives_a_silent_station_up_without_another_call()
+{
+    let (mut b, his_period) = the_limit_is_passed_during_the_sixth_call();
+    b.to(his_period + b.period_ms());
+    waits(&b, "only the list of his period gives him up");
+    list(&mut b, his_period, true);
+    b.assert_not_started();
+    assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
+    let calls = b.take();
+    assert_eq!(ends(&calls)[0].how_ended, QSOEnd::GivenUp);
+    let is_ready = |call: &Call| matches!(call, Call::Message(Some(_), ..));
+    assert!(
+        !calls.iter().any(is_ready),
+        "no seventh call is given to transmit: {calls:?}"
+    );
+}
+
+// Else a station that has just answered is dropped, and the QSO with him is lost.
+// Proves: TC-010-050
+#[test]
+fn a_station_that_answers_as_a_lower_limit_is_passed_already_is_kept_and_gets_all_its_calls() {
+    let (mut b, his_period) = the_limit_is_passed_during_the_sixth_call();
+    b.hear_of(to_me("-12"), his_period);
+    list(&mut b, his_period, true);
+    assert_eq!(b.qso.left(), None, "he has answered");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(b.qso.leave_count().unwrap().remaining, 4, "counted anew");
+    unanswered(&mut b);
+    assert_eq!(b.qso.leave_count().unwrap().remaining, 3);
+}
+
+// Else a limit selected by mistake costs the operator the station, or the next call starts late.
+// Proves: TC-010-050
+#[test]
+fn the_higher_limit_selected_again_before_the_list_gives_the_next_call_back_at_once() {
+    let (mut b, his_period) = the_limit_is_passed_during_the_sixth_call();
+    selects(&mut b, "Ten calls", by_calls(10));
+    next_call_is_ready(&b, "at once, before the list");
+    list(&mut b, his_period, true);
+    next_call_is_ready(&b, "six of ten calls are made");
+    assert_eq!(b.qso.left(), None);
+    assert_eq!(b.qso.leave_count().unwrap().remaining, 4);
+}
+
+// Else a station is called too long or left too early after a change between a strategy that counts
+// the calls and one that counts the changes of Tx.
+// Proves: TC-010-050
+#[test]
+fn the_calls_made_count_in_the_way_of_the_other_leave_mode_selected_during_them() {
+    /// A change point for every two calls; the fourth, after eight calls, ends them.
+    fn by_contest(keys: &mut AutoKeys) {
+        keys.leave_mode = LeaveMode::Contest;
+        keys.move_every_no_psk_spots = 2;
+        keys.tx_changes = Some(3);
+    }
+    for (selected, remaining, last, leave_reason) in [
+        (LeaveMode::Contest, 1, 8, LeaveReason::TxChangesUsed),
+        (LeaveMode::Calls, 2, 7, LeaveReason::Repetitions),
+    ] {
+        let mut b = Bench::with(|s| {
+            let keys = &mut s.values.strategy.auto_keys;
+            match selected {
+                LeaveMode::Contest => by_calls(20)(keys),
+                LeaveMode::Calls => by_contest(keys),
+            }
+        });
+        b.call(his_cq());
+        for _ in 0..5 {
+            unanswered(&mut b);
+        }
+        match selected {
+            LeaveMode::Contest => selects(&mut b, "The other", by_contest),
+            LeaveMode::Calls => selects(&mut b, "The other", by_calls(7)),
+        }
+        assert_eq!(
+            b.qso.leave_count().unwrap().remaining,
+            remaining,
+            "after five calls, {selected:?} selected"
+        );
+        for call in 6..last {
+            let his_period = b.transmit() + b.period_ms();
+            list(&mut b, his_period, true);
+            let why = format!("{selected:?} selected, call {call} of {last}");
+            next_call_is_ready(&b, &why);
+        }
+        let his_period = b.transmit() + b.period_ms();
+        waits(&b, &format!("{selected:?} selected, the last call"));
+        list(&mut b, his_period, true);
+        b.assert_not_started();
+        assert_eq!(b.qso.left().unwrap().leave_reason, leave_reason);
+    }
+}
+
+// A contest gives our report another text. Taken for something new, that text would buy a station that
+// does not answer all its calls again.
+// Proves: TC-010-050
+#[test]
+fn a_contest_that_alters_our_repeated_report_does_not_begin_the_count_anew() {
+    let mut b = Bench::with(|s| by_calls(9)(&mut s.values.strategy.auto_keys));
+    b.call(to_me("FN42"));
+    for _ in 0..2 {
+        unanswered(&mut b);
+    }
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA -07"));
+
+    let mut contest = contest_table().swap_remove(0);
+    contest.contest_special_activity = Activity::Rtty;
+    by_calls(4)(&mut contest.auto_keys);
+    b.values.borrow_mut().contest = Some(contest);
+    b.set_qso_exchange(Some("#"));
+    b.set_activity(Activity::Rtty);
+    let altered = Some("K1ABC HB9BLA 549 0001");
+    assert_eq!(b.text().as_deref(), altered);
+    assert_eq!(b.qso.leave_count().unwrap().remaining, 2);
+
+    unanswered(&mut b);
+    assert_eq!(b.text().as_deref(), altered);
+    assert_eq!(
+        b.qso.leave_count().unwrap().remaining,
+        1,
+        "three of four calls are made, one with the altered text"
+    );
+    unanswered(&mut b);
+    b.assert_not_started();
+    assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
+}
+
+// Else who only repeats is answered without end, as often as the operator selects another strategy
+// while somebody else is worked.
+// Proves: TC-010-050
+#[test]
+fn the_count_of_an_interrupted_station_goes_on_after_another_strategy_was_selected() {
+    let mut b = Bench::with(|s| by_calls(3)(&mut s.values.strategy.auto_keys));
+    b.call(to_me("FN42"));
+    let repeats = |b: &mut Bench| {
+        let his_period = b.transmit() + b.period_ms();
+        b.hear_of(to_me("FN42"), his_period);
+        list(b, his_period, true);
+    };
+    for _ in 0..2 {
+        repeats(&mut b);
+    }
+    b.call(standard("CQ", OTHER, "EN37"));
+    selects(&mut b, "Five calls", by_calls(5));
+    unanswered(&mut b);
+
+    assert_eq!(b.call_waiting(HIS, false), None);
+    for remaining in [3, 2, 1] {
+        assert_eq!(b.other().as_deref(), Some(HIS));
+        assert_eq!(b.qso.leave_count().unwrap().remaining, remaining);
+        repeats(&mut b);
+    }
+    b.assert_not_started();
+    assert_eq!(b.qso.left().unwrap().leave_reason, LeaveReason::Repetitions);
 }
 
 // A station that never hears our RR73 repeats without end. It gets its RR73 up to the limit and must

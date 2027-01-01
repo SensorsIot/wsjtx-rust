@@ -81,15 +81,18 @@ fn a_returning_directory_is_left_alone_until_restart() {
     assert_eq!(next.callsign, "K1ABC");
 }
 
-// The operator must recover custom keys when a contest returns and be able to reset them in place.
+// The operator must recover custom keys when a contest returns and be able to reset them in place. An
+// order he chose, be it of every criterion, must be there after a restart, or Auto calls by another.
 // Proves: TC-022-017
 #[test]
 fn a_contest_recovers_its_keys_and_reset_preserves_the_selection() {
     let folder = TestFolder::new();
     let mut bench = start_new(folder.path());
+    let every_criterion = CRITERIA.map(|(_, criterion)| criterion).to_vec();
     let original = bench.values().operating_strategies[0].clone();
     let mut strategy = original.clone();
     strategy.operator_alert_sound = Some(OperatorAlertSound::Bell);
+    strategy.ranking_keys.order = every_criterion.clone();
     assert_ne!(strategy, original);
     assert_taken(&bench.update_strategy(&original.name, strategy.clone()));
 
@@ -97,6 +100,7 @@ fn a_contest_recovers_its_keys_and_reset_preserves_the_selection() {
     let id = &contest.id;
     let mut edited = contest.clone();
     edited.operator_alert_sound = Some(OperatorAlertSound::Chime);
+    edited.ranking_keys.order = every_criterion;
     assert_ne!(edited, contest);
     let mut change = update(
         SettingsCollection::ContestKeys,

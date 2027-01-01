@@ -18,7 +18,8 @@ use std::sync::{Arc, OnceLock};
 
 use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FreeTextFields,
-    MessageFamily, NonstandardFields, PayloadFields, StandardFields, TelemetryFields,
+    MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields, StandardFields,
+    TelemetryFields,
 };
 use wsjt_rust_ranking::qso::{Activity, Leaving, QSOExchange, QSOExchangeKind, WaitingCaller};
 use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
@@ -327,6 +328,13 @@ impl Setup {
             highlights: strategy_highlights(),
         }
     }
+}
+
+/// The contents of the CQs of a RankedList, in its order.
+pub fn cqs(list: &RankedList) -> Vec<&str> {
+    let contents = list.ranked_messages.iter();
+    let contents = contents.map(|r| r.decoded_message.content.as_str());
+    contents.filter(|c| c.starts_with("CQ ")).collect()
 }
 
 /// Ranking with its TestFakes, and the periods it is given.
@@ -926,6 +934,16 @@ const ENTITIES: &[EntityRow] = &[
         Some(108),
     ),
     (
+        "Australia",
+        &["VK"],
+        Continent::Oc,
+        30,
+        59,
+        -23.7,
+        132.3,
+        Some(150),
+    ),
+    (
         "Baker & Howland Islands",
         &["KH1"],
         Continent::Oc,
@@ -1133,6 +1151,26 @@ pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
         token("CQ"),
         call(from),
         grid.map(exch_grid).unwrap_or_else(exch_blank),
+    )
+}
+
+/// "W1AW <from> 579 <state>": a message to another station that tells the sender's US state.
+pub fn state_sent(from: &str, state: &str) -> DecodedMessage {
+    decoded(
+        &format!("W1AW {from} 579 {state}"),
+        Some(MessageFamily::RttyRoundup),
+        Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
+            tu: false,
+            to_callsign: call("W1AW"),
+            from_callsign: call(from),
+            ack: false,
+            rst: 579,
+            exchange: QSOExchange {
+                exchange_kind: QSOExchangeKind::StateOrProvince,
+                text_value: Some(state.into()),
+                numeric_value: None,
+            },
+        })),
     )
 }
 

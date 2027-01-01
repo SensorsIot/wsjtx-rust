@@ -131,7 +131,7 @@ package WsjtRustRankingRules {
         doc /* "New" MUST mean: never worked, whatever the band and OperatingMode. */
         require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-071'> 'Criteria: what New on Band means' {
@@ -140,7 +140,7 @@ package WsjtRustRankingRules {
              In a Contest the OperatingMode does not count. */
         require WsjtRustRankingRequirements::'CL-042-01' {
             in :>> ranking = shack.stations.ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-072'> 'Criteria: from when the CallsignLog counts' {
