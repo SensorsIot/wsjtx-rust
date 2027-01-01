@@ -9,7 +9,7 @@ use crate::counts::Counts;
 use crate::dialogue::Dialogue;
 use crate::limits::{busy_other_station_limits, hound_limits};
 use crate::messages::{self, skips_tx1, Basis, Number, Own, Text};
-use crate::port::LogHandover;
+use crate::port::{LogHandover, QSOStage};
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
 
 /// The counted messages remembered. A message comes a second time within the runs of the decoder
@@ -191,6 +191,8 @@ pub struct Active {
     counted_period: Option<CountedPeriod>,
     pub exchange_sent: Option<QSOExchange>,
     pub exchange_rcvd: Option<QSOExchange>,
+    /// He has sent the shack a message in it.
+    he_has_sent: bool,
     /// He has sent R and report, which says that he has the shack's, also where a former run of the
     /// program sent it.
     he_has_report: bool,
@@ -238,6 +240,7 @@ impl Active {
             counted_period: None,
             exchange_sent: None,
             exchange_rcvd: None,
+            he_has_sent: false,
             he_has_report: false,
             logged: None,
             started_ms: now_ms,
@@ -264,6 +267,7 @@ impl Active {
         self.dialogue.follow(earlier.dialogue);
         self.exchange_sent = self.exchange_sent.take().or(earlier.exchange_sent);
         self.exchange_rcvd = earlier.exchange_rcvd;
+        self.he_has_sent = earlier.he_has_sent;
         self.he_has_report = earlier.he_has_report;
         self.started_ms = earlier.started_ms;
         self.first_sent_ms = earlier.first_sent_ms.or(self.first_sent_ms);
@@ -276,6 +280,7 @@ impl Active {
         self.logged = None;
         self.exchange_sent = None;
         self.exchange_rcvd = None;
+        self.he_has_sent = false;
         self.he_has_report = false;
         self.serial_sent = None;
         self.report_db = within_report_range(message.snr_db);
@@ -289,6 +294,22 @@ impl Active {
     /// a confirmation completes it.
     pub fn has_both_reports(&self) -> bool {
         self.exchange_rcvd.is_some() && (self.exchange_sent.is_some() || self.he_has_report)
+    }
+
+    /// He has sent the shack a message, whatever it says.
+    pub fn hears_from_him(&mut self) {
+        self.he_has_sent = true;
+    }
+
+    /// How far it is ('CL-010-56'), by what was exchanged, also before an interruption.
+    pub fn stage(&self) -> QSOStage {
+        if self.logged.is_some() {
+            QSOStage::ValidQSO
+        } else if self.he_has_sent && self.first_sent_ms.is_some() {
+            QSOStage::RunningQSO
+        } else {
+            QSOStage::BeforeRunningQSO
+        }
     }
 
     /// Whether a message of his of this period has been counted, or the QSO started on it.
@@ -395,6 +416,7 @@ impl Active {
     /// Takes a message of the other station to the shack's callsign into what the QSO has counted;
     /// one an earlier QSO that goes on has counted enters nothing again.
     pub fn take(&mut self, message: &DecodedMessage, said: &Said, activity: Activity, now_ms: i64) {
+        self.hears_from_him();
         if !self.has_counted(message) {
             if self.counted.len() == REMEMBERED_MESSAGES {
                 self.counted.pop_front();

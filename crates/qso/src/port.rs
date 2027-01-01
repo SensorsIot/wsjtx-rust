@@ -90,10 +90,19 @@ pub struct QSOCounts {
     /// His period after the newest transmission to him brought nothing new ('CL-010-02'); false
     /// before that transmission.
     pub nothing_new: bool,
-    /// True at once, from the decoded message on that answers, before the list of its period.
-    pub has_answered: bool,
+    /// It follows each message and each transmission at once, before the list of the period.
+    pub qso_stage: QSOStage,
     pub unanswered_calls: i64,
     pub change_points: i64,
+}
+
+/// WsjtRustQSO::QSOStage: how far the QSO with a station is ('CL-010-56').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QSOStage {
+    BeforeRunningQSO,
+    RunningQSO,
+    /// Also while the shack's 73 is still to be sent.
+    ValidQSO,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

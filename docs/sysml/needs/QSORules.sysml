@@ -18,7 +18,7 @@ package WsjtRustQSORules {
         doc /* A QSO MUST count as a RunningQSO when OwnStation and OtherStation have sent each
              other a message and it is not yet a ValidQSO. */
         require WsjtRustQSORequirements::'CL-010-56' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-043'> 'Running QSO: a RunningQSO is protected' {
@@ -28,7 +28,7 @@ package WsjtRustQSORules {
         require WsjtRustAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WsjtRustQSORequirements::'CL-010-54' { in :>> qso = shack.stations.qso; }
         require WsjtRustQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-044'> 'Who is called: the station the operator double-clicks' {
@@ -134,7 +134,7 @@ package WsjtRustQSORules {
         doc /* "Leave when working another station" (leaveWhenWorkingAnother) MUST apply only
              before a RunningQSO. */
         require WsjtRustQSORequirements::'CL-010-45' { in :>> qso = shack.stations.qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'FR-054'> 'When it ends: a CQ' {
@@ -181,9 +181,9 @@ package WsjtRustQSORules {
         subject shack : WsjtRustShack::Shack;
         doc /* The Tx offset MUST stay fixed unless there is a reason to move it:
              Before a RunningQSO, Auto moves it to a FreeSlot if it is not in one, or if the
-             OtherStation does not answer. The "Move every" settings (moveEveryHeard,
-             moveEveryNotHeard, moveEveryNoReports) say after how many calls, depending on what PSK
-             Reporter shows.
+             OtherStation does not answer. The "Move every" settings (moveEveryPSKHeard,
+             moveEveryPSKNotHeard, moveEveryNoPSKSpots) say after how many calls, depending on what
+             PSK Reporter shows.
              The operator can move it at any time, with Tx=Rx or Free, or by Shift-clicking in the
              waterfall. Tx=Rx stays for the entire QSO, or until the operator moves the Tx offset
              again. */

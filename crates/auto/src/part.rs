@@ -5,7 +5,8 @@ use wsjt_rust_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wsjt_rust_qso::ranked_list::sender;
 use wsjt_rust_qso::{
     qso_exchange_sendable, tx_offset_choice, Activity, ChoicePurpose, PskCase, QSOCounts, QSOEnd,
-    QSOEnded, QSOExchangeKind, SetTxOffset, StartCQ, StartRefusal, StartRefused, TxChoice,
+    QSOEnded, QSOExchangeKind, QSOStage, SetTxOffset, StartCQ, StartRefusal, StartRefused,
+    TxChoice,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
@@ -507,8 +508,9 @@ impl Auto {
             qso.signals_hz = newest_hz;
         }
         // A new start lets the QSO keep the unfinished QSO for a possible return.
-        let leaves =
-            counts.nothing_new && self.seams.station.activity_in_force() != Activity::Hound;
+        let leaves = counts.qso_stage == QSOStage::BeforeRunningQSO
+            && counts.nothing_new
+            && self.seams.station.activity_in_force() != Activity::Hound;
         let caller =
             another_caller(list, &qso.other).filter(|caller| leaves && self.may_call(caller));
         let calls = AutoStartReason::CallsStation;

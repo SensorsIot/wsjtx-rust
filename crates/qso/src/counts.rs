@@ -11,7 +11,7 @@ use wsjt_rust_ranking::{RankedList, RankedMessage};
 use wsjt_rust_settings::{AutoKeys, LeaveMode};
 
 use crate::messages::{Number, Text};
-use crate::port::{LeaveCount, LeaveReason, QSOCounts};
+use crate::port::{LeaveCount, LeaveReason, QSOCounts, QSOStage};
 use crate::ranked_list::{contest_order, messages_of, plain, sender};
 use crate::reading::{Party, Reading};
 
@@ -51,9 +51,9 @@ impl PskCase {
     /// The moveEvery value of the case.
     pub fn move_every(self, keys: &AutoKeys) -> i64 {
         match self {
-            Self::Heard => keys.move_every_heard,
-            Self::NotHeard => keys.move_every_not_heard,
-            Self::NoPskSpots => keys.move_every_no_reports,
+            Self::Heard => keys.move_every_psk_heard,
+            Self::NotHeard => keys.move_every_psk_not_heard,
+            Self::NoPskSpots => keys.move_every_no_psk_spots,
         }
     }
 }
@@ -214,6 +214,7 @@ pub struct AtList<'a> {
     /// The list is of the other station's parity.
     pub of_his_parity: bool,
     pub message_to_send: &'a ToSend,
+    pub qso_stage: QSOStage,
     pub psk_case: PskCase,
     /// A contest is selected for the shack.
     pub in_contest: bool,
@@ -229,6 +230,8 @@ pub struct Counts {
     /// messageToSend at the last list, first at the CallStation.
     message_to_send: Option<ToSend>,
     stations_worked: StationsWorked,
+    /// For the stay in a contest alone ('CL-010-45'): true already at a call on a message to the
+    /// shack, unlike `QSOStage::RunningQSO`.
     has_answered: bool,
     has_progressed: bool,
     last_list_progressed: bool,
@@ -374,7 +377,7 @@ impl Counts {
         // Before the transmission of the shack is asked for: he is also left when none has gone out
         // to him yet, and neither the stay nor a limit reached at this list comes first.
         if keys.leave_when_working_another
-            && !self.has_answered
+            && now.qso_stage == QSOStage::BeforeRunningQSO
             && start_ms > self.called_on_ms
             && in_list.begins_with_another
         {
@@ -451,8 +454,9 @@ impl Counts {
         keys: &AutoKeys,
         psk_case: PskCase,
         message_to_send: &ToSend,
+        qso_stage: QSOStage,
     ) -> bool {
-        if keys.leave_when_working_another && !self.has_answered {
+        if keys.leave_when_working_another && qso_stage == QSOStage::BeforeRunningQSO {
             return true;
         }
         let known = self.message_to_send.as_ref();
@@ -494,12 +498,12 @@ impl Counts {
     }
 
     /// QSO::qsoCounts.
-    pub fn qso_counts(&self) -> QSOCounts {
+    pub fn qso_counts(&self, qso_stage: QSOStage) -> QSOCounts {
         QSOCounts {
             has_progressed: self.has_progressed,
             last_list_progressed: self.last_list_progressed,
             nothing_new: self.nothing_new,
-            has_answered: self.has_answered,
+            qso_stage,
             unanswered_calls: self.unanswered_calls,
             change_points: self.change_points,
         }
