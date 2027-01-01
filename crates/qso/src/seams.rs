@@ -7,7 +7,9 @@
 use std::ops::RangeInclusive;
 
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, Contest, OperatingModeProperties, OperatingStrategy};
+use wsjt_rust_settings::{
+    Activity, AnswerCallers, Contest, OperatingModeProperties, OperatingStrategy,
+};
 use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent, StationLoggedLast};
 use wsjt_rust_shacktime::CurrentTimeMs;
 
@@ -25,6 +27,8 @@ pub trait SettingsSeam {
     fn operator_callsign(&self) -> Option<String>;
     fn qso_comment(&self) -> Option<String>;
     fn hold_tx(&self) -> bool;
+    /// SettingsPort::answerCallers, read at each list.
+    fn answer_callers(&self) -> AnswerCallers;
     fn fox_verification_url(&self) -> String;
     /// SettingsPort::selectedContest, with the keys the settings hold for it at the same moment.
     fn selected_contest(&self) -> Option<Contest>;
@@ -44,6 +48,9 @@ pub trait StationSeam {
     /// QSO::autoOn, read at each list: Auto gets the same list after the QSO, and only one of the two
     /// may call.
     fn auto_on(&self) -> bool;
+    /// Whether QSO::emergencyHaltCause is present. The QSO needs no more of it, and its type is of
+    /// a crate that depends on this one.
+    fn emergency_halted(&self) -> bool;
     fn psk_spots_in_use(&self) -> bool;
     fn heard_by(&self) -> Vec<String>;
     fn sending_psk_spots(&self) -> Vec<String>;

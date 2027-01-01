@@ -8,9 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, LoTWStationLocation,
-    RadioChoice, RunDirectory, SavedPart, SettingsQuestion, StationLetter, StationRecord,
-    StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    AnswerCallers, CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings,
+    LoTWStationLocation, RadioChoice, RunDirectory, SavedPart, SettingsQuestion, StationLetter,
+    StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WsjtRustShack::Shack to settingsPort, with the station at its other end where
@@ -50,6 +50,7 @@ pub struct SettingsValues {
     pub selection_end: Option<SelectionEnd>,
     pub working_frequencies: Vec<WorkingFrequency>,
     pub hold_tx: bool,
+    pub answer_callers: AnswerCallers,
     pub fox_verification_url: String,
     pub enable_ap: bool,
     pub decode_depth: DecodeDepth,
@@ -169,6 +170,7 @@ pub enum SettingChange {
     CqWords(Vec<String>),
     CabrilloHeader(Box<CabrilloHeader>),
     HoldTx(bool),
+    AnswerCallers(AnswerCallers),
     FoxVerificationUrl(String),
     EnableAp(bool),
     DecodeDepth(DecodeDepth),

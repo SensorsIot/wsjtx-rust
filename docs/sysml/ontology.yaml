@@ -1092,6 +1092,15 @@ holdTx:
   also: Hold Tx
   source: "WSJT-X (Hold Tx Freq)"
 
+answerCallers:
+  group: value
+  is: "The operator's setting Answer callers, which says whether a WaitingCaller is answered with
+    Auto off only after a CQ or always."
+  for: "The operator can have those who call him answered without the station calling anybody else."
+  not: [autoOn]
+  also: Answer callers
+  source: "ours"
+
 busyWith:
   group: value
   is: "The callsign of the station the other party is working in a different QSO."
