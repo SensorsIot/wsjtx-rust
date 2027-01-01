@@ -252,7 +252,7 @@ package WsjtRustQSORequirements {
              'CL-111-10'.
              The QSO gives startPort its counts when it has judged a complete RankedList, ignoring
              another list for the last period taken. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-56'> 'How far the QSO with a station is, judged and given to Auto' {
@@ -276,10 +276,10 @@ package WsjtRustQSORequirements {
              With LeaveMode contest each moveEvery interval of UnansweredCalls gives a change
              point, and with zero every UnansweredCall gives one. The CallLimit is reached at the
              first change point after txChanges, even if the Tx offset did not move.
-             At the list of each period of his that directly follows a transmission of the shack to
-             him, he is given up where, with that period counted ('CL-010-44'), the counts stand at
-             or past the CallLimit of the SelectionInForce at that list, even if that period counts
-             nothing.
+             At the complete list of each period of his that directly follows a transmission of the
+             shack to him, he is given up where, with that period counted ('CL-010-44'), the counts
+             stand at or past the CallLimit of the SelectionInForce at that list, even if that
+             period counts nothing.
              With leaveWhenWorkingAnother the QSO also gives him up within 'FR-053', with the
              reason worksAnother, at the list of the first period of his, after that of the
              message he was called on, in which he begins with a station he was not working before
@@ -287,15 +287,14 @@ package WsjtRustQSORequirements {
              CallLimit is reached at the same list, the reason is worksAnother. The CallLimit holds
              beside it unchanged.
              The CallLimit holds in the same way for a station that repeats after his ValidQSO. He
-             is given up when his period is judged, by the SelectionInForce then, before ranking
-             gives its list. This ends no QSO, his record stays, and neither left nor QSOFinished
-             gives anything for it.
+             is given up when his period is judged, before ranking gives its list. This ends no QSO,
+             his record stays, and neither left nor QSOFinished gives anything for it.
              The PSK case chooses the moveEvery setting. It is heard when spots are in use and
              heardBy names him, otherwise notHeard if spots are in use and sendingPSKSpots names
              him, otherwise noPSKSpots. */
         require 'CL-010-44' { in :>> qso = qso; }
         require 'CL-010-56' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-043'>
@@ -378,7 +377,7 @@ package WsjtRustQSORequirements {
         require 'CL-010-45' { in :>> qso = qso; }
         require 'CL-010-56' { in :>> qso = qso; }
         require 'CL-024-04' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-111-02'>

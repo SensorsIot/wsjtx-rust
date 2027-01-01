@@ -14,7 +14,7 @@ package WsjtRustAutoRequirements {
              each RankedList before Auto acts on the QSO's state and counts. */
         require WsjtRustQSORequirements::'CL-111-02' {
             in :>> qso = (auto.that as WsjtRustShack::OwnStation).qso; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-039-35'> 'What the operator cannot do while Auto is on' {
