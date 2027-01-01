@@ -152,10 +152,17 @@ fn the_received_row_keeps_its_source_when_message_numbers_restart() {
 }
 
 // The operator must get the slot under the release, know when the QSO cannot find a free frequency, and
-// have Tx=Rx also while Auto is on, when every other offset control would disturb Auto.
+// get off a disturbed one with Tx=Rx, Free and a Shift-click also while Auto is on, when every other
+// offset control would disturb Auto.
 // Proves: TC-050-012
 #[test]
-fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_equals_rx() {
+fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_tx_equals_rx_free_and_shift_click(
+) {
+    const SHIFT: u32 = 8;
+    /// The frequencies over the width of the waterfall.
+    const SHOWN_HZ: f64 = 3000.0;
+    /// In no free slot.
+    const SHIFT_CLICK_HZ: f64 = 2000.0;
     use wsjt_rust_qso::{MoveToFreeSlot, MoveToRxOffset, NoFreeSlot, SetTxOffset};
     use wsjt_rust_receive::{FreeSlot, FreeSlotStatus};
     use wsjt_rust_ui::AnswerItem;
@@ -212,9 +219,22 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_eq
 
     page.station(A, vec![StationValue::AutoOn(true)]);
     page.settle();
-    page.click_at(x, y, "left", 0);
-    page.settle();
-    assert_eq!(page.posts().len(), 3, "Auto holds manual Tx changes");
+    let canvas = a("[data-canvas=\"waterfall\"]");
+    let [left, top, right, bottom] = place(&mut page, &canvas);
+    let in_waterfall = (
+        left + SHIFT_CLICK_HZ / SHOWN_HZ * (right - left),
+        (top + bottom) / 2.0,
+    );
+    for (what, (x, y)) in [("the slot", (x, y)), ("the waterfall", in_waterfall)] {
+        page.click_at(x, y, "left", 0);
+        page.settle();
+        let posts = page.posts();
+        assert_eq!(
+            posts.len(),
+            3,
+            "a plain click on {what} would disturb Auto: {posts:?}"
+        );
+    }
     let others = [
         control("rx_minus"),
         control("rx_offset"),
@@ -222,7 +242,6 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_eq
         control("tx_minus"),
         control("tx_offset"),
         control("tx_plus"),
-        act("move_to_free_slot"),
     ];
     for other in others {
         let disabled = page.disabled(&a(&other));
@@ -239,4 +258,36 @@ fn the_slot_at_release_sets_tx_free_reports_a_refusal_and_auto_leaves_only_tx_eq
         "Tx=Rx with Auto gives one request: {posts:?}"
     );
     assert_eq!(posts[3].station_act(), to_rx_offset);
+
+    let free = a(&act("move_to_free_slot"));
+    assert_eq!(page.disabled(&free), Some(false), "Free works with Auto on");
+    page.click(&free);
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(
+        posts.len(),
+        5,
+        "Free with Auto gives one request: {posts:?}"
+    );
+    assert_eq!(
+        posts[4].station_act(),
+        StationAct::MoveToFreeSlot(MoveToFreeSlot)
+    );
+
+    page.click_at(in_waterfall.0, in_waterfall.1, "left", SHIFT);
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(
+        posts.len(),
+        6,
+        "a Shift-click with Auto gives one request: {posts:?}"
+    );
+    let StationAct::SetTxOffset(set) = posts[5].station_act() else {
+        panic!("a Shift-click sets Tx: {posts:?}");
+    };
+    let pixel_hz = SHOWN_HZ / (right - left);
+    assert!(
+        (set.frequency_hz - SHIFT_CLICK_HZ).abs() <= pixel_hz + 1.0,
+        "Tx goes where the operator clicked, at {SHIFT_CLICK_HZ} Hz: {set:?}"
+    );
 }

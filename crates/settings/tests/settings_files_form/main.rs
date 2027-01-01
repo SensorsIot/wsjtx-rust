@@ -669,7 +669,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "cabrillo_header":{{{cabrillo}}},
         "working_frequencies":[{{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}},
             {{"operating_mode":"ft4","band":"40m","dial_frequency":7047500}}],
-        "hold_tx":true,
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
         "remember_tune_level":true,
@@ -798,7 +797,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             frequency(OperatingMode::Ft8, "20m", 14_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
-        hold_tx: true,
         fox_verification_url: "https://fox.example/otp".into(),
         enable_ap: true,
         decode_depth,
@@ -970,9 +968,9 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize, highlights: H
 
     let shack = expected(
         SHACK_SETTINGS,
-        &[("hold_tx", Json::Bool(false)), ("revision", number(42))],
+        &[("enable_ap", Json::Bool(false)), ("revision", number(42))],
     );
-    assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+    assert_taken(&bench.save(vec![SettingChange::EnableAp(false)]));
     assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);

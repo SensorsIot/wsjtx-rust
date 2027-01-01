@@ -29,7 +29,7 @@ use wsjt_rust_settings::*;
 
 /// The rows of courses on the FakeStorage, from row 0, and those on real files after them.
 const ROWS: u64 = 256;
-const ROWS_ON_FILES: u64 = 16;
+const ROWS_ON_FILES: u64 = 20;
 /// The courses of a row. A start takes far longer than anything else, so the one that ends a course
 /// begins the next, which then finds other settings than the first start's.
 const COURSES_IN_A_ROW: u64 = 8;
@@ -196,7 +196,6 @@ settings! {
         ReceptionReportsSent reception_reports_sent,
         ShackContinent shack_continent,
         CqWords cq_words,
-        HoldTx hold_tx,
         FoxVerificationUrl fox_verification_url,
         EnableAp enable_ap,
         DecodeDepth decode_depth,
@@ -540,7 +539,6 @@ fn other_kinds() -> Vec<Kind> {
             [vec![], vec![s("DX")], vec![s("TEST"), s("ABCDEFG8")]],
             [vec![s("dx")], vec![s("DX"), s("DX")]],
         ),
-        on_or_off(C::HoldTx),
         kind(
             C::FoxVerificationUrl,
             ["https://www.9dx.cc", "http://fox.example"].map(s),

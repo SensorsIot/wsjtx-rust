@@ -686,6 +686,11 @@ fn his_report_is_kept_within_the_range() {
     for (given, kept) in [(231, 49), (50, 49), (49, 49), (-50, -50)] {
         let mut b = Bench::in_state(State::SignalReport);
         b.hear(to_me(&format!("{given:+03}")));
-        assert_eq!(b.qso.qso_exchange_rcvd(), Some(&report(kept)), "{given}");
+        b.transmit();
+        b.hear(to_me("RR73"));
+        let records = completed(&b.take());
+        let logged: Vec<_> = records.iter().map(|r| r.rst_rcvd.as_deref()).collect();
+        let kept = format!("{kept:+03}");
+        assert_eq!(logged, [Some(kept.as_str())], "{given}");
     }
 }

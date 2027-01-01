@@ -385,7 +385,7 @@ fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
     assert_taken(&bench.save(vec![
         SettingChange::GridLocator("JN47".into()),
         SettingChange::SliceCount(1),
-        SettingChange::HoldTx(true),
+        SettingChange::EnableAp(true),
         SettingChange::InputAudioEndpoint(Some("in-1".into())),
         SettingChange::Split(SplitOperation::FakeIt),
     ]));

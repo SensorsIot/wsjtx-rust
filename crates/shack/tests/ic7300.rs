@@ -3,7 +3,7 @@
 //! The LiveTest of TC-005-008, run by the tester in the suite `shack-ic7300` under the reservation
 //! `IC-7300`; on the simulators the suite `shack-simulator` proves the same run. The program is
 //! given the radio's port alone as its serial ports and the radio's USB Audio CODEC as the band's
-//! input and output. It keys nothing: Auto stays off and Hold Tx on, no CQ and no Tune is given.
+//! input and output. It keys nothing: Auto stays off, no CQ and no Tune is given.
 //! It lets four FT8 periods on 40 m pass and prints each decode, so that the run can be compared
 //! with another receiver (the principal's WSJT-X).
 //!
@@ -309,9 +309,9 @@ impl Shown {
         })
     }
 
-    fn hold_tx(&self) -> Option<bool> {
+    fn reports_sent(&self) -> Option<bool> {
         self.all().iter().rev().find_map(|change| match &**change {
-            UiChange::ShackValue(ShackValue::HoldTx(on)) => Some(*on),
+            UiChange::ShackValue(ShackValue::ReceptionReportsSent(on)) => Some(*on),
             _ => None,
         })
     }
@@ -373,9 +373,11 @@ fn receive_four_periods(
     shown: &Shown,
     ends: &Mutex<Vec<HamlibEnd>>,
 ) -> usize {
-    // Hold Tx on and Auto off from the start ('CL-081-01').
-    until("Hold Tx shown", STEP_MAX, || shown.hold_tx().is_some());
-    assert_eq!(shown.hold_tx(), Some(true), "Hold Tx on");
+    // The page has the test's own settings. Auto is off from the start ('CL-081-01').
+    until("the settings shown", STEP_MAX, || {
+        shown.reports_sent().is_some()
+    });
+    assert_eq!(shown.reports_sent(), Some(false), "no report goes out");
 
     // The link comes up: the IC-7300 named as the radio list offers it.
     let ic_7300 = || {
@@ -553,11 +555,10 @@ fn the_program_on_the_real_ic_7300_receives_four_periods_and_keys_nothing() {
 
     let folder = TestFolder::below(&given.live_folder);
     let directory = folder.join("data");
-    // The test's own settings: Hold Tx on; PSK Reporter off, no UDPTarget, no LoTW.
+    // The test's own settings: PSK Reporter off, no UDPTarget, no LoTW.
     let mut settings = first_settings(format!("127.0.0.1:{}", free_port()));
     settings.input_audio_endpoint = Some(record_from);
     settings.output_audio_endpoint = Some(play_to);
-    settings.hold_tx = true;
     assert!(!settings.reception_reports_sent && !settings.psk_spots_read);
     assert!(settings.psk_spots_broker.is_none());
     assert!(settings.udp_targets.is_empty() && settings.lotw_station_locations.is_empty());

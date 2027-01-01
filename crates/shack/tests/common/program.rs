@@ -2868,7 +2868,6 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
             frequency(OperatingMode::Ft8, "40m", 7_074_000),
             frequency(OperatingMode::Ft4, "40m", 7_047_500),
         ],
-        hold_tx: ShackSettings::HOLD_TX,
         fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.into(),
         enable_ap: ShackSettings::ENABLE_AP,
         decode_depth: ShackSettings::DECODE_DEPTH,

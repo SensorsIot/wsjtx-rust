@@ -564,7 +564,6 @@ fn shack_value(name: ShackValueName, v: u8) -> Option<ShackValue> {
             band,
             dial_frequency_hz: 14_074_000,
         })),
-        N::HoldTx => V::HoldTx(on),
         N::FoxVerificationUrl => V::FoxVerificationUrl(format!("url {v}")),
         N::EnableAp => V::EnableAp(on),
         N::DecodeDepth => V::DecodeDepth(if on {
@@ -813,7 +812,7 @@ fn station_value(name: StationValueName, v: u8) -> Option<StationValue> {
         N::CqPauseLeft => V::CqPauseLeft(number(v)),
         N::TxChoice => V::TxChoice(number(v).map(|tx_offset_hz| TxChoice {
             tx_offset_hz,
-            level_db: None,
+            level_db: i32::from(v),
         })),
         N::UdpConditions => V::UdpConditions(each(v, "address", |address| UDPTargetCondition {
             address,

@@ -209,9 +209,6 @@ impl qso::SettingsSeam for Ends {
     fn qso_comment(&self) -> Option<String> {
         None
     }
-    fn hold_tx(&self) -> bool {
-        true
-    }
     fn fox_verification_url(&self) -> String {
         String::new()
     }
@@ -380,19 +377,23 @@ impl auto::QsoSeam for Ends {
         &mut self,
         received: rk::band_picture::DecodedMessage,
         chosen_by_operator: bool,
+        accepted: &mut dyn FnMut(qso::StartAccepted),
     ) -> Option<StartRefused> {
         let heard = self.0.heard.borrow();
         let same = |m: &&bp::DecodedMessage| m.message_number == received.message_number;
         let received_message = heard.iter().find(same).expect("a message heard").clone();
-        self.at_qso(|q| {
-            q.call_station(qso::CallStation {
-                received_message,
-                chosen_by_operator,
-            })
-        })
+        let call = qso::CallStation {
+            received_message,
+            chosen_by_operator,
+        };
+        self.at_qso(|q| q.call_station_with(call, accepted))
     }
-    fn start_cq(&mut self, start_cq: qso::StartCQ) -> Option<StartRefused> {
-        self.at_qso(|q| q.start_cq(start_cq))
+    fn start_cq(
+        &mut self,
+        start_cq: qso::StartCQ,
+        accepted: &mut dyn FnMut(qso::StartAccepted),
+    ) -> Option<StartRefused> {
+        self.at_qso(|q| q.start_cq_with(start_cq, accepted))
     }
     fn qso_active(&self) -> bool {
         self.at_qso(|q| q.qso_in_progress())
@@ -402,9 +403,6 @@ impl auto::QsoSeam for Ends {
     }
     fn other_callsign(&self) -> Option<String> {
         self.at_qso(|q| q.a_priori_context().other_callsign)
-    }
-    fn qso_exchange_rcvd(&self) -> Option<qso::QSOExchange> {
-        self.at_qso(|q| q.qso_exchange_rcvd().cloned())
     }
     fn qso_counts(&self) -> Option<qso::QSOCounts> {
         self.at_qso(|q| q.qso_counts())

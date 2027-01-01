@@ -8,7 +8,7 @@ use wsjt_rust_ranking::IgnoreCommand;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
     Activity, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode,
-    OperatingStrategyBands, SettingChange,
+    OperatingStrategyBands,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
@@ -105,8 +105,6 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
-    let answer = course.program.save(vec![SettingChange::HoldTx(true)]);
-    assert!(taken(&answer), "Hold Tx: {answer:?}");
     let answer = course.program.set_tx_offset(A, OPERATORS_HZ);
     assert!(taken(&answer), "the Tx offset: {answer:?}");
     course.program.strategy_changed(A, |strategy| {
@@ -135,7 +133,10 @@ fn auto_works_the_wanted_station_then_the_others_by_distance_and_calls_cq_when_n
     course.hears_all(&left);
     works(&mut course, &NEAR, std::slice::from_ref(&not_for_us));
     for sent in course.program.sent_items(A) {
-        assert_eq!(sent.frequency_hz, OPERATORS_HZ, "with Hold Tx: {sent:?}");
+        assert_eq!(
+            sent.frequency_hz, OPERATORS_HZ,
+            "clear, so it stays: {sent:?}"
+        );
     }
 
     course.hears_all(&[not_for_us]);
