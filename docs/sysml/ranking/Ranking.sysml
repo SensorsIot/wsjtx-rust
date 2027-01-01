@@ -45,19 +45,20 @@ package WsjtRustRanking {
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1] {
             doc /* The QSO gives the current station so ranking can recognise the end of a QSO
-                   ('CL-097-15'). */
+                   ('CL-039-02', 'CL-097-15'). */
         }
         attribute left : Leaving[0..1] {
-            doc /* The QSO gives the station it gave up last and the reason, which decides how long
-                   ranking withholds his rank ('CL-097-15'). */
-            @BuildStatus { build = BuildProgress::built; }
+            doc /* The QSO gives the station given up or halted last and the reason, which decides
+                   whether a RetryPause starts ('CL-097-15'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         ref item waitingCallers : WaitingCaller[0..*] {
             doc /* The QSO gives the stations that wait for an answer ('CL-039-40'). */
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute stationLoggedLast : StationLoggedLast[0..1] {
-            doc /* The shack log's value, as the QSO receives it ('CL-039-02'). */
+            doc /* The shack log's value, as the QSO receives it ('CL-010-51'). No rule of the
+                   ranking uses it. */
             @BuildStatus { build = BuildProgress::built; }
         }
 
@@ -65,7 +66,7 @@ package WsjtRustRanking {
             doc /* The station's entries in order of addition for this run. */
         }
         attribute retryPauses : RetryPause[0..*] {
-            doc /* The current pauses, which the controls read ('CL-097-15'). */
+            doc /* The running pauses, which the controls read ('CL-097-15'). */
         }
         attribute ownContinent : Continent[0..1] {
             doc /* Absent while unknown. */
@@ -103,13 +104,13 @@ package WsjtRustRanking {
     }
 
     item def RankedList {
-        doc /* The RankedMessages of one period and of the group of 'CL-039-40', also those heard
-               earlier, in ranking's order. */
+        doc /* The RankedMessages of one period and of the callers of 'CL-039-40', also those heard
+               earlier, in the order of 'FR-066'. */
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
             doc /* True exactly under a contest whose bands do not hold the station's band, an
-                   unknown band included. */
+                   unknown band included ('CL-063-04'). */
         }
         attribute tally : ContestTally[0..1] {
             doc /* The selected contest's count, absent without a contest. */
@@ -124,20 +125,28 @@ package WsjtRustRanking {
             doc /* Of a DXpedition message, which of its two RankedMessages this is; absent for
                    every other decoded message. */
         }
+        attribute rankingClass : Integer[0..1] {
+            doc /* The RankingClass of its OtherStation by 'FR-064'; absent without a sender and for
+                   the station's own message. */
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         attribute rank : Integer[0..1] {
-            doc /* The place among the ranked, from 0; absent for one not ranked. */
+            doc /* The place in the order of 'FR-066', from 0; absent without a class and in an
+                   individual message. */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute resultKind : RankingResultKind[0..1] {
-            doc /* Present exactly when rank is. */
+            doc /* The kind of a message Auto may call ('FR-046'); absent for any other. */
         }
         attribute grey : Boolean {
-            doc /* Whether it is a CQ that 'CL-055-07' greys. */
+            doc /* Whether 'FR-067' shows it in grey ('CL-055-07'). */
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
         }
         attribute why : String[0..1] {
-            doc /* The reason of the rank, or why there is none. */
+            doc /* The reason that decided the class ('CL-097-02'). */
         }
         attribute contestResult : ContestRankingResult[0..1] {
-            doc /* A contest list can carry these facts even for an unranked message.
+            doc /* In a contest's list alone ('CL-063-04').
                    A duplicate has no points and brings no new Multiplier. */
         }
         attribute dxccEntity : DisplayedDXCCEntity[0..1];
@@ -173,15 +182,19 @@ package WsjtRustRanking {
 
     enum def RankingResultKind {
         enum callsOwnCallsign {
-            doc /* Of the first group by 'CL-039-40', even when wanted. */
+            doc /* Of a caller of class 0 by 'CL-039-40', even when wanted. */
         }
-        enum wanted;
-        enum candidate;
+        enum wanted {
+            doc /* Of a sender for whom a wantedList entry counts ('CL-042-04'). */
+        }
+        enum candidate {
+            doc /* Of every other message Auto may call ('FR-046'). */
+        }
     }
 
     attribute def RetryPause {
-        doc /* The end time is in UTC milliseconds. The band is absent if unknown at the end of
-               the QSO. */
+        doc /* The wait of an OtherStation halted or given up ('CL-097-15'). The end time is in UTC
+               milliseconds. The band is absent if unknown at the end of the QSO. */
         attribute otherCallsign : String;
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
@@ -292,10 +305,12 @@ package WsjtRustRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* Auto is on, the entry fails the WantedEntry pattern rules or the ignore list is
-               full. */
+        doc /* Auto is on, the entry is no DXCCEntity and fails the WantedEntry pattern rules, or
+               the ignore list is full. */
         enum autoIsOn;
-        enum invalidEntry;
+        enum invalidEntry {
+            @BuildStatus { build = BuildProgress::partlyBuilt; }
+        }
         enum ignoreListFull;
     }
 

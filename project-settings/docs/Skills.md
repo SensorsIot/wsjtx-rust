@@ -170,8 +170,9 @@ empty
 - **What matters** in this product is the transmitter, the shack log, a QSO, and the general rules of the SysmlModel.
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
-  baseline, `needs/QSORules.sysml` the rules of the QSO, `carriers/` the ConnectionCarriers,
-  `shared/Marks.sysml` the marks, and `ontology.yaml` the ProductOntology.
+  baseline, `needs/QSORules.sysml` the rules of the QSO, `needs/RankingRules.sysml` the rules of the
+  ranking, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks, and `ontology.yaml` the
+  ProductOntology.
 - `docs/reference/Protocol.md` describes the FT8 and FT4 protocol as WSJT-X does it, with its data
   in `fixtures/`.
 - A package is `WsjtRust` plus its folder's name (`WsjtRustShack`); the marks stand in
@@ -209,7 +210,8 @@ empty
 The user is HB9BLA, an experienced radio amateur. He wants to spend his time working stations. An answer
 starts with what he is trying to do, where he is looking and what he can still change before the next transmission.
 It names FT4 or FT8, manual or Auto, a contest if there is one, and whether the other station has answered yet.
-The rules of the QSO stand in `docs/sysml/needs/QSORules.sysml`, and an answer on them is taken from there.
+The rules of the QSO stand in `docs/sysml/needs/QSORules.sysml` and those of the ranking in
+`docs/sysml/needs/RankingRules.sysml`, and an answer on them is taken from there.
 
 ### Where he looks
 
@@ -218,9 +220,8 @@ The rules of the QSO stand in `docs/sysml/needs/QSORules.sysml`, and an answer o
   where he may.
 - **Back at Auto:** who is called and why, the progress, how many QSOs are done, who was given up and why, waits and faults.
 - **Left:** one ranked receive period. A new one replaces the previous one; the last one stays through our transmission. A period
-  without a decode looks different from one in which we transmitted. Whoever called us and has no answer yet stands on top, in
-  the order of the ranking, also from an earlier period. A click counts for the callsign he clicked, also when the
-  list has moved since.
+  without a decode looks different from one in which we transmitted. A click counts for the callsign he clicked, also when
+  the list has moved since.
 - **Right, the history:** our transmissions, what we received, the other station's messages also when they go to somebody else, and
   decodes on an Rx offset he chose. Each QSO stands apart from the next and keeps its exchange and its outcome: logged, given
   up with the reason, or halted. All of it stays until Erase or a change of band.
@@ -239,13 +240,9 @@ No click overrides a halt or a period.
 
 ### How he works stations
 
-- **What he is after:** mostly DX and what his awards still lack. A country never worked and one worked but not confirmed are worth nearly the
-  same. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet evening he enjoys contacts and watching propagation.
-- **Order:** the ranking of the selected strategy or contest decides, among those who call and among all others, in manual and
-  in Auto alike. Nobody who called is forgotten.
-- **A station that works somebody else** before a RunningQSO is left to finish. He works another one meanwhile and calls when
-  that station sends RR73, 73 or CQ, in its next listening period.
-- **A directed CQ** counts for those it names. Auto never answers one that is not for us.
+- **What he is after:** mostly DX and what his awards still lack. For DXCC only LoTW and paper cards confirm, not eQSL. On a quiet
+  evening he enjoys contacts and watching propagation.
+- **A station that works somebody else** before a RunningQSO is left to finish. He works another one meanwhile.
 - **Tx offset:** quiet and away from other callers, never on the DX's own offset. In manual he moves after two or three unanswered
   calls.
 - **A DXpedition or special activity** has its own rules; ordinary advice does not apply there unchecked.
@@ -260,7 +257,7 @@ No click overrides a halt or a period.
 
 - That a station hears us is shown by a spot with us as sender and that station as receiver, on this band and in this mode. Its
   age counts, and reports come some minutes late.
-- **It heard us lately:** all else equal he prefers this station, also with a weaker signal here, and stays on the offset.
+- **It heard us lately:** he stays on the offset.
 - **It reports others, but not us:** another quiet offset may help.
 - **No reports, old ones, or the feed is down:** unknown. A missing spot proves nothing.
 - A spot shows reception only: no attention, no wish to answer, no ValidQSO.

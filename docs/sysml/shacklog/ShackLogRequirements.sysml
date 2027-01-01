@@ -131,7 +131,7 @@ package WsjtRustShackLogRequirements {
 
     requirement <'CL-010-51'> 'The LoggedLast station' {
         subject shackLog : WsjtRustShackLog::ShackLog;
-        doc /* For 'FR-057' the shack log MUST tell every station's QSO which is the LoggedLast
+        doc /* For 'FR-056' the shack log MUST tell every station's QSO which is the LoggedLast
              station (stationLoggedLast via completedQSOPort).
              He is the other station of the last QSO in the present callsign log (CL-010-37): the
              record with the latest end ('qso_date_off' and 'time_off'), of several the last in the

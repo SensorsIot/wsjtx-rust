@@ -1,4 +1,4 @@
-//! TC-042-001 'Each key WorkedBefore or not, by scope and basis', verifying CL-042-01.
+//! TC-042-001 'Each key found new, worked or confirmed', verifying CL-042-01.
 
 mod common;
 
