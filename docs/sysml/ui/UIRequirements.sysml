@@ -200,9 +200,11 @@ package WsjtRustUIRequirements {
              applicable DXpedition addressee identify the RankedMessage for the manual selector or,
              with Auto on, for Auto.
              The other button, or a long press the browser reports as a menu request, offers to add
-             or remove that exact callsign in the wanted list and, with Auto off, to ignore it. A
-             wildcard match does not count as an exact entry. The offered action stays fixed while
-             open, and switching Auto on closes a menu opened with it off. */
+             or remove that exact callsign in the wanted list. With Auto off it also offers to add
+             or remove in the ignoreList that exact callsign and, on its own, the DXCCEntity of
+             the sender where known. A match by a pattern does not count as an exact entry, and the
+             menu removes no pattern. The offered action stays fixed while open, and switching Auto
+             on closes a menu opened with it off. */
         @BuildStatus { build = BuildProgress::built; }
     }
 

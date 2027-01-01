@@ -177,19 +177,33 @@ package WsjtRustStationRequirements {
         }
     }
 
+    verification <'TC-042-010'>
+    'A country and a callsign on the ignoreList stay out until the operator takes them off'
+    {
+        subject shack : WsjtRustShack::Shack;
+        @ForRegressionTests;
+        objective {
+            verify WsjtRustRankingRequirements::'CL-042-02' {
+                subject :>> ranking = shack.stations.ranking; }
+            verify WsjtRustRankingRequirements::'CL-042-09' {
+                subject :>> ranking = shack.stations.ranking; }
+            verify 'CL-045-01' { subject :>> station = shack.stations; }
+        }
+    }
+
     requirement <'CL-045-01'> 'The station\'s state kept and taken up' {
         subject station : WsjtRustShack::OwnStation;
         doc /* The station MUST send the settings its StationRecord by letter when a kept value
              changes, even if the settings have no record yet. The record keeps the last known
              band even while the slice is absent, the OperatingMode, strategy name, special
-             activity and exchange, Rx and Tx offsets in whole Hz, Tx power and propagation
-             mode. The first band when none was kept and an offset adjusted at startup need no
-             write until another change.
+             activity and exchange, Rx and Tx offsets in whole Hz, Tx power, propagation mode and
+             the ignoreList. The first band when none was kept and an offset adjusted at startup
+             need no write until another change.
              At station startup each value comes from that letter's record, with Tx power and
              propagation mode only when their respective retain switches are on. Without a
-             record the station starts in FT8 with Default, offsets of 1500 Hz and no special
-             activity, exchange, power or propagation mode, and the slice twin supplies the
-             band. A returning slice does not reload the record. */
+             record the station starts in FT8 with Default, offsets of 1500 Hz, an empty
+             ignoreList and no special activity, exchange, power or propagation mode, and the
+             slice twin supplies the band. A returning slice does not reload the record. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp keeps "
                 + "Mode, FT8 at first, and RxFreq and TxFreq, 1500 at first; Configuration.cpp "

@@ -63,7 +63,10 @@ package WsjtRustRanking {
         }
 
         attribute ignoreList : String[0..*] ordered {
-            doc /* The station's entries in order of addition for this run. */
+            doc /* The station's entries in order of addition: each a callsign, a pattern of
+                   callsigns by the rules of WantedEntry or a DXCCEntity by its shownName. Ranking
+                   owns the list and changes it by 'CL-042-02'; the station keeps it in its
+                   StationRecord ('CL-045-01'). */
         }
         attribute retryPauses : RetryPause[0..*] {
             doc /* The running pauses, which the controls read ('CL-097-15'). */
@@ -285,7 +288,7 @@ package WsjtRustRanking {
     }
 
     item def IgnoreCommand :> RankingRequest {
-        doc /* Put an entry on the ignore list, or with ignore false take it off. */
+        doc /* Put an entry on the ignoreList, or with ignore false take it off. */
         attribute ignoreEntry : String;
         attribute ignore : Boolean;
     }
@@ -309,7 +312,7 @@ package WsjtRustRanking {
                the ignore list is full. */
         enum autoIsOn;
         enum invalidEntry {
-            @BuildStatus { build = BuildProgress::partlyBuilt; }
+            @BuildStatus { build = BuildProgress::built; }
         }
         enum ignoreListFull;
     }

@@ -202,10 +202,12 @@ package WsjtRustRankingRequirements {
 
     requirement <'CL-042-02'> 'The ignore list' {
         subject ranking : WsjtRustRanking::Ranking;
-        doc /* Ranking MUST keep the station's ignore list in order of addition across bands for
-             this run and accept additions, removals and clearing from Band Activity. It refuses
-             changes while Auto is on and otherwise refuses an invalid addition or a new entry
-             when full. A refusal returns the request and reason and leaves the list intact. */
+        doc /* Ranking MUST keep the station's ignoreList in order of addition and accept additions,
+             removals and clearing from Band Activity. It starts with the list kept in the
+             StationRecord ('CL-045-01'), and an entry holds over bands, OperatingStrategies,
+             contests and runs until the operator takes it off. Ranking refuses changes while Auto
+             is on and otherwise refuses an invalid addition or a new entry when full. A refusal
+             returns the request and reason and leaves the list intact. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -214,7 +216,7 @@ package WsjtRustRankingRequirements {
         doc /* For class 7 of 'FR-064' ranking MUST take a sender as on the ignoreList when its
              whole callsign matches an entry or its DXCCEntity is one. The reason names the ignored
              callsign or DXCCEntity and, for a pattern, the matching entry. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-124-03'> 'A worked exact callsign taken off the wanted list' {
