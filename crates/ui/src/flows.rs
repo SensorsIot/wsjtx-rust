@@ -40,13 +40,14 @@ use wsjt_rust_ranking::{
 };
 use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlotStatus, LevelMark, SetRxOffset, SpectrumRow};
 use wsjt_rust_settings::{
-    Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, LoTWStationLocation, OperatingMode, OperatingStrategy,
-    RadioChoice, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
-    SelectContest, SelectionEnd, SettingsFailed, SettingsQuestion, SettingsRefused, SettingsTaken,
-    SplitOperation, StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry,
-    UpdateMostWanted, UseShippedContests, WantedEntry, WorkingFrequency,
+    Activity, AnswerCallers, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
+    CabrilloHeader, Contest, Continent, CountryFileStatus, CreateEntry, CreateSettings,
+    DecodeDepth, DeleteEntry, DisplaySettings, ListAudioEndpoints, LoTWStationLocation,
+    OperatingMode, OperatingStrategy, RadioChoice, ReplaceContestFile, ResetFrequencies,
+    RunDirectory, SaveShack, SavedPart, SelectContest, SelectionEnd, SettingsFailed,
+    SettingsQuestion, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wsjt_rust_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -232,6 +233,7 @@ flows! {
         selection_end => SelectionEnd(Option<SelectionEnd>),
         working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
         hold_tx => HoldTx(bool),
+        answer_callers => AnswerCallers(AnswerCallers),
         fox_verification_url => FoxVerificationUrl(String),
         enable_ap => EnableAp(bool),
         decode_depth => DecodeDepth(DecodeDepth),

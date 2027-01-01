@@ -48,6 +48,7 @@ impl Store {
             selection_end: None,
             working_frequencies: defaults::working_frequencies(),
             hold_tx: ShackSettings::HOLD_TX,
+            answer_callers: ShackSettings::ANSWER_CALLERS,
             fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.to_owned(),
             enable_ap: ShackSettings::ENABLE_AP,
             decode_depth: ShackSettings::DECODE_DEPTH,
@@ -240,6 +241,7 @@ impl Store {
             cabrillo_header: v.cabrillo_header,
             working_frequencies: v.working_frequencies,
             hold_tx: v.hold_tx,
+            answer_callers: v.answer_callers,
             fox_verification_url: v.fox_verification_url,
             enable_ap: v.enable_ap,
             decode_depth: v.decode_depth,
@@ -300,6 +302,7 @@ impl Store {
         v.cabrillo_header = k.cabrillo_header;
         v.working_frequencies = k.working_frequencies;
         v.hold_tx = k.hold_tx;
+        v.answer_callers = k.answer_callers;
         v.fox_verification_url = k.fox_verification_url;
         v.enable_ap = k.enable_ap;
         v.decode_depth = k.decode_depth;

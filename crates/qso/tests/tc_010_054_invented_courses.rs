@@ -3,7 +3,8 @@
 //! Three stations, an operator and a bad band do anything in any order, and after every step the
 //! rules must hold. A course is made from its number, so every run plays the same ones. One that
 //! breaks a rule is cut down until nothing more can be left out. Every second course has the setting
-//! on that a station is left as soon as it works another one.
+//! on that a station is left as soon as it works another one. Half of the courses begin with "Answer
+//! callers" at "Always", and the operator changes it on the way.
 //!
 //! What the rules expect comes from the messages on the air, the operator's acts and what the QSO
 //! gives its neighbours (the message to send, endPending, the own parity, log entries,
@@ -25,7 +26,7 @@ use common::*;
 use wsjt_rust_bandpicture::{DecodedMessage, FreeTextFields, MessageFamily, PayloadFields};
 use wsjt_rust_qso::{CallStation, CompletedQSO, LeaveReason, QSOEnd, QSOStage, StartRefusal};
 use wsjt_rust_ranking::{RankedList, RankingResultKind};
-use wsjt_rust_settings::LeaveMode;
+use wsjt_rust_settings::{AnswerCallers, LeaveMode};
 
 const COURSES: u64 = 2000;
 /// The calls of a CQ: so few that a course sees the last one.
@@ -42,14 +43,18 @@ const FOURTH: &str = "JA1XX";
 
 // The rules, as a failure prints them.
 const ASKED_FOR: &str = "nothing is to be sent that nobody asked for";
-const HALTED: &str = "nothing is to be sent after a halt";
+const HALTED: &str = "a halt leaves nothing to send";
+const EMERGENCY: &str =
+    "after an emergency halt nobody is called until the operator begins a QSO or \
+                         a CQ";
 const PROTOCOL: &str = "his last message decides the answer";
 const ENDS: &str = "a QSO ends at our RR73, at our 73 and at his 73, and at no other message";
 const WAITING: &str = "whoever called and has no answer waits with his last message, and nobody \
                        else does";
-const CALLING: &str = "from a CQ on who waits on top is called once the present one, before a \
-                       RunningQSO with him, sends nothing new, or once he is given up or has ended, \
-                       until nobody waits or the operator halts";
+const CALLING: &str = "who waits on top is called once the present one, before a RunningQSO with \
+                       him, sends nothing new, or once he is given up or has ended: with \"After a \
+                       CQ\" from a CQ on, until nobody waits or the operator halts, and with \
+                       \"Always\" at any time, also after Halt QSO";
 const PROTECTED: &str =
     "in a RunningQSO no caller takes the place of the station, and only the limit \
                          gives it up";
@@ -58,13 +63,14 @@ const STAGE: &str = "a QSO is a RunningQSO once both have sent each other a mess
 const PERIODS: &str = "the shack never sends in the periods of the other station";
 const ADDRESSEE: &str =
     "what is sent goes to the station that was clicked or that waits on top of \
-                         a list after a CQ, or is the CQ that was asked for";
+                         a list while callers are called, or is the CQ that was asked for";
 const WAIT: &str =
     "a QSO is without a message only from a call that can be the last one until the \
                     list of a later period";
 const WAIT_EACH: &str =
     "before a RunningQSO no further call is ready before the list after the last \
-                         one while callers are called after a CQ, nor with the setting on";
+                         one while callers are called, after a CQ or with \"Always\", nor with the \
+                         setting on";
 const READY: &str = "in a RunningQSO the next message is ready at once after a transmission that \
                      cannot be the last one";
 const LEAVE: &str = "with the setting on a station is left, before a RunningQSO with it, at the \
@@ -122,8 +128,12 @@ enum Says {
 enum Does {
     /// Clicks the newest message of this station.
     Click(usize),
+    /// Halt QSO.
     Halt,
+    EmergencyHalt,
     Cq,
+    /// Sets "Answer callers".
+    AnswerCallers(AnswerCallers),
     /// No act of the operator: the receiver goes away and comes back.
     ReceiverGone,
 }
@@ -158,6 +168,8 @@ struct Course {
     ft4: bool,
     /// The setting: a station is left as soon as it works another one.
     leaves: bool,
+    /// "Answer callers" at its beginning.
+    answer_callers: AnswerCallers,
     periods: Vec<Period>,
 }
 
@@ -179,10 +191,13 @@ impl Dice {
         self.below(100) < n
     }
     fn act(&mut self) -> Does {
-        match self.below(20) {
+        match self.below(25) {
             0..=14 => Does::Click(self.below(3) as usize),
             15..=16 => Does::Halt,
-            17..=18 => Does::Cq,
+            17..=18 => Does::EmergencyHalt,
+            19..=20 => Does::Cq,
+            21..=22 => Does::AnswerCallers(AnswerCallers::AfterCq),
+            23 => Does::AnswerCallers(AnswerCallers::Always),
             _ => Does::ReceiverGone,
         }
     }
@@ -239,6 +254,10 @@ fn invent(number: u64) -> Course {
     Course {
         ft4,
         leaves: number.is_multiple_of(2),
+        answer_callers: match (number / 2).is_multiple_of(2) {
+            true => AnswerCallers::AfterCq,
+            false => AnswerCallers::Always,
+        },
         periods,
     }
 }
@@ -404,7 +423,7 @@ impl Station {
     }
 }
 
-/// Whom the shack sends to: by the operator's last act, or as a caller after his CQ.
+/// Whom the shack sends to: by the operator's last act, or as a caller.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum For {
     /// Nobody since the start, a halt or an end.
@@ -423,7 +442,7 @@ enum Sent {
     ChosenAgain,
 }
 
-/// The call of the station the operator chose last, or that was called after a CQ last.
+/// The call of the station the operator chose last, or that was called as a caller last.
 #[derive(Debug, Clone, Copy)]
 struct Called {
     /// The period of the message he was called on.
@@ -463,6 +482,15 @@ struct Seen {
     called_late: usize,
     /// Lists with a caller on top while none is called.
     left_waiting: usize,
+    /// Callers called with "Always" without a CQ, and those of them right after Halt QSO.
+    called_without_a_cq: usize,
+    called_after_halt_qso: usize,
+    /// Lists with a caller on top who is not called with "Always" because of an emergency halt.
+    left_after_an_emergency: usize,
+    /// Lists with a caller on top who is not called as the operator went back to "After a CQ".
+    left_back_on_after_a_cq: usize,
+    /// QSOs in progress as the operator went back to "After a CQ".
+    going_on_after_a_cq: usize,
 }
 
 struct Play {
@@ -477,9 +505,17 @@ struct Play {
     /// He has sent something new since then.
     has_new: bool,
     called: Called,
-    /// Callers are called: a CQ was begun, and neither the operator nor an empty list has ended it.
-    /// None: that list is missing, and the model leaves open whether a later one ends it.
+    /// Callers are called after a CQ: one was begun, and neither the operator nor an empty list has
+    /// ended it. None: that list is missing, and the model leaves open whether a later one ends it.
     calling: Option<bool>,
+    /// "Answer callers" as the operator set it last.
+    answer_callers: AnswerCallers,
+    /// He went back from "Always" and has begun no CQ since.
+    is_back: bool,
+    /// His last act to begin or end something was Halt QSO.
+    halted_qso: bool,
+    /// An emergency halt, and nothing has begun since.
+    emergency: bool,
     /// The complete list of the period right after the last transmission has come.
     is_listed: bool,
     /// The period of the shack's last transmission.
@@ -495,13 +531,14 @@ struct Play {
 }
 
 thread_local! {
-    /// The start of the real settings reads the whole country file. No course alters a setting, so
-    /// the courses of a thread share theirs.
+    /// The start of the real settings reads the whole country file. No course alters a setting
+    /// there ("Answer callers" stands in the Values of the Bench), so the courses of a thread share
+    /// theirs.
     static RUNNING: RefCell<Option<Rc<RealSettings>>> = const { RefCell::new(None) };
 }
 
 impl Play {
-    fn new(ft4: bool, leaves: bool) -> Self {
+    fn new(ft4: bool, leaves: bool, answer_callers: AnswerCallers) -> Self {
         let running = RUNNING.with_borrow_mut(|running| {
             let running = running.get_or_insert_with(|| Bench::new().settings.clone());
             running.clone()
@@ -509,6 +546,7 @@ impl Play {
         let mode = if ft4 { Ft4 } else { Ft8 };
         let mut b = Bench::on(Some(running), |s| {
             s.values.mode = mode;
+            s.values.answer_callers = answer_callers;
             let keys = &mut s.values.strategy.auto_keys;
             keys.leave_when_working_another = leaves;
             keys.leave_mode = LeaveMode::Calls;
@@ -534,6 +572,10 @@ impl Play {
                 works_fourth: false,
             },
             calling: Some(false),
+            answer_callers,
+            is_back: false,
+            halted_qso: false,
+            emergency: false,
             is_listed: false,
             last_sent: None,
             unjudged: None,
@@ -769,6 +811,15 @@ impl Play {
         (period / self.b.period_ms()) % 2 == 0
     }
 
+    /// Whether callers are called now; None where the model leaves it open.
+    fn answers(&self) -> Option<bool> {
+        match self.answer_callers {
+            _ if self.emergency => Some(false),
+            AnswerCallers::Always => Some(true),
+            AnswerCallers::AfterCq => self.calling,
+        }
+    }
+
     // What happens.
 
     /// Time passes.
@@ -780,13 +831,21 @@ impl Play {
     fn act(&mut self, does: Does) -> Holds {
         match does {
             Does::Click(s) => self.click(s),
-            Does::Halt => {
-                self.says("the operator halts");
+            Does::Halt | Does::EmergencyHalt => {
                 if let For::Station(s) = self.asked {
                     self.shut_out(s);
                 }
                 self.calling = Some(false);
-                self.b.halt();
+                if does == Does::Halt {
+                    // It does not take an emergency halt back.
+                    self.says("the operator halts the QSO");
+                    self.halted_qso = true;
+                    self.b.halt();
+                } else {
+                    self.says("the operator asks for an emergency halt");
+                    (self.emergency, self.halted_qso) = (true, false);
+                    self.b.emergency_halt();
+                }
                 self.judge_log(None, false)?;
                 self.asked = For::Nobody;
                 let text = self.b.text();
@@ -801,8 +860,24 @@ impl Play {
                 self.judge_log(None, false)?;
                 self.asked = For::Cq;
                 self.calling = Some(true);
+                (self.emergency, self.halted_qso, self.is_back) = (false, false, false);
                 self.judge_waiting()?;
                 self.judge_sending()
+            }
+            Does::AnswerCallers(answer_callers) => {
+                self.says(format!(
+                    "the operator sets \"Answer callers\" to {answer_callers:?}"
+                ));
+                let before = std::mem::replace(&mut self.answer_callers, answer_callers);
+                if (before, answer_callers) == (AnswerCallers::Always, AnswerCallers::AfterCq) {
+                    self.is_back = true;
+                    let is_in_qso = matches!(self.asked, For::Station(_));
+                    self.seen.going_on_after_a_cq += usize::from(is_in_qso);
+                }
+                self.b.values.borrow_mut().answer_callers = answer_callers;
+                self.b.run();
+                // It counts from the next list on: what runs goes on.
+                self.judge(None, false)
             }
             Does::ReceiverGone => {
                 self.says("the receiver goes away and comes back");
@@ -865,7 +940,11 @@ impl Play {
             };
         }
         station.shut_out = None;
-        station.unclear = false;
+        if std::mem::take(&mut station.unclear) {
+            // His last message asked for nothing new while he was shut out. That is over with this
+            // call, and only what he sends from now on can make him wait ('CL-010-55').
+            station.unanswered = None;
+        }
         self.sent = match (goes_on, self.sent) {
             (true, Sent::In(_) | Sent::ChosenAgain) => Sent::ChosenAgain,
             _ => Sent::No,
@@ -874,6 +953,7 @@ impl Play {
         // Every start gives the message at once.
         self.unjudged = None;
         self.judge_log(None, false)?;
+        (self.emergency, self.halted_qso) = (false, false);
         self.asked = For::Station(s);
         self.judge_waiting()?;
         self.judge_sending()
@@ -1037,7 +1117,7 @@ impl Play {
         self.seen.waits += usize::from(waits);
         if let (For::Station(s), false) = (self.asked, ends) {
             let (stage, repeated) = (self.stations[s].stage(), self.stations[s].repeated);
-            let each = self.calling == Some(true) || self.leaves;
+            let each = self.answers() == Some(true) || self.leaves;
             if stage == QSOStage::BeforeRunningQSO {
                 hold(waits || !each, WAIT_EACH, || {
                     format!("\"{text}\" has begun, and the next call is ready")
@@ -1159,7 +1239,7 @@ impl Play {
     }
 
     /// The RankedList of a period comes, by which the QSO counts its UnansweredCalls, sees that
-    /// he begins with another station and calls who waits after a CQ.
+    /// he begins with another station and calls who waits.
     fn ranked_list(
         &mut self,
         start: i64,
@@ -1219,8 +1299,9 @@ impl Play {
         let is_right_after = self.last_sent == Some(start - length);
         self.is_listed |= complete && is_right_after;
         let in_time = self.last_sent.is_none_or(|sent| start <= sent + length);
+        let is_always = self.answer_callers == AnswerCallers::Always;
         // None: the model leaves it open, as the list right after the last transmission is missing.
-        let after_the_end = in_time.then_some(true);
+        let after_the_end = (is_always || in_time).then_some(true);
         let has_nothing_new = match self.sent {
             Sent::No => Some(false),
             Sent::In(period) if start <= period || self.has_new => Some(false),
@@ -1231,12 +1312,13 @@ impl Play {
             For::Station(s) => self.stations[s].stage() != QSOStage::BeforeRunningQSO,
             _ => false,
         };
+        let answers = self.answers();
         let is_due = match (first, before) {
-            _ if !complete || self.calling == Some(false) => Some(false),
+            _ if !complete || answers == Some(false) => Some(false),
             (None, _) => Some(false),
             (_, For::Cq) => Some(true),
             (_, For::Station(_)) if is_running => Some(false),
-            _ if self.calling.is_none() => None,
+            _ if answers.is_none() => None,
             (_, For::Nobody) => after_the_end,
             (_, For::Station(_)) if self.asked == For::Nobody => after_the_end,
             (_, For::Station(_)) => has_nothing_new,
@@ -1245,7 +1327,10 @@ impl Play {
         hold(!(is_running && is_called), PROTECTED, || {
             format!("a caller takes the place of {before:?}")
         })?;
-        let would_be_called = complete && first.is_some() && self.calling == Some(true);
+        hold(!(self.emergency && is_called), EMERGENCY, || {
+            "a caller is called after it".into()
+        })?;
+        let would_be_called = complete && first.is_some() && answers == Some(true);
         self.seen.protected +=
             usize::from(is_running && would_be_called && has_nothing_new == Some(true));
         hold(is_due.is_none_or(|due| due == is_called), CALLING, || {
@@ -1262,10 +1347,22 @@ impl Play {
                 self.seen.called_after_an_end += usize::from(before == For::Nobody);
                 self.seen.called_in_place += usize::from(matches!(before, For::Station(_)));
                 self.seen.called_late += usize::from(period < start);
-                self.calling = Some(true);
+                if is_always {
+                    // "Always" begins no calling that would go on with "After a CQ".
+                    let is_without_a_cq = self.calling == Some(false);
+                    self.seen.called_without_a_cq += usize::from(is_without_a_cq);
+                    self.seen.called_after_halt_qso += usize::from(self.halted_qso);
+                } else {
+                    self.calling = Some(true);
+                }
                 return self.is_called(s);
             }
-            self.seen.left_waiting += usize::from(self.calling == Some(false));
+            self.seen.left_waiting += usize::from(answers == Some(false));
+            let is_left = complete && before == For::Nobody;
+            self.seen.left_after_an_emergency +=
+                usize::from(is_left && is_always && self.emergency);
+            self.seen.left_back_on_after_a_cq +=
+                usize::from(is_left && self.is_back && !self.emergency && answers == Some(false));
         }
         if complete && self.asked == For::Nobody && self.calling == Some(true) {
             self.calling = match (is_right_after, in_time) {
@@ -1317,7 +1414,7 @@ struct Played {
 }
 
 fn played(course: &Course) -> Played {
-    let mut play = Play::new(course.ft4, course.leaves);
+    let mut play = Play::new(course.ft4, course.leaves, course.answer_callers);
     let holds = catch_unwind(AssertUnwindSafe(|| {
         let mut periods = course.periods.iter().enumerate();
         periods.try_for_each(|(n, period)| play.period(n, period))
@@ -1398,8 +1495,9 @@ fn report(rule: &str, number: u64, times: usize) -> String {
     format!(
         "BROKEN RULE: {rule}\n\
          by {times} of {COURSES} courses; the first, course {number}, cut down, in {mode}, the \
-         setting {leaves}:\n  \
+         setting {leaves}, \"Answer callers\" at {:?}:\n  \
          {}\n  => {what}\n",
+        course.answer_callers,
         log.join("\n  ")
     )
 }
@@ -1448,6 +1546,11 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
                 sum.called_in_place += seen.called_in_place;
                 sum.called_late += seen.called_late;
                 sum.left_waiting += seen.left_waiting;
+                sum.called_without_a_cq += seen.called_without_a_cq;
+                sum.called_after_halt_qso += seen.called_after_halt_qso;
+                sum.left_after_an_emergency += seen.left_after_an_emergency;
+                sum.left_back_on_after_a_cq += seen.left_back_on_after_a_cq;
+                sum.going_on_after_a_cq += seen.going_on_after_a_cq;
                 if let Some(broken) = broken {
                     let (first, times) = all.broken.entry(broken.rule).or_insert((number, 0));
                     *first = number.min(*first);
@@ -1485,6 +1588,11 @@ fn whatever_the_stations_and_the_operator_do_the_general_rules_hold() {
             seen.called_in_place,
             seen.called_late,
             seen.left_waiting,
+            seen.called_without_a_cq,
+            seen.called_after_halt_qso,
+            seen.left_after_an_emergency,
+            seen.left_back_on_after_a_cq,
+            seen.going_on_after_a_cq,
         ];
         assert!(
             !occurred.contains(&0),

@@ -104,6 +104,7 @@ impl ShackValue {
                 SelectionEnd,
                 WorkingFrequencies,
                 HoldTx,
+                AnswerCallers,
                 FoxVerificationUrl,
                 EnableAp,
                 DecodeDepth,

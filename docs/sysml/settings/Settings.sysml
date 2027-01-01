@@ -236,6 +236,10 @@ package WsjtRustSettings {
                    the DXpedition rows among them. */
         }
         attribute holdTx : Boolean default false;
+        attribute answerCallers : AnswerCallers default AnswerCallers::afterCQ {
+            doc /* The setting of 'FR-063', which the QSO reads for 'CL-010-54'. */
+            @BuildStatus { build = BuildProgress::built; }
+        }
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
             doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
                    WSJT-X's OTP URL. An absolute URL beginning with "http://" or "https://" and a
@@ -411,6 +415,7 @@ package WsjtRustSettings {
         bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
         bind settingsPort.holdTx = holdTx;
+        bind settingsPort.answerCallers = answerCallers;
         bind settingsPort.foxVerificationURL = foxVerificationURL;
         bind settingsPort.enableAP = enableAP;
         bind settingsPort.decodeDepth = decodeDepth;
@@ -478,6 +483,9 @@ package WsjtRustSettings {
         out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
         out attribute holdTx : Boolean;
+        out attribute answerCallers : AnswerCallers {
+            @BuildStatus { build = BuildProgress::built; }
+        }
         out attribute foxVerificationURL : String;
         out attribute enableAP : Boolean;
         out attribute decodeDepth : DecodeDepth;
@@ -588,7 +596,7 @@ package WsjtRustSettings {
                retainPropagationMode, radio, sliceCount, guiClient, stationUIPlaces,
                stationUIShown, settingsDirectory, pskSpotsRead, pskSpotsBroker,
                receptionReportsSent, shackContinent, cqWords, cabrilloHeader, holdTx,
-               foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
+               answerCallers, foxVerificationURL, enableAP, decodeDepth, superFoxTolerance, split,
                rememberTuneLevel, keptAudioDrives, keptTuneLevels, keptTxPowers,
                keptCommonAudioDrive, inputAudioEndpoint, outputAudioEndpoint, catPlace,
                flexRadioAddress, flexDiscoveryAddress, flexRegisterPort, udpTargets, tqslPath,
@@ -1882,6 +1890,17 @@ package WsjtRustSettings {
         attribute hasHound redefines OperatingModeProperties::hasHound = false;
         attribute thanksWithNextMessage
             redefines OperatingModeProperties::thanksWithNextMessage = true;
+    }
+
+    enum def AnswerCallers {
+        doc /* The values of the setting Answer callers ('FR-063'). */
+        @BuildStatus { build = BuildProgress::built; }
+        enum afterCQ {
+            doc /* "After a CQ". */
+        }
+        enum always {
+            doc /* "Always". */
+        }
     }
 
     enum def DecodeDepth {

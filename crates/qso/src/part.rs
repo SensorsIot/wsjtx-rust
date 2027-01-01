@@ -5,7 +5,7 @@ use std::collections::{HashMap, VecDeque};
 use wsjt_rust_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
 use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 use wsjt_rust_receive::{APrioriContext, PeriodParity, SetRxOffset};
-use wsjt_rust_settings::{Activity, AutoKeys, ShackSettings};
+use wsjt_rust_settings::{Activity, AnswerCallers, AutoKeys, ShackSettings};
 use wsjt_rust_shacklog::ContestSerialSent;
 
 use crate::active::{Active, OtherStation, Step};
@@ -97,7 +97,8 @@ pub struct QSO {
     given_to_transmit: (Option<String>, bool, Option<String>),
     /// aPrioriContext as receive has been told of it.
     given_to_receive: APrioriContext,
-    /// From a CQ on, the waiting callers are called one after the other ('CL-010-54').
+    /// From a CQ on, the waiting callers are called one after the other ('CL-010-54'). "Always" does
+    /// not set it, so that back on "After a CQ" nobody is called without a CQ.
     works_callers: bool,
     /// The period of the newest transmission of the shack.
     last_sent_ms: Option<i64>,
@@ -520,7 +521,7 @@ impl QSO {
     }
 
     /// RankedListPort::rankedList. Update the counts and decide whether to end calling, or call
-    /// who waits after a CQ.
+    /// who waits.
     pub fn ranked_list(&mut self, ranked_list: &RankedList) {
         self.follow_station();
         self.remember_ranked(ranked_list);
@@ -586,13 +587,14 @@ impl QSO {
         }
     }
 
-    /// Whether the QSO calls the waiting callers itself; with Auto on, Auto does.
-    fn calls_callers(&self) -> bool {
-        self.works_callers && !self.seams.station.auto_on()
+    /// Whether the QSO calls the waiting callers itself while Auto is off. After an emergency halt
+    /// only the operator keys the transmitter again ('CL-008-20').
+    fn answers_callers(&self) -> bool {
+        let is_always = self.seams.settings.answer_callers() == AnswerCallers::Always;
+        (is_always || self.works_callers) && !self.seams.station.emergency_halted()
     }
 
-    /// Calls the waiting caller on top of a complete list, after a CQ and without Auto
-    /// ('CL-010-54').
+    /// Calls the waiting caller on top of a complete list without Auto ('CL-010-54').
     fn work_callers(&mut self, list: &RankedList) {
         // Only the first: where he is refused, a lower row would call another than the station the
         // operator sees on top in Band Activity.
@@ -609,7 +611,8 @@ impl QSO {
                 active.stage() == QSOStage::BeforeRunningQSO && counts.nothing_new()
             })
         });
-        if !self.calls_callers() || !is_free || self.activity == Activity::Hound {
+        let calls_callers = self.answers_callers() && !self.seams.station.auto_on();
+        if !calls_callers || !is_free || self.activity == Activity::Hound {
             return;
         }
         let Some((first, other_callsign)) =
@@ -640,7 +643,7 @@ impl QSO {
             return;
         };
         let (keys, psk_case) = (self.keys(), self.psk_case(&other_callsign));
-        let can_hand_over = self.works_callers || self.seams.station.auto_on();
+        let can_hand_over = self.answers_callers() || self.seams.station.auto_on();
         let Some(active) = &mut self.active else {
             return;
         };

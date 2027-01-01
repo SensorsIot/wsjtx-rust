@@ -197,6 +197,7 @@ settings! {
         ShackContinent shack_continent,
         CqWords cq_words,
         HoldTx hold_tx,
+        AnswerCallers answer_callers,
         FoxVerificationUrl fox_verification_url,
         EnableAp enable_ap,
         DecodeDepth decode_depth,
@@ -541,6 +542,11 @@ fn other_kinds() -> Vec<Kind> {
             [vec![s("dx")], vec![s("DX"), s("DX")]],
         ),
         on_or_off(C::HoldTx),
+        kind(
+            C::AnswerCallers,
+            [AnswerCallers::AfterCq, AnswerCallers::Always],
+            [],
+        ),
         kind(
             C::FoxVerificationUrl,
             ["https://www.9dx.cc", "http://fox.example"].map(s),
