@@ -6,9 +6,9 @@
 //! the kept AudioDrives, form-4 without the highlights, form-5 with a whole operating strategy in
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
-//! every" settings, form-9 without "Answer callers", form-10 the present form. All hold the values of
-//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station location of the callsign they keep,
-//! and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
+//! every" settings, form-9 without "Answer callers", form-10 without the ignoreList, form-11 the present
+//! form. All hold the values of `json_files(0)`, a value for each a file of its form can hold; forms 1
+//! and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time where the present form has a limit of 10 calls. All hold the
 //! former members too (`FORMER_MEMBERS`, `BAND_LISTS`), which every form passes over, but for a
 //! `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all of them.
 
@@ -69,7 +69,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 9] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const EARLIER_FORMS: [i64; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /// The forms without the setting to leave a station that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
@@ -89,12 +89,16 @@ const FIRST_FORM_WITH_HIGHLIGHTS: i64 = 5;
 /// The first form that says when a waiting caller is answered with Auto off.
 const FIRST_FORM_WITH_ANSWER_CALLERS: i64 = 10;
 
+/// The first form that keeps the ignoreList of a station.
+const FIRST_FORM_WITH_IGNORE_LIST: i64 = 11;
+
 /// What the set of this form lacks.
 fn lacks_of(form: i64) -> Lacks {
     match form {
-        ..FIRST_FORM_WITH_HIGHLIGHTS => Lacks::AnswerCallersAndHighlights,
-        FIRST_FORM_WITH_ANSWER_CALLERS.. => Lacks::Nothing,
-        _ => Lacks::AnswerCallers,
+        ..FIRST_FORM_WITH_HIGHLIGHTS => Lacks::HighlightsToo,
+        FIRST_FORM_WITH_HIGHLIGHTS..FIRST_FORM_WITH_ANSWER_CALLERS => Lacks::AnswerCallersToo,
+        FIRST_FORM_WITH_ANSWER_CALLERS..FIRST_FORM_WITH_IGNORE_LIST => Lacks::IgnoreList,
+        FIRST_FORM_WITH_IGNORE_LIST.. => Lacks::Nothing,
     }
 }
 

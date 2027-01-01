@@ -234,18 +234,20 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 }
 
 /// What the files read lack of the values of the present form; the settings then have the value of
-/// the first start, and of the highlights the shipped ones of each object's kind.
-#[derive(Clone, Copy, PartialEq)]
+/// the first start, and of the highlights the shipped ones of each object's kind. Each lacks what
+/// those before it lack too.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
-    AnswerCallers,
-    AnswerCallersAndHighlights,
+    IgnoreList,
+    AnswerCallersToo,
+    HighlightsToo,
 }
 
 impl Lacks {
     fn strategies(self) -> Vec<OperatingStrategy> {
         let mut strategies = strategies().1;
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self == Lacks::HighlightsToo {
             for strategy in &mut strategies {
                 strategy.highlights = shipped_strategy_highlights();
             }
@@ -255,7 +257,7 @@ impl Lacks {
 
     fn contests(self) -> Vec<Contest> {
         let mut contests = contests().1;
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self == Lacks::HighlightsToo {
             for contest in &mut contests {
                 contest.highlights = shipped_contest_highlights();
             }
@@ -265,11 +267,16 @@ impl Lacks {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
-        if self != Lacks::Nothing {
+        if self >= Lacks::IgnoreList {
+            for record in &mut shack.station_records {
+                record.ignore_list = Vec::new();
+            }
+        }
+        if self >= Lacks::AnswerCallersToo {
             // "After a CQ": no update may make the station answer unasked.
             shack.answer_callers = AnswerCallers::AfterCq;
         }
-        if self == Lacks::AnswerCallersAndHighlights {
+        if self == Lacks::HighlightsToo {
             for contest in &mut shack.contest_keys {
                 contest.keys.highlights = shipped_contest_highlights();
             }
@@ -281,10 +288,18 @@ impl Lacks {
     fn json_files(self, i: usize) -> [(&'static str, Json); 6] {
         json_files(i).map(|(file, text)| {
             let mut json = Json::read(&text);
-            if self != Lacks::Nothing && file == SHACK_SETTINGS {
+            if self >= Lacks::IgnoreList && file == SHACK_SETTINGS {
+                let Json::Array(records) = json.at(&["station_records"]) else {
+                    panic!("an array")
+                };
+                for record in records {
+                    *record.at(&["ignore_list"]) = Json::Array(Vec::new());
+                }
+            }
+            if self >= Lacks::AnswerCallersToo && file == SHACK_SETTINGS {
                 *json.at(&[ANSWER_CALLERS]) = Json::text("after_cq");
             }
-            if self == Lacks::AnswerCallersAndHighlights {
+            if self == Lacks::HighlightsToo {
                 ship_highlights(&mut json, false);
             }
             (file, json)
@@ -641,9 +656,9 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             {{"station_letter":"B","band":"20m","operating_mode":"ft4",
               "{STRATEGY_NAME}":"{SELECTED}","special_activity":"hound",
               "qso_exchange":"","rx_offset":1500,"tx_offset":0,"tx_power":{any},
-              "propagation_mode":"EME"}},
+              "propagation_mode":"EME","ignore_list":["Q5ABC","Italy","Q6*"]}},
             {{"station_letter":"A","operating_mode":"ft8","{STRATEGY_NAME}":"{SELECTED}",
-              "special_activity":"none"}}],
+              "special_activity":"none","ignore_list":[]}}],
         "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
             "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
             "distance_in_miles":true,"alert_sound":true,"alert_notification":true,
@@ -705,6 +720,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 tx_offset_hz: Some(0),
                 tx_power: some(ANY_TEXT),
                 propagation_mode: some("EME"),
+                ignore_list: texts(&["Q5ABC", "Italy", "Q6*"]),
             },
             StationRecord {
                 station_letter: "A".into(),
@@ -717,6 +733,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 tx_offset_hz: None,
                 tx_power: None,
                 propagation_mode: None,
+                ignore_list: Vec::new(),
             },
         ],
         display_settings: DisplaySettings {

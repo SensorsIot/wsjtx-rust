@@ -8,9 +8,10 @@ use wsjt_rust_ranking::band_picture::{
 };
 use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving, QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::settings::{
-    Continent, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule, HighlightClass,
-    HighlightEntry, MostWantedList, MostWantedRow, OperatingMode, QSOValueCriterion as Key,
-    RegionKind, WantedEntry, WindowKind, WorkedBeforeScope, WorkedBeforeThing,
+    Continent, CountryFile, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule,
+    HighlightClass, HighlightEntry, MostWantedList, MostWantedRow, OperatingMode,
+    QSOValueCriterion as Key, RegionKind, WantedEntry, WindowKind, WorkedBeforeScope,
+    WorkedBeforeThing,
 };
 use wsjt_rust_ranking::shack_log::StationLoggedLast;
 use wsjt_rust_ranking::{
@@ -303,20 +304,149 @@ fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
     }
 }
 
-// A refused edit must leave the operator's exclusions intact on the next band.
+/// The test CountryFile with the areas that count as one DXCCEntity, each under the name the program
+/// shows: of Italy and Sicily "Italy", of the two parts of Turkey "AS Turkey" and "Turkey".
+fn country_file_with_areas() -> CountryFile {
+    let mut file = country_file();
+    let entities = file.dxcc_entities.iter_mut();
+    for entity in entities.chain(file.entries.iter_mut().map(|e| &mut e.dxcc_entity)) {
+        if entity.name == "Sicily" {
+            entity.shown_name = "Italy".into();
+        }
+    }
+    for (name, shown_name, prefix) in [
+        ("Asiatic Turkey", "AS Turkey", "TA"),
+        ("European Turkey", "Turkey", "TA1"),
+    ] {
+        let turkey = DXCCEntity {
+            name: name.into(),
+            shown_name: shown_name.into(),
+            primary_prefix: prefix.into(),
+            dxcc_number: Some(390),
+            ..entity("Italy")
+        };
+        file.dxcc_entities.push(turkey.clone());
+        file.entries.push(entry(prefix, turkey));
+    }
+    file
+}
+
+fn bench_with_areas() -> Bench {
+    Bench::start(Setup {
+        country_file: country_file_with_areas(),
+        ..Setup::default()
+    })
+}
+
+/// Turkey has two names in Band Activity. Else the operator ignores Turkey, and Auto still works most
+/// of its stations, or he cannot take it off by the name he sees.
+// Proves: TC-042-009
+#[test]
+fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until_taken_off() {
+    const NAMES: [&str; 2] = ["Turkey", "AS Turkey"];
+    const STATIONS: [(&str, &str); 2] = [("CQ TA2ABC", "AS Turkey"), ("CQ TA1ABC", "Turkey")];
+    for put_on in NAMES {
+        for taken_off in NAMES {
+            let run = format!("put on as {put_on}, taken off as {taken_off}");
+            let mut b = bench_with_areas();
+            let signals = || vec![cq("TA2ABC", None), cq("TA1ABC", None)];
+            let other_name = NAMES.into_iter().find(|name| *name != put_on).unwrap();
+            for name in [put_on, other_name] {
+                b.ranking.ignore_command(ignore(name)).unwrap();
+                assert_eq!(b.ranking.ignore_list(), ["Turkey"], "{run}: {name} added");
+            }
+            let list = b.period(signals());
+            for (content, shown_name) in STATIONS {
+                let row = ranked(&list, content);
+                let country = row.dxcc_entity.as_ref().expect("its country");
+                assert_eq!(country.shown_name, shown_name, "{run}");
+                assert_eq!(country.ignore_entry, "Turkey", "{run}: {shown_name}");
+                assert_eq!(row.rank, None, "{run}: {content} is ignored");
+                let why = row.why.as_deref().unwrap_or_default();
+                assert!(why.contains("Turkey"), "{run}: the reason: {why}");
+            }
+
+            let take_off = IgnoreCommand {
+                ignore: false,
+                ..ignore(taken_off)
+            };
+            b.ranking.ignore_command(take_off).unwrap();
+            assert!(b.ranking.ignore_list().is_empty(), "{run}");
+            let list = b.period(signals());
+            for (content, _) in STATIONS {
+                let rank = ranked(&list, content).rank;
+                assert!(rank.is_some(), "{run}: {content} is ranked again");
+            }
+        }
+    }
+}
+
+/// The field of the list gives capitals, and ITALY has the form of a callsign too. Else the entry
+/// ignores nobody, or a station in Sicily, which counts as Italy, slips through.
+// Proves: TC-042-009
+#[test]
+fn italy_in_small_letters_or_capitals_stands_once_and_ignores_sicily_too_beside_a_pattern() {
+    for given in ["Italy", "italy", "ITALY"] {
+        let mut b = bench_with_areas();
+        for entry in ["K*B*", given, "iTALY"] {
+            b.ranking.ignore_command(ignore(entry)).unwrap();
+        }
+        assert_eq!(b.ranking.ignore_list(), ["K*B*", "Italy"], "{given}");
+        for no_entry in ["123", "Lake Italy"] {
+            let refused = b.ranking.ignore_command(ignore(no_entry)).unwrap_err();
+            let reason = refused.refusal_reason;
+            assert_eq!(reason, RankingRefusalReason::InvalidEntry, "{no_entry}");
+            assert_eq!(
+                b.ranking.ignore_list(),
+                ["K*B*", "Italy"],
+                "{no_entry} is refused, and the list stays as it was"
+            );
+        }
+
+        let list = b.period(vec![
+            cq("I2ABC", None),
+            cq("IT9ABC", None),
+            cq("K2ABC", None),
+            cq("DL1ABC", None),
+        ]);
+        for (content, by) in [
+            ("CQ I2ABC", "Italy"),
+            ("CQ IT9ABC", "Italy"),
+            ("CQ K2ABC", "K*B*"),
+        ] {
+            let row = ranked(&list, content);
+            assert_eq!(row.rank, None, "{given}: {content} is ignored");
+            let why = row.why.as_deref().unwrap_or_default();
+            assert!(why.contains(by), "{given}: the reason of {content}: {why}");
+        }
+        assert_eq!(ranked(&list, "CQ DL1ABC").rank, Some(0), "{given}");
+    }
+}
+
+// A full list or a refused edit must leave the operator's exclusions intact on the next band, a country
+// among them.
 // Proves: TC-042-009
 #[test]
 fn ignore_list_refuses_changes_without_losing_an_entry() {
     use RankingRefusalReason::*;
+    /// How many entries the operator can have, callsigns and countries together.
+    const FULL: usize = 400;
+
     let mut b = Bench::new();
-    for n in 0..20 {
+    b.ranking.ignore_command(ignore("Germany")).unwrap();
+    for n in 0..FULL - 1 {
         b.ranking
             .ignore_command(ignore(&format!("K{n}ABC")))
             .unwrap();
     }
-    b.ranking.ignore_command(ignore("K0ABC")).unwrap();
-    assert_eq!(b.ranking.ignore_list().last().unwrap(), "K0ABC");
+    assert_eq!(b.ranking.ignore_list().len(), FULL);
+    // One that is on the full list already is no new one.
+    for listed in ["Germany", "K0ABC"] {
+        b.ranking.ignore_command(ignore(listed)).unwrap();
+        assert_eq!(b.ranking.ignore_list().last().unwrap(), listed);
+    }
     let before = b.ranking.ignore_list().to_vec();
+    assert_eq!(before.len(), FULL);
     assert_eq!(
         b.ranking
             .ignore_command(ignore("123"))
@@ -324,13 +454,16 @@ fn ignore_list_refuses_changes_without_losing_an_entry() {
             .refusal_reason,
         InvalidEntry
     );
-    assert_eq!(
-        b.ranking
-            .ignore_command(ignore("K20ABC"))
-            .unwrap_err()
-            .refusal_reason,
-        IgnoreListFull
-    );
+    for new in ["K400ABC", "Italy"] {
+        assert_eq!(
+            b.ranking
+                .ignore_command(ignore(new))
+                .unwrap_err()
+                .refusal_reason,
+            IgnoreListFull,
+            "{new}"
+        );
+    }
     b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     b.station(StationAttribute::AutoOn, |s| s.auto = true);
     assert_eq!(
