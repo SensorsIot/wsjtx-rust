@@ -3,6 +3,7 @@
 //! clock. What holds in every course, `common::course` checks at each step: nothing is sent but the
 //! messages the test names.
 
+use wsjt_rust_ranking::RankingClass;
 use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_ui::{StationValue, StationValueName};
@@ -31,12 +32,13 @@ fn row_of<'a>(rows: &'a [Row], signal: &Signal) -> &'a Row {
     row.expect("a row of the list")
 }
 
-/// Each of these has no rank, and the reason the page gives names the entry beside him.
+/// Each of these is ignored, and the reason the page gives names the entry beside him.
 #[track_caller]
 fn are_ignored(rows: &[Row], ignored: &[(Signal, &str)], when: &str) {
     for (signal, entry) in ignored {
-        let (content, rank, why) = row_of(rows, signal);
-        assert_eq!(*rank, None, "{when}: {content} is ignored: {why:?}");
+        let (content, class, why) = row_of(rows, signal);
+        let is_ignored = *class == Some(RankingClass::Ignored);
+        assert!(is_ignored, "{when}: {content} is ignored: {class:?}");
         let why = why.as_deref().unwrap_or_default();
         let is_named = why.contains("ignore list") && why.contains(entry);
         assert!(
@@ -106,7 +108,7 @@ fn a_country_a_callsign_and_a_pattern_stay_out_under_strategies_a_contest_and_a_
     }
     assert_eq!(ignore_list(&course), entries);
 
-    let under = ["Default", "DXCC all", "the contest"];
+    let under = ["Default", "New DXCC on Band and Mode", "the contest"];
     for (selection, worked) in under.into_iter().zip(WORKED) {
         if selection == "the contest" {
             let mut contest = contest_on("20m");
@@ -155,9 +157,12 @@ fn a_country_a_callsign_and_a_pattern_stay_out_under_strategies_a_contest_and_a_
     changes_ignore_list(&course, COUNTRY, false);
     assert_eq!(ignore_list(&course), [CALLSIGN_CALLS.callsign, PATTERN]);
     let rows = ranking_of(&course, &on_the_band);
-    for (signal, _) in &of_the_country {
-        let (content, rank, why) = row_of(&rows, signal);
-        assert!(rank.is_some(), "{content} is ranked again: {why:?}");
+    for ((signal, _), its) in of_the_country
+        .iter()
+        .zip([RankingClass::CallsUs, RankingClass::CallsCQ])
+    {
+        let (content, class, why) = row_of(&rows, signal);
+        assert_eq!(*class, Some(its), "{content} may be called again: {why:?}");
     }
     are_ignored(&rows, &of_the_others, "the country taken off");
     // With Auto off nobody is called; once it is on, he still waits and is answered.

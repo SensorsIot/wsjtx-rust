@@ -47,7 +47,7 @@ fn with_rows(window: Window) -> Page {
         .zip(ROWS)
         .map(|(number, content)| {
             let mut message = ranked(number, content, T0);
-            message.rank = Some(number);
+            message.rank = Some(number - 1);
             if content == SENT_BEFORE {
                 message.grid_square = Some("JN38".into());
             }

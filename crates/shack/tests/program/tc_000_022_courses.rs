@@ -12,7 +12,9 @@ use crate::common::course::{Course, Other};
 use crate::common::program::{taken, RadioSetup, Start, TestProgram};
 use crate::common::{wait_until, TestClock, TestFolder, T0};
 use crate::tc_039_062_courses::{started, works, works_caller};
-use crate::tc_039_063_courses::{finishes, our_call, started_without_germany, TOP, UNRANKED};
+use crate::tc_039_063_courses::{
+    finishes, our_call, started_with_worked_before, TOP, WORKED_BEFORE,
+};
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
@@ -127,8 +129,8 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
     const ANSWERS: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
-    let chosen_cq = UNRANKED.cq("");
+    let mut course = started_with_worked_before(&folder);
+    let chosen_cq = WORKED_BEFORE.cq("");
     course.sets_auto(true);
     course.hears_all(&[TOP.cq(""), chosen_cq.clone()]);
     let report = course.report_for(&TOP.cq("").text);
@@ -139,10 +141,10 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
     let before_the_click = course.program.clock.now();
     course.double_clicks(&chosen_cq.text);
     let after_the_click = course.program.clock.now();
-    works(&mut course, &UNRANKED, &[]);
+    works(&mut course, &WORKED_BEFORE, &[]);
     course.sets_auto(false);
 
-    let his_73 = UNRANKED.says("73");
+    let his_73 = WORKED_BEFORE.says("73");
     course.hears_all(std::slice::from_ref(&his_73));
     let answer = course.double_click_answer(&his_73.text);
     assert!(!taken(&answer), "a 73 gets no answer: {answer:?}");
@@ -200,7 +202,7 @@ fn the_journal_tells_autos_calls_the_double_clicks_and_the_emergency_halt_in_ord
         "A",
         &[
             &["Auto calls DK5AB", "chosen by the operator"],
-            &["sent", &our_call(&UNRANKED)],
+            &["sent", &our_call(&WORKED_BEFORE)],
             &[
                 "QSO with DK5AB ended",
                 "completed",

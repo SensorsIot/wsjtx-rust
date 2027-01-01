@@ -5,176 +5,302 @@ mod common;
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::settings::{
-    CountryFile, QSOValueCriterion, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    CountryFile, OperatingMode, QSOValueCriterion, WindowKind, WorkedSince,
 };
 use wsjt_rust_ranking::shack_log::ShackLogRecord;
-use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
+use wsjt_rust_ranking::{RankedMessage, RankingClass, StationAttribute};
 
-fn base() -> Setup {
-    let mut setup = Setup::default();
-    setup.keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc];
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::ThisBand);
-    setup.keys.worked_before_basis = Some(WorkedBeforeBasis::NotConfirmed);
-    setup.records = vec![
-        rec("JA2ABC", Some("40m"), "20250101", "120000")
-            .grid("PM95")
-            .confirmed(),
-        rec("JA4GHI", Some("20m"), "20250102", "120000").grid("PM97"),
-    ];
-    setup
-}
-
-fn rank(setup: Setup, message: wsjt_rust_ranking::band_picture::DecodedMessage) -> RankedMessage {
+/// The one message ranked in a period of its own.
+fn rank(setup: Setup, message: DecodedMessage) -> RankedMessage {
     let mut bench = Bench::start(setup);
     let content = message.content.clone();
     let list = bench.period(vec![message]);
     ranked(&list, &content).clone()
 }
 
-fn assert_not_worked_before(r: &RankedMessage) {
-    assert_eq!(r.rank, Some(0), "{r:#?}");
-    assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));
-}
-
-fn assert_worked_before(r: &RankedMessage) {
-    assert_eq!(r.rank, None, "{r:#?}");
-    assert_eq!(r.why.as_deref(), Some(WhyText::NOT_NEW), "{r:#?}");
-}
-
-fn with_thing(thing: WorkedBeforeThing) -> Setup {
-    let mut setup = base();
-    setup.keys.worked_before_thing = vec![thing];
+/// The test strategy with these criteria, after these QSOs.
+fn by(order: &[QSOValueCriterion], records: &[ShackLogRecord]) -> Setup {
+    let mut setup = Setup {
+        records: records.to_vec(),
+        ..Setup::default()
+    };
+    setup.keys.order = order.to_vec();
     setup
 }
 
-// A country still awaiting confirmation must remain a choice for an operator seeking
-// confirmation.
-// Proves: TC-042-001
-#[test]
-fn dxcc_entity_worked_on_the_band_but_not_confirmed_is_not_worked_before() {
-    assert_not_worked_before(&rank(base(), cq("JA3DEF", Some("PM96"))));
+/// The CQ of JA3DEF from PM96, which every test but the last ones judges.
+fn japan() -> DecodedMessage {
+    cq("JA3DEF", Some("PM96"))
 }
 
-// An operator seeking an unworked country must not be offered one already worked without
-// confirmation.
-// Proves: TC-042-001
-#[test]
-fn by_the_basis_not_worked_a_worked_dxcc_entity_is_worked_before() {
-    let mut setup = base();
-    setup.keys.worked_before_basis = Some(WorkedBeforeBasis::NotWorked);
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+/// The class and the reason of this CQ.
+fn judged(setup: Setup, message: DecodedMessage) -> (RankingClass, String) {
+    let r = rank(setup, message);
+    let class = r.ranking_class.expect("a class");
+    (class, r.why.expect("a reason"))
 }
 
-// A confirmation on another band must count toward an award that accepts any band.
-// Proves: TC-042-001
-#[test]
-fn in_scope_ever_a_confirmed_qso_on_another_band_counts() {
-    let mut setup = base();
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::Ever);
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+/// A record of a QSO on this band and in this mode.
+fn worked_here(callsign: &str) -> ShackLogRecord {
+    rec(callsign, Some("20m"), "20250103", "120000")
 }
 
-// An FT4 confirmation must leave a country available to an operator seeking it in FT8.
-// Proves: TC-042-001
-#[test]
-fn in_scope_band_operating_mode_only_that_band_in_that_mode_counts() {
-    let mut setup = base();
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
-    assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
-
-    // A confirmed QSO on this band in FT4 does not count in FT8.
-    let mut setup = base();
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
-    setup.records.push(
-        rec("JA5XYZ", Some("20m"), "20250103", "120000")
-            .ft4()
-            .confirmed(),
-    );
-    assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn worked_on_40m(callsign: &str) -> ShackLogRecord {
+    rec(callsign, Some("40m"), "20250103", "120000")
 }
 
-// A confirmation for another station in the same country must leave the requested callsign
-// available.
+const NEW_DXCC_ON_BAND_AND_MODE: [QSOValueCriterion; 2] = [
+    QSOValueCriterion::NotWorkedBeforeDXCCEntity,
+    QSOValueCriterion::NotWorkedBeforeDXCCEntityBand,
+];
+
+// Who hunts countries must be called to each one still missing here, not in vain to one he has worked
+// and not confirmed, and see at a glance which are done: these alone are grey.
 // Proves: TC-042-001
 #[test]
-fn callsign_key_is_the_stations_own_callsign() {
-    let setup = with_thing(WorkedBeforeThing::CallsignKey);
-    assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
-
-    let mut setup = with_thing(WorkedBeforeThing::CallsignKey);
-    setup.records.push(
-        rec("JA3DEF", Some("20m"), "20250103", "120000")
-            .ft4()
-            .confirmed(),
-    );
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn a_new_callsign_is_judged_by_its_country_new_worked_or_confirmed_here() {
+    use RankingClass::*;
+    for (records, class, course) in [
+        (vec![], CallsCQ, "its country never worked"),
+        (
+            vec![worked_on_40m("JA2ABC").confirmed()],
+            CallsCQ,
+            "its country worked on another band alone",
+        ),
+        (
+            vec![worked_here("JA2ABC").ft4().confirmed()],
+            CallsCQ,
+            "its country worked here in the other mode alone",
+        ),
+        (
+            vec![worked_here("JA2ABC")],
+            WorkedBefore,
+            "its country worked here and not confirmed",
+        ),
+        (
+            vec![worked_on_40m("JA2ABC").confirmed(), worked_here("JA4GHI")],
+            WorkedBefore,
+            "confirmed on another band alone, and worked here",
+        ),
+        (
+            vec![worked_here("JA2ABC").confirmed()],
+            Confirmed,
+            "its country confirmed here",
+        ),
+    ] {
+        let r = rank(by(&NEW_DXCC_ON_BAND_AND_MODE, &records), japan());
+        assert_eq!(r.ranking_class, Some(class), "{course}");
+        assert_eq!(r.grey, class == Confirmed, "{course}: grey");
+        assert_eq!(r.highlight.is_some(), class == CallsCQ, "{course}: colour");
+        let why = r.why.unwrap_or_default();
+        let says = match class {
+            WorkedBefore => "worked before: ",
+            Confirmed => "confirmed: ",
+            _ => "new ",
+        };
+        assert!(why.starts_with(says) && why.contains("DXCC"), "{why}");
+    }
 }
 
-// A confirmed subsquare must prevent the operator from chasing its four-character square again.
+// A strategy of the operator's own without a criterion for something new must not call a station twice
+// on a band, and must call it on the next one.
 // Proves: TC-042-001
 #[test]
-fn grid_key_is_the_first_four_characters_of_the_messages_grid_locator() {
-    let setup = with_thing(WorkedBeforeThing::GridKey);
-    assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
-
-    let mut setup = with_thing(WorkedBeforeThing::GridKey);
-    setup.records.push(
-        rec("W1AW", Some("20m"), "20250103", "120000")
-            .grid("PM96aa")
-            .confirmed(),
-    );
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn without_a_criterion_for_something_new_the_callsign_on_this_band_and_in_this_mode_counts() {
+    use RankingClass::*;
+    for (record, class) in [
+        (worked_here("JA3DEF"), WorkedBefore),
+        (worked_here("JA3DEF").confirmed(), Confirmed),
+        (worked_on_40m("JA3DEF").confirmed(), CallsCQ),
+        (worked_here("JA3DEF").ft4().confirmed(), CallsCQ),
+        (worked_here("JA2ABC").confirmed(), CallsCQ),
+    ] {
+        let setup = by(&[QSOValueCriterion::Snr], std::slice::from_ref(&record));
+        let (judged, why) = judged(setup, japan());
+        assert_eq!(judged, class, "{why}; after {record:?}");
+    }
 }
 
-// A different callsign with the same confirmed prefix brings no new prefix to the operator.
+// With two criteria for something new a station that brings one of them is still worth the call: judged
+// by one alone it would be passed over unseen, or called for nothing.
 // Proves: TC-042-001
 #[test]
-fn prefix_key_is_the_prefix_of_the_stations_callsign() {
-    let setup = with_thing(WorkedBeforeThing::Prefix);
-    assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
-
-    let mut setup = with_thing(WorkedBeforeThing::Prefix);
-    setup
-        .records
-        .push(rec("JA3XYZ", Some("20m"), "20250103", "120000").confirmed());
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn a_station_is_worked_only_when_no_criterion_finds_it_new_and_confirmed_only_by_all() {
+    use QSOValueCriterion::{NotWorkedBeforeCallsign, NotWorkedBeforeGrid};
+    use RankingClass::*;
+    let here = |grid| worked_here("JA3DEF").grid(grid);
+    for (records, class) in [
+        (vec![here("PM95")], CallsCQ),
+        (vec![worked_here("JA2ABC").grid("PM96")], CallsCQ),
+        (vec![here("PM96")], WorkedBefore),
+        (
+            vec![here("PM95").confirmed(), worked_here("JA2ABC").grid("PM96")],
+            WorkedBefore,
+        ),
+        (
+            vec![
+                here("PM95").confirmed(),
+                worked_here("JA2ABC").grid("PM96").confirmed(),
+            ],
+            Confirmed,
+        ),
+    ] {
+        let setup = by(&[NotWorkedBeforeCallsign, NotWorkedBeforeGrid], &records);
+        let (judged, why) = judged(setup, japan());
+        assert_eq!(judged, class, "{why}; after {records:#?}");
+    }
 }
 
-// An unknown country must not be offered as a new country.
+// What is confirmed with one station is confirmed for every other that brings the same; and what only
+// resembles it is still missing. Else the operator chases what he has, or misses an award.
 // Proves: TC-042-001
 #[test]
-fn no_dxcc_entity_claims_not_worked_before_of_no_dxcc_key() {
-    let mut setup = base();
-    setup.country_file = country_file_without("Japan");
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn what_another_station_brought_is_confirmed_for_each_key_by_what_it_compares() {
+    use QSOValueCriterion::*;
+    use RankingClass::{CallsCQ, Confirmed};
+    let confirmed = |callsign, grid| worked_here(callsign).grid(grid).confirmed();
+    // Korea: continent and CQ zone as Japan, another ITU zone.
+    for (criterion, record, class) in [
+        (
+            NotWorkedBeforeCallsign,
+            confirmed("JA2DEF", "PM96"),
+            CallsCQ,
+        ),
+        (NotWorkedBeforeGrid, confirmed("W1AW", "PM96aa"), Confirmed),
+        (NotWorkedBeforeGrid, confirmed("JA3ABC", "PM95"), CallsCQ),
+        (
+            NotWorkedBeforeGridField,
+            confirmed("W1AW", "PM01"),
+            Confirmed,
+        ),
+        (
+            NotWorkedBeforePrefix,
+            confirmed("JA3XYZ", "PM95"),
+            Confirmed,
+        ),
+        (NotWorkedBeforePrefix, confirmed("JA2XYZ", "PM96"), CallsCQ),
+        (
+            NotWorkedBeforeContinent,
+            confirmed("HL1ABC", "PM37"),
+            Confirmed,
+        ),
+        (
+            NotWorkedBeforeCQZone,
+            confirmed("HL1ABC", "PM37"),
+            Confirmed,
+        ),
+        (NotWorkedBeforeItuZone, confirmed("HL1ABC", "PM37"), CallsCQ),
+        (
+            NotWorkedBeforeDXCCEntity,
+            confirmed("HL1ABC", "PM37"),
+            CallsCQ,
+        ),
+    ] {
+        let setup = by(&[criterion], std::slice::from_ref(&record));
+        let (judged, why) = judged(setup, japan());
+        assert_eq!(judged, class, "{criterion:?} after {}: {why}", record.call);
+    }
 }
 
-// An unknown band gives the operator no evidence that a country is new on this band.
+// What is not known of a station is no reason to call it, and none to call it done either: the
+// operator must read that it is unknown, or he believes he has worked it.
 // Proves: TC-042-001
 #[test]
-fn unknown_band_claims_nothing_in_scope_this_band() {
-    let mut setup = base();
-    setup.band = None;
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn what_is_unknown_is_neither_new_nor_confirmed_and_the_reason_says_so() {
+    use QSOValueCriterion::*;
+    let confirmed = [worked_here("JA2ABC").grid("PM96").confirmed()];
+    let mut no_country = by(&[NotWorkedBeforeDXCCEntity], &confirmed);
+    no_country.country_file = country_file_without("Japan");
+    let mut no_band = by(&[NotWorkedBeforeDXCCEntityBand], &confirmed);
+    no_band.band = None;
+    let no_grid = by(&[NotWorkedBeforeGrid], &confirmed);
+    let logged_without = [worked_on_40m("JA3DEF").confirmed()];
+    for (setup, message, unknown) in [
+        (no_country, japan(), "DXCC unknown"),
+        (no_band, japan(), "band unknown"),
+        (no_grid, cq("JA3DEF", None), "grid unknown"),
+        (
+            by(&[NotWorkedBeforeGrid], &logged_without),
+            japan(),
+            "grid unknown",
+        ),
+        (
+            by(&[NotWorkedBeforeUSState], &[]),
+            cq("K1ABC", Some("FN42")),
+            "US state unknown",
+        ),
+    ] {
+        let expected = (RankingClass::WorkedBefore, unknown.to_string());
+        assert_eq!(judged(setup, message), expected);
+    }
+
+    // Confirmed in one thing, unknown in the other: still not done.
+    let order = [NotWorkedBeforeDXCCEntity, NotWorkedBeforeGrid];
+    let (class, why) = judged(by(&order, &confirmed), cq("JA3DEF", None));
+    assert_eq!(class, RankingClass::WorkedBefore, "{why}");
+    assert!(why.contains("grid unknown"), "{why}");
 }
 
-// A station sending no grid locator must not be offered as a new square.
+// Who begins anew at a date, or in a contest at its start, needs every station again: a QSO from before
+// must leave none out. And one from then on must, or he is called twice.
 // Proves: TC-042-001
 #[test]
-fn message_without_grid_claims_no_grid_key() {
-    let setup = with_thing(WorkedBeforeThing::GridKey);
-    assert_worked_before(&rank(setup, cq("JA3DEF", None)));
+fn only_a_qso_since_worked_since_or_since_the_contest_was_selected_counts() {
+    use RankingClass::*;
+    let on = |date| vec![rec("JA3DEF", Some("20m"), date, "120000").confirmed()];
+    for order in [vec![], NEW_DXCC_ON_BAND_AND_MODE.to_vec()] {
+        for (date, class) in [("20260630", CallsCQ), ("20260701", Confirmed)] {
+            let mut setup = by(&order, &on(date));
+            setup.keys.worked_since = Some(WorkedSince {
+                kind: WindowKind::FromTo,
+                first_date: Some("2026-07-01".into()),
+                last_date: None,
+            });
+            let (judged, why) = judged(setup, japan());
+            assert_eq!(judged, class, "{order:?}, worked {date}: {why}");
+        }
+    }
+
+    for (time, class) in [("105959", CallsCQ), ("110000", Confirmed)] {
+        let mut record = rec("JA3DEF", Some("20m"), T0_DATE, time).grid("PM96");
+        record.contest_id = Some(CONTEST_ADIF_ID.into());
+        let setup = Setup {
+            contest: Some(contest(&["20m"])),
+            records: vec![record],
+            ..Setup::default()
+        };
+        let (judged, why) = judged(setup, japan());
+        assert_eq!(judged, class, "in the contest, worked at {time}: {why}");
+    }
 }
 
-// A missing locator in the log makes a claim of a new square for that callsign unsafe.
+// A grid field counts once on a band in a contest, in whichever mode: sorted as new again in FT4, it
+// costs the operator a QSO that would have brought him a multiplier.
 // Proves: TC-042-001
 #[test]
-fn record_with_the_station_without_grid_claims_no_grid_key() {
-    let mut setup = with_thing(WorkedBeforeThing::GridKey);
-    setup
-        .records
-        .push(rec("JA3DEF", Some("40m"), "20250103", "120000"));
-    assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
+fn in_a_contest_a_grid_field_worked_on_this_band_in_ft8_is_not_new_in_ft4() {
+    let mut selected = contest(&["20m"]);
+    selected.ranking_keys.order = vec![QSOValueCriterion::NotWorkedBeforeGridFieldBand];
+    let mut worked = rec("JA2ABC", Some("20m"), T0_DATE, "113000").grid("PM95");
+    worked.contest_id = Some(CONTEST_ADIF_ID.into());
+    let mut bench = Bench::start(Setup {
+        contest: Some(selected),
+        records: vec![worked],
+        ..Setup::default()
+    });
+    bench.station(StationAttribute::OperatingMode, |s| {
+        s.mode = OperatingMode::Ft4
+    });
+    let list = bench.period(vec![japan(), cq("K1ABC", Some("FN42"))]);
+    assert_eq!(cqs(&list), ["CQ K1ABC FN42", "CQ JA3DEF PM96"]);
+    let brings_one = |content| {
+        ranked(&list, content)
+            .contest_result
+            .unwrap()
+            .new_multiplier
+    };
+    assert!(brings_one("CQ K1ABC FN42"));
+    assert!(!brings_one("CQ JA3DEF PM96"));
 }
 
 /// The CQs of these messages in the order this criterion gives them, after the QSOs of the records.
@@ -184,19 +310,10 @@ fn by_criterion(
     records: &[ShackLogRecord],
     messages: Vec<DecodedMessage>,
 ) -> Vec<String> {
-    let mut setup = Setup::default();
-    setup.keys.skip_worked = Some(false);
-    setup.keys.worked_before_thing.clear();
-    setup.keys.order = vec![criterion];
+    let mut setup = by(&[criterion], records);
     setup.country_file = country_file;
-    setup.records = records.to_vec();
     let list = Bench::start(setup).period(messages);
     cqs(&list).into_iter().map(String::from).collect()
-}
-
-/// A record of a QSO on this band and in this mode.
-fn worked_here(callsign: &str) -> ShackLogRecord {
-    rec(callsign, Some("20m"), "20250103", "120000")
 }
 
 // A station of which the state, the grid locator or the country is not known must not go before the
@@ -313,28 +430,5 @@ fn a_qso_without_a_state_counts_for_the_one_known_of_the_callsign_and_wa_of_aust
             ["CQ K7CCC", "CQ K5BBB", "CQ K1AAA", "CQ K1CCC"],
             "{criterion:?}: Washington alone is new"
         );
-    }
-}
-
-// The operator must still be offered a new ITU zone when the continent and CQ zone are already
-// confirmed.
-// Proves: TC-042-001
-#[test]
-fn zone_and_continent_keys_come_from_the_dxcc_entity() {
-    // Korea: continent AS and CQ zone 25 as Japan, ITU zone 44 where Japan has 45.
-    let rows = [
-        (WorkedBeforeThing::Continent, true),
-        (WorkedBeforeThing::CqZone, true),
-        (WorkedBeforeThing::ItuZone, false),
-    ];
-    for (thing, worked) in rows {
-        let mut setup = with_thing(thing);
-        setup.records = vec![rec("HL1ABC", Some("20m"), "20250103", "120000").confirmed()];
-        let r = rank(setup, cq("JA3DEF", Some("PM96")));
-        if worked {
-            assert_worked_before(&r);
-        } else {
-            assert_not_worked_before(&r);
-        }
     }
 }

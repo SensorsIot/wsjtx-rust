@@ -5,28 +5,42 @@ use wsjt_rust_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
 
-// Auto must follow the displayed order even when a station further down calls us.
+// Auto must work the station the operator sees in the top line, whether it calls us, calls CQ or is
+// about to be free, and not the next one in the list.
 // Proves: TC-039-004
 #[test]
-fn the_first_station_of_the_list_is_called_once_whatever_its_kind() {
-    let mut b = Bench::new(keys());
-    let calls = heard(standard(OWN, OTHER, "FN42"));
-    b.list(vec![cq(HIS), calls]);
-    assert_eq!(b.asked(), [called(HIS)], "not the one that calls");
-    assert_eq!(b.other().as_deref(), Some(HIS));
-    b.list(vec![cq(OTHER)]);
-    assert_eq!(b.asked(), [], "a QSO is in progress");
+fn the_station_in_the_top_line_is_called_once_if_it_calls_us_calls_cq_or_ends_its_qso() {
+    let ends = heard(standard(THIRD, HIS, "RR73")).of_class(RankingClass::Finishing);
+    for top in [to_me("FN42"), cq(HIS), ends] {
+        let text = top.message.content.clone();
+        let mut b = Bench::new(keys());
+        b.list(vec![top, cq(OTHER)]);
+        assert_eq!(b.asked(), [Asked::Call(text.clone())]);
+        assert_eq!(b.other().as_deref(), Some(HIS), "{text}");
+        b.list(vec![cq(OTHER)]);
+        assert_eq!(b.asked(), [], "a QSO is in progress: {text}");
+    }
 }
 
-// Without a rank Auto must leave the band quiet when idle CQ is off.
+// With nobody to call, Auto must call CQ where the operator wants that and else leave the band quiet;
+// it must never call one who waits, was worked, is not suitable or is ignored, though he tops the list.
 // Proves: TC-039-004
 #[test]
-fn a_list_without_a_rank_calls_nobody() {
-    let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS).unranked(), cq(OTHER).unranked()]);
-    b.list(vec![]);
-    assert_eq!(b.asked(), []);
-    assert_eq!(b.auto.wait_reason(), None);
+fn with_nobody_of_the_first_three_classes_auto_calls_cq_if_set_and_else_nobody() {
+    use RankingClass::{Confirmed, Ignored, NotSuitable, Wait, WorkedBefore};
+    for class in [Wait, WorkedBefore, Confirmed, NotSuitable, Ignored] {
+        let listed = || vec![cq(HIS).of_class(class), cq(OTHER).of_class(class)];
+        let mut quiet = Bench::new(keys());
+        let mut calls_cq = Bench::new(cq_keys());
+        for _ in 0..cq_keys().cq_wait_periods {
+            assert_eq!(calls_cq.asked(), [], "the wait before a CQ: {class:?}");
+            quiet.list(listed());
+            calls_cq.list(listed());
+        }
+        assert_eq!(quiet.asked(), [], "{class:?}");
+        assert_eq!(quiet.auto.wait_reason(), None);
+        assert_eq!(calls_cq.asked(), [Asked::StartCq], "{class:?}");
+    }
 }
 
 // A refused call must cost only this opportunity and never send a call to the second station.
@@ -83,7 +97,7 @@ fn an_incomplete_list_decides_nothing() {
 #[test]
 fn a_list_given_again_at_no_end_of_a_qso_starts_nothing() {
     let mut b = Bench::new(keys());
-    b.list(vec![cq(HIS).unranked(), cq(OTHER).unranked()]);
+    b.list(vec![cq(HIS).not_called(), cq(OTHER).not_called()]);
     b.list_again(vec![cq(OTHER), cq(HIS)]);
     assert_eq!(b.asked(), []);
     b.list(vec![cq(HIS)]);
@@ -121,7 +135,7 @@ fn after_a_completion_after_its_list_the_top_line_of_that_list_given_again_is_ca
     b.round_as(vec![to_me("RR73"), cq(OTHER), cq(THIRD)], list_first);
     assert_eq!(b.ends(), [true]);
     assert_eq!(b.asked(), [], "the list as it was is taken no more");
-    b.list_again(vec![cq(THIRD), cq(OTHER), to_me("RR73").unranked()]);
+    b.list_again(vec![cq(THIRD), cq(OTHER), to_me("RR73").not_called()]);
     assert_eq!(b.asked(), [called(THIRD)]);
 }
 
@@ -134,7 +148,7 @@ fn after_a_completion_by_an_own_transmission_the_next_list_picks() {
     b.asked();
     b.transmit();
     assert_eq!(b.ends(), [true]);
-    b.list_again(vec![cq(OTHER), to_me("R-12").unranked()]);
+    b.list_again(vec![cq(OTHER), to_me("R-12").not_called()]);
     assert_eq!(b.asked(), [], "no list brings this completion");
     b.list(vec![cq(THIRD)]);
     assert_eq!(b.asked(), [called(THIRD)]);
@@ -149,7 +163,7 @@ fn after_an_end_by_the_operator_auto_stays_on_and_takes_the_next_list() {
     assert_eq!(b.asked(), [called(HIS)]);
     b.operator_halts();
     assert_eq!(b.ends(), [false]);
-    b.list_again(vec![cq(OTHER), cq(HIS).unranked()]);
+    b.list_again(vec![cq(OTHER), cq(HIS).not_called()]);
     assert_eq!(b.asked(), []);
     b.list(vec![cq(OTHER)]);
     assert_eq!(b.asked(), [called(OTHER)]);

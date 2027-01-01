@@ -24,7 +24,7 @@ fn a_move_for_an_unanswered_call_then_interference_after_progress() {
     assert!((moved - TX).abs() >= FT8_SIGNAL_HZ);
     assert_eq!(b.asked(), [Asked::TxOffset(moved as f64)]);
 
-    let mut overlap = cq(OTHER).unranked();
+    let mut overlap = cq(OTHER).not_called();
     overlap.message.frequency_hz = moved as f64;
     b.round(vec![to_me("-12"), overlap.clone()]);
     assert_eq!(b.asked(), [], "our last message got through");

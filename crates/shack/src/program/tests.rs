@@ -34,7 +34,7 @@ use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::HighlightClass;
 use wsjt_rust_ranking::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, NotWorkedBeforeFlag,
-    OperatorAlertEntry, RankedList, RankedMessage, RankingResultKind, RetryPause,
+    OperatorAlertEntry, RankedList, RankedMessage, RankingClass, RankingResultKind, RetryPause,
 };
 use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlot, FreeSlotStatus, LevelMark, SpectrumRow};
 use wsjt_rust_settings::{
@@ -1056,6 +1056,11 @@ impl Station {
         RankedMessage {
             decoded_message: heard.message.clone(),
             dxpedition_addressee,
+            ranking_class: Some(if grey {
+                RankingClass::Confirmed
+            } else {
+                RankingClass::CallsCQ
+            }),
             rank: None,
             result_kind: None,
             grey,
@@ -1184,16 +1189,16 @@ impl Station {
             let second = ranked.dxpedition_addressee == Some(DXpeditionAddressee::SecondCallsign);
             (ranked.grey, number * 7 % 5, second != (number % 2 == 0))
         });
-        for (rank, ranked) in (1..).zip(&mut ranked_messages) {
+        for (rank, ranked) in (0..).zip(&mut ranked_messages) {
+            ranked.rank = Some(rank);
             if ranked.grey {
                 continue;
             }
-            ranked.rank = Some(rank);
             ranked.result_kind = Some(RankingResultKind::Candidate);
             ranked.why = Some(format!("new grid, {rank}"));
             ranked.contest_result = tally.map(|_| ContestRankingResult {
                 duplicate_qso: false,
-                new_multiplier: rank == 1,
+                new_multiplier: rank == 0,
                 points: Some(1),
             });
         }

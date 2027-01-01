@@ -55,7 +55,7 @@ use wsjt_rust_radiocontroller::{
     SerialPortsUnreadable, SetAttenuator, Sideband,
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::RankedMessage;
+use wsjt_rust_ranking::{RankedMessage, RankingClass};
 use wsjt_rust_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, OperatingSystemDecoderPace};
 use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointsReading, BandLevel, CabrilloHeader,
@@ -3035,6 +3035,11 @@ pub fn kept_settings(directory: &Path) -> Option<KeptShackSettings> {
 
 /// Puts the settings into the directory before a start, as the product keeps them.
 pub fn put_settings(directory: &Path, kept: KeptShackSettings) {
+    put_parts(directory, vec![KeptPart::ShackSettings(Box::new(kept))]);
+}
+
+/// The same with these parts of the settings.
+pub fn put_parts(directory: &Path, parts: Vec<KeptPart>) {
     std::fs::create_dir_all(directory).expect("the directory of the settings");
     let (ends, done) = mpsc::channel();
     let mut files = FileStorage::new(directory.to_owned(), ends);
@@ -3042,7 +3047,7 @@ pub fn put_settings(directory: &Path, kept: KeptShackSettings) {
         directory: None,
         set_aside: Vec::new(),
         removed: Vec::new(),
-        parts: vec![KeptPart::ShackSettings(Box::new(kept))],
+        parts,
     };
     files.keep(KeepingId(1), step);
     let (_, outcome) = receive(&done, HANGS).expect("the keeping's end");
@@ -4193,8 +4198,19 @@ impl TestProgram {
         })
     }
 
-    /// Whether the last list of a period that names this message gives it a rank.
-    pub fn is_ranked(&self, letter: StationLetter, content: &str) -> bool {
+    /// The class and the grey of this message in its last ranking.
+    pub fn class_of(
+        &self,
+        letter: StationLetter,
+        content: &str,
+    ) -> Option<(Option<RankingClass>, bool)> {
+        let ranked = self.ranking_of(letter, content)?;
+        Some((ranked.ranking_class, ranked.grey))
+    }
+
+    /// Whether Auto may call the sender of this message by itself, by the class it has in the last
+    /// list of a period that names it.
+    pub fn may_be_called(&self, letter: StationLetter, content: &str) -> bool {
         let shown = self.seen();
         let ranked = shown.iter().rev().find_map(|change| match &**change {
             UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
@@ -4206,7 +4222,8 @@ impl TestProgram {
             },
             _ => None,
         });
-        ranked.is_some_and(|ranked| ranked.rank.is_some())
+        let class = ranked.and_then(|ranked| ranked.ranking_class);
+        class.is_some_and(RankingClass::may_be_called)
     }
 
     /// Whether the station has shown the list of the period that starts then.

@@ -9,7 +9,7 @@ mod common;
 
 use common::*;
 use wsjt_rust_ranking::settings::DuplicateQSORule;
-use wsjt_rust_ranking::{RankedMessage, RankingResultKind, WhyText};
+use wsjt_rust_ranking::{RankedMessage, RankingClass, WhyText};
 
 const GRID: &str = "PM96";
 
@@ -29,27 +29,26 @@ fn cq_alone(setup: Setup, callsign: &str) -> RankedMessage {
     ranked(&list, &content).clone()
 }
 
-/// The CQ of JA3DEF is a candidate, and that of JA3DEF/R has the same rank, kind, why and contest
-/// facts. Returns the one of JA3DEF.
+/// The CQ of JA3DEF can be called, and that of JA3DEF/R has the same class, rank, kind, why and
+/// contest facts. Returns the one of JA3DEF.
 fn assert_rover_ranked_like_plain(setup: Setup) -> RankedMessage {
     let plain = cq_alone(setup.clone(), "JA3DEF");
     assert_eq!(
-        plain.rank,
-        Some(0),
-        "{ROVER_LOST}; JA3DEF is ranked: {plain:#?}"
-    );
-    assert_eq!(
-        plain.result_kind,
-        Some(RankingResultKind::Candidate),
-        "{ROVER_LOST}; JA3DEF is a candidate: {plain:#?}"
+        plain.ranking_class,
+        Some(RankingClass::CallsCQ),
+        "{ROVER_LOST}; JA3DEF can be called: {plain:#?}"
     );
 
     let rover = cq_alone(setup, "JA3DEF/R");
-    let judged = |r: &RankedMessage| (r.rank, r.result_kind, r.why.clone(), r.contest_result);
+    let judged = |r: &RankedMessage| {
+        let place = (r.ranking_class, r.rank, r.result_kind);
+        (place, r.why.clone(), r.contest_result)
+    };
     assert_eq!(
         judged(&rover),
         judged(&plain),
-        "{ROVER_LOST}; rank, kind, why and contest facts of JA3DEF/R (left) and of JA3DEF (right)"
+        "{ROVER_LOST}; class, rank, kind, why and contest facts of JA3DEF/R (left) and of JA3DEF \
+         (right)"
     );
     plain
 }
@@ -89,10 +88,14 @@ fn under_a_contest_a_cq_of_a_callsign_ending_in_r_is_ranked_like_the_one_without
 #[test]
 fn under_a_strategy_a_cq_of_a_callsign_without_a_digit_is_held_by_the_callsign_guard() {
     let r = cq_alone(Setup::default(), "JADEF");
-    assert_eq!(r.rank, None, "{NO_DIGIT_CALLED}; {r:#?}");
+    assert_eq!(
+        r.ranking_class,
+        Some(RankingClass::Ignored),
+        "{NO_DIGIT_CALLED}; {r:#?}"
+    );
     assert_eq!(
         r.why.as_deref(),
-        Some(WhyText::CALLSIGN_GUARD),
+        Some(WhyText::CANNOT_BE_CALLED),
         "{NO_DIGIT_CALLED}; {r:#?}"
     );
 }

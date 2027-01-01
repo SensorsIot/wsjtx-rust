@@ -5,28 +5,34 @@
 
 use wsjt_rust_qso::StartRefusal;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode, OperatingMode};
+use wsjt_rust_settings::{LeaveMode, OperatingMode};
 
 use crate::common::course::{Course, Other};
-use crate::common::program::{period_ms, taken};
+use crate::common::program::{period_ms, taken, CALLSIGN};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
+use crate::tc_000_020_courses::{count, imported, qso};
 use crate::tc_039_062_courses::{given_up, started, with, works, works_caller};
 
-/// Of an excluded DXCCEntity, so that Auto calls him only where the operator chose him.
-pub const UNRANKED: Other = Other::new("DK5AB", "JO62", 2300.0);
+/// Worked before, so that Auto calls him only where the operator chose him.
+pub const WORKED_BEFORE: Other = Other::new("DK5AB", "JO62", 2300.0);
+/// Worked before too.
+const WORKED_BEFORE_TOO: Other = Other::new("DL1XYZ", "JN58", 2000.0);
 pub const TOP: Other = Other::new("N5KO", "EM12", 1700.0);
 
-/// The program with Germany excluded in the operating strategy selected.
-pub fn started_without_germany(folder: &TestFolder) -> Course {
-    let course = started(folder);
-    course.program.strategy_changed(A, |strategy| {
-        let germany = DXCCEntityEntry {
-            kind: DXCCEntityEntryKind::DxccEntity,
-            value: "Fed. Rep. of Germany".into(),
-        };
-        strategy.ranking_keys.dxcc_entities.excluded.push(germany);
-    });
+/// The program with both in its log, and another one behind them: who is logged last gives no record
+/// when he is worked again.
+#[track_caller]
+pub fn started_with_worked_before(folder: &TestFolder) -> Course {
+    let mut course = started(folder);
+    let calls = [
+        (WORKED_BEFORE.callsign, "120000"),
+        (WORKED_BEFORE_TOO.callsign, "120100"),
+        ("PY2XYZ", "120200"),
+    ];
+    let log = calls.map(|(call, time_on)| qso(OperatingMode::Ft4, CALLSIGN, call, time_on));
+    let added = imported(&mut course, &format!("<eoh>\n{}", log.concat()));
+    assert_eq!(added, [count(CALLSIGN, 3, 0)], "inconclusive: the log");
     course
 }
 
@@ -49,12 +55,12 @@ pub fn finishes(course: &mut Course, other: &Other, our_report: &str, also: &[Si
 /// operator's choice is lost.
 // Proves: TC-039-063
 #[test]
-fn a_station_in_its_retry_pause_and_one_without_a_rank_are_called_at_once_and_then_the_top_line() {
+fn a_station_in_its_retry_pause_and_one_worked_before_are_called_at_once_and_then_the_top_line() {
     const PAUSED: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const TOP_LATER: Other = Other::new("K6ABC", "CM87", 700.0);
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.program.strategy_changed(A, |strategy| {
         assert_eq!(strategy.auto_keys.leave_mode, LeaveMode::Calls);
         strategy.auto_keys.leave_calls = Some(1);
@@ -66,11 +72,11 @@ fn a_station_in_its_retry_pause_and_one_without_a_rank_are_called_at_once_and_th
     course.sends_nothing(1);
     given_up(&course, &PAUSED);
 
-    for (chosen, top) in [(PAUSED, TOP), (UNRANKED, TOP_LATER)] {
+    for (chosen, top) in [(PAUSED, TOP), (WORKED_BEFORE, TOP_LATER)] {
         let cq = chosen.cq("");
         course.hears_all(std::slice::from_ref(&cq));
         course.sends_nothing(1);
-        assert!(!course.program.is_ranked(A, &cq.text), "{chosen:?}");
+        assert!(!course.program.may_be_called(A, &cq.text), "{chosen:?}");
         course.hears_all(std::slice::from_ref(&cq));
         course.double_clicks(&cq.text);
         works(&mut course, &chosen, &[top.cq("")]);
@@ -88,7 +94,7 @@ fn a_station_chosen_during_autos_cq_is_called_in_its_place_and_then_the_top_line
     const CQ: &str = "CQ K1ABC FN42";
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.program.strategy_changed(A, |strategy| {
         strategy.auto_keys.cq_when_idle = true;
         strategy.auto_keys.cq_wait_periods = 4;
@@ -99,10 +105,10 @@ fn a_station_chosen_during_autos_cq_is_called_in_its_place_and_then_the_top_line
         p.message_to_send(A).as_deref() == Some(CQ)
     });
     course.sends(CQ);
-    let cq = UNRANKED.cq("");
+    let cq = WORKED_BEFORE.cq("");
     course.hears_all(std::slice::from_ref(&cq));
     course.double_clicks(&cq.text);
-    works(&mut course, &UNRANKED, &[TOP.cq("")]);
+    works(&mut course, &WORKED_BEFORE, &[TOP.cq("")]);
     course.hears_all(&[TOP.cq("")]);
     works(&mut course, &TOP, &[]);
     course.sets_auto(false);
@@ -121,19 +127,19 @@ fn a_station_chosen_is_called_before_a_waiting_caller_who_comes_next_when_he_is_
     };
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.sets_auto(true);
-    let cqs = [SILENT.cq(""), UNRANKED.cq("")];
+    let cqs = [SILENT.cq(""), WORKED_BEFORE.cq("")];
     course.hears_all(&cqs);
     course.sends(&our_call(&SILENT));
     course.hears_all_and_before_the_list(&with(CALLER.calls(), &cqs), |course| {
-        course.double_clicks(&UNRANKED.cq("").text);
+        course.double_clicks(&WORKED_BEFORE.cq("").text);
     });
-    course.sends(&our_call(&UNRANKED));
+    course.sends(&our_call(&WORKED_BEFORE));
 
-    course.hears_all(&[UNRANKED.cq("")]);
-    works_caller(&mut course, &CALLER, &[UNRANKED.cq("")]);
-    course.hears_all(&[UNRANKED.cq("")]);
+    course.hears_all(&[WORKED_BEFORE.cq("")]);
+    works_caller(&mut course, &CALLER, &[WORKED_BEFORE.cq("")]);
+    course.hears_all(&[WORKED_BEFORE.cq("")]);
     course.sends_nothing(1);
     course.sets_auto(false);
     course.ends();
@@ -149,15 +155,15 @@ fn in_an_answered_qso_the_station_double_clicked_last_is_called_next_and_the_one
         ..Other::new("K6ABC", "CM87", 1700.0)
     };
     /// Double-clicked first. Auto by itself calls neither him nor the one clicked once.
-    const REPLACED: Other = UNRANKED;
+    const REPLACED: Other = WORKED_BEFORE;
     const CHOSEN: Other = Other::new("W9XYZ", "EN37", 1200.0);
-    const CLICKED_ONCE: Other = Other::new("DL1XYZ", "JN58", 2000.0);
+    const CLICKED_ONCE: Other = WORKED_BEFORE_TOO;
     /// Nearer than the middle of the United States, which places the one left by his report, and
     /// stronger: the operating strategy puts him behind that one.
     const CALLER: Other = Other::new("W3ABC", "FM19", 700.0);
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.sets_auto(true);
     let not_chosen = [REPLACED.cq(""), CLICKED_ONCE.cq("")];
     let chosen_cq = CHOSEN.cq("");
@@ -200,7 +206,7 @@ fn a_double_click_on_a_station_that_said_73_is_refused_with_the_reason_and_the_r
     const DONE: Other = Other::new("W9XYZ", "EN37", 1200.0);
 
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.sets_auto(true);
     course.hears_all(&[DONE.calls()]);
     works_caller(&mut course, &DONE, &[]);
@@ -222,15 +228,15 @@ fn a_double_click_on_a_station_that_said_73_is_refused_with_the_reason_and_the_r
 #[test]
 fn a_station_chosen_that_never_answers_is_left_by_the_leave_mode_and_then_the_top_line_is_called() {
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     let keys = course.program.selected_strategy(A).auto_keys;
     assert_eq!(keys.leave_mode, LeaveMode::Calls);
     course.sets_auto(true);
-    let cq = UNRANKED.cq("");
+    let cq = WORKED_BEFORE.cq("");
     course.hears_all(std::slice::from_ref(&cq));
     course.double_clicks(&cq.text);
     for _ in 0..keys.leave_calls.expect("leaveCalls") {
-        course.sends(&our_call(&UNRANKED));
+        course.sends(&our_call(&WORKED_BEFORE));
         course.hears_all(&[TOP.cq("")]);
     }
     works(&mut course, &TOP, std::slice::from_ref(&cq));
@@ -246,9 +252,9 @@ fn a_station_chosen_that_never_answers_is_left_by_the_leave_mode_and_then_the_to
 #[test]
 fn a_double_click_while_receive_is_not_ready_is_refused_and_not_made_up_for_once_it_is_ready() {
     let folder = TestFolder::new();
-    let mut course = started_without_germany(&folder);
+    let mut course = started_with_worked_before(&folder);
     course.sets_auto(true);
-    let cq = UNRANKED.cq("");
+    let cq = WORKED_BEFORE.cq("");
     course.hears_all(std::slice::from_ref(&cq));
     course.sends_nothing(1);
     course.program.audio.input_there(false);

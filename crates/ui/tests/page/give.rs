@@ -10,7 +10,9 @@ use wsjt_rust_ranking::band_picture::{
 use wsjt_rust_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wsjt_rust_ranking::receive::PeriodDecoded;
 use wsjt_rust_ranking::settings::{Continent as RankingContinent, HighlightClass};
-use wsjt_rust_ranking::{DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage};
+use wsjt_rust_ranking::{
+    DisplayedDXCCEntity, GridDistance, RankedList, RankedMessage, RankingClass,
+};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, Continent, DisplaySettings,
     OperatingMode, RadioChoice, RadioKind, RunDirectory, SettingsQuestion, StationLetter, Theme,
@@ -384,7 +386,8 @@ pub fn ranked(number: u32, content: &str, period_start_ms: i64) -> RankedMessage
         grid_square: locator_in(&decoded_message),
         decoded_message,
         dxpedition_addressee: None,
-        rank: Some(1),
+        ranking_class: Some(RankingClass::CallsCQ),
+        rank: Some(0),
         result_kind: Some(wsjt_rust_ranking::RankingResultKind::Candidate),
         grey: false,
         why: Some("new DXCC".into()),
@@ -477,7 +480,7 @@ pub fn three_cqs(period_start_ms: i64, first_number: u32) -> Vec<RankedMessage> 
         .enumerate()
         .map(|(at, content)| {
             let mut m = ranked(first_number + at as u32, content, period_start_ms);
-            m.rank = Some(at as u32 + 1);
+            m.rank = Some(at as u32);
             m.decoded_message.frequency_hz = 600.0 + 400.0 * at as f64;
             m
         })

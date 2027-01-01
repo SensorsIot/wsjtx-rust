@@ -27,13 +27,13 @@ use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, HighlightClass, HighlightEntry,
     LeaveMode, MostWantedList, MultiplierRule, OperatingMode, OperatingStrategy,
-    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateFilter, WaterfallRows,
-    WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
+    OperatorAlertSound, PointsRule, RankingKeys, RegionKind, Theme, USStateList, WaterfallRows,
+    WindowKind, WorkedSince,
 };
-use wsjt_rust_ranking::shack_log::{ShackLogRecord, StationLoggedLast};
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
 use wsjt_rust_ranking::{
-    AutoSeam, BandActivitySeam, BandPictureSeam, RankedList, RankedMessage, Ranking, RankingSeams,
-    RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
+    AutoSeam, BandActivitySeam, BandPictureSeam, RankedList, RankedMessage, Ranking, RankingClass,
+    RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
     WorkedBeforeSeam,
 };
 
@@ -205,7 +205,6 @@ pub struct StationState {
     /// Who waits for an answer. `Bench::give` adds each who calls, as the QSO does before ranking
     /// gets his message; the test takes off whoever has his answer.
     pub waiting: Vec<WaitingCaller>,
-    pub logged_last: Option<StationLoggedLast>,
     pub activity: Activity,
     pub uncallable: Option<String>,
     pub mode: OperatingMode,
@@ -239,9 +238,6 @@ impl StationSeam for FakeStation {
     }
     fn waiting_callers(&self) -> Vec<WaitingCaller> {
         self.0.borrow().waiting.clone()
-    }
-    fn station_logged_last(&self) -> Option<StationLoggedLast> {
-        self.0.borrow().logged_last.clone()
     }
     fn callsign_callable(&self, call: &str) -> bool {
         self.0.borrow().uncallable.as_deref() != Some(call)
@@ -379,7 +375,6 @@ impl Bench {
             other: None,
             left: None,
             waiting: Vec::new(),
-            logged_last: None,
             activity: Activity::None,
             uncallable: None,
             mode: OperatingMode::Ft8,
@@ -583,6 +578,11 @@ pub fn ranked<'a>(list: &'a RankedList, content: &str) -> &'a RankedMessage {
     found[0]
 }
 
+/// The class of the one RankedMessage of the list with this content.
+pub fn class_of(list: &RankedList, content: &str) -> Option<RankingClass> {
+    ranked(list, content).ranking_class
+}
+
 // ---------------------------------------------------------------------------------------------
 // Settings.
 
@@ -590,15 +590,10 @@ pub fn ranked<'a>(list: &'a RankedList, content: &str) -> &'a RankedMessage {
 /// SNR the tests give unless a test sets its own; a value of the test.
 pub const TEST_MINIMUM_SNR_DB: i32 = -30;
 
-/// The keys of the test strategy: the callsign not WorkedBefore on the band by the
-/// basis notConfirmed, a station worked on the band in the OperatingMode skipped, every region,
-/// every record, a minimum SNR below every SNR the tests give, no filter list, no order.
+/// The keys of the test strategy: every region, every record, a minimum SNR below every SNR the
+/// tests give, nothing listed, no criterion.
 pub fn strategy_keys() -> RankingKeys {
     RankingKeys {
-        skip_worked: Some(true),
-        worked_before_thing: vec![WorkedBeforeThing::CallsignKey],
-        worked_before_scope: Some(WorkedBeforeScope::ThisBand),
-        worked_before_basis: Some(WorkedBeforeBasis::NotConfirmed),
         region: Some(RegionKind::All),
         region_continents: Vec::new(),
         minimum_snr_db: Some(TEST_MINIMUM_SNR_DB),
@@ -610,46 +605,26 @@ pub fn strategy_keys() -> RankingKeys {
         treat73_as_cq: Some(false),
         dxcc_entities: DXCCEntityList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
-        states: USStateFilter {
+        states: USStateList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
         cq_directives: CQDirectiveList {
             included: Vec::new(),
-            excluded: Vec::new(),
         },
         order: Vec::new(),
     }
 }
 
-/// The keys of a contest: only the lists count (Settings,
-/// Contest::rankingKeys); the others absent and empty.
+/// The keys of a contest: what an operating strategy alone has is absent (Settings,
+/// Contest::rankingKeys); nothing listed, no criterion.
 pub fn contest_keys() -> RankingKeys {
     RankingKeys {
-        skip_worked: None,
-        worked_before_thing: Vec::new(),
-        worked_before_scope: None,
-        worked_before_basis: None,
         region: None,
-        region_continents: Vec::new(),
         minimum_snr_db: None,
         worked_since: None,
         treat73_as_cq: None,
-        dxcc_entities: DXCCEntityList {
-            included: Vec::new(),
-            excluded: Vec::new(),
-        },
-        states: USStateFilter {
-            included: Vec::new(),
-            excluded: Vec::new(),
-        },
-        cq_directives: CQDirectiveList {
-            included: Vec::new(),
-            excluded: Vec::new(),
-        },
-        order: Vec::new(),
+        ..strategy_keys()
     }
 }
 
@@ -664,7 +639,6 @@ pub fn auto_keys() -> AutoKeys {
         move_every_no_psk_spots: 0,
         cq_when_idle: false,
         cq_wait_periods: 0,
-        retry_minutes: 0,
         cq_quiet_periods: 0,
         cq_calls: 0,
     }

@@ -4,10 +4,10 @@ mod common;
 
 use common::*;
 use wsjt_rust_ranking::band_picture::DecodedMessage;
-use wsjt_rust_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind};
+use wsjt_rust_ranking::settings::QSOValueCriterion;
 use wsjt_rust_ranking::{
-    DXpeditionAddressee, RankedList, RankedMessage, RankingResultKind, SettingsAttribute,
-    StationAttribute, WhyText,
+    DXpeditionAddressee, RankedList, RankedMessage, RankingClass, RankingResultKind,
+    SettingsAttribute, StationAttribute, WhyText,
 };
 
 /// The base: the test strategy on 20 m.
@@ -40,6 +40,7 @@ fn period_decoded_gives_one_ranked_list_of_its_messages() {
     assert_eq!(list.ranked_messages.len(), 1);
     let r = &list.ranked_messages[0];
     assert_eq!(r.decoded_message, cq);
+    assert_eq!(r.ranking_class, Some(RankingClass::CallsCQ));
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));
     assert_eq!(r.dxpedition_addressee, None);
@@ -80,7 +81,10 @@ fn worked_set_change_ranks_the_latest_period_again() {
     let mut bench = Bench::start(base());
     bench.give(cq("K1ABC", Some("FN42")));
     let list = bench.end_period();
-    assert_eq!(list.ranked_messages[0].rank, Some(0));
+    assert_eq!(
+        list.ranked_messages[0].ranking_class,
+        Some(RankingClass::CallsCQ)
+    );
 
     bench.log(|l| {
         l.records.push(rec("K1ABC", Some("20m"), T0_DATE, "110000"));
@@ -91,10 +95,9 @@ fn worked_set_change_ranks_the_latest_period_again() {
     let again = &lists[1];
     assert_eq!(again.period_decoded, list.period_decoded);
     assert_eq!(again.ranked_messages.len(), 1);
-    assert_eq!(again.ranked_messages[0].rank, None);
     assert_eq!(
-        again.ranked_messages[0].why.as_deref(),
-        Some(WhyText::WORKED)
+        again.ranked_messages[0].ranking_class,
+        Some(RankingClass::WorkedBefore)
     );
 }
 
@@ -138,7 +141,7 @@ fn off_the_contests_bands_the_list_is_off_band_and_ranks_none() {
     let [r] = others_below_the_caller(&list, &caller) else {
         panic!("one station beside the caller: {list:#?}");
     };
-    assert_eq!(r.rank, None);
+    assert_eq!(r.ranking_class, Some(RankingClass::NotSuitable));
     assert_eq!(r.why.as_deref(), Some(WhyText::BAND_NOT_IN_CONTEST));
 }
 
@@ -152,7 +155,7 @@ fn unknown_band_under_a_contest_is_off_band() {
     let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
     assert!(list.off_band);
     let r = &list.ranked_messages[0];
-    assert_eq!(r.rank, None);
+    assert_eq!(r.ranking_class, Some(RankingClass::NotSuitable));
     assert_eq!(r.why.as_deref(), Some(WhyText::UNKNOWN_BAND));
 }
 
@@ -204,27 +207,24 @@ fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
     );
     for r in &list.ranked_messages {
         assert_eq!(r.decoded_message.content, m.content);
-        assert_eq!(r.rank, None, "only a Hound can call the DXpedition");
+        let class = r.ranking_class;
+        let why = "only a Hound can call the DXpedition";
+        assert_eq!(class, Some(RankingClass::Ignored), "{why}");
         assert_eq!(r.why.as_deref(), Some(WhyText::CANNOT_BE_CALLED));
     }
 }
 
-// The operator must see the reply addressed to the shack first even when neither reply can be
-// ranked.
+// The operator must see the reply addressed to the shack first even when neither can be called; also
+// off the contest's bands the reason is that only a Hound can call the DXpedition.
 // Proves: TC-039-040
 #[test]
 fn dxpedition_message_to_the_shack_as_second_callsign_puts_that_ranked_message_first() {
     let mut bench = Bench::start(base_contest(&["40m"]));
     let list = bench.period(vec![dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12)]);
     assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
-    let whys = [
-        // Only a Hound can call the DXpedition; the band is no hindrance for one that calls.
-        WhyText::CANNOT_BE_CALLED,
-        WhyText::BAND_NOT_IN_CONTEST,
-    ];
-    for (r, why) in list.ranked_messages.iter().zip(whys) {
-        assert_eq!(r.rank, None, "{r:#?}");
-        assert_eq!(r.why.as_deref(), Some(why));
+    for r in &list.ranked_messages {
+        assert_eq!(r.ranking_class, Some(RankingClass::Ignored), "{r:#?}");
+        assert_eq!(r.why.as_deref(), Some(WhyText::CANNOT_BE_CALLED));
     }
     let addressees: Vec<_> = list
         .ranked_messages
@@ -280,7 +280,7 @@ fn message_of_no_station_has_a_ranked_message_without_rank_whatever_its_family()
         let list = bench.period(vec![m.clone()]);
         assert_eq!(list.ranked_messages.len(), 1, "{m:?}");
         let r = &list.ranked_messages[0];
-        assert_eq!(r.rank, None, "{m:?}");
+        assert_eq!((r.ranking_class, r.rank), (None, None), "{m:?}");
         assert!(!r.grey);
         assert_eq!(r.why.as_deref(), Some(NO_OTHER_STATION), "{m:?}");
     }
@@ -451,7 +451,10 @@ fn message_given_while_receive_was_not_ready_has_no_ranked_message() {
 fn changed_keys_count_from_the_next_evaluation_as_the_settings_hold_them() {
     let mut bench = Bench::start(base());
     let first = bench.period(vec![cq("K1ABC", Some("FN42")).snr(-12)]);
-    assert_eq!(first.ranked_messages[0].rank, Some(0));
+    assert_eq!(
+        first.ranked_messages[0].ranking_class,
+        Some(RankingClass::CallsCQ)
+    );
 
     // The settings change the selected strategy's keys; the station's copy of the selection
     // stays as it was: the keys are those the settings hold.
@@ -459,15 +462,18 @@ fn changed_keys_count_from_the_next_evaluation_as_the_settings_hold_them() {
         s.operating_strategies[0].ranking_keys.minimum_snr_db = Some(-5);
     });
     let next = bench.period(vec![cq("K1ABC", Some("FN42")).snr(-12)]);
-    assert_eq!(next.ranked_messages[0].rank, None);
+    assert_eq!(
+        next.ranked_messages[0].ranking_class,
+        Some(RankingClass::NotSuitable)
+    );
     assert_eq!(
         next.ranked_messages[0].why.as_deref(),
         Some(WhyText::BELOW_MIN_SNR)
     );
 }
 
-// A contest edit must exclude the right stations even when a different contest heads the settings
-// list.
+// A contest edit must sort the stations of the selected contest even when a different one heads the
+// settings list.
 // Proves: TC-039-040
 #[test]
 fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
@@ -477,8 +483,15 @@ fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
     other.id = "OTHERC".into();
     other.name = "Other contest".into();
     bench.settings(SettingsAttribute::Contests, |s| s.contests.insert(0, other));
-    let first = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
-    assert_eq!(first.ranked_messages[0].rank, Some(0));
+    let signals = || {
+        vec![
+            cq("JA1XYZ", Some("PM95")).snr(-10),
+            cq("K1ABC", Some("FN42")).snr(5),
+        ]
+    };
+    let first = bench.period(signals());
+    let as_decoded = ["CQ JA1XYZ PM95", "CQ K1ABC FN42"];
+    assert_eq!(cqs(&first), as_decoded, "without a criterion");
 
     // The settings change the selected contest's keys; the station's copy of the selection
     // stays as it was: the keys are those the settings hold for the selected contest.
@@ -488,15 +501,10 @@ fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
             .iter_mut()
             .find(|c| c.name == CONTEST_NAME)
             .expect("the selected contest in the settings");
-        selected.ranking_keys.dxcc_entities.excluded = vec![DXCCEntityEntry {
-            kind: DXCCEntityEntryKind::Prefix,
-            value: "JA".into(),
-        }];
+        selected.ranking_keys.order = vec![QSOValueCriterion::Snr];
     });
-    let next = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
-    let r = &next.ranked_messages[0];
-    assert_eq!(r.rank, None, "{r:#?}");
-    assert_eq!(r.why.as_deref(), Some(WhyText::DXCC_ENTITY_LIST));
+    let next = bench.period(signals());
+    assert_eq!(cqs(&next), ["CQ K1ABC FN42", "CQ JA1XYZ PM95"]);
 }
 
 // After a change to a band that does not count in the contest Auto must look for nobody there.

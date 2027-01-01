@@ -5,7 +5,7 @@
 
 use crate::links::{opened_now, ForThePage, Nobody};
 use crate::prelude::*;
-use wsjt_rust_ranking::{ContestTally, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::{ContestTally, RankedMessage, RankingClass, RankingResultKind};
 use wsjt_rust_settings::contest_table;
 use wsjt_rust_shacklog::DXCallGiven;
 use wsjt_rust_ui::{StationAct, StationUI, StationUISeams};
@@ -24,7 +24,7 @@ fn give(page: &mut Page, number: u32, callsign: Option<&str>) {
 fn give_ranked(page: &mut Page, number: u32, heard: &[(u32, &str)]) {
     let start = T0 + PERIOD_MS * i64::from(number);
     let mut list = Vec::new();
-    for (rank, (message_number, content)) in (1..).zip(heard) {
+    for (rank, (message_number, content)) in (0..).zip(heard) {
         let mut message = ranked(*message_number, content, start);
         message.rank = Some(rank);
         list.push(message);
@@ -173,6 +173,7 @@ fn with_auto_on_a_click_starts_nothing_and_a_double_click_chooses_once() {
 fn caller(message_number: u32, callsign: &str, number: u32) -> RankedMessage {
     let start = T0 + PERIOD_MS * i64::from(number);
     let mut message = ranked(message_number, &format!("HB9BLA {callsign} FN42"), start);
+    message.ranking_class = Some(RankingClass::CallsUs);
     message.result_kind = Some(RankingResultKind::CallsOwnCallsign);
     message
 }
@@ -197,8 +198,7 @@ fn ranks(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
 /// The list of the period of this number alone, its ranks counted from the top.
 fn ranks_again(station: &mut StationUI, number: u32, list: &[RankedMessage]) {
     let mut messages = list.to_vec();
-    let with_rank = messages.iter_mut().filter(|m| m.rank.is_some());
-    for (rank, message) in (1..).zip(with_rank) {
+    for (rank, message) in (0..).zip(&mut messages) {
         message.rank = Some(rank);
     }
     let start = T0 + PERIOD_MS * i64::from(number);
@@ -272,16 +272,15 @@ fn a_caller_of_an_earlier_period_stays_on_top_and_marked_until_he_is_answered() 
 // him again.
 // Proves: TC-010-044
 #[test]
-fn the_last_caller_who_leaves_the_period_shown_stands_among_those_without_a_rank() {
+fn the_last_caller_who_leaves_the_period_shown_stands_behind_a_station_auto_may_call() {
     let given = ForThePage::default();
     let mut station = given.station(station_base(A));
     let mut page = open_base();
-    let mut unranked = ranked(3, "G4XYZ F5AAA 73", T0);
-    (unranked.rank, unranked.result_kind) = (None, None);
-    let list = [caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0), unranked];
+    let busy = of_class(3, "G4XYZ F5AAA -10", RankingClass::Wait);
+    let list = [caller(1, "K1ABC", 0), cq(2, "DL1XYZ", 0), busy];
     ranks(&mut station, 0, &list);
     given.hand_on(&mut page);
-    let all = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62", "G4XYZ F5AAA 73"];
+    let all = ["HB9BLA K1ABC FN42", "CQ DL1XYZ JO62", "G4XYZ F5AAA -10"];
     assert_waiting(&mut page, &all, &[]);
 
     // He has left, and ranking has dropped the messages of the period.
@@ -289,7 +288,50 @@ fn the_last_caller_who_leaves_the_period_shown_stands_among_those_without_a_rank
     given.hand_on(&mut page);
     let shown = page.texts(&format!("{} [data-column=\"message\"]", rows("received")));
     assert_eq!(shown.len(), 3, "the period keeps its rows: {shown:?}");
-    assert_eq!(shown[0], all[1], "the row with a rank stands above his");
+    assert_eq!(shown[0], all[1], "the station Auto calls stands above his");
+}
+
+/// A message of the first period whose station Auto does not call, in this class.
+fn of_class(message_number: u32, content: &str, class: RankingClass) -> RankedMessage {
+    let mut message = ranked(message_number, content, T0);
+    message.ranking_class = Some(class);
+    message.result_kind = None;
+    (message.highlight, message.highlight_class) = (None, None);
+    message
+}
+
+// The operator wants to see everybody on the band, also whom Auto does not call, and to tell at a
+// glance with whom a QSO brings nothing.
+// Proves: TC-010-044
+#[test]
+fn every_decoded_station_has_its_row_and_only_those_ranking_gives_grey_are_grey() {
+    let mut page = open_base();
+    let grey = |number, content, class| {
+        let mut message = of_class(number, content, class);
+        message.grey = true;
+        message
+    };
+    let list = [
+        caller(8, "K1ABC", 0),
+        cq(7, "DL1XYZ", 0),
+        ranked(6, "G4XYZ F5AAA RR73", T0),
+        of_class(5, "G4ABC JA1AAA -10", RankingClass::Wait),
+        of_class(4, "CQ W9XYZ EN37", RankingClass::WorkedBefore),
+        grey(3, "CQ N5KO EM12", RankingClass::Confirmed),
+        grey(2, "CQ AS VK3ABC QF22", RankingClass::NotSuitable),
+        grey(1, "CQ PY2ABC GG66", RankingClass::Ignored),
+    ];
+    let contents = list
+        .each_ref()
+        .map(|m| m.decoded_message.content.to_owned());
+    page.items(A, period(T0, list.into()));
+    page.settle();
+    assert_all_shown(&mut page, &contents.each_ref().map(String::as_str), 0);
+    let grey = page.texts(&format!(
+        "{}[data-grey] [data-column=\"message\"]",
+        rows("received")
+    ));
+    assert_eq!(grey, contents[5..], "the grey rows");
 }
 
 // After receive began anew two rows can have the same message number: the DoubleClick must call the

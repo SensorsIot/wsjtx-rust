@@ -4,19 +4,19 @@
 
 use wsjt_rust_auto::WaitReason;
 use wsjt_rust_qso::{LeaveCount, LeaveReason, Leaving};
-use wsjt_rust_ranking::IgnoreCommand;
+use wsjt_rust_ranking::{IgnoreCommand, RankingClass};
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{
-    contest_table, Activity, Contest, DXCCEntityEntry, DXCCEntityEntryKind, LeaveMode,
-    OperatingMode, SettingChange,
+    contest_table, Activity, Contest, LeaveMode, OperatingMode, SettingChange,
 };
 use wsjt_rust_ui::{StationAct, StationValue, StationValueName};
 
 use crate::common::adif::field;
 use crate::common::course::{contest_with_serial, rst_for, Course, Other};
-use crate::common::program::{period_ms, taken, RadioSetup, Start};
+use crate::common::program::{period_ms, taken, RadioSetup, Start, CALLSIGN};
 use crate::common::signal::Signal;
 use crate::common::TestFolder;
+use crate::tc_000_020_courses::{count, imported, qso};
 
 pub fn started(folder: &TestFolder) -> Course {
     let start = Start::in_folder(folder, RadioSetup::Cat);
@@ -168,29 +168,26 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     };
     /// Farther than the caller, and does not answer.
     const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
-    /// Of the excluded DXCCEntity as the caller is, and calls CQ.
-    const EXCLUDED: Other = Other::new("DK5AB", "JO62", 2300.0);
+    /// Worked before as the caller is, and calls CQ.
+    const WORKED_BEFORE: Other = Other::new("DK5AB", "JO62", 2300.0);
     /// Does not answer either.
     const SILENT_TOO: Other = Other::new("VK3ABC", "QF22", 1200.0);
     const CALLS_MEANWHILE: Other = Other::new("G4ABC", "IO91", 700.0);
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
-    course.program.strategy_changed(A, |strategy| {
-        let germany = DXCCEntityEntry {
-            kind: DXCCEntityEntryKind::DxccEntity,
-            value: "Fed. Rep. of Germany".into(),
-        };
-        strategy.ranking_keys.dxcc_entities.excluded.push(germany);
-    });
+    let in_the_log = [WORKED_BEFORE, CALLER]
+        .map(|other| qso(OperatingMode::Ft4, CALLSIGN, other.callsign, "120000"));
+    let added = imported(&mut course, &format!("<eoh>\n{}", in_the_log.concat()));
+    assert_eq!(added, [count(CALLSIGN, 2, 0)], "inconclusive: the log");
     let keys = course.program.selected_strategy(A).auto_keys;
     assert_eq!(keys.leave_mode, LeaveMode::Calls);
     assert!(!keys.cq_when_idle);
     course.sets_auto(true);
 
-    let excluded = EXCLUDED.cq("");
-    course.hears_all(&[ANSWERS.cq(""), excluded.clone()]);
-    let silent = [SILENT.cq(""), excluded.clone()];
+    let not_called = WORKED_BEFORE.cq("");
+    course.hears_all(&[ANSWERS.cq(""), not_called.clone()]);
+    let silent = [SILENT.cq(""), not_called.clone()];
     let still_calls = with(CALLER.calls(), &silent);
     let on_the_band = with(FAR_CALLER.calls(), &still_calls);
     works(&mut course, &ANSWERS, &on_the_band);
@@ -210,19 +207,19 @@ fn a_caller_comes_first_also_before_a_station_that_does_not_answer_who_is_else_g
     course.hears_all(&silent);
     course.sends_nothing(1);
 
-    course.hears_all(&[SILENT.calls(), excluded.clone()]);
-    works_caller(&mut course, &SILENT, std::slice::from_ref(&excluded));
+    course.hears_all(&[SILENT.calls(), not_called.clone()]);
+    works_caller(&mut course, &SILENT, std::slice::from_ref(&not_called));
 
-    let silent_too = [SILENT_TOO.cq(""), excluded.clone()];
+    let silent_too = [SILENT_TOO.cq(""), not_called.clone()];
     course.hears_all(&silent_too);
     course.sends("VK3ABC K1ABC FN42");
     course.hears_all(&with(CALLS_MEANWHILE.calls(), &silent_too));
     works_caller(
         &mut course,
         &CALLS_MEANWHILE,
-        std::slice::from_ref(&excluded),
+        std::slice::from_ref(&not_called),
     );
-    course.hears_all(&[excluded]);
+    course.hears_all(&[not_called]);
     course.ends();
 }
 
@@ -481,15 +478,14 @@ fn auto_switched_off_lets_an_answered_qso_run_to_its_end_and_a_call_go_on_until_
 fn a_silent_station_gets_the_calls_of_the_strategy_selected_last_whatever_is_switched_meanwhile() {
     const SILENT: Other = Other::new("JA1ABC", "PM95", 1700.0);
     const CALL: &str = "JA1ABC K1ABC FN42";
-    const TEN_CALLS: &str = "DXCC all";
+    const TEN_CALLS: &str = "New DXCC on Band and Mode";
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
     course.program.strategy_selected(A, TEN_CALLS);
-    course.program.strategy_changed(A, |strategy| {
-        strategy.auto_keys.leave_mode = LeaveMode::Calls;
-        strategy.auto_keys.leave_calls = Some(10);
-    });
+    let keys = course.program.selected_strategy(A).auto_keys;
+    assert_eq!(keys.leave_mode, LeaveMode::Calls);
+    assert_eq!(keys.leave_calls, Some(10));
     course.program.strategy_selected(A, "Default");
     leaves_after_four_calls(&course);
 
@@ -757,6 +753,134 @@ fn a_late_list_with_the_station_working_another_keys_the_radio_once_for_the_next
     course.ends();
 }
 
+/// The page shows this message with this class, which is not grey.
+#[track_caller]
+fn shown_as(course: &Course, message: &Signal, class: RankingClass) {
+    assert_eq!(
+        course.program.class_of(A, &message.text),
+        Some((Some(class), false)),
+        "{}",
+        message.text
+    );
+}
+
+/// The operator sees whom he cannot reach now, and Auto does not disturb that QSO. Once it is free
+/// it is called, and once it is in the log it is not called again, though the QSO is not confirmed.
+// Proves: TC-039-062
+#[test]
+fn a_station_in_qso_with_another_is_called_at_its_cq_and_not_again_once_it_is_worked() {
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    course.sets_auto(true);
+    let busy = WORKS_ANOTHER.sends("W6ABC JA1ABC -10");
+    course.hears_all(std::slice::from_ref(&busy));
+    course.sends_nothing(1);
+    shown_as(&course, &busy, RankingClass::Wait);
+
+    let cq = WORKS_ANOTHER.cq("");
+    course.hears_all(std::slice::from_ref(&cq));
+    works(&mut course, &WORKS_ANOTHER, &[]);
+    course.hears_all(std::slice::from_ref(&cq));
+    course.sends_nothing(1);
+    shown_as(&course, &cq, RankingClass::WorkedBefore);
+    course.ends();
+}
+
+/// Else Auto calls the station again at once that the operator has just stopped calling, or that does
+/// not hear us; or it forgets for the whole evening a station that still calls CQ.
+// Proves: TC-039-062
+#[test]
+fn a_station_halted_and_one_given_up_are_called_again_at_their_cq_only_after_10_minutes() {
+    const MINUTE_MS: i64 = 60_000;
+    const CALL: &str = "W9XYZ K1ABC FN42";
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    leaves_after_four_calls(&course);
+    course.sets_auto(true);
+    let cq = [NEXT.cq("")];
+    let waits_10_minutes = |course: &Course| {
+        for passed in [0, 8 * MINUTE_MS] {
+            course.run(passed);
+            course.hears_all(&cq);
+            course.sends_nothing(1);
+            shown_as(course, &cq[0], RankingClass::Wait);
+        }
+        course.run(2 * MINUTE_MS);
+        course.hears_all(&cq);
+    };
+
+    course.hears_all(&cq);
+    course.sends(CALL);
+    course.halts_qso();
+    left_for(&course, &NEXT, LeaveReason::HaltQsoGiven);
+    waits_10_minutes(&course);
+
+    for _ in 0..4 {
+        course.sends(CALL);
+        course.hears_all(&cq);
+    }
+    course.sends_nothing(1);
+    given_up(&course, &NEXT);
+    waits_10_minutes(&course);
+    works(&mut course, &NEXT, &[]);
+    course.ends();
+}
+
+/// Who collects DXCC entities gets each one he lacks on this band and in this mode, and sees which he
+/// has worked and which he has confirmed. Auto does not call for an entity already worked, but the
+/// operator still can, because that QSO may never be confirmed.
+// Proves: TC-039-062
+#[test]
+fn for_new_dxcc_auto_calls_the_entity_never_worked_here_and_the_operator_the_unconfirmed_one() {
+    const NEW: Other = Other::new("VK3ABC", "QF22", 700.0);
+    const UNCONFIRMED: Other = Other::new("JA1ABC", "PM95", 1200.0);
+    const CONFIRMED: Other = Other::new("DK5AB", "JO62", 1700.0);
+    /// His entity is confirmed on 40 m alone.
+    const CONFIRMED_ELSEWHERE: Other = Other::new("G4ABC", "IO91", 2300.0);
+
+    let folder = TestFolder::new();
+    let mut course = started(&folder);
+    // Each entity was worked with another callsign than the one heard now.
+    let worked = |call: &str, time_on: &str| qso(OperatingMode::Ft4, CALLSIGN, call, time_on);
+    let confirmed = |record: String| record.replace("<eor>", "<lotw_qsl_rcvd:1>Y<eor>");
+    let on_40m = |record: String| record.replace("<band:3>20m", "<band:3>40m");
+    let log = [
+        worked("JH8XYZ", "120000"),
+        confirmed(worked("DL1XYZ", "120100")),
+        confirmed(on_40m(worked("G3XYZ", "120200"))),
+        worked("G3ZZZ", "120300"),
+    ];
+    let added = imported(&mut course, &format!("<eoh>\n{}", log.concat()));
+    assert_eq!(added, [count(CALLSIGN, 4, 0)], "inconclusive: the log");
+    course
+        .program
+        .strategy_selected(A, "New DXCC on Band and Mode");
+    course.sets_auto(true);
+
+    let worked_here = [
+        UNCONFIRMED.cq(""),
+        CONFIRMED.cq(""),
+        CONFIRMED_ELSEWHERE.cq(""),
+    ];
+    course.hears_all(&with(NEW.cq(""), &worked_here));
+    shown_as(&course, &NEW.cq(""), RankingClass::CallsCQ);
+    shown_as(&course, &worked_here[0], RankingClass::WorkedBefore);
+    assert_eq!(
+        course.program.class_of(A, &worked_here[1].text),
+        Some((Some(RankingClass::Confirmed), true)),
+        "the confirmed entity is grey"
+    );
+    shown_as(&course, &worked_here[2], RankingClass::WorkedBefore);
+    works(&mut course, &NEW, &worked_here);
+    course.hears_all(&worked_here);
+    course.sends_nothing(1);
+
+    course.double_clicks(&worked_here[0].text);
+    works(&mut course, &UNCONFIRMED, &[]);
+    course.ends();
+}
+
 /// Else a station called at the end of its QSO is left because it repeats a message of that QSO.
 // Proves: TC-039-062
 #[test]
@@ -818,7 +942,9 @@ fn under_a_dxcc_strategy_a_station_that_works_callers_in_parallel_is_left_when_h
 
     let folder = TestFolder::new();
     let mut course = started(&folder);
-    course.program.strategy_selected(A, "DXCC all");
+    course
+        .program
+        .strategy_selected(A, "New DXCC on Band and Mode");
     course.sets_auto(true);
     course.hears_all(&[WORKS_ANOTHER.cq("")]);
     course.sends(CALL);

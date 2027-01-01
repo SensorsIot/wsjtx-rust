@@ -33,8 +33,10 @@ const COURSES: u64 = 2000;
 const CQ_CALLS: i64 = 3;
 /// The UnansweredCalls after which a station is given up.
 const LEAVE_CALLS: i64 = 3;
-/// Longer than a course: who was halted or given up stays shut out to its end.
-const RETRY_MINUTES: i64 = 60;
+/// The longest course in periods: shorter than the 10 minutes for which who was halted or given up
+/// stays shut out, so that he does to its end.
+const LONGEST: u64 = 31;
+const _: () = assert!(LONGEST * 15 < 10 * 60);
 
 const CALLS: [&str; 3] = [HIS, OTHER, "DL1AA"];
 const GRIDS: [&str; 3] = ["FN42", "EN61", "JO62"];
@@ -227,7 +229,7 @@ fn invent(number: u64) -> Course {
     // How much of what is said fits nothing, and how often the operator acts.
     let wild = 10 + dice.below(40);
     let busy = 10 + dice.below(25);
-    let length = 12 + dice.below(20);
+    let length = LONGEST - 19 + dice.below(20);
     let periods = (0..length).map(|_| {
         let mut period = Period::default();
         if !dice.percent(12) {
@@ -552,7 +554,6 @@ impl Play {
             keys.leave_mode = LeaveMode::Calls;
             keys.leave_calls = Some(LEAVE_CALLS);
             keys.cq_calls = CQ_CALLS;
-            keys.retry_minutes = RETRY_MINUTES;
         });
         b.take();
         // Without a Hound, a contest and a Fox nothing in these courses comes from the passing of

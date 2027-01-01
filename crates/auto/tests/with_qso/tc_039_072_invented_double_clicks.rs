@@ -10,7 +10,7 @@
 //! refusal of a DoubleClick.
 //!
 //! A list is made as ranking makes it: the callers who wait in the QSO first, here in the order in
-//! which they were decoded, then the CQs the course gives a rank. A change of band shows only as a
+//! which they were decoded, then the CQs the course lets Auto call. A change of band shows only as a
 //! list off the bands of the contest, without the rows of before: the QSO of this Bench stays on its
 //! DialFrequency. A course with such a change runs under a contest, every other one under a strategy,
 //! which holds on every band.
@@ -104,7 +104,7 @@ struct Said {
     station: usize,
     says: Says,
     report_db: i32,
-    /// Ranking gives his CQ a rank.
+    /// Ranking gives his CQ a class that Auto may call.
     ranked: bool,
     /// Its place among the CQs of the list.
     place: u64,
@@ -662,7 +662,7 @@ impl<'a> Play<'a> {
         Ok(())
     }
 
-    /// Ranking gives its last list again at the end of a QSO, whose station has no rank in it now,
+    /// Ranking gives its last list again at the end of a QSO, whose station Auto may not call now,
     /// and when a caller has left.
     fn lists_again(&mut self, ended: Option<Running>) -> Holds {
         let Some((start, mut rows)) = self.listed.take() else {
@@ -690,12 +690,12 @@ impl<'a> Play<'a> {
         });
         let is_ranked = |(said, message): &Row| said.ranked && parts(&message.content).0 == "CQ";
         others.sort_by_key(|row| (!is_ranked(row), row.0.place, row.0.station));
-        let others = others.into_iter().map(|row| Heard {
-            ranked: is_ranked(&row),
-            ..heard(row.1)
+        let others = others.into_iter().map(|row| match is_ranked(&row) {
+            true => heard(row.1),
+            false => heard(row.1).not_called(),
         });
         let listed: Vec<Heard> = callers.into_iter().map(heard).chain(others).collect();
-        let ranked = listed.iter().filter(|heard| heard.ranked);
+        let ranked = listed.iter().filter(|heard| heard.class.may_be_called());
         let ranked: Vec<&str> = ranked.map(|h| h.message.content.as_str()).collect();
         self.says(match ranked.is_empty() {
             true => "the list comes, without anybody to call".into(),

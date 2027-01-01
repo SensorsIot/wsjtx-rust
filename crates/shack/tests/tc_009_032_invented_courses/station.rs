@@ -57,7 +57,6 @@ fn strategy() -> OperatingStrategy {
         move_every_no_psk_spots: 0,
         cq_when_idle: true,
         cq_wait_periods: 1,
-        retry_minutes: 10,
         cq_quiet_periods: 1,
         cq_calls: 2,
     };
@@ -1051,15 +1050,18 @@ impl Station {
 }
 
 fn ranked((at, message): (usize, &bp::DecodedMessage)) -> rk::RankedMessage {
-    let result_kind = if message.content.starts_with(OWN) {
-        rk::RankingResultKind::CallsOwnCallsign
+    let (class, result_kind) = if message.content.starts_with(OWN) {
+        let calls_us = rk::RankingResultKind::CallsOwnCallsign;
+        (rk::RankingClass::CallsUs, calls_us)
     } else {
-        rk::RankingResultKind::Candidate
+        let candidate = rk::RankingResultKind::Candidate;
+        (rk::RankingClass::CallsCQ, candidate)
     };
     rk::RankedMessage {
         decoded_message: of_ranking(message),
         dxpedition_addressee: None,
-        rank: Some(at as u32 + 1),
+        ranking_class: Some(class),
+        rank: Some(at as u32),
         result_kind: Some(result_kind),
         grey: false,
         why: None,

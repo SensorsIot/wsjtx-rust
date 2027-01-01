@@ -2,9 +2,9 @@
 //! on the assembled program with TestFakes at the OutsideThings and the test's clock. What holds in
 //! every course, `common::course` checks at each step.
 
-use wsjt_rust_ranking::RankedList;
+use wsjt_rust_ranking::{RankedList, RankingClass};
+use wsjt_rust_settings::OperatingMode;
 use wsjt_rust_settings::StationLetter::A;
-use wsjt_rust_settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingMode};
 use wsjt_rust_shack::UiChange;
 use wsjt_rust_ui::StationItem;
 
@@ -28,8 +28,8 @@ fn lists(program: &TestProgram, skipped: usize) -> Vec<RankedList> {
     lists.skip(skipped).collect()
 }
 
-/// A row of a list: its message, its rank and the reason the page gives.
-pub type Row = (String, Option<u32>, Option<String>);
+/// A row of a list: its message, its class and the reason the page gives.
+pub type Row = (String, Option<RankingClass>, Option<String>);
 
 /// The other stations send these in one period; the rows of its first list, from the top.
 #[track_caller]
@@ -48,15 +48,8 @@ pub fn ranking_of(course: &Course, signals: &[Signal]) -> Vec<Row> {
     });
     let list = of_the_period(&course.program).expect("the list");
     let rows = list.ranked_messages.into_iter();
-    rows.map(|row| (row.decoded_message.content, row.rank, row.why))
+    rows.map(|row| (row.decoded_message.content, row.ranking_class, row.why))
         .collect()
-}
-
-/// Whether the message of these rows has a rank.
-#[track_caller]
-fn has_rank(rows: &[Row], signal: &Signal) -> bool {
-    let row = rows.iter().find(|(content, ..)| *content == signal.text);
-    row.expect("a row of the list").1.is_some()
 }
 
 /// The shack moves from band to band and keeps its strategy. Else Auto calls stations of the band just
@@ -67,8 +60,8 @@ fn has_rank(rows: &[Row], signal: &Signal) -> bool {
 fn another_band_begins_empty_and_the_same_stations_are_ranked_and_called_there_as_on_the_first() {
     const CALLER: Other = Other::new("W9XYZ", "EN37", 1200.0);
     const CALLS_CQ: Other = Other::new("JA1ABC", "PM95", 1700.0);
-    /// Of a country the strategy leaves out.
-    const LEFT_OUT: Other = Other::new("DL1XYZ", "JN58", 2200.0);
+    /// Calls CQ for another continent than the shack's.
+    const NOT_FOR_US: Other = Other::new("DL1XYZ", "JN58", 2200.0);
     /// Calls the shack, and the operator has put him on the ignore list on 20 m.
     const IGNORED: Other = Other::new("K6ABC", "CM87", 700.0);
 
@@ -76,27 +69,23 @@ fn another_band_begins_empty_and_the_same_stations_are_ranked_and_called_there_a
     let mut course = started(&folder);
     let band = course.program.band_of(A);
     assert_eq!(band.as_deref(), Some("20m"), "inconclusive: the band");
-    course.program.strategy_changed(A, |strategy| {
-        let countries = ["Japan", "United States"];
-        strategy.ranking_keys.dxcc_entities.included = countries
-            .map(|country| DXCCEntityEntry {
-                kind: DXCCEntityEntryKind::DxccEntity,
-                value: country.into(),
-            })
-            .into();
-    });
     ignores(&course, &IGNORED);
 
     let on_the_band = [
-        CALLER.calls(),
-        CALLS_CQ.cq(""),
-        LEFT_OUT.cq(""),
         IGNORED.calls(),
+        NOT_FOR_US.cq("AS "),
+        CALLS_CQ.cq(""),
+        CALLER.calls(),
     ];
     let on_20m = ranking_of(&course, &on_the_band);
-    for (signal, is_ranked) in on_the_band.iter().zip([true, true, false, false]) {
-        assert_eq!(has_rank(&on_20m, signal), is_ranked, "{}", signal.text);
-    }
+    let rows = on_20m.iter().map(|(content, class, _)| (content, *class));
+    let expected = [
+        (&on_the_band[3].text, Some(RankingClass::CallsUs)),
+        (&on_the_band[2].text, Some(RankingClass::CallsCQ)),
+        (&on_the_band[1].text, Some(RankingClass::NotSuitable)),
+        (&on_the_band[0].text, Some(RankingClass::Ignored)),
+    ];
+    assert_eq!(rows.collect::<Vec<_>>(), expected, "from the top, on 20 m");
 
     course.goes_to("40m");
     assert!(course.program.band_activity(A).is_empty(), "on 40 m");
@@ -116,6 +105,12 @@ fn another_band_begins_empty_and_the_same_stations_are_ranked_and_called_there_a
     }
 
     let on_40m = ranking_of(&course, &on_the_band);
+    // A reason names the band it was judged on.
+    let on_40m = on_40m.into_iter().map(|(content, class, why)| {
+        let why = why.map(|why| why.replace("40m", "20m"));
+        (content, class, why)
+    });
+    let on_40m: Vec<Row> = on_40m.collect();
     assert_eq!(on_40m, on_20m, "the same messages on 40 m and on 20 m");
     auto_answers(&mut course, &CALLER);
 

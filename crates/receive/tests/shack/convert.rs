@@ -146,19 +146,18 @@ structs! { s, k;
     }
     HighlightEntry { highlight_class, on, background }
     RankingKeys {
-        worked_before_thing, worked_before_scope, worked_before_basis, region,
-        region_continents, minimum_snr_db, skip_worked, worked_since, treat73_as_cq,
-        dxcc_entities, states, cq_directives, order,
+        region, region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities,
+        states, cq_directives, order,
     }
     WorkedSince { kind, first_date, last_date }
     DXCCEntityEntry { kind, value }
-    DXCCEntityList { included, excluded }
-    USStateFilter { included, excluded }
-    CQDirectiveList { included, excluded }
+    DXCCEntityList { included }
+    USStateList { included }
+    CQDirectiveList { included }
     AutoKeys {
         leave_mode, leave_calls, tx_changes, leave_when_working_another, move_every_psk_heard,
         move_every_psk_not_heard, move_every_no_psk_spots, cq_when_idle, cq_wait_periods,
-        retry_minutes, cq_quiet_periods, cq_calls,
+        cq_quiet_periods, cq_calls,
     }
     MostWantedList { date, rows }
     MostWantedRow { most_wanted_rank, adif_number }
@@ -178,9 +177,6 @@ structs! { s, k;
 }
 
 enums! { s, k;
-    WorkedBeforeThing { Dxcc, CallsignKey, GridKey, CqZone, ItuZone, Continent, Prefix }
-    WorkedBeforeScope { Ever, ThisBand, BandOperatingMode }
-    WorkedBeforeBasis { NotWorked, NotConfirmed }
     RegionKind { All, Dx, Selected }
     WindowKind { All, Today, FromTo }
     DXCCEntityEntryKind { Prefix, DxccEntity }
@@ -191,8 +187,8 @@ enums! { s, k;
         NotWorkedBeforeCQZone, NotWorkedBeforeCQZoneBand, NotWorkedBeforeItuZone,
         NotWorkedBeforeItuZoneBand, NotWorkedBeforeContinent, NotWorkedBeforeContinentBand,
         NotWorkedBeforePrefix, NotWorkedBeforePrefixBand, NotWorkedBeforeUSState,
-        NotWorkedBeforeUSStateBand, SnrBucket, Snr, Distance, DistanceSteps3000Km,
-        DistanceSteps500Km, HearsUs, Cq,
+        NotWorkedBeforeUSStateBand, CqDirectives, DxccEntities, States, Region, Snr, Distance,
+        DistanceSteps3000Km, DistanceSteps500Km, HearsUs,
     }
     LeaveMode { Calls, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }

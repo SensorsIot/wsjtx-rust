@@ -614,7 +614,7 @@ pub mod fit {
             .map(|n| {
                 let number = first + n;
                 let mut message = ranked(number, &format!("CQ K{number}AA FN42"), start);
-                message.rank = Some(n + 1);
+                message.rank = Some(n);
                 message
             })
             .collect()

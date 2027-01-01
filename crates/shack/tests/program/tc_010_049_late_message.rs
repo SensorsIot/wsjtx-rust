@@ -3,6 +3,7 @@
 //! the shack log has a record for each QSO told by `logs` and no other, `common::course` checks at
 //! each step.
 
+use wsjt_rust_ranking::RankingClass;
 use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, LeaveMode, OperatingMode};
 use wsjt_rust_transmit::transmit;
@@ -295,44 +296,36 @@ fn a_qso_at_a_double_click_on_his_report_or_call_gives_no_second_record_also_aft
     course.ends();
 }
 
-/// Auto must not spend its time on a QSO that gives no record, also where the operator lets it call
-/// stations worked before; he can still make that QSO himself, and is told why the log does not grow.
-/// Once another station is logged, Auto calls the first again: before, only the rule has held it
-/// back.
+/// Auto must not spend its time on a QSO that gives no record. The operator can still make that QSO
+/// himself, and is told why the log does not grow.
 // Proves: TC-010-049
 #[test]
-fn auto_passes_over_the_station_logged_last_and_a_double_click_works_him_without_a_record() {
-    /// The shortest retry pause the settings take, and more own periods than it lasts.
-    const RETRY_MINUTES: i64 = 1;
-    const PAUSE_OVER: i64 = 4;
+fn auto_passes_over_the_station_just_logged_and_a_double_click_works_him_without_a_record() {
     let folder = TestFolder::new();
     let mut course = started(&folder);
-    course.program.strategy_changed(A, |strategy| {
-        strategy.ranking_keys.skip_worked = Some(false);
-        strategy.auto_keys.retry_minutes = RETRY_MINUTES;
-    });
     course.sets_auto(true);
-    course.hears_all(&[HE.cq("")]);
+    let cq = HE.cq("");
+    course.hears_all(std::slice::from_ref(&cq));
     course.sends(TX1);
     completed_and_logged(&mut course, &HE);
 
-    course.sends_nothing(PAUSE_OVER);
     for _ in 0..2 {
-        course.hears_all(&[HE.cq("")]);
+        course.hears_all(std::slice::from_ref(&cq));
         course.sends_nothing(1);
+        assert_eq!(
+            course.program.class_of(A, &cq.text),
+            Some((Some(RankingClass::WorkedBefore), false)),
+            "he is shown as worked before"
+        );
     }
 
     called_on_the_cq(&mut course, &HE);
     completed_without_a_record(&mut course);
     records_are(&course, 1, "the second QSO in a row gives no record");
 
-    course.hears_all(&[ANOTHER.cq("")]);
+    course.hears_all(&[HE.cq(""), ANOTHER.cq("")]);
     course.sends(&to(&ANOTHER, "FN42"));
     completed_and_logged(&mut course, &ANOTHER);
-    course.sends_nothing(PAUSE_OVER);
-    course.hears_all(&[HE.cq("")]);
-    course.sends(TX1);
-    completed_and_logged(&mut course, &HE);
     course.ends();
 }
 

@@ -964,7 +964,7 @@ pub fn model_file(name: &str) -> String {
 }
 
 /// Every criterion of an order, as a file writes it and the operator types it.
-pub const CRITERIA: [(&str, QSOValueCriterion); 26] = {
+pub const CRITERIA: [(&str, QSOValueCriterion); 28] = {
     use QSOValueCriterion::*;
     [
         ("most_wanted", MostWanted),
@@ -1004,13 +1004,15 @@ pub const CRITERIA: [(&str, QSOValueCriterion); 26] = {
             "not_worked_before_us_state_band",
             NotWorkedBeforeUSStateBand,
         ),
-        ("snr_bucket", SnrBucket),
+        ("cq_directives", CqDirectives),
+        ("dxcc_entities", DxccEntities),
+        ("states", States),
+        ("region", Region),
         ("snr", Snr),
         ("distance", Distance),
         ("distance_steps3000_km", DistanceSteps3000Km),
         ("distance_steps500_km", DistanceSteps500Km),
         ("hears_us", HearsUs),
-        ("cq", Cq),
     ]
 };
 

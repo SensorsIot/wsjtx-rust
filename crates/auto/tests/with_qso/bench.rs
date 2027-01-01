@@ -22,6 +22,7 @@ use wsjt_rust_qso::{
     StartRefused,
 };
 use wsjt_rust_ranking as rk;
+pub use wsjt_rust_ranking::RankingClass;
 use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
 use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, AutoKeys, Contest, LeaveMode,
@@ -59,31 +60,37 @@ pub fn called(callsign: &str) -> Asked {
 #[derive(Debug, Clone)]
 pub struct Heard {
     pub message: bp::DecodedMessage,
-    /// It has a rank.
-    pub ranked: bool,
+    pub class: RankingClass,
 }
 
+/// A message of a station Auto may call: a message to the shack of one that waits for an answer, any
+/// other of one that calls CQ.
 pub fn heard(message: bp::DecodedMessage) -> Heard {
-    Heard {
-        message,
-        ranked: true,
-    }
+    let class = match message.content.starts_with(OWN) {
+        true => RankingClass::CallsUs,
+        false => RankingClass::CallsCQ,
+    };
+    Heard { message, class }
 }
 
-/// "CQ <callsign> FN42", with a rank.
+/// "CQ <callsign> FN42".
 pub fn cq(callsign: &str) -> Heard {
     heard(standard("CQ", callsign, "FN42"))
 }
 
-/// HIS message to the shack's callsign, with a rank.
+/// HIS message to the shack's callsign, which waits for an answer.
 pub fn to_me(tail: &str) -> Heard {
     heard(standard(OWN, HIS, tail))
 }
 
 impl Heard {
-    pub fn unranked(mut self) -> Heard {
-        self.ranked = false;
+    pub fn of_class(mut self, class: RankingClass) -> Heard {
+        self.class = class;
         self
+    }
+    /// Of a class Auto does not call.
+    pub fn not_called(self) -> Heard {
+        self.of_class(RankingClass::Wait)
     }
 }
 
@@ -99,7 +106,6 @@ pub fn keys() -> AutoKeys {
         move_every_no_psk_spots: 0,
         cq_when_idle: false,
         cq_wait_periods: 2,
-        retry_minutes: 10,
         cq_quiet_periods: 2,
         cq_calls: 2,
     }
@@ -584,7 +590,7 @@ impl Bench {
     }
 
     /// Ranking gives the list of the last period again ('CL-039-02'): the same messages, in this
-    /// order and with these ranks.
+    /// order and of these classes.
     pub fn list_again(&mut self, heard: Vec<Heard>) {
         let mut list = self.last.clone().expect("a list given before");
         let mut again = ranked(&heard);
@@ -765,21 +771,19 @@ fn switched_on(around: &Around) -> Auto {
 // The RankedList.
 
 fn ranked(heard: &[Heard]) -> Vec<rk::RankedMessage> {
-    let mut rank = 0;
     let mut messages = Vec::new();
-    for each in heard {
-        if each.ranked {
-            rank += 1;
-        }
-        let to_own = each.message.content.starts_with(OWN);
+    for (rank, each) in (0..).zip(heard) {
+        let class = each.class;
         messages.push(rk::RankedMessage {
             decoded_message: of_ranking(&each.message),
             dxpedition_addressee: None,
-            rank: each.ranked.then_some(rank),
-            result_kind: each.ranked.then_some(match to_own {
-                true => rk::RankingResultKind::CallsOwnCallsign,
-                false => rk::RankingResultKind::Candidate,
+            ranking_class: Some(class),
+            rank: Some(rank),
+            result_kind: class.may_be_called().then_some(match class {
+                RankingClass::CallsUs => rk::RankingResultKind::CallsOwnCallsign,
+                _ => rk::RankingResultKind::Candidate,
             }),
+            // Auto does not read it.
             grey: false,
             why: None,
             contest_result: None,

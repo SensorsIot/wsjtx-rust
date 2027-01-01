@@ -62,15 +62,6 @@ const SOUNDS: [(&str, OperatorAlertSound); 4] = [
     ("chime", OperatorAlertSound::Chime),
     ("beep", OperatorAlertSound::Beep),
 ];
-const SCOPES: [(&str, WorkedBeforeScope); 3] = [
-    ("ever", WorkedBeforeScope::Ever),
-    ("this_band", WorkedBeforeScope::ThisBand),
-    ("band_operating_mode", WorkedBeforeScope::BandOperatingMode),
-];
-const BASES: [(&str, WorkedBeforeBasis); 2] = [
-    ("not_worked", WorkedBeforeBasis::NotWorked),
-    ("not_confirmed", WorkedBeforeBasis::NotConfirmed),
-];
 const REGIONS: [(&str, RegionKind); 3] = [
     ("selected", RegionKind::Selected),
     ("all", RegionKind::All),
@@ -85,39 +76,117 @@ const CONTINENTS: [(&str, Continent); 7] = [
     ("oc", Continent::Oc),
     ("sa", Continent::Sa),
 ];
-const THINGS: [(&str, WorkedBeforeThing); 7] = [
-    ("dxcc", WorkedBeforeThing::Dxcc),
-    ("callsign_key", WorkedBeforeThing::CallsignKey),
-    ("grid_key", WorkedBeforeThing::GridKey),
-    ("cq_zone", WorkedBeforeThing::CqZone),
-    ("itu_zone", WorkedBeforeThing::ItuZone),
-    ("continent", WorkedBeforeThing::Continent),
-    ("prefix", WorkedBeforeThing::Prefix),
-];
-/// The order the sets of the forms before 11 give, once it is read: they hold another name of the new
-/// DXCCEntity on the band right behind the present one.
-const EARLIER_ORDER: [&str; 15] = [
-    "most_wanted",
+/// The i-th operating strategy of the sets asked for stations not worked before in each of seven
+/// things: the first and the last ever, the two between on the band. Each thing leads the order.
+const ASKED_EVER: &[&str] = &[
     "not_worked_before_dxcc_entity",
-    "not_worked_before_dxcc_entity_band",
     "not_worked_before_callsign",
-    "not_worked_before_callsign_band",
     "not_worked_before_grid",
-    "not_worked_before_grid_band",
     "not_worked_before_cq_zone",
     "not_worked_before_itu_zone",
     "not_worked_before_continent",
     "not_worked_before_prefix",
-    "snr_bucket",
+];
+const ASKED_ON_BAND: &[&str] = &[
+    "not_worked_before_dxcc_entity_band",
+    "not_worked_before_callsign_band",
+    "not_worked_before_grid_band",
+    "not_worked_before_cq_zone_band",
+    "not_worked_before_itu_zone_band",
+    "not_worked_before_continent_band",
+    "not_worked_before_prefix_band",
+];
+/// Then stand the lists of the sets, and the region where it is not "all".
+const FROM_LISTS: &[&str] = &["dxcc_entities", "states", "cq_directives"];
+/// What stays of the order of the sets of form 11 and 12, which has each criterion of that time, where
+/// stations were asked for ever and where on the band.
+const LEFT_EVER: &[&str] = &[
+    "most_wanted",
+    "not_worked_before_grid_field",
+    "not_worked_before_us_state",
+    "snr",
+    "distance",
+    "distance_steps3000_km",
+    "distance_steps500_km",
+    "hears_us",
+];
+const LEFT_ON_BAND: &[&str] = &[
+    "most_wanted",
+    "not_worked_before_dxcc_entity",
+    "not_worked_before_callsign",
+    "not_worked_before_grid",
+    "not_worked_before_grid_field",
+    "not_worked_before_grid_field_band",
+    "not_worked_before_cq_zone",
+    "not_worked_before_itu_zone",
+    "not_worked_before_continent",
+    "not_worked_before_prefix",
+    "not_worked_before_us_state",
+    "not_worked_before_us_state_band",
+    "snr",
+    "distance",
+    "distance_steps3000_km",
+    "distance_steps500_km",
+    "hears_us",
+];
+/// The same for the forms before 11, which had fewer criteria.
+const FIRST_LEFT_EVER: &[&str] = &["most_wanted", "snr", "distance", "hears_us"];
+const FIRST_LEFT_ON_BAND: &[&str] = &[
+    "most_wanted",
+    "not_worked_before_dxcc_entity",
+    "not_worked_before_callsign",
+    "not_worked_before_grid",
+    "not_worked_before_cq_zone",
+    "not_worked_before_itu_zone",
+    "not_worked_before_continent",
+    "not_worked_before_prefix",
     "snr",
     "distance",
     "hears_us",
 ];
+/// The order the i-th contest of the sets of the earlier forms gets: they hold none, so its rules give
+/// it, behind the CQ words chosen in each.
+const ORDERS_BY_RULES: [&[&str]; 8] = [
+    &["cq_directives", "distance_steps3000_km", "snr"],
+    &[
+        "cq_directives",
+        "not_worked_before_grid_field_band",
+        "distance_steps500_km",
+        "snr",
+    ],
+    &["cq_directives", "not_worked_before_grid_band", "snr"],
+    &["cq_directives", "snr"],
+    &["cq_directives", "not_worked_before_grid_field_band", "snr"],
+    &[
+        "cq_directives",
+        "not_worked_before_grid_band",
+        "distance",
+        "snr",
+    ],
+    &["cq_directives", "snr"],
+    &[
+        "cq_directives",
+        "not_worked_before_grid_field_band",
+        "distance_steps3000_km",
+        "snr",
+    ],
+];
+/// The order of the keys the sets keep for a contest that no file has: there are no rules for it.
+const ORDER_WITHOUT_RULES: &[&str] = &["cq_directives"];
 
 /// The criterion a file writes so.
 fn criterion(name: &str) -> QSOValueCriterion {
     let found = CRITERIA.iter().find(|(written, _)| *written == name);
     found.unwrap_or_else(|| panic!("no criterion {name}")).1
+}
+
+fn criteria(names: &[&str]) -> Vec<QSOValueCriterion> {
+    names.iter().map(|name| criterion(name)).collect()
+}
+
+/// An order as a file writes it.
+fn order_json(names: &[&str]) -> Json {
+    Json::Array(names.iter().map(|name| Json::text(name)).collect())
 }
 
 /// The classes of an operating strategy, then the one of a contest alone.
@@ -230,11 +299,14 @@ fn highlights(classes: &[(&str, HighlightClass)], i: usize) -> (String, Vec<High
 }
 
 /// What the files read lack of the values of the present form; the settings then have the value of
-/// the first start, of the highlights the shipped ones of each object's kind, and the earlier order.
-/// Each lacks what those before it lack too.
+/// the first start, of the highlights the shipped ones of each object's kind, and the order that
+/// the settings of that time become. Each lacks what those before it lack too.
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
 enum Lacks {
     Nothing,
+    /// The criteria that came in the place of settings that left stations out, and the region of a
+    /// contest.
+    Classes,
     IgnoreList,
     Criteria,
     AnswerCallers,
@@ -242,12 +314,29 @@ enum Lacks {
 }
 
 impl Lacks {
+    /// The order of the i-th operating strategy as it is read.
+    fn order_of_strategy(self, i: usize) -> Vec<&'static str> {
+        if self < Lacks::Classes {
+            return CRITERIA.iter().map(|(name, _)| *name).collect();
+        }
+        let is_first = self >= Lacks::Criteria;
+        let (asked, left) = match (i % 3, is_first) {
+            (0, false) => (ASKED_EVER, LEFT_EVER),
+            (0, true) => (ASKED_EVER, FIRST_LEFT_EVER),
+            (_, false) => (ASKED_ON_BAND, LEFT_ON_BAND),
+            (_, true) => (ASKED_ON_BAND, FIRST_LEFT_ON_BAND),
+        };
+        let region: &[&str] = match nth(&REGIONS, i).1 {
+            RegionKind::All => &[],
+            _ => &["region"],
+        };
+        [asked, FROM_LISTS, region, left].concat()
+    }
+
     fn strategies(self) -> Vec<OperatingStrategy> {
         let mut strategies = strategies().1;
-        for strategy in &mut strategies {
-            if self >= Lacks::Criteria {
-                strategy.ranking_keys.order = EARLIER_ORDER.map(criterion).to_vec();
-            }
+        for (i, strategy) in strategies.iter_mut().enumerate() {
+            strategy.ranking_keys.order = criteria(&self.order_of_strategy(i));
             if self >= Lacks::Highlights {
                 strategy.highlights = shipped_strategy_highlights();
             }
@@ -257,8 +346,12 @@ impl Lacks {
 
     fn contests(self) -> Vec<Contest> {
         let mut contests = contests().1;
-        if self >= Lacks::Highlights {
-            for contest in &mut contests {
+        for (i, contest) in contests.iter_mut().enumerate() {
+            if self >= Lacks::Classes {
+                contest.ranking_keys.region = None;
+                contest.ranking_keys.order = criteria(ORDERS_BY_RULES[i]);
+            }
+            if self >= Lacks::Highlights {
                 contest.highlights = shipped_contest_highlights();
             }
         }
@@ -267,6 +360,12 @@ impl Lacks {
 
     fn shack_settings(self, i: usize) -> KeptShackSettings {
         let mut shack = shack_settings(i).1;
+        if self >= Lacks::Classes {
+            for contest in &mut shack.contest_keys {
+                contest.keys.ranking_keys.region = None;
+                contest.keys.ranking_keys.order = criteria(ORDER_WITHOUT_RULES);
+            }
+        }
         if self >= Lacks::IgnoreList {
             for record in &mut shack.station_records {
                 record.ignore_list = Vec::new();
@@ -296,13 +395,29 @@ impl Lacks {
                     *record.at(&["ignore_list"]) = Json::Array(Vec::new());
                 }
             }
-            if self >= Lacks::Criteria && file == OPERATING_STRATEGIES {
-                let Json::Array(strategies) = json.at(&["operating_strategies"]) else {
-                    panic!("an array")
+            if self >= Lacks::Classes {
+                let (list, keys): (_, &[&str]) = match file {
+                    OPERATING_STRATEGIES => ("operating_strategies", &["ranking_keys"]),
+                    CONTEST_FILE => ("contests", &["ranking_keys"]),
+                    SHACK_SETTINGS => ("contest_keys", &["keys", "ranking_keys"]),
+                    _ => ("", &[]),
                 };
-                for strategy in strategies {
-                    let order = EARLIER_ORDER.iter().map(|name| Json::text(name));
-                    *strategy.at(&["ranking_keys", "order"]) = Json::Array(order.collect());
+                if !list.is_empty() {
+                    let Json::Array(entries) = json.at(&[list]) else {
+                        panic!("an array")
+                    };
+                    for (i, entry) in entries.iter_mut().enumerate() {
+                        let order = match file {
+                            OPERATING_STRATEGIES => order_json(&self.order_of_strategy(i)),
+                            CONTEST_FILE => order_json(ORDERS_BY_RULES[i]),
+                            _ => order_json(ORDER_WITHOUT_RULES),
+                        };
+                        let keys = entry.at(keys).members();
+                        keys.insert("order".into(), order);
+                        if file != OPERATING_STRATEGIES {
+                            keys.remove("region").expect("a member");
+                        }
+                    }
                 }
             }
             if self >= Lacks::AnswerCallers && file == SHACK_SETTINGS {
@@ -356,8 +471,6 @@ fn as_json(highlights: &[HighlightEntry]) -> Json {
 
 /// An operating strategy with its i-th literals: 0 with every feature present.
 fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
-    let (scope, scope_value) = nth(&SCOPES, i);
-    let (basis, basis_value) = nth(&BASES, i);
     let (region, region_value) = nth(&REGIONS, i);
     let (sound, sound_value) = nth(&SOUNDS, i);
     let selected = region_value == RegionKind::Selected;
@@ -411,35 +524,24 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
     let minimum = format!(r#""{MINIMUM_SNR_DB_MEMBER}":{minimum_db},"#);
     let minimum_value = Some(minimum_db);
-    // Present under every operating strategy; the shipped one and the other.
-    let skip_worked = i % 2 == 1;
-    let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES[..15], i);
     let text = format!(
-        r#"{{"name":{name},"ranking_keys":{{{skip}"worked_before_thing":{things},
-        "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
+        r#"{{"name":{name},"ranking_keys":{{"region":"{region}",
         "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
-        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB"}}],
-            "excluded":[{{"kind":"dxcc_entity","value":"Switzerland"}}]}},
-        "states":{{"included":["NY"],"excluded":["CA","TX"]}},
-        "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
+        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB"}}]}},
+        "states":{{"included":["NY"]}},"cq_directives":{{"included":["DX"]}},
         "order":{order}}},
         "auto_keys":{{{leave},"leave_when_working_another":false,"move_every_psk_heard":1,
         "move_every_psk_not_heard":2,"move_every_no_psk_spots":3,"cq_when_idle":true,
-        "cq_wait_periods":4,"retry_minutes":5,"cq_quiet_periods":6,"cq_calls":7}},
+        "cq_wait_periods":4,"cq_quiet_periods":6,"cq_calls":7}},
         "operator_alert_sound":"{sound}","highlights":{highlights_text}}}"#,
         name = quoted(name),
-        things = array(&THINGS),
         continents = array(continents),
         order = array(&CRITERIA),
     );
     let value = OperatingStrategy {
         name: name.into(),
         ranking_keys: RankingKeys {
-            skip_worked: Some(skip_worked),
-            worked_before_thing: values(&THINGS),
-            worked_before_scope: Some(scope_value),
-            worked_before_basis: Some(basis_value),
             region: Some(region_value),
             region_continents: values(continents),
             minimum_snr_db: minimum_value,
@@ -450,18 +552,12 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
                     kind: DXCCEntityEntryKind::Prefix,
                     value: "HB".into(),
                 }],
-                excluded: vec![DXCCEntityEntry {
-                    kind: DXCCEntityEntryKind::DxccEntity,
-                    value: "Switzerland".into(),
-                }],
             },
-            states: USStateFilter {
+            states: USStateList {
                 included: texts(&["NY"]),
-                excluded: texts(&["CA", "TX"]),
             },
             cq_directives: CQDirectiveList {
                 included: texts(&["DX"]),
-                excluded: texts(&["EU"]),
             },
             order: values(&CRITERIA),
         },
@@ -475,7 +571,6 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             move_every_no_psk_spots: 3,
             cq_when_idle: true,
             cq_wait_periods: 4,
-            retry_minutes: 5,
             cq_quiet_periods: 6,
             cq_calls: 7,
         },
@@ -487,39 +582,31 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
 
 /// The keys of a contest, the members of ContestKeys and of Contest.
 fn contest_keys() -> (String, ContestKeys) {
-    let text = r#""ranking_keys":{"worked_before_thing":[],
-        "region_continents":[],"dxcc_entities":{"included":[],"excluded":[]},
-        "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
-        "order":[]},
+    let text = r#""ranking_keys":{"region":"dx",
+        "region_continents":[],"dxcc_entities":{"included":[]},
+        "states":{"included":[]},"cq_directives":{"included":["WW"]},
+        "order":["region","snr"]},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"leave_when_working_another":false,
         "move_every_psk_heard":0,"move_every_psk_not_heard":2,"move_every_no_psk_spots":20,
-        "cq_when_idle":true,"cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
+        "cq_when_idle":true,"cq_wait_periods":2,"cq_quiet_periods":0,"cq_calls":99}"#;
     let (highlights_text, highlights) = highlights(&HIGHLIGHT_CLASSES, 5);
-    let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
-            skip_worked: None,
-            worked_before_thing: Vec::new(),
-            worked_before_scope: None,
-            worked_before_basis: None,
-            region: None,
+            region: Some(RegionKind::Dx),
             region_continents: Vec::new(),
             minimum_snr_db: None,
             worked_since: None,
             treat73_as_cq: None,
             dxcc_entities: DXCCEntityList {
                 included: Vec::new(),
-                excluded: Vec::new(),
             },
-            states: USStateFilter {
-                included: none.clone(),
-                excluded: texts(&["CA"]),
+            states: USStateList {
+                included: Vec::new(),
             },
             cq_directives: CQDirectiveList {
                 included: texts(&["WW"]),
-                excluded: none,
             },
-            order: Vec::new(),
+            order: vec![QSOValueCriterion::Region, QSOValueCriterion::Snr],
         },
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Contest,
@@ -531,7 +618,6 @@ fn contest_keys() -> (String, ContestKeys) {
             move_every_no_psk_spots: 20,
             cq_when_idle: true,
             cq_wait_periods: 2,
-            retry_minutes: 120,
             cq_quiet_periods: 0,
             cq_calls: 99,
         },
@@ -594,15 +680,13 @@ fn contests() -> (String, Vec<Contest>) {
     (format!(r#"{{"contests":[{}]}}"#, texts.join(",")), values)
 }
 
-/// The name of the changed built-in among the saved strategies.
-fn changed_builtin() -> String {
-    builtin_name(4)
-}
+/// An operating strategy that earlier versions delivered and the operator had changed: it stays, as
+/// one of his own.
+const CHANGED_FORMER_BUILTIN: &str = "Casual";
 
-/// The saved operating strategies: a changed built-in, then three of the operator's own.
+/// The saved operating strategies: that one, then three of the operator's own.
 fn strategies() -> (String, Vec<OperatingStrategy>) {
-    let builtin = changed_builtin();
-    let names = [builtin.as_str(), "Mine 1", "Mine \"2\" \\", "Mine 3"];
+    let names = [CHANGED_FORMER_BUILTIN, "Mine 1", "Mine \"2\" \\", "Mine 3"];
     let (texts, values): (Vec<_>, Vec<_>) = names
         .iter()
         .enumerate()
@@ -940,10 +1024,8 @@ fn assert_files_taken(v: &SettingsValues, i: usize, lacks: Lacks) {
     shack.contest_keys = Vec::new();
     assert_eq!(kept_from(v), shack);
 
-    let saved = lacks.strategies();
     let mut expected = builtin_operating_strategies();
-    expected[4] = saved[0].clone();
-    expected.extend_from_slice(&saved[1..]);
+    expected.extend(lacks.strategies());
     assert_eq!(v.operating_strategies, expected);
     assert_eq!(v.strategies_revision, 6);
 
@@ -1051,4 +1133,3 @@ fn add_to_every_object(json: &mut Json, added: &Json) {
 }
 
 const MINIMUM_SNR_DB_MEMBER: &str = "minimum_snr_db";
-const SKIP_WORKED_MEMBER: &str = "skip_worked";

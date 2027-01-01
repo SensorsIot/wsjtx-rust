@@ -5,6 +5,7 @@ mod common;
 use std::fs;
 
 use common::files::*;
+use common::json::Json;
 use common::*;
 use wsjt_rust_settings::*;
 
@@ -156,6 +157,61 @@ fn a_contest_recovers_its_keys_and_reset_preserves_the_selection() {
     assert_eq!(next.operating_strategies[0], original);
     assert_eq!(next.selected_contest, Some(contest));
     assert_eq!(next.contest_selected_at, Some(at));
+}
+
+// An update can leave the operator with more strategies of his own than can be added, and with his own
+// one under a delivered name. All must live through restarts and changes; only one more is refused,
+// and the delivered one comes back when he resets it.
+// Proves: TC-022-017
+#[test]
+fn more_own_strategies_than_can_be_added_live_on_and_a_delivered_one_comes_back_by_a_reset() {
+    const MAX: usize = strategy_limits::OPERATING_STRATEGIES_MAX;
+    let folder = TestFolder::new();
+    let mut bench = start_new(folder.path());
+    for n in 1..=MAX {
+        assert_taken(&bench.create_strategy(own_strategy(&format!("Mine {n}"))));
+    }
+    // As an earlier version left them: two more, and one that bears the name of a delivered one.
+    let file = folder.join(OPERATING_STRATEGIES);
+    let mut json = read_json(&file);
+    let Json::Array(kept) = json.at(&["operating_strategies"]) else {
+        panic!("an array")
+    };
+    assert_eq!(kept.len(), MAX, "inconclusive: a delivered one among them");
+    let delivered = builtin_operating_strategies()[1].clone();
+    for name in ["DXCC all", "Casual", &delivered.name.to_ascii_uppercase()] {
+        let mut more = kept[0].clone();
+        *more.at(&["name"]) = Json::text(name);
+        kept.push(more);
+    }
+    fs::write(&file, json.write()).unwrap();
+
+    let mut bench = bench.next_start();
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, []);
+    let mut own: Vec<String> = (1..=MAX).map(|n| format!("Mine {n}")).collect();
+    own.extend(["DXCC all", "Casual"].map(String::from));
+    assert_eq!(own_names(&v), own);
+    assert_eq!(v.operating_strategies[1], own_strategy(&delivered.name));
+
+    let full = refused(&bench.create_strategy(own_strategy("One more")));
+    assert_eq!(full.reason, SettingsRefusal::CollectionFull);
+    let mut louder = own_strategy("Casual");
+    louder.operator_alert_sound = Some(OperatorAlertSound::Bell);
+    assert_taken(&bench.update_strategy("Casual", louder.clone()));
+    let revision = bench.values().strategies_revision;
+    let reset = SettingsRequest::DeleteEntry(DeleteEntry {
+        collection: SettingsCollection::OperatingStrategies,
+        expected_revision: Some(revision),
+        key: delivered.name.clone(),
+    });
+    assert_taken(&bench.ask(op(), reset));
+
+    let next = bench.next_start().values();
+    assert_eq!(next.unusable_saved, []);
+    assert_eq!(own_names(&next), own);
+    assert_eq!(next.operating_strategies.last(), Some(&louder));
+    assert_eq!(next.operating_strategies[1], delivered);
 }
 
 // A bad update must leave ranking with the last usable countries and ranks after a restart.

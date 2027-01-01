@@ -284,7 +284,9 @@ impl Course {
     pub fn hears_ranked(&self, other: &Other) {
         let cq = other.cq("");
         self.hears_all(std::slice::from_ref(&cq));
-        self.run_until("the CQ ranked", self.period(), |p| p.is_ranked(A, &cq.text));
+        self.run_until("the CQ ranked", self.period(), |p| {
+            p.may_be_called(A, &cq.text)
+        });
     }
 
     /// The PC clock is this far behind the other stations from now on.

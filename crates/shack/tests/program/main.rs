@@ -40,6 +40,7 @@ mod tc_010_058_courses;
 mod tc_010_061_courses;
 mod tc_010_062_courses;
 mod tc_010_063_courses;
+mod tc_022_014_selection;
 mod tc_039_062_courses;
 mod tc_039_063_courses;
 mod tc_039_064_ft4_simulator;

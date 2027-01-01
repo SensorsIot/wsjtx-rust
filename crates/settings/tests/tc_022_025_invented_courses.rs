@@ -696,15 +696,15 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
         0 => {}
         1 => {
             strategy.operator_alert_sound = Some(OperatorAlertSound::Bell);
-            ranking.skip_worked = Some(false);
-            ranking.worked_before_thing = vec![WorkedBeforeThing::GridKey, WorkedBeforeThing::Dxcc];
-            ranking.worked_before_scope = Some(WorkedBeforeScope::Ever);
+            ranking.order = vec![
+                QSOValueCriterion::NotWorkedBeforeGrid,
+                QSOValueCriterion::NotWorkedBeforeDXCCEntity,
+            ];
             ranking.minimum_snr_db = Some(-20);
             ranking.treat73_as_cq = Some(false);
         }
         2 => {
             strategy.operator_alert_sound = Some(OperatorAlertSound::OldPhone);
-            ranking.worked_before_basis = Some(WorkedBeforeBasis::NotWorked);
             ranking.region = Some(RegionKind::Selected);
             ranking.region_continents = vec![Continent::Oc, Continent::Af];
             ranking.worked_since = Some(WorkedSince {
@@ -716,15 +716,16 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
                 kind: DXCCEntityEntryKind::Prefix,
                 value: s("HB"),
             }];
-            ranking.dxcc_entities.excluded = vec![DXCCEntityEntry {
-                kind: DXCCEntityEntryKind::DxccEntity,
-                value: s("Sicily"),
-            }];
             ranking.states.included = vec![s("CA")];
-            ranking.states.excluded = vec![s("NY")];
             ranking.cq_directives.included = vec![s("DX")];
-            ranking.cq_directives.excluded = vec![s("TEST")];
-            ranking.order = vec![QSOValueCriterion::HearsUs, QSOValueCriterion::Snr];
+            ranking.order = vec![
+                QSOValueCriterion::DxccEntities,
+                QSOValueCriterion::States,
+                QSOValueCriterion::CqDirectives,
+                QSOValueCriterion::Region,
+                QSOValueCriterion::HearsUs,
+                QSOValueCriterion::Snr,
+            ];
         }
         3 => {
             auto.leave_mode = LeaveMode::Contest;
@@ -735,7 +736,6 @@ fn strategy(name: &str, form: usize) -> OperatingStrategy {
             auto.move_every_no_psk_spots = 7;
             auto.cq_when_idle = true;
             auto.cq_wait_periods = 20;
-            auto.retry_minutes = 120;
             auto.cq_quiet_periods = 0;
             auto.cq_calls = 99;
             strategy.highlights.swap(0, 14);

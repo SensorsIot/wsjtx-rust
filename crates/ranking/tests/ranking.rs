@@ -3,20 +3,17 @@
 mod common;
 
 use common::*;
-use wsjt_rust_ranking::band_picture::{
-    DecodedMessage, MessageFamily, PayloadFields, RTTYRoundupFields,
-};
-use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::qso::{Activity, LeaveReason, Leaving};
 use wsjt_rust_ranking::settings::{
     Continent, CountryFile, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, DuplicateQSORule,
     HighlightClass, HighlightEntry, MostWantedList, MostWantedRow, OperatingMode,
-    QSOValueCriterion as Key, RegionKind, WindowKind, WorkedBeforeBasis, WorkedBeforeScope,
-    WorkedBeforeThing,
+    QSOValueCriterion as Key, RankingKeys, RegionKind, WindowKind,
 };
-use wsjt_rust_ranking::shack_log::StationLoggedLast;
 use wsjt_rust_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, ContestTally, IgnoreCommand, RankedList, RankedMessage,
-    RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute, StationAttribute, WhyText,
+    RankingClass as Class, RankingRefusalReason, RankingResultKind as Kind, SettingsAttribute,
+    StationAttribute, WhyText,
 };
 
 fn order(list: &RankedList) -> Vec<&str> {
@@ -53,12 +50,6 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
     let mut setup = Setup::default();
     setup.keys.order = vec![Key::Distance];
     setup.keys.minimum_snr_db = Some(MINIMUM_SNR_DB);
-    setup.keys.worked_before_thing = vec![
-        WorkedBeforeThing::GridKey,
-        WorkedBeforeThing::CallsignKey,
-        WorkedBeforeThing::Dxcc,
-    ];
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
     let mut b = Bench::start(setup);
     b.period(vec![calls("JA1XYZ", "PM95").snr(MINIMUM_SNR_DB - 1)]);
     let list = b.period(vec![
@@ -81,11 +72,12 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
             "CQ K1ABC FN42",
             "CQ DL1ABC JO62",
             "CQ F1ABC JN18",
-            "CQ HB9BLA",
-            "HB9BLA 73"
+            "HB9BLA 73",
+            "CQ HB9BLA"
         ],
         "the callers by distance, the farthest first though he called a period before, and the \
-         nearest and weakest still before every CQ; then the CQs by distance"
+         nearest and weakest still before every CQ; then the CQs by distance; what names no other \
+         station last, as decoded"
     );
     let rows = &list.ranked_messages;
     assert_eq!(
@@ -108,12 +100,449 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
     }
     assert_eq!(rows[0].decoded_message.period_start_ms, T0);
     assert_eq!(rows[3].result_kind, Some(Kind::Candidate));
-    assert_eq!(
-        rows[3].why.as_deref(),
-        Some("new DXCC, call, grid on 20m FT8")
+    assert_eq!(rows[3].why.as_deref(), Some("new call on 20m FT8"));
+    assert_eq!(rows[7].why.as_deref(), Some("names no other station"));
+    assert_eq!(rows[8].why.as_deref(), Some("my own message"));
+}
+
+/// A message to another station.
+fn to_another(from: &str, exchange: wsjt_rust_ranking::qso::QSOExchange) -> DecodedMessage {
+    std_fields(call("W1AW"), call(from), exchange)
+}
+
+/// The rows of a list: what each says, its class and the reason.
+fn classes(list: &RankedList) -> Vec<(&str, Option<Class>, &str)> {
+    let rows = list.ranked_messages.iter();
+    rows.map(|r| {
+        let content = r.decoded_message.content.as_str();
+        (content, r.ranking_class, r.why.as_deref().unwrap_or("none"))
+    })
+    .collect()
+}
+
+/// Every message with a class has its place from 0, Auto may call classes 0 to 2 alone, and the
+/// classes 5 to 7 are grey.
+#[track_caller]
+fn assert_places_kinds_and_grey(list: &RankedList) {
+    for (place, r) in (0..).zip(&list.ranked_messages) {
+        let content = &r.decoded_message.content;
+        assert_eq!(r.rank, r.ranking_class.map(|_| place), "{content}: place");
+        let kind = match r.ranking_class {
+            Some(Class::CallsUs) => Some(Kind::CallsOwnCallsign),
+            Some(Class::CallsCQ | Class::Finishing) => Some(Kind::Candidate),
+            _ => None,
+        };
+        assert_eq!(r.result_kind, kind, "{content}: whether Auto may call him");
+        let is_grey = matches!(
+            r.ranking_class,
+            Some(Class::Confirmed | Class::NotSuitable | Class::Ignored)
+        );
+        assert_eq!(r.grey, is_grey, "{content}: grey");
+    }
+}
+
+// Auto calls by the class: one class wrong, and it calls a station the operator has worked or excluded,
+// or passes over one that calls him. Where several apply the highest counts, but who calls us is
+// answered though he is worked or weak, unless he is ignored.
+// Proves: TC-097-031
+#[test]
+fn each_station_gets_the_class_that_describes_it_and_the_highest_of_several_but_a_caller_is_answered(
+) {
+    const MINIMUM_SNR_DB: i32 = -20;
+    const WEAK_DB: i32 = MINIMUM_SNR_DB - 1;
+
+    let mut setup = Setup::default();
+    setup.keys.minimum_snr_db = Some(MINIMUM_SNR_DB);
+    setup.keys.treat73_as_cq = Some(true);
+    let worked = |callsign| rec(callsign, Some("20m"), "20261213", "120000");
+    setup.records = vec![
+        worked("DL4AAA"),
+        worked("DL4BBB"),
+        worked("DL4CCC"),
+        worked("DL5AAA").confirmed(),
+        worked("DL5BBB").confirmed(),
+        worked("DL5CCC").confirmed(),
+    ];
+    let mut b = Bench::start(setup);
+    for entry in ["I1AAA", "I2BBB", "I3CCC"] {
+        b.ranking.ignore_command(ignore(entry)).unwrap();
+    }
+    // From the highest class down, so that decoding order alone gives another list.
+    let list = b.period(vec![
+        free_text("TNX BOB 73 GL"),
+        cq(SHACK_CALL, None),
+        calls("I1AAA", "JN45").snr(WEAK_DB),
+        cq("I2BBB", None),
+        to_another("I3CCC", exch_report(-10)),
+        cq("DL5CCC", None).snr(WEAK_DB),
+        cq("K4AAA", None).snr(WEAK_DB),
+        std_fields(token("CQ AS"), call("K4BBB"), exch_blank()),
+        cq("DL5BBB", None),
+        to_another("DL4CCC", exch_roger("RR73")),
+        to_another("DL4BBB", exch_report(-10)),
+        cq("DL4AAA", None),
+        to_another("K3AAA", exch_report(-10)),
+        to_another("K2BBB", exch_roger("73")),
+        to_another("K2AAA", exch_roger("RR73")),
+        cq("K1AAA", None),
+        calls("DL5AAA", "JO51").snr(WEAK_DB),
+    ]);
+    let (confirmed, worked) = (
+        "confirmed: call on 20m FT8",
+        "worked before: call on 20m FT8",
     );
-    assert_eq!(rows[7].why.as_deref(), Some("my own message"));
-    assert_eq!(rows[8].why.as_deref(), Some("names no other station"));
+    assert_eq!(
+        classes(&list),
+        [
+            ("HB9BLA DL5AAA JO51", Some(Class::CallsUs), "calls my call"),
+            ("CQ K1AAA", Some(Class::CallsCQ), "new call on 20m FT8"),
+            (
+                "W1AW K2BBB 73",
+                Some(Class::Finishing),
+                "new call on 20m FT8"
+            ),
+            (
+                "W1AW K2AAA RR73",
+                Some(Class::Finishing),
+                "new call on 20m FT8"
+            ),
+            ("W1AW K3AAA -10", Some(Class::Wait), "not a CQ"),
+            ("W1AW DL4CCC RR73", Some(Class::WorkedBefore), worked),
+            ("W1AW DL4BBB -10", Some(Class::WorkedBefore), worked),
+            ("CQ DL4AAA", Some(Class::WorkedBefore), worked),
+            ("CQ DL5BBB", Some(Class::Confirmed), confirmed),
+            ("CQ DL5CCC", Some(Class::NotSuitable), "below min SNR"),
+            ("CQ K4AAA", Some(Class::NotSuitable), "below min SNR"),
+            (
+                "CQ AS K4BBB",
+                Some(Class::NotSuitable),
+                "CQ AS — not for EU"
+            ),
+            (
+                "HB9BLA I1AAA JN45",
+                Some(Class::Ignored),
+                "I1AAA is ignored (ignore list)"
+            ),
+            (
+                "CQ I2BBB",
+                Some(Class::Ignored),
+                "I2BBB is ignored (ignore list)"
+            ),
+            (
+                "W1AW I3CCC -10",
+                Some(Class::Ignored),
+                "I3CCC is ignored (ignore list)"
+            ),
+            ("TNX BOB 73 GL", None, "names no other station"),
+            ("CQ HB9BLA", None, "my own message"),
+        ]
+    );
+    assert_places_kinds_and_grey(&list);
+
+    let mut contest_log = rec("DL5AAA", Some("20m"), T0_DATE, "113000").grid("JO51");
+    contest_log.contest_id = Some(CONTEST_ADIF_ID.into());
+    let mut b = Bench::start(Setup {
+        contest: Some(contest(&["20m"])),
+        records: vec![
+            rec("DL4AAA", Some("20m"), "20261213", "120000"),
+            contest_log,
+        ],
+        ..Setup::default()
+    });
+    let list = b.period(vec![
+        cq("DL5AAA", Some("JO51")),
+        to_another("K3AAA", exch_report(-10)),
+        to_another("K2AAA", exch_roger("RR73")),
+        cq("DL4AAA", Some("JO51")).snr(TEST_MINIMUM_SNR_DB),
+    ]);
+    let in_contest: Vec<_> = classes(&list).iter().map(|row| (row.0, row.1)).collect();
+    assert_eq!(
+        in_contest,
+        [
+            ("CQ DL4AAA JO51", Some(Class::CallsCQ)),
+            ("W1AW K2AAA RR73", Some(Class::Finishing)),
+            ("W1AW K3AAA -10", Some(Class::Wait)),
+            ("CQ DL5AAA JO51", Some(Class::Confirmed)),
+        ],
+        "in a contest who was worked before it is called, whoever ends his QSO too, and the \
+         DuplicateQSO is the confirmed one"
+    );
+    assert_places_kinds_and_grey(&list);
+}
+
+/// A criterion of the settings crate as ranking writes it.
+fn key_of(criterion: wsjt_rust_settings::QSOValueCriterion) -> Key {
+    use Key::*;
+    let all = [
+        MostWanted,
+        NotWorkedBeforeDXCCEntity,
+        NotWorkedBeforeDXCCEntityBand,
+        NotWorkedBeforeCallsignBand,
+        NotWorkedBeforeGridBand,
+        NotWorkedBeforeGridFieldBand,
+        CqDirectives,
+        Snr,
+        Distance,
+        DistanceSteps3000Km,
+        DistanceSteps500Km,
+    ];
+    let name = format!("{criterion:?}");
+    let found = all.into_iter().find(|key| format!("{key:?}") == name);
+    found.unwrap_or_else(|| panic!("a delivered order has {name}"))
+}
+
+// The operator chooses a delivered strategy for the order it gives: with another one Auto calls first
+// whom he does not want first. And of two alike the one decoded earlier goes first.
+// Proves: TC-097-031
+#[test]
+fn each_delivered_strategy_sorts_the_same_messages_by_its_own_criteria() {
+    const FAR: &str = "CQ JA1ABC PM95";
+    const RARE: &str = "CQ K1ABC FN42";
+    const PARK: &str = "CQ POTA DL1ABC JO51";
+    const STRONG: &str = "CQ DL2ABC JO51";
+    const AS_STRONG_BUT_LATER: &str = "CQ DL3ABC JO51";
+    let park = std_fields(token("CQ POTA"), call("DL1ABC"), exch_grid("JO51"));
+    let messages = [
+        cq("K1ABC", Some("FN42")).snr(-14),
+        park.snr(-12),
+        cq("DL2ABC", Some("JO51")).snr(5),
+        cq("JA1ABC", Some("PM95")).snr(-10),
+        cq("DL3ABC", Some("JO51")).snr(5),
+    ];
+    // Germany is worked here, the United States and Japan on another band alone.
+    let records = [("DL9ABC", "20m"), ("W1AW", "40m"), ("JA9ABC", "40m")];
+    let expected = [
+        ("Default", [FAR, RARE, STRONG, AS_STRONG_BUT_LATER, PARK]),
+        (
+            "New DXCC on Band and Mode",
+            [RARE, FAR, STRONG, AS_STRONG_BUT_LATER, PARK],
+        ),
+        ("POTA/SOTA", [PARK, STRONG, AS_STRONG_BUT_LATER, FAR, RARE]),
+    ];
+    let delivered = wsjt_rust_settings::builtin_operating_strategies();
+    let names: Vec<_> = delivered.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, expected.map(|(name, _)| name));
+    for (strategy, (name, sorted)) in delivered.iter().zip(expected) {
+        let shipped = &strategy.ranking_keys;
+        let mut setup = Setup::default();
+        setup.keys.order = shipped.order.iter().copied().map(key_of).collect();
+        setup.keys.cq_directives.included = shipped.cq_directives.included.clone();
+        setup.records = records
+            .map(|(callsign, band)| rec(callsign, Some(band), T0_DATE, "110000"))
+            .to_vec();
+        let mut b = Bench::start(setup);
+        b.settings(SettingsAttribute::MostWantedListInUse, |s| {
+            s.most_wanted = Some(most_wanted(&[(8, 339), (2, 291)]))
+        });
+        assert_eq!(order(&b.period(messages.to_vec())), sorted, "{name}");
+    }
+}
+
+/// A MostWantedList of these ranks and ADIF numbers.
+fn most_wanted(rows: &[(u32, u32)]) -> MostWantedList {
+    let row = |&(most_wanted_rank, adif_number): &(u32, u32)| MostWantedRow {
+        most_wanted_rank,
+        adif_number,
+    };
+    MostWantedList {
+        date: T0_DATE.into(),
+        rows: rows.iter().map(row).collect(),
+    }
+}
+
+// In each contest the operator calls first what earns most by its rules: with the order of another
+// contest he loses points and multipliers.
+// Proves: TC-063-015
+#[test]
+fn each_delivered_contest_sorts_the_same_messages_by_its_own_criteria() {
+    const STRONG: &str = "CQ DL1ABC JO51";
+    const NEW_SQUARE: &str = "CQ DL2ABC JO62";
+    const AS_GOOD_BUT_LATER: &str = "CQ DL3ABC JO62";
+    const NEW_FIELD: &str = "CQ F1ABC JN18";
+    const FAR: &str = "CQ K1ABC FN42";
+    const FARTHEST: &str = "CQ JA1ABC PM95";
+    let messages = [
+        cq("JA1ABC", Some("PM95")).snr(-15),
+        cq("K1ABC", Some("FN42")).snr(-20),
+        cq("F1ABC", Some("JN18")).snr(-8),
+        cq("DL2ABC", Some("JO62")).snr(-5),
+        cq("DL1ABC", Some("JO51")).snr(10),
+        cq("DL3ABC", Some("JO62")).snr(-5),
+    ];
+    let by_square = [
+        NEW_SQUARE,
+        AS_GOOD_BUT_LATER,
+        NEW_FIELD,
+        FAR,
+        STRONG,
+        FARTHEST,
+    ];
+    let by_distance = [
+        FAR,
+        NEW_SQUARE,
+        AS_GOOD_BUT_LATER,
+        NEW_FIELD,
+        FARTHEST,
+        STRONG,
+    ];
+    let expected = [
+        (
+            "WW Digi",
+            [
+                FAR,
+                NEW_FIELD,
+                FARTHEST,
+                STRONG,
+                NEW_SQUARE,
+                AS_GOOD_BUT_LATER,
+            ],
+        ),
+        (
+            "ARRL Digi",
+            [
+                FARTHEST,
+                FAR,
+                NEW_SQUARE,
+                AS_GOOD_BUT_LATER,
+                STRONG,
+                NEW_FIELD,
+            ],
+        ),
+        (
+            "ARRL Field Day",
+            [
+                STRONG,
+                NEW_SQUARE,
+                AS_GOOD_BUT_LATER,
+                NEW_FIELD,
+                FARTHEST,
+                FAR,
+            ],
+        ),
+        ("ARRL January VHF", by_square),
+        ("ARRL June VHF", by_square),
+        ("ARRL September VHF", by_square),
+        ("IARU R1 50 MHz MGM", by_distance),
+        ("IARU R1 70 MHz MGM", by_distance),
+        ("FT8 Activity", by_square),
+    ];
+    let delivered = wsjt_rust_settings::contest_table();
+    let names: Vec<_> = delivered.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, expected.map(|(name, _)| name));
+    for (shipped, (name, sorted)) in delivered.iter().zip(expected) {
+        let band = shipped.bands[0].as_str();
+        let mut selected = contest(&[band]);
+        selected.ranking_keys.order = shipped
+            .ranking_keys
+            .order
+            .iter()
+            .copied()
+            .map(key_of)
+            .collect();
+        // The squares JO51 and PM95 are worked in the contest.
+        let in_contest = |callsign, grid| {
+            let mut record = rec(callsign, Some(band), T0_DATE, "113000").grid(grid);
+            record.contest_id = Some(CONTEST_ADIF_ID.into());
+            record
+        };
+        let mut b = Bench::start(Setup {
+            contest: Some(selected),
+            records: vec![in_contest("DL9ABC", "JO51"), in_contest("JA9ABC", "PM95")],
+            band: Some(band.into()),
+            ..Setup::default()
+        });
+        assert_eq!(order(&b.period(messages.to_vec())), sorted, "{name}");
+    }
+}
+
+// What the operator selects in "CQ directives", "DXCC entities", "States" and "Region" goes first,
+// before a stronger station; and the others stay to be called. Where he has selected nothing, the
+// criterion below decides, or it would be lost unseen.
+// Proves: TC-097-031
+#[test]
+fn each_criterion_with_a_setting_puts_what_is_selected_first_and_nobody_where_nothing_is() {
+    let entry = |kind, value: &str| DXCCEntityEntry {
+        kind,
+        value: value.into(),
+    };
+    let park = || std_fields(token("CQ POTA"), call("K1ABC"), exch_blank());
+    type Selects = Box<dyn Fn(&mut RankingKeys)>;
+    // Each with the message selected and a stronger and earlier one that is not.
+    let rows: Vec<(Key, Selects, DecodedMessage, DecodedMessage)> = vec![
+        (
+            Key::CqDirectives,
+            Box::new(|keys| keys.cq_directives.included = vec!["SOTA".into(), "POTA".into()]),
+            park(),
+            cq("DL1ABC", None),
+        ),
+        (
+            Key::DxccEntities,
+            Box::new(move |keys| {
+                keys.dxcc_entities.included = vec![entry(DXCCEntityEntryKind::Prefix, "JA")]
+            }),
+            cq("JA1ABC", None),
+            cq("DL1ABC", None),
+        ),
+        (
+            Key::DxccEntities,
+            Box::new(move |keys| {
+                let japan = entry(DXCCEntityEntryKind::DxccEntity, "Japan");
+                keys.dxcc_entities.included = vec![japan]
+            }),
+            cq("JA1ABC", None),
+            cq("DL1ABC", None),
+        ),
+        (
+            Key::States,
+            Box::new(|keys| keys.states.included = vec!["CT".into(), "MA".into()]),
+            cq("K1ABC", None),
+            cq("K2ABC", None),
+        ),
+        (
+            Key::Region,
+            Box::new(|keys| keys.region = Some(RegionKind::Dx)),
+            cq("K1ABC", None),
+            cq("DL1ABC", None),
+        ),
+        (
+            Key::Region,
+            Box::new(|keys| {
+                keys.region = Some(RegionKind::Selected);
+                keys.region_continents = vec![Continent::Sa, Continent::As];
+            }),
+            cq("JA1ABC", None),
+            cq("K1ABC", None),
+        ),
+    ];
+    for (criterion, selects, selected, other) in rows {
+        let contents = [&selected, &other].map(|message| message.content.clone());
+        let signals = || {
+            vec![
+                other.clone().snr(5),
+                selected.clone().snr(-15),
+                // Of both the state is known.
+                state_sent("K1ABC", "MA"),
+                state_sent("K2ABC", "NY"),
+            ]
+        };
+        let mut setup = Setup::default();
+        setup.keys.order = vec![criterion, Key::Snr];
+        let list = Bench::start(setup.clone()).period(signals());
+        let [selected, other] = contents.each_ref().map(String::as_str);
+        assert_eq!(
+            cqs(&list),
+            [other, selected],
+            "{criterion:?}: none selected"
+        );
+
+        selects(&mut setup.keys);
+        let list = Bench::start(setup).period(signals());
+        assert_eq!(cqs(&list), [selected, other], "{criterion:?}");
+        for content in [selected, other] {
+            let class = class_of(&list, content);
+            assert_eq!(class, Some(Class::CallsCQ), "{criterion:?}: {content}");
+        }
+    }
 }
 
 // The operator's first criterion must decide even when a stronger station was decoded earlier, alike
@@ -123,22 +552,15 @@ fn callers_stand_before_candidates_and_the_strategy_orders_both() {
 #[test]
 fn strategy_keys_break_ties_in_the_chosen_sequence() {
     let mut setup = Setup::default();
-    setup.keys.order = vec![Key::HearsUs, Key::MostWanted, Key::SnrBucket, Key::Distance];
+    setup.keys.order = vec![
+        Key::HearsUs,
+        Key::MostWanted,
+        Key::DistanceSteps3000Km,
+        Key::Snr,
+    ];
     let mut b = Bench::start(setup);
     b.settings(SettingsAttribute::MostWantedListInUse, |s| {
-        s.most_wanted = Some(MostWantedList {
-            date: T0_DATE.into(),
-            rows: vec![
-                MostWantedRow {
-                    most_wanted_rank: 8,
-                    adif_number: 339,
-                },
-                MostWantedRow {
-                    most_wanted_rank: 2,
-                    adif_number: 291,
-                },
-            ],
-        })
+        s.most_wanted = Some(most_wanted(&[(8, 339), (2, 291)]))
     });
     b.band_picture.borrow_mut().heard = vec!["DL1AAA".into()];
     let signals = || {
@@ -157,15 +579,15 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
         [
             "CQ K1ABC",
             "CQ JA1ABC",
-            "CQ F1ABC",
             "CQ PY1ABC GG66",
+            "CQ F1ABC",
             "CQ DL2AAA JO51",
             "CQ DL1AAA"
         ]
     );
     assert_eq!(
         first.ranked_messages[0].why.as_deref(),
-        Some(format!("new call on 20m · Most Wanted #{}", 2).as_str())
+        Some("new call on 20m FT8 · Most Wanted #2")
     );
     b.band_picture.borrow_mut().spots = true;
     let next = b.period(signals());
@@ -175,8 +597,8 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
             "CQ DL1AAA",
             "CQ K1ABC",
             "CQ JA1ABC",
-            "CQ F1ABC",
             "CQ PY1ABC GG66",
+            "CQ F1ABC",
             "CQ DL2AAA JO51"
         ]
     );
@@ -207,13 +629,14 @@ fn strategy_keys_break_ties_in_the_chosen_sequence() {
     );
 }
 
-// A real CQ must stay ahead of an eligible signoff when the operator gives CQs priority.
+// A real CQ must stay ahead of a stronger station that only ends its QSO, or Auto calls one that may
+// be gone; and after RRR the QSO still goes on.
 // Proves: TC-097-031
 #[test]
 fn cq_precedes_signoffs_and_rrr_is_no_signoff() {
     let mut setup = Setup::default();
     setup.keys.treat73_as_cq = Some(true);
-    setup.keys.order = vec![Key::Cq, Key::Snr];
+    setup.keys.order = vec![Key::Snr];
     let mut b = Bench::start(setup);
     let first = b.period(vec![
         std_fields(call("W1AW"), call("K1ABC"), exch_roger("RR73")).snr(4),
@@ -230,8 +653,9 @@ fn cq_precedes_signoffs_and_rrr_is_no_signoff() {
             "W1AW K3ABC RRR"
         ]
     );
-    assert_eq!(first.ranked_messages[2].rank, Some(2));
-    assert_eq!(first.ranked_messages[3].rank, None);
+    let class = |place: usize| first.ranked_messages[place].ranking_class;
+    assert_eq!(class(2), Some(Class::Finishing));
+    assert_eq!(class(3), Some(Class::Wait));
     assert_eq!(first.ranked_messages[3].why.as_deref(), Some("not a CQ"));
 }
 
@@ -256,11 +680,10 @@ fn ignored_calls_and_directed_cqs_stay_out_under_both_selections() {
         ]);
         assert_eq!(order(&list)[0], "CQ DL1ABC JO51");
         assert_eq!(list.ranked_messages[0].rank, Some(0));
+        assert_places_kinds_and_grey(&list);
         for r in &list.ranked_messages[1..] {
             let content = &r.decoded_message.content;
-            assert_eq!((r.rank, r.result_kind), (None, None), "{content}");
-            let is_cq = content.starts_with("CQ ");
-            assert_eq!(r.grey, is_cq, "{content}: a CQ without a rank is grey");
+            assert_eq!(r.ranking_class, Some(Class::Ignored), "{content}");
         }
         assert_eq!(ranked(&list, "CQ AS K2ABC").highlight, None);
         assert_eq!(
@@ -340,7 +763,8 @@ fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until
                 let country = row.dxcc_entity.as_ref().expect("its country");
                 assert_eq!(country.shown_name, shown_name, "{run}");
                 assert_eq!(country.ignore_entry, "Turkey", "{run}: {shown_name}");
-                assert_eq!(row.rank, None, "{run}: {content} is ignored");
+                let class = row.ranking_class;
+                assert_eq!(class, Some(Class::Ignored), "{run}: {content}");
                 let why = row.why.as_deref().unwrap_or_default();
                 assert!(why.contains("Turkey"), "{run}: the reason: {why}");
             }
@@ -353,8 +777,8 @@ fn turkey_put_on_by_either_of_its_names_stands_once_and_ignores_both_parts_until
             assert!(b.ranking.ignore_list().is_empty(), "{run}");
             let list = b.period(signals());
             for (content, _) in STATIONS {
-                let rank = ranked(&list, content).rank;
-                assert!(rank.is_some(), "{run}: {content} is ranked again");
+                let class = class_of(&list, content);
+                assert_eq!(class, Some(Class::CallsCQ), "{run}: {content} again");
             }
         }
     }
@@ -394,7 +818,8 @@ fn italy_in_small_letters_or_capitals_stands_once_and_ignores_sicily_too_beside_
             ("CQ K2ABC", "K*B*"),
         ] {
             let row = ranked(&list, content);
-            assert_eq!(row.rank, None, "{given}: {content} is ignored");
+            let class = row.ranking_class;
+            assert_eq!(class, Some(Class::Ignored), "{given}: {content}");
             let why = row.why.as_deref().unwrap_or_default();
             assert!(why.contains(by), "{given}: the reason of {content}: {why}");
         }
@@ -460,128 +885,111 @@ fn ignore_list_refuses_changes_without_losing_an_entry() {
         AutoIsOn
     );
     assert_eq!(b.ranking.ignore_list(), before);
-    assert_eq!(
-        b.period(vec![report("K0ABC")]).ranked_messages[0].rank,
-        None
-    );
+    let class = |b: &mut Bench| b.period(vec![report("K0ABC")]).ranked_messages[0].ranking_class;
+    assert_eq!(class(&mut b), Some(Class::Ignored));
     b.station(StationAttribute::AutoOn, |s| s.auto = false);
     b.ranking.clear_ignore_list(ClearIgnoreList).unwrap();
-    assert_eq!(
-        b.period(vec![report("K0ABC")]).ranked_messages[0].rank,
-        Some(0)
-    );
+    assert_eq!(class(&mut b), Some(Class::CallsUs));
 }
 
 // A station just left must not be called on its next CQ, but one that calls the shack and waits must
 // not be held back by the pause; and the pause must end when it says, or the station stays lost.
 // Proves: TC-097-032
 #[test]
-fn retry_pause_follows_the_ended_qso_to_its_exact_boundary_and_holds_no_waiting_caller_back() {
-    let mut b = Bench::new();
-    b.settings(SettingsAttribute::OperatingStrategies, |s| {
-        s.operating_strategies[0].auto_keys.retry_minutes = 1
-    });
-    b.station(StationAttribute::OtherCallsign, |s| {
-        s.other = Some("K1ABC".into())
-    });
-    let first = b.period(vec![cq("K1ABC", None), cq("DL1ABC", None)]);
-    assert_eq!(order(&first)[0], "CQ K1ABC");
-    b.station(StationAttribute::OtherCallsign, |s| s.other = None);
-    let again = b.last_list();
-    assert_eq!(order(&again)[0], "CQ DL1ABC");
-    assert_eq!(again.ranked_messages[1].why.as_deref(), Some("retry pause"));
-    assert_eq!(b.ranking.retry_pauses()[0].end_ms, T0 + 60_000);
-    b.settings(SettingsAttribute::OperatingStrategies, |s| {
-        s.operating_strategies[0].auto_keys.retry_minutes = 0
-    });
-    let repeat = b.period(vec![cq("K1ABC", None), calls("K1ABC", "FN42")]);
-    let caller = &repeat.ranked_messages[0];
-    assert_eq!(caller.decoded_message.content, "HB9BLA K1ABC FN42");
-    assert_eq!(
-        (caller.rank, caller.result_kind),
-        (Some(0), Some(Kind::CallsOwnCallsign))
-    );
-    assert_eq!(repeat.ranked_messages[1].rank, None);
-    b.answered("K1ABC");
-    b.station(StationAttribute::OperatingMode, |s| {
-        s.mode = OperatingMode::Ft4
-    });
-    assert_eq!(
-        b.period(vec![cq("K1ABC", None)]).ranked_messages[0].rank,
-        Some(0)
-    );
-    b.station(StationAttribute::OperatingMode, |s| {
-        s.mode = OperatingMode::Ft8
-    });
-    assert_eq!(
-        b.period(vec![cq("K1ABC", None)]).ranked_messages[0].rank,
-        None
-    );
-    assert_eq!(
-        b.period(vec![cq("K1ABC", None)]).ranked_messages[0].rank,
-        Some(0)
-    );
-    assert!(b.ranking.retry_pauses().is_empty());
+fn a_station_halted_or_given_up_waits_10_minutes_to_the_exact_boundary_unless_it_calls_us() {
+    const WAIT_MS: i64 = 10 * 60_000;
+    const CQ: &str = "CQ K1ABC";
+    for reason in [
+        LeaveReason::HaltQsoGiven,
+        LeaveReason::Repetitions,
+        LeaveReason::TxChangesUsed,
+    ] {
+        let class_now = |b: &mut Bench| class_of(&b.period(vec![cq("K1ABC", None)]), CQ);
+        let mut b = Bench::new();
+        begin_with(&mut b, "K1ABC");
+        let first = b.period(vec![cq("K1ABC", None), cq("DL1ABC", None)]);
+        assert_eq!(order(&first)[0], CQ);
+        end_with_left(&mut b, Some(("K1ABC", reason)));
+        let again = b.last_list();
+        assert_eq!(order(&again), ["CQ DL1ABC", CQ], "{reason:?}");
+        assert_eq!(class_of(&again, CQ), Some(Class::Wait), "{reason:?}");
+        assert_eq!(ranked(&again, CQ).why.as_deref(), Some("retry pause"));
+        let ends: Vec<_> = b.ranking.retry_pauses().iter().map(|p| p.end_ms).collect();
+        assert_eq!(ends, [T0 + WAIT_MS], "{reason:?}: the end is shown");
+
+        let repeat = b.period(vec![cq("K1ABC", None), calls("K1ABC", "FN42")]);
+        assert_eq!(order(&repeat), ["HB9BLA K1ABC FN42", CQ], "{reason:?}");
+        let caller = &repeat.ranked_messages[0];
+        assert_eq!(caller.ranking_class, Some(Class::CallsUs), "{reason:?}");
+        assert_eq!(class_of(&repeat, CQ), Some(Class::Wait), "{reason:?}");
+        b.answered("K1ABC");
+
+        b.station(StationAttribute::OperatingMode, |s| {
+            s.mode = OperatingMode::Ft4
+        });
+        assert_eq!(class_now(&mut b), Some(Class::CallsCQ), "not in FT4");
+        b.station(StationAttribute::OperatingMode, |s| {
+            s.mode = OperatingMode::Ft8
+        });
+        b.period_start = T0 + WAIT_MS - PERIOD_MS;
+        assert_eq!(class_now(&mut b), Some(Class::Wait), "the last period");
+        assert_eq!(class_now(&mut b), Some(Class::CallsCQ), "10 minutes later");
+        assert!(b.ranking.retry_pauses().is_empty());
+    }
 }
 
-// A station that works several at once ends a QSO in every period and is never free: taken again at
-// each RR73, it would hold the transmitter without end. The first period in which it is free must
-// bring it back, or a rare station stays lost.
-// Proves: TC-097-032
-#[test]
-fn a_station_left_for_another_has_no_rank_while_it_works_several_at_once_and_one_when_it_is_free() {
-    const RR73: &str = "W1AW K1ABC RR73";
-    let to = |other: &str, exchange| std_fields(call(other), call("K1ABC"), exchange);
-    let mut setup = Setup::default();
-    setup.keys.treat73_as_cq = Some(true);
-    let mut b = Bench::start(setup);
-    b.settings(SettingsAttribute::OperatingStrategies, |s| {
-        let keys = &mut s.operating_strategies[0].auto_keys;
-        keys.leave_when_working_another = true;
-        keys.retry_minutes = 1;
-    });
+/// The QSO with this station begins.
+fn begin_with(b: &mut Bench, callsign: &str) {
     b.station(StationAttribute::OtherCallsign, |s| {
-        s.other = Some("K1ABC".into())
+        s.other = Some(callsign.into());
+        s.left = None;
     });
-    b.period(vec![to("W1AW", exch_report(-10))]);
+}
+
+/// The QSO ends; the station left by it with the reason, or none.
+fn end_with_left(b: &mut Bench, left: Option<(&str, LeaveReason)>) {
     b.station(StationAttribute::OtherCallsign, |s| {
         s.other = None;
-        s.left = Some(Leaving {
-            other_callsign: "K1ABC".into(),
-            leave_reason: LeaveReason::WorksAnother,
+        s.left = left.map(|(other_callsign, leave_reason)| Leaving {
+            other_callsign: other_callsign.into(),
+            leave_reason,
         });
     });
-
-    // Longer than the retry pause of a station given up, which is four periods.
-    for _ in 0..6 {
-        let busy = b.period(vec![
-            to("W1AW", exch_roger("RR73")),
-            to("W2AW", exch_report(-10)),
-        ]);
-        let ranks: Vec<_> = busy.ranked_messages.iter().map(|r| r.rank).collect();
-        assert_eq!(ranks, [None, None], "{busy:#?}");
-        let why = ranked(&busy, RR73).why.as_deref();
-        assert_eq!(why, Some("works another station"));
-        assert!(b.ranking.retry_pauses().is_empty(), "no time is shown");
-    }
-    let free = b.period(vec![to("W1AW", exch_roger("RR73"))]);
-    let row = ranked(&free, RR73);
-    assert_eq!(
-        (row.rank, row.result_kind),
-        (Some(0), Some(Kind::Candidate))
-    );
 }
 
-// The LoggedLast station must not be called on its CQ, or Auto works it again and again; but one
-// who waits for an answer gets it, and leaves the top as soon as he has it.
+// Who works somebody else is not disturbed, but was not called in vain either: called once it is free,
+// else a rare station is lost for 10 minutes. The same holds for a QSO that ended in any other way.
 // Proves: TC-097-032
 #[test]
-fn who_waits_has_a_rank_though_logged_last_until_he_is_answered_and_no_other_message_to_the_shack_has(
-) {
-    let mut setup = Setup::default();
-    setup.keys.skip_worked = Some(false);
+fn a_station_left_as_it_works_another_or_after_another_end_is_called_at_its_next_cq() {
+    for left in [Some(("K1ABC", LeaveReason::WorksAnother)), None] {
+        let mut b = Bench::new();
+        begin_with(&mut b, "K1ABC");
+        let works_another = || vec![to_another("K1ABC", exch_report(-10))];
+        b.period(works_another());
+        end_with_left(&mut b, left);
+        assert!(b.ranking.retry_pauses().is_empty(), "{left:?}");
+        let busy = b.period(works_another());
+        let row = &busy.ranked_messages[0];
+        assert_eq!(row.ranking_class, Some(Class::Wait), "{left:?}");
+        assert_eq!(row.why.as_deref(), Some("not a CQ"), "{left:?}");
+        let free = b.period(vec![cq("K1ABC", None)]);
+        let class = class_of(&free, "CQ K1ABC");
+        assert_eq!(class, Some(Class::CallsCQ), "{left:?}");
+    }
+}
+
+// A station just worked must not be called on its CQ, or Auto works it again and again; but one who
+// waits for an answer gets it, and leaves the top as soon as he has it. The Hound must miss no answer
+// of the Fox.
+// Proves: TC-097-032
+#[test]
+fn who_waits_calls_us_though_worked_until_he_is_answered_and_for_the_hound_all_but_rr73_and_73() {
+    let setup = Setup {
+        records: vec![rec("K1ABC", Some("20m"), T0_DATE, "115900")],
+        ..Setup::default()
+    };
     let mut b = Bench::start(setup);
-    b.station.borrow_mut().logged_last = Some(logged_last("K1ABC"));
     let end = |from, word| std_fields(call(SHACK_CALL), call(from), exch_roger(word));
     let list = b.period(vec![
         cq("K1ABC", None),
@@ -590,46 +998,54 @@ fn who_waits_has_a_rank_though_logged_last_until_he_is_answered_and_no_other_mes
         end("JA1ABC", "RR73"),
     ]);
     assert_eq!(
-        ranked(&list, "CQ K1ABC").why.as_deref(),
-        Some("worked on this band and in this mode")
+        classes(&list),
+        [
+            ("HB9BLA K1ABC RR73", Some(Class::CallsUs), "calls my call"),
+            ("HB9BLA JA1ABC RR73", Some(Class::CallsUs), "calls my call"),
+            ("HB9BLA DL1ABC 73", Some(Class::Wait), "not a CQ"),
+            (
+                "CQ K1ABC",
+                Some(Class::WorkedBefore),
+                "worked before: call on 20m FT8"
+            ),
+        ]
     );
-    assert_eq!(ranked(&list, "CQ K1ABC").rank, None);
-    assert_eq!(ranked(&list, "HB9BLA K1ABC RR73").rank, Some(0));
-    assert_eq!(ranked(&list, "HB9BLA JA1ABC RR73").rank, Some(1));
-    assert_eq!(ranked(&list, "HB9BLA DL1ABC 73").rank, None);
     let before = b.lists().len();
     b.answered("K1ABC");
     assert_eq!(b.lists().len(), before + 1, "the period is given again");
     let again = b.last_list();
-    assert_eq!(ranked(&again, "HB9BLA K1ABC RR73").rank, None);
-    assert_eq!(ranked(&again, "HB9BLA JA1ABC RR73").rank, Some(0));
+    assert_eq!(order(&again)[0], "HB9BLA JA1ABC RR73");
+    assert_eq!(
+        class_of(&again, "HB9BLA K1ABC RR73"),
+        Some(Class::WorkedBefore)
+    );
     {
         let mut station = b.station.borrow_mut();
         station.waiting.clear();
         station.activity = Activity::Hound;
     }
     let hound = b.period(vec![
-        report("K1ABC"),
-        dxpedition("W1AW", SHACK_CALL, "KH1/KH7Z", -12),
         end("JA1ABC", "RR73"),
+        end("JA2ABC", "73"),
+        end("JA3ABC", "RRR"),
+        report("K1ABC"),
+        calls("JA4ABC", "PM95"),
+        dxpedition("W1AW", SHACK_CALL, "KH1/KH7Z", -12),
     ]);
-    assert_eq!(ranked(&hound, "HB9BLA JA1ABC RR73").rank, None);
-    assert_eq!(hound.ranked_messages[0].rank, Some(0));
+    const FOX: &str = "W1AW RR73; HB9BLA <KH1/KH7Z> -12";
+    let sorted: Vec<_> = classes(&hound).iter().map(|row| (row.0, row.1)).collect();
     assert_eq!(
-        hound.ranked_messages[1].result_kind,
-        Some(Kind::CallsOwnCallsign)
+        sorted,
+        [
+            ("HB9BLA JA3ABC RRR", Some(Class::CallsUs)),
+            ("HB9BLA K1ABC -10", Some(Class::CallsUs)),
+            ("HB9BLA JA4ABC PM95", Some(Class::CallsUs)),
+            (FOX, Some(Class::CallsUs)),
+            ("HB9BLA JA1ABC RR73", Some(Class::Wait)),
+            ("HB9BLA JA2ABC 73", Some(Class::Wait)),
+            (FOX, Some(Class::Wait)),
+        ]
     );
-    assert_eq!(hound.ranked_messages[2].rank, None);
-}
-
-/// This station as the LoggedLast one, on the band and in the mode the bench starts in.
-fn logged_last(callsign: &str) -> StationLoggedLast {
-    StationLoggedLast {
-        callsign: callsign.into(),
-        band: "20m".into(),
-        operating_mode: OperatingMode::Ft8,
-        grid_locator: None,
-    }
 }
 
 /// The colour of a row and the class it stands for, which belong together: both or neither.
@@ -670,7 +1086,7 @@ fn colour_edits_refresh_the_displays_alone() {
     );
     // Nobody answers his own CQ: only the class of its callsign colours it.
     let own = ranked(&first, "CQ HB9BLA");
-    assert_eq!((own.rank, own.grey), (None, true));
+    assert_eq!((own.ranking_class, own.grey), (None, false));
     assert_eq!(colour(ranked(&first, "HB9BLA 73")), None);
     for r in first
         .ranked_messages
@@ -727,7 +1143,8 @@ fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
         s.continent = Some(Continent::Na)
     });
     let accepted = b.end_period();
-    assert_eq!(accepted.ranked_messages[0].rank, Some(0));
+    let class = |list: &RankedList| list.ranked_messages[0].ranking_class;
+    assert_eq!(class(&accepted), Some(Class::CallsCQ));
     assert!(!accepted.ranked_messages[0].grey);
     let out = b.out.borrow();
     assert_eq!(out.rx_messages, out.band_activity_messages);
@@ -738,7 +1155,7 @@ fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
     drop(out);
     b.settings(SettingsAttribute::ShackContinent, |s| s.continent = None);
     let excluded = b.period(vec![dx()]);
-    assert_eq!(excluded.ranked_messages[0].rank, None);
+    assert_eq!(class(&excluded), Some(Class::NotSuitable));
     assert_eq!(excluded.ranked_messages[0].why, grey.why);
     b.settings(SettingsAttribute::OperatingStrategies, |s| {
         s.operating_strategies[0]
@@ -747,7 +1164,7 @@ fn directed_cqs_are_grey_without_a_colour_until_the_shack_is_meant() {
             .included
             .push("DX".into())
     });
-    assert_eq!(b.period(vec![dx()]).ranked_messages[0].rank, Some(0));
+    assert_eq!(class(&b.period(vec![dx()])), Some(Class::CallsCQ));
 }
 
 /// The background the shipped highlights give a CQ of which nothing is new, with its class.
@@ -774,6 +1191,7 @@ fn shown(b: &Bench, content: &str) -> (Option<(String, HighlightClass)>, Option<
         let colour = colour(r).map(|(background, class)| (background.to_string(), class));
         (colour, grey)
     };
+    let class = |r: &RankedMessage| r.ranking_class;
     let message = out
         .rx_messages
         .iter()
@@ -785,38 +1203,42 @@ fn shown(b: &Bench, content: &str) -> (Option<(String, HighlightClass)>, Option<
         seen(ranked(list, content)),
         "{content}: the message and its row in the list look the same"
     );
+    assert_eq!(
+        class(message),
+        class(ranked(list, content)),
+        "{content}: the message and its row in the list have one class"
+    );
     seen(message)
 }
 
 // Green must mean a CQ worth a call: the operator would call stations he has worked, or answer a CQ
-// meant for others, and would miss one he may work again.
+// meant for others, and would miss one he may work again. One worked and not confirmed is neither
+// green nor grey: he can still be called by hand for the confirmation.
 // Proves: TC-055-013
 #[test]
-fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_skip_worked_change() {
+fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_minimum_snr_change() {
     const K1ABC: &str = "CQ K1ABC FN42";
-    const W1AW: &str = "CQ W1AW FN31";
+    const K2ABC: &str = "CQ K2ABC FN42";
     const DL1ABC: &str = "CQ DL1ABC JO51";
     const FOR_EU: &str = "CQ EU JA1ABC PM95";
     const FOR_NA: &str = "CQ NA JA1ABC PM95";
     let from_japan = |to| std_fields(token(to), call("JA1ABC"), exch_grid("PM95"));
 
-    let mut setup = Setup::default();
-    setup.keys.worked_before_thing.clear();
     // Continent, zone and country of every station are worked: only the class cq can colour a CQ.
     let before = |callsign, band| rec(callsign, Some(band), "20261213", "120000").confirmed();
-    setup.records = vec![
-        before("W1AW", "20m"),
-        before("W1AW", "40m"),
-        before("JA2ABC", "20m"),
-        before("DL1ABC", "20m"),
-    ];
-    let mut b = Bench::start(setup);
-    b.settings(SettingsAttribute::OperatingStrategies, |s| {
-        s.operating_strategies[0].auto_keys.retry_minutes = 1
+    let mut b = Bench::start(Setup {
+        records: vec![
+            before("W1AW", "20m"),
+            before("W1AW", "40m"),
+            before("JA2ABC", "20m"),
+            before("DL1ABC", "20m"),
+        ],
+        ..Setup::default()
     });
     let green = (Some(cq_green(&strategy_highlights())), None);
     let grey = |why: &str| (None, Some(why.to_string()));
-    let worked = grey("worked on this band and in this mode");
+    let confirmed = grey("confirmed: call on 20m FT8");
+    let worked = (None, None);
 
     let first = b.period(vec![
         cq("K1ABC", Some("FN42")),
@@ -825,65 +1247,53 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_skip_worked_change(
         cq("DL1ABC", Some("JO51")),
     ]);
     assert_eq!(shown(&b, K1ABC), green, "not worked yet");
-    assert!(ranked(&first, K1ABC).rank.is_some());
+    assert_eq!(class_of(&first, K1ABC), Some(Class::CallsCQ));
     assert_eq!(shown(&b, FOR_EU), green, "a CQ for our own continent");
-    assert!(ranked(&first, FOR_EU).rank.is_some());
+    assert_eq!(class_of(&first, FOR_EU), Some(Class::CallsCQ));
     assert_eq!(shown(&b, FOR_NA), grey("CQ NA — not for EU"));
-    assert_eq!(ranked(&first, FOR_NA).rank, None);
-    assert_eq!(shown(&b, DL1ABC), worked, "worked yesterday");
-    assert_eq!(ranked(&first, DL1ABC).rank, None);
+    assert_eq!(class_of(&first, FOR_NA), Some(Class::NotSuitable));
+    assert_eq!(shown(&b, DL1ABC), confirmed, "worked and confirmed");
+    assert_eq!(class_of(&first, DL1ABC), Some(Class::Confirmed));
 
     // The QSO with K1ABC, who calls CQ once more before it is in the log.
-    b.station(StationAttribute::OtherCallsign, |s| {
-        s.other = Some("K1ABC".into())
-    });
+    begin_with(&mut b, "K1ABC");
     b.give(cq("K1ABC", Some("FN42")));
     b.log(|l| {
         l.records
             .push(rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42"))
     });
     assert_eq!(shown(&b, K1ABC), worked, "his QSO is in the log");
-    b.station(StationAttribute::OtherCallsign, |s| {
-        s.other = None;
-        s.logged_last = Some(logged_last("K1ABC"));
-    });
-    assert_eq!(b.ranking.retry_pauses().len(), 1);
+    end_with_left(&mut b, None);
     assert_eq!(shown(&b, K1ABC), worked, "the QSO has ended");
     b.end_period();
 
     let next = b.period(vec![cq("K1ABC", Some("FN42"))]);
-    assert_eq!(b.ranking.retry_pauses().len(), 1);
-    assert_eq!(shown(&b, K1ABC), worked, "his next CQ, in the retry pause");
-    assert_eq!(ranked(&next, K1ABC).rank, None);
+    assert_eq!(shown(&b, K1ABC), worked, "his next CQ");
+    assert_eq!(class_of(&next, K1ABC), Some(Class::WorkedBefore));
 
-    // The LoggedLast station is it on the band of that QSO alone.
     b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     b.period(vec![cq("K1ABC", Some("FN42"))]);
     assert_eq!(shown(&b, K1ABC), green, "not worked on 40m");
 
     b.station(StationAttribute::Band, |s| s.band = Some("20m".into()));
-    b.settings(SettingsAttribute::OperatingStrategies, |s| {
-        s.operating_strategies[0].ranking_keys.skip_worked = Some(false)
-    });
-    let both = || vec![cq("K1ABC", Some("FN42")), cq("W1AW", Some("FN31"))];
+    let both = || vec![cq("K2ABC", Some("FN42")), cq("DL1ABC", Some("JO51"))];
     b.period(both());
-    assert_eq!(shown(&b, W1AW), green, "with skip worked off");
-    assert_eq!(shown(&b, K1ABC), worked, "logged last, so not called again");
+    assert_eq!(shown(&b, K2ABC), green, "not worked yet");
 
     // Changed together with the colours, which reach Band Activity alone and not Auto: before and
     // after the next period no CQ is grey and green, or neither.
-    for (skip_worked, background) in [(true, "#AABBCC"), (false, "#BBCCDD")] {
+    for (minimum_snr_db, background) in [(0, "#AABBCC"), (TEST_MINIMUM_SNR_DB, "#BBCCDD")] {
         let edited = (background.to_string(), HighlightClass::Cq);
         b.settings(SettingsAttribute::OperatingStrategies, |s| {
             let strategy = &mut s.operating_strategies[0];
-            strategy.ranking_keys.skip_worked = Some(skip_worked);
+            strategy.ranking_keys.minimum_snr_db = Some(minimum_snr_db);
             for entry in &mut strategy.highlights {
                 if entry.highlight_class == HighlightClass::Cq {
                     entry.background = background.into();
                 }
             }
         });
-        for content in [K1ABC, W1AW] {
+        for content in [K2ABC, DL1ABC] {
             let (highlight, reason) = shown(&b, content);
             let expected = reason.is_none().then(|| edited.clone());
             assert_eq!(highlight, expected, "{content}, grey for {reason:?}");
@@ -895,13 +1305,12 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_skip_worked_change(
         b.ranking.period_decoded(period);
         b.period_start += PERIOD_MS;
         b.period_first = b.next_number;
-        let expected = if skip_worked {
-            worked.clone()
+        let expected = if minimum_snr_db == 0 {
+            grey("below min SNR")
         } else {
             (Some(edited), None)
         };
-        assert_eq!(shown(&b, W1AW), expected, "skip worked: {skip_worked}");
-        assert_eq!(shown(&b, K1ABC), worked, "skip worked: {skip_worked}");
+        assert_eq!(shown(&b, K2ABC), expected, "minimum {minimum_snr_db} dB");
     }
 }
 
@@ -913,37 +1322,19 @@ fn only_a_cq_worth_a_call_is_green_as_log_band_continent_and_skip_worked_change(
 fn a_us_state_sent_later_colours_the_row_in_both_displays_and_it_stays_so_after_a_qso() {
     const SIGN_OFF: &str = "W1AW K1ABC RR73";
     const W9XYZ: &str = "CQ W9XYZ EN52";
-    let in_ma = |from: &str| {
-        decoded(
-            &format!("W1AW {from} 579 MA"),
-            Some(MessageFamily::RttyRoundup),
-            Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
-                tu: false,
-                to_callsign: call("W1AW"),
-                from_callsign: call(from),
-                ack: false,
-                rst: 579,
-                exchange: QSOExchange {
-                    exchange_kind: QSOExchangeKind::StateOrProvince,
-                    text_value: Some("MA".into()),
-                    numeric_value: None,
-                },
-            })),
-        )
-    };
     let mut setup = Setup::default();
     setup.keys.treat73_as_cq = Some(true);
-    setup.keys.states.included.push("MA".into());
+    setup.keys.order = vec![Key::NotWorkedBeforeUSState];
     let mut b = Bench::start(setup);
 
     b.give(std_fields(call("W1AW"), call("K1ABC"), exch_roger("RR73")));
     b.give(cq("W9XYZ", Some("EN52")));
     let alone = b.out.borrow().rx_messages[0].clone();
     assert_eq!((alone.highlight, alone.grey), (None, false), "no state yet");
-    b.give(in_ma("K1ABC"));
-    b.give(in_ma("W9XYZ"));
+    b.give(state_sent("K1ABC", "MA"));
+    b.give(state_sent("W9XYZ", "WI"));
     let list = b.end_period();
-    assert!(ranked(&list, SIGN_OFF).rank.is_some());
+    assert_eq!(class_of(&list, SIGN_OFF), Some(Class::Finishing));
     let (colour, grey) = shown(&b, SIGN_OFF);
     assert!(colour.is_some(), "worth a call by the state sent later");
     assert_eq!(grey, None);
@@ -952,10 +1343,14 @@ fn a_us_state_sent_later_colours_the_row_in_both_displays_and_it_stays_so_after_
     assert_eq!(grey, None);
 
     b.log(|l| {
-        l.records
-            .push(rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42"))
+        let mut qso = rec("K1ABC", Some("20m"), T0_DATE, "120000").grid("FN42");
+        qso.state = Some("MA".into());
+        l.records.push(qso)
     });
-    assert_eq!(ranked(&b.last_list(), SIGN_OFF).rank, None);
+    assert_eq!(
+        class_of(&b.last_list(), SIGN_OFF),
+        Some(Class::WorkedBefore)
+    );
     assert_eq!(shown(&b, SIGN_OFF), (None, None), "his QSO is in the log");
     let (colour, grey) = shown(&b, W9XYZ);
     assert!(colour.is_some(), "the other station can still be called");
@@ -974,7 +1369,7 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
     let mut b = Bench::start(setup);
     let first = b.period(vec![cq("K1ABC", Some("FN42"))]);
     let r = &first.ranked_messages[0];
-    assert_eq!(r.rank, Some(0));
+    assert_eq!(r.ranking_class, Some(Class::CallsCQ));
     assert!(r.flags.is_empty());
     assert_eq!(
         r.callsign_standing,
@@ -994,10 +1389,9 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
             .push(rec("JA1ABC", Some("20m"), T0_DATE, "120000").grid("PM95"))
     });
     let updated = b.last_list();
-    assert_eq!(updated.ranked_messages[0].rank, None);
     assert_eq!(
-        updated.ranked_messages[0].why.as_deref(),
-        Some("worked on this band and in this mode")
+        updated.ranked_messages[0].ranking_class,
+        Some(Class::WorkedBefore)
     );
     let out = b.out.borrow();
     assert_eq!(out.rx_messages, out.band_activity_messages);
@@ -1007,6 +1401,18 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
     assert_ne!(colour(last), colour(&next.ranked_messages[0]));
 }
 
+/// The test contest with the criteria of WW Digi, whose rules it has: a new Multiplier, more points,
+/// then the stronger one.
+fn contest_by_multiplier() -> wsjt_rust_ranking::settings::Contest {
+    let mut contest = contest(&["20m"]);
+    contest.ranking_keys.order = vec![
+        Key::NotWorkedBeforeGridFieldBand,
+        Key::DistanceSteps3000Km,
+        Key::Snr,
+    ];
+    contest
+}
+
 // A new multiplier can be worth more than a louder distant station and must stand out on the page,
 // while a duplicate, which counts nothing, must not look worth a call. The stations that call the
 // shack stand in the same order, and there the duplicate gets his answer too.
@@ -1014,7 +1420,7 @@ fn log_and_distance_facts_are_independent_of_the_strategy_window() {
 #[test]
 fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     let mut setup = Setup {
-        contest: Some(contest(&["20m"])),
+        contest: Some(contest_by_multiplier()),
         ..Setup::default()
     };
     let record = |time: &str| {
@@ -1066,7 +1472,7 @@ fn contest_orders_multipliers_points_signal_and_decode_and_marks_duplicates() {
     assert_eq!(rows[5].why.as_deref(), Some("4 points"));
     assert_eq!(rows[6].why.as_deref(), Some(""));
     assert_eq!(rows[6].contest_result.unwrap().points, None);
-    assert_eq!(rows[7].rank, None);
+    assert_eq!(rows[7].ranking_class, Some(Class::Confirmed));
     assert_eq!(rows[7].why.as_deref(), Some("dupe"));
     assert!(rows[7].contest_result.unwrap().duplicate_qso);
     let green = cq_green(&contest_highlights());
@@ -1159,7 +1565,8 @@ fn contest_rover_needs_a_distinct_known_square() {
         .all(|r| r.why.as_deref() == Some("dupe")));
     b.log(|l| l.records[0].gridsquare = None);
     let revised = b.last_list();
-    assert!(revised.ranked_messages.iter().all(|r| r.rank.is_none()));
+    let is_duplicate = |r: &RankedMessage| r.ranking_class == Some(Class::Confirmed);
+    assert!(revised.ranked_messages.iter().all(is_duplicate));
     assert_eq!(
         revised.tally.unwrap(),
         ContestTally {
@@ -1169,60 +1576,6 @@ fn contest_rover_needs_a_distinct_known_square() {
             score: 0
         }
     );
-}
-
-// A filter tip must identify the first obstacle so the operator can tell which setting matters.
-// Proves: TC-097-031
-#[test]
-fn filters_explain_region_signal_country_state_and_cq_target() {
-    let mut setup = Setup::default();
-    setup.keys.region = Some(RegionKind::Dx);
-    setup.keys.minimum_snr_db = Some(-10);
-    setup.keys.dxcc_entities.excluded.push(DXCCEntityEntry {
-        kind: DXCCEntityEntryKind::Prefix,
-        value: "JA".into(),
-    });
-    setup.keys.states.included.push("MA".into());
-    setup.keys.cq_directives.included.push("TEST".into());
-    let mut b = Bench::start(setup);
-    let test = || std_fields(token("CQ TEST"), call("K1ABC"), exch_blank());
-    let exchange = decoded(
-        "W1AW K1ABC 579 MA",
-        Some(MessageFamily::RttyRoundup),
-        Some(PayloadFields::RttyRoundup(RTTYRoundupFields {
-            tu: false,
-            to_callsign: call("W1AW"),
-            from_callsign: call("K1ABC"),
-            ack: false,
-            rst: 579,
-            exchange: QSOExchange {
-                exchange_kind: QSOExchangeKind::StateOrProvince,
-                text_value: Some("MA".into()),
-                numeric_value: None,
-            },
-        })),
-    );
-    let list = b.period(vec![
-        cq("DL1ABC", None).snr(-11),
-        cq("JA1ABC", None).snr(-11),
-        cq("JA2ABC", None),
-        cq("W1AW", None),
-        cq("K1ABC", None),
-        test(),
-        exchange,
-    ]);
-    assert_eq!(order(&list)[0], "CQ TEST K1ABC");
-    assert_eq!(list.ranked_messages[0].rank, Some(0));
-    assert!(list.ranked_messages[1..].iter().all(|r| r.rank.is_none()));
-    let why = |text| ranked(&list, text).why.as_deref();
-    assert_eq!(why("CQ DL1ABC"), Some("region"));
-    assert_eq!(why("CQ JA1ABC"), Some("below min SNR"));
-    assert_eq!(why("CQ JA2ABC"), Some("country list"));
-    assert_eq!(why("CQ W1AW"), Some("state list"));
-    assert_eq!(why("CQ K1ABC"), Some("CQ target"));
-    assert_eq!(why("W1AW K1ABC 579 MA"), Some("not a CQ"));
-    let later = b.period(vec![test()]);
-    assert_eq!(later.ranked_messages[0].why.as_deref(), Some("state list"));
 }
 
 // Clearing old notices must neither repeat a routine alert nor silence a fresh call to the shack, and
@@ -1295,8 +1648,6 @@ fn alert_history_keeps_rings_distinct_from_repeated_candidates() {
 #[test]
 fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
     let mut setup = Setup::default();
-    setup.keys.skip_worked = Some(false);
-    setup.keys.worked_before_thing.clear();
     setup.keys.order = vec![
         Key::NotWorkedBeforeDXCCEntity,
         Key::NotWorkedBeforeDXCCEntityBand,
@@ -1305,7 +1656,7 @@ fn new_country_priority_follows_band_and_mode_as_the_log_fills() {
     let mut b = Bench::start(setup);
     let first = b.period(vec![cq("K1ABC", None).snr(2), cq("JA1ABC", None).snr(-9)]);
     assert_eq!(order(&first), ["CQ K1ABC", "CQ JA1ABC"]);
-    assert_eq!(first.ranked_messages[0].why.as_deref(), Some(""));
+    assert_eq!(first.ranked_messages[0].why.as_deref(), Some("new DXCC"));
     b.log(|l| {
         l.records
             .push(rec("W1AW", Some("40m"), T0_DATE, "110000").confirmed())
@@ -1446,17 +1797,8 @@ fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_
     for ([ever, on_band], [worked_one, same, other, like_other]) in rows {
         let [same_cq, other_cq] =
             [same, other].map(|(callsign, grid, _)| format!("CQ {callsign} {grid}"));
-        for (order, prefers_ever, prefers_on_band) in [
-            (vec![], false, false),
-            (vec![ever], true, false),
-            (vec![on_band], true, true),
-        ] {
+        for (order, prefers_on_band) in [(vec![ever], false), (vec![on_band], true)] {
             let mut setup = Setup::default();
-            setup.keys.skip_worked = Some(false);
-            // No QSO is confirmed: the filter lets everybody pass, and worked is worked.
-            setup.keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc];
-            setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
-            setup.keys.worked_before_basis = Some(WorkedBeforeBasis::NotConfirmed);
             setup.keys.order = order.clone();
             setup.records = vec![worked(worked_one, "20m")];
             let mut b = Bench::start(setup);
@@ -1467,7 +1809,7 @@ fn each_new_criterion_prefers_what_was_never_worked_or_not_on_this_band_in_this_
 
             let list = b.period(signals([same, other]));
             let why = format!("{order:?}, one of them is worked on this band in this mode");
-            assert_eq!(cqs(&list), first_is(prefers_ever), "{why}");
+            assert_eq!(cqs(&list), first_is(true), "{why}");
 
             b.log(|l| {
                 let on_40m = worked(like_other, "40m");
@@ -1619,15 +1961,8 @@ fn a_contest_with_an_order_sorts_by_it_and_counts_its_own_qsos_on_the_band_in_ei
         contest: Some(by_most_wanted),
         ..Setup::default()
     });
-    let row = |most_wanted_rank, adif_number| MostWantedRow {
-        most_wanted_rank,
-        adif_number,
-    };
     b.settings(SettingsAttribute::MostWantedListInUse, |s| {
-        s.most_wanted = Some(MostWantedList {
-            date: T0_DATE.into(),
-            rows: vec![row(8, 339), row(2, 291)],
-        })
+        s.most_wanted = Some(most_wanted(&[(8, 339), (2, 291)]))
     });
     let list = b.period(vec![
         cq("JA1ABC", Some("PM95")).snr(0),
@@ -1651,7 +1986,7 @@ fn a_new_multiplier_cannot_override_band_or_callability() {
     let mut japan = rec("JA2ABC", Some("20m"), T0_DATE, "113000").grid("PM95");
     japan.contest_id = Some(CONTEST_ADIF_ID.into());
     let mut b = Bench::start(Setup {
-        contest: Some(contest(&["20m"])),
+        contest: Some(contest_by_multiplier()),
         records: vec![japan],
         ..Setup::default()
     });
@@ -1672,16 +2007,15 @@ fn a_new_multiplier_cannot_override_band_or_callability() {
     let blocked = b.period(signals());
     assert_eq!(order(&blocked)[0], "CQ JA1ABC PM95");
     let r = &blocked.ranked_messages[1];
-    assert_eq!(r.rank, None);
-    assert_eq!(r.contest_result, None);
+    assert_eq!(r.ranking_class, Some(Class::Ignored));
     assert_eq!(r.why.as_deref(), Some("cannot be called"));
+    b.station.borrow_mut().uncallable = None;
     b.station(StationAttribute::Band, |s| s.band = Some("40m".into()));
     let off = b.period(signals());
     assert!(off.off_band);
-    assert!(off
-        .ranked_messages
-        .iter()
-        .all(|r| r.rank.is_none() && r.contest_result.is_none()));
+    let is_not_suitable = |r: &RankedMessage| r.ranking_class == Some(Class::NotSuitable);
+    assert!(off.ranked_messages.iter().all(is_not_suitable));
+    assert_places_kinds_and_grey(&off);
     assert_eq!(
         ranked(&off, "CQ TEST K1ABC FN42").why.as_deref(),
         Some("band not in the contest")

@@ -7,13 +7,15 @@
 //! each StationRecord, form-6 with an operating strategy that gives up by time, form-7 without the
 //! setting to leave a station that works another one, form-8 with the former names of the three "Move
 //! every" settings, form-9 without "Answer callers", form-10 with two criteria for a new DXCCEntity on
-//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 the
-//! present form. All hold the values of `json_files(0)`, a value for each a file of its form can hold;
-//! forms 1 and 2 hold the station location of the callsign they keep, and forms 1 to 6 give up by time
-//! where the present form has a limit of 10 calls. All hold the former members too (`FORMER_MEMBERS`,
-//! `BAND_LISTS`), which every form passes over, but for a `psk_spots_used` that is false: it turns
-//! `psk_spots_read` off, which is off in all of them. Beside them stands the list an earlier version
-//! kept (`LIST_OF_AN_EARLIER_VERSION`), which is no part of the settings and stays as it is.
+//! the band and without those that came with form 11, form-11 without the ignoreList, form-12 with
+//! settings that left stations out beside the order, form-13 the present form. All hold the values of
+//! `json_files(0)`, a value for each a file of its form can hold; forms 1 and 2 hold the station
+//! location of the callsign they keep, forms 1 to 6 give up by time where the present form has a limit
+//! of 10 calls, and the order of forms 1 to 12 becomes that of `Lacks::order_of_strategy`. All hold
+//! former members too (`BAND_LISTS`, and the present form also `FORMER_MEMBERS`), which the form passes
+//! over, but for a `psk_spots_used` that is false: it turns `psk_spots_read` off, which is off in all
+//! of them. Beside them stands the list an earlier version kept (`LIST_OF_AN_EARLIER_VERSION`), which
+//! is no part of the settings and stays as it is.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,8 +44,21 @@ const JSON_FILES: [&str; 6] = [
 /// The file of the callsigns the operator wanted to work, which an earlier version kept.
 const LIST_OF_AN_EARLIER_VERSION: &str = "wanted_list.json";
 
-/// The former members in the sets, each as its files write it, with the files that hold it.
-const FORMER_MEMBERS: [(&str, &[&str]); 6] = [
+/// The former members in the set of the present form, each as its files write it, with the files that
+/// hold it.
+const FORMER_MEMBERS: [(&str, &[&str]); 9] = [
+    (
+        r#""skip_worked":true,"worked_before_thing":["dxcc"],"worked_before_scope":"ever","worked_before_basis":"not_worked","#,
+        &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
+    (
+        r#","excluded":["CA"]"#,
+        &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
+    (
+        r#""retry_minutes":5,"#,
+        &[SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE],
+    ),
     (r#""call_first":false,"#, &[SHACK_SETTINGS]),
     (r#""repetition_limit":9,"#, &[SHACK_SETTINGS]),
     (r#""psk_spots_used":false,"#, &[SHACK_SETTINGS]),
@@ -74,7 +89,7 @@ const BAND_LISTS: [(&str, &[&str]); 3] = [
 ];
 
 /// The forms before the present one.
-const EARLIER_FORMS: [i64; 11] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const EARLIER_FORMS: [i64; 12] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /// The forms without the setting to leave a station that works another one.
 const FORMS_WITHOUT_LEAVING_AT_ANOTHER: [i64; 7] = [1, 2, 3, 4, 5, 6, 7];
@@ -100,6 +115,9 @@ const FIRST_FORM_WITH_EVERY_CRITERION: i64 = 11;
 /// The first form that keeps the ignoreList of a station.
 const FIRST_FORM_WITH_IGNORE_LIST: i64 = 12;
 
+/// The last form that leaves stations out by settings beside the order.
+const LAST_FORM_BEFORE_THE_CLASSES: i64 = 12;
+
 /// What the set of this form lacks.
 fn lacks_of(form: i64) -> Lacks {
     if form < FIRST_FORM_WITH_HIGHLIGHTS {
@@ -110,6 +128,8 @@ fn lacks_of(form: i64) -> Lacks {
         Lacks::Criteria
     } else if form < FIRST_FORM_WITH_IGNORE_LIST {
         Lacks::IgnoreList
+    } else if form <= LAST_FORM_BEFORE_THE_CLASSES {
+        Lacks::Classes
     } else {
         Lacks::Nothing
     }
@@ -385,7 +405,7 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_with
         let set = Set::of_form(form);
         let mut expected = set.start().values();
         assert_eq!(expected.unusable_saved, vec![], "form {form}");
-        // The operator had changed Default in place of another built-in.
+        // The operator had changed Default in place of another one.
         let named_default = |entry: &mut Json| *entry.at(&["name"]) = Json::text(default);
         with_entry(
             &set,
@@ -394,10 +414,13 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_with
             0,
             named_default,
         );
-        let shipped = builtin_operating_strategies();
-        assert_eq!(shipped[0].name, default);
-        let changed = std::mem::replace(&mut expected.operating_strategies[4], shipped[4].clone());
-        expected.operating_strategies[0] = OperatingStrategy {
+        assert_eq!(expected.operating_strategies[0].name, default);
+        let of_the_set = &mut expected.operating_strategies;
+        let at = of_the_set
+            .iter()
+            .position(|s| s.name == CHANGED_FORMER_BUILTIN);
+        let changed = of_the_set.remove(at.expect("a strategy of the set"));
+        of_the_set[0] = OperatingStrategy {
             name: default.into(),
             auto_keys: AutoKeys {
                 leave_when_working_another: true,
@@ -474,7 +497,8 @@ fn leaving_a_station_that_works_another_is_on_in_default_alone_in_each_form_with
 fn a_new_dxcc_entity_on_the_band_has_one_name_at_its_first_place_and_the_original_file_is_kept() {
     const FORMER: &str = "not_worked_before_dxcc_entity_band_operating_mode";
     const PRESENT: &str = "not_worked_before_dxcc_entity_band";
-    let json = |order: &[&str]| Json::Array(order.iter().map(|name| Json::text(name)).collect());
+    // What its other settings put before the order: he had skipped none and asked for nothing new.
+    const BEFORE: [&str; 1] = ["not_worked_before_callsign_band"];
     for form in [1, FIRST_FORM_WITH_EVERY_CRITERION - 1] {
         for (kept, expected) in [
             (
@@ -492,8 +516,14 @@ fn a_new_dxcc_entity_on_the_band_has_one_name_at_its_first_place_and_the_origina
         ] {
             let row = format!("form {form}, order {kept:?}");
             let set = Set::of_form(form);
+            let expected = [&BEFORE[..], FROM_LISTS, &expected].concat();
             // The operator's own "Mine 1".
-            let order = |entry: &mut Json| *entry.at(&["ranking_keys", "order"]) = json(kept);
+            let order = |entry: &mut Json| {
+                let keys = entry.at(&["ranking_keys"]).members();
+                keys.insert("order".into(), order_json(kept));
+                keys.insert("skip_worked".into(), Json::Bool(false));
+                keys.insert("worked_before_thing".into(), Json::Array(vec![]));
+            };
             with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, order);
             let original = fs::read(set.path(OPERATING_STRATEGIES)).unwrap();
 
@@ -502,9 +532,9 @@ fn a_new_dxcc_entity_on_the_band_has_one_name_at_its_first_place_and_the_origina
             let mut strategies = v.operating_strategies.iter_mut();
             let own = strategies.find(|s| s.name == "Mine 1");
             let own = own.unwrap_or_else(|| panic!("{row}: his strategy is lost"));
-            let earlier = EARLIER_ORDER.map(criterion).to_vec();
+            let earlier = criteria(&lacks_of(form).order_of_strategy(1));
             let taken = std::mem::replace(&mut own.ranking_keys.order, earlier);
-            assert_eq!(taken, expected.map(criterion), "{row}");
+            assert_eq!(taken, criteria(&expected), "{row}");
             // With the order of the set put back, every value is as the files hold it.
             assert_files_taken(&v, 0, lacks_of(form));
             let now = fs::read(set.path(OPERATING_STRATEGIES)).unwrap();
@@ -518,8 +548,267 @@ fn a_new_dxcc_entity_on_the_band_has_one_name_at_its_first_place_and_the_origina
                 panic!("an array")
             };
             let order = strategies[1].at(&["ranking_keys", "order"]);
-            assert_eq!(*order, json(&expected), "{row}: as it is written");
+            assert_eq!(*order, order_json(&expected), "{row}: as it is written");
         }
+    }
+}
+
+/// What an operating strategy of form 12 asked for: "Skip stations worked", absent where it was never
+/// kept, the things and the scope of "Not worked before", and its order.
+type Asked<'a> = (Option<bool>, &'a [&'a str], &'a str, &'a [&'a str]);
+
+/// The RankingKeys the operator's own "Mine 1" has after a start over form 12, which then asked for
+/// this and had no list and no region.
+#[track_caller]
+fn converted_from((skip, things, scope, order): Asked, change: fn(&mut Json)) -> RankingKeys {
+    let set = Set::of_form(LAST_FORM_BEFORE_THE_CLASSES);
+    with_entry(&set, OPERATING_STRATEGIES, "operating_strategies", 1, |s| {
+        let keys = s.at(&["ranking_keys"]);
+        for list in FROM_LISTS {
+            *keys.at(&[list, "included"]) = Json::Array(vec![]);
+        }
+        assert_eq!(*keys.at(&["region"]), Json::text("all"));
+        let members = keys.members();
+        members.remove("skip_worked").expect("a member");
+        members.extend(skip.map(|skip| ("skip_worked".into(), Json::Bool(skip))));
+        members.insert("worked_before_thing".into(), order_json(things));
+        members.insert("worked_before_scope".into(), Json::text(scope));
+        members.insert("order".into(), order_json(order));
+        change(keys);
+    });
+    let v = set.start().values();
+    assert_eq!(v.unusable_saved, vec![]);
+    let mut strategies = v.operating_strategies.into_iter();
+    let own = strategies.find(|s| s.name == "Mine 1").expect("his own");
+    own.ranking_keys
+}
+
+// What "Skip stations worked" and "Not worked before" left out must stay uncalled after the update, and
+// a criterion that only sorted must not become one that decides: else Auto transmits to stations the
+// operator had excluded, or falls silent without telling him why.
+// Proves: TC-022-014
+#[test]
+fn what_left_worked_stations_out_becomes_the_first_criteria_and_one_that_would_call_them_goes() {
+    const CALL: &str = "not_worked_before_callsign_band";
+    const DXCC: &str = "not_worked_before_dxcc_entity";
+    const DXCC_BAND: &str = "not_worked_before_dxcc_entity_band";
+    const CONTINENT_BAND: &str = "not_worked_before_continent_band";
+    const GRID_BAND: &str = "not_worked_before_grid_band";
+    const FIELD: &str = "not_worked_before_grid_field";
+    const FIELD_BAND: &str = "not_worked_before_grid_field_band";
+    const ZONE_BAND: &str = "not_worked_before_cq_zone_band";
+    let (on, off) = (Some(true), Some(false));
+    let rows: [(Asked, &[&str]); 15] = [
+        // Nothing asked for: the callsign stays as "Skip stations worked" judged it.
+        ((on, &[], "this_band", &["snr"]), &[CALL, "snr"]),
+        ((None, &[], "this_band", &["snr"]), &[CALL, "snr"]),
+        ((on, &[], "ever", &["snr", CALL]), &[CALL, "snr"]),
+        ((off, &[], "this_band", &["snr"]), &["snr"]),
+        // One that only sorted would else decide alone whom Auto calls.
+        (
+            (off, &[], "this_band", &[DXCC_BAND, "snr"]),
+            &[CALL, DXCC_BAND, "snr"],
+        ),
+        // What was asked for decides, and "New Call on Band" would bring every callsign back.
+        (
+            (
+                on,
+                &["dxcc"],
+                "this_band",
+                &["most_wanted", CALL, "cq", "snr_bucket", "snr"],
+            ),
+            &[DXCC_BAND, "most_wanted", "snr"],
+        ),
+        (
+            (on, &["callsign_key"], "this_band", &[DXCC_BAND, "snr"]),
+            &[CALL, DXCC_BAND, "snr"],
+        ),
+        (
+            (on, &["dxcc"], "band_operating_mode", &["snr"]),
+            &[DXCC_BAND, "snr"],
+        ),
+        // A new continent is a new DXCCEntity too.
+        (
+            (
+                off,
+                &["dxcc"],
+                "this_band",
+                &[CONTINENT_BAND, DXCC, GRID_BAND],
+            ),
+            &[DXCC_BAND, CONTINENT_BAND, DXCC],
+        ),
+        // Ever: what is new on this band alone was worked before.
+        (
+            (on, &["dxcc"], "ever", &[DXCC_BAND, "snr", DXCC]),
+            &[DXCC, "snr"],
+        ),
+        (
+            (on, &["grid_key"], "this_band", &[FIELD, DXCC, FIELD_BAND]),
+            &[GRID_BAND, FIELD, FIELD_BAND],
+        ),
+        (
+            (on, &["cq_zone"], "this_band", &[CONTINENT_BAND, "distance"]),
+            &[ZONE_BAND, "distance"],
+        ),
+        // Of several things each leads, and a criterion stays that one of them lets stay.
+        (
+            (
+                on,
+                &["cq_zone", "grid_key"],
+                "this_band",
+                &[FIELD_BAND, CALL, "snr", ZONE_BAND],
+            ),
+            &[ZONE_BAND, GRID_BAND, FIELD_BAND, "snr"],
+        ),
+        ((on, &["continent"], "this_band", &[]), &[CONTINENT_BAND]),
+        ((off, &[], "ever", &["cq", "snr_bucket"]), &[]),
+    ];
+    for (asked, expected) in rows {
+        let keys = converted_from(asked, |_| ());
+        assert_eq!(keys.order, criteria(expected), "{asked:?}");
+    }
+}
+
+// The countries, states, CQ words and continents the operator had chosen must still come first, behind
+// what is new and before what he had sorted by; a list of what to leave out has no place any more.
+// Proves: TC-022-014
+#[test]
+fn a_chosen_list_and_region_stay_and_stand_in_the_order_behind_what_is_new() {
+    let asked: Asked = (Some(true), &[], "this_band", &["distance"]);
+    let order = |names: &[&str]| criteria(&[&["not_worked_before_callsign_band"], names].concat());
+    let keys = converted_from(asked, |keys| {
+        *keys.at(&["states", "included"]) = order_json(&["NY", "TX"]);
+        *keys.at(&["region"]) = Json::text("selected");
+        *keys.at(&["region_continents"]) = order_json(&["as", "oc"]);
+    });
+    assert_eq!(keys.order, order(&["states", "region", "distance"]));
+    assert_eq!(keys.states.included, ["NY", "TX"]);
+    assert_eq!(keys.region, Some(RegionKind::Selected));
+    assert_eq!(keys.region_continents, [Continent::As, Continent::Oc]);
+
+    // The set leaves out countries, states and CQ words.
+    let keys = converted_from(asked, |keys| {
+        for list in FROM_LISTS {
+            let excluded = keys.at(&[list, "excluded"]);
+            assert_ne!(*excluded, Json::Array(vec![]), "inconclusive: {list}");
+        }
+    });
+    assert_eq!(keys.order, order(&["distance"]), "excluded alone");
+}
+
+// With no order of his own the operator's contest sorted by its multiplier, its points and the signal;
+// it must do so after the update, by the rules of the contest he means, and only where he had none.
+// Proves: TC-022-014
+#[test]
+fn an_empty_contest_order_is_filled_from_the_rules_of_that_contest_and_one_of_his_own_stays() {
+    let own_keys = |order: &'static [&'static str]| {
+        move |entry: &mut Json, keys: &[&str]| {
+            let keys = entry.at(keys);
+            *keys.at(&["cq_directives", "included"]) = Json::Array(vec![]);
+            *keys.at(&["order"]) = order_json(order);
+        }
+    };
+    let order_of = |v: &SettingsValues, id: &str| {
+        let contest = v.contests.iter().find(|c| c.id == id);
+        let contest = contest.unwrap_or_else(|| panic!("no contest {id}"));
+        contest.ranking_keys.order.clone()
+    };
+    let form = LAST_FORM_BEFORE_THE_CLASSES;
+    // The contest file, and the keys kept for one of its contests, by its own rules.
+    let set = Set::of_form(form);
+    let sorted = own_keys(&["cq", "snr_bucket", "hears_us"]);
+    with_entry(&set, CONTEST_FILE, "contests", 0, |c| {
+        sorted(c, &["ranking_keys"])
+    });
+    let kept_for = |set: &Set, id: &str, order: &'static [&'static str]| {
+        with_entry(set, SHACK_SETTINGS, "contest_keys", 0, |kept| {
+            *kept.at(&["contest_id"]) = Json::text(id);
+            own_keys(order)(kept, &["keys", "ranking_keys"]);
+        });
+    };
+    kept_for(&set, "contest_5", &[]);
+    let v = set.start().values();
+    assert_eq!(v.unusable_saved, vec![]);
+    assert_eq!(order_of(&v, "contest_0"), criteria(&["hears_us"]), "his");
+    let by_rules = ["not_worked_before_grid_band", "distance", "snr"];
+    assert_eq!(order_of(&v, "contest_5"), criteria(&by_rules));
+
+    // Without a contest file of his own, the contest as it is delivered.
+    for shipped in contest_table() {
+        let set = Set::of_form(form);
+        fs::remove_file(set.path(CONTEST_FILE)).unwrap();
+        kept_for(&set, &shipped.id, &[]);
+        let v = set.start().values();
+        assert_eq!(v.unusable_saved, vec![], "{}", shipped.id);
+        let contest = v.contests.iter().find(|c| c.id == shipped.id);
+        let contest = contest.expect("a shipped contest");
+        assert_ne!(*contest, shipped, "inconclusive: the kept keys apply");
+        assert_eq!(
+            contest.ranking_keys.order, shipped.ranking_keys.order,
+            "{}",
+            shipped.id
+        );
+    }
+
+    // In the present form an empty order is his wish.
+    let set = Set::of_form(FORM_NUMBER);
+    with_entry(&set, CONTEST_FILE, "contests", 0, |c| {
+        *c.at(&["ranking_keys", "order"]) = Json::Array(vec![]);
+    });
+    assert_eq!(order_of(&set.start().values(), "contest_0"), []);
+}
+
+// The update takes operating strategies away. What the operator had changed in one must not go with it,
+// not even where he then has more than can be added, and his own one must not stand beside a delivered
+// one of the same name.
+// Proves: TC-022-014
+#[test]
+fn changed_strategies_that_are_no_longer_delivered_stay_and_unchanged_ones_are_gone() {
+    let former = ["DXCC all", "New DXCC on band", "New DXCC", "Casual"];
+    let set = Set::of_form(LAST_FORM_BEFORE_THE_CLASSES);
+    let delivered: Vec<String> = builtin_operating_strategies()
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    let names = |v: &SettingsValues| -> Vec<String> {
+        let all = v.operating_strategies.iter();
+        all.map(|s| s.name.clone()).collect()
+    };
+    let offered = |own: &[String]| [&delivered[..], own].concat();
+    // Of the four the operator had changed the last alone.
+    let of_the_set: Vec<String> = strategies().1.into_iter().map(|s| s.name).collect();
+    assert_eq!(names(&set.start().values()), offered(&of_the_set));
+
+    // He had changed all four and has as many of his own as can be added, one by the name of a new one.
+    let taken_name = delivered[1].to_ascii_lowercase();
+    let own = (2..=strategy_limits::OPERATING_STRATEGIES_MAX).map(|n| format!("Own {n}"));
+    let stay: Vec<String> = former.map(String::from).into_iter().chain(own).collect();
+    let mut json = Json::read(&set.text(OPERATING_STRATEGIES));
+    let Json::Array(entries) = json.at(&["operating_strategies"]) else {
+        panic!("an array")
+    };
+    let of = entries[1].clone();
+    let named = |name: &String| {
+        let mut entry = of.clone();
+        *entry.at(&["name"]) = Json::text(name);
+        entry
+    };
+    *entries = stay.iter().chain([&taken_name]).map(named).collect();
+    fs::write(set.path(OPERATING_STRATEGIES), json.write()).unwrap();
+
+    let v = set.start().values();
+    assert_eq!(v.unusable_saved, vec![]);
+    assert_eq!(names(&v), offered(&stay));
+    let as_kept = &lacks_of(set.form).strategies()[1];
+    for strategy in &v.operating_strategies[1..] {
+        if strategy.name == delivered[2] {
+            continue;
+        }
+        let expected = OperatingStrategy {
+            name: strategy.name.clone(),
+            ..as_kept.clone()
+        };
+        assert_eq!(*strategy, expected, "as he had changed it");
     }
 }
 

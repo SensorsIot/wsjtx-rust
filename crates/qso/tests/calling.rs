@@ -780,14 +780,35 @@ fn a_caller_waits_until_he_is_answered_or_goes_away_or_the_band_or_mode_changes(
     }
 }
 
+// Halt QSO names the station it ended the QSO with, so that Auto does not call it again at once; a
+// halted CQ names nobody, or a station that called in vain would be passed over.
+// Proves: TC-010-050
+#[test]
+fn halt_qso_gives_the_station_as_left_and_a_halted_cq_gives_none() {
+    let mut b = Bench::new();
+    b.call(his_cq());
+    b.transmit();
+    assert_eq!(b.qso.left(), None, "inconclusive: left already");
+    b.halt();
+    let left = b.qso.left().expect("the station halted");
+    assert_eq!(left.other_callsign, HIS);
+    assert_eq!(left.leave_reason, LeaveReason::HaltQsoGiven);
+
+    b.start_cq();
+    b.transmit();
+    b.halt();
+    assert_eq!(b.qso.left(), None, "a CQ has no station");
+}
+
 // Halt QSO must keep a station that goes on repeating from being called again, but not for longer
-// than the retry time, and neither one that sends the next step nor one met on another band.
+// than 10 minutes, and neither one that sends the next step nor one met on another band. The same
+// holds for one given up, or he would be called without end.
 // Proves: TC-010-051
 #[test]
-fn after_a_halt_a_repeat_does_not_make_him_wait_until_another_step_the_retry_time_or_another_band()
-{
+fn for_10_minutes_after_a_halt_a_repeat_does_not_make_him_wait_but_another_step_or_band_does() {
+    const WAIT_MS: i64 = 10 * 60_000;
     let halted = || {
-        let mut b = Bench::with(|s| s.values.strategy.auto_keys.retry_minutes = 2);
+        let mut b = Bench::new();
         b.call(other_to_me("EN37"));
         b.transmit();
         b.hear(other_to_me("EN37"));
@@ -801,17 +822,14 @@ fn after_a_halt_a_repeat_does_not_make_him_wait_until_another_step_the_retry_tim
     let (mut b, newest) = halted();
     b.hear(other_to_me("EN37"));
     assert_eq!(b.waiting(), [], "the same message again");
-    b.to(newest + 2 * 60_000 - 3 * b.period_ms());
+    b.to(newest + WAIT_MS - 3 * b.period_ms());
     b.hear(other_to_me("EN37"));
-    assert!(
-        b.now() < newest + 2 * 60_000,
-        "inconclusive: the time is over"
-    );
-    assert_eq!(b.waiting(), [], "still within the retry time");
-    b.to(newest + 2 * 60_000 + b.period_ms());
+    assert!(b.now() < newest + WAIT_MS, "inconclusive: the time is over");
+    assert_eq!(b.waiting(), [], "still within the 10 minutes");
+    b.to(newest + WAIT_MS + b.period_ms());
     assert_eq!(b.waiting(), [], "only what he sends from then on");
     b.hear(other_to_me("EN37"));
-    assert_eq!(b.waiting(), waits_with("EN37"), "after the retry time");
+    assert_eq!(b.waiting(), waits_with("EN37"), "after the 10 minutes");
 
     let (mut b, _) = halted();
     b.hear(other_to_me("-12"));

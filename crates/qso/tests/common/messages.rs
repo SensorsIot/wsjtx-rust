@@ -241,7 +241,7 @@ fn exchange_of_ranking(exchange: &QSOExchange) -> rq::QSOExchange {
     }
 }
 
-/// A standard message of the period that starts then in its RankedList, without a rank.
+/// A standard message of the period that starts then in its RankedList, without a class and a rank.
 pub fn listed(message: &DecodedMessage, period_start_ms: i64) -> RankedMessage {
     let Some(PayloadFields::Standard(fields)) = &message.fields else {
         panic!("not a standard message: {message:?}");
@@ -267,6 +267,7 @@ pub fn listed(message: &DecodedMessage, period_start_ms: i64) -> RankedMessage {
             for_rx_frequency: message.for_rx_frequency,
         },
         dxpedition_addressee: None,
+        ranking_class: None,
         rank: None,
         result_kind: None,
         grey: false,
