@@ -85,7 +85,7 @@ enum Change {
     Create,
     Record(Box<ShackLogRecord>, LogQSO),
     Import(LogImport),
-    /// A contest selected for the shack, which sets the contest serial to 1.
+    /// A contest selected for the shack, which sets the ContestSerial to 1.
     Selection(ContestSelection),
     /// nextContestSerial.
     Serial(i64),
@@ -127,7 +127,7 @@ enum End {
     Import(Box<ImportResult>, Vec<String>),
     /// Of a part of an upload to LoTW.
     UploadPart,
-    /// Of the present file's creation, a selection or a contest serial: nothing goes out.
+    /// Of the present file's creation, a selection or a ContestSerial: nothing goes out.
     Nothing,
 }
 
@@ -1032,9 +1032,9 @@ impl ShackLog {
         self.seams.controls.qso_kept(QSOKept { qso });
     }
 
-    // The log imports ('CL-010-18').
+    // The LogImports ('CL-010-18').
 
-    /// What a log import writes of each callsign log its records go to; absent where it is refused.
+    /// What a LogImport writes of each callsign log its records go to; absent where it is refused.
     fn begin_import(&mut self, request: LogImport) -> Option<Writing> {
         let of_logs = import_read::read(&request.file).and_then(|file| {
             let by_log = self.by_callsign_log(file.records);
@@ -1090,7 +1090,7 @@ impl ShackLog {
         })
     }
 
-    /// The records of a log import by the callsign log each goes to, one that names no callsign
+    /// The records of a LogImport by the callsign log each goes to, one that names no callsign
     /// that can be read with that of the present one: its QSO is taken all the same.
     fn by_callsign_log(
         &self,
@@ -1140,7 +1140,7 @@ impl ShackLog {
         format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now))
     }
 
-    // The contest selections and the contest serial ('CL-010-21', 'CL-085-03').
+    // The contest selections and the ContestSerial ('CL-010-21', 'CL-085-03').
 
     /// The contest selected when the shack starts counts as a selection where the present callsign
     /// log does not know its moment ('CL-010-37').
@@ -1471,7 +1471,7 @@ fn logged_contest_id(contest: &Contest) -> &str {
     adif_id.filter(|id| !id.is_empty()).unwrap_or(&contest.id)
 }
 
-/// The station logged last by these records, under the contest selected ('CL-010-51').
+/// The LoggedLast station by these records, under the contest selected ('CL-010-51').
 fn logged_last(
     records: &[ShackLogRecord],
     selected: Option<&(Contest, String)>,

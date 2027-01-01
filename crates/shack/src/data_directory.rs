@@ -4,10 +4,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// The dataDirectory's folder of the radio link log and the journal.
+/// The dataDirectory's folder of the RadioLinkLog and the journal.
 const LOGS: &str = "Logs";
 
-/// The folder of the radio link log and the journal in the dataDirectory.
+/// The folder of the RadioLinkLog and the journal in the dataDirectory.
 pub(crate) fn logs(data_directory: &Path) -> PathBuf {
     data_directory.join(LOGS)
 }
@@ -16,7 +16,7 @@ pub(crate) fn logs(data_directory: &Path) -> PathBuf {
 /// dataDirectory cannot be created.
 pub(crate) fn make_ready(data_directory: &Path) -> io::Result<()> {
     fs::create_dir_all(data_directory)?;
-    // Without it only lines of the radio link log and of the journal are lost.
+    // Without it only lines of the RadioLinkLog and of the journal are lost.
     let _ = fs::create_dir(logs(data_directory));
     Ok(())
 }

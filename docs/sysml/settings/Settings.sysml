@@ -75,13 +75,13 @@ package WsjtRustSettings {
         }
         attribute onAirAtStations : Boolean[0..6] {
             doc /* Whether a transmission is on the air, of each station; while one is, a change of
-                   the radio settings is refused ('CL-119-09') and the settings name no AudioEndpoint
+                   the RadioSettings is refused ('CL-119-09') and the settings name no AudioEndpoint
                    themselves ('CL-044-25'). The stations' transmits own it; the shack binds the
                    settings to it. */
         }
         attribute tuneOnAtStations : Boolean[0..6] {
-            doc /* Whether a Tune, a level finding among them, is on, of each station; while one
-                   is, a change of the radio settings is refused ('CL-119-09') and the settings name
+            doc /* Whether a Tune, a LevelFinding among them, is on, of each station; while one
+                   is, a change of the RadioSettings is refused ('CL-119-09') and the settings name
                    no AudioEndpoint themselves ('CL-044-25'). The stations' transmits own it; the
                    shack binds the settings to it. */
         }
@@ -263,7 +263,7 @@ package WsjtRustSettings {
         attribute split : SplitOperation default SplitOperation::noSplit;
         attribute rememberTuneLevel : Boolean default false;
         attribute keptAudioDrives : BandLevel[0..*] {
-            doc /* The audio drives of the bands as the settings keep them between runs of the
+            doc /* The AudioDrives of the bands as the settings keep them between runs of the
                    shack. The settings own it; the transmitter twin takes them as its audioDrives at
                    the shack's start and asks the settings to keep its own. Each band once, a band
                    name of ADIF 3.1.8 in lower case, its driveDb as
@@ -276,14 +276,14 @@ package WsjtRustSettings {
                    keep its own. Each band once, as keptAudioDrives. */
         }
         attribute keptTxPowers : BandPower[0..*] {
-            doc /* The output powers the operator entered for the bands, as the settings keep them
+            doc /* The OutputPowers the operator entered for the bands, as the settings keep them
                    between runs of the shack; a band for which he entered none has no entry. The
                    settings own it; the transmitter twin takes them into its txPowers at the
                    shack's start and asks the settings to keep those entered. Each band once, as
                    keptAudioDrives; its powerPct from 1 to 100, as a SetTxPower takes it. */
         }
         attribute keptCommonAudioDrive : Integer default 0 {
-            doc /* The last audio drive set outside a Tune tone, which a band without an entry
+            doc /* The last AudioDrive set outside a Tune tone, which a band without an entry
                    starts from, as the settings keep it from one run to the next, in dB as the
                    radio controller's AudioDrive gives it (0 dB plays a waveform of peak 1 at
                    full scale): a whole number from AudioDrive::levelMinDb to
@@ -328,7 +328,7 @@ package WsjtRustSettings {
             doc /* Where the radio through CAT that radio names last answered a search, its serial
                    port and serial rate; 'CL-044-15' says what it is kept for. Absent at first.
                    Only the radio controller names it, and a change that gives radio another value
-                   makes it absent ('CL-005-02'). It is no radio setting. */
+                   makes it absent ('CL-005-02'). It is none of the RadioSettings. */
         }
         attribute flexRadioAddress : String[0..1] {
             doc /* The address of the shack's FlexRadio; absent at first, and then the radio is
@@ -819,7 +819,7 @@ package WsjtRustSettings {
                lower-case letter or digit and before the final capital of a run followed by a
                lower-case letter. Lists are arrays, absent optional values are omitted and
                integers and whole Hz have no fraction or exponent.
-               Read JSON files by their form number, taking an absent one as form 1
+               Read JSON files by their FormNumber, taking an absent one as form 1
                ('CL-005-21'). Unknown members are ignored, duplicate names rejected and missing
                settings take initial values, but shackId and revision are required. Originals stay
                beside the file with .aside-N or .form-F-N before the extension, where F is the
@@ -1153,9 +1153,9 @@ package WsjtRustSettings {
         }
         attribute skipWorked : Boolean[0..1] {
             doc /* true: a station whose callsign is worked on the station's band in the
-                   OperatingMode gets no rank; false: only the station logged last gets none
+                   OperatingMode gets no rank; false: only the LoggedLast station gets none
                    ('CL-039-02'). For a caller 'CL-039-40' holds. Present under every operating
-                   strategy. A contest has none: it has its duplicate QSO ('CL-063-04'). */
+                   strategy. A contest has none: it has its DuplicateQSO ('CL-063-04'). */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
             doc /* Each once; empty: none is asked. */
@@ -1172,8 +1172,8 @@ package WsjtRustSettings {
                    ('CL-097-02'). */
         }
         attribute workedSince : WorkedSince[0..1] {
-            doc /* Which QSOs ranking counts as worked ('CL-010-13'); it says nothing of the station
-                   logged last ('CL-010-51'). */
+            doc /* Which QSOs ranking counts as worked ('CL-010-13'); it says nothing of the
+                   LoggedLast station ('CL-010-51'). */
         }
         attribute treat73AsCQ : Boolean[0..1];
         attribute dxccEntities : DXCCEntityList;
@@ -1326,7 +1326,7 @@ package WsjtRustSettings {
             @BuildStatus { build = BuildProgress::built; }
         }
         attribute moveEveryPSKHeard : Integer {
-            doc /* 0 to 20: the unanswered calls to a move of Auto's Tx offset ('CL-097-05'), 0 for
+            doc /* 0 to 20: the UnansweredCalls to a move of Auto's Tx offset ('CL-097-05'), 0 for
                    no such move, and under LeaveMode::contest to a change point ('CL-010-45'). */
         }
         attribute moveEveryPSKNotHeard : Integer {
@@ -1351,7 +1351,7 @@ package WsjtRustSettings {
     }
 
     enum def LeaveMode {
-        doc /* The measure of the CallLimit ('FR-052', 'CL-010-45'): a number of unanswered calls or
+        doc /* The measure of the CallLimit ('FR-052', 'CL-010-45'): a number of UnansweredCalls or
                of change points. */
         enum calls;
         enum contest;

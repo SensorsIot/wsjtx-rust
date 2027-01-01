@@ -189,7 +189,7 @@ impl ExternalLog {
         self.send_changed_statuses(statuses);
     }
 
-    /// The station's DX call after a click in its Band Activity.
+    /// The station's DXCall after a click in its Band Activity.
     pub(crate) fn dx_call_given(
         &mut self,
         letter: &str,

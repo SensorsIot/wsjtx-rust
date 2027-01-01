@@ -24,7 +24,7 @@ pub struct FreeSlots {
     periods: Vec<Period>,
     /// The shack time of the first sample of the source; none before it.
     source_start: Option<SampleTime>,
-    /// The shack time of the last change of the dial frequency; none before the first.
+    /// The shack time of the last change of the DialFrequency; none before the first.
     dial_changed_ms: Option<i64>,
 }
 
@@ -78,7 +78,7 @@ impl FreeSlots {
         self.source_start.get_or_insert(time);
     }
 
-    /// The dial frequency changes.
+    /// The DialFrequency changes.
     pub fn dial_changed(&mut self, now_ms: i64) {
         self.dial_changed_ms = Some(now_ms);
     }

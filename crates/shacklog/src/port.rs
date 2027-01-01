@@ -173,7 +173,7 @@ pub struct ImportResult {
     pub callsign_log_counts: Vec<CallsignLogCount>,
 }
 
-/// WsjtRustShackLog::CallsignLogCount: what a log import did in one callsign log.
+/// WsjtRustShackLog::CallsignLogCount: what a LogImport did in one callsign log.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CallsignLogCount {
     pub callsign: String,

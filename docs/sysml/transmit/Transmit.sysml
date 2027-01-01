@@ -47,7 +47,7 @@ package WsjtRustTransmit {
             doc /* The twin's last reason, cleared at the next approval. */
         }
         attribute tuneOn : Boolean {
-            doc /* Includes the wait for permission and the Tune check. */
+            doc /* Includes the wait for permission and the TuneCheck. */
         }
         attribute tuneRemainingSeconds : Integer {
             doc /* Seconds left rounded up, zero until the tone plays and after it ends. */
@@ -106,7 +106,7 @@ package WsjtRustTransmit {
     }
 
     item def TransmitStarted {
-        doc /* Approval for a message, Tune or level finding, before audio starts. */
+        doc /* Approval for a message, Tune or LevelFinding, before audio starts. */
         @BuildStatus { build = BuildProgress::built; }
         attribute transmitterUse : TransmitterUse;
     }
@@ -263,7 +263,7 @@ package WsjtRustTransmit {
     }
 
     item def FindLevel {
-        doc /* The request to find the audio drive of the station's band with the Tune tone. */
+        doc /* The request to find the AudioDrive of the station's band with the Tune tone. */
     }
 
     enum def TransmissionRefusal {

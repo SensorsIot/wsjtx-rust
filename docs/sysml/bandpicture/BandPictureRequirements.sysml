@@ -163,20 +163,20 @@ package WsjtRustBandPictureRequirements {
              fromCallsign is a callsign; it carries a grid locator or is a CQ; it is not of low
              confidence; its text does not contain both the base of the shack's callsign and the
              first four characters of the shack's grid locator, which every text contains while the
-             shack has none; the shack has a callsign and the station a dial frequency; that dial
-             frequency holds for the message; and its callsign may be kept. The SenderRecord gives
-             that dial frequency plus the message's frequency, and the station's OperatingMode.
-             At this message the dial frequency must have settled. At this and each
+             shack has none; the shack has a callsign and the station a DialFrequency; that
+             DialFrequency holds for the message; and its callsign may be kept. The SenderRecord gives
+             that DialFrequency plus the message's frequency, and the station's OperatingMode.
+             At this message the DialFrequency must have settled. At this and each
              earlier message of the run it must match the periodDialFrequency captured
-             when the decoder run began.
-             The last dial frequency of the station is the one it has or, while it has none, the
-             last one it had. A change of the dial frequency is a value other than that one, and
+             when the DecoderRun began.
+             The last DialFrequency of the station is the one it has or, while it has none, the
+             last one it had. A change of the DialFrequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change.
-             Receive and the band picture take the last dial frequency as periodDialFrequency
+             Receive and the band picture take the last DialFrequency as periodDialFrequency
              after dialTakenFt8Ms or dialTakenFt4Ms (ReceptionReportLimits) for the mode at
              each change, independent of clock adjustments and later changes. A sample due
-             at a change or decoder run is taken first. A run with no sample yet takes the
-             last dial frequency.
+             at a change or DecoderRun is taken first. A run with no sample yet takes the
+             last DialFrequency.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after

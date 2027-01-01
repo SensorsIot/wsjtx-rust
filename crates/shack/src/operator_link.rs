@@ -135,17 +135,17 @@ pub trait ShackTimeSeam: Send {
     fn current_time(&self) -> CurrentTimeMs;
 }
 
-/// The app windows on the desktop of the Windows user who runs the program ('CL-103-01',
+/// The AppWindows on the desktop of the Windows user who runs the program ('CL-103-01',
 /// 'CL-103-02'). The SysmlModel has no port or part for them. No call waits for a window.
 pub trait AppWindowSeam {
     /// What stands there now of the shack's origin.
     fn look(&mut self, origin: &str) -> AppWindowsThere;
-    /// Says to every start of the program on this desktop that a main window of the origin is asked
+    /// Says to every start of the program on this desktop that a MainWindow of the origin is asked
     /// for, until `ask_over` or the end of the process; false: another one has said so already.
     fn ask(&mut self, origin: &str) -> bool;
-    /// Ends the asking: the main window asked for stands, or the wait for it is over.
+    /// Ends the asking: the MainWindow asked for stands, or the wait for it is over.
     fn ask_over(&mut self);
-    /// Opens the origin as an app window, else in the default browser.
+    /// Opens the origin as an AppWindow, else in the default browser.
     fn open(&mut self, origin: &str) -> PageOpening;
     /// Shows the window before all others, at the size and place it has; Windows may refuse it.
     fn bring_to_front(&mut self, window: AppWindowId);
@@ -158,19 +158,19 @@ pub trait AppWindowSeam {
     fn set_place(&mut self, window: AppWindowId, place: WindowPlace);
 }
 
-/// An app window, as long as it stands.
+/// An AppWindow, as long as it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AppWindowId(pub isize);
 
-/// The app windows of one desktop, each kind with the foremost first.
+/// The AppWindows of one desktop, each kind with the foremost first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AppWindowsThere {
     pub main: Vec<MainWindow>,
     /// The windows of detached StationUIs.
     pub detached: Vec<AppWindowId>,
-    /// App windows whose page has not loaded, so that only their host is known, not the origin.
+    /// AppWindows whose page has not loaded, so that only their host is known, not the origin.
     pub unloaded: Vec<AppWindowId>,
-    /// Whether this program or another one asks for a main window ('AppWindowSeam::ask').
+    /// Whether this program or another one asks for a MainWindow ('AppWindowSeam::ask').
     pub asked_for: bool,
 }
 
@@ -184,7 +184,7 @@ pub struct MainWindow {
 /// What became of the opening of a page on the PC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PageOpening {
-    /// Edge has been started; its app window stands later.
+    /// Edge has been started; its AppWindow stands later.
     AppWindow,
     /// It opened in the default browser, where the program finds it no more.
     DefaultBrowser,

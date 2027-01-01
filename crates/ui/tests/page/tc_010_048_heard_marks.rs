@@ -217,7 +217,7 @@ fn reason_shown(page: &mut Page) -> Option<String> {
     }
 }
 
-/// The one act of the page gives the DX call of the row: what a tap on the row does.
+/// The one act of the page gives the DXCall of the row: what a tap on the row does.
 #[track_caller]
 fn assert_dx_call(page: &mut Page, callsign: &str) {
     let expected = StationAct::DxCallGiven(DXCallGiven {
@@ -231,7 +231,7 @@ fn assert_dx_call(page: &mut Page, callsign: &str) {
     );
 }
 
-// A tap on a hearing mark must explain it and identify the correct DX call.
+// A tap on a hearing mark must explain it and identify the correct DXCall.
 // Proves: TC-010-048
 #[test]
 fn a_tap_on_the_mark_shows_its_reason_until_the_next_press_and_gives_the_dx_call() {

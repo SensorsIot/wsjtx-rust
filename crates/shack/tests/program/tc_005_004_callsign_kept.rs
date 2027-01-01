@@ -37,7 +37,7 @@ fn forms() -> PathBuf {
     crates.join("shacklog/tests/forms")
 }
 
-/// The header of a callsign log in the present form, the newest one frozen, up to its form number.
+/// The header of a callsign log in the present form, the newest one frozen, up to its FormNumber.
 fn present_log_header() -> String {
     let entries = fs::read_dir(forms()).expect("the frozen forms");
     let numbers = entries.filter_map(|entry| {

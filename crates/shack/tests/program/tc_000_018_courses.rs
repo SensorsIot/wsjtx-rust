@@ -24,13 +24,13 @@ use crate::common::TestFolder;
 
 const DIAL_40M_FT4: f64 = 7_047_500.0;
 
-/// The output powers the settings keep: only those the operator entered.
+/// The OutputPowers the settings keep: only those the operator entered.
 fn powers_kept(program: &TestProgram) -> Vec<(String, i64)> {
     let kept = program.settings_kept().kept_tx_powers.into_iter();
     kept.map(|p| (p.band, p.power_pct)).collect()
 }
 
-/// The radio is on 40 m FT4 with this output power.
+/// The radio is on 40 m FT4 with this OutputPower.
 #[track_caller]
 fn on_40m_ft4_with(course: &Course, power: f64) {
     course.power_at_the_radio(power, 5 * STEP_MS);
@@ -39,7 +39,7 @@ fn on_40m_ft4_with(course: &Course, power: f64) {
 }
 
 /// The operator goes to another band and OperatingMode, and the radio and the page follow. The radio
-/// transmits at the output power the page shows, 100 percent where he entered none, whatever is
+/// transmits at the OutputPower the page shows, 100 percent where he entered none, whatever is
 /// turned by hand at the radio: else it transmits at a power nobody chose.
 // Proves: TC-000-018
 #[test]
@@ -83,7 +83,7 @@ fn another_band_and_mode_move_the_radio_empty_band_activity_and_set_the_bands_po
     course.ends();
 }
 
-/// What the operator set is there again at the next start, the output power he entered and a setting
+/// What the operator set is there again at the next start, the OutputPower he entered and a setting
 /// he changed right after it among it, and nothing is sent by itself: else his entry is refused or
 /// lost, or he transmits with settings he did not choose.
 // Proves: TC-000-018
@@ -92,7 +92,7 @@ fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
     let mut course = Course::start(&start, OperatingMode::Ft4);
-    // The start's own saves are kept by now: only the output power's keeping comes after this.
+    // The start's own saves are kept by now: only the OutputPower's keeping comes after this.
     let shown_before = course.program.revision();
     assert!(shown_before.is_some(), "the revision shown");
     course.sets_power("40m", 40);
@@ -171,7 +171,7 @@ fn a_setting_the_band_the_mode_and_the_log_outlast_a_closing_on_the_air_and_auto
     course.ends();
 }
 
-/// The band list holds exactly these entries, each a band with its dial frequency in Hz, the lowest
+/// The band list holds exactly these entries, each a band with its DialFrequency in Hz, the lowest
 /// first, and the one at `selected` is the station's.
 #[track_caller]
 fn offers(course: &Course, when: &str, expected: &[(&str, i64)], selected: Option<i64>) {
@@ -194,7 +194,7 @@ fn offers(course: &Course, when: &str, expected: &[(&str, i64)], selected: Optio
     assert_eq!(desired, selected, "the entry selected {when}");
 }
 
-/// The station is on this band, with the radio and the page at this dial frequency.
+/// The station is on this band, with the radio and the page at this DialFrequency.
 #[track_caller]
 fn stands_on(course: &Course, when: &str, band: &str, dial_hz: f64) {
     let program = &course.program;
@@ -222,7 +222,7 @@ fn chooses_entry(course: &Course, band: &str, dial_hz: i64) {
     reaches_the_radio(course, dial_hz);
 }
 
-/// The clock goes on until the radio and the page have this dial frequency.
+/// The clock goes on until the radio and the page have this DialFrequency.
 #[track_caller]
 fn reaches_the_radio(course: &Course, dial_hz: i64) {
     course.run_until("the frequency chosen at the radio", PERIOD_MS, |p| {
@@ -230,7 +230,7 @@ fn reaches_the_radio(course: &Course, dial_hz: i64) {
     });
 }
 
-/// The operator types this dial frequency, which names no band, and the page shows what became of it:
+/// The operator types this DialFrequency, which names no band, and the page shows what became of it:
 /// the reason of a refusal, or none.
 #[track_caller]
 fn types_frequency(course: &Course, dial_hz: i64, refusal: Option<BandRefusal>) {
@@ -250,7 +250,7 @@ fn types_frequency(course: &Course, dial_hz: i64, refusal: Option<BandRefusal>) 
 }
 
 /// The operator types any frequency of an amateur band, and the station hears and calls there, on the
-/// band and with the output power that belong to it: else he calls on a frequency he did not choose or
+/// band and with the OutputPower that belong to it: else he calls on a frequency he did not choose or
 /// with the power of another band. One that would take the station outside the band, that his radio
 /// cannot transmit on, or that comes in the middle of a QSO is refused with its reason and moves
 /// nothing: else he transmits where he must not, or leaves his partner.
@@ -331,7 +331,7 @@ fn edits_frequencies(course: &Course, act: impl FnOnce(Option<i64>) -> ShackAct)
     assert!(taken(&answer), "the working frequencies: {answer:?}");
 }
 
-/// The band list offers each band the radio can transmit on once, at its usual frequency, and beside
+/// The band list offers each band the radio can transmit on once, at its UsualFrequency, and beside
 /// it only what the operator added and, for a Hound, the DXpedition frequencies, also after the next
 /// start: else he calls where nobody listens, disturbs a DXpedition or misses the Fox. The list alone
 /// never moves his radio.
@@ -379,7 +379,7 @@ fn the_band_list_has_each_band_once_and_more_only_for_a_hound_or_by_the_operator
     course.selects(OperatingMode::Ft8, "20m");
     offers(&course, "back in FT8", &FT8, Some(14_074_000));
 
-    // A Hound who stays on the usual frequency, then one who goes to that of the DXpedition.
+    // A Hound who stays on the UsualFrequency, then one who goes to that of the DXpedition.
     sets_activity(&course, Activity::Hound);
     offers(&course, "of a Hound", &FT8_HOUND, Some(14_074_000));
     sets_activity(&course, Activity::None);

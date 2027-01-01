@@ -1,4 +1,4 @@
-//! The files another log program gives a log import, and the record the shack log makes of a QSO in
+//! The files another log program gives a LogImport, and the record the shack log makes of a QSO in
 //! them ('CL-010-18'). A test writes what stands after the four of a QSO as its text, so that it
 //! shows the tags and the lengths.
 

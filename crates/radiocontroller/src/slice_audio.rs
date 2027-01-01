@@ -1,4 +1,4 @@
-//! The slice audio made of AudioPackets: channel 0 at capture_stream::RATE_HZ, with losses given as
+//! The SliceAudio made of AudioPackets: channel 0 at capture_stream::RATE_HZ, with losses given as
 //! gaps ('CL-008-02', 'CL-008-19') and tied to the PC clock ('CL-007-11').
 //!
 //! Output sample n stands at the input frame n * step / phases. Each is a windowed sinc centred at
@@ -15,7 +15,7 @@ use crate::limits::{capture_clock, capture_stream};
 /// down and a ripple of at most 0.1 dB.
 const FILTER_DB: f64 = 80.0;
 
-/// The slice audio of one stream of packets.
+/// The SliceAudio of one stream of packets.
 pub(crate) struct SliceAudio {
     rate_hz: u32,
     filter: Filter,

@@ -1,4 +1,4 @@
-//! TC-044-029: the readings of a Tune tone, and the tone that clears an SWR fault ('CL-044-21').
+//! TC-044-029: the readings of a Tune tone, and the tone that clears an SWRFault ('CL-044-21').
 
 mod common;
 
@@ -28,7 +28,7 @@ fn tone_ended_at_fault(w: &mut World, mark: usize) {
     assert_eq!(w.twin().tone_level, None);
 }
 
-// Tune must stop at the SWR fault threshold to protect the transmitter while allowing lower
+// Tune must stop at the SWRFault threshold to protect the transmitter while allowing lower
 // readings.
 // Proves: TC-044-029
 #[test]

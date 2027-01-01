@@ -1,4 +1,4 @@
-//! The spectrum rows and the detailed spectrum rows of the slice audio ('CL-006-03').
+//! The spectrum rows and the detailed spectrum rows of the SliceAudio ('CL-006-03').
 
 use std::collections::VecDeque;
 
@@ -69,7 +69,7 @@ impl Rows {
         }
     }
 
-    /// A break of the slice audio, with the samples of a gap of known length.
+    /// A break of the SliceAudio, with the samples of a gap of known length.
     pub fn break_off(&mut self, gap_samples: u64) {
         self.count += gap_samples;
         self.samples.clear();

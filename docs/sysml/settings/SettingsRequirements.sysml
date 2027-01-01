@@ -43,7 +43,7 @@ package WsjtRustSettingsRequirements {
                dataDirectory or, if absent or unusable, dataDirectory itself. At startup they
                restore each usable SavedPart independently, report unusable parts in unusableSaved
                and use initial values for missing or unusable parts, drawing a fresh shackId for
-               missing or unusable shackSettings. A saved radio or slice count may exceed the
+               missing or unusable shackSettings. A saved radio or SliceCount may exceed the
                current offer, and a QSO comment returns only with retainQSOComment.
                An unusable part stays untouched until its next change, which must set the original
                aside if still present or fail. The settings neither read nor delete that backup.
@@ -84,7 +84,7 @@ package WsjtRustSettingsRequirements {
                refuses an empty request, repeated or unknown names, invalid values, revision
                conflicts and changes barred by 'CL-119-09'. A write that cannot be kept fails with
                storageUnavailable unless a more specific failure applies.
-               The radio settings are radio, flexRadioAddress, flexDiscoveryAddress,
+               The RadioSettings are radio, flexRadioAddress, flexDiscoveryAddress,
                flexRegisterPort and guiClient. Naming one in an operator or agent request invokes
                the guard even at its current value, but only a different value calls for
                reconnection.

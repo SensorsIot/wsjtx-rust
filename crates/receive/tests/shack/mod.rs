@@ -695,13 +695,13 @@ impl Parts {
 }
 
 pub struct Shack {
-    /// Receive with its slice audio, its clocks and its decoder's pace.
+    /// Receive with its SliceAudio, its clocks and its decoder's pace.
     pub b: Bench,
     pub parts: Rc<Parts>,
 }
 
 impl Shack {
-    /// The shack's start 2 s before T0; the slice audio starts at T0.
+    /// The shack's start 2 s before T0; the SliceAudio starts at T0.
     pub fn start(reports_sent: bool) -> Shack {
         let mut made = None;
         let mut b = Bench::filled(
@@ -731,7 +731,7 @@ impl Shack {
         Shack { b, parts }
     }
 
-    /// The operator chooses another band, and the slice has its dial frequency.
+    /// The operator chooses another band, and the slice has its DialFrequency.
     pub fn change_band(&mut self, band: &str, dial_hz: f64) {
         self.parts.change_band(band);
         self.b.dial(Some(dial_hz));

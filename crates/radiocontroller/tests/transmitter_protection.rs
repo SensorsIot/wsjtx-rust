@@ -340,7 +340,7 @@ fn a_failed_recovery_reading_releases_ptt() {
     assert!(!w.radio.transmitting());
 }
 
-// A band click during the Tune check or release must never move an about-to-be-keyed or keyed radio.
+// A band click during the TuneCheck or release must never move an about-to-be-keyed or keyed radio.
 // Proves: TC-008-010
 #[test]
 fn a_band_change_waits_for_the_end_of_release() {

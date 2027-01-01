@@ -454,7 +454,7 @@ fn a_halt_during_playback_cuts_the_message_and_the_late_end_of_its_audio_changes
     assert_eq!(b.take_course(), [request(OFFSET)]);
 }
 
-// A late approval must miss the whole turn even if the clock steps back into the start window.
+// A late approval must miss the whole turn even if the clock steps back into the StartWindow.
 // Proves: TC-111-024
 #[test]
 fn the_ft8_cutoff_cannot_be_reopened_by_a_clock_correction() {

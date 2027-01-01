@@ -71,7 +71,7 @@ package WsjtRustReceive {
         attribute rxOffsetRange : RxOffsetRange;
         attribute receiveReady : Boolean;
         attribute decoderRunInWork : Boolean {
-            doc /* A decoder run is in work ('CL-007-05'). Receive owns it. */
+            doc /* A DecoderRun is in work ('CL-007-05'). Receive owns it. */
         }
         attribute receiveLevelDb : Integer[0..1];
         attribute levelMark : LevelMark[0..1];
@@ -167,7 +167,7 @@ package WsjtRustReceive {
     }
 
     item def NewSource {
-        doc /* Receive begins its decoded messages anew: at a new start of the slice audio, a change
+        doc /* Receive begins its decoded messages anew: at a new start of the SliceAudio, a change
                of the OperatingMode, or the shack time set back ('CL-007-01'). */
     }
 
@@ -183,14 +183,14 @@ package WsjtRustReceive {
     }
 
     item def SpectrumRow {
-        doc /* 128 levels over 0 to 3000 Hz for one second of the slice audio. */
+        doc /* 128 levels over 0 to 3000 Hz for one second of the SliceAudio. */
         attribute firstSample : Integer;
         attribute levels : Integer[128];
         attribute transmitPeriod : Boolean;
     }
 
     item def DetailedSpectrumRow {
-        doc /* 1024 levels over 0 to 3000 Hz for 0.2 s of the slice audio, with the start of its
+        doc /* 1024 levels over 0 to 3000 Hz for 0.2 s of the SliceAudio, with the start of its
                period. */
         attribute firstSample : Integer;
         attribute levels : Integer[1024];

@@ -616,7 +616,7 @@ impl Bench {
         answer
     }
 
-    /// A station's QSO of the shack has sent this contest serial.
+    /// A station's QSO of the shack has sent this ContestSerial.
     pub fn serial_sent(&self, serial: i64) {
         let mut log = self.log.borrow_mut();
         log.contest_serial_sent(ContestSerialSent { serial });
@@ -933,7 +933,7 @@ pub fn ended(calls: &[Call]) -> Vec<bool> {
     each.map(|e| e.how_ended == QSOEnd::Logged).collect()
 }
 
-/// The contest serials of the ContestSerialSent among these calls.
+/// The ContestSerials of the ContestSerialSent among these calls.
 pub fn serials(calls: &[Call]) -> Vec<i64> {
     let each = calls.iter().filter_map(|c| match c {
         Call::SerialSent(serial) => Some(*serial),

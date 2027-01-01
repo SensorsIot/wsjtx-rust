@@ -301,7 +301,7 @@ impl Judge {
                         self.judged.swr_faults += 1;
                     }
                     // It is an emergency halt by itself ('CL-008-20'), of a message, a Tune and a
-                    // level finding alike, whether or not the program says so.
+                    // LevelFinding alike, whether or not the program says so.
                     self.halts_all("a bad SWR");
                 }
                 Seen::PortFailed => {

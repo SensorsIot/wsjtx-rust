@@ -1,5 +1,5 @@
 //! TC-011-002 'An ADIF file taken into the shack log' ('CL-010-18'): what the file has, and what the
-//! shack log holds after its log import. Each file stands here as its text, so that a test shows its
+//! shack log holds after its LogImport. Each file stands here as its text, so that a test shows its
 //! tags and its lengths.
 
 mod support;
