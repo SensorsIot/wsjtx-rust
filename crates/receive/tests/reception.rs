@@ -4,8 +4,9 @@ mod common;
 use common::signal::*;
 use common::*;
 use wsjt_rust_receive::OperatingMode::{Ft4, Ft8};
+use wsjt_rust_receive::PeriodParity::{self, Even, Odd};
 use wsjt_rust_receive::{
-    DecoderPoint, PeriodDecoded, SetRxOffset, StationAttribute, TimingEvidence,
+    DecoderPoint, FT8DecoderRun, PeriodDecoded, SetRxOffset, StationAttribute, TimingEvidence,
 };
 
 // Noise, the wrong mode or a damaged checksum must never create a caller for the QSO.
@@ -138,9 +139,18 @@ fn busy_band(stations_hz: &[f64]) -> Vec<signal::Signal> {
     stations.map(|(call, &hz)| signal(&call, hz)).collect()
 }
 
+/// The free slots by which Auto judges the periods received of this parity, each from and to in Hz.
+#[track_caller]
+fn slots_for_auto(b: &Bench, received_in: PeriodParity) -> Vec<(i64, i64)> {
+    let status = b.receive.free_slot_status_of(received_in);
+    let slots = status.expect("receive is ready").slots;
+    slots.iter().map(|s| (s.lo_hz, s.hi_hz)).collect()
+}
+
 // The operator must see all the room on a busy band, but no place on a station that is there, also
 // when one of its periods was missed, and none from the old dial. A strong signal nobody can decode
-// closes nothing, so its level must show it.
+// closes nothing, so its level must show it. Auto, which may transmit at once, must know the place of
+// a station as soon as he is decoded, and only in the periods in which he sends.
 // Proves: TC-065-005
 #[test]
 fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
@@ -165,6 +175,15 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
     let mut b = Bench::at_t0(|_| ());
     b.feed(&period(Ft8, std::slice::from_ref(&gone), 80));
     assert_eq!(b.texts(), [gone.text]);
+    assert!(
+        !slots_for_auto(&b, Even).is_empty(),
+        "heard in even periods"
+    );
+    assert_eq!(
+        slots_for_auto(&b, Odd),
+        [],
+        "no odd period was heard yet, and the even ones tell Auto nothing of them"
+    );
     b.feed(&nobody(81));
     b.feed(&period(Ft8, &busy_band(&before), 82));
     b.feed(&nobody(83));
@@ -180,7 +199,7 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
     // The busy periods are judged in the next period of their parity.
     b.feed(&nobody(85));
 
-    let status = b.receive.free_slot_status().unwrap();
+    let status = b.receive.free_slot_status().unwrap().clone();
     let slots: Vec<_> = status.slots.iter().map(|s| (s.lo_hz, s.hi_hz)).collect();
     let heard: Vec<_> = b.messages().iter().map(|m| m.frequency_hz).collect();
     assert_eq!(
@@ -210,7 +229,62 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
          onto it: {covered:?} dB against {quiet:?} dB"
     );
 
+    // Auto may call him as soon as he is decoded, and his place is taken from then on. He sends in an
+    // even period, in the first of the slots above.
+    let him = signal("CQ I2XYZ JN45", 640.0);
+    let his_place = (600, 700);
+    let odd_slots = slots_for_auto(&b, Odd);
+    assert!(
+        slots_for_auto(&b, Even).contains(&his_place) && !odd_slots.is_empty(),
+        "inconclusive: his place is not free before he is heard"
+    );
+    let his_place_is_closed_for_auto = |b: &Bench, when: &str| {
+        let even = slots_for_auto(b, Even);
+        let is_closed = even.iter().all(|&(lo, hi)| hi <= 640 || 690 <= lo);
+        assert!(is_closed, "{when} Auto would call on top of him: {even:?}");
+        assert!(
+            even.iter().any(|&(lo, hi)| lo <= 1010 && 1120 <= hi),
+            "{when} a place where nobody is stays free: {even:?}"
+        );
+        assert_eq!(
+            slots_for_auto(b, Odd),
+            odd_slots,
+            "{when} he closes no place in the periods in which he does not send"
+        );
+    };
+    let his_period_ms = T0 + 6 * 15_000;
+    let is_decoded = |b: &Bench| {
+        b.periods()
+            .iter()
+            .any(|p| p.period_start_ms == his_period_ms)
+    };
+    b.pace
+        .hold(hold(FT8DecoderRun::Second, DecoderPoint::Begun));
+    let audio = period(Ft8, std::slice::from_ref(&him), 86);
+    let (to_the_hold, rest) = audio.split_at(place(FT8DecoderRun::Second) + BLOCK);
+    b.feed(to_the_hold);
+    b.assert_held();
+    assert_eq!(b.texts().last(), Some(&him.text), "decoded in his period");
+    his_place_is_closed_for_auto(&b, "while his period is in progress");
+    assert_eq!(
+        b.receive.free_slot_status(),
+        Some(&status),
+        "the green bars wait for the end of the decoding"
+    );
+    b.feed(rest);
+    b.feed(&nobody(87)[..RATE]);
+    b.assert_held();
+    assert!(!is_decoded(&b), "inconclusive: the decoding has ended");
+    his_place_is_closed_for_auto(&b, "after his period, while it is still being decoded,");
+    b.release();
+    assert!(is_decoded(&b), "inconclusive: the decoding has not ended");
+    his_place_is_closed_for_auto(&b, "after the decoding of his period");
+
     b.dial(Some(DIAL + 1_000_000.0));
+    for parity in [Even, Odd] {
+        let slots = slots_for_auto(&b, parity);
+        assert_eq!(slots, [], "{parity:?}: nothing is known at the new dial");
+    }
     let empty = b.receive.free_slot_status().unwrap();
     assert!(empty.slots.is_empty());
     assert!(empty
@@ -219,6 +293,7 @@ fn free_slots_exclude_decoded_signals_and_expire_on_retuning() {
         .all(|o| !o.decoded && o.level_db.is_none()));
     b.lose_audio();
     assert!(b.receive.free_slot_status().is_none());
+    assert!(b.receive.free_slot_status_of(Even).is_none());
 }
 
 // The shack must not retime a transmission on the word of a single station.

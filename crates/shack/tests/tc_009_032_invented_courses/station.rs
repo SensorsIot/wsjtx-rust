@@ -439,7 +439,7 @@ impl auto::ReceiveSeam for Ends {
     fn receive_ready(&self) -> bool {
         Ends::receive_ready(self)
     }
-    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
+    fn free_slot_status(&self, _: PeriodParity) -> Option<FreeSlotStatus> {
         None
     }
 }

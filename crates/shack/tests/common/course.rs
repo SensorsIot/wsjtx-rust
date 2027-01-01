@@ -17,7 +17,7 @@
 //! A deviation fails the test at the step it comes in; a course that does not reach `ends` fails too.
 //!
 //! The other stations transmit in the even periods and the shack in the odd ones, its own parity at
-//! the shack's start ('CL-010-11').
+//! the shack's start ('CL-010-11'), until the test has them change (`others_transmit_in`).
 
 use wsjt_rust_qso::{StartCQ, StartRefusal};
 use wsjt_rust_radiocontroller::{
@@ -121,6 +121,8 @@ pub struct Course {
     /// The callsign the shack has, whose log the course checks.
     callsign: String,
     mode: OperatingMode,
+    /// The periods in which the other stations transmit, 0 even and 1 odd.
+    others_parity: i64,
     /// How far the other stations' time of day is ahead of the PC clock.
     ahead_ms: i64,
     /// Each time the operator had the Tune on.
@@ -162,6 +164,7 @@ impl Course {
             callsign: program.callsign().expect("the shack's callsign"),
             program,
             mode,
+            others_parity: 0,
             ahead_ms: 0,
             tunes: Vec::new(),
             findings: Vec::new(),
@@ -223,6 +226,17 @@ impl Course {
 
     // --- The other stations.
 
+    /// The other stations transmit in the periods of this parity from now on, 0 even and 1 odd, and
+    /// what the shack sends to them goes out in the other ones.
+    pub fn others_transmit_in(&mut self, parity: i64) {
+        self.others_parity = parity;
+    }
+
+    /// The parity of the periods in which the shack transmits to the other stations.
+    pub fn own_parity(&self) -> i64 {
+        1 - self.others_parity
+    }
+
     /// Another station sends this in its next period, and the clock goes on until it is decoded.
     #[track_caller]
     pub fn hears(&self, content: &str) {
@@ -232,7 +246,7 @@ impl Course {
     /// The same for several signals of one period.
     #[track_caller]
     pub fn hears_all(&self, signals: &[Signal]) {
-        let start = self.next_period(0);
+        let start = self.next_period(self.others_parity);
         self.program.band.put(start, self.mode, signals);
         let within = start + self.period() - self.on_the_band() + self.off_by();
         for signal in signals {
@@ -252,7 +266,7 @@ impl Course {
         signals: &[Signal],
         acts: impl FnOnce(&mut Course),
     ) {
-        let start = self.next_period(0);
+        let start = self.next_period(self.others_parity);
         self.program.pace.hold_run_end(start);
         self.hears_all(signals);
         acts(self);
@@ -266,7 +280,7 @@ impl Course {
     /// decoding let go at this moment.
     #[track_caller]
     pub fn decoded_late(&self, signals: &[Signal], late_ms: i64) -> i64 {
-        let start = self.next_period(0);
+        let start = self.next_period(self.others_parity);
         let own_period = start + self.period();
         self.program.pace.hold_run(start);
         self.program.band.put(start, self.mode, signals);
@@ -738,7 +752,7 @@ impl Course {
     /// Nothing is sent in this many own periods, and at their end there is nothing to send.
     #[track_caller]
     pub fn sends_nothing(&self, own_periods: i64) {
-        let last = self.next_period(1) + 2 * (own_periods - 1) * self.period();
+        let last = self.next_period(self.own_parity()) + 2 * (own_periods - 1) * self.period();
         self.run(last + self.period() - self.on_the_band());
         assert_eq!(self.program.message_to_send(A), None, "nothing to send");
         self.check_log(true);

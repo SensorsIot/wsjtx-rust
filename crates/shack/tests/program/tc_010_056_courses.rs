@@ -11,11 +11,12 @@ use wsjt_rust_settings::StationLetter::A;
 use wsjt_rust_settings::{Activity, OperatingMode, SplitOperation};
 use wsjt_rust_ui::{ActAnswer, StationAct, StationValue, StationValueName};
 
-use crate::common::course::{Course, Other};
+use crate::common::course::{Course, Other, OTHER_SNR_DB};
 use crate::common::program::{
     first_settings, period_ms, put_settings, taken, RadioSetup, Start, TestProgram, DIAL_20M_FT4,
     DIAL_20M_FT8, STEP_MS,
 };
+use crate::common::signal::{signal, Signal};
 use crate::common::TestFolder;
 
 /// Who starts the QSOs and the CQs of a course.
@@ -110,17 +111,26 @@ fn width_hz(course: &Course) -> f64 {
     mode.properties().signal_width_hz as f64
 }
 
-/// A whole signal from this offset up lies inside one FreeSlot the page shows.
+/// The FreeSlots the page shows, each from and to in Hz.
 #[track_caller]
-fn in_a_free_slot(course: &Course, hz: f64) -> bool {
+fn free_slots(course: &Course) -> Vec<(f64, f64)> {
     let name = StationValueName::FreeSlotStatus;
     let status = match course.program.station_value(A, name) {
         Some(StationValue::FreeSlotStatus(Some(status))) => status,
         other => panic!("inconclusive: no FreeSlots on the page: {other:?}"),
     };
+    let slots = status.slots.iter();
+    slots
+        .map(|slot| (slot.lo_hz as f64, slot.hi_hz as f64))
+        .collect()
+}
+
+/// A whole signal from this offset up lies inside one FreeSlot the page shows.
+#[track_caller]
+fn in_a_free_slot(course: &Course, hz: f64) -> bool {
     let to_hz = hz + width_hz(course);
-    let mut slots = status.slots.iter();
-    slots.any(|slot| slot.lo_hz as f64 <= hz && to_hz <= slot.hi_hz as f64)
+    let slots = free_slots(course);
+    slots.iter().any(|&(lo, hi)| lo <= hz && to_hz <= hi)
 }
 
 /// Without this, a Tx offset that stays would show nothing, or one that moves would be a fault.
@@ -132,7 +142,7 @@ fn is_in_no_free_slot(course: &Course, hz: f64) {
     );
 }
 
-/// The mean frequency of the last transmission over the dial, which went out in an odd period.
+/// The mean frequency of the last transmission over the dial, which went out in an own period.
 #[track_caller]
 fn went_out_hz(course: &Course) -> f64 {
     let program = &course.program;
@@ -143,7 +153,8 @@ fn went_out_hz(course: &Course) -> f64 {
     };
     let sent = program.sent_items(A).pop().expect("a message sent");
     let period = sent.period_start_ms.div_euclid(period_ms(mode));
-    assert_eq!(period.rem_euclid(2), 1, "the parity stays: {sent:?}");
+    let parity = period.rem_euclid(2);
+    assert_eq!(parity, course.own_parity(), "in an own period: {sent:?}");
     let keying = program.cat.keyings().pop().expect("keyed");
     let tone = program.audio.tones().pop().expect("a tone");
     keying.dial_hz + tone.hz() - dial_hz
@@ -212,8 +223,42 @@ fn by_hand_the_calls_go_out_where_the_operator_set_them_also_on_a_station_heard_
 enum Before {
     /// It received in them.
     Pause,
+    /// The same, and the station called transmits in them: the own parity changes with the call.
+    PauseInHisPeriods,
     /// It called another station in the last two.
     Calls,
+}
+
+/// The stations that fill the band in the periods in which the station called does not transmit:
+/// there a signal has room only at OPERATORS_HZ and at FREE_IN_THE_OTHERS_HZ. None of them calls us.
+fn full_band() -> Vec<Signal> {
+    const TAKEN_HZ: [f64; 15] = [
+        320.0, 420.0, 580.0, 740.0, 900.0, 1100.0, 1260.0, 1420.0, 1580.0, 1740.0, 1900.0, 2100.0,
+        2260.0, 2420.0, 2580.0,
+    ];
+    let callsigns = ('A'..='O').map(|letter| format!("CQ EU N1A{letter} FN42"));
+    let stations = callsigns.zip(TAKEN_HZ);
+    stations
+        .map(|(cq, hz)| signal(&cq, hz).snr(OTHER_SNR_DB))
+        .collect()
+}
+
+const FREE_IN_THE_OTHERS_HZ: f64 = 1000.0;
+
+/// The full band is heard in the periods in which the station called does not transmit. Who judges by
+/// them leaves the Tx offset on him, or moves it onto the station at FREE_IN_THE_OTHERS_HZ.
+#[track_caller]
+fn hears_the_full_band(course: &Course) {
+    course.hears_all(&full_band());
+    // The bars show the period in progress once its list has come.
+    course.run(5 * STEP_MS);
+    let slots = free_slots(course);
+    let is_at =
+        |hz: f64| move |&(lo, hi): &(f64, f64)| (hz - 50.0..=hz).contains(&lo) && hi < hz + 150.0;
+    assert!(
+        matches!(&slots[..], [low, high] if is_at(FREE_IN_THE_OTHERS_HZ)(low) && is_at(OPERATORS_HZ)(high)),
+        "inconclusive: a signal has room elsewhere in the periods he does not transmit in: {slots:?}"
+    );
 }
 
 /// With Auto on and split, the Tx offset stands on the station that is called, and the call starts
@@ -223,6 +268,8 @@ enum Before {
 fn first_call_leaves_his_place(by: By, before: Before) {
     const HIM: Other = Other::new("W9XYZ", "EN37", OPERATORS_HZ);
     const FORMER: Other = Other::new("JA1ABC", "PM95", 1200.0);
+    /// Heard with him, and his CQ is for Europe.
+    const ANOTHER: Other = Other::new("VK3ABC", "QF22", FREE_IN_THE_OTHERS_HZ);
 
     let folder = TestFolder::new();
     let start = Start::in_folder(&folder, RadioSetup::Cat);
@@ -242,11 +289,16 @@ fn first_call_leaves_his_place(by: By, before: Before) {
         }
         course.halts_qso();
         sets_tx_offset(&course, OPERATORS_HZ);
+    } else {
+        let his_parity = i64::from(before == Before::PauseInHisPeriods);
+        course.others_transmit_in(1 - his_parity);
+        hears_the_full_band(&course);
+        course.others_transmit_in(his_parity);
     }
     // A CQ for Europe is none for us: only the operator starts on him.
     let directive = if by == By::Hand { "EU " } else { "" };
     let cq = HIM.cq(directive);
-    let own_period = course.decoded_late(std::slice::from_ref(&cq), 0);
+    let own_period = course.decoded_late(&[cq.clone(), ANOTHER.cq("EU ")], 0);
     if by == By::Hand {
         course.run(1000);
         let hz = tx_offset_hz(&course);
@@ -256,19 +308,26 @@ fn first_call_leaves_his_place(by: By, before: Before) {
     course.sends("W9XYZ K1ABC FN42");
     course.sent_in(own_period);
     is_in_no_free_slot(&course, OPERATORS_HZ);
+    is_in_no_free_slot(&course, ANOTHER.hz);
     let why = "the first call leaves his place";
-    went_out_moved(&course, OPERATORS_HZ, HIM.hz, why);
+    let hz = went_out_moved(&course, OPERATORS_HZ, HIM.hz, why);
+    assert!(
+        (hz - ANOTHER.hz).abs() >= width_hz(&course),
+        "the first call is clear of the other station in his periods, at {} Hz: it went out at {hz} Hz",
+        ANOTHER.hz
+    );
     course.sets_auto(false);
     course.halts_qso();
     course.ends();
 }
 
 /// A call on his own signal is not heard: also the first one has to go out at a free place, where
-/// the operator chose the station.
+/// the operator chose the station. He transmits in the periods that were ours until then, so that
+/// what was free in the periods received before tells nothing.
 // Proves: TC-010-056
 #[test]
 fn with_auto_the_first_call_to_a_double_clicked_station_leaves_his_place_after_a_pause() {
-    first_call_leaves_his_place(By::Hand, Before::Pause);
+    first_call_leaves_his_place(By::Hand, Before::PauseInHisPeriods);
 }
 
 /// The same right after other calls, when the last own periods tell nothing of the band.

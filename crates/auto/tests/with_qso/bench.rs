@@ -141,6 +141,9 @@ pub struct Values {
     pub callsign: String,
     pub grid_locator: String,
     pub receive_ready: bool,
+    /// What receive says of the periods received of each parity.
+    pub free_slots_even: Option<FreeSlotStatus>,
+    pub free_slots_odd: Option<FreeSlotStatus>,
 }
 
 #[derive(Clone)]
@@ -251,8 +254,12 @@ impl ReceiveSeam for Around {
     fn receive_ready(&self) -> bool {
         self.values.borrow().receive_ready
     }
-    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        self.of_shack(|v| v.free_slots.clone())
+    fn free_slot_status(&self, received_in: PeriodParity) -> Option<FreeSlotStatus> {
+        let values = self.values.borrow();
+        match received_in {
+            Even => values.free_slots_even.clone(),
+            Odd => values.free_slots_odd.clone(),
+        }
     }
 }
 
@@ -397,6 +404,8 @@ impl Bench {
             callsign: OWN.into(),
             grid_locator: shack::OWN_GRID.into(),
             receive_ready: true,
+            free_slots_even: None,
+            free_slots_odd: None,
         };
         values(&mut station);
         let mut bench = shack::Bench::on(running, |s| {
@@ -694,9 +703,13 @@ impl Bench {
         self.hand_on();
     }
 
-    /// Receive gives this freeSlotStatus from now on.
-    pub fn set_free_slots(&mut self, free_slots: Option<FreeSlotStatus>) {
-        self.around.of_shack.borrow_mut().free_slots = free_slots;
+    /// Receive says this of the free slots of the periods received of this parity from now on.
+    pub fn set_free_slots(&mut self, received_in: PeriodParity, status: Option<FreeSlotStatus>) {
+        let mut values = self.values.borrow_mut();
+        match received_in {
+            Even => values.free_slots_even = status,
+            Odd => values.free_slots_odd = status,
+        }
     }
 
     pub fn tx_offset_hz(&self) -> f64 {
