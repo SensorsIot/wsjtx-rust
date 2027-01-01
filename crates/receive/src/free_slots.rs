@@ -44,8 +44,8 @@ struct Period {
 pub struct Build<'a> {
     /// The shack time.
     pub now_ms: i64,
-    /// The parity the station receives in, which is judged unless only the other one has periods
-    /// that count.
+    /// The parity received in, which is judged. `build` takes the other one where only that has
+    /// periods that count.
     pub receives_in: PeriodParity,
     /// The transmit periods.
     pub transmitted: &'a TransmitPeriods,
@@ -143,6 +143,15 @@ impl FreeSlots {
         }
     }
 
+    /// Whether a period can give evidence: it is received from the source at the present dial.
+    fn is_received(&self, start_ms: i64, build: &Build<'_>) -> bool {
+        let after_dial = self.dial_changed_ms.is_some_and(|dial| start_ms >= dial);
+        let in_source = self
+            .source_start
+            .is_some_and(|source| SampleTime::of_ms(start_ms) >= source);
+        after_dial && in_source && !build.transmitted.contains(start_ms, self.mode)
+    }
+
     /// The periods of a parity that count.
     fn counting(&self, of: PeriodParity, build: &Build<'_>) -> Vec<&Period> {
         let length = period_ms(self.mode);
@@ -156,13 +165,7 @@ impl FreeSlots {
         };
         (0..PERIODS_PER_PARITY as i64)
             .map(|back| latest - back * 2 * length)
-            .filter(|&start_ms| {
-                let after_dial = self.dial_changed_ms.is_some_and(|dial| start_ms >= dial);
-                let in_source = self
-                    .source_start
-                    .is_some_and(|source| SampleTime::of_ms(start_ms) >= source);
-                after_dial && in_source && !build.transmitted.contains(start_ms, self.mode)
-            })
+            .filter(|&start_ms| self.is_received(start_ms, build))
             .filter_map(|start_ms| self.kept(start_ms))
             .filter(|period| period.rows > 0)
             .collect()
@@ -174,10 +177,26 @@ impl FreeSlots {
 
     /// Builds the free slots.
     pub fn build(&self, build: &Build<'_>) -> FreeSlotStatus {
+        self.status_of(&self.counted(build), None)
+    }
+
+    /// Builds the free slots of the parity received in alone. Who reads them may transmit at once: a
+    /// station decoded in the period in progress closes his place before that period counts.
+    pub fn build_of_parity(&self, build: &Build<'_>) -> FreeSlotStatus {
+        let in_progress = period_start_ms(build.now_ms, self.mode);
+        let in_progress = (parity(in_progress, self.mode) == build.receives_in
+            && self.is_received(in_progress, build))
+        .then(|| self.kept(in_progress))
+        .flatten();
+        self.status_of(&self.counting(build.receives_in, build), in_progress)
+    }
+
+    /// The free slots by the periods counted; of `in_progress` only the stations decoded close their
+    /// places.
+    fn status_of(&self, counted: &[&Period], in_progress: Option<&Period>) -> FreeSlotStatus {
         let mode = self.mode.properties();
         let range = mode.lowest_slot_offset_hz..=mode.highest_slot_offset_hz;
         let width = mode.signal_width_hz;
-        let counted = self.counted(build);
         let above_floor: Vec<Vec<f64>> = counted.iter().map(|p| p.above_floor_db()).collect();
         let grid_offsets: Vec<FreeSlotGridOffset> = range
             .step_by(STEP_HZ as usize)
@@ -189,6 +208,8 @@ impl FreeSlots {
                     level_db: levels.reduce(f64::max).map(|level| level.round() as i32),
                     decoded: counted
                         .iter()
+                        .copied()
+                        .chain(in_progress)
                         .flat_map(|period| &period.decoded_hz)
                         .any(|hz| (hz - offset as f64).abs() < width as f64),
                 }

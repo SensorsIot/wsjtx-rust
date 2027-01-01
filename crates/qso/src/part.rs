@@ -951,10 +951,11 @@ impl QSO {
     }
 
     /// Tells who gives the start of it. Transmit must have been given nothing of it before.
-    fn tell_accepted(&self, accepted: &mut dyn FnMut(StartAccepted)) {
+    fn tell_accepted(&self, own_parity: PeriodParity, accepted: &mut dyn FnMut(StartAccepted)) {
         accepted(StartAccepted {
             other_callsign: self.other_callsign().map(str::to_string),
             qso_counts: self.qso_counts(),
+            own_parity,
             tx_offset_kept: self.tx_offset_kept(),
         });
     }
@@ -976,7 +977,7 @@ impl QSO {
         self.active = Some(Active::new(Step::Calling, own, basis, vec![cq], now_ms));
         self.works_callers = true;
         self.kept_offset = None;
-        self.tell_accepted(accepted);
+        self.tell_accepted(self.seams.station.own_parity(), accepted);
         self.publish();
         Ok(())
     }
@@ -1095,8 +1096,9 @@ impl QSO {
         if answers_fox || !goes_on {
             self.kept_offset = None;
         }
-        self.tell_accepted(accepted);
-        self.set_own_parity(opposite(parity));
+        let own_parity = opposite(parity);
+        self.tell_accepted(own_parity, accepted);
+        self.set_own_parity(own_parity);
         self.ask_rx_offset_of(message);
         if answers_fox {
             self.ask_tx_offset(offset_hz);

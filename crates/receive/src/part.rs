@@ -353,6 +353,17 @@ impl Receive {
         self.free_slot_status.as_ref().filter(|_| self.ready)
     }
 
+    /// Receive::freeSlotStatusEven and freeSlotStatusOdd: the FreeSlots of the periods received of
+    /// one parity. Built when it is read, since no build is due at the end of such a period.
+    pub fn free_slot_status_of(&self, received_in: PeriodParity) -> Option<FreeSlotStatus> {
+        self.free_slot_status()?;
+        Some(self.free_slots.build_of_parity(&Build {
+            now_ms: self.seams.shack_time.read().current_time.0,
+            receives_in: received_in,
+            transmitted: &self.transmitted,
+        }))
+    }
+
     pub fn hashed_callsign_table(&self) -> HashedCallsignTable {
         self.decoder.hashed_callsigns()
     }

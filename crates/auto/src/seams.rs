@@ -63,7 +63,9 @@ pub enum SettingsAttribute {
 /// Auto::freeSlotsPort (~WsjtRustReceive::FreeSlotsPort).
 pub trait ReceiveSeam {
     fn receive_ready(&self) -> bool;
-    fn free_slot_status(&self) -> Option<FreeSlotStatus>;
+    /// FreeSlotsPort::freeSlotStatusEven or freeSlotStatusOdd: that of the periods received of this
+    /// parity, as it is now.
+    fn free_slot_status(&self, received_in: PeriodParity) -> Option<FreeSlotStatus>;
 }
 
 /// Auto::txOffsetPort (~WsjtRustTransmit::TxOffsetPort).

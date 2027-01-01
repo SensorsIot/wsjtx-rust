@@ -8,9 +8,10 @@ use wsjt_rust_qso::{
 };
 use wsjt_rust_ranking::band_picture::DecodedMessage;
 use wsjt_rust_ranking::{RankedList, RankedMessage};
+use wsjt_rust_receive::PeriodParity;
 use wsjt_rust_settings::{AutoKeys, LeaveMode, OperatingModeProperties};
 
-use crate::periods::parity;
+use crate::periods::{opposite, parity};
 use crate::port::{AutoStart, AutoStartReason, WaitReason};
 use crate::ranked::{another_caller, is_caller, signals_of, to_call};
 use crate::seams::{
@@ -394,7 +395,7 @@ impl Auto {
     fn start_cq(&mut self) {
         let (qso, mut mover) = self.qso_and_mover();
         let refused = qso.start_cq(StartCQ, &mut |accepted| {
-            mover.leave_occupied(accepted.tx_offset_kept, &[]);
+            mover.leave_occupied(accepted.own_parity, accepted.tx_offset_kept, &[]);
         });
         self.seams.journal.auto_start(AutoStart {
             other_callsign: None,
@@ -426,7 +427,7 @@ impl Auto {
             let signals_hz = signals_of(&other);
             // What was exchanged earlier can make it a RunningQSO from its first transmission on.
             if accepted.qso_counts.is_some_and(is_before_running_qso) {
-                mover.leave_occupied(accepted.tx_offset_kept, &signals_hz);
+                mover.leave_occupied(accepted.own_parity, accepted.tx_offset_kept, &signals_hz);
             }
             let qso = QsoWork::new(other, signals_hz, accepted.qso_counts);
             work = Some(Work::Qso(qso));
@@ -488,7 +489,10 @@ impl Auto {
                 return;
             }
             let is_kept = self.seams.qso.tx_offset_kept();
-            self.qso_and_mover().1.leave_occupied(is_kept, &[]);
+            let own_parity = self.seams.station.own_parity();
+            self.qso_and_mover()
+                .1
+                .leave_occupied(own_parity, is_kept, &[]);
         }
         self.work = Some(Work::Cq);
     }
@@ -518,10 +522,11 @@ impl Auto {
         let is_move_due = qso.is_move_due(counts, &keys, self.psk_case(&qso.other));
         if is_before_running_qso && self.is_received_parity(list) {
             let is_kept = self.seams.qso.tx_offset_kept();
+            let own_parity = self.seams.station.own_parity();
             let mut mover = self.qso_and_mover().1;
             if !is_move_due {
-                mover.leave_occupied(is_kept, &qso.signals_hz);
-            } else if mover.choose(is_kept, &qso.signals_hz) {
+                mover.leave_occupied(own_parity, is_kept, &qso.signals_hz);
+            } else if mover.choose(own_parity, is_kept, &qso.signals_hz) {
                 // If the offset stays put, the next UnansweredCall can try again.
                 // Contest mode still waits for a change point.
                 qso.since_move = 0;
@@ -557,8 +562,9 @@ impl Auto {
     }
 }
 
-/// Auto's moves of the Tx offset ('CL-039-09'). `is_kept`: StartPort::txOffsetKept, under which it
-/// stays. The Hound's Tx offset follows its own rules ('CL-024-04').
+/// Auto's moves of the Tx offset ('CL-039-09'), by the FreeSlots of the periods the station receives
+/// in with this `own_parity`. `is_kept`: StartPort::txOffsetKept, under which it stays. The Hound's
+/// Tx offset follows its own rules ('CL-024-04').
 struct Mover<'a> {
     receive: &'a dyn ReceiveSeam,
     transmit: &'a mut dyn TransmitSeam,
@@ -579,26 +585,26 @@ impl Mover<'_> {
     }
 
     /// Moves the Tx offset where it is in no FreeSlot ('CL-097-13').
-    fn leave_occupied(&mut self, is_kept: bool, signals_hz: &[f64]) {
+    fn leave_occupied(&mut self, own_parity: PeriodParity, is_kept: bool, signals_hz: &[f64]) {
         let operating_mode = self.station.operating_mode().properties();
         let tx_offset_hz = self.tx_offset_hz();
         let is_occupied = self
             .receive
-            .free_slot_status()
+            .free_slot_status(opposite(own_parity))
             .is_some_and(|status| !is_in_free_slot(&status, operating_mode, tx_offset_hz));
         if is_occupied {
-            self.choose(is_kept, signals_hz);
+            self.choose(own_parity, is_kept, signals_hz);
         }
     }
 
     /// Makes the Tx offset choice and asks transmit for it; says whether there was one.
-    fn choose(&mut self, is_kept: bool, signals_hz: &[f64]) -> bool {
+    fn choose(&mut self, own_parity: PeriodParity, is_kept: bool, signals_hz: &[f64]) -> bool {
         if is_kept || self.station.activity_in_force() == Activity::Hound {
             return false;
         }
         let signals_hz: Vec<i64> = signals_hz.iter().map(|hz| hz.round() as i64).collect();
         let choice = tx_offset_choice(
-            self.receive.free_slot_status().as_ref(),
+            self.receive.free_slot_status(opposite(own_parity)).as_ref(),
             self.station.operating_mode().properties(),
             self.tx_offset_hz(),
             &signals_hz,

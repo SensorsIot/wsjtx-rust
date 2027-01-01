@@ -1,6 +1,7 @@
 //! The definitions that cross the ports of QSO.
 
 use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_receive::PeriodParity;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CallStation {
@@ -26,6 +27,9 @@ pub struct StartAccepted {
     pub other_callsign: Option<String>,
     /// None: a CQ.
     pub qso_counts: Option<QSOCounts>,
+    /// The parity the shack transmits in from this start on. The station may still give the former
+    /// one.
+    pub own_parity: PeriodParity,
     /// The operator's Tx=Rx goes on holding the Tx offset ('CL-010-53').
     pub tx_offset_kept: bool,
 }

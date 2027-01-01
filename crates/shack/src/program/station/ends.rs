@@ -49,13 +49,6 @@ impl Ends {
         self.0.step(step);
     }
 
-    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        Context::read(&self.0.receive, |receive| {
-            receive.free_slot_status().cloned()
-        })
-        .flatten()
-    }
-
     fn rx_offset_hz(&self) -> i64 {
         Context::read(&self.0.receive, receive::Receive::rx_offset_hz).unwrap_or_else(|| {
             self.0
@@ -913,7 +906,10 @@ impl wsjt_rust_qso::ReceiveSeam for Ends {
     }
 
     fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        self.free_slot_status()
+        Context::read(&self.0.receive, |receive| {
+            receive.free_slot_status().cloned()
+        })
+        .flatten()
     }
 
     fn set_rx_offset(&mut self, set_rx_offset: receive::SetRxOffset) {
@@ -1048,8 +1044,11 @@ impl wsjt_rust_auto::ReceiveSeam for Ends {
         self.0.receive_ready.get()
     }
 
-    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
-        self.free_slot_status()
+    fn free_slot_status(&self, received_in: PeriodParity) -> Option<FreeSlotStatus> {
+        Context::read(&self.0.receive, |receive| {
+            receive.free_slot_status_of(received_in)
+        })
+        .flatten()
     }
 }
 

@@ -11,3 +11,11 @@ pub(crate) fn parity(period_start_ms: i64, mode: OperatingMode) -> PeriodParity 
         PeriodParity::Odd
     }
 }
+
+/// The other parity.
+pub(crate) fn opposite(parity: PeriodParity) -> PeriodParity {
+    match parity {
+        PeriodParity::Even => PeriodParity::Odd,
+        PeriodParity::Odd => PeriodParity::Even,
+    }
+}
