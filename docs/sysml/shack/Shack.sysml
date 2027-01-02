@@ -261,7 +261,7 @@ package WsjtRustShack {
             to [1] settings.shackTimePort {
             doc /* The settings date the MostWantedList and contest selections by shack time. */
         }
-        connection logRecords connect [1..6] ownStations.qso.completedQSOPort
+        connection completedQSOs connect [1..6] ownStations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
             doc /* The QSO supplies each CompletedQSO and serials sent, and receives the next serial
                    and the LoggedLast. */
