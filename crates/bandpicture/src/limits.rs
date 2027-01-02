@@ -9,7 +9,7 @@ pub mod psk_spot_limits {
     /// A longer window risks acting on old propagation. A shorter one loses evidence
     /// from receivers that report only occasionally.
     pub const HEARD_WINDOW_SECONDS: i64 = 600;
-    /// Bounds the number of receivers held for a busy OtherStation at the cost of losing
+    /// Bounds the number of receivers held for a busy OwnStation at the cost of losing
     /// the oldest evidence when every receiver still has a recent spot.
     pub const HEARD_MAX: usize = 256;
     /// maxFieldLength, in characters.

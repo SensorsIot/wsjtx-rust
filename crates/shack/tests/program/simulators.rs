@@ -148,7 +148,7 @@ impl Printed {
     }
 
     /// No item alone has every decoded message: DecodedMessage only those for the Rx frequency,
-    /// RankedMessage only those that name another OtherStation, and RankedList all, but only once
+    /// RankedMessage only those that name an OtherStation, and RankedList all, but only once
     /// the period's decoding is done. Each is printed where it comes first.
     fn print_item(&mut self, sourced: &SourcedItem) {
         let source = sourced.source;

@@ -278,12 +278,12 @@ fn after_the_last_call_an_incomplete_list_or_the_next_one_after_a_missing_list_l
     b.assert_not_started();
 }
 
-/// "HB9BLA W9XYZ ...", a message of the third OtherStation to the shack.
+/// "HB9BLA W9XYZ ...", a message of OTHER to the shack.
 fn other_to_me(tail: &str) -> wsjt_rust_bandpicture::DecodedMessage {
     standard(OWN, OTHER, tail)
 }
 
-/// The third OtherStation waits with this message.
+/// OTHER waits with this message.
 fn waits_with(tail: &str) -> [(String, String); 1] {
     [(OTHER.into(), format!("{OWN} {OTHER} {tail}"))]
 }
@@ -936,8 +936,8 @@ fn the_hounds_reply_comes_back_only_with_the_list_of_the_foxs_period_and_not_bef
 }
 
 // Leaving the Hound after a timeout must not put the same reply back on the air, and a Hound at its
-// limit must not go on waiting: it would hold the transmitter against the OtherStations without
-// end.
+// limit must not go on waiting: it would hold the transmitter against the other OwnStations
+// without end.
 // Proves: TC-010-052
 #[test]
 fn leaving_the_hound_keeps_a_timed_out_reply_silent() {

@@ -857,7 +857,7 @@ impl Band {
     }
 }
 
-/// Another OtherStation's calls, as on the air: the same signals again in every second period,
+/// An OtherStation's calls, as on the air: the same signals again in every second period,
 /// which keeps their parity, until it is answered. A call the decoder has lost, as where the
 /// DecoderRuns of its period are cut short or not made ('CL-007-05'), so ends no test.
 pub struct Calls<'a> {
@@ -3503,7 +3503,7 @@ impl TestProgram {
         format!("{waits_for}; the radio has the link {link}")
     }
 
-    /// Another OtherStation gives these signals from the next period on ('Calls'), and the clock
+    /// An OtherStation gives these signals from the next period on ('Calls'), and the clock
     /// goes on until `holds`, which is given the starts of the periods called in so far.
     #[track_caller]
     pub fn called_until(

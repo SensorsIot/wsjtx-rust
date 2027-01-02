@@ -204,8 +204,8 @@ fn the_digit_of_the_rst_follows_the_report_from_2_to_9() {
     }
 }
 
-/// Tx3 of an RTTY Roundup QSO whose CallStation comes so many ms after the OtherStation's last
-/// transmission and its last counted RR73.
+/// Tx3 of an RTTY Roundup QSO whose CallStation comes so many ms after the OwnStation's last
+/// transmission and the last RR73 it counted.
 fn tx3_after(mode: OperatingMode, transmission_ms: i64, rr73_ms: i64) -> String {
     let mut b = Bench::with(|s| {
         s.values.mode = mode;

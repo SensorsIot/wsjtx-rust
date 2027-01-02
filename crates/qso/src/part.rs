@@ -1616,7 +1616,7 @@ impl QSO {
         }
         // WSJT-X's Log QSO dialog lets the operator edit each record. Without that
         // prompt take operator and comment from settings, power and propagation from
-        // this OtherStation and omit the name, for which we have no source.
+        // this OwnStation and omit the name, for which we have no source.
         let written = |text: Option<String>| text.filter(|text| !text.trim().is_empty());
         let (settings, own_station) = (&self.seams.settings, &self.seams.own_station);
         let completion = Completion {

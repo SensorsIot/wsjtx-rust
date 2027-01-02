@@ -42,7 +42,7 @@ use super::signal::{self, signal, Signal};
 pub const OTHER_HZ: f64 = 1200.0;
 pub const OTHER_SNR_DB: f64 = -5.0;
 
-/// Another OtherStation of a course, always at its own place on the band.
+/// An OtherStation of a course, always at its own place on the band.
 #[derive(Debug, Clone, Copy)]
 pub struct Other {
     pub callsign: &'static str,
@@ -237,7 +237,7 @@ impl Course {
         1 - self.others_parity
     }
 
-    /// Another OtherStation sends this in its next period, and the clock goes on until it is
+    /// An OtherStation sends this in its next period, and the clock goes on until it is
     /// decoded.
     #[track_caller]
     pub fn hears(&self, content: &str) {

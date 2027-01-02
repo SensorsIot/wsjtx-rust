@@ -4,7 +4,7 @@
 //! and after every step the rules of `judge` must hold. A course is made from its number, so every
 //! run plays the same ones. One that breaks a rule is cut down until nothing more can be left out.
 //!
-//! The OwnStation's OwnStation, QSO, Auto and Transmit and the RadioController are the real ones
+//! The OwnStation, its QSO, Auto and Transmit and the RadioController are the real ones
 //! (`own_station`), over the TestFakes of the radio controller's tests.
 
 #[path = "tc_009_032_invented_courses/judge.rs"]

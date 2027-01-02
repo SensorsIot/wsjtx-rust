@@ -575,7 +575,7 @@ fn the_tx4_completes_an_eu_vhf_qso() {
     assert_completed(&mut b);
 }
 
-// An unknown or unrelated EU VHF hash must not change the reply to our OwnStation.
+// An unknown or unrelated EU VHF hash must not change the reply to the OtherStation.
 // Proves: TC-007-010
 #[test]
 fn an_eu_vhf_message_with_another_hash_does_not_count() {

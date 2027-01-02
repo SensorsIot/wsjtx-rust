@@ -444,7 +444,7 @@ impl Core {
         let now = self.seams.passed_time.read().0;
         let message = match &mut playing.audio {
             Audio::Message(message) => {
-                // The receiving OwnStation's period kept running while CAT confirmed PTT.
+                // The receiving OtherStation's period kept running while CAT confirmed PTT.
                 let waited = usize::try_from(frames_of(now - since_ms)).unwrap_or(usize::MAX);
                 let first = message.skip_samples.saturating_add(waited);
                 let left = message.samples.len().saturating_sub(first);

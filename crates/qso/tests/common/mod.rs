@@ -53,7 +53,7 @@ pub const T0: i64 = 1_755_000_000_000;
 pub const OWN: &str = "HB9BLA";
 pub const OWN_GRID: &str = "JN47PN";
 pub const HIS: &str = "K1ABC";
-/// A third OtherStation.
+/// An OtherStation beside HIS.
 pub const OTHER: &str = "W9XYZ";
 /// The Tx offset before any move.
 pub const TX_HZ: f64 = 1700.0;
