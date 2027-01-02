@@ -515,6 +515,9 @@ package WsjtRustUIRequirements {
              without selecting them. New strategies come from copying and only the operator's
              own strategies allow renaming or deletion. Resetting a built-in strategy or
              contest keys requires confirmation.
+             The editor offers every criterion of 'FR-069' but Class by its name there, for
+             operating strategies and contests alike, and the operator chooses them and sets
+             their order without typing.
              The editor shows drafts and sends complete entries in edit order, waiting for
              fresh settings after acceptance. Related changes travel together so an invalid
              group need not block a different group. Rejected or unanswered edits keep their
@@ -525,6 +528,13 @@ package WsjtRustUIRequirements {
              through on shutdown. The editor follows an accepted rename, including one
              confirmed by fresh settings after a lost answer. */
         @BuildStatus { build = BuildProgress::built; }
+    }
+
+    verification <'TC-097-033'>
+    'The criteria of a strategy and of a contest chosen and put in order'
+    {
+        subject shackUI : WsjtRustUI::ShackUI;
+        objective { verify 'CL-097-12'; }
     }
 
     requirement <'CL-042-07'> 'The OperatorAlerts announced and listed' {

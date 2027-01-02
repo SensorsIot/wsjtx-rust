@@ -123,6 +123,7 @@ package WsjtRustRankingRules {
             in :>> ranking = shack.stations.ranking; }
         require WsjtRustBandPictureRequirements::'CL-039-20' {
             in :>> bandPicture = shack.stations.bandPicture; }
+        require WsjtRustUIRequirements::'CL-097-12' { in :>> shackUI = shack.shackUI; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
