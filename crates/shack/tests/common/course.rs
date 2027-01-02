@@ -19,6 +19,8 @@
 //! The OtherStations transmit in the even periods and the shack in the odd ones, its own parity at
 //! the shack's start ('CL-010-11'), until the test has them change (`others_transmit_in`).
 
+use std::cell::Cell;
+
 use wsjt_rust_qso::{StartCQ, StartRefusal};
 use wsjt_rust_radiocontroller::{
     audio_drive, level_finding, link_times, HaltCause, LevelResult, RadioNotReady, SetTxPower,
@@ -156,10 +158,9 @@ impl Course {
             let answer = program.set_mode(A, mode);
             assert!(taken(&answer), "the OperatingMode: {answer:?}");
         }
-        program.run_until("the OperatingMode at the radio", |p| {
-            let dial = p.cat.get(|c| c.dial_hz);
-            p.operating_mode(A) == Some(mode) && p.dial_shown(A) == Some(dial)
-        });
+        // As `run_until_it_brings`.
+        program.run(STEP_MS);
+        program.run_until("the OperatingMode at the radio", |p| is_tuned(p, mode));
         let mut course = Course {
             callsign: program.callsign().expect("the shack's callsign"),
             program,
@@ -222,6 +223,20 @@ impl Course {
             );
             self.run(STEP_MS);
         }
+    }
+
+    /// The same for what the act just given brings. It looks only after a step of the clock, at
+    /// whose end the program's threads are at rest: before, the page and the radio may still be as
+    /// they were before the act, and may change between two reads.
+    #[track_caller]
+    fn run_until_it_brings(
+        &self,
+        what: &str,
+        within_ms: i64,
+        holds: impl Fn(&TestProgram) -> bool,
+    ) {
+        self.run(STEP_MS);
+        self.run_until(what, within_ms - STEP_MS, holds);
     }
 
     // --- The OtherStations.
@@ -389,22 +404,15 @@ impl Course {
     pub fn halts_qso(&self) {
         let answer = self.program.halt_qso(A);
         assert!(taken(&answer), "Halt QSO: {answer:?}");
-        self.qso_halted_at_once();
+        self.run_until("nothing to send", 5 * STEP_MS, has_no_qso);
     }
 
     /// The input AudioEndpoint goes, so that receive turns not ready, which halts the QSO at once.
     #[track_caller]
     pub fn receive_turns_not_ready(&self) {
         self.program.audio.input_there(false);
-        self.qso_halted_at_once();
+        self.run_until_it_brings("nothing to send", 5 * STEP_MS, has_no_qso);
         assert!(!self.program.receive_ready(A), "receive not ready");
-    }
-
-    #[track_caller]
-    fn qso_halted_at_once(&self) {
-        self.run_until("nothing to send", 5 * STEP_MS, |p| {
-            p.message_to_send(A).is_none() && p.other_callsign(A).is_none()
-        });
     }
 
     /// The operator asks for an emergency halt: what is on the air ends at once, and `sends` is
@@ -414,7 +422,7 @@ impl Course {
         self.cut_now();
         self.halted = true;
         assert_eq!(self.program.emergency_halt(), ActAnswer::Given, "the halt");
-        self.run_until("the transmitter off", 5 * STEP_MS, |p| {
+        self.run_until_it_brings("the transmitter off", 5 * STEP_MS, |p| {
             !p.keyed() && !p.on_air(A) && p.halt_cause(A) == Some(HaltCause::OperatorAsked)
         });
         assert_eq!(self.program.message_to_send(A), None);
@@ -463,7 +471,7 @@ impl Course {
         self.cut_now();
         self.program.audio.input_there(false);
         self.program.audio.output_there(false);
-        self.run_until("the audio missing on the page", 5 * STEP_MS, |p| {
+        self.run_until_it_brings("the audio missing on the page", 5 * STEP_MS, |p| {
             let reasons = p.radio_not_ready();
             let named = [
                 RadioNotReady::AudioOutputMissing,
@@ -599,24 +607,19 @@ impl Course {
     pub fn goes_to(&self, band: &str) {
         let answer = self.program.choose_band(A, band);
         assert!(taken(&answer), "the band: {answer:?}");
-        let is_there = |p: &TestProgram| {
-            let dial = p.cat.get(|c| c.dial_hz);
-            p.band_of(A).as_deref() == Some(band)
-                && p.operating_mode(A) == Some(self.mode)
-                && p.dial_shown(A) == Some(dial)
-        };
-        let refusal = |p: &TestProgram| match p.station_value(A, StationValueName::BandRefusal) {
-            Some(StationValue::BandRefusal(refusal)) => refusal,
-            _ => None,
-        };
-        // Until then the page may still show the refusal of an earlier choice.
-        let judged_ms = self.now() + 5 * STEP_MS;
-        self.run_until("the band and the OperatingMode", PERIOD_MS, |p| {
-            is_there(p) || (p.clock.now() >= judged_ms && refusal(p).is_some())
+        let refused = Cell::new(None);
+        self.run_until_it_brings("the band and the OperatingMode", PERIOD_MS, |p| {
+            if let Some(StationValue::BandRefusal(refusal)) =
+                p.station_value(A, StationValueName::BandRefusal)
+            {
+                refused.set(refusal);
+            }
+            let is_there = p.band_of(A).as_deref() == Some(band) && is_tuned(p, self.mode);
+            refused.get().is_some() || is_there
         });
-        let refused = refusal(&self.program);
+        let refused = refused.get();
         assert!(
-            is_there(&self.program),
+            refused.is_none(),
             "the change to {band} is refused: {refused:?}"
         );
     }
@@ -927,6 +930,25 @@ impl Drop for Course {
             "the course was left before `ends`"
         );
     }
+}
+
+/// The OwnStation is in this OperatingMode, with the radio and the page at the DialFrequency the band
+/// list marks as its own.
+fn is_tuned(program: &TestProgram, mode: OperatingMode) -> bool {
+    let offers = match program.station_value(A, StationValueName::BandOffers) {
+        Some(StationValue::BandOffers(offers)) => offers,
+        _ => Vec::new(),
+    };
+    let desired = offers.iter().find(|offer| offer.desired);
+    let desired = desired.map(|offer| offer.dial_frequency_hz as f64);
+    program.operating_mode(A) == Some(mode)
+        && desired == Some(program.cat.get(|c| c.dial_hz))
+        && desired == program.dial_shown(A)
+}
+
+/// Nobody is worked, and there is nothing to send.
+fn has_no_qso(program: &TestProgram) -> bool {
+    program.message_to_send(A).is_none() && program.other_callsign(A).is_none()
 }
 
 /// A contest with a ContestSerial and Multipliers, which no shipped one has.
