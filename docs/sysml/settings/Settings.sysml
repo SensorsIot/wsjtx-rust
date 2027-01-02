@@ -1672,7 +1672,7 @@ package WsjtRustSettings {
         attribute selectedStrategyName : String {
             doc /* The name of the OwnStation's selectedStrategy: any text, as the OwnStation gives it.
                    It is checked neither against operatingStrategies nor against the rule of
-                   OperatingStrategy::name, since the record is the OwnStation's('CL-045-04'); a
+                   OperatingStrategy::name, since the record is the OwnStation's ('CL-045-04'); a
                    name the settings do not hold gives Default at the start ('CL-063-03'). */
         }
         attribute specialActivity : Activity;

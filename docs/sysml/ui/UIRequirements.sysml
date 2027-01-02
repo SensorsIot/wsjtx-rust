@@ -427,7 +427,7 @@ package WsjtRustUIRequirements {
              across starts, including places of inactive OwnStations. A kept selection takes
              effect when the OwnStation becomes active unless another choice has intervened.
              Opening a detached window requires the operator's action. If the browser refuses, the
-             OwnStation explains how to allow it and remains accessible in its tab. Returning or
+             StationUI explains how to allow it and remains accessible in its tab. Returning or
              closing that window restores tab operation. */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }

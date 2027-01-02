@@ -12,7 +12,7 @@ package WsjtRustRadioControllerRequirements {
              'CL-013-01'. The controller reports the delay as retryAfterMs.
              A CAT link needs a dial answer, a FlexRadio link a successful setup. At shutdown
              the controller stops reconnecting and signals linkClosed when closing finishes.
-             CAT serves OwnStationA. On a FlexRadio the controller requests up to the configured
+             CAT serves OwnStation A. On a FlexRadio the controller requests up to the configured
              SliceCount within the radio's capacity, attaches slices by letter and reserves a
              lost slice's place until the operator answers. A yes permits another opening and a
              no asks settings for one fewer slice.
