@@ -11,9 +11,11 @@ package WsjtRustRankingRequirements {
              excluding nextNumber that arrived while receive was ready since the last NewSource,
              loss of readiness or change to another band. Every list holds the waiting callers as
              they are when it is given, the first of a period after the QSO has read that period's
-             messages. Ranking gives the latest period again when a caller has left waitingCallers
-             after its list, on the changes in 'CL-010-13' or at the end of a QSO with another
-             station, without its messages if it has dropped them.
+             messages. Ranking gives the latest period again, without its messages if it has dropped
+             them, when a caller has left waitingCallers after its list, at the end of a QSO with
+             another station, when the callsign log or the CountryFile changes, and when the
+             RankingKeys, the contest or the time of selection of the SelectionInForce change, by
+             an edit or by another selection.
              Each decoded message gives one RankedMessage except a DXpedition message, which gives
              one for each of its two addressees. Ranking and the QSO identify the sender by its
              decoded callsign or resolved hash in capitals without angle brackets. For the two
@@ -142,8 +144,9 @@ package WsjtRustRankingRequirements {
              class they have in a list and carry it with the display facts, grey and highlight, but
              no rank, kind or contest result, and a reason only when grey. The flags and callsign
              standing use the full shack log regardless of the strategy's window.
-             After a worked set change, ranking refreshes the messages it still holds from the
-             latest period and those received since. On receipt of a PeriodDecoded or
+             After a change of the callsign log, the CountryFile or the SelectionInForce for which
+             ranking gives the latest period again ('CL-039-02'), it also refreshes the messages it
+             still holds from that period and those received since. On receipt of a PeriodDecoded or
              at the end of a QSO with another station, changes to the class, grey, its reason, the
              highlight or its HighlightClass reach all three before the list. On a change of the
              selection's highlights alone all three get the kept messages again, and Band
@@ -186,9 +189,7 @@ package WsjtRustRankingRequirements {
         doc /* Ranking MUST use the present callsign log from workedBeforePort and the current
              CountryFile to judge what is worked and confirmed. For 'FR-072' the strategy's
              workedSince selects the records by UTC date, with today taken at the start of the
-             period, and a contest starts at contestSelectedAt ('CL-063-09'). Ranking
-             refreshes the latest period on notification of changed records or CountryFile and on
-             a selection change that changes the window, contest or time of selection. */
+             period, and a contest starts at contestSelectedAt ('CL-063-09'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
