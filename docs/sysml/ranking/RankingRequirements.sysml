@@ -144,9 +144,9 @@ package WsjtRustRankingRequirements {
              class they have in a list and carry it with the display facts, grey and highlight, but
              no rank, kind or contest result, and a reason only when grey. The flags and callsign
              standing use the full shack log regardless of the strategy's window.
-             After a change of the callsign log, the CountryFile or the SelectionInForce for which
-             ranking gives the latest period again ('CL-039-02'), it also refreshes the messages it
-             still holds from that period and those received since. On receipt of a PeriodDecoded or
+             After a change of the callsign log, the CountryFile, the RankingKeys, the contest or
+             the time of selection by 'CL-039-02', ranking also refreshes the messages it still
+             holds from the latest period and those received since. On receipt of a PeriodDecoded or
              at the end of a QSO with another station, changes to the class, grey, its reason, the
              highlight or its HighlightClass reach all three before the list. On a change of the
              selection's highlights alone all three get the kept messages again, and Band
