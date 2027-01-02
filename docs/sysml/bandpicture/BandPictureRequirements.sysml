@@ -35,7 +35,7 @@ package WsjtRustBandPictureRequirements {
     requirement <'CL-039-20'> 'Who hears the OwnStation' {
         subject bandPicture : WsjtRustBandPicture::BandPicture;
         doc /* The band picture MUST tell ranking, the QSO, Auto, Rx Frequency and Band Activity
-             which OtherStations hear this OwnStation, using PSK Reporter ('CL-039-27').
+             which receivers hear this OwnStation, using PSK Reporter ('CL-039-27').
              With pskSpotsRead on, pskSpotsInUse is true and the band picture requests spots
              of the shack's callsign and spots received by the QSO's OtherStation, if
              present (spotsWanted).

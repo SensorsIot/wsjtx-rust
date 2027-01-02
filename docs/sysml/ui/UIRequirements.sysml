@@ -12,7 +12,7 @@ package WsjtRustUIRequirements {
              UI's link.
              The operator must be able to read the OwnStation's messages and hit the intended
              control or row at any supported size. On a TouchDevice text keeps its size
-             and the page scrolls where it must. On any other device the whole OwnStation stays
+             and the page scrolls where it must. On any other device the whole StationUI stays
              in view. The tab and detached window identify the
              OwnStation by letter and band.
              A refusal or failure must say why, even when repeated. The reason appears at the
@@ -81,7 +81,7 @@ package WsjtRustUIRequirements {
         @BuildStatus { build = BuildProgress::built; }
     }
 
-    requirement <'CL-111-04'> 'Whether a detached OwnStation may transmit' {
+    requirement <'CL-111-04'> 'Whether the OwnStation of a detached StationUI may transmit' {
         subject ui : WsjtRustUI::StationUI;
         doc /* While detached, the StationUI MUST show in its window at every width whether the
              OwnStation may transmit. In the frame its tab shows it ('CL-010-30'). */
@@ -409,7 +409,7 @@ package WsjtRustUIRequirements {
 
     requirement <'CL-227-02'> 'The OwnStation\'s settings' {
         subject controls : WsjtRustUI::Controls;
-        doc /* The OwnStation's settings MUST send Tx power and propagation mode together to the
+        doc /* The controls MUST send Tx power and propagation mode together to the
              OwnStation in SetLogFields. Set level asks transmit for FindLevel and shows its refusal. For
              findingEnded, which does not tell whether the finding succeeded, it says that the
              finding has ended and that its result stands in the shack's Settings, which show the
@@ -497,7 +497,7 @@ package WsjtRustUIRequirements {
              distinct.
              Halts and immediate offset actions bypass waiting edits, with a later offset
              action displacing a waiting edit of that offset. Shutdown prevents queued settings
-             requests from being sent on restart and reports dropped requests of the OwnStations.
+             requests from being sent on restart and reports dropped requests to the OwnStations.
              The strategy editor keeps its own order under CL-097-12. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -560,8 +560,9 @@ package WsjtRustUIRequirements {
         doc /* The waterfall MUST use receive's spectrum, readiness, level and free slot status.
              It shows the senders' callsigns on the decoded signals, in the colour ranking gives
              their messages, while waterfallCallsigns is on.
-             The BrowserPage requests detailed or thin rows for the OwnStations it shows
-             according to display settings and stops requests for hidden OwnStations or when rows are off.
+             The BrowserPage requests detailed or thin rows for the StationUIs it shows
+             according to display settings and stops requests for hidden StationUIs or when rows
+             are off.
              Changing band, OperatingMode or row detail clears history, while a dial change
              alone preserves it.
              The operator can distinguish missing audio and transmit periods from received

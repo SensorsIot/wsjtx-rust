@@ -239,7 +239,7 @@ package WsjtRustQSORequirements {
              Those he works are all those other than the shack he sent to in the last period in
              which he sent to somebody other than the shack or called CQ, also in the whole period
              of the message he was called on and in periods without a call of the shack. An
-             unresolved callsign (<...>) counts as one of its own. A CQ alone leaves none, and
+             unresolved callsign (<...>) counts as somebody separate. A CQ alone leaves none, and
              silence, a message to the shack or a free text does not alter whom he works.
              Progress is a change of the step ('CL-010-02') of messageToSend since the start or the
              last list. The withdrawal by 'CL-010-03' is none.

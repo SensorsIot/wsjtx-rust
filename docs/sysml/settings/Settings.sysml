@@ -110,8 +110,9 @@ package WsjtRustSettings {
                    above it until the radio controller lowers it ('CL-044-15', 'CL-008-04'). */
         }
         attribute guiClient : String[0..1] {
-            doc /* The name under which the FlexRadio lists the GUIClient the radio controller
-                   binds to; absent: the only GUIClient, or none. Else not empty. */
+            doc /* The name of the place of the GUIClient the radio controller binds to, such as
+                   its PC, as the FlexRadio reports it beside the name of the client's program;
+                   absent: the only GUIClient, or none. Else not empty. */
         }
         attribute stationUIPlaces : StationUIPlace[0..6] {
             doc /* Where each StationUI shows, as a tab or as its own window with its place, as

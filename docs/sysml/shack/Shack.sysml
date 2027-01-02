@@ -707,7 +707,8 @@ package WsjtRustShack {
 
     attribute def ToolCatalog {
         doc /* The names of the agent link's tools and of their arguments ('CL-012-02'), but for
-               the argument that names an OwnStation by its letter. */
+               the argument that names an OwnStation by its letter: its name stands as
+               STATION_ARGUMENT in crates/shack/src/limits.rs. */
         attribute readTool : String = "wsjt_rust_read";
         attribute shackTool : String = "wsjt_rust_shack";
         attribute stationTool : String = "wsjt_rust_station";
